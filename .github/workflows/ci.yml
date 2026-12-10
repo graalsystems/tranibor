@@ -37,6 +37,7 @@ jobs:
       docker: ${{ steps.filter.outputs.docker }}
       local-install: ${{ steps.filter.outputs.local-install }}
       relay-e2e: ${{ steps.filter.outputs.relay-e2e }}
+      outpost-docker: ${{ steps.filter.outputs.outpost-docker }}
       scenario-one: ${{ steps.filter.outputs.scenario-one }}
       personal-install: ${{ steps.filter.outputs.personal-install }}
       desktop: ${{ steps.filter.outputs.desktop }}
@@ -161,6 +162,16 @@ jobs:
               - 'deploy/personal/**'
               - 'docker/relay.Dockerfile'
               - 'tests/relay/**'
+            # An outpost on Docker without Kubernetes (ADR 0280): the compose file, the daemon and its image.
+            outpost-docker:
+              - 'deploy/outpost/**'
+              - 'docker/outpost.Dockerfile'
+              - 'packages/outpost/**'
+              - 'packages/contracts/outpost-door.yaml'
+              - 'packages/contracts/schemas/outpost-*.json'
+              - 'tests/deploy/test_outpost_docker*.py'
+              - '.github/workflows/ci.yml'
+              - 'uv.lock'
             # Scenario 1 end to end: a phone through the relay, a request done on the person's own subscription,
             # the canary found nowhere on the platform side (S89-47): everything it walks through.
             scenario-one:
@@ -831,6 +842,46 @@ jobs:
       - name: leftovers of the test
         if: always()
         run: docker ps -a --filter name=relay-e2e --format '{{.Names}} {{.Status}}'
+  outpost-docker:
+    # An outpost on Docker without Kubernetes (ADR 0280, OR-1210-outpost-docker): the shipped compose file,
+    # with the image built from this commit and pushed to a registry on the runner (the file pins a digest),
+    # against the contract's fake door served by the test. It enrols once, runs locked down, is healthy while
+    # pending, is served once approved and stops with code 0 within its grace. A skip is a failure.
+    needs: changes
+    if: >-
+      needs.changes.outputs.outpost-docker == 'true'
+      || github.ref == 'refs/heads/main'
+      || github.event_name == 'merge_group'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      TRANIBOR_OUTPOST_DOCKER_E2E: "1"
+      TRANIBOR_OUTPOST_DOCKER_REF: localhost:5000/tranibor-outpost:ci
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with: { enable-cache: true }
+      - run: uv sync --frozen
+      - name: a registry on the runner, so that the image has the digest the compose file pins
+        run: docker run -d --name registry -p 127.0.0.1:5000:5000 registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
+      - name: the outpost's image, from this commit
+        run: |
+          docker build -f docker/outpost.Dockerfile -t "$TRANIBOR_OUTPOST_DOCKER_REF" .
+          docker push "$TRANIBOR_OUTPOST_DOCKER_REF"
+      - name: the compose file and the unit, read and verified (docker compose config, systemd-analyze verify)
+        run: |
+          uv run pytest tests/deploy/test_outpost_docker.py -rs 2>&1 | tee static.out
+          test "${PIPESTATUS[0]}" -eq 0
+          ! grep -qi skipped static.out
+      - name: the compose file started against a door
+        run: |
+          uv run pytest tests/deploy/test_outpost_docker_smoke.py -rs 2>&1 | tee pytest.out
+          test "${PIPESTATUS[0]}" -eq 0
+          ! grep -qi skipped pytest.out
+      - name: leftovers of the test
+        if: always()
+        run: docker ps -a --filter name=outpost-smoke --format '{{.Names}} {{.Status}}'
+
   scenario-one:
     # Scenario 1, the single proof (S89-47): a phone (Chromium, 390x844, a virtual authenticator) through the
     # relay and the certificate the installation's edge obtained from Pebble, a request filed from it, run by
@@ -1869,7 +1920,7 @@ jobs:
     # 2026-10-05, the hosted runners stopped acquiring jobs, `python` came back
     # `abandoned`, and a PR's gate was green without a single Python test having run. Whatever
     # GitHub invents tomorrow will close the gate too: we enumerate what passes, not what breaks.
-    needs: [changes, python, python-postgres, core-without-plugins, contracts, web, vscode, android, desktop, desktop-e2e-linux, desktop-e2e-windows, charts, conformance-backends, images, local-install, relay-e2e, scenario-one, personal-install, hosted-build, hosted-cosign, hosted-admission, hosted-gvisor, hosted-cluster, cluster-proof, hosted-foundry, hosted-images, hosted-docker, llm-guard, decisions-live, skill-scanner, web-live, cli-binary, secrets, dco, english]
+    needs: [changes, python, python-postgres, core-without-plugins, contracts, web, vscode, android, desktop, desktop-e2e-linux, desktop-e2e-windows, charts, conformance-backends, images, local-install, relay-e2e, outpost-docker, scenario-one, personal-install, hosted-build, hosted-cosign, hosted-admission, hosted-gvisor, hosted-cluster, cluster-proof, hosted-foundry, hosted-images, hosted-docker, llm-guard, decisions-live, skill-scanner, web-live, cli-binary, secrets, dco, english]
     if: always()
     runs-on: ubuntu-latest
     steps:

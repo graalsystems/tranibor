@@ -145,6 +145,7 @@ export const assistants = {
   "assistants.workspace.operations": "{count} operations",
   "assistants.workspace.operationsClosed": "{count} not callable",
   "assistants.workspace.notCallable": "not callable",
+  "assistants.workspace.offForAssistant": "switched off for this assistant by those who manage it",
   "assistants.workspace.inboxReading": "your inbox",
   "assistants.workspace.inboxEmptyTitle": "Nothing delivered",
   "assistants.workspace.inboxEmpty": "Task results will appear here.",
@@ -977,4 +978,10 @@ export const assistants = {
   "assistants.sources.adminDecides":
     "An administrator of the organisation changes these rules.",
   "assistants.sources.notServed": "{connector} does not serve: {operations}.",
+  "assistants.sources.usedTitle": "Used by this assistant",
+  "assistants.sources.usedIntro":
+    "Untick an operation this assistant must not call. Only this assistant is narrowed: the connector's rule stays as it is for every other agent and assistant, and ticking an operation never opens one the connector forbids.",
+  "assistants.sources.usedBy": "{operation} used by this assistant",
+  "assistants.sources.forbiddenByConnector": "unavailable: the connector's rule forbids it",
+  "assistants.sources.offHere": "off for this assistant",
 } as const;

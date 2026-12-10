@@ -107,7 +107,6 @@ export function OutpostView({ org, slug }: { org: string; slug: string }) {
             <EnrolInstance
               org={org}
               slug={slug}
-              release={release}
               unavailable={readiness.enrol}
               onIssued={() => {
                 setWaiting(true);

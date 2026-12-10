@@ -46,10 +46,12 @@ import asyncio
 import contextlib
 import enum
 import functools
+import os
 import random
 import time
 from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import asdict, dataclass, field
+from pathlib import Path
 from typing import Any
 
 from pydantic import ValidationError
@@ -175,6 +177,7 @@ class Daemon:
         secrets: VendorSecrets | None = None,
         run_watch_s: float = WATCH_EVERY_S,
         awake: Awake | None = None,
+        heartbeat: Path | None = None,
     ) -> None:
         self.policy = policy
         self.identity = identity
@@ -225,6 +228,9 @@ class Daemon:
         self._swept = 0.0
         self._said: set[str] = set()
         self._jitter = random.Random()  # noqa: S311 - jitter, not a secret
+        #: Touched each time the door answers, for a supervisor's health check (`tranibor-outpost health`):
+        #: the daemon listens on nothing, so a file is how it tells a supervisor it still reaches the door.
+        self._heartbeat = heartbeat
 
     # ───────────────────────── the loop ─────────────────────────
 
@@ -248,6 +254,10 @@ class Daemon:
                 else None
             ),
         )
+        if self._heartbeat is not None:
+            # A former run's file says nothing of this one: healthy only once the door has answered it.
+            with contextlib.suppress(OSError):
+                self._heartbeat.unlink(missing_ok=True)
         try:
             await self._recover()
             while self._exit is None and not self._stop.is_set():
@@ -296,6 +306,7 @@ class Daemon:
             await self._nap(wait)
             return
         self.backoff.reset()
+        self._beat()
         self._said.discard("pending")
         if self.uplink.sequence_fault and "sequence" not in self._said:
             self._said.add("sequence")
@@ -331,6 +342,20 @@ class Daemon:
             return
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(self._stop.wait(), timeout=seconds)
+
+    def _beat(self) -> None:
+        """The door answered: the heartbeat's time becomes now. A file that cannot be written is said once
+        and stops nothing: it is a supervisor's signal, not a record."""
+        if self._heartbeat is None:
+            return
+        now = self._now()
+        try:
+            self._heartbeat.touch(mode=0o600)
+            os.utime(self._heartbeat, (now, now))
+        except OSError as error:
+            if "heartbeat" not in self._said:
+                self._said.add("heartbeat")
+                log.warning("outpost.heartbeat_unwritten", path=str(self._heartbeat), reason=str(error))
 
     def _judged_now(self) -> float:
         """The time a deadline is judged by: the daemon's own clock. The door's time is not signed;
@@ -373,6 +398,8 @@ class Daemon:
             return
         wait = max(self.backoff.next(), float(min(problem.retry_after or 0, MAX_RETRY_AFTER_S)))
         if code is OutpostDoorCode.INSTANCE_PENDING:
+            # The door knows the instance and answers it: the daemon is healthy, waiting for a person.
+            self._beat()
             wait = min(wait, 30.0)
             if "pending" not in self._said:
                 self._said.add("pending")

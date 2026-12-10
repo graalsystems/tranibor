@@ -106,3 +106,43 @@ is listed under its own family, **Member accounts**.
 ## Amendment, 2026-11-29: chat accounts, proven by the vendor's sign-in and never declared (ADR 0273)
 
 `linked_accounts` gains three providers (§1): `slack` (instance `https://slack.com/<team_id>`), `microsoft` (instance `https://login.microsoftonline.com/<tid>`, `external_id` the Entra `oid`) and `notion` (instance `https://api.notion.com/<workspace_id>`), each `external_id` the vendor's stable user id, not a number; the tenant is part of the instance, so both unique constraints stay as written. They are proven (§3) by Sign in with Slack and Entra ID through OpenID Connect (scopes `openid` and `profile`, PKCE `S256` on Entra, on Slack where it supports it) and by Notion's OAuth with `owner=user`, with the same signed state and handshake cookie; the user and its tenant are read from the id token, `openid.connect.userInfo` or Notion's token response, the token is dropped, and a team, tenant or workspace outside the connector's `allowed_tenants` is refused (`foreign_workspace`). An administrator declares forge accounts only (§5): a chat account is proven or absent, and its declaration is answered 422. Beside `forge_account` (§6), a kind `chat_account` (`slack-oidc`, `entra-oidc`, `notion-oauth`) holds a chat vendor's OAuth client and a required, non-empty `allowed_tenants`, and a kind `chat` (`slack`, `teams`, `notion`) receives the deliveries ADR 0273 addresses to members; neither offers an operation to an agent. A chat link addresses events and notices to its member and is never a principal (ADR 0273 §3). §2, §4 and §9 hold as written.
+
+## Amendment, 2026-12-10: comment commands on every forge whose comments arrive, verified links only (owner decision)
+
+Owner decision of 2026-12-10, closing the first open question of "Not decided here" and the GitHub-only limit
+of §9 and of the Consequences: linked accounts on GitHub Enterprise Server, GitLab and Forgejo count for the
+`/tranibor pause|resume|stop` comment commands, on every forge, **only when the link is verified** (made by the
+member's own sign-in at the forge, §3). A link an administrator only declared (§5, by login or by numeric user
+id) never runs a command, github.com's included; that ends the "later switch" of §9 for every organisation at
+once. Production held no linked account on the day of the decision, so no member lost a working command.
+
+1. **The author is an instance and a numeric id.** A comment command's event carries its author's numeric id
+   (`by_id`) and the instance it is an id of (`by_forge`: `{provider, base_url}`), read from the page the
+   comment sits under: the repository's `html_url` on GitHub (github.com or a GitHub Enterprise Server, by
+   its address), the project's `web_url` on GitLab (its relative URL root included), the same reading the
+   assignee offer uses (ADR 0247 §8). The link looked up is `(org, provider, base_url, external_id)`; §2
+   holds: a login is shown, never matched, and the same id on another instance, of the same forge or not, is
+   another person. A page that is not on an instance names nobody.
+2. **Only a forge's own secret vouches for its comment.** `dispatch` learns which forge's secret verified the
+   delivery (`signed_by`), and a command runs only when that forge is the event's source. GitHub: the App's
+   HMAC, as before; a GitHub Enterprise Server signs with the same secret, so whoever holds it can sign for
+   every GitHub instance, exactly as a github.com delivery's signer could already claim any id. GitLab: a new,
+   optional, dedicated token, `TRANIBOR_GITLAB_WEBHOOK_SECRET` (chart entry `gitlab-webhook-secret`), accepted
+   at `/webhooks/gitlab` beside the shared `TRANIBOR_GENERIC_WEBHOOK_SECRET`. A note delivered under the
+   shared secret still reaches its work item, but never runs a command: that secret is also held by every
+   unsigned sender (Alertmanager, Jira, Azure, ServiceNow), any of which could otherwise write a verified
+   member's GitLab id. GitLab sends its token in clear and signs nothing, so the token is as strong as the
+   transport and the people who configure the webhooks.
+3. **A declared link is refused, said and audited.** The ticket is answered that the link is declared and
+   not verified and how its member verifies it (My account), without naming the member; the audit entry is
+   `tracker.command.refused` with `reason: link_not_verified`, the forge, the instance, the numeric id and the
+   member's id. Every other non-run is `tracker.command.redirected` with a `reason` (`decision`, `not_signed`,
+   `no_identity`, `not_linked`).
+4. **Forgejo is not wired, because its comments do not arrive.** Forgejo is a tracker plugin's (no core
+   adapter), and the plugin profile's `tracker_parse_event` answers `{kind, item_key, delivery_id}` only: no
+   comment text, no author. The lookup above is forge-agnostic; wiring Forgejo means extending that profile
+   (the comment's verb, its author's id and instance, vouched for by the server that verified the delivery),
+   a later story.
+5. **Not covered.** A per-instance secret (a GitHub Enterprise Server or a GitLab instance that cannot sign for
+   another one); GitLab's comments on merge requests (a note outside an issue is not routed today); the
+   deprecated S47-14 routes of §10 still write declared github.com links, which now run nothing.

@@ -44,8 +44,8 @@ from tranibor_adapters import chat_accounts as chat
 from tranibor_adapters.errors import AdapterError, ConfigurationError
 from tranibor_adapters.forge_accounts import (
     DEFAULT_BASE_URL,
-    GITHUB_COM,
     KIND,
+    PROVIDERS,
     ForgeAccountError,
     ForgeAccounts,
     ForgeUser,
@@ -644,8 +644,16 @@ async def remove(
     await session.flush()
 
 
-async def github_member(session: AsyncSession, org_id: str, external_id: str) -> LinkedAccount | None:
-    """The link a signed github.com comment's numeric author id names in the organisation, if any.
-
-    Declared and verified links both answer, as before ADR 0161: requiring `verified` is a later switch."""
-    return await _holder(session, org_id, "github", GITHUB_COM, external_id)
+async def commenter_link(
+    session: AsyncSession, org_id: str, provider: str, base_url: str, external_id: str
+) -> LinkedAccount | None:
+    """The link a signed comment's author names in the organisation: the forge, its instance and the
+    author's numeric id there, never a login (ADR 0161 §2). A declared link answers too, so the caller can
+    say why it does not count: only a `verified` one runs a command (ADR 0161, amendment of 2026-12-10)."""
+    if provider not in PROVIDERS or not external_id:
+        return None
+    try:
+        instance = normalise_base_url(base_url)
+    except AdapterError:
+        return None
+    return await _holder(session, org_id, provider, instance, external_id)

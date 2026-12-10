@@ -27,6 +27,7 @@ This page is the package's own. The guide for whoever runs an outpost is a separ
 ```
 tranibor-outpost enrol    # make the keys, present an enrolment token, print the fingerprint to compare
 tranibor-outpost run      # poll the door and make the calls the policy file allows
+tranibor-outpost health   # exit 0 if the door answered the running daemon lately (a health check); dials nothing
 tranibor-outpost doctor   # check the policy, the path to the door, the clock and each endpoint
 tranibor-outpost personal login claude    # a person's own runner: keep their Claude sign-in (stdin only)
 tranibor-outpost personal logout claude   # forget it
@@ -85,6 +86,7 @@ never from the call. A tool the server does not list is a write.
 | `<state dir>/journal/answers/<call id>` | 0600 | a call's answer, sealed to the platform, until the call's deadline |
 | `<state dir>/journal/sequence` | 0600 | the last request sequence number signed |
 | `<state dir>/journal/lock` | 0600 | held while the daemon runs: one instance, one journal |
+| `<state dir>/heartbeat` | 0600 | empty; its time is the door's last answer, read by `health` (removed when `run` starts) |
 | `audit.file` of the policy | 0640 | the audit log, one JSON line per event |
 | `<state dir>/secrets/anthropic.token` | 0600 | a person's Claude sign-in, when the machine has no OS keychain (`secrets.py`) |
 

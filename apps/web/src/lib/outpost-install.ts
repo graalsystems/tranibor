@@ -3,13 +3,16 @@
  * What an outpost's page tells its operator to install and run (OR-1204-19), as pure functions: the
  * release's two artefacts (the daemon's image and its chart), the starting policy file, the chart's
  * values, and the commands, with the outpost's slug, the door's origin and keys, the release and the
- * token filled in.
+ * token filled in. Without Kubernetes, the supported way is Docker Compose under systemd (ADR 0280):
+ * the shipped `deploy/outpost/compose.yaml` and `tranibor-outpost.service`, shown whole.
  *
  * Every path, name and command comes from `outpost-install.json`, which
- * `tests/web/test_outpost_install_matches_the_daemon.py` holds to the daemon, its Dockerfile, its chart
- * and the publishing identity; `tests/outpost-install.test.ts` holds what is built here to the fixtures
- * that test renders the chart with and loads with the daemon's own policy loader.
+ * `tests/web/test_outpost_install_matches_the_daemon.py` holds to the daemon, its Dockerfile, its chart,
+ * the Docker bundle and the publishing identity; the bundle's two files come from `outpost-bundle.json`,
+ * which `tools/outpost_bundle.py` writes from them; `tests/outpost-install.test.ts` holds what is built
+ * here to the fixtures that test renders the chart with and loads with the daemon's own policy loader.
  */
+import bundle from "./outpost-bundle.json";
 import install from "./outpost-install.json";
 import { controlPlaneLine, doorKeysLine } from "./outposts";
 import { chartReference, imageName, SOURCE_REPOSITORY } from "./publishing";
@@ -48,7 +51,11 @@ export function operatorGuideUrl(release: string | null): string {
 }
 
 /** The policy's body: the door to dial, the keys to obey, no endpoint yet, and the local audit log. */
-function policyBody(origin: string | null | undefined, keys: readonly string[]): string[] {
+function policyBody(
+  origin: string | null | undefined,
+  keys: readonly string[],
+  auditFile: string = install.audit_file,
+): string[] {
   return [
     controlPlaneLine(origin),
     doorKeysLine(keys),
@@ -56,7 +63,7 @@ function policyBody(origin: string | null | undefined, keys: readonly string[]):
     "# see the guide's section \"The policy file\". None yet: the outpost serves nothing.",
     "endpoints: {}",
     "audit:",
-    `  file: ${install.audit_file}`,
+    `  file: ${auditFile}`,
   ];
 }
 
@@ -94,29 +101,76 @@ export function helmEnrol(slug: string, token: string): string {
   ].join("\n");
 }
 
-/** The volumes and the policy file a container of the daemon runs with. */
-function dockerMounts(slug: string): string {
+/** Where the Docker bundle lives on the outpost's machine, and the paths inside its container. */
+export const COMPOSE = install.compose;
+
+/** What `outpost.env` says until the operator pastes the digest `cosign verify` printed. */
+export const DIGEST_PLACEHOLDER = "<the digest cosign verify printed>";
+
+/** A file of `outpost-bundle.json` as the operator copies it: the publishing identity filled in. */
+function filled(text: string): string {
+  return text
+    .replaceAll("{{outpost_image}}", OUTPOST_IMAGE)
+    .replaceAll("{{source_repository}}", SOURCE_REPOSITORY);
+}
+
+/** `deploy/outpost/compose.yaml`, byte for byte: it reads the release from `outpost.env`. */
+export function composeFile(): string {
+  return filled(bundle.compose);
+}
+
+/** `deploy/outpost/tranibor-outpost.service`, byte for byte. */
+export function systemdUnit(): string {
+  return filled(bundle.unit);
+}
+
+/** The policy file of the Docker bundle: the same body, its audit log on the state volume. */
+export function composePolicy(origin: string | null | undefined, keys: readonly string[]): string {
+  return [`# ${COMPOSE.policy_file}`, ...policyBody(origin, keys, COMPOSE.audit_file)].join("\n") + "\n";
+}
+
+/** The directory of the bundle, the credentials' own (readable by the container's user), the unit enabled. */
+export function composeInstall(): string {
+  const { directory, uid, unit, unit_dir: unitDir } = COMPOSE;
   return [
-    `-v "$PWD/policy.yaml:${install.policy_file}:ro"`,
-    `-v ${slug}-state:${install.state_dir}`,
-    `-v ${slug}-audit:${dirname(install.audit_file)}`,
-  ].join(" ");
+    `sudo install -d -m 0755 ${directory}`,
+    `sudo install -d -o ${uid} -g ${uid} -m 0700 ${directory}/credentials`,
+    `# compose.yaml, policy.yaml and outpost.env in ${directory}, ${unit}.service in ${unitDir}; then:`,
+    "sudo systemctl daemon-reload",
+    `sudo systemctl enable ${unit}`,
+  ].join("\n");
 }
 
-function dirname(path: string): string {
-  return path.slice(0, path.lastIndexOf("/"));
-}
-
-/** Enrols one instance in a container, with the token: it prints the fingerprint to approve. */
-export function dockerEnrol(slug: string, release: string | null, token: string): string {
-  return `docker run --rm ${dockerMounts(slug)} ${outpostImage(release)} enrol --token ${token}`;
-}
-
-/** Runs the enrolled instance, on the same volumes, restarted with the machine. */
-export function dockerRun(slug: string, release: string | null): string {
+/** Verifies the release's image (keyless, by the release workflow) and prints the digest to pin. */
+export function cosignDigest(release: string | null): string {
+  const version = release ?? VERSION_PLACEHOLDER;
   return [
-    `docker run -d --name tranibor-outpost-${slug} --restart unless-stopped \\`,
-    `  ${dockerMounts(slug)} \\`,
-    `  ${outpostImage(release)} run`,
+    `cosign verify ${outpostImage(release)} \\`,
+    `  --certificate-identity ${SOURCE_REPOSITORY}/.github/workflows/release.yml@refs/tags/v${version} \\`,
+    "  --certificate-oidc-issuer https://token.actions.githubusercontent.com \\",
+    `  | jq -r '.[0].critical.image."docker-manifest-digest"'`,
+  ].join("\n");
+}
+
+/** `outpost.env`: the release the platform runs and the digest of its image. No secret. */
+export function outpostEnv(release: string | null): string {
+  return (
+    [
+      `# ${COMPOSE.directory}/outpost.env`,
+      `TRANIBOR_VERSION=${release ?? VERSION_PLACEHOLDER}`,
+      `TRANIBOR_OUTPOST_DIGEST=${DIGEST_PLACEHOLDER}`,
+    ].join("\n") + "\n"
+  );
+}
+
+/** The token in a file only root reads, the unit started, the fingerprint read from the journal. */
+export function systemdEnrol(token: string): string {
+  const { directory, unit } = COMPOSE;
+  return [
+    `printf 'TRANIBOR_OUTPOST_ENROLMENT_TOKEN=%s\\n' '${token}' | sudo install -m 0600 /dev/stdin ${directory}/enrolment.env`,
+    `sudo systemctl restart ${unit}`,
+    `sudo journalctl -n 30 --no-pager -u ${unit}`,
+    "# once the instance is approved, its token is spent:",
+    `sudo rm ${directory}/enrolment.env`,
   ].join("\n");
 }

@@ -120,6 +120,18 @@ def test_the_external_secret_carries_the_previous_key_only_when_asked() -> None:
     assert sorted(set(asked) - {"session-secret-previous"}) == sorted(default), "nothing else changes"
 
 
+def test_the_gitlab_webhook_token_is_optional_and_opt_in_in_the_external_secret() -> None:
+    """GitLab's own token (ADR 0161, amendment of 2026-12-10): an optional variable of the API, listed in
+    the ExternalSecret only when asked, since a missing vault property fails the whole sync."""
+    assert "gitlab-webhook-secret" not in _external_secret_keys()
+    asked = _external_secret_keys("tranibor-api.externalSecrets.gitlabWebhookSecret=true")
+    assert "gitlab-webhook-secret" in asked
+    (api,) = [d for d in _docs() if d["kind"] == "Deployment" and d["metadata"]["name"].endswith("-api")]
+    env = {e["name"]: e for e in api["spec"]["template"]["spec"]["containers"][0]["env"]}
+    ref = env["TRANIBOR_GITLAB_WEBHOOK_SECRET"]["valueFrom"]["secretKeyRef"]
+    assert ref["key"] == "gitlab-webhook-secret" and ref["optional"] is True
+
+
 def test_a_bench_secret_is_a_session_secret_the_api_accepts() -> None:
     """`global.devSecrets` draws the secret itself: it must meet the API's 32-byte rule."""
     docs = _docs("global.devSecrets=true", "global.externalSecrets.enabled=false")

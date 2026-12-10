@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`tranibor-outpost enrol | run | doctor | personal`: the program an outpost's operator installs.
+"""`tranibor-outpost enrol | run | health | doctor | personal`: the program an outpost's operator installs.
 
 - `enrol` makes the instance's keys if it has none, presents an enrolment token to the door, and
   prints the fingerprint a person compares in the console before approving the instance.
 - `run` polls the door and makes the calls its policy file allows. It does not start on an invalid
   policy, nor without an enrolled identity, nor when it cannot write its journal or its audit log.
+- `health` says whether the door answered the running daemon lately, from the time of a file `run` touches
+  at each answer (`heartbeat`, in the state directory): a container's health check or a supervisor's. It
+  dials nothing, since the daemon listens on nothing (ADR 0147, ADR 0280).
 - `doctor` checks what stands between this machine and a working outpost, one line per check.
 - `personal login claude` keeps the token `claude setup-token` printed, read from standard input only, for
   the person's own subscription runs; `personal logout claude` forgets it, and removes the ended runs
@@ -320,6 +323,7 @@ async def _serve(
         host=host,
         secrets=vendor_secrets.VendorSecrets.at(settings.state_dir),
         awake=Awake(),
+        heartbeat=settings.heartbeat_file,
     )
     loop = asyncio.get_running_loop()
     for wanted in (signal.SIGTERM, signal.SIGINT):
@@ -381,6 +385,46 @@ def accept_read(
         raise _fail(f"`{tool}` of `{endpoint}` is not kept as a write: nothing to accept")
     logs.get_logger().warning("tool.read_accepted", endpoint=endpoint, tool=tool)
     _say(f"`{tool}` of `{endpoint}`: its server's listing decides again whether it writes.")
+
+
+#: How long `health` accepts without an answer of the door: a poll waits 25 s, and an unreachable door is
+#: asked again after a wait that doubles up to a minute.
+HEALTH_MAX_AGE_S = 120.0
+
+
+@app.command()
+def health(
+    context: typer.Context,
+    max_age_s: Annotated[
+        float,
+        typer.Option(
+            "--max-age",
+            envvar="TRANIBOR_OUTPOST_HEALTH_MAX_AGE_S",
+            min=1.0,
+            help="Seconds without an answer of the door after which the daemon is unhealthy.",
+        ),
+    ] = HEALTH_MAX_AGE_S,
+) -> None:
+    """Exit 0 when the door answered the running daemon within `--max-age` seconds, 1 otherwise.
+
+    It reads the time of the file `run` touches at each answer of the door (a pending instance's included)
+    and dials nothing: a container's health check, beside the daemon, on the same state directory.
+    """
+    settings: Settings = context.obj
+    try:
+        age = time.time() - settings.heartbeat_file.stat().st_mtime
+    except FileNotFoundError:
+        raise _fail(
+            "the door has not answered this daemon since it started, or no daemon runs here"
+        ) from None
+    except OSError as error:
+        raise _fail(f"{settings.heartbeat_file}: {error.strerror or error}") from error
+    if age > max_age_s:
+        raise _fail(
+            f"the door last answered {age:.0f} s ago, more than {max_age_s:.0f} s: "
+            "read the daemon's log (`door.unreachable`, `door.refused`, `outpost.clock_drift`)"
+        )
+    _say(f"ok: the door answered {max(age, 0.0):.0f} s ago")
 
 
 @app.command("doctor")

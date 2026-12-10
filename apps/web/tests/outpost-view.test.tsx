@@ -6,9 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import OutpostPage from "@/app/admin/outposts/[slug]/page";
 import { api, ApiError } from "@/lib/api";
 import { shortDate } from "@/lib/format";
-import { OUTPOST_CHART, OUTPOST_IMAGE } from "@/lib/outpost-install";
+import { COMPOSE, OUTPOST_CHART, OUTPOST_IMAGE } from "@/lib/outpost-install";
 import { SOURCE_REPOSITORY } from "@/lib/publishing";
-import { POLICY_FILE } from "@/lib/outposts";
 import type { Outpost, OutpostCallRecord, OutpostEnrolment, OutpostEnrolmentCreated, OutpostInstance, OutpostList } from "@/lib/types";
 
 const push = vi.hoisted(() => vi.fn());
@@ -451,10 +450,24 @@ describe("installing the daemon (OR-1204-19)", () => {
     expect(card.getByTestId("outpost-install-helm-command")).toHaveTextContent(
       `helm install factory-floor ${OUTPOST_CHART} --version 0.30.4`,
     );
-    expect(card.getByTestId("outpost-install-policy").textContent!.startsWith(`# ${POLICY_FILE}\n`)).toBe(true);
-    expect(card.getByTestId("outpost-install-docker-command")).toHaveTextContent(
-      `${OUTPOST_IMAGE}:0.30.4 run`,
+    // Without Kubernetes: the release's compose file and unit, whole, and the release in outpost.env.
+    const policy = card.getByTestId("outpost-install-policy").textContent!;
+    expect(policy.startsWith(`# ${COMPOSE.policy_file}\n`)).toBe(true);
+    expect(policy).toContain(`  file: ${COMPOSE.audit_file}`);
+    expect(card.getByTestId("outpost-install-compose").textContent).toContain(
+      `image: ${OUTPOST_IMAGE}:\${TRANIBOR_VERSION:?`,
     );
+    expect(card.getByTestId("outpost-install-unit").textContent).toContain(
+      `ExecStart=/usr/bin/docker compose --file ${COMPOSE.directory}/compose.yaml up`,
+    );
+    expect(card.getByTestId("outpost-install-env")).toHaveTextContent("TRANIBOR_VERSION=0.30.4");
+    expect(card.getByTestId("outpost-install-cosign")).toHaveTextContent(
+      `cosign verify ${OUTPOST_IMAGE}:0.30.4`,
+    );
+    expect(card.getByTestId("outpost-install-directory")).toHaveTextContent(
+      "sudo systemctl enable tranibor-outpost",
+    );
+    expect(card.getByText(/Docker has no NetworkPolicy/)).toBeInTheDocument();
     expect(card.getByTestId("outpost-install-guide")).toHaveAttribute(
       "href",
       `${SOURCE_REPOSITORY}/blob/v0.30.4/docs/outpost-operator.md`,
@@ -481,7 +494,7 @@ describe("installing the daemon (OR-1204-19)", () => {
 });
 
 describe("enrolling an instance (ADR 0147 §4, ADR 0148 §13)", () => {
-  it("hands the token to the chart's secret and to a Docker enrolment, filled in", async () => {
+  it("hands the token to the chart's secret and to the systemd unit's root-only file, filled in", async () => {
     given({ instances: [] });
     const created = issued();
     vi.mocked(api.createOutpostEnrolment).mockResolvedValue(created);
@@ -494,9 +507,12 @@ describe("enrolling an instance (ADR 0147 §4, ADR 0148 §13)", () => {
       `kubectl -n outposts create secret generic factory-floor-enrolment --from-literal=token=${created.token}\n` +
         "kubectl -n outposts logs -l app.kubernetes.io/instance=factory-floor -c enrol --tail=20",
     );
-    expect(shown.getByTestId("outpost-enrol-docker").textContent).toMatch(
-      new RegExp(`tranibor-outpost:0\\.30\\.4 enrol --token ${created.token}$`),
+    const docker = shown.getByTestId("outpost-enrol-docker").textContent!;
+    expect(docker.split("\n")[0]).toBe(
+      `printf 'TRANIBOR_OUTPOST_ENROLMENT_TOKEN=%s\\n' '${created.token}' | ` +
+        `sudo install -m 0600 /dev/stdin ${COMPOSE.directory}/enrolment.env`,
     );
+    expect(docker).toContain("sudo systemctl restart tranibor-outpost");
   });
 
   it("creates a token and shows, once, the token, its expiry, the door's origin, the keys to pin and the policy file's lines", async () => {

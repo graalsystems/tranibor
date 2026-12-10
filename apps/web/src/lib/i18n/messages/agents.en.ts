@@ -400,6 +400,10 @@ export const agents = {
   "agents.access.title": "What it reaches",
   "agents.access.projectHint":
     "What the version reaches depends on the project that runs it.",
+  "agents.access.export":
+    "Export what the platform enforces for it in this project:",
+  "agents.access.exportSheet": "the sheet (Markdown)",
+  "agents.access.exportDocument": "the document (JSON)",
   "agents.access.noProject":
     "No project you can read: access is resolved in a project.",
   "agents.governance.diverges":
