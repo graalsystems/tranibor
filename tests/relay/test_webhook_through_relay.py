@@ -151,6 +151,10 @@ async def installation(
     monkeypatch.setenv("TRANIBOR_DEV_LOGIN_ENABLED", "false")
     monkeypatch.setenv("TRANIBOR_PUBLIC_URL", f"https://{HOST}")
     reset_settings_cache()
+    # The probe's production deadline (5 s) is the readiness page's, not these tests': on a CI runner loaded
+    # by four workers and coverage the in-process edge answered after it, and the fact read "no answer within
+    # 5 s" (main, 2026-12-10). The test of the deadline itself sets its own.
+    monkeypatch.setattr(readiness, "PROBE_TIMEOUT", 60.0)
     readiness.forget_webhook_probe()
     yield client._transport.app  # type: ignore[attr-defined]
     readiness.PROBE_TRANSPORT = None

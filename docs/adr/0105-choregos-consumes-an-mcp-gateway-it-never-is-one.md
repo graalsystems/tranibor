@@ -197,3 +197,14 @@ administrator opens a connector to the house assistant Ask, or closes it again, 
 choice (one row, one audit line). Neither forwards a request to the connector, relays a call or holds its
 address, and a member's call still goes through the broker under the same approvals, born-closed tools and
 ledger. The boundary is unchanged: a route that forwards to a connector remains a passthrough and a gateway.
+
+## Amendment, 2026-12-10: two routes that list and clear a connector's member secrets are configuration (ADR 0278)
+
+`GET /orgs/{org}/connectors/{name}/member-secrets` and
+`DELETE /orgs/{org}/connectors/{name}/member-secrets/{user_id}/{field}` address one connector, so they enter
+`CONNECTOR_ROUTES` in `tests/licences/test_mcp_gateway_boundary.py` (they arrived with #2987 and were not
+frozen then). They are configuration: a connector administrator sees which member has set which field of the
+secrets a plugin server asks of each member, and when, and may remove one. No route returns a value (ADR 0058
+and ADR 0278 hold), neither forwards a request to the connector, relays a call or holds its address, and a
+member's call still goes through the broker. The boundary is unchanged: a route that forwards to a connector
+remains a passthrough and a gateway.

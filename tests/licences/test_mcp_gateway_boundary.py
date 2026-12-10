@@ -238,6 +238,10 @@ CONNECTOR_ROUTES = frozenset(
         # ADR 0105, amended 2026-12-09 (ADR 0277): they open a connector to Ask or close it; neither calls it.
         "PUT /orgs/{org}/ask/connectors/{name}",
         "DELETE /orgs/{org}/ask/connectors/{name}",
+        # ADR 0105, amended 2026-12-10 (ADR 0278): they list which member set which secret field, and clear
+        # one; no value is returned and neither calls the connector.
+        "GET /orgs/{org}/connectors/{name}/member-secrets",
+        "DELETE /orgs/{org}/connectors/{name}/member-secrets/{user_id}/{field}",
     }
 )
 
