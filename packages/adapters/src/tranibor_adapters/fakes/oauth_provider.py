@@ -37,6 +37,8 @@ from urllib.parse import parse_qs, urlencode, urlparse
 
 import httpx
 
+from .identity_provider import _MINTED
+
 BASE = "http://fake-oauth.test"
 AUTHORIZE = f"{BASE}/authorize"
 TOKEN = f"{BASE}/token"
@@ -226,6 +228,7 @@ class FakeOAuthProvider:
         self.issued += 1
         access = f"access-of-{subject}-{self.issued}"
         self.access_tokens[access] = subject
+        _MINTED.add(access)  # a fake MCP server of a `user_consent` source verifies it (S63-131)
         body: dict[str, Any] = {"access_token": access, "expires_in": 3600, "scope": scope}
         if with_id_token:
             body["id_token"] = _jwt({"sub": subject, "aud": self.client_id})

@@ -10,8 +10,9 @@ import {
   type BulkAction,
   type DataColumn,
 } from "@/components/data-table";
-import { Badge, ErrorNote } from "@/components/ui";
-import { api } from "@/lib/api";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { Badge, Button, ErrorNote, Textarea } from "@/components/ui";
+import { ApiError, api } from "@/lib/api";
 import { onEach, type BulkOutcome } from "@/lib/bulk";
 import { useMessages } from "@/lib/i18n";
 import type { AskConnector } from "@/lib/types";
@@ -30,6 +31,11 @@ export function AskSourcesAdmin({ org }: { org: string }) {
   const { t } = useMessages();
   const client = useQueryClient();
   const [outcome, setOutcome] = useState<BulkOutcome | null>(null);
+  // The servers that listed their tools to a caller they cannot identify (ADR 0286), and the one an
+  // administrator is accepting anyway: its name, and why.
+  const [refused, setRefused] = useState<string[]>([]);
+  const [accepting, setAccepting] = useState<string | null>(null);
+  const [why, setWhy] = useState("");
   const list = useQuery({
     queryKey: ["ask-connectors", org],
     queryFn: () => api.askConnectors(org),
@@ -53,12 +59,35 @@ export function AskSourcesAdmin({ org }: { org: string }) {
     await client.invalidateQueries({ queryKey: ["conversation-sources"] });
   }
 
+  /** Opens one server; says in the person's language why its server was refused, and remembers it can be accepted. */
+  async function offer(name: string) {
+    try {
+      return await api.offerAskConnector(org, name);
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.problem.code === "probe_failed")
+        throw new Error(t("admin.askSources.probeFailed"));
+      if (cause instanceof ApiError && cause.problem.code === "identity_not_enforced") {
+        setRefused((already) => [...already, name]);
+        const reason = cause.problem.reason;
+        throw new Error(
+          reason === "forged_token_accepted" ||
+            reason === "foreign_audience_accepted"
+            ? t(`admin.askSources.notEnforced.${reason}`)
+            : t("admin.askSources.notEnforced.unauthenticated_listing"),
+        );
+      }
+      throw cause;
+    }
+  }
+
   const bulkActions: BulkAction<AskConnector>[] = [
     {
       key: "open",
       label: t("admin.askSources.open"),
-      run: (selected) =>
-        run(selected, (name) => api.offerAskConnector(org, name)),
+      run: (selected) => {
+        setRefused([]);
+        return run(selected, offer);
+      },
       disabled: (selected) =>
         !canChange || selected.some((c) => Boolean(c.not_offerable)),
     },
@@ -194,6 +223,25 @@ export function AskSourcesAdmin({ org }: { org: string }) {
       {outcome && (
         <BulkOutcomeNote outcome={outcome} testId="ask-sources-bulk-outcome" />
       )}
+      {refused.length > 0 && (
+        <div className="space-y-1" data-testid="ask-sources-open-listing">
+          <p className="text-ink-muted">
+            {t("admin.askSources.overrideIntro")}
+          </p>
+          {refused.map((name) => (
+            <Button
+              key={name}
+              disabled={!canChange}
+              onClick={() => {
+                setWhy("");
+                setAccepting(name);
+              }}
+            >
+              {t("admin.askSources.overrideOpen", { name })}
+            </Button>
+          ))}
+        </div>
+      )}
       {list.data && (
         <DataTable
           rows={rows}
@@ -207,6 +255,38 @@ export function AskSourcesAdmin({ org }: { org: string }) {
           rowTestId={(c) => `ask-source-${c.name}`}
         />
       )}
+      <ConfirmDialog
+        open={accepting !== null}
+        title={t("admin.askSources.overrideTitle", { name: accepting ?? "" })}
+        confirm={t("admin.askSources.overrideConfirm")}
+        cancel={t("admin.askSources.overrideCancel")}
+        failed={t("admin.askSources.overrideFailed")}
+        action={async () => {
+          if (accepting === null || !why.trim()) throw new Error("");
+          await api.offerAskConnector(org, accepting, {
+            accept_open_listing: true,
+            reason: why.trim(),
+          });
+        }}
+        onClose={() => setAccepting(null)}
+        onDone={() => {
+          setRefused((already) => already.filter((n) => n !== accepting));
+          void client.invalidateQueries({ queryKey: ["ask-connectors", org] });
+          void client.invalidateQueries({ queryKey: ["conversation-sources"] });
+        }}
+      >
+        <p className="mb-2">{t("admin.askSources.overrideBody")}</p>
+        <label className="block space-y-1">
+          <span className="text-xs">{t("admin.askSources.overrideReason")}</span>
+          <Textarea
+            value={why}
+            maxLength={500}
+            rows={3}
+            onChange={(event) => setWhy(event.target.value)}
+            data-testid="ask-sources-override-reason"
+          />
+        </label>
+      </ConfirmDialog>
     </div>
   );
 }
