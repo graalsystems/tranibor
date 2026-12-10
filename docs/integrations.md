@@ -496,6 +496,16 @@ shows its effects, and its *Settings* show what the server suggests beside the c
 whether a person set it), with a form to confirm or correct `access` and `effects`; opening a write that has an
 effect to `allowed` suggests `approval` in its confirmation (ADR 0253 §5).
 
+**Some calls of a tool can ask a person** ([ADR 0250](adr/0250-an-operation-s-approval-may-depend-on-its-arguments.md)).
+An operation that is `allowed` may carry an `approval_when`, a JSON Schema over the call's arguments: a call it
+matches is proposed to the operation's approvers instead of being made, and the proposal says which level's
+condition matched and where. The plugin's server, the organisation
+(`PATCH /orgs/{org}/connectors/{name}/operations/{operation}` `{"approval_when": {...}}`), the project and an agent's
+grant may each write one, and any of them matching is enough. A condition only adds a person; it is refused beside
+`approval` or `forbidden`. Write what is free with `not` and `required`, so that a call that omits the argument asks a
+person too. [Usage](usage.md) has the details, and `GET /orgs/{org}/agents/{slug}/access` shows each level's
+condition beside the tool.
+
 **A tool the server changes waits for you** ([ADR 0254](adr/0254-a-tool-s-definition-is-pinned-whole-and-its-drift-is-looked-for-on-a-schedule.md)).
 Each discovered tool is pinned whole: `definition_digest` is the sha256 of its input schema, description, title
 and four MCP hints, and `definition` holds them. When a discovery finds any of them changed, the tool closes

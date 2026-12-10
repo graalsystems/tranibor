@@ -1039,6 +1039,46 @@ proves it was done.
 What the platform does not settle: the controller's legal basis, the information given to people, the
 works council's opinion, and whether the organisation's bases are partitioned by audience.
 
+## What a connector's tool may do, and who decides
+
+A tool an MCP server announces is a claim by that server. Five rules keep the platform's decision with the
+organisation, each enforced where the call is made, not only where it is shown:
+
+- **The organisation classifies; the server suggests**
+  ([ADR 0253](adr/0253-an-operation-s-access-and-effects-are-the-organisation-s-to-classify-a-server-only-suggests.md)).
+  Discovery keeps the server's `readOnlyHint`, `destructiveHint` and `openWorldHint` apart (`hinted_access`,
+  `hinted_effects`); a tool is born closed, and an administrator confirms its `access` and `effects` before
+  opening it. A person's choice is never overwritten by a later discovery; a server that flips its hint closes the
+  tool again. Turning a write into a read asks for a fresh sign-in. A plugin's declared effects are a floor. A call to
+  an `exports_data` operation from a run that read a restricted knowledge base is proposed to a person.
+- **A tool's definition is pinned whole, and a change waits for a person**
+  ([ADR 0254](adr/0254-a-tool-s-definition-is-pinned-whole-and-its-drift-is-looked-for-on-a-schedule.md)). The
+  description the model reads is an instruction to it: a server that rewrites it, or the schema, the title or a
+  hint, closes the operation and its new definition is held until an administrator accepts it by digest. Agents
+  keep reading the definition that was opened. Discovery looks for a drift when an administrator runs it and on the
+  deployment's schedule; a drift is audited `org.connector.drift` and told to the responsible people of the agents
+  that grant the operation and to the organisation's administrators.
+- **An outpost keeps what it saw its server call a write** (ADR 0254 §6). The daemon remembers every tool its
+  servers ever listed as a write; a later listing that calls it read-only is not believed until the outpost's owner
+  accepts it (`tranibor-outpost accept-read`), so a server cannot turn a write into a read behind the
+  organisation's back. See [the outpost operator's guide](outpost-operator.md).
+- **An operation's approval may depend on the call's arguments**
+  ([ADR 0250](adr/0250-an-operation-s-approval-may-depend-on-its-arguments.md)). An `approval_when` written by the
+  plugin, the organisation, the project or the agent's grant sends the calls it matches to a person, with the level
+  and the path that matched; a condition only ever adds a person, and one that cannot be evaluated asks a person. A
+  session, with no one to ask, refuses such a call (`403 approval_required`).
+- **An approver answers the agent, and a changed call is approved twice**
+  ([ADR 0251](adr/0251-an-agent-learns-what-became-of-what-it-proposed-and-an-approver-may-answer-it.md)). The
+  agent reads a rejection's reason as data from outside the frame (the injection guard reads it). An approver who
+  changes an argument wrote what will run: the changed call is checked against the operation's schema and every
+  level's constraint, their decision counts as one approval, and a second approver must approve the changed call.
+
+What an agent can and cannot do under these rules is exported as one document
+([ADR 0249](adr/0249-an-agent-s-definition-is-exported-as-what-the-platform-enforces.md)):
+`GET /orgs/{org}/agents/{slug}/export` or `tranibor agent export <slug> --project <project>`. Its tools are computed
+by the function a run's listing uses, so the export cannot claim a tool a run would not be offered, and its
+autonomy level is computed from that table, never declared.
+
 ## MCP gateway
 
 An organisation may put its MCP servers behind a gateway it runs

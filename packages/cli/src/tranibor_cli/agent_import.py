@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`tranibor agent import`: bring an agent in from a repository or a file (ADR 0260, S91-27).
+"""`tranibor agent import`: bring an agent in from a repository or a file (ADR 0260, S91-27); `tranibor
+agent export`: write an agent's definition as the platform enforces it (ADR 0249, S90-22).
 
 It previews first (nothing is written), prints what the source holds and the gate of each item, then
 applies every item that has a gate to go through (or the ones named with `--item`), naming the pinned
@@ -17,7 +18,9 @@ from rich.console import Console
 
 from .client import ApiError
 
-agent_app = typer.Typer(help="Agents: import one from a repository or a file (ADR 0260)")
+agent_app = typer.Typer(
+    help="Agents: import one from a repository or a file (ADR 0260), export one's definition (ADR 0249)"
+)
 console = Console()
 
 
@@ -120,3 +123,66 @@ def import_agent(
         _fail(str(exc))
     finally:
         api.close()
+
+
+#: The file extension of each format of the export.
+EXTENSIONS = {"json": "json", "yaml": "yaml", "markdown": "md"}
+
+
+@agent_app.command("export")
+def export_agent(
+    slug: Annotated[str, typer.Argument(help="The agent's slug.")],
+    project: Annotated[
+        str | None, typer.Option(help="Resolve it in this project. Without: the version alone.")
+    ] = None,
+    version: Annotated[
+        int | None, typer.Option(min=1, help="The version (default: the project's, else the latest).")
+    ] = None,
+    format: Annotated[str, typer.Option(help="json, yaml or markdown (a sheet to read).")] = "json",
+    output: Annotated[
+        Path | None,
+        typer.Option("--output", "-o", help="The file to write; `-` prints it. Default: <slug>-v<n>.<ext>."),
+    ] = None,
+    org: Annotated[str | None, typer.Option(help="The organisation (default: the profile's).")] = None,
+) -> None:
+    """Write the agent's definition as the platform enforces it: what it can do and who approves, what it
+    cannot do and why, what it reads, its bounds and its computed autonomy level (ADR 0249). The file is
+    the API's answer as served: the document validates against `agent-export.schema.json`."""
+    from .knowledge import _client, _fail, _org
+
+    if format not in EXTENSIONS:
+        _fail(f"--format is one of {', '.join(EXTENSIONS)}, not `{format}`")
+        return
+    params: dict[str, Any] = {"format": format}
+    if project:
+        params["project"] = project
+    if version:
+        params["version"] = version
+    api = _client()
+    try:
+        response = api.get_raw(f"/orgs/{_org(org)}/agents/{slug}/export", params=params)
+    except ApiError as exc:
+        _fail(str(exc))
+        return
+    finally:
+        api.close()
+    if output is not None and str(output) == "-":
+        typer.echo(response.text, nl=False)
+        return
+    served = _served_version(response, version)
+    target = output or Path(
+        f"{slug}-v{served}.{EXTENSIONS[format]}" if served else f"{slug}.{EXTENSIONS[format]}"
+    )
+    target.write_bytes(response.content)
+    where = f"in `{project}`" if project else "for the version alone"
+    console.print(f"wrote {target} ({format}, {where})", markup=False, highlight=False)
+
+
+def _served_version(response: Any, asked: int | None) -> int | None:
+    """The version the API exported: the one asked for, else the one its file name names."""
+    if asked:
+        return asked
+    disposition = str(response.headers.get("content-disposition") or "")
+    name = disposition.partition('filename="')[2].partition('"')[0]
+    number = name.rpartition("-v")[2].partition(".")[0]
+    return int(number) if number.isdigit() else None
