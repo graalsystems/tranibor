@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: Apache-2.0
+# An outpost on a machine that runs Docker and no Kubernetes (ADR 0280). The guide is
+# `docs/outpost-operator.md`, "Running on Docker, with systemd"; `tranibor-outpost.service` beside this file
+# supervises it, and the console's page of the outpost shows both with the platform's release filled in.
+#
+# Laid out in one directory, `/etc/tranibor-outpost` under the unit (any directory without it):
+#
+#   compose.yaml        this file
+#   outpost.env         TRANIBOR_VERSION and TRANIBOR_OUTPOST_DIGEST (see `outpost.env.example`): no secret
+#   policy.yaml         the policy file the console prints for this outpost (mounted read-only)
+#   credentials/        the files the policy's `auth.from_file` names (mounted read-only, readable by uid 1000)
+#   enrolment.env       TRANIBOR_OUTPOST_ENROLMENT_TOKEN=<token>, root-only (0600), once; deleted afterwards
+#
+# By hand, without systemd:
+#
+#   docker compose --env-file outpost.env --env-file enrolment.env run --rm enrol   # once: prints the fingerprint
+#   docker compose --env-file outpost.env up -d                                      # then: runs, restarted by Docker
+#
+# What holds here, each checked by `tests/deploy/test_outpost_docker.py`:
+#
+# - The release's image, by its version AND its digest: what is pulled is what `cosign verify` named, whatever
+#   the registry's tag says later. Compose refuses to start without either.
+# - Locked down as the chart's pod is: uid 1000, a read-only root filesystem, every capability dropped, no
+#   new privileges. One writable place outside a small /tmp: the volume `state` (the keys, the journal, the
+#   heartbeat and the audit log, which the policy puts at `/var/lib/tranibor-outpost/audit/audit.jsonl`).
+# - No port is published and nothing listens: the daemon only dials out (ADR 0147). Docker gives no
+#   NetworkPolicy: what the container may reach is the host's firewall's to say (ADR 0280 §4).
+# - The enrolment token reaches the `enrol` service alone, from the environment of the command that starts it,
+#   never from this file; `enrol` enrols only an instance without an identity, and exits 0 otherwise.
+# - `outpost` stops within `stop_grace_period`, longer than the daemon gives the calls in progress (20 s);
+#   its health is `tranibor-outpost health`, which reads when the door last answered and dials nothing.
+name: tranibor-outpost
+
+# The variables `outpost.env` holds. The image of this repository is named by its version and its digest,
+# `<image>:${TRANIBOR_VERSION}@${TRANIBOR_OUTPOST_DIGEST}` (`tests/architecture/test_supply_chain_pinned.py`).
+x-release-env:
+  - TRANIBOR_VERSION
+  - TRANIBOR_OUTPOST_DIGEST
+
+x-daemon: &daemon
+  image: ghcr.io/graalsystems/tranibor-outpost:${TRANIBOR_VERSION:?the release to run (outpost.env)}@${TRANIBOR_OUTPOST_DIGEST:?the digest cosign verified for that release (outpost.env)}
+  user: "1000:1000"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:size=16m,mode=1777"]
+  # The host name the person who approves the instance reads (the unit gives the machine's own, `%H`).
+  hostname: ${TRANIBOR_OUTPOST_HOSTNAME:-tranibor-outpost}
+  # Bounded and rotated by Docker; under the unit, the daemon's lines also reach the journal (`journalctl -u`).
+  logging:
+    driver: local
+  volumes:
+    - type: bind
+      source: ./policy.yaml
+      target: /etc/tranibor-outpost/policy.yaml
+      read_only: true
+    - type: bind
+      source: ./credentials
+      target: /etc/tranibor-outpost/credentials
+      read_only: true
+    # The instance's identity and journal: losing it is losing the instance (never copy it to a second machine).
+    - type: volume
+      source: state
+      target: /var/lib/tranibor-outpost
+
+services:
+  enrol:
+    <<: *daemon
+    # Started by `docker compose run --rm enrol` (the unit's `ExecStartPre`), never by `up`.
+    profiles: [enrol]
+    restart: "no"
+    entrypoint:
+      - /usr/bin/tini
+      - --
+      - /bin/sh
+      - -c
+      - |
+        set -eu
+        if [ -f "$${TRANIBOR_OUTPOST_STATE_DIR}/identity/instance.json" ]; then
+          echo "tranibor-outpost: this instance is already enrolled, nothing to do."
+          exit 0
+        fi
+        if [ -z "$${TRANIBOR_OUTPOST_ENROLMENT_TOKEN:-}" ]; then
+          echo "tranibor-outpost: this instance has no identity yet, and no enrolment token was given." >&2
+          echo "Ask the console for an enrolment token of this outpost (single use, valid 15 minutes), write it as" >&2
+          echo "TRANIBOR_OUTPOST_ENROLMENT_TOKEN=<the token> in enrolment.env, readable by root only, and start again." >&2
+          exit 1
+        fi
+        exec tranibor-outpost enrol
+    environment:
+      TRANIBOR_OUTPOST_POLICY: /etc/tranibor-outpost/policy.yaml
+      TRANIBOR_OUTPOST_STATE_DIR: /var/lib/tranibor-outpost
+      TRANIBOR_OUTPOST_ENROLMENT_TOKEN: ${TRANIBOR_OUTPOST_ENROLMENT_TOKEN:-}
+
+  outpost:
+    <<: *daemon
+    command: ["run"]
+    # Docker restarts it on its own; the unit sets `no` and restarts it itself, but never after exit code 2, 3
+    # or 4 (it could not start, its protocol is too old, it was revoked), which a restart does not mend.
+    restart: ${TRANIBOR_OUTPOST_RESTART:-unless-stopped}
+    # Above the daemon's own grace (20 s): a write that has begun is left to finish.
+    stop_grace_period: 30s
+    environment:
+      TRANIBOR_OUTPOST_POLICY: /etc/tranibor-outpost/policy.yaml
+      TRANIBOR_OUTPOST_STATE_DIR: /var/lib/tranibor-outpost
+    healthcheck:
+      test: ["CMD", "tranibor-outpost", "health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+      start_interval: 5s
+
+volumes:
+  state:

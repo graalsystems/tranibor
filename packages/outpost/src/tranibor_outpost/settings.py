@@ -7,8 +7,8 @@ are the operator's, given on the command line or in the environment.
 - **The policy file**: `--policy`, `TRANIBOR_OUTPOST_POLICY`, `/etc/choregos-outpost/policy.yaml`.
 - **The state directory**: `--state-dir`, `TRANIBOR_OUTPOST_STATE_DIR`,
   `/var/lib/choregos-outpost`. It holds `identity/` (the keys) and `journal/` (the call ids), and
-  must outlive a restart. `--identity-dir` moves the keys elsewhere, a volume mounted read-only for
-  instance.
+  must outlive a restart; and `heartbeat`, whose time is the door's last answer (`tranibor-outpost
+  health`). `--identity-dir` moves the keys elsewhere, a volume mounted read-only for instance.
 - **The certificate authority**: the system's trust store, to which `--ca-file`
   (`TRANIBOR_OUTPOST_CA_FILE`) adds the authority of an outbound proxy that inspects TLS, or of a
   private one. Verification is never switched off.
@@ -48,6 +48,11 @@ class Settings:
     @property
     def journal_dir(self) -> Path:
         return self.state_dir / "journal"
+
+    @property
+    def heartbeat_file(self) -> Path:
+        """Touched by `run` each time the door answers; read by `health`, which dials nothing."""
+        return self.state_dir / "heartbeat"
 
     def trust(self) -> ssl.SSLContext:
         """What the daemon verifies a certificate against: the system's store, and `ca_file` if given."""
