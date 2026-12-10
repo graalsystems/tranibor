@@ -506,6 +506,18 @@ operations as `<connector>__<operation>`, at every turn, whoever the member is. 
   the server says it would do fills the card, and a refused preview files no card and tells the model why.
   Confirming sends the call once with the argument true, so the card says `executed` only when the server
   applied it;
+- a connector whose `tools/list` **differs by person** (ada hides its DAR tools from whoever is not in DAR)
+  declares it, `lists_per_person` ([ADR 0285](adr/0285-ask-offers-what-the-server-lists-for-the-person.md)).
+  Ask then lists it again as each person and offers only the operations in force whose name that listing
+  contains: the discovery was the administrator's view. The listing never brings a definition in, so a tool
+  the person lists that was never discovered is not offered (it is counted in the log and in
+  `tranibor_ask_listing_undiscovered_total`: discover the connector again). It is kept in memory for
+  10 minutes per person (`TRANIBOR_ASK_PERSON_LISTING_TTL_S`), a discovery or an edit of the connector
+  renews it, and one listing waits at most `TRANIBOR_ASK_PERSON_LISTING_TIMEOUT_S` (3 s). When it cannot be
+  had Ask fails open, as the service decides at the call anyway: the person's last good listing under 24 h
+  old, else every operation, and every operation when the person has not signed in or connected (the first
+  call gives the link); a server that answers 401 or 403 to the person's valid token, and an empty listing,
+  offer nothing of that connector. Confirming a write does not read the listing;
 - **only connectors that call as the person**: `user_consent` with complete settings, else `user_exchange`
   with an audience. A connector that answers under its own identity only, an `mcp-outpost`, an `mcp-gateway`
   and a connector that is not MCP cannot be opened (`not_offerable`, with the reason on the administrator's

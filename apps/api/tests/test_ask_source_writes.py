@@ -498,7 +498,7 @@ def _two_step_server(source: Any) -> list[dict[str, Any]]:
             tool["inputSchema"] = {**tool["inputSchema"], "type": "object", "properties": properties}
     ordered: list[dict[str, Any]] = []
 
-    def commander(arguments: dict[str, Any]) -> dict[str, Any]:
+    def place_order(arguments: dict[str, Any]) -> dict[str, Any]:
         if arguments.get("modele") == "refused":
             raise AdapterError("the stock is closed")
         if arguments.get("confirm") is True:
@@ -506,7 +506,7 @@ def _two_step_server(source: Any) -> list[dict[str, Any]]:
             return {"status": "ordered"}
         return {"preview": "would order 2 x14", "next": "call again with confirm=true"}
 
-    source.gestures["commander_poste"] = commander
+    source.gestures["commander_poste"] = place_order
     return ordered
 
 

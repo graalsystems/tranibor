@@ -120,6 +120,8 @@ def _mcp_check(config: dict[str, Any]) -> None:
     """A direct MCP server's authentication: a known scheme, and for `oauth_client_credentials` a token
     endpoint and a client id (the secret is sealed, never in the configuration)."""
     _check_confirm_argument(config.get("confirm_argument"))
+    if config.get("lists_per_person") is not None and not isinstance(config["lists_per_person"], bool):
+        raise ConfigurationError("`lists_per_person` is true or false")
     scheme = config.get("auth_scheme", "bearer")
     if scheme not in MCP_AUTH_SCHEMES:
         raise ConfigurationError(f"unknown MCP auth scheme `{scheme}`: one of {', '.join(MCP_AUTH_SCHEMES)}")
@@ -1102,6 +1104,14 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
                     "false and apply when it is true (`confirm`): Ask then previews a write at the source "
                     "and applies it once, when the person confirms. Declare it only when the server really "
                     "applies nothing while it is false",
+                },
+                "lists_per_person": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "this server's `tools/list` differs by person (it hides the tools one "
+                    "may not use): Ask then lists it as each person and offers only what it lists for them, "
+                    "within the operations in force. Declare it only for such a server: it costs a listing "
+                    "per person",
                 },
                 "timeout_s": {"type": "number", "default": 30},
             },
