@@ -4763,8 +4763,8 @@ answer carries a *Connect* link. *Memory, accounts and tasks* (one page per assi
 - *Inbox*: what your tasks delivered;
 - *Sources*: which needs the assistant has, which are optional, and under whose identity they run; for each,
   what it reads, the connector it is bound to (a link to the connector's page), whether your conversations
-  can reach it, and its operations, each marked when the organisation keeps it closed. A need not bound yet
-  says so.
+  can reach it, and its operations, each marked when the organisation keeps it closed or when those who
+  manage the assistant switched it off for this assistant. A need not bound yet says so.
 
 The list of assistants is a table (search, pages, sort; ADR 0265): a row opens that page, an owner or an
 administrator also gets a *Manage* link to the installation's page, and an administrator a *Create an
@@ -4783,7 +4783,15 @@ what still blocks it and who may fix it). Under each bound need, the card lists 
 on that connector with the organisation's rule for each (allowed, on approval, forbidden), and an operation the
 connector does not serve; an administrator changes the rule there, with the connector's own control
 (`updateConnectorOperation`, loosening confirmed), and the card says the rule is the connector's, so it applies
-to every agent and assistant that uses it. An owner who is not an administrator reads the rules. It binds each
+to every agent and assistant that uses it. An owner who is not an administrator reads the rules. Beside the
+rule, a box per operation, *Used by this assistant*, narrows what **this** assistant calls on the connector
+(ADR 0281; `PUT /orgs/{org}/assistants/{slug}/bindings/{need}/operations`, the administrator's and the owner
+groups', audited `assistant.operations`): an unticked operation is never offered to its conversations, its
+tasks or its proposals, and a proposal made before is refused at confirmation; every other agent and assistant
+using the connector keeps what the rule allows. It is a restriction only: an operation the connector forbids
+or does not serve has its box disabled, and ticking never opens it. An operation a new version of the
+assistant adds is on until someone unticks it, and an operation switched off here is no longer counted as
+missing by the readiness. It binds each
 knowledge need to knowledge bases of the organisation the owner may read (card *Knowledge
 from the organisation*; nothing is copied, and a person is answered from a base only when they may read it,
 ADR 0159), decides the knowledge updates the plugin proposes (accept, merge with edits, refuse, with the
