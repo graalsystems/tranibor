@@ -24,6 +24,7 @@ from tranibor_adapters import (
     load_extensions,
     resolved_configuration,
 )
+from tranibor_adapters.registry import default_memory_type
 from tranibor_api.adapter_wiring import attach_lexical_memory, attach_outposts
 from tranibor_api.db.models import Connector, Organization, OrgConnector, PolicyDef, Project, WorkItem
 from tranibor_api.db.session import ALL_ORGS, session_scope, wait_for_a_connection_up_to
@@ -394,7 +395,6 @@ async def org_memory(session: AsyncSession, bundle: ProjectBundle) -> Any:
     """
     if bundle.org_memory_adapter is not None:
         return bundle.org_memory_adapter
-    from tranibor_adapters.registry import DEFAULT_TYPES
     from tranibor_api.db.models import OrgConnector
 
     if fakes_enabled() or adapters_override() is not None:
@@ -411,7 +411,7 @@ async def org_memory(session: AsyncSession, bundle: ProjectBundle) -> Any:
         .scalars()
         .first()
     )
-    type_name = row.type if row is not None else DEFAULT_TYPES["memory"]
+    type_name = row.type if row is not None else default_memory_type()
     config = dict(row.config or {}) if row is not None else {}
     # As the project's own memory: a platform process, seen from every organisation (`*`).
     config = {**config, "org": ALL_ORGS}

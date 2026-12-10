@@ -65,8 +65,11 @@ def reaches_project(store: Any, project_slug: str) -> bool:
 
 
 def adapter_config(row: Any | None, *, tenant: str, org: str) -> tuple[str, dict[str, Any]]:
-    """The adapter type and its config from a `memory` connector row; Ecphoria by default."""
-    type_name = row.type if row is not None else "ecphoria"
+    """The adapter type and its config from a `memory` connector row; the deployment's memory by default
+    (`default_memory_type`: Ecphoria at `TRANIBOR_MEMORY_URL`, the lexical memory without one)."""
+    from tranibor_adapters.registry import default_memory_type
+
+    type_name = row.type if row is not None else default_memory_type()
     config = dict(row.config or {}) if row is not None else {}
     return type_name, {**config, "tenant": tenant, "org": org}
 
