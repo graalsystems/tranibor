@@ -160,7 +160,7 @@ def test_a_bound_launch_reads_as_a_start_with_its_inputs() -> None:
         target={"project": "legal", "workflow": "contract-review"},
     )
     preview = preview_of(action)
-    assert preview.title == "Start contract-review in legal" and preview.form is None
+    assert preview.title == "Start contract review in legal" and preview.form is None
     lines = {line.label: line.value for line in preview.lines}
     assert lines["Title"] == "NDA for Acme" and lines["Due date"] == "2026-12-24" and lines["Urgent"] == "Yes"
     assert_plain(preview)
@@ -568,6 +568,19 @@ def test_every_kinds_summary_is_a_plain_phrase_not_the_stored_technical_text() -
         arguments={"title": "Senior dev"},
         target={"project": "rec", "workflow": "triage-wf"},
     )
+    bound_named = _row(
+        need="tranibor",
+        operation="start",
+        kind="launch",
+        summary="start `triage-wf` in `rec` (launch): Senior dev",
+        arguments={"title": "Senior dev"},
+        target={
+            "project": "rec",
+            "project_name": "Recruitment",
+            "workflow": "triage-wf",
+            "workflow_name": "Triage",
+        },
+    )
     unknown = _row(need="crm", operation="frobnicate", summary='crm: frobnicate({"a": 1})')
     pause = _row(
         operation="item_action",
@@ -579,7 +592,11 @@ def test_every_kinds_summary_is_a_plain_phrase_not_the_stored_technical_text() -
         "write": (write, Phrase(key="title.write.create", params={"object": "issue"})),
         "bound": (
             bound,
-            Phrase(key="title.start_workflow", params={"workflow": "triage-wf", "project": "rec"}),
+            Phrase(key="title.start_workflow", params={"workflow": "triage wf", "project": "rec"}),
+        ),
+        "bound_named": (
+            bound_named,
+            Phrase(key="title.start_workflow", params={"workflow": "Triage", "project": "Recruitment"}),
         ),
         "unknown": (unknown, Phrase(key="title.write.other", params={"title": "Frobnicate"})),
         "pause": (pause, Phrase(key="title.item_action.pause", params={"ticket": "REC-12"})),

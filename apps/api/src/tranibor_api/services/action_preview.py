@@ -386,13 +386,16 @@ def _bound_launch(action: ConversationAction) -> ActionPreview:
     target, arguments = _target(action), dict(action.arguments or {})
     where = _where(target)
     inputs = arguments.get("inputs")
+    workflow = (
+        str(target.get("workflow_name") or humanise(str(target.get("workflow") or "")).lower())
+        or "a workflow"
+    )
+    project = (
+        str(target.get("project_name") or humanise(str(target.get("project") or "")).lower()) or "a project"
+    )
     return ActionPreview(
-        title=f"Start {target.get('workflow') or 'a workflow'} in {target.get('project') or 'a project'}",
-        title_phrase=ph(
-            "title.start_workflow",
-            workflow=str(target.get("workflow") or ""),
-            project=str(target.get("project") or ""),
-        ),
+        title=f"Start {workflow} in {project}",
+        title_phrase=ph("title.start_workflow", workflow=workflow, project=project),
         lines=[
             _line("title", "Title", say(arguments.get("title"))),
             *([_line("where", "Where", where)] if where else []),
