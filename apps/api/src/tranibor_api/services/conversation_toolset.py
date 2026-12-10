@@ -127,11 +127,18 @@ class TurnToolset:
                 turn_calls=record.tool_calls if counted is None else counted,
                 still_speaks=still_speaks,
             )
+        from .broker import two_step_argument
+
+        tool = self.tools[name]
+        if (confirms := two_step_argument(tool)) is not None:
+            # ADR 0284: a read that has the connector's confirm argument can never apply: a write the
+            # administrator classed as a read is previewed, whatever the model sent.
+            arguments = {**arguments, confirms: False}
         return await answer_session_tool(
             session,
             record,
             project,
-            self.tools[name],
+            tool,
             arguments,
             self.identities,
             counted,

@@ -500,6 +500,12 @@ operations as `<connector>__<operation>`, at every turn, whoever the member is. 
   discussion read restricted content (ADR 0253). Every other agent, run and project keeps the policy as
   before; an organisation that wants Ask not to reach an operation closes the connector to Ask or restricts it
   by `user_groups`;
+- a **two-step write** (ADR 0284): a connector whose writes preview while a boolean argument is false
+  (ada's `confirm`) declares it in its settings, `confirm_argument`. Ask then hides that argument from the
+  model and, when the model proposes the write, calls it itself as the person with the argument false: what
+  the server says it would do fills the card, and a refused preview files no card and tells the model why.
+  Confirming sends the call once with the argument true, so the card says `executed` only when the server
+  applied it;
 - **only connectors that call as the person**: `user_consent` with complete settings, else `user_exchange`
   with an audience. A connector that answers under its own identity only, an `mcp-outpost`, an `mcp-gateway`
   and a connector that is not MCP cannot be opened (`not_offerable`, with the reason on the administrator's

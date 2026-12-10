@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 import tranibor_adapters
 from tranibor_adapters import build, egress_hosts, spec_of, validate_config
-from tranibor_adapters.errors import AdapterError
+from tranibor_adapters.errors import AdapterError, ConfigurationError
 from tranibor_adapters.fakes.mcp import FakeMcpServer
 from tranibor_adapters.fakes.mcp_gateway import FakeMcpGateway, GatewayUpstream
 from tranibor_adapters.mcp import McpClient
@@ -189,3 +189,13 @@ async def test_a_lost_gateway_session_is_recovered_by_the_client() -> None:
     client = McpClient("https://gw.test/x/mcp", transport=gateway.transport())
     assert await _names(client) == ["read_file"]
     assert [m for m, _, _ in _received(upstream)].count("initialize") == 2
+
+
+def test_a_direct_mcp_servers_confirm_argument_is_an_identifier_or_absent() -> None:
+    """S63-129, ADR 0284: `config.confirm_argument` names the argument a server's writes preview on."""
+    base = {"url": "https://tools.example.test/mcp"}
+    for good in ("confirm", "dry_run_off", "_x1", None, ""):
+        validate_config("mcp", "mcp", {**base, "confirm_argument": good})
+    for bad in ("con firm", "1confirm", "a-b", "x" * 65, 3, ["confirm"]):
+        with pytest.raises(ConfigurationError, match="confirm_argument"):
+            validate_config("mcp", "mcp", {**base, "confirm_argument": bad})
