@@ -13,6 +13,7 @@ pull requests the recorded branches open (S58-12).
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -87,9 +88,26 @@ async def test_a_scope_of_one_is_today_s_stage_input_byte_for_byte(setup: Fixtur
     emitted["two repositories, the work item names one"] = await _stage_input(setup, attempt=3)
     written = json.dumps(emitted, indent=2) + "\n"  # in the order it is written, keys included
     if WRITE:
+        assert SOFTWARE_DELIVERY, "the golden is written with the plugins, as the pull request's jobs run"
         GOLDEN.parent.mkdir(exist_ok=True)
         GOLDEN.write_text(written, encoding="utf-8")
-    assert written == GOLDEN.read_text(encoding="utf-8")
+    assert written == _golden()
+
+
+#: The golden's `diff` display is the `software-delivery` plugin's: the nightly's core-without-plugins job
+#: leaves the plugin out (ADR 0181, round D), and the core alone declares no display of that name.
+SOFTWARE_DELIVERY = importlib.util.find_spec("tranibor_software_delivery") is not None
+
+
+def _golden() -> str:
+    """The golden as this environment emits it: as written, or without the plugin's `diff` display."""
+    text = GOLDEN.read_text(encoding="utf-8")
+    if SOFTWARE_DELIVERY:
+        return text
+    scenes = json.loads(text)
+    for scene in scenes.values():
+        assert scene["transition"]["artifact_displays"].pop("diff")["type"] == "diff"
+    return json.dumps(scenes, indent=2) + "\n"
 
 
 # ───────────────────────── a scope of several repositories ─────────────────────────
