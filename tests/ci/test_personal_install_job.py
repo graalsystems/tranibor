@@ -117,7 +117,12 @@ def test_it_runs_every_night_on_the_published_release_and_the_alert_reads_it() -
     binary = re.search(r"--pattern (\S+)", download).group(1)  # type: ignore[union-attr]
     assert f'--tranibor "$RUNNER_TEMP/{binary}"' in text, "the night drives the binary it downloaded"
     assert '--data-dir "$TRANIBOR_DATA_DIR"' in text
-    assert "images --version" not in text, "the night runs what was published, it builds nothing"
+    assert "images --version" not in text, "the night runs what was published, it builds no image of its own"
+    # Only the scripted agent, over the release's runner image, before the run (#3011).
+    runs = _runs(job)
+    (scripted,) = [i for i, r in enumerate(runs) if "personal_install_check.py scripted-runner" in r]
+    assert scripted < next(i for i, r in enumerate(runs) if "personal_install_check.py run" in r)
+    assert '--version "${version#v}"' in runs[scripted] and "gh release view" in runs[scripted]
     assert any("cosign-installer" in str(s.get("uses", "")) for s in job["steps"]), (
         "the digests come from cosign"
     )

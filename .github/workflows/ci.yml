@@ -956,6 +956,7 @@ jobs:
           version="$(sed -n 's/^version = "\(.*\)"$/\1/p' packages/outpost/pyproject.toml)"
           python3 tools/cli_binary/release.py dist/outpost --version "$version" --kind outpost --partial
       - name: build the images, name them by digest
+        # `images` also builds the runner image the runs start in, the scripted agent in it (#3011).
         run: |
           version=$(uv run python -c 'import tranibor_cli; print(tranibor_cli.__version__)')
           uv run python tools/personal_install_check.py images --version "$version" --outpost-dir dist/outpost
@@ -1477,9 +1478,6 @@ jobs:
           cp ../../../dist/cli/tranibor-linux-x86_64 binaries/tranibor-x86_64-unknown-linux-gnu
           cp ../../../dist/outpost/tranibor-outpost-linux-x86_64 binaries/tranibor-outpost-x86_64-unknown-linux-gnu
           cargo tauri build --debug --no-bundle
-      - name: the scripted agent that stands in for the vendor's adapter
-        run: |
-          uv run python -c "import sys; sys.path.insert(0, 'tools'); from pathlib import Path; import personal_install_check as c; c.agent_shim(Path(sys.argv[1]))" "$RUNNER_TEMP/agent"
       - run: pnpm install --frozen-lockfile
         working-directory: apps/desktop/e2e
       - run: pnpm typecheck
@@ -1487,7 +1485,7 @@ jobs:
       - name: first launch to a signed-in console and a work item, through the app's windows
         working-directory: apps/desktop/e2e
         run: |
-          PATH="$RUNNER_TEMP/agent:$PATH" xvfb-run -a dbus-run-session -- pnpm test
+          xvfb-run -a dbus-run-session -- pnpm test
       - name: logs of the installation
         if: failure()
         run: |

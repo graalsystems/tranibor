@@ -356,8 +356,8 @@ after 30 days without a visit to the console.
   (S62's desktop app may); the proof is not yet a CI job (S89-32). A restore is not tried across versions, and
   `up` does not yet refuse a downgrade past a migrated schema.
 - The `personal-install` job of `ci.yml` (S89-32, `tools/personal_install_check.py`) builds the four images,
-  writes them into the CLI's release manifest by digest, and runs `init`, `up`, a scripted agent on a fake
-  subscription, an owner ticket and a request approved twice by the one person, to `done`; `nightly.yml` runs
+  writes them into the CLI's release manifest by digest, builds the runner image the runs start in with a
+  scripted agent as its `claude-agent-acp`, and runs `init`, `up`, that agent on a fake subscription, an owner ticket and a request approved twice by the one person, to `done`; `nightly.yml` runs
   the same driver on the published release's binary. It is red while the lock carries no starter (no personal space
   workflow to file the request in) (the API now serves `/downloads/outpost/`, S89-26b). Until that is fixed it
   does not run (neither in `ci-ok` nor in the nightly alert): set the repository variable

@@ -13,6 +13,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import threading
@@ -319,7 +320,7 @@ def test_what_the_agent_writes_meets_the_workflow_s_gates() -> None:
             assert all(re.search(p, getattr(outputs, output)) for p in patterns_of), (transition, output)
 
 
-def test_run_check_wires_the_shim_the_token_the_ticket_and_the_inspect(
+def test_run_check_wires_the_token_the_ticket_and_the_inspect(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     calls: list[dict[str, Any]] = []
@@ -352,11 +353,12 @@ def test_run_check_wires_the_shim_the_token_the_ticket_and_the_inspect(
     init, up, login, opened = calls
     assert all(c["tranibor"] == ["uv", "run", "tranibor"] and c["data_dir"] == data.resolve() for c in calls)
     assert init["args"][-4:] == ("--email", "o@x.invalid", "--port", "8702")
-    shims = str(tmp_path / "data-agent")
     for call in (up, login):
-        assert call["env"]["PATH"].split(os.pathsep)[0] == shims, "the scripted adapter is first on the PATH"
+        # The runs start in the runner image (`runs.mode: docker`): an adapter on the host's PATH is never
+        # started, and the one in the image is `images`' (#3011).
+        assert call["env"]["PATH"] == os.environ["PATH"], "nothing is put on the runner's PATH"
         assert "TRANIBOR_VERSION" not in call["env"], "the CLI resolves the images from its own manifest"
-    assert (tmp_path / "data-agent" / "claude-agent-acp").exists()
+    assert not (tmp_path / "data-agent").exists()
     assert login["args"][:3] == ("runner", "login", "claude")
     assert login["stdin"] == check.FAKE_SUBSCRIPTION + "\n", "the token goes on standard input"
     assert check.FAKE_SUBSCRIPTION not in " ".join(a for c in calls for a in c["args"]), "never in argv"
@@ -418,3 +420,91 @@ def test_images_command_hands_the_runner_directory_to_the_builds(
     builds.clear()
     assert check.main(["images", "--version", "1.2.3"]) == 0
     assert builds and all("--build-context" not in build for build in builds)
+
+
+def test_the_runs_start_in_the_runner_image_the_outpost_names() -> None:
+    # `tranibor local up` writes `runs.mode: docker` and no `runs.image`: the outpost starts each run in the
+    # runner image of its own release, by tag. The check builds that very tag, or the runs start in the
+    # published image, whose adapter is the vendor's and signs the fake subscription out (exit 76, #3011).
+    from tranibor_outpost.runhost_docker import default_image
+
+    assert check.image_ref("runner", "1.2.3") == default_image("1.2.3")
+    argv = check.runner_build_argv("1.2.3")
+    assert argv[argv.index("-f") + 1] == check.RUNNER_DOCKERFILE
+    assert (ROOT / check.RUNNER_DOCKERFILE).is_file()
+    assert argv[argv.index("-t") + 1] == default_image("1.2.3") and argv[-1] == "."
+
+
+def test_images_builds_the_runner_then_the_scripted_agent_over_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    builds: list[list[str]] = []
+    layers: list[str] = []
+
+    def fake_run(argv: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        builds.append(argv)
+        if "-f" not in argv:
+            layers.append((Path(argv[-1]) / "Dockerfile").read_text(encoding="utf-8"))
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(check.subprocess, "run", fake_run)
+    assert check.main(["images", "--version", "1.2.3"]) == 0
+    runner = check.image_ref("runner", "1.2.3")
+    tags = [build[build.index("-t") + 1] for build in builds]
+    assert tags[: len(check.IMAGES)] == [check.image_ref(c, "1.2.3") for c in check.IMAGES]
+    assert tags[len(check.IMAGES) :] == [runner, runner], "the runner from this tree, then the layer over it"
+    assert builds[-2] == check.runner_build_argv("1.2.3")
+    (layer,) = layers
+    assert layer.splitlines()[0] == f"FROM {runner}"
+
+    builds.clear()
+    layers.clear()
+    assert check.main(["scripted-runner", "--version", "4.5.6"]) == 0
+    (only,) = builds
+    assert only[only.index("-t") + 1] == check.image_ref("runner", "4.5.6"), "the release's runner, overlaid"
+    assert layers[0].splitlines()[0] == f"FROM {check.image_ref('runner', '4.5.6')}"
+
+
+def test_a_runner_image_that_does_not_build_fails_the_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake_run(argv: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(argv, 1 if "-f" not in argv else 0)
+
+    monkeypatch.setattr(check.subprocess, "run", fake_run)
+    assert check.main(["scripted-runner", "--version", "1.2.3"]) == 1
+    monkeypatch.setattr(
+        check.subprocess,
+        "run",
+        lambda argv, **_k: subprocess.CompletedProcess(argv, int(check.RUNNER_DOCKERFILE in argv)),
+    )
+    assert check.main(["images", "--version", "1.2.3"]) == 1
+
+
+def test_the_scripted_layer_replaces_the_adapter_for_the_agent_s_uid(tmp_path: Path) -> None:
+    context = check.scripted_runner_context(tmp_path / "ctx", "base:1")
+    dockerfile = (context / "Dockerfile").read_text(encoding="utf-8")
+    lines = dockerfile.splitlines()
+    assert lines[0] == "FROM base:1" and lines[1] == "USER 0" and lines[-1] == "USER 1000"
+    # Both names a stage may launch, linked where the image's `PATH` finds them first.
+    for name in ("claude-agent-acp", "claude-code-acp"):
+        assert f"{check.SCRIPTED_AGENT_DIR}/claude-agent-acp /usr/local/bin/{name}" in dockerfile
+    # The agent's own container runs it as another uid (ADR 0146): readable and executable by all.
+    assert "chmod 0755" in dockerfile and "chmod 0644" in dockerfile
+    assert (context / "fake_agent.py").read_bytes() == check.FAKE_AGENT.read_bytes()
+    script = (context / "claude-agent-acp").read_text(encoding="utf-8")
+    assert f"python3 {check.SCRIPTED_AGENT_DIR}/fake_agent.py" in script
+    assert "/home/" not in script and sys.executable not in script, "nothing of this machine in the image"
+    # The same script, pointed at this machine's copy, plays the protocol with the check's scenario.
+    local = script.replace(f"{check.SCRIPTED_AGENT_DIR}/fake_agent.py", str(context / "fake_agent.py"))
+    (tmp_path / "local").write_text(local, encoding="utf-8")
+    hello = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 1}}
+    done = subprocess.run(
+        ["sh", str(tmp_path / "local")],
+        input=json.dumps(hello) + "\n",
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert json.loads(done.stdout.splitlines()[0])["id"] == 1, done.stderr
+    command = shlex.split(script.splitlines()[1].removeprefix("exec "))
+    assert command[1] == "FAKE_AGENT_SCRIPT=" + json.dumps(check.SCENARIO), "the check's scenario"
