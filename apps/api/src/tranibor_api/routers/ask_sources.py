@@ -5,9 +5,10 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Response, status
+from fastapi import APIRouter, Path, Request, Response, status
 
 from ..deps import Db, Me
+from ..errors import ApiError
 from ..schemas.ask_sources import AskConnector, AskConnectorList
 from ..services import ask_sources as service
 from ..services.org_connector_access import require_connector_admin
@@ -28,10 +29,14 @@ async def list_ask_connectors(org: str, session: Db, principal: Me) -> AskConnec
 @router.put(
     "/orgs/{org}/ask/connectors/{name}", response_model=AskConnector, operation_id="offerAskConnector"
 )
-async def offer_ask_connector(org: str, name: Connector, session: Db, principal: Me) -> AskConnector:
+async def offer_ask_connector(
+    org: str, name: Connector, session: Db, principal: Me, request: Request
+) -> AskConnector:
     """Opens an MCP connector to Ask (idempotent): every member's discussion is offered its read operations,
     each calling as the person; answers the connector as the table shows it. 422 `not_offerable` otherwise."""
     require_connector_admin(principal, org)
+    if await request.body():  # the override of ADR 0286 is declared, not served yet: refuse, never ignore
+        raise ApiError(422, "Not served yet", "A body is not honoured yet (S63-131).")
     return await service.offer(session, principal, await organisation_by_slug(session, org), name)
 
 
