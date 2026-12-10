@@ -145,6 +145,47 @@ async def test_a_retry_opens_no_pull_request_twice_and_writes_the_same_bodies(se
     assert [(r.id, r.repository, r.pr_number) for r in await _rows(setup)] == rows, "one row per member"
 
 
+async def test_a_member_merged_on_the_forge_without_its_webhook_is_not_opened_again(setup: Fixture) -> None:
+    """`client`'s pull request is merged on the forge and the webhook never arrives, so its row still says
+    `open`. The re-run asks the forge, records the merge and opens no second pull request on the merged
+    branch (review of #2923, ADR 0275 §7)."""
+    from tranibor_software_delivery.source_control import open_pull_request
+
+    await _scene(setup)
+    scm = setup.adapters.scm
+    scm.set_diff(CLIENT, "main", BRANCH, [("src/api.ts", 4, 1)])
+    await open_pull_request(_ids(setup))
+    client = _pr(scm, CLIENT)
+    scm.merge(client.ref)  # on the forge: no webhook reaches the change set
+
+    answer = await open_pull_request(_ids(setup))
+
+    assert [pr.ref.repo for pr in scm.prs.values()] == [PRIMARY, CLIENT], "no second pull request"
+    rows = await _rows(setup)
+    assert [(r.repository, r.state) for r in rows] == [("billing-api", "open"), ("client", "merged")]
+    assert f"- `client` (merged): {client.ref.url}" in _pr(scm, PRIMARY).body, "the merged member is linked"
+    assert answer["pr_url"] == _pr(scm, PRIMARY).ref.url
+
+
+async def test_a_change_set_merged_whole_on_the_forge_is_not_a_no_branch_error(setup: Fixture) -> None:
+    """Every member merged on the forge, no webhook: the re-run opens nothing, records both merges and
+    answers the change set it found, not `no branch`."""
+    from tranibor_software_delivery.source_control import open_pull_request
+
+    await _scene(setup)
+    scm = setup.adapters.scm
+    scm.set_diff(CLIENT, "main", BRANCH, [("src/api.ts", 4, 1)])
+    first = await open_pull_request(_ids(setup))
+    for pr in list(scm.prs.values()):
+        scm.merge(pr.ref)
+
+    answer = await open_pull_request(_ids(setup))
+
+    assert len(scm.prs) == 2
+    assert [r.state for r in await _rows(setup)] == ["merged", "merged"]
+    assert answer["pr_url"] == first["pr_url"] and answer["number"] == first["number"]
+
+
 async def test_a_row_is_committed_as_soon_as_its_pull_request_opens(
     setup: Fixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
