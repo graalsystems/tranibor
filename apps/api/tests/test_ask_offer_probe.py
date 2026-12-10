@@ -26,11 +26,10 @@ from sqlalchemy import select
 from tranibor_adapters.fakes.identity_provider import FakeIdentityProvider, minted_by_a_fake_provider
 
 from .agent_scopes_kit import as_user
-from .kits.ask_sources import ASK_CONNECTORS, _open_to_ask
+from .kits.ask_sources import ASK_CONNECTORS, _exchange_connector, _open_to_ask
 from .kits.discussion_offers import ADMIN, _house, plugins  # noqa: F401
 from .kits.user_exchange import idp, source  # noqa: F401
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
-from .test_ask_sources import _exchange_connector
 
 CONNECTOR = "fournisseur"
 PUT = f"{ASK_CONNECTORS}/{CONNECTOR}"

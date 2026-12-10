@@ -32,6 +32,7 @@ from .kits.ask_sources import (
     ORG,
     SUPPLIER,
     _ask_turn,
+    _exchange_connector,
     _open_to_ask,
     _sent_tools,
     _told,
@@ -63,48 +64,6 @@ from .test_agent_sessions import Upstream, upstream  # noqa: F401
 from .test_conversation_runner_tokens import runner_http  # noqa: F401
 
 SOURCES = f"{ME}/conversations/sources"
-
-
-async def _exchange_connector(
-    name: str,
-    operations: dict[str, str] | tuple[str, ...],
-    *,
-    availability: str = "all_projects",
-    offered: bool = True,
-    kind: str = "mcp",
-    type_: str = "mcp",
-    config: dict[str, Any] | None = None,
-    access: str = "read",
-) -> None:
-    """A connector written straight to the table, with `operations` (a name or a name -> policy) allowed."""
-    from tranibor_api.db.models import ConnectorOperation, Organization, OrgConnector
-    from tranibor_api.db.session import session_scope
-
-    declared = config or {
-        "url": f"https://{name}.test/mcp",
-        "identity_modes": ["service", "user_exchange"],
-        "token_exchange": {"audience": f"{name}-mcp"},
-    }
-    policies = operations if isinstance(operations, dict) else dict.fromkeys(operations, "allowed")
-    async with session_scope() as session:
-        org_id = (await session.execute(select(Organization.id))).scalar_one()
-        connector = OrgConnector(
-            org_id=org_id,
-            name=name,
-            kind=kind,
-            type=type_,
-            config=declared,
-            availability=availability,
-            offered_to_ask=offered,
-        )
-        session.add(connector)
-        await session.flush()
-        for operation, policy in policies.items():
-            session.add(
-                ConnectorOperation(
-                    org_id=org_id, connector_id=connector.id, name=operation, access=access, policy=policy
-                )
-            )
 
 
 # ───────────────────────────── the reach ─────────────────────────────
