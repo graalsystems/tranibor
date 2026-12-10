@@ -31,14 +31,17 @@ function known(key: string): key is MessageKey {
 export function sayPhrase(t: Say, phrase: Phrase | null | undefined, english: string, locale?: string): string {
   if (!phrase) return english;
   const key = `ask.phrase.${phrase.key}`;
-  if (!known(key)) return english;
+  // A proposal drafted after a restricted read (`marked`, S63-126) always says so: the English text keeps its
+  // own English mark (the server's summary ends with it), a translated phrase gets the catalogue's.
+  if (!known(key)) return phrase.marked && !english.endsWith(MARKED_SUMMARY) ? `${english}${MARKED_SUMMARY}` : english;
   const own = locale ? (phrase.i18n?.[locale] ?? phrase.i18n?.[locale.split("-")[0] ?? ""] ?? {}) : {};
   const values: Record<string, string> = {};
   for (const [name, value] of Object.entries({ ...(phrase.params ?? {}), ...own })) {
     const empty = EMPTY[name];
     values[name] = value === "" && empty ? t(empty) : value;
   }
-  return t(key, values);
+  const said = t(key, values);
+  return phrase.marked ? `${said} [${t("ask.phrase.warning.restricted_mark").replace(/\.$/, "")}]` : said;
 }
 
 /** A label the server fixed (`label_key`), in the person's language, else its English text. */
@@ -68,8 +71,8 @@ export function sayTitle(
 
 /**
  * The English mark the server appends to the summary of a proposal drafted after a restricted read, kept
- * there for the journal and an approver (`conversation_web.MARKED_SUMMARY`); the card shows the mark in
- * the person's language instead.
+ * there for the journal and an approver (`conversation_web.MARKED_SUMMARY`); a summary phrase carries
+ * `marked` and `sayPhrase` says the mark in the person's language.
  */
 export const MARKED_SUMMARY = " [drafted after reading restricted content]";
 

@@ -2139,7 +2139,10 @@ export type AgentSource = {
 /** S63-52: the `proposal` event: a write the assistant proposed; the person decides in the console. */
 export type AgentProposal = {
   action_id: string;
+  /** The stored summary, English audit text. */
   summary: string;
+  /** S63-126: the summary in plain words as a key and parameters, for the console to say in the person's language; absent when the server has none. An older client ignores it. */
+  summary_phrase?: Phrase;
 };
 
 /** S63-52: what the turn actually read, counted by the server (not by the model). */
@@ -2165,6 +2168,8 @@ export type AgentPendingAction = {
   summary: string;
   /** the console's address where the person decides; the CLI and an editor cannot compute it */
   confirm_url: string;
+  /** S63-126: the proposal in plain English, without JSON or slugs (what the MCP door tells the person); absent on an older server. */
+  title?: string | null;
 };
 
 export type AgentMissingAccount = {
@@ -6020,6 +6025,8 @@ export type Phrase = {
       [key: string]: string;
     };
   };
+  /** S63-126: the proposal was drafted after a restricted read; the console appends the mark (`warning.restricted_mark`) after the sentence in the person's language. Absent when false. */
+  marked?: boolean;
 };
 
 /** A proposal in plain words (S63-63). */

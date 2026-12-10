@@ -23,6 +23,9 @@ class Phrase(Dto):
     #: Parameter values the manifest of a task wrote in another language (`{"fr": {"what": "…"}}`,
     #: S63-116): the console puts the person's language over `params`, else `params` stand (English).
     i18n: dict[str, dict[str, str]] = Field(default_factory=dict, exclude_if=lambda value: not value)
+    #: The proposal was drafted after a restricted read (S63-126): the console appends its mark
+    #: (`warning.restricted_mark`) after the sentence, in the person's language. Absent when false.
+    marked: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
 class ActionLine(Dto):

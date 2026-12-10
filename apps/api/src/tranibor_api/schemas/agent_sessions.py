@@ -92,6 +92,8 @@ class AgentPendingAction(Dto):
     id: str
     summary: str
     confirm_url: str
+    #: The proposal in plain English, without JSON or slugs (S63-126): what the MCP door tells the person.
+    title: str | None = Field(default=None, exclude_if=absent)
 
 
 class AgentMissingAccount(Dto):

@@ -113,6 +113,12 @@ PHRASES: Final = (
     "title.start_task",
     "title.create_project",
     "title.copy_workflow",
+    "title.item_action.pause",
+    "title.item_action.resume",
+    "title.item_action.rerun_stage",
+    "title.save_note",
+    "title.save_file",
+    "title.write.other",
     "title.write.create",
     "title.write.update",
     "title.write.delete",
@@ -146,6 +152,7 @@ PHRASES: Final = (
 )
 
 _DOES = {"pause": "Pause", "resume": "Resume", "rerun_stage": "Run the step again"}
+_DOES_TITLE = {"pause": "Pause {}", "resume": "Resume {}", "rerun_stage": "Run a step again on {}"}
 _DID = {"pause": "Paused", "resume": "Resumed", "rerun_stage": "Ran the step again on"}
 
 
@@ -168,7 +175,7 @@ def _title_of_write(operation: str) -> tuple[str, Phrase | None]:
     title = humanise(operation)
     verb, _, rest = title.lower().partition(" ")
     if verb not in WRITE_VERBS or not rest:
-        return title, None
+        return title, ph("title.write.other", title=title)
     return title, ph(f"title.write.{verb}", object=rest)
 
 
@@ -291,7 +298,8 @@ def _item_action(action: ConversationAction) -> ActionPreview:
     kind = str(arguments.get("action") or "")
     step = str(arguments.get("stage") or target.get("state") or "")
     return ActionPreview(
-        title=action.summary,
+        title=_DOES_TITLE[kind].format(key) if kind in _DOES_TITLE else f"{humanise(kind) or 'Change'} {key}",
+        title_phrase=ph(f"title.item_action.{kind}", ticket=key) if kind in _DOES_TITLE else None,
         lines=[
             _line("ticket", "Ticket", key),
             _line(
@@ -312,7 +320,8 @@ def _save(action: ConversationAction) -> ActionPreview:
     as_file = target.get("path") == "handed_file"
     how = "A file its workflow can read" if as_file else "A note on the ticket"
     return ActionPreview(
-        title=action.summary,
+        title=f"Save a file to {key}" if as_file else f"Save a note to {key}",
+        title_phrase=ph("title.save_file" if as_file else "title.save_note", ticket=key),
         lines=[
             _line("ticket", "Ticket", key),
             _line("title", "Title", say(arguments.get("title"))),
@@ -409,26 +418,38 @@ _TASK_HAPPENS = {
 
 
 def summary_phrase_of(action: ConversationAction) -> Phrase | None:
-    """The proposal's summary as a phrase (S63-116), for a task started from a discussion; `None` for every
-    other kind. A pure function of the stored row, as the preview is: the description and its translations
-    are in the target, the question in the arguments."""
+    """The proposal's summary as a phrase (S63-116, every kind since S63-126): for a task started from a
+    discussion, `summary.task` and its translations; for every other kind, the preview's keyed title (a work
+    item request, a project, a copy, a bound launch, a pause, a note, a connector write), so a pending line,
+    the Ask home and the embedded assistant never show the stored `summary` (the journal's audit text, with
+    JSON and slugs). A proposal drafted after a restricted read carries `marked`: the web appends the mark in
+    the person's language, so the mark an approver must read (ADR 0238) cannot be lost. A pure function of the
+    stored row, as the preview is."""
     from .conversation_tasks import summary_phrase
 
     target = _target(action)
-    if not (action.kind == "launch" and target.get("task") and not target.get("workflow")):
-        return None
-    if action.tainted_restricted:
-        # The stored summary ends with an English mark an approver must read (ADR 0238); the phrase is built
-        # from the description and the question, not from `summary`, so it would drop the mark.
-        return None
-    inputs = (action.arguments or {}).get("inputs")
-    question = say(inputs.get("question")) if isinstance(inputs, dict) else ""
-    translated = target.get("description_i18n")
-    return summary_phrase(
-        str(target.get("description") or ""),
-        {str(k): str(v) for k, v in translated.items() if v} if isinstance(translated, dict) else None,
-        question,
-    )
+    phrase: Phrase | None
+    if action.kind == "launch" and target.get("task") and not target.get("workflow"):
+        inputs = (action.arguments or {}).get("inputs")
+        question = say(inputs.get("question")) if isinstance(inputs, dict) else ""
+        translated = target.get("description_i18n")
+        phrase = summary_phrase(
+            str(target.get("description") or ""),
+            {str(k): str(v) for k, v in translated.items() if v} if isinstance(translated, dict) else None,
+            question,
+        )
+    else:
+        phrase = _preview(action).title_phrase
+    if phrase is not None and action.tainted_restricted:
+        phrase = phrase.model_copy(update={"marked": True})
+    return phrase
+
+
+def readable_title_of(action: ConversationAction) -> str:
+    """The proposal's title in English, in plain words (no JSON, no slug), for a caller that reads only text
+    (the MCP door, S63-126); the mark of a restricted draft stays on it for the approver."""
+    title = _preview(action).title
+    return f"{title}{MARKED_SUMMARY}" if action.tainted_restricted else title
 
 
 def _task_launch(action: ConversationAction) -> ActionPreview:

@@ -111,8 +111,12 @@ def test_a_connectors_write_reads_as_lines_and_the_sources_own_preview() -> None
     assert (changed.label_key, changed.label_params) == ("label.would_change", {"field": "points"})
     assert structured.title_phrase == Phrase(key="title.write.create", params={"object": "issue"})
     unknown = preview_of(_row(need="jira", operation="reticulateSplines"))
-    assert unknown.title_phrase is None, "an unknown verb"
-    assert preview_of(_row(need="jira", operation="archive")).title_phrase is None, "a verb with no object"
+    assert unknown.title_phrase == Phrase(key="title.write.other", params={"title": "Reticulate splines"}), (
+        "an unknown verb is said as it is (S63-126), never as the stored summary"
+    )
+    assert preview_of(_row(need="jira", operation="archive")).title_phrase == Phrase(
+        key="title.write.other", params={"title": "Archive"}
+    ), "a verb with no object"
     assert_plain(structured)
 
 
@@ -299,7 +303,8 @@ def test_a_pause_and_a_save_are_plain_words() -> None:
             target={"work_item_key": "REC-12", "state": "Screening"},
         )
     )
-    assert pause.title == "Pause REC-12 at step Screening"
+    assert pause.title == "Pause REC-12", "plain words, not the stored technical summary"
+    assert pause.title_phrase == Phrase(key="title.item_action.pause", params={"ticket": "REC-12"})
     assert {line.label: line.value for line in pause.lines} == {
         "Ticket": "REC-12",
         "What": "Pause",
@@ -316,6 +321,17 @@ def test_a_pause_and_a_save_are_plain_words() -> None:
     )
     lines = {line.label: line.value for line in save.lines}
     assert lines["Saved as"] == "A note on the ticket" and len(lines["Text"]) <= 300
+    assert save.title == "Save a note to REC-12"
+    assert save.title_phrase == Phrase(key="title.save_note", params={"ticket": "REC-12"})
+    handed = preview_of(
+        _row(
+            operation="save_to_ticket",
+            summary="Save “Findings” to REC-12 as a file",
+            arguments={"work_item": "REC-12", "title": "Findings", "markdown": "x"},
+            target={"work_item_key": "REC-12", "path": "handed_file"},
+        )
+    )
+    assert handed.title_phrase == Phrase(key="title.save_file", params={"ticket": "REC-12"})
     assert_plain(save)
 
 
@@ -484,7 +500,7 @@ def test_every_verb_a_write_title_can_start_with_is_a_phrase_key() -> None:
     from tranibor_api.services.action_preview import PHRASES, WRITE_VERBS
 
     keyed = {key for key in PHRASES if key.startswith("title.write.")}
-    assert keyed == {f"title.write.{v}" for v in WRITE_VERBS}
+    assert keyed == {f"title.write.{v}" for v in WRITE_VERBS} | {"title.write.other"}
 
 
 def test_a_task_proposals_summary_and_receipt_are_phrases_in_the_manifests_languages() -> None:
@@ -514,13 +530,13 @@ def test_a_task_proposals_summary_and_receipt_are_phrases_in_the_manifests_langu
     assert summary_phrase_of(task()) == Phrase(
         key="summary.task_start_asked", params={"question": "Is the sector overheated?"}
     ), "no description: the keyed fallback"
-    assert summary_phrase_of(_row(kind="launch", target={"project": "p", "workflow": "w"})) is None
     marked = task(description="Research a question in the background.", description_i18n=fr)
     marked.tainted_restricted = True
-    assert summary_phrase_of(marked) is None, (
-        "a marked proposal keeps its English summary, which carries the mark"
+    phrase = summary_phrase_of(marked)
+    assert phrase is not None and phrase.marked and phrase.key == "summary.task_asked", (
+        "a marked proposal's phrase carries the mark, the web says it in the person's language"
     )
-    assert summary_phrase_of(_row()) is None, "only a task's summary is a phrase"
+    assert asked is not None and not asked.marked
 
     receipt = receipt_of(task(description="Research a question in the background.", description_i18n=fr))
     assert receipt is not None and receipt.text == "Started: Research a question in the background"
@@ -533,3 +549,61 @@ def test_a_task_proposals_summary_and_receipt_are_phrases_in_the_manifests_langu
     assert undescribed is not None and undescribed.phrase == Phrase(
         key="receipt.created", params={"key": "ASK-1"}
     ), "a task with no description keeps the older receipt"
+
+
+def test_every_kinds_summary_is_a_plain_phrase_not_the_stored_technical_text() -> None:
+    """S63-126 (#2696): the pending line, the Ask home and the embedded assistant showed `action.summary`
+    (`need: operation({json})`, ``start `wf` in `project` (launch)``) for every kind but a task."""
+    write = _row(
+        need="crm",
+        operation="createIssue",
+        summary='crm: createIssue({"title": "x", "labels": ["a"]})',
+        arguments={"title": "x", "labels": ["a"]},
+    )
+    bound = _row(
+        need="tranibor",
+        operation="start",
+        kind="launch",
+        summary="start `triage-wf` in `rec` (launch): Senior dev",
+        arguments={"title": "Senior dev"},
+        target={"project": "rec", "workflow": "triage-wf"},
+    )
+    unknown = _row(need="crm", operation="frobnicate", summary='crm: frobnicate({"a": 1})')
+    pause = _row(
+        operation="item_action",
+        summary="Pause REC-12 at step Screening",
+        arguments={"work_item": "REC-12", "action": "pause"},
+        target={"work_item_key": "REC-12"},
+    )
+    expected = {
+        "write": (write, Phrase(key="title.write.create", params={"object": "issue"})),
+        "bound": (
+            bound,
+            Phrase(key="title.start_workflow", params={"workflow": "triage-wf", "project": "rec"}),
+        ),
+        "unknown": (unknown, Phrase(key="title.write.other", params={"title": "Frobnicate"})),
+        "pause": (pause, Phrase(key="title.item_action.pause", params={"ticket": "REC-12"})),
+    }
+    for name, (row, phrase) in expected.items():
+        assert summary_phrase_of(row) == phrase, name
+        row.tainted_restricted = True
+        marked = summary_phrase_of(row)
+        assert marked is not None and marked.marked and marked.key == phrase.key, name
+        assert marked.model_dump(mode="json", exclude_unset=False)["marked"] is True
+    assert "marked" not in phrase.model_dump(mode="json"), "additive: absent when false"
+
+
+def test_the_mcp_door_reads_the_plain_title_with_the_mark_of_a_restricted_draft() -> None:
+    """S63-126: `To confirm:` named the stored summary (JSON, slugs); it names the readable title."""
+    from tranibor_api.services.action_preview import readable_title_of
+    from tranibor_api.services.conversation_web import MARKED_SUMMARY
+
+    row = _row(
+        need="crm",
+        operation="createIssue",
+        summary='crm: createIssue({"title": "x"})',
+        arguments={"title": "x"},
+    )
+    assert readable_title_of(row) == "Create issue"
+    row.tainted_restricted = True
+    assert readable_title_of(row) == f"Create issue{MARKED_SUMMARY}"
