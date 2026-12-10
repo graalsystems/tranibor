@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import json
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Header, Path, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from tranibor_adapters.errors import AdapterError, UpstreamError
+from tranibor_adapters.tracker.assignees import BY_FORGE, BY_ID
 from tranibor_contracts import InboundEvent, InboundEventType, wire
 from tranibor_contracts.wire import read_header, with_twin_headers
 from tranibor_core import utcnow
@@ -39,7 +41,7 @@ from ..services import (
 )
 from ..services.decision_ledger import ended_issue_reopened, observe_reopening
 from ..services.initiator import initiator
-from ..services.linked_accounts import github_member
+from ..services.linked_accounts import commenter_link
 from ..services.recurrence import restart_work_item, says_back_to_work
 from ..services.routing import with_tracker
 from ..services.tracker_assignee import (
@@ -307,26 +309,60 @@ CONTROL_VERBS = frozenset({"pause", "resume", "stop"})
 COMMAND_MARKER = wire.marker("command")  # formerly `<!-- choregos:command -->` (ADR 0226)
 
 
-LINK_HINT = "you can link your GitHub account on My account (or an organisation administrator declares it)"
+LINK_HINT = (
+    "you can link your forge account from My account in the console, by signing in to the forge: an account "
+    "an administrator only declared does not run commands"
+)
+#: The forges a comment command may come from, as the replies name them.
+FORGE_NAMES = {"github": "GitHub", "gitlab": "GitLab", "forgejo": "Forgejo"}
+
+
+@dataclass(frozen=True, slots=True)
+class CommandAnswer:
+    """What a `/tranibor pause|resume|stop` comment got: the reply posted on the ticket, and the audit
+    action it leaves when the command did not run (`None`: it ran, and `apply_control` audited it)."""
+
+    reply: str | None
+    action: str | None = "tracker.command.redirected"
+    reason: str = "not_linked"
+    detail: dict[str, Any] = field(default_factory=dict)
 
 
 async def _control_from_a_signed_comment(
-    session: Any, project: Project, item: WorkItem, event: InboundEvent, verb: str
-) -> str | None:
-    """Apply pause, resume or stop with the rights of the member whose GitHub user id sent the comment.
+    session: Any, project: Project, item: WorkItem, event: InboundEvent, verb: str, signed_by: str | None
+) -> CommandAnswer:
+    """Apply pause, resume or stop with the rights of the member whose forge account wrote the comment.
 
-    Honoured only when the delivery is a GitHub one verified by its HMAC (a secret is configured, or the
-    delivery was refused) and the commenter's numeric id is linked to a member of the project's
-    organisation. A login, a username or a display name is never matched (ADR 0102). Returns the reply,
-    or None when the command is not honoured."""
-    by_id = str(event.payload.get("by_id") or "")
-    if event.source != "github" or not github_app_credentials.webhook_secret() or not by_id:
-        return None
-    # A github.com link, declared or verified (ADR 0161): requiring `verified` is a later switch.
-    identity = await github_member(session, project.org_id, by_id)
-    user = await session.get(User, identity.user_id) if identity is not None else None
+    Honoured only when the delivery was verified by a secret only that forge holds (`signed_by`: the GitHub
+    App's HMAC, GitLab's dedicated token), and the comment's author, by their numeric id ON THE INSTANCE the
+    comment was written on, is a VERIFIED linked account of a member of the project's organisation (ADR 0161,
+    amendment of 2026-12-10, owner decision). A login, a username or a display name is never matched (ADR
+    0102). A link an administrator only declared is refused, said on the ticket and audited
+    `tracker.command.refused`; anything else gets the console link (`tracker.command.redirected`)."""
+    if signed_by is None or event.source != signed_by:
+        return CommandAnswer(None, reason="not_signed")
+    by_id = str(event.payload.get(BY_ID) or "")
+    forge = event.payload.get(BY_FORGE)
+    if not by_id or not isinstance(forge, dict):
+        return CommandAnswer(None, reason="no_identity")
+    provider, base_url = str(forge.get("provider") or ""), str(forge.get("base_url") or "")
+    link = await commenter_link(session, project.org_id, provider, base_url, by_id)
+    if link is None:
+        return CommandAnswer(None, detail={"provider": provider, "base_url": base_url, "external_id": by_id})
+    where = {"provider": link.provider, "base_url": link.base_url, "external_id": link.external_id}
+    if not link.verified:
+        return CommandAnswer(
+            f"`/{wire.NAME} {verb}` was not applied: the link of this {FORGE_NAMES.get(provider, provider)} "
+            f"account ({link.base_url}) was declared by an administrator and is not verified. Its member "
+            "verifies it from My account in the console, by signing in to the forge; until then, pause, "
+            "resume and stop are done from the work item in the console.",
+            action="tracker.command.refused",
+            reason="link_not_verified",
+            detail={**where, "linked_user_id": link.user_id},
+        )
+    user = await session.get(User, link.user_id)
     if user is None:
-        return None
+        return CommandAnswer(None, detail=where)
     # Not narrowed and not attributed: a delivery with several commands must not leave the session
     # scoped to, or attributed to, the first member.
     principal = await principal_for_user(session, user, narrow=False)
@@ -343,14 +379,16 @@ async def _control_from_a_signed_comment(
             "tracker",
         )
     except ApiError as refused:
-        return f"`/{wire.NAME} {verb}` was not applied: {refused.detail}"
+        return CommandAnswer(f"`/{wire.NAME} {verb}` was not applied: {refused.detail}", action=None)
     except InterpreterNotRunningError:
-        return f"`/{wire.NAME} {verb}` was not applied: the work item is not running"
-    return f"Done: {verb} by {user.email}"
+        return CommandAnswer(
+            f"`/{wire.NAME} {verb}` was not applied: the work item is not running", action=None
+        )
+    return CommandAnswer(f"Done: {verb} by {user.email}", action=None)
 
 
 async def _answer_tracker_command(
-    session: Any, project: Project, item: WorkItem, event: InboundEvent
+    session: Any, project: Project, item: WorkItem, event: InboundEvent, signed_by: str | None = None
 ) -> None:
     """Answer a `/tranibor ...` comment (or the former `/choregos ...`) with a console link, and audit it.
 
@@ -359,21 +397,20 @@ async def _answer_tracker_command(
     verb = str(event.payload.get("verb") or "")
     by = event.payload.get("by")
     base = await org_base_url_of_id(session, project.org_id)
-    answered_by_a_member = False
     if verb in DECISION_VERBS:
         link = f"{base}/inbox"
-        text = (
+        answer = CommandAnswer(
             f"`/{wire.NAME} {verb}` is not taken from a comment: a decision is made in the console, "
-            f"after a fresh sign-in: {link}"
+            f"after a fresh sign-in: {link}",
+            reason="decision",
         )
     else:
-        done = await _control_from_a_signed_comment(session, project, item, event, verb)
-        answered_by_a_member = done is not None
-        link = f"{base}/p/{project.slug}/items/{item.id}"
-        text = done or (
-            f"`/{wire.NAME} {verb}` is not taken from this comment: pause, resume and stop are done from "
-            f"the work item in the console: {link}. {LINK_HINT[0].upper()}{LINK_HINT[1:]}."
-        )
+        answer = await _control_from_a_signed_comment(session, project, item, event, verb, signed_by)
+    link = f"{base}/p/{project.slug}/items/{item.id}"
+    text = answer.reply or (
+        f"`/{wire.NAME} {verb}` is not taken from this comment: pause, resume and stop are done from "
+        f"the work item in the console: {link}. {LINK_HINT[0].upper()}{LINK_HINT[1:]}."
+    )
     try:
         _, tracker = await tickets.project_tracker(session, project)
         if tracker is not None:
@@ -382,18 +419,20 @@ async def _answer_tracker_command(
         logger.warning(
             "tracker command not answered", project=project.slug, work_item=item.id, reason=str(failure)
         )
-    if answered_by_a_member:
+    if answer.action is None:
         return
     await record(
         session,
         None,
-        "tracker.command.redirected",
+        answer.action,
         org_id=project.org_id,
         target_type="work_item",
         target_id=item.id,
         verb=verb,
         by=by,
         source=event.source,
+        reason=answer.reason,
+        **answer.detail,
     )
 
 
@@ -406,6 +445,7 @@ async def dispatch(
     events: list[InboundEvent],
     project_of: Project | None = None,
     tracker_of: TrackerOf | None = None,
+    signed_by: str | None = None,
 ) -> int:
     """Route each event: a signal to its work item's workflow, or a start on `agent-ready`.
 
@@ -414,7 +454,11 @@ async def dispatch(
 
     `tracker_of`: what the tracker says about the ticket, re-read from the tracker (never from the
     payload): a work item born of the event carries it as `fields.tracker`, and an existing one has it
-    replaced, so a requester or an answer changed in the tracker reaches the next stage (S51-04)."""
+    replaced, so a requester or an answer changed in the tracker reaches the next stage (S51-04).
+
+    `signed_by`: the forge whose own secret verified the delivery (`github`: the App's HMAC; `gitlab`: its
+    dedicated token, not the shared one). Only that forge's `/tranibor pause|resume|stop` comments may run,
+    and only for a verified linked account (ADR 0161, amendment of 2026-12-10)."""
     delivered = 0
     for received in events:
         project = project_of or await project_for(
@@ -507,7 +551,7 @@ async def dispatch(
             delivered += _card_move(session, project, event, item, created=created, key=key)
             continue
         if event.type == InboundEventType.HUMAN_DECISION:
-            await _answer_tracker_command(session, project, item, event)
+            await _answer_tracker_command(session, project, item, event, signed_by)
             delivered += 1
             continue
         try:
@@ -747,7 +791,8 @@ async def github_webhook(
     from tranibor_adapters.tracker.github_events import parse_github_event
 
     events = parse_github_event(x_github_event, x_github_delivery, json_body(body))
-    delivered = await dispatch(session, events)
+    # Verified by the App's HMAC only when a secret is set: without one, no comment runs a command.
+    delivered = await dispatch(session, events, signed_by="github" if secret else None)
     response.status_code = status.HTTP_202_ACCEPTED
     return WebhookAck(accepted=True, events=delivered)
 
@@ -1252,7 +1297,12 @@ async def gitlab_webhook(
     x_gitlab_event_uuid: Annotated[str, Header()] = "",
 ) -> WebhookAck:
     body = await request.body()
-    if not verify_shared_secret(get_settings().generic_webhook_secret, x_gitlab_token):
+    settings = get_settings()
+    # GitLab sends its secret token in clear, it does not sign. The shared secret is held by every unsigned
+    # sender (Alertmanager, Jira, Azure, ServiceNow): it delivers events, never a command. GitLab's own
+    # token, held by the GitLab webhooks only, also lets a verified member's comment command run.
+    own = verify_shared_secret(settings.gitlab_webhook_secret, x_gitlab_token)
+    if not own and not verify_shared_secret(settings.generic_webhook_secret, x_gitlab_token):
         raise unauthorized("invalid GitLab token")
     delivery = x_gitlab_event_uuid or body_digest(body)
     if await already_seen(session, "gitlab", delivery, x_gitlab_event, body):
@@ -1261,7 +1311,7 @@ async def gitlab_webhook(
     from tranibor_adapters.tracker.gitlab_events import parse_gitlab_event
 
     events = parse_gitlab_event(x_gitlab_event, delivery, json_body(body))
-    delivered = await dispatch(session, events)
+    delivered = await dispatch(session, events, signed_by="gitlab" if own else None)
     return WebhookAck(accepted=True, events=delivered)
 
 

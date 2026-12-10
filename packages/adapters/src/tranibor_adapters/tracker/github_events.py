@@ -30,7 +30,7 @@ from ..forge_events import (
     PR_SYNCHRONIZED,
     forge_events,
 )
-from .assignees import event_fields, ids_of, instance_of_page
+from .assignees import commenter_fields, event_fields, ids_of, instance_of_page
 
 #: `/tranibor <verb>`, or the former `/choregos <verb>`: a comment written before the upgrade, or by a person
 #: who still types the former word, is the same command (ADR 0226, R9c).
@@ -158,7 +158,14 @@ def _issue_comment(delivery_id: str, payload: dict[str, Any]) -> list[InboundEve
                     "argument": command["argument"],
                     "channel": "tracker",
                     "by": (comment.get("user") or {}).get("login"),
-                    "by_id": str((comment.get("user") or {}).get("id") or ""),
+                    # Its author's numeric id and the instance it is an id of (github.com, or a GitHub
+                    # Enterprise Server by its repository's address): never the login.
+                    **commenter_fields(
+                        instance_of_page(
+                            "github", (payload.get("repository") or {}).get("html_url"), _repo_slug(payload)
+                        ),
+                        comment.get("user"),
+                    ),
                 },
                 **common,
             )

@@ -4035,14 +4035,41 @@ A `/tranibor approve`, `reject`, `answer` or `scope` comment on a routed ticket 
 workflow: a decision stays in the console, after a fresh sign-in. Tranibor replies on the ticket with a
 link to the inbox and records a `tracker.command.redirected` audit entry (ADR 0102).
 
-`/tranibor pause`, `resume` and `stop` are honoured in one case only: a GitHub comment, in a delivery
-verified by its HMAC (`TRANIBOR_GITHUB_WEBHOOK_SECRET` is set), by a github.com account linked to a member
-of the project's organisation. The command runs with that member's own rights (a developer or
-above), is audited as `workitem.pause`, `workitem.resume` or `workitem.stop` on the channel `tracker`,
-and Tranibor confirms on the ticket. A login is never matched, so a renamed account inherits nothing.
-Jira, Azure Boards, ServiceNow and GitLab comments, and any delivery that carries only the shared secret, are never honoured: a
-display name or a username is not a stable identity. Anyone else gets the console link, with a note on
-how to link their account. A reply that cannot be posted never fails the webhook.
+`/tranibor pause`, `resume` and `stop` are honoured from a comment on two forges, and only for a **verified**
+linked account (owner decision of 2026-12-10, [ADR 0161](adr/0161-a-member-links-their-forge-accounts.md),
+amendment of 2026-12-10):
+
+- **GitHub** (github.com and GitHub Enterprise Server): an issue or pull request comment, in a delivery verified
+  by its HMAC (`TRANIBOR_GITHUB_WEBHOOK_SECRET`, or the secret of the App created from a manifest, is set). A
+  GitHub Enterprise Server delivers to the same `/api/v1/webhooks/github`, signed with the same secret: whoever
+  holds that secret can sign for every GitHub instance, so give it only to the instances you trust as much as
+  github.com.
+- **GitLab** (gitlab.com and self-managed): a note on an issue, in a delivery whose secret token is GitLab's
+  own, `TRANIBOR_GITLAB_WEBHOOK_SECRET` (the chart's `gitlab-webhook-secret` entry of the API secret; with an
+  ExternalSecret, `tranibor-api.externalSecrets.gitlabWebhookSecret: true` once the vault holds it). The
+  endpoint still accepts the shared `TRANIBOR_GENERIC_WEBHOOK_SECRET` for every other event, but a note
+  delivered under it never runs a command: the shared secret is also held by Alertmanager, Jira, Azure and
+  ServiceNow, and whoever holds it could write any GitLab user id. GitLab sends the token in clear and does
+  not sign the body, so this token is as strong as the transport and the people who configure the webhooks.
+
+The comment's author is matched by the forge instance the comment was written on (the repository's or the
+project's page, its relative URL root included) **and** their numeric user id there, never by a login: the same
+id on another instance of the same forge, or on github.com, is another person. The link must be **verified**:
+made by the member signing in to the forge from **My account**. A link an administrator only declared (by login,
+or by numeric user id) never runs a command, whatever the forge: Tranibor answers on the ticket that the link is
+declared and not verified, and how its member verifies it, without naming the member, and records a
+`tracker.command.refused` audit entry (`reason: link_not_verified`, the forge, its instance, the numeric id and
+the member's id). A verified link runs the command with that member's own rights (a developer or above); it is
+audited as `workitem.pause`, `workitem.resume` or `workitem.stop` on the channel `tracker`, and Tranibor confirms
+on the ticket. A renamed account inherits nothing.
+
+Everything else gets the console link, with a note on how to link an account, and a
+`tracker.command.redirected` audit entry whose `reason` says why: `not_signed` (an unsigned delivery, or a GitLab
+note under the shared secret), `no_identity` (no numeric id, or no instance the platform recognises),
+`not_linked` (no member's link names that account on that instance). Jira, Azure Boards and ServiceNow comments
+are never honoured: a display name or a username is not a stable identity. **Forgejo** comments do not reach the
+platform today: a tracker plugin's `tracker_parse_event` hands over an event's kind and item key, never a comment
+or its author, so a Forgejo link runs no comment command. A reply that cannot be posted never fails the webhook.
 
 Moving a card on the tracker board (GitHub Projects, Jira) does not move the work item: the board
 follows Tranibor, not the reverse (ADR 0102). Move a work item from the console.
@@ -4077,9 +4104,10 @@ under the organisation's egress allowlist (an unknown login is refused). The for
 for github.com, the instance itself otherwise) must be open there: when it is not, the API answers the governed
 "add"'s 409 `egress_required` and the console opens the network panel, where an administrator opens the host and
 the declaration goes on (`allow_egress`), and anyone else sees who decides and files a request (OR-1204-17).
-What a link does today, said on the card: a `/tranibor pause|resume|stop` comment from a linked **github.com**
-account runs with the member's rights; links on GitHub Enterprise Server, GitLab and Forgejo are recorded and shown,
-and nothing acts on them yet.
+What a link does, said on the card: once **verified**, a `/tranibor pause|resume|stop` comment from that account
+on github.com, a GitHub Enterprise Server or GitLab runs with the member's rights (see "Work items" above), and
+an issue assigned to it offers the work item to the member; a declared link does neither. Forgejo comments do not
+reach the platform, so a Forgejo link runs no comment command.
 
 A forge that hides its profiles from anonymous readers (GitHub Enterprise Server in private mode, a GitLab whose
 restricted visibility levels include Public) answers the lookup 401 or 403: the API answers 422 with the code
@@ -4101,8 +4129,9 @@ lookup nor a member's sign-in (whose code exchange and user read are server to s
 lookup recognises it by a redirect or an HTML page where JSON was asked, and answers 422 `forge_behind_proxy`; the
 administrator can still declare the account by its numeric user id, which stays **Declared**, not verified. An
 account declared by id is shown as **Declared**, not verified, until the member links it themself. One forge account belongs to one member of an organisation, whichever way it was
-linked. Today a declared github.com link is honoured for the signed comments above like a verified one (it
-always was); requiring `verified` is a later switch. A verified link also makes the member the one a work item
+linked. A declared link, github.com's included (and the links the S66-41 migration copied from the former
+tracker identities, which are declared), runs no comment command (owner decision of 2026-12-10):
+its member links the account from **My account** to verify it. A verified link also makes the member the one a work item
 is **offered** to when its tracker assigns the issue to that forge account (GitHub, GitLab, a Forgejo tracker
 plugin; [ADR 0247](adr/0247-a-work-item-has-a-responsible-person.md) §8): matched by the numeric id on the same
 instance, never by login, the first assignee in the tracker's order who may hold the item. A declared link

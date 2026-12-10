@@ -430,6 +430,10 @@ spec:
             - name: TRANIBOR_GENERIC_WEBHOOK_SECRET
               # Optional: when empty, `verify_shared_secret` returns False: Jira, GitLab and the generic webhook refuse.
               valueFrom: { secretKeyRef: { name: {{ .Values.global.apiSecretRef }}, key: generic-webhook-secret, optional: true } }
+            - name: TRANIBOR_GITLAB_WEBHOOK_SECRET
+              # Optional: GitLab's own webhook token. Absent, GitLab notes are still delivered under the
+              # shared secret, and a `/tranibor pause|resume|stop` note never runs (ADR 0161, 2026-12-10).
+              valueFrom: { secretKeyRef: { name: {{ .Values.global.apiSecretRef }}, key: gitlab-webhook-secret, optional: true } }
             - name: TRANIBOR_GITHUB_APP_ID
               # Optional: a tenant without a GitHub App has none.
               valueFrom: { secretKeyRef: { name: {{ .Values.global.apiSecretRef }}, key: github-app-id, optional: true } }

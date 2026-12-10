@@ -3678,12 +3678,12 @@
       {
         "key": "before",
         "title": "Before you start",
-        "markdown": "- A GitLab project where you are a Maintainer (to create a token and a webhook).\n- The platform's shared webhook secret (`TRANIBOR_GENERIC_WEBHOOK_SECRET`), held by whoever operates\n  Tranibor: GitLab sends it as the webhook's secret token, and without it the endpoint refuses every\n  delivery."
+        "markdown": "- A GitLab project where you are a Maintainer (to create a token and a webhook).\n- The platform's shared webhook secret (`TRANIBOR_GENERIC_WEBHOOK_SECRET`), held by whoever operates\n  Tranibor: GitLab sends it as the webhook's secret token, and without it the endpoint refuses every\n  delivery. Or, for members' `/tranibor pause|resume|stop` notes to run, GitLab's own token\n  (`TRANIBOR_GITLAB_WEBHOOK_SECRET`), which the endpoint accepts as well: a note delivered under the shared\n  secret never runs a command."
       },
       {
         "key": "at",
         "title": "At GitLab",
-        "markdown": "1. Project, Settings, **Access tokens**, **Add new token**: role **Developer**, scope **api**, and an\n   expiry. Copy the token when it is shown.\n2. Project, Settings, **Webhooks**, **Add new webhook**: URL `https://tranibor.example.com/api/v1/webhooks/gitlab`, **Secret token**\n   the platform's shared webhook secret, and triggers **Issues events**, **Comments** and **Merge request\n   events**."
+        "markdown": "1. Project, Settings, **Access tokens**, **Add new token**: role **Developer**, scope **api**, and an\n   expiry. Copy the token when it is shown.\n2. Project, Settings, **Webhooks**, **Add new webhook**: URL `https://tranibor.example.com/api/v1/webhooks/gitlab`, **Secret token**\n   GitLab's own token if the operator set one, else the platform's shared webhook secret, and triggers **Issues events**, **Comments** and **Merge request\n   events**."
       },
       {
         "key": "permissions",
