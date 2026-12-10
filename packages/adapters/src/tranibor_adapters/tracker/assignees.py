@@ -30,6 +30,10 @@ FORGE: Final = "assignee_forge"
 CHANGED: Final = "assignees_changed"
 #: The most ids read from one item: an issue has a handful of assignees, never hundreds.
 MAX_IDS: Final = 20
+#: The keys a `/tranibor` comment's event carries its author under: the stable numeric id and the forge
+#: instance it belongs to (ADR 0161, amendment of 2026-12-10). The login (`by`) is shown, never matched.
+BY_ID: Final = "by_id"
+BY_FORGE: Final = "by_forge"
 
 
 def forge_instance(provider: str, base_url: str | None) -> ForgeInstance | None:
@@ -95,6 +99,16 @@ def event_fields(forge: ForgeInstance | None, ids: Iterable[str], *, changed: bo
         IDS: list(ids),
         FORGE: forge.model_dump() if forge is not None else None,
         CHANGED: changed,
+    }
+
+
+def commenter_fields(forge: ForgeInstance | None, person: Any, key: str = "id") -> dict[str, Any]:
+    """What a `/tranibor` comment's event says of its author: their stable id on the instance, and the
+    instance. An author without an id, or a page that is not on a forge instance, names nobody."""
+    value = person.get(key) if isinstance(person, Mapping) else None
+    return {
+        BY_ID: _id(value) or "",
+        BY_FORGE: forge.model_dump() if forge is not None else None,
     }
 
 

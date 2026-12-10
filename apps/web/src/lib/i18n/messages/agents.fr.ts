@@ -409,6 +409,10 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.access.title": "Ce qu'il atteint", // lang: fr-ok
   "agents.access.projectHint":
     "Ce que la version atteint dépend du projet qui l'exécute.", // lang: fr-ok
+  "agents.access.export":
+    "Exporter ce que la plateforme lui impose dans ce projet :", // lang: fr-ok
+  "agents.access.exportSheet": "la fiche (Markdown)", // lang: fr-ok
+  "agents.access.exportDocument": "le document (JSON)", // lang: fr-ok
   "agents.access.noProject":
     "Aucun projet que vous pouvez lire : l'accès se résout dans un projet.", // lang: fr-ok
   "agents.governance.diverges":
@@ -1420,7 +1424,7 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.facts.lifecycle": "Cycle de vie", // lang: fr-ok
   "agents.facts.lifecycleHint":
     "Où il en est de sa vie (brouillon, actif, déprécié, retiré) : se change dans l'onglet Cycle de vie.", // lang: fr-ok
-  "agents.facts.version": "Diffusion", // lang: fr-ok
+  "agents.facts.version": "Livraison", // lang: fr-ok
   "agents.facts.productionHint":
     "La production exécute la version {version} (la plus récente est la v{latest}). Promouvoir une autre version la déplace, dans l'onglet Cycle de vie.", // lang: fr-ok
   "agents.facts.testing": "Test", // lang: fr-ok

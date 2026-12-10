@@ -22,7 +22,7 @@ from ..forge_events import (
     PR_SYNCHRONIZED,
     forge_events,
 )
-from .assignees import event_fields, ids_of, instance_of_page
+from .assignees import commenter_fields, event_fields, ids_of, instance_of_page
 from .github_events import parse_command
 
 
@@ -143,6 +143,16 @@ def _note(delivery_id: str, payload: dict[str, Any]) -> list[InboundEvent]:
                     "argument": command["argument"],
                     "channel": "tracker",
                     "by": author,
+                    # The note's author by numeric id on the instance the project sits on (ADR 0161,
+                    # amendment of 2026-12-10): the username is shown, never matched.
+                    **commenter_fields(
+                        instance_of_page(
+                            "gitlab",
+                            (payload.get("project") or {}).get("web_url"),
+                            (payload.get("project") or {}).get("path_with_namespace"),
+                        ),
+                        payload.get("user"),
+                    ),
                 },
                 **common,
             )

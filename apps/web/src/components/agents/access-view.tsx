@@ -17,7 +17,7 @@ import {
   ReadState,
   Select,
 } from "@/components/ui";
-import { api } from "@/lib/api";
+import { agentExportUrl, api } from "@/lib/api";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { BY_SIZE, resolveModel, type ResolvedModel } from "@/lib/model-resolution";
 import { reachability } from "@/lib/outposts";
@@ -365,6 +365,30 @@ export function AgentAccessCard({
           <>
             <ReadState lecture={access} quoi="what it reaches" />
             {access.data && <AccessBody access={access.data} org={org} />}
+            {chosen != null && (
+              <p
+                className="flex flex-wrap items-baseline gap-x-3 text-sm"
+                data-testid="access-export"
+              >
+                <span className="text-ink-muted">{t("agents.access.export")}</span>
+                <a
+                  href={agentExportUrl(org, slug, "markdown", chosen, version)}
+                  download
+                  className="underline"
+                  data-testid="access-export-sheet"
+                >
+                  {t("agents.access.exportSheet")}
+                </a>
+                <a
+                  href={agentExportUrl(org, slug, "json", chosen, version)}
+                  download
+                  className="underline"
+                  data-testid="access-export-json"
+                >
+                  {t("agents.access.exportDocument")}
+                </a>
+              </p>
+            )}
           </>
         )}
       </div>

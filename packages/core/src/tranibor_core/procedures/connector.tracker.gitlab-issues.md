@@ -22,14 +22,16 @@ fields:
 - A GitLab project where you are a Maintainer (to create a token and a webhook).
 - The platform's shared webhook secret (`TRANIBOR_GENERIC_WEBHOOK_SECRET`), held by whoever operates
   Tranibor: GitLab sends it as the webhook's secret token, and without it the endpoint refuses every
-  delivery.
+  delivery. Or, for members' `/tranibor pause|resume|stop` notes to run, GitLab's own token
+  (`TRANIBOR_GITLAB_WEBHOOK_SECRET`), which the endpoint accepts as well: a note delivered under the shared
+  secret never runs a command.
 
 ## At GitLab
 
 1. Project, Settings, **Access tokens**, **Add new token**: role **Developer**, scope **api**, and an
    expiry. Copy the token when it is shown.
 2. Project, Settings, **Webhooks**, **Add new webhook**: URL `{{webhook_url:gitlab}}`, **Secret token**
-   the platform's shared webhook secret, and triggers **Issues events**, **Comments** and **Merge request
+   GitLab's own token if the operator set one, else the platform's shared webhook secret, and triggers **Issues events**, **Comments** and **Merge request
    events**.
 
 ## Permissions

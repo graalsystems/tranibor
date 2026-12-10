@@ -16,7 +16,7 @@ import {
   refusalOf,
   type OutpostRefusal,
 } from "@/lib/outposts";
-import { dockerEnrol, helmEnrol } from "@/lib/outpost-install";
+import { helmEnrol, systemdEnrol } from "@/lib/outpost-install";
 import type { OutpostEnrolmentCreated } from "@/lib/types";
 import { RefusalNote } from "./refusal";
 
@@ -29,15 +29,12 @@ import { RefusalNote } from "./refusal";
 export function EnrolInstance({
   org,
   slug,
-  release = null,
   unavailable = null,
   onIssued,
   onDone,
 }: {
   org: string;
   slug: string;
-  /** The release the platform runs (`0.30.4`): the image the Docker command names. */
-  release?: string | null;
   /** Why the deployment would refuse a token (switched off, no signing key), said in place of the button. */
   unavailable?: string | null;
   /** A token is on screen: an instance is about to appear. */
@@ -166,7 +163,7 @@ export function EnrolInstance({
                 {t("admin.enrol.withDocker")}
               </p>
               <Extrait
-                code={dockerEnrol(slug, release, issued.token)}
+                code={systemdEnrol(issued.token)}
                 testId="outpost-enrol-docker"
               />
               <p className="text-xs text-ink-muted">

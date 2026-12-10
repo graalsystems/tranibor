@@ -141,6 +141,18 @@ describe("the Access tab", () => {
     expect(nav.replace).toHaveBeenCalledWith("/agents/developer?tab=access&project=billing-api");
   });
 
+  it("offers the export of what the platform enforces, in the chosen project (S90-22, ADR 0249)", async () => {
+    query.current = new URLSearchParams("tab=access&project=hr-portal");
+    await open();
+    const exported = await screen.findByTestId("access-export");
+    const sheet = within(exported).getByTestId("access-export-sheet");
+    const json = within(exported).getByTestId("access-export-json");
+    expect(sheet.getAttribute("href")).toBe("/api/v1/orgs/acme/agents/developer/export?format=markdown&project=hr-portal");
+    expect(json.getAttribute("href")).toBe("/api/v1/orgs/acme/agents/developer/export?format=json&project=hr-portal");
+    expect(sheet.hasAttribute("download") && json.hasAttribute("download")).toBe(true);
+    expect(exported.textContent).toContain("the sheet (Markdown)");
+  });
+
   it("keeps the clients card of an external agent beside it", async () => {
     vi.mocked(api.agent).mockResolvedValue(developer("external"));
     await open();

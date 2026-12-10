@@ -113,7 +113,7 @@ agent pod is scheduled beside it. The `cluster-proof` CI job runs both, on kind 
 
 ```bash
 helm upgrade --install tranibor oci://ghcr.io/graalsystems/charts/tranibor \
-  --version 0.31.5 --namespace tranibor --create-namespace \
+  --version 0.31.7 --namespace tranibor --create-namespace \
   -f my-values.yaml
 ```
 
@@ -2418,7 +2418,7 @@ and Ecphoria the chart already carried, the two pieces a bare cluster lacked:
 | The egress proxy and NetworkPolicies | **On**, with the egress gate; the object store and Keycloak are walled like the PostgreSQL (the store admits only the API, the backup and its bucket Job; a runner reaches neither) |
 
 ```bash
-helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.31.5 \
+helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.31.7 \
   -n tranibor --create-namespace \
   -f values/all-in-one.yaml -f my-site.yaml     # all-in-one.yaml is in charts/tranibor/values/ of the chart
 ```
@@ -2952,7 +2952,7 @@ being killed by its liveness probe (#2139) can return to the defaults.
 
 ```bash
 curl -s https://<api-host>/edition
-{"edition":"community","features":[],"version":"0.31.5","publisher":null,"edition_version":null}
+{"edition":"community","features":[],"version":"0.31.7","publisher":null,"edition_version":null}
 ```
 
 `version` is the core's. `publisher` and `edition_version` are announced by the edition's plugin:
@@ -3043,6 +3043,14 @@ the sink URL, `…/api/v1/webhooks/tekton?token=<secret>` (the former spelling w
 see "Upgrading to 0.24"). On any deployed instance (`staging` or `prod`, or any instance served over https whatever its
 `TRANIBOR_ENV`), an unsigned GitHub or Tekton webhook, whose secret is not configured, is refused with a 401;
 only a local http instance accepts it.
+
+`TRANIBOR_GITLAB_WEBHOOK_SECRET` (optional, the `gitlab-webhook-secret` entry of the API secret; with an
+ExternalSecret, `tranibor-api.externalSecrets.gitlabWebhookSecret: true` once the vault holds the property) is
+GitLab's own webhook token. `…/api/v1/webhooks/gitlab` accepts it beside the shared secret, and it is the only
+one under which a verified member's `/tranibor pause|resume|stop` note runs ([ADR
+0161](adr/0161-a-member-links-their-forge-accounts.md), amendment of 2026-12-10): the shared secret is held by
+every unsigned sender above, so a GitLab delivery under it carries events, never a command. Give this token to
+the GitLab webhooks only (the project's or group's **Secret token**).
 
 ### When a secret is not a secret
 

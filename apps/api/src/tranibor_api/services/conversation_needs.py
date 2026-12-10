@@ -5,7 +5,10 @@ need to a connector of the organisation; changing the binding changes neither th
 names the model reads.
 
 A conversation without an installation, and every `mcp_servers` entry that names no bound need, go the plain
-way (`agent_sessions.session_tools`). A need that is unbound or disabled offers no tool.
+way (`agent_sessions.session_tools`). A need that is unbound or disabled offers no tool, and an operation
+the installation switched off (`disabled_operations`, OR-1210, ADR 0281) is never one of its tools: not
+offered to a turn, a task step or a proposal, and refused when a proposal made before is confirmed. The same
+connector keeps every operation its rule allows for any other binding, agent or assistant.
 
 A discussion runs in the person's personal space, and so does a step of one of the installation's tasks
 (`assistant_tasks`, the subscriber's space). No administrator selects that space on a `selected_projects`
@@ -80,8 +83,19 @@ async def _reached_needs(
         lifted = through_binding and binding.lifts_availability
         bound = frozenset({connector}) if lifted else frozenset()
         tools = await tools_of_selection(session, {connector: grants}, project, bound=bound, person=person)
+        # OR-1210 (ADR 0281): what the connector's rule allows, less what this installation switched off.
+        # The broker already dropped what the rule forbids; nothing here adds a tool back.
+        off = set(binding.disabled_operations or [])
         reached.append(
-            (need, binding, [replace(t, name=f"{need}{SEPARATOR}{t.operation.name}") for t in tools.values()])
+            (
+                need,
+                binding,
+                [
+                    replace(t, name=f"{need}{SEPARATOR}{t.operation.name}")
+                    for t in tools.values()
+                    if t.operation.name not in off
+                ],
+            )
         )
     return set(needs), reached
 

@@ -636,6 +636,10 @@ class Settings(BaseSettings):
     #: default: `verify_shared_secret` then refuses everything, and that is intended: the former
     #: default value was published in this repository, and the chart did not inject it.
     generic_webhook_secret: str = ""
+    #: GitLab's own webhook token (optional): accepted beside the shared secret, and the only one under
+    #: which a verified member's `/tranibor pause|resume|stop` note runs (ADR 0161, amendment of
+    #: 2026-12-10). The shared secret is held by every unsigned sender, so it never carries a command.
+    gitlab_webhook_secret: str = ""
 
     # Miscellaneous
     cors_origins: str = "http://localhost:3000"

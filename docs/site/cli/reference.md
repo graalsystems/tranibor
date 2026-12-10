@@ -249,7 +249,33 @@ Options:
 
 ## `tranibor agent`
 
-Agents: import one from a repository or a file (ADR 0260)
+Agents: import one from a repository or a file (ADR 0260), export one's definition (ADR 0249)
+
+### `tranibor agent export`
+
+```text
+Usage: tranibor agent export [OPTIONS] {slug}
+
+  Write the agent's definition as the platform enforces it: what it can do and
+  who approves, what it cannot do and why, what it reads, its bounds and its
+  computed autonomy level (ADR 0249). The file is the API's answer as served:
+  the document validates against `agent-export.schema.json`.
+
+Arguments:
+  slug <str>  The agent's slug.  [required]
+
+Options:
+  --project <str>        Resolve it in this project. Without: the version
+                         alone.
+  --version <int range>  The version (default: the project's, else the
+                         latest).  [x>=1]
+  --format <str>         json, yaml or markdown (a sheet to read).  [default:
+                         json]
+  -o, --output <path>    The file to write; `-` prints it. Default:
+                         <slug>-v<n>.<ext>.
+  --org <str>            The organisation (default: the profile's).
+  --help                 Show this message and exit.
+```
 
 ### `tranibor agent import`
 

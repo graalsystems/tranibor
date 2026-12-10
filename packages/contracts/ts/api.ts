@@ -6112,6 +6112,14 @@ export type AssistantBinding = {
   identity: "service" | "user_exchange" | "user_consent";
   approval?: "none" | "inline" | "console" | null;
   enabled: boolean;
+  /** the operations of the need switched off for this installation (OR-1210, ADR 0281) */
+  disabled_operations?: Array<string>;
+};
+
+/** The operations of a bound need switched off for this installation (OR-1210, ADR 0281). */
+export type AssistantNeedOperations = {
+  /** The whole list of what is off; empty switches every operation back on. */
+  disabled?: Array<string>;
 };
 
 export type AssistantLaunchBind = {
@@ -6428,8 +6436,10 @@ export type SearchResults = {
 export type AssistantNeedOperation = {
   name: string;
   access: string;
-  /** false while the bound connector does not serve it or the organisation keeps it `forbidden`; null outside an installation */
+  /** false while the bound connector does not serve it, the organisation keeps it `forbidden`, or it is switched off for this installation; null outside an installation */
   available?: boolean | null;
+  /** true when those who manage the installation switched it off for this assistant (OR-1210, ADR 0281); null outside an installation */
+  disabled?: boolean | null;
 };
 
 /** The connector an installed need is bound to, as its user may see it (S63-88). */
@@ -9436,6 +9446,7 @@ export interface Operations {
 }>; response: WebhookAck };
   setAgentReleasePolicy: { method: "PUT"; path: "/orgs/{org}/agents/{slug}/release-policy"; body: AgentReleasePolicy; response: Agent };
   setAssistantDefaults: { method: "PUT"; path: "/orgs/{org}/assistant-defaults"; body: AssistantDefaults; response: AssistantDefaults };
+  setAssistantNeedOperations: { method: "PUT"; path: "/orgs/{org}/assistants/{slug}/bindings/{need}/operations"; body: AssistantNeedOperations; response: Assistant };
   setConnectorSecret: { method: "PUT"; path: "/projects/{id}/connectors/{kind}/secrets/{field}"; body: SecretValue; response: Connector };
   setMyConnectorSecret: { method: "PUT"; path: "/me/connector-secrets/{connector}/{field}"; body: MemberSecretValue; response: MyConnectorSecretField };
   setOrgConnectorSecret: { method: "PUT"; path: "/orgs/{org}/connectors/{name}/secrets/{field}"; body: SecretValue; response: OrgConnector };

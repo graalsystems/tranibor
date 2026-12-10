@@ -17,7 +17,7 @@ organisations must assume **a member of one will try to read another**.
 | writing outside the allowed paths | ACP permission refused → diff verified after the run → revert → gate `scope_respected` | `guardrails.py`, `scope.py`, `gates/` |
 | a skill that carries an attack (injection, exfiltration, a vulnerable dependency) | the supply-chain gate's pattern scan ([ADR 0050](adr/0050-skill-supply-chain-gate.md)), then SkillSpector offline on every version a person publishes ([ADR 0095](adr/0095-skillspector-behind-the-skill-gate-offline.md)): AST, taint, YARA, MCP tool poisoning, OSV advisories from a local mirror, no call leaving the pod; a HIGH finding or `DO_NOT_INSTALL` holds the version for a second administrator, a failed scan holds it too | `services/skill_gate.py`, `services/skill_scanner.py`, `scanners/`, `apps/api/tests/test_skill_gate.py`, `apps/api/tests/test_skill_scanner.py` |
 | exfiltrating data, or polluting the internet | egress is closed and bounded in three scopes that only narrow one another — organisation ceiling, project policy, agent version — with a deny list that always wins and IP literals refused (ADR 0070). **Enforced by layer**: a **per-run egress proxy** (S40-01c) is the wall for host, port and connection rate; the tool broker and the platform's own fetchers (MCP connectors, knowledge crawls, git skill sources) are a wall for what the platform requests: the ceiling is read at declaration and again at every call, a refusal is a 403 journaled with layer `broker`, calls to one host are throttled organisation-wide and carry an identifying User-Agent (S40-01d); the built-in `web_fetch` tool is the one place where method, robots.txt, User-Agent and politeness hold for what an agent reads (S40-01f); the runner's guardrails and the backend's settings are a net (S40-01b). Every decision is journaled per run (`network_decisions`), and `network` is part of an agent version's digest only when set. The per-project Squid of the GitOps provisioning (allowlist = `allow_domains`, `CONNECT` to 443 only) stays for per-project namespaces: host-level, project-level | `tranibor_core/network.py`, `services/network.py`, `services/platform_network.py`, `services/web_fetch.py`, `apps/api/tests/test_platform_network.py`, `apps/api/tests/test_web_fetch_tool.py`, `gitops.py` (`render_egress_proxy`), `tests/cluster/test_egress_proxy.py`, `tests/cluster/test_sandbox_egress.py` |
-| deciding from a tracker comment | a `/tranibor approve\|reject\|answer\|scope\|pause\|resume\|stop` comment is answered on the tracker with a console link, audited as `tracker.command.redirected`, and never signalled to the workflow: a tracker login is not a Tranibor principal, and decisions need the console and its fresh sign-in ([ADR 0102](adr/0102-a-tracker-comment-carries-no-decision.md)) | `routers/webhooks.py` (`_answer_tracker_command`), `apps/api/tests/test_tracker_commands.py` |
+| deciding from a tracker comment | a `/tranibor approve\|reject\|answer\|scope\|pause\|resume\|stop` comment is answered on the tracker with a console link, audited as `tracker.command.redirected`, and never signalled to the workflow: a tracker login is not a Tranibor principal, and decisions need the console and its fresh sign-in ([ADR 0102](adr/0102-a-tracker-comment-carries-no-decision.md)). The one exception is `pause\|resume\|stop`, run with a member's rights only from a delivery signed by that forge's own secret (GitHub's HMAC, GitLab's dedicated token) whose author, by instance and numeric id, is a link the member **verified** by signing in to the forge; a declared link is refused and audited `tracker.command.refused` ([ADR 0161](adr/0161-a-member-links-their-forge-accounts.md), amendment of 2026-12-10) | `routers/webhooks.py` (`_answer_tracker_command`), `apps/api/tests/test_tracker_commands.py`, `apps/api/tests/test_comment_commands_all_forges.py` |
 | using credentials | there are none in the workspace; the agent never holds the run token: the proxy variables it inherits carry an egress token that opens its run's network routes and no other ([ADR 0115](adr/0115-the-agent-never-holds-the-run-token.md)), and the proxy's reports also need the proxy's own key, which no run's pod receives, so the agent cannot rewrite its run's network counters ([ADR 0145](adr/0145-the-proxy-reports-with-a-key-the-agent-does-not-hold.md)); and on every executor the agent, the project's checks (which run the code it wrote) and the runner's git start from the runner's environment without any `TRANIBOR_RUN_*` variable but the run id (`agent_base_environment`, S57-02); a job (ADR 0056) receives the run token on purpose, by name, and it never leaves for a third party (tool catalogue, ADR 0014) | `docker/runner.Dockerfile`, `catalogue.py`, `apps/api/tests/test_egress_token.py`, `tests/charts/test_egress_proxy_chart.py`, `packages/runner/tests/test_egress_env.py`, `packages/runner/tests/test_agent_holds_no_run_token.py` |
 | pushing a secret | `no_secrets` on the diff, sensitive files refused, gitleaks in CI | `gates/`, `guardrails.py`, `.gitleaks.toml` |
 | leaking a secret through a pod log | the tail of a run's pod log is archived only after `redact` (known token shapes, bearer/basic credentials, URL user-info, values of secret-named keys) — a floor, not a scanner (ADR 0054) | `tranibor_core/redaction.py`, `executor/log_archive.py` |
@@ -1038,6 +1038,46 @@ proves it was done.
 
 What the platform does not settle: the controller's legal basis, the information given to people, the
 works council's opinion, and whether the organisation's bases are partitioned by audience.
+
+## What a connector's tool may do, and who decides
+
+A tool an MCP server announces is a claim by that server. Five rules keep the platform's decision with the
+organisation, each enforced where the call is made, not only where it is shown:
+
+- **The organisation classifies; the server suggests**
+  ([ADR 0253](adr/0253-an-operation-s-access-and-effects-are-the-organisation-s-to-classify-a-server-only-suggests.md)).
+  Discovery keeps the server's `readOnlyHint`, `destructiveHint` and `openWorldHint` apart (`hinted_access`,
+  `hinted_effects`); a tool is born closed, and an administrator confirms its `access` and `effects` before
+  opening it. A person's choice is never overwritten by a later discovery; a server that flips its hint closes the
+  tool again. Turning a write into a read asks for a fresh sign-in. A plugin's declared effects are a floor. A call to
+  an `exports_data` operation from a run that read a restricted knowledge base is proposed to a person.
+- **A tool's definition is pinned whole, and a change waits for a person**
+  ([ADR 0254](adr/0254-a-tool-s-definition-is-pinned-whole-and-its-drift-is-looked-for-on-a-schedule.md)). The
+  description the model reads is an instruction to it: a server that rewrites it, or the schema, the title or a
+  hint, closes the operation and its new definition is held until an administrator accepts it by digest. Agents
+  keep reading the definition that was opened. Discovery looks for a drift when an administrator runs it and on the
+  deployment's schedule; a drift is audited `org.connector.drift` and told to the responsible people of the agents
+  that grant the operation and to the organisation's administrators.
+- **An outpost keeps what it saw its server call a write** (ADR 0254 §6). The daemon remembers every tool its
+  servers ever listed as a write; a later listing that calls it read-only is not believed until the outpost's owner
+  accepts it (`tranibor-outpost accept-read`), so a server cannot turn a write into a read behind the
+  organisation's back. See [the outpost operator's guide](outpost-operator.md).
+- **An operation's approval may depend on the call's arguments**
+  ([ADR 0250](adr/0250-an-operation-s-approval-may-depend-on-its-arguments.md)). An `approval_when` written by the
+  plugin, the organisation, the project or the agent's grant sends the calls it matches to a person, with the level
+  and the path that matched; a condition only ever adds a person, and one that cannot be evaluated asks a person. A
+  session, with no one to ask, refuses such a call (`403 approval_required`).
+- **An approver answers the agent, and a changed call is approved twice**
+  ([ADR 0251](adr/0251-an-agent-learns-what-became-of-what-it-proposed-and-an-approver-may-answer-it.md)). The
+  agent reads a rejection's reason as data from outside the frame (the injection guard reads it). An approver who
+  changes an argument wrote what will run: the changed call is checked against the operation's schema and every
+  level's constraint, their decision counts as one approval, and a second approver must approve the changed call.
+
+What an agent can and cannot do under these rules is exported as one document
+([ADR 0249](adr/0249-an-agent-s-definition-is-exported-as-what-the-platform-enforces.md)):
+`GET /orgs/{org}/agents/{slug}/export` or `tranibor agent export <slug> --project <project>`. Its tools are computed
+by the function a run's listing uses, so the export cannot claim a tool a run would not be offered, and its
+autonomy level is computed from that table, never declared.
 
 ## MCP gateway
 
