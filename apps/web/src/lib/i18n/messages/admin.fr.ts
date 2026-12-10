@@ -1380,7 +1380,7 @@ export const admin: Record<keyof typeof english, string> = {
     "Son propriétaire enrôle et approuve ses machines. Un administrateur ne peut ni enrôler, ni approuver, ni lire les appels d'un runner : seulement le mettre en pause, le révoquer ou le supprimer.", // lang: fr-ok
   "admin.askSources.title": "Serveurs MCP que Ask peut utiliser", // lang: fr-ok
   "admin.askSources.intro":
-    "Ouvrez un serveur à Ask : la discussion de chaque membre peut utiliser ses outils de lecture, chacun en son nom. Ce qu'un membre peut voir là est ce que Ask voit pour lui. Les outils d'écriture restent fermés.", // lang: fr-ok
+    "Ouvrez un serveur à Ask : la discussion de chaque membre se voit proposer toutes les opérations du serveur, chacun en son nom. Le service qui expose le serveur décide de ce qu'un membre peut y faire, et Ask fait ce qu'il lui permet. Une lecture est appelée ; une écriture est une proposition que le membre confirme. La politique par opération de la page du connecteur ne filtre plus Ask : pour tenir une opération hors d'Ask, fermez le serveur à Ask ou réservez-le à des groupes.", // lang: fr-ok
   "admin.askSources.limit":
     "Au plus {n} outils sont proposés à une discussion, tous serveurs ouverts confondus.", // lang: fr-ok
   "admin.askSources.source": "Serveur", // lang: fr-ok
@@ -1410,7 +1410,7 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.askSources.cannotChange":
     "Seul un administrateur qui peut accorder des outils peut ouvrir ou fermer un serveur.", // lang: fr-ok
   "admin.askSources.noTools":
-    "Aucun outil de lecture n'est ouvert sur ce serveur : ouvrez d'abord ses outils sur la page de son connecteur.", // lang: fr-ok
+    "Ce serveur n'a encore aucune opération : découvrez d'abord ses outils sur la page de son connecteur.", // lang: fr-ok
   "admin.askSources.manage": "Gérer les outils", // lang: fr-ok
   "admin.askSources.empty": "Aucun connecteur dans cette organisation.", // lang: fr-ok
   "admin.askSources.search": "Chercher un serveur", // lang: fr-ok

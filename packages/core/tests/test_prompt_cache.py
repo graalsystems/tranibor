@@ -125,3 +125,64 @@ def test_cache_counters_read_both_spellings() -> None:
     assert anthropic == {"cache_read_tokens": 90, "cache_write_tokens": 10}
     assert cache_counters({"prompt_tokens_details": {"cached_tokens": 5}})["cache_read_tokens"] == 5
     assert cache_counters(None) == {"cache_read_tokens": 0, "cache_write_tokens": 0}
+
+
+def _marked(text: str) -> dict[str, Any]:
+    return {
+        "role": "system",
+        "content": [{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}],
+    }
+
+
+def test_append_to_system_extends_a_string_as_ever() -> None:
+    from tranibor_core.prompt_cache import append_to_system
+
+    message = {"role": "system", "content": "Be brief."}
+    assert append_to_system(message, "Rule.") == {"role": "system", "content": "Be brief.\n\nRule."}
+    assert message["content"] == "Be brief.", "the message given is not changed"
+
+
+def test_append_to_system_keeps_the_breakpoint_on_the_last_text_block() -> None:
+    from tranibor_core.prompt_cache import append_to_system, content_text
+
+    message = _marked("Be brief.")
+    out = append_to_system(message, "Rule.")
+    assert out["content"] == [
+        {"type": "text", "text": "Be brief.\n\nRule.", "cache_control": {"type": "ephemeral"}}
+    ]
+    assert message["content"][0]["text"] == "Be brief.", "the message given is not changed"
+    assert "[{'type'" not in content_text(out["content"])
+
+
+def test_append_to_system_on_a_prepared_body_survives_a_second_pass() -> None:
+    from tranibor_core.prompt_cache import append_to_system, with_prompt_cache
+
+    body = with_prompt_cache(
+        {
+            "model": "claude-x",
+            "messages": [{"role": "system", "content": "S"}, {"role": "user", "content": "q"}],
+        }
+    )
+    body["messages"][0] = append_to_system(body["messages"][0], "R")
+    again = with_prompt_cache(body)
+    assert again["messages"][0]["content"] == [
+        {"type": "text", "text": "S\n\nR", "cache_control": {"type": "ephemeral"}}
+    ]
+
+
+def test_append_to_system_adds_a_text_block_when_there_is_none() -> None:
+    from tranibor_core.prompt_cache import append_to_system
+
+    out = append_to_system({"role": "system", "content": []}, "R")
+    assert out["content"] == [{"type": "text", "text": "R"}]
+
+
+def test_content_text_reads_strings_and_blocks() -> None:
+    from tranibor_core.prompt_cache import content_text
+
+    assert content_text("a") == "a"
+    assert (
+        content_text([{"type": "text", "text": "a"}, {"type": "image_url"}, {"type": "text", "text": "b"}])
+        == "a\n\nb"
+    )
+    assert content_text(None) == ""

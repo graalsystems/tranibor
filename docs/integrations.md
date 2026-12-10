@@ -539,6 +539,13 @@ section); `basic` needs `username`. The server allows about 1 000 calls per hour
 Premium plans.
 
 
+`confirm_argument` (optional, a direct `mcp` connector; S63-129, [ADR 0284](adr/0284-a-two-step-write-is-previewed-at-the-source-and-confirmed-once.md)):
+the name of the boolean argument the server's writes take to preview while it is false and apply when it is
+true (ada: `confirm`). Declare it only when the server really applies nothing while it is false: it is the
+administrator's word, never detected. Ask then previews a write at the source as the person, shows what the
+server says on the card, and applies it with the argument true once the person confirms; the model never
+sees or sets it. It counts for an operation whose input schema has that argument as a boolean.
+
 **For Ask, per person.** A service account makes every reader of the organisation read Jira and Confluence
 with the bot's rights, which Ask never does ([ADR 0277](adr/0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md)): its servers are read as the person. To give Ask the
 tracker, install "Atlassian Rovo" from the library as a **per-person OAuth** server (ADR 0261: probe, register,

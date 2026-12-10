@@ -34,6 +34,7 @@ CURRENT_NAMES = frozenset(
         "tranibor_runs_total",
         "tranibor_run_start_seconds",
         "tranibor_cost_usd_total",
+        "tranibor_assistant_prompt_tokens_total",
         "tranibor_project_daily_cost_usd",
         "tranibor_project_daily_budget_usd",
         "tranibor_first_pass_merge_rate",

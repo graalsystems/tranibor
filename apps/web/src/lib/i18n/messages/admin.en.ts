@@ -1351,7 +1351,7 @@ export const admin = {
     "Its owner enrols and approves its machines. An administrator cannot enrol, approve or read the calls of one: only pause, revoke or delete it.",
   "admin.askSources.title": "MCP servers Ask can use",
   "admin.askSources.intro":
-    "Open a server to Ask and every member's discussion can use its read tools, each member as themselves: what a member may see there is what Ask sees for them. Write tools stay closed.",
+    "Open a server to Ask and every member's discussion is offered every operation the server has, each member as themselves: the service that exposes the server decides what a member may do there, and Ask does what it allows them. A read is called; a write is a proposal the member confirms. The per-operation policy of the connector page no longer filters Ask: to keep an operation from Ask, close the server to Ask or restrict it to groups.",
   "admin.askSources.limit":
     "At most {n} tools are offered to one discussion across all open servers.",
   "admin.askSources.source": "Server",
@@ -1381,7 +1381,7 @@ export const admin = {
   "admin.askSources.cannotChange":
     "Only an administrator who can grant tools may open or close a server.",
   "admin.askSources.noTools":
-    "No read tool is open on this server yet: open its tools on its connector page first.",
+    "This server has no operation yet: discover its tools on its connector page first.",
   "admin.askSources.manage": "Manage tools",
   "admin.askSources.empty": "No connector in this organisation.",
   "admin.askSources.search": "Search servers",

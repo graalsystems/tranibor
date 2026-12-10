@@ -489,12 +489,23 @@ connector to Ask (`org_connectors.offered_to_ask`, audited as `ask.connector.off
 `ask.connector.withdrawn`). Every discussion of the house assistant is then offered that connector's
 operations as `<connector>__<operation>`, at every turn, whoever the member is. What is offered:
 
-- the operations the organisation's policy leaves `allowed` and that no project group restricts (a personal
-  space has none). A **read** is called. A **write** is a proposal (S63-121): calling it changes nothing, the
-  member sees a card and confirms or refuses it, and only then does the source act, as them. An operation under
-  `approval` or `forbidden` is not offered (an `approval` write would run under the connector's own identity).
+- **every operation the connector has** (ADR 0282): the service that exposes the MCP server decides what each
+  member may do, since the connector is called as the person. The organisation's per-operation policy
+  (`allowed`, `approval`, `forbidden`), the plugin's `human_approval` floor and an operation's project groups
+  no longer filter what Ask offers or runs. A **read** is called. A **write** is a proposal (S63-121): calling
+  it changes nothing, the member sees a card and confirms or refuses it, and only then does the source act, as
+  them. Still held back: a plugin server's undeclared tool, an operation whose definition drifted and awaits a
+  person's review (ADR 0254), a connector restricted by `user_groups` (ADR 0279) to a member of those groups.
   A discussion opened with a read-only token gets no write, and an `exports_data` write is withheld once the
-  discussion read restricted content (ADR 0253);
+  discussion read restricted content (ADR 0253). Every other agent, run and project keeps the policy as
+  before; an organisation that wants Ask not to reach an operation closes the connector to Ask or restricts it
+  by `user_groups`;
+- a **two-step write** (ADR 0284): a connector whose writes preview while a boolean argument is false
+  (ada's `confirm`) declares it in its settings, `confirm_argument`. Ask then hides that argument from the
+  model and, when the model proposes the write, calls it itself as the person with the argument false: what
+  the server says it would do fills the card, and a refused preview files no card and tells the model why.
+  Confirming sends the call once with the argument true, so the card says `executed` only when the server
+  applied it;
 - **only connectors that call as the person**: `user_consent` with complete settings, else `user_exchange`
   with an audience. A connector that answers under its own identity only, an `mcp-outpost`, an `mcp-gateway`
   and a connector that is not MCP cannot be opened (`not_offerable`, with the reason on the administrator's
@@ -503,7 +514,7 @@ operations as `<connector>__<operation>`, at every turn, whoever the member is. 
 - a **`selected_projects` connector** is reached too: opening it is the gesture that lifts its availability
   for Ask's discussions, which run in a personal space no administrator selects (as a binding's lift does for
   a need, S63-89);
-- at most `TRANIBOR_ASK_SOURCE_TOOL_CAP` tools a turn (96 by default), round-robin across connectors by name,
+- at most `TRANIBOR_ASK_SOURCE_TOOL_CAP` tools a turn (200 by default), round-robin across connectors by name,
   so one large server does not crowd the others out; a tool name the model APIs refuse (longer than 64
   characters, or outside `[A-Za-z0-9_-]`) and the tools of a connector named `launch` are left out. Each
   connector's reads come before its writes in the round-robin. The

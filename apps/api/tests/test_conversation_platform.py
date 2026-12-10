@@ -449,3 +449,89 @@ async def test_what_waits_read_in_a_discussion_never_presents_the_cut_as_a_total
     assert "say the total is a floor" in read, read
     assert "3 step(s) waiting for your answer in " in read and "(oldest since " in read, read
     assert "human_step" not in read, "a kind is said in words, never by its code"
+
+
+async def _breakpoint_system(client: AsyncClient, upstream: Upstream, monkeypatch: Any) -> Any:
+    """A discussion of the house assistant with platform readers, on a model listed as Anthropic;
+    returns the system message of the first model call."""
+    await _person(client)
+    conversation = await _about(PERSON, ("organisation", None))
+    upstream.model.say("Hello.")
+    await _turn(client, conversation, "Hello")
+    model = upstream.model.requests[0][1]["model"]
+    monkeypatch.setenv("TRANIBOR_PROMPT_CACHE_MODELS", str(model))
+    upstream.model.say("Again.")
+    await _turn(client, conversation, "Again")
+    return upstream.model.requests[-1][1]["messages"][0]
+
+
+async def test_the_scope_rule_keeps_the_system_breakpoint(
+    client: AsyncClient,
+    project: dict[str, Any],
+    ready: None,
+    upstream: Upstream,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tranibor_api.services.conversation_platform_reads import SCOPE_RULE
+
+    system = await _breakpoint_system(client, upstream, monkeypatch)
+    assert system["role"] == "system"
+    blocks = system["content"]
+    assert isinstance(blocks, list), "the system message is still blocks"
+    assert blocks[-1].get("cache_control") == {"type": "ephemeral"}, "the breakpoint survived the scope rule"
+    text = "\n\n".join(b["text"] for b in blocks)
+    assert SCOPE_RULE in text
+    assert "[{'type'" not in text and "cache_control" not in text, "no Python repr in the prompt"
+
+
+async def test_the_citation_rule_keeps_the_system_breakpoint(
+    client: AsyncClient,
+    project: dict[str, Any],
+    ready: None,
+    upstream: Upstream,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tranibor_api.services.conversation_knowledge import CITATION_RULE
+
+    system = await _breakpoint_system(client, upstream, monkeypatch)
+    blocks = system["content"]
+    assert isinstance(blocks, list)
+    assert blocks[-1].get("cache_control") == {"type": "ephemeral"}
+    text = "\n\n".join(b["text"] for b in blocks)
+    assert CITATION_RULE in text, "the readers' numbered results are cited (S63-52)"
+    assert "[{'type'" not in text
+
+
+async def test_the_prompt_tokens_of_an_assistant_are_split_by_what_the_cache_did(
+    client: AsyncClient, project: dict[str, Any], ready: None
+) -> None:
+    from tranibor_api.db.models import CostLedger
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.metrics import refresh
+    from tranibor_core import utcnow
+
+    installed = await installation_id()
+    async with session_scope(orgs="*") as session:
+        for tokens_in, cached, written in (
+            (1000, 600, 100),
+            (500, 0, 0),
+            (200, 900, 50),
+        ):  # the last is clamped
+            session.add(
+                CostLedger(
+                    project_id=project["id"],
+                    installation_id=installed,
+                    provider="anthropic",
+                    model="platform/standard",
+                    tokens_in=tokens_in,
+                    tokens_out=1,
+                    tokens_cached=cached,
+                    tokens_cache_write=written,
+                    ts=utcnow(),
+                    kind="model",
+                )
+            )
+    snapshot = await refresh()
+    got = {kind: n for (_, assistant, kind), n in snapshot.prompt_tokens.items() if assistant}
+    assert got == {"fresh": 300 + 500 + 0, "cache_read": 600 + 200, "cache_write": 100}
+    assert {org for (org, _, _) in snapshot.prompt_tokens} == {"northwind"}

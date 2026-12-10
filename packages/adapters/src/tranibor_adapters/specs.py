@@ -101,9 +101,25 @@ def _check_token_url(url: Any) -> None:
         raise ConfigurationError("`token_url` must carry neither credentials nor a fragment")
 
 
+#: A tool argument's name: an identifier of at most 64 characters (S63-129, ADR 0284).
+CONFIRM_ARGUMENT_PATTERN = r"^[A-Za-z_][A-Za-z0-9_]{0,63}$"
+
+
+def _check_confirm_argument(name: Any) -> None:
+    """`confirm_argument`, when set: the name of the boolean argument the server's writes preview while it is
+    false and apply once it is true. The platform sets it, never the model (ADR 0284)."""
+    if name in (None, ""):
+        return
+    if not isinstance(name, str) or re.fullmatch(CONFIRM_ARGUMENT_PATTERN, name) is None:
+        raise ConfigurationError(
+            "`confirm_argument` is the name of a tool argument: an identifier of at most 64 characters"
+        )
+
+
 def _mcp_check(config: dict[str, Any]) -> None:
     """A direct MCP server's authentication: a known scheme, and for `oauth_client_credentials` a token
     endpoint and a client id (the secret is sealed, never in the configuration)."""
+    _check_confirm_argument(config.get("confirm_argument"))
     scheme = config.get("auth_scheme", "bearer")
     if scheme not in MCP_AUTH_SCHEMES:
         raise ConfigurationError(f"unknown MCP auth scheme `{scheme}`: one of {', '.join(MCP_AUTH_SCHEMES)}")
@@ -1078,6 +1094,14 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
                 "audience": {
                     "type": "string",
                     "description": "the audience asked for, when the token endpoint needs one",
+                },
+                "confirm_argument": {
+                    "type": "string",
+                    "pattern": CONFIRM_ARGUMENT_PATTERN,
+                    "description": "the boolean argument this server's writes take to preview while it is "
+                    "false and apply when it is true (`confirm`): Ask then previews a write at the source "
+                    "and applies it once, when the person confirms. Declare it only when the server really "
+                    "applies nothing while it is false",
                 },
                 "timeout_s": {"type": "number", "default": 30},
             },

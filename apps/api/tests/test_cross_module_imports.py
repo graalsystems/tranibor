@@ -69,6 +69,9 @@ ALLOWED_SOURCES = frozenset(
         "test_run_transcript",
         "test_skill_catalogue",
         "test_skills_from_git",
+        # #3021: the comment commands of every forge reuse the tracker tests' links, members and controls.
+        "test_tracker_assignee_responsible",
+        "test_tracker_controls",
         "test_triggers",
         "test_web_fetch_tool",
         "test_web_search_tool",
