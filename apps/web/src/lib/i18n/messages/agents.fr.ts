@@ -1424,7 +1424,7 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.facts.lifecycle": "Cycle de vie", // lang: fr-ok
   "agents.facts.lifecycleHint":
     "Où il en est de sa vie (brouillon, actif, déprécié, retiré) : se change dans l'onglet Cycle de vie.", // lang: fr-ok
-  "agents.facts.version": "Diffusion", // lang: fr-ok
+  "agents.facts.version": "Livraison", // lang: fr-ok
   "agents.facts.productionHint":
     "La production exécute la version {version} (la plus récente est la v{latest}). Promouvoir une autre version la déplace, dans l'onglet Cycle de vie.", // lang: fr-ok
   "agents.facts.testing": "Test", // lang: fr-ok
