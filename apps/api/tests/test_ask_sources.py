@@ -374,6 +374,21 @@ async def test_a_connector_that_cannot_call_as_the_person_cannot_be_opened(
     assert all(not listed[n]["offered"] and listed[n]["identity"] is None for n in expected)
 
 
+async def test_a_body_is_refused_until_the_override_is_served(
+    client: AsyncClient, org: str, app: Any
+) -> None:
+    """The contract declares `accept_open_listing` and `reason` (ADR 0286) before the API honours them: a body
+    is refused (422) rather than ignored, and the connector stays closed (S63-131, contract first)."""
+    await as_user(client, ADMIN)
+    await _exchange_connector("insights", ("read_it",), offered=False)
+    refused = await client.put(
+        f"{ASK_CONNECTORS}/insights", json={"accept_open_listing": True, "reason": "checks on call"}
+    )
+    assert refused.status_code == 422, refused.text
+    listed = {i["name"]: i for i in (await client.get(ASK_CONNECTORS)).json()["items"]}
+    assert listed["insights"]["offered"] is False
+
+
 async def test_only_an_administrator_opens_or_withdraws_and_each_is_audited(
     client: AsyncClient, org: str, app: Any, plugins: Path
 ) -> None:
