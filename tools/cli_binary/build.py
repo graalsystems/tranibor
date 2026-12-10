@@ -701,9 +701,15 @@ def data_file_options(target: Target) -> list[str]:
 
 
 def bundled_data(report: pathlib.Path) -> list[str]:
-    """The data files Nuitka's report says it put in the binary, by the path the program reads them at."""
+    """The data files Nuitka's report says it put in the binary, by the path the program reads them at.
+
+    A Windows build's report writes them with backslashes (`tranibor_cli\\local\\bundle\\Caddyfile`): they are
+    read with forward slashes, as `data_files` names them, or the 0.31.6 Windows build stops on five files it
+    carries."""
     tree = ET.parse(report)  # noqa: S314 - our own build's report
-    return sorted({node.attrib["name"] for node in tree.iter("data_file") if "name" in node.attrib})
+    return sorted(
+        {node.attrib["name"].replace("\\", "/") for node in tree.iter("data_file") if "name" in node.attrib}
+    )
 
 
 def lacking_data(target: Target, report: pathlib.Path) -> list[str]:

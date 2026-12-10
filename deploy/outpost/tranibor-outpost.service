@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: Apache-2.0
+# An outpost under systemd, on Docker and no Kubernetes (ADR 0280): `compose.yaml` and its files in
+# /etc/tranibor-outpost, this unit in /etc/systemd/system. The guide is `docs/outpost-operator.md`, "Running
+# on Docker, with systemd"; `tests/deploy/test_outpost_docker.py` checks this file.
+#
+#   systemctl daemon-reload && systemctl enable --now tranibor-outpost
+#   journalctl -u tranibor-outpost -f      # the fingerprint to approve, then the daemon's own lines (JSON)
+#
+# - Enrols once, then runs: `enrol` does nothing when the instance has an identity. The token is read from
+#   enrolment.env, a file only root reads; it is never written in this unit, and is deleted after enrolment.
+# - The daemon's lines reach the journal through `docker compose up`, which stays in the foreground.
+# - Restarted after a failure, but not after exit code 2 (it could not start: the policy, the identity), 3 (the
+#   door no longer serves its protocol: upgrade) or 4 (revoked): a restart mends none of them, and the unit
+#   stays failed where `systemctl status` shows it.
+# - Stopped with the daemon's grace: `docker compose stop` waits for the container's `stop_grace_period`.
+
+[Unit]
+Description=Tranibor outpost (Docker Compose): dials out to the platform's door, listens on nothing
+Documentation=https://github.com/graalsystems/tranibor/blob/main/docs/outpost-operator.md
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+WorkingDirectory=/etc/tranibor-outpost
+# The release and its digest: no secret.
+EnvironmentFile=/etc/tranibor-outpost/outpost.env
+# The enrolment token, once: root-only (0600), optional, and only the `enrol` service is given it.
+EnvironmentFile=-/etc/tranibor-outpost/enrolment.env
+# systemd restarts the daemon, not Docker; the approver reads this machine's name.
+Environment=TRANIBOR_OUTPOST_RESTART=no
+Environment=TRANIBOR_OUTPOST_HOSTNAME=%H
+# A refused or missing enrolment does not stop here: `run` then exits 2 (no identity), and the unit stops.
+ExecStartPre=-/usr/bin/docker compose --file /etc/tranibor-outpost/compose.yaml run --rm enrol
+ExecStart=/usr/bin/docker compose --file /etc/tranibor-outpost/compose.yaml up --no-log-prefix --abort-on-container-exit --exit-code-from outpost outpost
+ExecStop=/usr/bin/docker compose --file /etc/tranibor-outpost/compose.yaml stop outpost
+Restart=on-failure
+RestartSec=15s
+RestartPreventExitStatus=2 3 4
+# The first start pulls the image.
+TimeoutStartSec=15min
+# Above the container's stop_grace_period (30 s).
+TimeoutStopSec=90s
+
+[Install]
+WantedBy=multi-user.target

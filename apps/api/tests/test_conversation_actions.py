@@ -273,6 +273,37 @@ async def test_a_console_approval_is_not_offered_and_a_raised_one_is_not_execute
     assert WRITE not in {tool["function"]["name"] for tool in last.get("tools") or []}
 
 
+async def test_a_write_switched_off_for_the_installation_is_neither_executed_nor_offered_again(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+    source: Any,  # noqa: F811
+    idp: FakeIdentityProvider,  # noqa: F811
+) -> None:
+    """OR-1210 (ADR 0281): an operation switched off for this installation after a proposal was made is
+    refused at confirmation, nothing reaches the source, and the next turn is no longer offered it; the
+    connector's own rule still allows it."""
+    from tranibor_api.db.models import AssistantToolBinding, ConnectorOperation
+    from tranibor_api.db.session import session_scope
+
+    ids = await _ready(client)
+    conversation, action_id = await _propose(client, admin, upstream, ids)
+    async with session_scope(orgs="*") as session:
+        binding = (await session.execute(select(AssistantToolBinding))).scalar_one()
+        binding.disabled_operations = ["commander_poste"]
+    refused = await client.post(f"{ME}/{conversation}/actions/{action_id}/confirm")
+    assert refused.status_code == 409 and refused.json()["code"] == "not_available", refused.text
+    assert _writes(source) == []
+    upstream.model.say("hello")
+    assert (await _say(client, conversation, "again")).status_code == 200
+    (_, last) = upstream.model.requests[-1]
+    assert WRITE not in {tool["function"]["name"] for tool in last.get("tools") or []}
+    async with session_scope(orgs="*") as session:
+        policies = (await session.execute(select(ConnectorOperation.policy))).scalars().all()
+        assert "allowed" in policies, "the connector's rule is untouched"
+
+
 async def test_a_read_conversation_without_installation_is_offered_no_write(
     client: AsyncClient,
     admin: str,

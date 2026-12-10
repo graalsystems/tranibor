@@ -3,18 +3,25 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  COMPOSE,
+  DIGEST_PLACEHOLDER,
   OUTPOST_CHART,
   OUTPOST_IMAGE,
-  dockerEnrol,
-  dockerRun,
+  composeFile,
+  composeInstall,
+  composePolicy,
+  cosignDigest,
   helmEnrol,
   helmInstall,
   helmValues,
   OUTPOST_INSTALL,
   operatorGuideUrl,
+  outpostEnv,
   outpostImage,
   releaseOf,
   starterPolicy,
+  systemdEnrol,
+  systemdUnit,
 } from "@/lib/outpost-install";
 import { POLICY_FILE } from "@/lib/outposts";
 import { SOURCE_REPOSITORY } from "@/lib/publishing";
@@ -72,14 +79,42 @@ describe("installing an outpost's daemon (OR-1204-19)", () => {
       "kubectl -n outposts create secret generic perso-enrolment --from-literal=token=tok-1\n" +
         "kubectl -n outposts logs -l app.kubernetes.io/instance=perso -c enrol --tail=20",
     );
-    const { policy_file: policy, state_dir: state, audit_file: audit } = OUTPOST_INSTALL;
-    const mounts =
-      `-v "$PWD/policy.yaml:${policy}:ro" -v perso-state:${state} ` +
-      `-v perso-audit:${audit.slice(0, audit.lastIndexOf("/"))}`;
-    expect(dockerEnrol("perso", "0.30.4", "tok-1")).toBe(
-      `docker run --rm ${mounts} ${OUTPOST_IMAGE}:0.30.4 enrol --token tok-1`,
+    expect(systemdEnrol("tok-1")).toBe(
+      "printf 'TRANIBOR_OUTPOST_ENROLMENT_TOKEN=%s\\n' 'tok-1' | sudo install -m 0600 /dev/stdin " +
+        "/etc/tranibor-outpost/enrolment.env\n" +
+        "sudo systemctl restart tranibor-outpost\n" +
+        "sudo journalctl -n 30 --no-pager -u tranibor-outpost\n" +
+        "# once the instance is approved, its token is spent:\n" +
+        "sudo rm /etc/tranibor-outpost/enrolment.env",
     );
-    expect(dockerRun("perso", "0.30.4")).toContain(`${mounts} \\\n  ${OUTPOST_IMAGE}:0.30.4 run`);
+  });
+
+  it("builds the Docker bundle's policy file the daemon loads, its audit log on the state volume", () => {
+    expect(composePolicy(ORIGIN, [KEY])).toBe(read("compose-policy.yaml"));
+    expect(COMPOSE.audit_file.startsWith(`${COMPOSE.state_dir}/`)).toBe(true);
+  });
+
+  it("shows the shipped compose file and unit whole, the publishing identity filled in", () => {
+    const root = path.join(__dirname, "..", "..", "..", "deploy", "outpost");
+    expect(composeFile()).toBe(readFileSync(path.join(root, "compose.yaml"), "utf-8"));
+    expect(systemdUnit()).toBe(readFileSync(path.join(root, "tranibor-outpost.service"), "utf-8"));
+    expect(composeFile()).toContain(`image: ${OUTPOST_IMAGE}:`);
+    expect(systemdUnit()).toContain(`Documentation=${SOURCE_REPOSITORY}/blob/main/docs/outpost-operator.md`);
+    expect(composeFile() + systemdUnit()).not.toContain("{{");
+  });
+
+  it("names the release, and the digest to verify, where the bundle reads them", () => {
+    expect(outpostEnv("0.30.4")).toBe(
+      `# /etc/tranibor-outpost/outpost.env\nTRANIBOR_VERSION=0.30.4\nTRANIBOR_OUTPOST_DIGEST=${DIGEST_PLACEHOLDER}\n`,
+    );
+    expect(outpostEnv(null)).toContain("TRANIBOR_VERSION=<version>\n");
+    expect(cosignDigest("0.30.4")).toBe(
+      `cosign verify ${OUTPOST_IMAGE}:0.30.4 \\\n` +
+        `  --certificate-identity ${SOURCE_REPOSITORY}/.github/workflows/release.yml@refs/tags/v0.30.4 \\\n` +
+        "  --certificate-oidc-issuer https://token.actions.githubusercontent.com \\\n" +
+        `  | jq -r '.[0].critical.image."docker-manifest-digest"'`,
+    );
+    expect(composeInstall()).toContain("sudo install -d -o 1000 -g 1000 -m 0700 /etc/tranibor-outpost/credentials");
   });
 
   it("writes a comment, never a value, where the deployment declares no door", () => {

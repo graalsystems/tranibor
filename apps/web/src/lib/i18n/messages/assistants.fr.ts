@@ -153,6 +153,7 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.workspace.operations": "{count} opérations", // lang: fr-ok
   "assistants.workspace.operationsClosed": "{count} non appelables", // lang: fr-ok
   "assistants.workspace.notCallable": "non appelable", // lang: fr-ok
+  "assistants.workspace.offForAssistant": "coupée pour cet assistant par ceux qui le gèrent", // lang: fr-ok
   "assistants.workspace.inboxReading": "votre boîte de réception", // lang: fr-ok
   "assistants.workspace.inboxEmptyTitle": "Rien de livré", // lang: fr-ok
   "assistants.workspace.inboxEmpty":
@@ -1016,4 +1017,11 @@ export const assistants: Record<keyof typeof english, string> = {
     "Un administrateur de l’organisation modifie ces règles.", // lang: fr-ok
   // lang: fr-ok
   "assistants.sources.notServed": "{connector} ne sert pas : {operations}.", // lang: fr-ok
+  "assistants.sources.usedTitle": "Utilisées par cet assistant", // lang: fr-ok
+  // lang: fr-ok
+  "assistants.sources.usedIntro":
+    "Décochez une opération que cet assistant ne doit pas appeler. Seul cet assistant est restreint : la règle du connecteur reste la même pour tous les autres agents et assistants, et cocher une opération n’ouvre jamais celle que le connecteur interdit.", // lang: fr-ok
+  "assistants.sources.usedBy": "{operation} utilisée par cet assistant", // lang: fr-ok
+  "assistants.sources.forbiddenByConnector": "indisponible : la règle du connecteur l’interdit", // lang: fr-ok
+  "assistants.sources.offHere": "coupée pour cet assistant", // lang: fr-ok
 };

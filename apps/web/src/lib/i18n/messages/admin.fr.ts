@@ -486,18 +486,26 @@ export const admin: Record<keyof typeof english, string> = {
     "1. Enregistrez dans un fichier les valeurs du chart, avec la porte et les clés de cet avant-poste :", // lang: fr-ok
   "admin.install.helmInstall":
     "2. Installez le chart. Son conteneur d'enrôlement attend le jeton que vous créerez ci-dessous :", // lang: fr-ok
-  "admin.install.dockerTitle": "Avec Docker, sur n'importe quelle machine", // lang: fr-ok
+  "admin.install.dockerTitle": "Avec Docker, sans Kubernetes (Compose et systemd)", // lang: fr-ok
+  "admin.install.dockerSupported":
+    "Un mode pris en charge : le fichier compose et l'unité de service de la version, sur une machine Linux avec Docker et systemd. Docker n'a pas de NetworkPolicy : c'est le pare-feu de la machine qui limite les connexions du conteneur.", // lang: fr-ok
+  "admin.install.dockerDirectory":
+    "1. En tant que root, créez le répertoire de l'installation, et celui des identifiants pour l'utilisateur du conteneur :", // lang: fr-ok
+  "admin.install.dockerCompose": "2. Enregistrez le fichier compose de la version sous {file} :", // lang: fr-ok
+  "admin.install.show": "Afficher {file}", // lang: fr-ok
   "admin.install.dockerPolicy":
-    "1. Enregistrez le fichier de politique sous le nom {file} dans le répertoire d'où vous lancez Docker :", // lang: fr-ok
-  "admin.install.dockerRun":
-    "2. Une fois l'instance enrôlée avec la commande que donne la carte du jeton, lancez-la :", // lang: fr-ok
+    "3. Enregistrez le fichier de politique, avec la porte et les clés de cet avant-poste, sous {file} :", // lang: fr-ok
+  "admin.install.dockerDigest":
+    "4. Vérifiez la signature de l'image de la version, puis écrivez le digest affiché (sha256:…) dans {file} :", // lang: fr-ok
+  "admin.install.dockerUnit":
+    "5. Enregistrez l'unité de service sous {file}, puis rechargez systemd et activez-la (les commandes de l'étape 1). Elle démarre dès que la carte du jeton ci-dessous lui a donné un jeton.", // lang: fr-ok
   "admin.install.next":
     "Ajoutez ensuite vos serveurs MCP sous endpoints, redémarrez le démon, et déclarez un connecteur sur cet avant-poste pour chaque alias.", // lang: fr-ok
   "admin.install.guide":
     "Le guide de l'opérateur d'avant-poste : règle de pare-feu, fichier de politique, mises à jour", // lang: fr-ok
   "admin.enrol.withHelm": "Sur Kubernetes, avec le chart installé ci-dessus :", // lang: fr-ok
   "admin.enrol.withDocker":
-    "Avec Docker, depuis le répertoire qui contient policy.yaml :", // lang: fr-ok
+    "Avec Docker et systemd, l'unité installée ci-dessus (le jeton va dans un fichier que seul root lit) :", // lang: fr-ok
   "admin.enrol.installed": "Avec le démon déjà installé sur la machine :", // lang: fr-ok
   "admin.enrol.done": "Terminé, masquer le jeton", // lang: fr-ok
   "admin.enrol.cancelQuestion":

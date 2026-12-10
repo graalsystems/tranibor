@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.31.5
+  version: 0.31.7
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -7282,6 +7282,29 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/AssistantBind" } } }
       responses:
         "200": { description: Bound, content: { application/json: { schema: { $ref: "#/components/schemas/Assistant" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/assistants/{slug}/bindings/{need}/operations:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: slug, in: path, required: true, schema: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$" } }
+      - { name: need, in: path, required: true, schema: { type: string, pattern: "^[a-z][a-z0-9]*(_[a-z0-9]+)*$" } }
+    put:
+      tags: [agents]
+      operationId: setAssistantNeedOperations
+      description: >-
+        Switches off, for this installation only, operations of a bound need (OR-1210, ADR 0281): the whole list of
+        what is off, empty to switch every one back on. A restriction only: an operation left on is still under the
+        connector's own rule, which this never opens, and every other agent or assistant using the connector keeps
+        what that rule allows. An operation the need's manifest does not declare, or a need not bound yet: 422 and
+        nothing changes. An organisation administrator or a member of the owner groups; audited as
+        `assistant.operations`.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AssistantNeedOperations" } } }
+      responses:
+        "200": { description: Saved, content: { application/json: { schema: { $ref: "#/components/schemas/Assistant" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
@@ -15005,6 +15028,12 @@ components:
         identity: { type: string, enum: [service, user_exchange, user_consent] }
         approval: { type: [string, "null"], enum: [none, inline, console, null] }
         enabled: { type: boolean }
+        disabled_operations: { type: array, items: { type: string }, description: "the operations of the need switched off for this installation (OR-1210, ADR 0281)" }
+    AssistantNeedOperations:
+      type: object
+      description: The operations of a bound need switched off for this installation (OR-1210, ADR 0281).
+      properties:
+        disabled: { type: array, maxItems: 200, items: { type: string, minLength: 1, maxLength: 128 }, description: "The whole list of what is off; empty switches every operation back on." }
     AssistantLaunchBind:
       type: object
       required: [project, workflow]
@@ -15313,7 +15342,8 @@ components:
       properties:
         name: { type: string }
         access: { type: string }
-        available: { type: [boolean, "null"], description: "false while the bound connector does not serve it or the organisation keeps it `forbidden`; null outside an installation" }
+        available: { type: [boolean, "null"], description: "false while the bound connector does not serve it, the organisation keeps it `forbidden`, or it is switched off for this installation; null outside an installation" }
+        disabled: { type: [boolean, "null"], description: "true when those who manage the installation switched it off for this assistant (OR-1210, ADR 0281); null outside an installation" }
     AssistantNeedConnector:
       type: object
       required: [name, type, enabled, reachable, link]

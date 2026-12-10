@@ -75,6 +75,11 @@ class AssistantToolBinding(Base, PkMixin, TimestampMixin):
     #: the projects it is turned on for. A binding made while the connector was open to every project, or
     #: by an owner group's member, never lifts a restriction set later.
     lifts_availability: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    #: The manifest's operations of the need that those who manage the installation switched off for it
+    #: (OR-1210, ADR 0281): never offered to its conversations and tasks, whatever the connector's rule. A
+    #: restriction only: an operation left out of this list is still under the connector's own rule. The
+    #: switched-off ones are stored, so an operation a new version of the manifest adds is on by default.
+    disabled_operations: Mapped[list[str]] = mapped_column(Json, default=list, server_default="[]")
 
 
 class AssistantKnowledgeBinding(Base, PkMixin, TimestampMixin):
