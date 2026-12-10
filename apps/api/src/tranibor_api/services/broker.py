@@ -1453,6 +1453,19 @@ def effects_of(tool: BrokerTool) -> set[str]:
     return set(tool.operation.effects or []) | set(declared.effects if declared is not None else ())
 
 
+def two_step_argument(tool: BrokerTool) -> str | None:
+    """The boolean argument this operation takes to preview while it is false and apply once it is true, when
+    the administrator declared it on the connector (`config.confirm_argument`, S63-129, ADR 0284) AND the
+    operation's schema has it as a boolean. Never detected from a schema: a `dry_run` or `confirm` flag only
+    promises no side effect if the administrator says so."""
+    name = (tool.connector.config or {}).get("confirm_argument")
+    if not isinstance(name, str) or not name:
+        return None
+    properties = (tool.operation.input_schema or {}).get("properties")
+    declared = properties.get(name) if isinstance(properties, dict) else None
+    return name if isinstance(declared, dict) and declared.get("type") == "boolean" else None
+
+
 async def exports_after_restricted_read(session: AsyncSession, run: Run, tool: BrokerTool) -> bool:
     """Whether this call sends the organisation's data out from a run whose work item read a restricted base
     (ADR 0114): it then needs a person, whatever the operation's policy says (ADR 0253 §1)."""

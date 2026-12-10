@@ -479,3 +479,214 @@ async def test_a_connector_restricted_to_groups_the_person_is_not_in_offers_and_
     upstream.model.requests.clear()
     await _ask_turn(client, upstream)
     assert WRITE not in _sent_tools(upstream)
+
+
+# ── S63-129, ADR 0284: a two-step write is previewed at the source and confirmed once ─────────────────────
+
+READ = f"{SUPPLIER}__suivi_commande"
+FLAG = {"type": "boolean"}
+
+
+def _two_step_server(source: Any) -> list[dict[str, Any]]:
+    """The supplier's `commander_poste` and `suivi_commande` take a `confirm` boolean, as ada's do: the write
+    answers a preview while it is false and orders only when it is true. Returns what it ordered."""
+    from tranibor_adapters.errors import AdapterError
+
+    for tool in source.tools:
+        if tool["name"] in ("commander_poste", "suivi_commande"):
+            properties = {**tool["inputSchema"].get("properties", {}), "confirm": FLAG}
+            tool["inputSchema"] = {**tool["inputSchema"], "type": "object", "properties": properties}
+    ordered: list[dict[str, Any]] = []
+
+    def commander(arguments: dict[str, Any]) -> dict[str, Any]:
+        if arguments.get("modele") == "refused":
+            raise AdapterError("the stock is closed")
+        if arguments.get("confirm") is True:
+            ordered.append(arguments)
+            return {"status": "ordered"}
+        return {"preview": "would order 2 x14", "next": "call again with confirm=true"}
+
+    source.gestures["commander_poste"] = commander
+    return ordered
+
+
+async def _declare_two_step(name: str | None = "confirm") -> None:
+    from tranibor_api.db.models import OrgConnector
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        row = (await session.execute(select(OrgConnector).where(OrgConnector.name == SUPPLIER))).scalar_one()
+        config = {k: v for k, v in row.config.items() if k != "confirm_argument"}
+        row.config = {**config, "confirm_argument": name} if name else config
+
+
+async def _two_step_ready(client: AsyncClient, source: Any) -> list[dict[str, Any]]:
+    ordered = _two_step_server(source)
+    await _ready(client)
+    await _declare_two_step()
+    await _sign_in_sealed()
+    source.received.clear()
+    source.calls.clear()
+    return ordered
+
+
+def _sub_of(headers: dict[str, str]) -> str:
+    from tranibor_adapters.token_exchange import claims_of
+
+    return str(claims_of(headers["authorization"].removeprefix("Bearer "))["sub"])
+
+
+async def test_a_two_step_write_is_previewed_at_the_source_as_the_person_and_the_card_shows_it(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
+) -> None:
+    ordered = await _two_step_ready(client, source)
+
+    _, (action,) = await _proposed(client, upstream)
+    assert source.calls == [("commander_poste", {**ARGS, "confirm": False})], "one dry-run call, flag false"
+    (headers,) = _calls(source)
+    assert _sub_of(headers) == SUBJECT, "as the person, never the service"
+    assert ordered == [], "nothing was applied"
+    assert action["status"] == "proposed" and action["arguments"] == ARGS, "the flag is not the card's"
+    assert action["target"]["confirm_argument"] == "confirm"
+    assert action["diff"]["preview"] == "would order 2 x14"
+    shown = {line["value"] for line in action["preview"]["lines"]}
+    assert "would order 2 x14" in shown, action["preview"]["lines"]
+    assert "awaits the person's confirmation" in _told(upstream)[0]
+
+
+async def test_confirming_a_two_step_write_makes_one_call_with_the_flag_true_and_it_is_executed(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
+) -> None:
+    ordered = await _two_step_ready(client, source)
+    conversation, (action,) = await _proposed(client, upstream)
+    source.calls.clear()
+
+    confirmed = await client.post(_confirm_url(conversation, action["id"]))
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["status"] == "executed"
+    assert source.calls == [("commander_poste", {**ARGS, "confirm": True})], "exactly one call, flag true"
+    assert ordered == [{**ARGS, "confirm": True}], "and the server applied it"
+    assert confirmed.json()["diff"]["preview"] == "would order 2 x14", "the preview is never the consent"
+
+
+async def test_the_models_flag_is_dropped_and_the_schema_it_is_offered_has_none(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
+) -> None:
+    ordered = await _two_step_ready(client, source)
+
+    conversation, (action,) = await _proposed(client, upstream, (WRITE, {**ARGS, "confirm": True}))
+    assert source.calls == [("commander_poste", {**ARGS, "confirm": False})], "the model's true is dropped"
+    assert ordered == [] and action["arguments"] == ARGS
+    (_, sent) = upstream.model.requests[0]
+    offered = {t["function"]["name"]: t["function"] for t in sent["tools"]}
+    assert "confirm" not in offered[WRITE]["parameters"]["properties"]
+    assert "previews it at the source" in offered[WRITE]["description"]
+    assert "confirm" in offered[READ]["parameters"]["properties"], "only the writes lose it"
+    assert (await client.post(_confirm_url(conversation, action["id"]))).status_code == 200
+
+
+async def test_a_refused_dry_run_files_no_card_and_tells_the_model_why(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
+) -> None:
+    from tranibor_api.db.models import ConversationAction
+    from tranibor_api.db.session import session_scope
+
+    await _two_step_ready(client, source)
+    _, items = await _proposed(client, upstream, (WRITE, {**ARGS, "modele": "refused"}))
+    assert items == [], "the source refused the preview: no card"
+    (told,) = _told(upstream)
+    assert "action not proposed" in told and "the stock is closed" in told, told
+    async with session_scope(orgs="*") as session:
+        rows = (await session.execute(select(ConversationAction))).scalars()
+        assert list(rows) == []
+
+    # A person whose sign-in no longer reaches the source is sent to sign in again, as a read does.
+    await _sign_in_sealed("a-refresh-the-provider-does-not-know")
+    upstream.model.requests.clear()
+    _, items = await _proposed(client, upstream)
+    assert items == []
+    assert "sign in" in _told(upstream)[0].lower() or "connect" in _told(upstream)[0].lower()
+
+
+async def test_the_action_key_is_the_same_with_and_without_the_two_step_flag(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
+) -> None:
+    from tranibor_api.db.models import ConnectorOperation
+    from tranibor_api.db.session import session_scope
+
+    await _two_step_ready(client, source)
+    async with session_scope(orgs="*") as session:
+        row = (
+            await session.execute(
+                select(ConnectorOperation).where(ConnectorOperation.name == "commander_poste")
+            )
+        ).scalar_one()
+        row.input_schema = {
+            **row.input_schema,
+            "properties": {**row.input_schema["properties"], "action_key": {"type": "string"}},
+        }
+        row.platform_arguments = ["action_key"]
+    conversation, (action,) = await _proposed(client, upstream)
+    source.calls.clear()
+
+    sent = await client.post(_confirm_url(conversation, action["id"]))
+    assert sent.status_code == 200, sent.text
+    ((_, with_flag),) = source.calls
+    assert with_flag["confirm"] is True
+
+    # The same row, as if proposed without the flag: the key it is sent with does not move.
+    await _declare_two_step(None)
+    await _set_row(
+        action["id"],
+        status="confirmed",
+        result={"status_code": 502, "body": {}},
+        target={"source": SUPPLIER, "effects": []},
+    )
+    again = await client.post(_confirm_url(conversation, action["id"]))
+    assert again.status_code == 200, again.text
+    ((_, _), (_, without_flag)) = source.calls
+    assert "confirm" not in without_flag
+    assert with_flag["action_key"] == without_flag["action_key"], "the key is computed without the flag"
+
+
+async def test_a_connector_without_the_declaration_is_proposed_and_confirmed_as_before(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
+) -> None:
+    ordered = _two_step_server(source)
+    await _ready(client)  # nothing declared on the connector
+    await _sign_in_sealed()
+    source.calls.clear()
+
+    conversation, (action,) = await _proposed(client, upstream, (WRITE, {**ARGS, "confirm": True}))
+    assert source.calls == [], "no dry run: the proposal reaches nothing"
+    assert action["arguments"] == {**ARGS, "confirm": True}, "the model's own argument is its own"
+    assert action["diff"] is None and "confirm_argument" not in (action["target"] or {})
+    assert (await client.post(_confirm_url(conversation, action["id"]))).status_code == 200
+    assert source.calls == [("commander_poste", {**ARGS, "confirm": True})] and len(ordered) == 1
+
+
+async def test_a_declaration_withdrawn_after_the_proposal_leaves_it_unexecuted(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
+) -> None:
+    ordered = await _two_step_ready(client, source)
+    conversation, (action,) = await _proposed(client, upstream)
+    source.calls.clear()
+
+    await _declare_two_step(None)
+    refused = await client.post(_confirm_url(conversation, action["id"]))
+    assert refused.status_code == 409 and refused.json()["code"] == "not_available", refused.text
+    assert source.calls == [] and ordered == []
+
+    await _declare_two_step("other")  # a name the operation's schema does not have
+    refused = await client.post(_confirm_url(conversation, action["id"]))
+    assert refused.status_code == 409 and refused.json()["code"] == "not_available", refused.text
+    assert source.calls == [] and ordered == []
+
+
+async def test_a_read_that_has_the_declared_argument_is_called_with_it_false(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
+) -> None:
+    """A write the administrator classed as a read can never apply from a read call."""
+    await _two_step_ready(client, source)
+    await _ask_turn(client, upstream, (READ, {"numero": "7", "confirm": True}))
+    assert source.calls == [("suivi_commande", {"numero": "7", "confirm": False})], source.calls
