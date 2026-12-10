@@ -1,7 +1,8 @@
 """Pause, resume and stop are honoured from a signed GitHub comment by a linked numeric id (S47-14).
 
-Never from a login, a Jira display name, an unsigned delivery or an unlinked id. A decision is never taken
-from a comment (ADR 0102)."""
+Never from a login, a Jira display name, an unsigned delivery, an unlinked id or a link an administrator only
+declared (ADR 0161, amendment of 2026-12-10). A decision is never taken from a comment (ADR 0102). GitHub
+Enterprise Server and GitLab: `test_comment_commands_all_forges.py`."""
 
 from __future__ import annotations
 
@@ -14,9 +15,10 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 from tranibor_adapters.fakes.tracker import FakeTracker
+from tranibor_core import utcnow
 
 KEY = "northwind/billing-api#7"
-REPO = {"full_name": "northwind/billing-api"}
+REPO = {"full_name": "northwind/billing-api", "html_url": "https://github.com/northwind/billing-api"}
 SECRET = "s3cr3t"
 
 
@@ -81,15 +83,33 @@ async def _comment(
     return await _deliver(client, "issue_comment", delivery, payload, secret)
 
 
-async def _link(client: AsyncClient, email: str, role: str, external_id: str, login_name: str) -> str:
+async def _link(
+    client: AsyncClient, email: str, role: str, external_id: str, login_name: str, *, verified: bool = True
+) -> str:
+    """A member and their github.com link: verified as a member's own sign-in leaves it (ADR 0161 §3, the
+    flow itself is `test_linked_accounts.py`'s), or declared as an administrator's typing leaves it."""
+    from tranibor_api.db.models import LinkedAccount, Organization
+    from tranibor_api.db.session import session_scope
+
     added = await client.post("/api/v1/orgs/northwind/members", json={"email": email, "role": role})
     assert added.status_code == 201, added.text
     user_id = str(added.json()["user_id"])
-    linked = await client.put(
-        f"/api/v1/orgs/northwind/members/{user_id}/tracker-identities/github",
-        json={"external_id": external_id, "login": login_name},
-    )
-    assert linked.status_code == 200, linked.text
+    async with session_scope() as session:
+        org_id = (await session.execute(select(Organization.id))).scalar_one()
+        session.add(
+            LinkedAccount(
+                org_id=org_id,
+                user_id=user_id,
+                provider="github",
+                base_url="https://github.com",
+                external_id=external_id,
+                login=login_name,
+                verified=verified,
+                verified_at=utcnow() if verified else None,
+                connector="github-oauth" if verified else None,
+                created_by=email if verified else "admin@northwind.dev",
+            )
+        )
     return user_id
 
 
@@ -159,7 +179,7 @@ async def test_a_renamed_github_login_does_not_inherit_the_link(
 
     assert not _controls()
     assert await _paused() is False
-    assert any("link your GitHub account" in reply for reply in _replies(tracker))
+    assert any("link your forge account" in reply for reply in _replies(tracker))
 
 
 async def test_an_unsigned_delivery_honours_nothing(
@@ -245,7 +265,7 @@ async def test_an_unlinked_id_or_a_viewer_changes_nothing(
 
     await _comment(client, "c4", "/choregos pause", {"login": "stranger", "id": 4004})
     assert not _controls()
-    assert any("link your GitHub account" in reply for reply in _replies(tracker))
+    assert any("link your forge account" in reply for reply in _replies(tracker))
 
     await _comment(client, "c5", "/choregos pause", {"login": "viola", "id": 3003})
     assert not _controls()
@@ -285,11 +305,20 @@ async def test_two_commands_in_one_delivery_keep_their_own_members(
             delivery_id=delivery,
             project_slug="billing-api",
             work_item_key=KEY,
-            payload={"verb": verb, "argument": "", "channel": "tracker", "by": "x", "by_id": by_id},
+            payload={
+                "verb": verb,
+                "argument": "",
+                "channel": "tracker",
+                "by": "x",
+                "by_id": by_id,
+                "by_forge": {"provider": "github", "base_url": "https://github.com"},
+            },
         )
 
     async with session_scope() as session:
-        await webhooks.dispatch(session, [command("e1", "pause", "1001"), command("e2", "resume", "1002")])
+        await webhooks.dispatch(
+            session, [command("e1", "pause", "1001"), command("e2", "resume", "1002")], signed_by="github"
+        )
         await session.flush()
         rows = (
             (
@@ -335,37 +364,33 @@ async def test_a_principal_for_a_webhook_leaves_the_session_unnarrowed(
         assert scopes[-1] == ["northwind"] and named == [user.id]
 
 
-async def test_a_link_as_the_migration_left_it_still_pauses_from_a_signed_comment(
+async def test_a_declared_github_com_link_no_longer_runs_a_command(
     client: AsyncClient, project: dict[str, Any], tracker: FakeTracker, signed: None
 ) -> None:
-    """S66-41 (ADR 0161): a `tracker_identities` row became a `linked_accounts` row, `github` at
-    `https://github.com`, NOT verified. It keeps working: requiring `verified` is a later switch."""
-    from tranibor_api.db.models import LinkedAccount, Organization
-    from tranibor_api.db.session import session_scope
-
+    """Owner decision, 2026-12-10 (ADR 0161, amendment): a link an administrator declared, or one the S66-41
+    migration copied from `tracker_identities` (`github` at `https://github.com`, NOT verified), never runs
+    a command. The refusal is said on the ticket, naming the way out, and audited."""
     await _routed_item(client, project)
-    added = await client.post(
-        "/api/v1/orgs/northwind/members", json={"email": "dev@northwind.dev", "role": "contributor"}
+    member = await _link(client, "dev@northwind.dev", "contributor", "1001", "devon", verified=False)
+
+    answered = await _comment(client, "c7", "/choregos pause", {"login": "devon", "id": 1001})
+    assert answered.status_code == 202, answered.text
+
+    assert not _controls()
+    assert await _paused() is False
+    assert not await _audit("workitem.pause")
+    [refusal] = [r for r in _replies(tracker) if "not applied" in r]
+    assert "declared by an administrator and is not verified" in refusal and "My account" in refusal
+    assert "dev@northwind.dev" not in refusal, "the ticket never names the member"
+    [audited] = await _audit("tracker.command.refused")
+    assert audited.payload["reason"] == "link_not_verified"
+    assert audited.payload["linked_user_id"] == member
+    assert (audited.payload["provider"], audited.payload["base_url"], audited.payload["external_id"]) == (
+        "github",
+        "https://github.com",
+        "1001",
     )
-    async with session_scope() as session:
-        org_id = (await session.execute(select(Organization.id))).scalar_one()
-        session.add(
-            LinkedAccount(
-                org_id=org_id,
-                user_id=added.json()["user_id"],
-                provider="github",
-                base_url="https://github.com",
-                external_id="1001",
-                login="devon",
-                verified=False,
-                created_by="admin@northwind.dev",
-            )
-        )
-
-    await _comment(client, "c7", "/choregos pause", {"login": "devon", "id": 1001})
-
-    assert [c[2]["by"] for c in _controls()] == ["dev@northwind.dev"]
-    assert await _paused() is True
+    assert not await _audit("tracker.command.redirected")
 
 
 async def test_a_link_on_another_forge_instance_is_not_a_github_com_identity(

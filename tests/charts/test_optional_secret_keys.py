@@ -48,6 +48,8 @@ FEATURE = {
     "session-secret-previous",
     # The egress proxy's report key (ADR 0145): absent, the egress token alone reports, as before.
     "egress-report-key",
+    # GitLab's own webhook token (ADR 0161, amendment of 2026-12-10): absent, a GitLab note runs no command.
+    "gitlab-webhook-secret",
 }
 
 pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm absent")

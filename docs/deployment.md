@@ -3044,6 +3044,14 @@ see "Upgrading to 0.24"). On any deployed instance (`staging` or `prod`, or any 
 `TRANIBOR_ENV`), an unsigned GitHub or Tekton webhook, whose secret is not configured, is refused with a 401;
 only a local http instance accepts it.
 
+`TRANIBOR_GITLAB_WEBHOOK_SECRET` (optional, the `gitlab-webhook-secret` entry of the API secret; with an
+ExternalSecret, `tranibor-api.externalSecrets.gitlabWebhookSecret: true` once the vault holds the property) is
+GitLab's own webhook token. `…/api/v1/webhooks/gitlab` accepts it beside the shared secret, and it is the only
+one under which a verified member's `/tranibor pause|resume|stop` note runs ([ADR
+0161](adr/0161-a-member-links-their-forge-accounts.md), amendment of 2026-12-10): the shared secret is held by
+every unsigned sender above, so a GitLab delivery under it carries events, never a command. Give this token to
+the GitLab webhooks only (the project's or group's **Secret token**).
+
 ### When a secret is not a secret
 
 The API **refuses to start** if any setting holds the literal string `<no value>` (or `<nil>`).
