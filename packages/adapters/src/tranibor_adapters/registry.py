@@ -395,6 +395,11 @@ def default_gateway_type() -> str:
     return os.environ.get("TRANIBOR_GATEWAY_TYPE", "") or DEFAULT_TYPES["gateway"]
 
 
+#: The organisations a platform process reads the default memory for: all of them, as the database's
+#: `ALL_ORGS` says it (`tranibor_api.db.session`). The lexical memory refuses to build without one.
+EVERY_ORG = "*"
+
+
 def default_memory_type() -> str:
     """The memory of a project and an organisation that declare none: the deployment's Ecphoria at
     `TRANIBOR_MEMORY_URL` (the chart always renders it), the lexical memory without one. A deployment with no
@@ -623,6 +628,9 @@ class AdapterSet:
 
         def get(kind: str, default_type: str) -> Any:
             spec = connectors.get(kind, {})
+            if kind == "memory" and not spec:
+                # The deployment's memory, seen by the platform process building it (`default_memory_type`).
+                spec = {"config": {"org": EVERY_ORG}}
             type_name = spec.get("type", default_type)
             # The secrets are resolved HERE, in the process that builds the adapter (ADR 0034).
             config = resolved_configuration(

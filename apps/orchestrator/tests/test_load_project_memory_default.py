@@ -39,3 +39,10 @@ async def test_a_deployment_with_ecphoria_keeps_it(setup: Fixture, monkeypatch: 
     async with session_scope(orgs="*") as session:
         bundle = await load_project(session, setup.project_id)
     assert isinstance(bundle.adapters.memory, EcphoriaMemory)
+
+
+def test_the_platform_s_view_of_the_default_memory_is_the_database_s() -> None:
+    from tranibor_adapters.registry import EVERY_ORG
+    from tranibor_api.db.session import ALL_ORGS
+
+    assert EVERY_ORG == ALL_ORGS

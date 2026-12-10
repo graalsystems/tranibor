@@ -176,9 +176,6 @@ async def load_project(session: AsyncSession, project_id: str) -> ProjectBundle:
         }
         for c in connectors
     }
-    # The deployment's memory for a project that names none (`default_memory_type`), seen as the platform
-    # process this is: the lexical memory refuses to build without its `org` (RLS would show it nothing).
-    specs.setdefault("memory", {"type": default_memory_type(), "config": {"org": ALL_ORGS}})
     if "gateway" not in specs and (own := await org_gateway_spec(session, project.org_id)) is not None:
         specs["gateway"] = own
     # The key is minted on the gateway built here: the project's, else the organisation's (ADR 0109).

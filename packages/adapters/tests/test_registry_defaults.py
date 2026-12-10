@@ -41,11 +41,18 @@ def test_the_memory_built_for_a_project_is_the_one_the_console_claims(
 
     monkeypatch.delenv("TRANIBOR_FAKES", raising=False)
     monkeypatch.delenv("TRANIBOR_MEMORY_URL", raising=False)
-    # The package's own lexical memory: the API's (`attach_lexical_memory`), registered by another test of the
-    # same process, needs a database.
-    monkeypatch.setitem(registry._REGISTRY, ("memory", "lexical"), lambda _cfg: LexicalMemory())
+    # What the default memory is built with: the platform's view (`org: "*"`), without which the API's lexical
+    # memory (`attach_lexical_memory`, registered in the same process by another test) refuses to build.
+    seen: list[dict[str, object]] = []
+
+    def lexical(cfg: dict[str, object]) -> LexicalMemory:
+        seen.append(cfg)
+        return LexicalMemory()
+
+    monkeypatch.setitem(registry._REGISTRY, ("memory", "lexical"), lexical)
     assert default_type("memory") == deployment_default_type("memory") == "lexical"
     assert isinstance(AdapterSet.from_connectors({}).memory, LexicalMemory)
+    assert seen[-1].get("org") == registry.EVERY_ORG
     monkeypatch.setenv("TRANIBOR_MEMORY_URL", "http://ecphoria:8432")
     assert default_type("memory") == deployment_default_type("memory") == "ecphoria"
     built = AdapterSet.from_connectors({}).memory

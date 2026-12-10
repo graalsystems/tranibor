@@ -14,7 +14,7 @@ import certifi
 import pytest
 from tranibor_adapters.executor import tekton
 from tranibor_adapters.executor.tekton import KubernetesClient
-from tranibor_adapters.registry import AdapterSet, _declared_slots, default_memory_type
+from tranibor_adapters.registry import AdapterSet, _declared_slots
 
 
 @pytest.fixture
@@ -47,8 +47,7 @@ def test_a_project_without_connectors_loads_its_adapters_outside_a_cluster(
 ) -> None:
     """What the personal installation's worker does on `load_context`, with the platform's real adapters."""
     monkeypatch.delenv("TRANIBOR_FAKES", raising=False)
-    # As `load_context` hands it: the deployment's memory, seen from every organisation (`*`).
-    adapters = AdapterSet.from_connectors({"memory": {"type": default_memory_type(), "config": {"org": "*"}}})
+    adapters = AdapterSet.from_connectors({})
     if "ci" not in _declared_slots():
         return  # the core alone (CI's `core-without-plugins`): no slot defaults to Tekton, and it loads
     assert type(adapters.extra["ci"]).__name__ == "TektonCi", "the real default, not a fake"
