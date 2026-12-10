@@ -525,6 +525,14 @@ async def _settle_turn(
             fx_rate=get_settings().fx_usd_eur,
         )
         entry.session_id = record.id
+        log.info(  # numbers only (S63-128): what the provider's cache did with this turn's prompt
+            "conversation.prompt_cache",
+            session_id=record.id,
+            turn=number,
+            prompt_tokens=spend.tokens_in,
+            cache_read_tokens=spend.tokens_cached,
+            cache_write_tokens=spend.tokens_cache_write,
+        )
         entry.installation_id, entry.user_id = record.installation_id, record.user_id
         entry.agent_slug, entry.agent_version = record.agent_slug, record.agent_version
         record.cost_usd = round(record.cost_usd + spend.cost_usd, 6)

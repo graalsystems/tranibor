@@ -258,6 +258,10 @@ The checks on a list of extra variables (`global.extraEnv`, `global.outposts.doo
 {{- if $gw.internalHosts }}
 {{- $poses = append $poses "TRANIBOR_MCP_GATEWAY_INTERNAL_HOSTS" }}
 {{- end }}
+{{- /* S63-128: the aliases the gateway routes to an Anthropic-family model get the prompt-cache breakpoints. */}}
+{{- if (.Values.global.promptCache | default dict).models }}
+{{- $poses = append $poses "TRANIBOR_PROMPT_CACHE_MODELS" }}
+{{- end }}
 {{- /* Before S65-16 the outposts' settings went through `extraEnv` too: still accepted while
        `global.outposts.enabled` is false, refused once the chart sets them. */}}
 {{- if include "tranibor.outpostsEnabled" . }}
@@ -330,6 +334,10 @@ The checks on a list of extra variables (`global.extraEnv`, `global.outposts.doo
   value: {{ .Values.global.gateway.type | default "litellm" | quote }}
 - name: TRANIBOR_GATEWAY_URL
   value: {{ include "tranibor.gatewayUrl" . | quote }}
+{{- with (.Values.global.promptCache | default dict).models }}
+- name: TRANIBOR_PROMPT_CACHE_MODELS
+  value: {{ join "," . | quote }}
+{{- end }}
 - name: TRANIBOR_MEMORY_URL
   value: {{ include "tranibor.memoryUrl" . | quote }}
 {{- /* The by-id memory tools (#2388). A value in `global.extraEnv`, under this name or its former one,

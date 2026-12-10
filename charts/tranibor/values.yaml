@@ -117,6 +117,14 @@ global:
     # (`TRANIBOR_AGENT_ISOLATION=none-accepted`; `/readiness`: `agent-isolation` is `check`). Ignored
     # under `container` and outside staging and prod.
     acceptUnisolatedAgent: false
+  # Prompt caching (ADR 0189, S63-128). The gateway aliases (`platform/standard`...) that route to an
+  # Anthropic-family model, so the platform marks the system prompt and the tools with cache breakpoints
+  # (`TRANIBOR_PROMPT_CACHE_MODELS`, on the API, the workers and the migration Job). An alias that contains
+  # neither `claude` nor `anthropic` gets no breakpoint unless it is listed here. Empty: nothing is set.
+  promptCache:
+    models: []
+    #   - platform/standard
+    #   - platform/strong
   # Additional environment variables, given to the API, to each worker and to the migration Job
   # (through `tranibor.commonEnv`). To enable a setting the chart does not know
   # yet — for example a setting an installed plugin reads (`ACME_PLUGIN_MODE: "strict"`) — without

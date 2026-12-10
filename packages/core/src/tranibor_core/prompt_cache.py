@@ -14,10 +14,10 @@ each time. This module makes the request body cache-friendly in two steps:
    per-model minimum (1024 to 4096 tokens: below it the marker is harmless and does nothing). The
    cache lives 5 minutes, refreshed on each read.
 
-LiteLLM v1.105.5 (the gateway image, `charts/tranibor/charts/litellm/values.yaml`) accepts
-`cache_control` on a message content block and on a tool, and strips it for providers that do not
-know it; the body still carries it for an Anthropic model only, so a gateway that is not LiteLLM, or
-another version, never sees a field it may refuse.
+LiteLLM (the gateway image, `charts/tranibor/charts/litellm/values.yaml`, v1.108.12; ADR 0189 §5 verified
+v1.105.5) accepts `cache_control` on a message content block and on a tool, and strips it for providers
+that do not know it; the body still carries it for an Anthropic model only, so a gateway that is not
+LiteLLM, or another version, never sees a field it may refuse.
 
 The gateway's answer says what was cached: `usage.cache_read_input_tokens` /
 `cache_creation_input_tokens` (Anthropic) or `usage.prompt_tokens_details.cached_tokens` (OpenAI);
@@ -111,6 +111,38 @@ def with_prompt_cache(body: Mapping[str, Any], aliases: Iterable[str] | None = N
         if isinstance(last, dict):
             last.setdefault("cache_control", dict(EPHEMERAL))
     return prepared
+
+
+def content_text(content: object) -> str:
+    """The text of a message `content`: the string itself, or the text blocks of a list joined by blank
+    lines (what `with_prompt_cache` turns a marked message into). Anything else reads as empty."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n\n".join(
+            str(block["text"])
+            for block in content
+            if isinstance(block, dict) and isinstance(block.get("text"), str)
+        )
+    return ""
+
+
+def append_to_system(message: Mapping[str, Any], text: str) -> dict[str, Any]:
+    """`message` with `text` added after its content, a blank line between. Block-aware: a string content
+    is extended as ever; a list of blocks (the body `with_prompt_cache` prepared) gets the text on its
+    last text block, which keeps its `cache_control`, so a rule the platform adds to a call's body never
+    loses the breakpoint nor turns the blocks into a Python repr. A list with no text block gets one at
+    the end. The message given is not changed."""
+    content = message.get("content")
+    if not isinstance(content, list):
+        return {**message, "content": f"{'' if content is None else content}\n\n{text}"}
+    blocks = [dict(block) if isinstance(block, dict) else block for block in content]
+    for index in range(len(blocks) - 1, -1, -1):
+        block = blocks[index]
+        if isinstance(block, dict) and isinstance(block.get("text"), str):
+            block["text"] = f"{block['text']}\n\n{text}"
+            return {**message, "content": blocks}
+    return {**message, "content": [*blocks, {"type": "text", "text": text}]}
 
 
 def cache_counters(usage: Mapping[str, Any] | None) -> dict[str, int]:

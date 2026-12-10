@@ -33,6 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import undefer
 from tranibor_core.injection import suspicions
 from tranibor_core.outline import PATH_SEPARATOR
+from tranibor_core.prompt_cache import append_to_system, content_text
 from tranibor_core.prompt_loop import LoopTool
 
 from ..db.models import AgentSessionRecord, AssistantInstallation, KnowledgeBase, KnowledgeDocument
@@ -268,8 +269,8 @@ def tools_for(bases: list[KnowledgeBase]) -> list[LoopTool]:
 def with_citation_rule(messages: list[dict[str, Any]]) -> None:
     """Tells the agent to cite, once, in the system message (added when there is none)."""
     if messages and messages[0].get("role") == "system":
-        if CITATION_RULE not in str(messages[0].get("content")):
-            messages[0] = {**messages[0], "content": f"{messages[0].get('content')}\n\n{CITATION_RULE}"}
+        if CITATION_RULE not in content_text(messages[0].get("content")):
+            messages[0] = append_to_system(messages[0], CITATION_RULE)
     else:
         messages.insert(0, {"role": "system", "content": CITATION_RULE})
 

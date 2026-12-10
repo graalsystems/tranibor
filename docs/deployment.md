@@ -404,6 +404,30 @@ alias beside it. It is the platform's own key, read by nothing else; LiteLLM's `
 for it because it also changes how LiteLLM prices a call.
 
 
+### Prompt caching: which gateway aliases are Anthropic ([ADR 0189](adr/0189-the-platforms-own-model-calls-cache-a-stable-prefix.md), S63-128)
+
+The platform marks a model call's system prompt and tool list with Anthropic cache breakpoints
+(`cache_control: ephemeral`) only when the model is an Anthropic-family one, and an alias such as
+`platform/standard` says nothing about its provider. A model whose name contains `claude`, `anthropic/` or
+`anthropic.` is recognised by its name; any other alias gets **no breakpoint** (the body is sent as it
+always was) unless the deployment lists it:
+
+```yaml
+global:
+  promptCache:
+    models: [platform/standard, platform/strong, platform/cheap, platform/aux]   # the aliases the gateway routes to Claude
+```
+
+The chart renders the list as `TRANIBOR_PROMPT_CACHE_MODELS` (comma separated) on the API, the workers and
+the migration Job; it is empty by default, and `global.extraEnv` may not set the same variable once the list
+is set. List only aliases the gateway routes to an Anthropic model (directly, through Bedrock or Vertex): a
+breakpoint sent to another provider is stripped by LiteLLM, but a gateway that is not LiteLLM may refuse it.
+
+What the cache did is measured, per assistant: `tranibor_assistant_prompt_tokens_total{org,assistant,kind}`
+(`kind` is `fresh`, `cache_read` or `cache_write`; the three add up to the prompt tokens booked in the cost
+ledger), the "Assistant prompt tokens" panels of the costs dashboard, and one `conversation.prompt_cache` log
+line per turn (numbers only). A deployment whose alias is not listed shows `cache_read` at zero.
+
 ### Self-hosted web search ([ADR 0195](adr/0195-the-core-ships-the-generic-deployment-an-operators-repository-keeps-its-values.md))
 
 `tranibor-websearch.enabled=true` deploys what the governed `web_search` tool (the `firecrawl` connector)
