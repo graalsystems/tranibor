@@ -517,7 +517,9 @@ def test_a_task_proposals_summary_and_receipt_are_phrases_in_the_manifests_langu
     assert summary_phrase_of(_row(kind="launch", target={"project": "p", "workflow": "w"})) is None
     marked = task(description="Research a question in the background.", description_i18n=fr)
     marked.tainted_restricted = True
-    assert summary_phrase_of(marked) is None, "a marked proposal keeps its English summary, which carries the mark"
+    assert summary_phrase_of(marked) is None, (
+        "a marked proposal keeps its English summary, which carries the mark"
+    )
     assert summary_phrase_of(_row()) is None, "only a task's summary is a phrase"
 
     receipt = receipt_of(task(description="Research a question in the background.", description_i18n=fr))
