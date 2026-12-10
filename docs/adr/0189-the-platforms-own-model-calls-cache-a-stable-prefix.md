@@ -49,3 +49,19 @@ the repeated part was billed at full input price each time.
 - Not covered: the `/chat/completions` calls of `conversation_player`, `agent_sessions` and the runner take
   their body from the loop (covered); the realtime voice path and the eval judge bodies are not built here.
 - A test fails if a timestamp enters the prefix (`packages/core/tests/test_prompt_cache.py`).
+
+## Addendum (2026-12-10, S63-128): the system breakpoint did not survive the platform's own rules
+
+`with_prompt_cache` turns the leading system message into a list of blocks, the last one carrying the
+breakpoint, as the body is built (`LoopRequest.body`). A discussion then added its rules to that body
+(`conversation_platform_reads.tell_scope`, `conversation_knowledge.with_citation_rule`) as a string,
+`f"{content}\n\n{rule}"`: on a list this lost the breakpoint and sent the Python repr of the blocks
+(`[{'type': 'text', 'text': ..., 'cache_control': ...}]`) to the model as its system prompt. It hit every
+Anthropic-family conversation that had platform readers, Ask included. Fixed with one block-aware helper,
+`tranibor_core.prompt_cache.append_to_system` (a string is extended as before; a list gets the text on its
+last text block, whose `cache_control` is kept), used by the scope rule, the citation rule and the image
+rule; `content_text` reads a content of either shape for the "already there" test. Also corrected: the gateway
+image is LiteLLM v1.108.12 (the chart's), not v1.105.5, and the variable is `TRANIBOR_PROMPT_CACHE_MODELS`
+(`CHOREGOS_PROMPT_CACHE_MODELS` is adopted under it), now a chart value (`global.promptCache.models`) and
+documented in `docs/deployment.md`. The cache is now measured (`tranibor_assistant_prompt_tokens_total`,
+`conversation.prompt_cache`). Not decided here: a stable tool prefix across turns (tiers) and a history breakpoint.

@@ -28,6 +28,7 @@ from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_core.prompt_cache import append_to_system, content_text
 from tranibor_core.prompt_loop import LoopTool
 
 from ..db.models import AgentSessionRecord, HumanRequest, Organization, WorkItem
@@ -580,8 +581,8 @@ def _in_plain_words(tool: str, text: str, structured: Any) -> str:
 def tell_scope(messages: list[dict[str, Any]]) -> None:
     """Says once, in the system message, how the platform is read (stable text: the prompt cache keeps it)."""
     if messages and messages[0].get("role") == "system":
-        if SCOPE_RULE not in str(messages[0].get("content")):
-            messages[0] = {**messages[0], "content": f"{messages[0].get('content')}\n\n{SCOPE_RULE}"}
+        if SCOPE_RULE not in content_text(messages[0].get("content")):
+            messages[0] = append_to_system(messages[0], SCOPE_RULE)
     else:
         messages.insert(0, {"role": "system", "content": SCOPE_RULE})
     from .conversation_knowledge import with_citation_rule

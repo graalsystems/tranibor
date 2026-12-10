@@ -66,6 +66,36 @@
         "x": 0,
         "y": 16
       }
+    },
+    {
+      "type": "timeseries",
+      "title": "Assistant prompt tokens per day by what the provider's cache did",
+      "targets": [
+        {
+          "expr": "sum(increase(tranibor_assistant_prompt_tokens_total[1d])) by (assistant, kind)"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 16,
+        "x": 0,
+        "y": 20
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Share of assistant prompt tokens read from the cache (1 day)",
+      "targets": [
+        {
+          "expr": "sum(increase(tranibor_assistant_prompt_tokens_total{kind=\"cache_read\"}[1d])) / clamp_min(sum(increase(tranibor_assistant_prompt_tokens_total[1d])), 1)"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 20
+      }
     }
   ]
 }
