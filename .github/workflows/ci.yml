@@ -927,11 +927,8 @@ jobs:
     # skipped job and not a failed one, so it does not run until the repository variable
     # PERSONAL_INSTALL_READY is `true`. Set it when the lock carries the starter (ADR 0099: the gate moves with it).
     needs: changes
-    if: >-
-      vars.PERSONAL_INSTALL_READY == 'true'
-      && (needs.changes.outputs.personal-install == 'true'
-      || github.ref == 'refs/heads/main'
-      || github.event_name == 'merge_group')
+    # A proof run only (do not merge): the job runs whatever the variable says.
+    if: true
     runs-on: ubuntu-latest
     # About 22 min of it is the Nuitka build of the runner the API image serves.
     timeout-minutes: 90
