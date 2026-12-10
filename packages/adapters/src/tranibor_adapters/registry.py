@@ -143,7 +143,6 @@ DEFAULT_TYPES: dict[str, str] = {
     # A project without a tracker connector files its requests in Tranibor, as
     # `tracker_is_internal` says (#704): `github-issues` with no `repo` could only crash.
     "tracker": "internal",
-    "memory": "ecphoria",
     "gateway": "litellm",
     "notify": "slack",
 }
@@ -396,11 +395,21 @@ def default_gateway_type() -> str:
     return os.environ.get("TRANIBOR_GATEWAY_TYPE", "") or DEFAULT_TYPES["gateway"]
 
 
+def default_memory_type() -> str:
+    """The memory of a project and an organisation that declare none: the deployment's Ecphoria at
+    `TRANIBOR_MEMORY_URL` (the chart always renders it), the lexical memory without one. A deployment with no
+    Ecphoria (the personal bundle) built an Ecphoria client of a cluster's host, which every write refused
+    (#3011), while the console said `lexical`."""
+    return "ecphoria" if os.environ.get("TRANIBOR_MEMORY_URL", "") else "lexical"
+
+
 def default_type(kind: str) -> str | None:
     if kind == "runtime":
         return default_executor_kind()
     if kind == "gateway":
         return default_gateway_type()
+    if kind == "memory":
+        return default_memory_type()
     slot = _SLOTS.get(kind)
     return DEFAULT_TYPES.get(kind) or (slot.default_type if slot is not None else None)
 
@@ -419,7 +428,7 @@ def deployment_default_type(kind: str) -> str | None:
     if kind == "gateway":
         return default_gateway_type()
     if kind == "memory":
-        return "ecphoria" if os.environ.get("TRANIBOR_MEMORY_URL", "") else "lexical"
+        return default_memory_type()
     return None
 
 
@@ -629,7 +638,7 @@ class AdapterSet:
         return cls(
             tracker=get("tracker", DEFAULT_TYPES["tracker"]),
             executor=with_custom_image_executor(get("runtime", default_executor_kind())),
-            memory=get("memory", DEFAULT_TYPES["memory"]),
+            memory=get("memory", default_memory_type()),
             gateway=get("gateway", default_gateway_type()),
             notify=get("notify", DEFAULT_TYPES["notify"]),
             extra={kind: get(kind, slot.default_type) for kind, slot in slots.items()},

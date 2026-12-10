@@ -503,7 +503,9 @@ write, arguments, a proposal for a write under approval) is the same for every d
 `memory: lexical` keeps the project's memory in Tranibor's own database — no extra service,
 and a lexical, not semantic, search: there is no `vector` extension behind it. It was called
 `pgvector` until 2026-09-26, which promised something the code does not do; that name still
-works as a deprecated alias.
+works as a deprecated alias. A project and an organisation that declare no memory get the deployment's:
+Ecphoria when the deployment sets `TRANIBOR_MEMORY_URL` (the chart always does), the lexical memory
+otherwise (the personal bundle, which runs no Ecphoria). The console's platform default says the same.
 a lexical ranking instead of embeddings, the same governed writes. The connector type decides
 for both the API and the orchestrator; on PostgreSQL the memory is read under the project's
 organization, like everything else under row-level security.

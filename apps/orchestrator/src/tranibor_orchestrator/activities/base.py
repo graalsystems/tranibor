@@ -24,6 +24,7 @@ from tranibor_adapters import (
     load_extensions,
     resolved_configuration,
 )
+from tranibor_adapters.registry import default_memory_type
 from tranibor_api.adapter_wiring import attach_lexical_memory, attach_outposts
 from tranibor_api.db.models import Connector, Organization, OrgConnector, PolicyDef, Project, WorkItem
 from tranibor_api.db.session import ALL_ORGS, session_scope, wait_for_a_connection_up_to
@@ -175,6 +176,9 @@ async def load_project(session: AsyncSession, project_id: str) -> ProjectBundle:
         }
         for c in connectors
     }
+    # The deployment's memory for a project that names none (`default_memory_type`), seen as the platform
+    # process this is: the lexical memory refuses to build without its `org` (RLS would show it nothing).
+    specs.setdefault("memory", {"type": default_memory_type(), "config": {"org": ALL_ORGS}})
     if "gateway" not in specs and (own := await org_gateway_spec(session, project.org_id)) is not None:
         specs["gateway"] = own
     # The key is minted on the gateway built here: the project's, else the organisation's (ADR 0109).
@@ -394,7 +398,6 @@ async def org_memory(session: AsyncSession, bundle: ProjectBundle) -> Any:
     """
     if bundle.org_memory_adapter is not None:
         return bundle.org_memory_adapter
-    from tranibor_adapters.registry import DEFAULT_TYPES
     from tranibor_api.db.models import OrgConnector
 
     if fakes_enabled() or adapters_override() is not None:
@@ -411,7 +414,7 @@ async def org_memory(session: AsyncSession, bundle: ProjectBundle) -> Any:
         .scalars()
         .first()
     )
-    type_name = row.type if row is not None else DEFAULT_TYPES["memory"]
+    type_name = row.type if row is not None else default_memory_type()
     config = dict(row.config or {}) if row is not None else {}
     # As the project's own memory: a platform process, seen from every organisation (`*`).
     config = {**config, "org": ALL_ORGS}
