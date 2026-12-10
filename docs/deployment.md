@@ -428,6 +428,14 @@ What the cache did is measured, per assistant: `tranibor_assistant_prompt_tokens
 ledger), the "Assistant prompt tokens" panels of the costs dashboard, and one `conversation.prompt_cache` log
 line per turn (numbers only). A deployment whose alias is not listed shows `cache_read` at zero.
 
+Ask's tool list is built so that the cache holds from one turn to the next and from one member to the next
+([ADR 0283](adr/0283-the-prompt-cache-holds-a-stable-prefix-of-tools.md)): the tools are sorted by tier (the
+connectors' tools every member gets alike first, then what is stable for a discussion, then `draft_decision` and
+the web tools), the breakpoints sit at the end of the first two tiers, on the system prompt and on the last
+message of the history, and a restricted read no longer changes the list (the `exports_data` writes and the web
+tools stay offered and are refused at the call). The gauge `tranibor_ask_tool_definition_tokens{org}` estimates
+the tokens of the shared tier. The cache's TTL is Anthropic's 5 minutes; 1 hour is a later decision.
+
 ### Self-hosted web search ([ADR 0195](adr/0195-the-core-ships-the-generic-deployment-an-operators-repository-keeps-its-values.md))
 
 `tranibor-websearch.enabled=true` deploys what the governed `web_search` tool (the `firecrawl` connector)

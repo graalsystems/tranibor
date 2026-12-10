@@ -16,7 +16,7 @@ process and says so (`turn_calls`), a route has no process between two requests 
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -72,23 +72,42 @@ class TurnToolset:
     tools: dict[str, Any]
     extras: ConversationExtras
     identities: Mapping[str, str]
+    #: The names that are the same for every member of the organisation (tier 0, ADR 0283): the reads and the
+    #: write proposals of the connectors opened to Ask that no group and no per-person listing narrows.
+    shared: frozenset[str] = frozenset()
+
+    def tier_of(self, name: str, own: int = 1) -> int:
+        """0 for a shared tool; else `own`, never below 1 (what one discussion holds stable); the tools
+        that can change from one turn to the next carry 2 themselves."""
+        return 0 if name in self.shared else max(own, 1)
 
     @property
     def loop_tools(self) -> list[LoopTool]:
-        """What the model of the prompt loop is offered."""
+        """What the model of the prompt loop is offered, each with its tier."""
         from .agent_sessions import tool_parameters
 
         return [
-            LoopTool(t.name, str(t.announcement().get("description") or ""), tool_parameters(t))
+            LoopTool(
+                t.name,
+                str(t.announcement().get("description") or ""),
+                tool_parameters(t),
+                tier=self.tier_of(t.name),
+            )
             for t in self.tools.values()
-        ] + self.extras.loop_tools
+        ] + [replace(t, tier=self.tier_of(t.name, t.tier)) for t in self.extras.loop_tools]
 
     def announcements(self) -> list[dict[str, Any]]:
-        """The same tools in MCP's `tools/list` shape, for a runner."""
-        return [t.announcement() for t in self.tools.values()] + [
-            {"name": t.name, "description": t.description, "inputSchema": t.parameters}
+        """The same tools in MCP's `tools/list` shape, for a runner, in the order the prompt loop sends
+        them: by tier, then by name."""
+        listed = [(self.tier_of(t.name), t.name, t.announcement()) for t in self.tools.values()] + [
+            (
+                self.tier_of(t.name, t.tier),
+                t.name,
+                {"name": t.name, "description": t.description, "inputSchema": t.parameters},
+            )
             for t in self.extras.loop_tools
         ]
+        return [announced for _, _, announced in sorted(listed, key=lambda item: item[:2])]
 
     def names(self) -> set[str]:
         return {*self.tools, *(t.name for t in self.extras.loop_tools)}
@@ -208,12 +227,25 @@ async def turn_toolset(
     # it, each as the person, and (S63-121) the writes it may propose for the person to confirm. A name the
     # turn already serves (a need's tool, a proposal) is never replaced.
     found = await reach(session, record, project)
+    shared: set[str] = set()
     for name, tool in found.reads.items():
         if name not in tools and not extras.serves(name):
             tools[name] = tool
             identities.setdefault(tool.connector.name, found.identities[tool.connector.name])
+            if is_shared(tool.connector):
+                shared.add(name)
     for name, entry in reached_proposable(found).items():
         if name not in tools and not extras.serves(name):
             extras.actions[name] = entry
             identities.setdefault(entry.tool.connector.name, entry.reached_as or "")
-    return TurnToolset(tools, extras, identities)
+            if is_shared(entry.tool.connector):
+                shared.add(name)
+    return TurnToolset(tools, extras, identities, frozenset(shared))
+
+
+def is_shared(connector: Any) -> bool:
+    """Whether every member of the organisation is offered the same tools of this connector (tier 0, ADR
+    0283): no group restricts it (ADR 0279) and it does not list by person (ADR 0285)."""
+    from .ask_person_listing import declares
+
+    return not (connector.user_groups or []) and not declares(connector)

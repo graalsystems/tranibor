@@ -7540,13 +7540,17 @@ paths:
     put:
       tags: [assistants]
       operationId: offerAskConnector
-      description: "S63-118, ADR 0277: opens an MCP connector to Ask (no body, idempotent). Every member's discussion of the house assistant is then offered its read operations (`allowed`, not restricted to groups), each called as the person, and its `selected_projects` availability is lifted for Ask's discussions. The organisation's administrator only (the right to set a connector's availability, ADR 0074); audited as `ask.connector.offered`. 422 with `code: not_offerable` and a `reason` (`own_identity_only`, `outpost`, `gateway`, `not_mcp`) for a connector that cannot call as the person. Answers the connector as the table shows it."
+      description: "S63-118, ADR 0277: opens an MCP connector to Ask (idempotent). Every member's discussion of the house assistant is then offered every operation of the connector (ADR 0282), each called as the person, and its `selected_projects` availability is lifted for Ask's discussions. The organisation's administrator only (the right to set a connector's availability, ADR 0074); audited as `ask.connector.offered`. 422 with `code: not_offerable` and a `reason` (`own_identity_only`, `outpost`, `gateway`, `not_mcp`) for a connector that cannot call as the person. S63-131, ADR 0286: when the connector goes from closed to open, the platform first asks its server for its tool list with no credential and with a forged token (a signed-looking token that no identity provider issued) and opens it only if the server refuses both, because the rights are enforced by the service exposing the MCP server. 422 with `code: identity_not_enforced` and a `reason` (`unauthenticated_listing`: it listed its tools to a request without a token; `forged_token_accepted`: it listed them to a forged token; `foreign_audience_accepted`: it listed them to a validly signed token for another audience) when it does not; audited as `ask.connector.offer_refused`, and the connector stays closed. 502 with `code: probe_failed` when the server could not be asked (network error, timeout, 5xx): nothing is opened, retry. An administrator who knows the server lists publicly and checks rights on each call opens it anyway with `accept_open_listing: true` and a `reason` (required, 1 to 500 characters, audited with the opening); the body is optional and a bodyless request is valid. A connector already open is not probed again. Answers the connector as the table shows it."
+      requestBody:
+        required: false
+        content: { application/json: { schema: { $ref: "#/components/schemas/AskConnectorOffer" } } }
       responses:
         "200": { description: Open, content: { application/json: { schema: { $ref: "#/components/schemas/AskConnector" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
-        "422": { $ref: "#/components/responses/ValidationError" }
+        "422": { description: "Not offerable (`code: not_offerable`), the server does not enforce identity (`code: identity_not_enforced`, with a `reason`), or the body is invalid (`accept_open_listing` without a `reason`)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "502": { description: "The server could not be asked whether it enforces identity (`code: probe_failed`): network error, timeout or 5xx. Nothing is opened", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
     delete:
       tags: [assistants]
       operationId: withdrawAskConnector
@@ -13008,10 +13012,17 @@ components:
         not_offerable: { type: [string, "null"], enum: [own_identity_only, outpost, gateway, not_mcp, null], description: "why it cannot be opened to Ask: it answers under its own identity only, it is reached through an outpost or the MCP gateway, or it is not an MCP server" }
         availability: { type: string, description: "`all_projects` or `selected_projects`; opening a `selected_projects` connector lifts that for Ask's discussions" }
         offered: { type: boolean }
-        read_operations: { type: integer, description: "the read operations the organisation's policy leaves `allowed`, not restricted to groups" }
-        offered_operations: { type: integer, description: "of those, the ones Ask is offered (0 when not offered)" }
+        read_operations: { type: integer, description: "the read operations the connector has, whatever the organisation's policy: every operation of an opened connector is offered, the service that exposes it decides (ADR 0282)" }
+        offered_operations: { type: integer, description: "of those, the ones Ask is offered: all of them except an undeclared tool or a drifted definition held back (0 when not offered)" }
         left_out: { type: array, items: { $ref: "#/components/schemas/AskLeftOut" } }
         user_groups: { type: array, items: { type: string }, description: "the groups the connector's tools are restricted to (ADR 0279); empty: every member. Ask offers it only to the discussions of a member of one of them" }
+    AskConnectorOffer:
+      type: object
+      additionalProperties: false
+      description: "The optional body of opening a connector to Ask (S63-131, ADR 0286): the administrator's audited override of a refusal because the server does not enforce identity."
+      properties:
+        accept_open_listing: { type: boolean, description: "open the connector although its server lists its tools without a person's token; needs a `reason`" }
+        reason: { type: string, minLength: 1, maxLength: 500, description: "why the administrator accepts it (for instance: the server checks rights on each call); recorded in the audit" }
     AskConnectorList:
       type: object
       required: [items, tool_cap, can_change]

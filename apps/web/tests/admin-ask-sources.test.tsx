@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AskReachPage from "@/app/admin/ask/page";
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/admin/ask" }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind" }) }));
@@ -169,5 +169,64 @@ describe("MCP servers Ask can use, on the Ask page of the administration (S63-11
     fireEvent.click(tick("jira"));
     expect(screen.getByRole("button", { name: "Open to Ask" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Close" })).toBeDisabled();
+  });
+
+  it("says in the person's language why a server was refused, and opens it only once a reason is given", async () => {
+    vi.mocked(api.offerAskConnector).mockImplementation(
+      async (_org, _name, body) => {
+        if (body?.accept_open_listing) return {} as never;
+        throw new ApiError(422, {
+          code: "identity_not_enforced",
+          reason: "forged_token_accepted",
+          detail: "English detail of the server",
+        });
+      },
+    );
+    show();
+    await screen.findByTestId("ask-source-jira");
+    fireEvent.click(tick("jira"));
+    fireEvent.click(screen.getByRole("button", { name: "Open to Ask" }));
+    const note = await screen.findByTestId("ask-sources-bulk-outcome");
+    expect(note).toHaveTextContent(/accepted a forged token/);
+    expect(api.offerAskConnector).toHaveBeenCalledWith("northwind", "jira");
+
+    const offered = within(screen.getByTestId("ask-sources-open-listing"));
+    fireEvent.click(offered.getByRole("button", { name: "Open jira anyway…" }));
+    const dialog = await screen.findByTestId("confirmation");
+    // No reason: refused here, the call is not made.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Open anyway" }));
+    await within(dialog).findByText(/Give a reason/);
+    expect(api.offerAskConnector).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(screen.getByTestId("ask-sources-override-reason"), {
+      target: { value: "  It checks rights on each call.  " },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Open anyway" }));
+    await waitFor(() =>
+      expect(api.offerAskConnector).toHaveBeenLastCalledWith(
+        "northwind",
+        "jira",
+        { accept_open_listing: true, reason: "It checks rights on each call." },
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId("ask-sources-open-listing"),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("says a server that could not be asked was not opened, with no override offered", async () => {
+    vi.mocked(api.offerAskConnector).mockRejectedValue(
+      new ApiError(502, { code: "probe_failed", detail: "unreachable" }),
+    );
+    show();
+    await screen.findByTestId("ask-source-jira");
+    fireEvent.click(tick("jira"));
+    fireEvent.click(screen.getByRole("button", { name: "Open to Ask" }));
+    expect(await screen.findByTestId("ask-sources-bulk-outcome")).toHaveTextContent(
+      /could not be asked/,
+    );
+    expect(screen.queryByTestId("ask-sources-open-listing")).not.toBeInTheDocument();
   });
 });

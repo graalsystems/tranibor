@@ -21,6 +21,17 @@ ENDPOINT = "http://fake-idp.test/token"
 REVOCATION_ENDPOINT = "http://fake-idp.test/revoke"
 
 
+#: Every token any fake provider issued, so a fake MCP server can tell a token this "identity provider" signed
+#: from one nobody issued (S63-131, ADR 0286): a real server verifies a signature, the fake looks it up.
+_MINTED: set[str] = set()
+
+
+def minted_by_a_fake_provider(bearer: str) -> bool:
+    """Whether a fake identity provider issued `bearer` (an exchanged or refreshed access token, or one a
+    test declared as a person's)."""
+    return bearer in _MINTED
+
+
 def _jwt(claims: dict[str, Any]) -> str:
     def part(value: dict[str, Any]) -> str:
         return base64.urlsafe_b64encode(json.dumps(value).encode()).rstrip(b"=").decode()
@@ -44,6 +55,14 @@ class FakeIdentityProvider:
     #: offline refresh tokens it issued (scope `offline_access`), and the ones revoked at its endpoint
     offline_tokens: set[str] = field(default_factory=set)
     revoked: list[str] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        _MINTED.update(self.access_tokens)
+
+    @staticmethod
+    def _minted(token: str) -> str:
+        _MINTED.add(token)
+        return token
 
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self.respond)
@@ -71,6 +90,7 @@ class FakeIdentityProvider:
                 self.offline_tokens.add(offline)
                 fresh = f"access-of-{subject}-{self.issued}"
                 self.access_tokens[fresh] = subject
+                self._minted(fresh)
                 return httpx.Response(
                     200, json={"access_token": fresh, "refresh_token": offline, "expires_in": 60}
                 )
@@ -81,9 +101,8 @@ class FakeIdentityProvider:
             if form.get("requested_actor"):
                 claims["act"] = {"sub": form["requested_actor"]}
             self.issued += 1
-            return httpx.Response(
-                200, json={"access_token": _jwt({**claims, "jti": self.issued}), "expires_in": 60}
-            )
+            exchanged = self._minted(_jwt({**claims, "jti": self.issued}))
+            return httpx.Response(200, json={"access_token": exchanged, "expires_in": 60})
         if grant == "refresh_token":
             subject = self.refresh_tokens.get(form.get("refresh_token", ""))
             if subject is None:
@@ -91,6 +110,7 @@ class FakeIdentityProvider:
             self.issued += 1
             fresh = f"access-of-{subject}-{self.issued}"
             self.access_tokens[fresh] = subject
+            self._minted(fresh)
             body: dict[str, Any] = {"access_token": fresh, "expires_in": 60}
             if self.rotate:
                 body["refresh_token"] = f"refresh-of-{subject}-{self.issued}"

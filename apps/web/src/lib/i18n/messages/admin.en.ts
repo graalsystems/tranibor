@@ -1388,4 +1388,23 @@ export const admin = {
   "admin.askSources.error": "The servers could not be read.",
   "admin.askSources.notInstalled":
     "Ask is not installed: opened servers are used once it is.",
+  "admin.askSources.probeFailed":
+    "The server could not be asked whether it checks who calls it (network error, timeout or server error). It was not opened: try again.",
+  "admin.askSources.notEnforced.unauthenticated_listing":
+    "Not opened: this server lists its tools to a request with no sign-in. Ask relies on the server to apply each member's rights.",
+  "admin.askSources.notEnforced.forged_token_accepted":
+    "Not opened: this server accepted a forged token that no identity provider issued. Ask relies on the server to apply each member's rights.",
+  "admin.askSources.notEnforced.foreign_audience_accepted":
+    "Not opened: this server accepted a token issued for another audience. Ask relies on the server to apply each member's rights.",
+  "admin.askSources.overrideIntro":
+    "A server that lists its tools publicly but checks each member's rights on every call can still be opened, if you say why:",
+  "admin.askSources.overrideOpen": "Open {name} anyway…",
+  "admin.askSources.overrideTitle": "Open {name} to Ask anyway?",
+  "admin.askSources.overrideBody":
+    "Its server does not refuse a caller it cannot identify. Open it only if it applies each member's rights when a tool is called. Your reason is recorded in the audit.",
+  "admin.askSources.overrideReason": "Why this server can be opened",
+  "admin.askSources.overrideConfirm": "Open anyway",
+  "admin.askSources.overrideCancel": "Cancel",
+  "admin.askSources.overrideFailed":
+    "The server was not opened. Give a reason (it is required), then try again.",
 } as const;

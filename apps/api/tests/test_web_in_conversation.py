@@ -318,7 +318,7 @@ async def test_the_web_is_withdrawn_after_a_restricted_passage_even_in_the_same_
     )
 
 
-async def test_the_web_stays_withdrawn_on_the_next_turns(
+async def test_the_web_stays_offered_and_is_refused_at_the_call_on_the_next_turns(
     client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream, backend: Any
 ) -> None:
     conversation = await _conversation(client, admin, restricted="coach-policies")
@@ -326,8 +326,11 @@ async def test_the_web_stays_withdrawn_on_the_next_turns(
     await _turn(client, conversation)
     upstream.model.say("Still here.")
     await _turn(client, conversation, "And the web?")
-    assert "web_search" not in await _offered(upstream)
-    assert backend.calls == []
+    assert "web_search" in await _offered(upstream), "the list never changes with the taint (ADR 0283)"
+    upstream.model.call("web_search", {"query": QUERY}).say("I could not search.")
+    await _turn(client, conversation, "Search anyway")
+    assert "web_search is withdrawn from this discussion" in _tool_results(upstream)[-1]
+    assert backend.calls == [], "refused at the call, nothing sent"
 
 
 async def test_a_search_made_before_the_read_stays_booked_and_the_read_withdraws_the_rest(
@@ -534,7 +537,7 @@ async def test_a_page_no_search_of_this_discussion_returned_is_refused_nothing_s
     assert [row[0] for row in (await _lines(conversation))["ledger"]] == ["search:brave"], "only the search"
 
 
-async def test_the_taint_withdraws_the_page_reader_at_the_call_and_on_the_next_turns(
+async def test_the_taint_refuses_the_page_reader_at_the_call_and_on_the_next_turns(
     client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream, backend: Any, pages: Any
 ) -> None:
     conversation = await _with_results(client, admin, backend, restricted="coach-policies")
@@ -544,9 +547,13 @@ async def test_the_taint_withdraws_the_page_reader_at_the_call_and_on_the_next_t
     await _turn(client, conversation)
     assert "web_fetch is withdrawn from this discussion" in _tool_results(upstream)[-1]
     assert pages.requests == [], "the page was never requested"
-    upstream.model.say("Still here.")
+    upstream.model.call("web_fetch", {"url": PAGE}).say("Still here.")
     await _turn(client, conversation, "And the page?")
-    assert not {"web_search", "web_fetch"} & await _offered(upstream)
+    assert {"web_search", "web_fetch"} <= await _offered(upstream), (
+        "offered: the list never changes (ADR 0283)"
+    )
+    assert "web_fetch is withdrawn from this discussion" in _tool_results(upstream)[-1]
+    assert pages.requests == []
 
 
 async def test_a_page_that_holds_an_injection_is_withheld_whatever_the_policy_says(

@@ -8,7 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, Path, Response, status
 
 from ..deps import Db, Me
-from ..schemas.ask_sources import AskConnector, AskConnectorList
+from ..schemas.ask_sources import AskConnector, AskConnectorList, AskConnectorOffer
 from ..services import ask_sources as service
 from ..services.org_connector_access import require_connector_admin
 from ..services.organisations import organisation_by_slug
@@ -28,11 +28,16 @@ async def list_ask_connectors(org: str, session: Db, principal: Me) -> AskConnec
 @router.put(
     "/orgs/{org}/ask/connectors/{name}", response_model=AskConnector, operation_id="offerAskConnector"
 )
-async def offer_ask_connector(org: str, name: Connector, session: Db, principal: Me) -> AskConnector:
-    """Opens an MCP connector to Ask (idempotent): every member's discussion is offered its read operations,
-    each calling as the person; answers the connector as the table shows it. 422 `not_offerable` otherwise."""
+async def offer_ask_connector(
+    org: str, name: Connector, session: Db, principal: Me, body: AskConnectorOffer | None = None
+) -> AskConnector:
+    """Opens an MCP connector to Ask (idempotent): every member's discussion is offered its operations, each
+    calling as the person; answers the connector as the table shows it. 422 `not_offerable` for a connector
+    that cannot call as the person. When it goes from closed to open its server is first asked (ADR 0286):
+    422 `identity_not_enforced` if it lists its tools to a caller it cannot identify, unless the body accepts
+    it with a `reason`; 502 `probe_failed` when it cannot be asked."""
     require_connector_admin(principal, org)
-    return await service.offer(session, principal, await organisation_by_slug(session, org), name)
+    return await service.offer(session, principal, await organisation_by_slug(session, org), name, body)
 
 
 @router.delete(

@@ -130,6 +130,12 @@ class Proposable:
         )
         if self.reached_as:
             description = f"[{self.tool.connector.name}] {description}"
+            if "exports_data" in effects_of(self.tool):
+                # Static (ADR 0283): the refusal is at the proposal, and the list never changes with it.
+                description += (
+                    "; it sends data out of the organisation: it is refused once this discussion has read "
+                    "restricted content"
+                )
         schema = tool_parameters(self.tool)
         if self.confirm_argument:
             description += "; the platform previews it at the source and applies it when the person confirms"

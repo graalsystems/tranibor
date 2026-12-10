@@ -65,3 +65,5 @@ image is LiteLLM v1.108.12 (the chart's), not v1.105.5, and the variable is `TRA
 (`CHOREGOS_PROMPT_CACHE_MODELS` is adopted under it), now a chart value (`global.promptCache.models`) and
 documented in `docs/deployment.md`. The cache is now measured (`tranibor_assistant_prompt_tokens_total`,
 `conversation.prompt_cache`). Not decided here: a stable tool prefix across turns (tiers) and a history breakpoint.
+
+The stable tool prefix and the history breakpoint are decided in [ADR 0283](0283-the-prompt-cache-holds-a-stable-prefix-of-tools.md) (tiers, breakpoints at the end of the first tiers, the taint refused at the call, not in the list).

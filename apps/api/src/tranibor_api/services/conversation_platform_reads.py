@@ -698,6 +698,15 @@ async def focus_card(session: AsyncSession, record: AgentSessionRecord) -> str |
     )
 
 
+def add_to_card(card: str | None, note: str | None) -> str | None:
+    """`card` with `note` as a line before its close; a card of its own when there is none."""
+    if not note:
+        return card
+    if card is None:
+        return f"{FOCUS_OPEN}\n{note}\n{FOCUS_CLOSE}"
+    return card.removesuffix(FOCUS_CLOSE).rstrip("\n") + f"\n{note}\n{FOCUS_CLOSE}"
+
+
 def with_focus(messages: list[Any], card: str | None) -> list[Any]:
     """`messages` with the card as the last one: the previous card, wherever it was, is gone."""
     kept = [

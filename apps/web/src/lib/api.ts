@@ -116,6 +116,7 @@ import type {
   SkillVersion,
   AskConnector,
   AskConnectorList,
+  AskConnectorOffer,
   AskKnowledge,
   KnowledgeBase,
   KnowledgeDistillEstimate,
@@ -481,6 +482,9 @@ export type Problem = {
   /** The connector whose lookup token was sent or could not be read (`forge_private`,
    * `forge_lookup_token_unusable`). */
   connector?: string;
+  /** Why the API refused: `identity_not_enforced` (S63-131, ADR 0286) says which probe the server failed
+   * (`unauthenticated_listing`, `forged_token_accepted`, `foreign_audience_accepted`). */
+  reason?: string;
 };
 
 export class ApiError extends Error {
@@ -1201,9 +1205,14 @@ export const api = {
   askKnowledge: (org: string) => request<AskKnowledge>(`/orgs/${org}/ask/knowledge`),
   /** The MCP servers Ask can use (S63-118, ADR 0277): administrators only; every connector, why one cannot be opened. */
   askConnectors: (org: string) => request<AskConnectorList>(`/orgs/${org}/ask/connectors`),
-  /** Opens a connector to Ask (idempotent): every member's discussion is offered its reads, each as the person. */
-  offerAskConnector: (org: string, name: string) =>
-    request<AskConnector>(`/orgs/${org}/ask/connectors/${encodeURIComponent(name)}`, { method: "PUT" }),
+  /** Opens a connector to Ask (idempotent): every member's discussion is offered its operations, each as the
+   * person. Its server is asked first whether it enforces identity (422 `identity_not_enforced`, 502
+   * `probe_failed`); the body is the audited override for a server that lists publicly (ADR 0286). */
+  offerAskConnector: (org: string, name: string, body?: AskConnectorOffer) =>
+    request<AskConnector>(`/orgs/${org}/ask/connectors/${encodeURIComponent(name)}`, {
+      method: "PUT",
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    }),
   /** Closes it to Ask again (idempotent, 204). */
   withdrawAskConnector: (org: string, name: string) =>
     request<void>(`/orgs/${org}/ask/connectors/${encodeURIComponent(name)}`, { method: "DELETE" }),

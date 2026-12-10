@@ -32,11 +32,17 @@ REFRESH = "refresh-of-the-person"
 
 @pytest.fixture
 def source(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
-    """The source: it accepts any bearer and records them, so a test reads WHICH one arrived."""
+    """The source: it records every bearer, so a test reads WHICH one arrived, and it enforces identity as a
+    real service does (S63-131, ADR 0286): it takes its own key and a token the fake identity provider issued,
+    and refuses a request with no credential or with a forged token."""
     import tranibor_adapters
+    from tranibor_adapters.fakes.identity_provider import minted_by_a_fake_provider
     from tranibor_adapters.fakes.mcp import FakeMcpServer
 
-    server = FakeMcpServer(tools=[dict(o) for o in TOOLS], token="")
+    server = FakeMcpServer(
+        tools=[dict(o) for o in TOOLS],
+        accepts=lambda bearer: bearer == "supplier-key" or minted_by_a_fake_provider(bearer),
+    )
     monkeypatch.setattr(tranibor_adapters, "FAKE_MCP", server)
     monkeypatch.setenv("CONNECTOR_TEST_SUPPLIER_KEY", "supplier-key")
     yield server
