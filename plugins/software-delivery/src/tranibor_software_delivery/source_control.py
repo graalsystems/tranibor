@@ -243,7 +243,9 @@ async def _merged_on_the_forge(session: Any, bundle: Any, member: Target, row: C
     state = await scm.get_pr(PrRef(repo=repo_slug(member.repo.url), number=row.pr_number))
     if not state.merged:
         return False
-    await record_ended(session, row, merged=True, merged_sha=None)
+    # The commit merged, as `_merge_change_set` records the platform's own merges: a later merge walk
+    # finds the member merged at the commit judged there and skips it.
+    await record_ended(session, row, merged=True, merged_sha=state.head_sha)
     await session.commit()
     await limit_to_organisations(session, "*")  # the commit ended the transaction's scope
     return True
