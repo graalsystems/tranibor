@@ -86,8 +86,9 @@ async def changed_call(
     if arguments == original:
         raise unprocessable("the arguments are unchanged: approve without `arguments`")
     tool = await _tool_of_run(session, project, action.run_id, target)
-    from .broker import ArgumentsRefused, check_arguments
+    from .broker import ArgumentsRefused, check_arguments, without_confirm
 
+    arguments = without_confirm(tool, arguments)  # ADR 0290: the confirm argument is the platform's
     try:
         check_arguments(tool, arguments)
     except ArgumentsRefused as refusal:

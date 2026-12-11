@@ -829,7 +829,7 @@ async def _book_the_response(
 
 
 def tool_parameters(tool: BrokerTool) -> dict[str, Any]:
-    schema = tool.announcement().get("inputSchema")
+    schema = tool.announcement(keep_confirm=True).get("inputSchema")
     return dict(schema) if isinstance(schema, dict) else {"type": "object", "properties": {}}
 
 
