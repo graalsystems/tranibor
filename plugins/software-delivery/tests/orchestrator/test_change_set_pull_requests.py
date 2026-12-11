@@ -163,6 +163,7 @@ async def test_a_member_merged_on_the_forge_without_its_webhook_is_not_opened_ag
     assert [pr.ref.repo for pr in scm.prs.values()] == [PRIMARY, CLIENT], "no second pull request"
     rows = await _rows(setup)
     assert [(r.repository, r.state) for r in rows] == [("billing-api", "open"), ("client", "merged")]
+    assert rows[1].merged_sha == (await scm.get_pr(client.ref)).head_sha, "the commit merged is recorded"
     assert f"- `client` (merged): {client.ref.url}" in _pr(scm, PRIMARY).body, "the merged member is linked"
     assert answer["pr_url"] == _pr(scm, PRIMARY).ref.url
 
