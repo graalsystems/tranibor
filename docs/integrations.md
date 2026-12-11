@@ -553,6 +553,10 @@ true (ada: `confirm`). Declare it only when the server really applies nothing wh
 administrator's word, never detected. Ask then previews a write at the source as the person, shows what the
 server says on the card, and applies it with the argument true once the person confirms; the model never
 sees or sets it. It counts for an operation whose input schema has that argument as a boolean.
+It applies to runs too (S63-134, [ADR 0290](adr/0290-a-runs-two-step-write-is-applied-by-the-platform.md)):
+the agent's schema has no such property and a value it sends is dropped; an `allowed` write, or one a person
+approved, is sent with it true, once, by the platform (the `action_key` is the same with or without the
+declaration); a run's read has it forced false. Runs' approvals show no source preview.
 
 `lists_per_person` (optional, a direct `mcp` connector; S63-130, [ADR 0285](adr/0285-ask-offers-what-the-server-lists-for-the-person.md)):
 `true` when the server's `tools/list` differs by person, because it hides the tools a person may not use

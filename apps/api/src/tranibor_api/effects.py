@@ -225,14 +225,27 @@ async def _decided(
     # action plays an `approval` operation; an operation this project forbids itself, never.
     if await policy_for_project(ctx.session, ctx.project, name, operation) == "forbidden":
         raise EffectRefused(f"{name}/{operation} is forbidden to this project, or unknown")
+    # ADR 0290: a two-step server's confirm argument is the PLATFORM's. Whatever an action carries under
+    # that name is dropped, the arguments are checked as the platform will send them (false), the
+    # `action_key` below is computed without it, and it leaves true: the policy or the approval that
+    # played this action is the gate.
+    from .services.broker import two_step_name
+
+    confirms = two_step_name(instance, row)
+    if confirms is not None:
+        arguments.pop(confirms, None)
     if row.input_schema:
         import jsonschema
 
         try:
-            jsonschema.validate(arguments, row.input_schema)
+            jsonschema.validate(
+                {**arguments, confirms: False} if confirms is not None else arguments, row.input_schema
+            )
         except jsonschema.ValidationError as exc:
             raise EffectRefused(f"{name}/{operation} : {exc.message}") from exc
     arguments.update(await _platform_arguments(ctx, instance, operation, arguments, row.platform_arguments))
+    if confirms is not None:
+        arguments[confirms] = True
     route = await _within_the_network_bounds(ctx, instance, f"{name}/{operation}")
     return _delivery_through_an_outpost(ctx, instance, row) if route.via_outpost else None
 
