@@ -176,7 +176,7 @@ jobs:
         working-directory: dist/cli
         run: |
           for file in tranibor-* SHA256SUMS manifest.json; do
-            cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"
+            "$GITHUB_WORKSPACE/tools/sigstore_retry.sh" cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"
           done
           # What a user runs to check one: the identity is this workflow, on this tag.
           cosign verify-blob --bundle manifest.json.sigstore.json \
@@ -283,7 +283,7 @@ jobs:
         working-directory: dist/outpost
         run: |
           for file in tranibor-outpost-* SHA256SUMS manifest.json; do
-            cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"
+            "$GITHUB_WORKSPACE/tools/sigstore_retry.sh" cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -455,7 +455,7 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
           digest=$(docker buildx imagetools inspect "${IMAGE}:${VERSION}" --format '{{json .Manifest}}' | jq -r .digest)
-          cosign sign --yes "${IMAGE}@${digest}"
+          "$GITHUB_WORKSPACE/tools/sigstore_retry.sh" cosign sign --yes "${IMAGE}@${digest}"
 
   job-image:
     # The `investment-research` plugin's job image (ADR 0181 O4-3, ADR 0056): the runner image this
@@ -574,7 +574,7 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
           digest=$(docker buildx imagetools inspect "${IMAGE}:${VERSION}" --format '{{json .Manifest}}' | jq -r .digest)
-          cosign sign --yes "${IMAGE}@${digest}"
+          "$GITHUB_WORKSPACE/tools/sigstore_retry.sh" cosign sign --yes "${IMAGE}@${digest}"
 
   procurement-job-image:
     # The `procurement` plugin's job image (ADR 0202, ADR 0056): the runner image this release has just
@@ -692,7 +692,7 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
           digest=$(docker buildx imagetools inspect "${IMAGE}:${VERSION}" --format '{{json .Manifest}}' | jq -r .digest)
-          cosign sign --yes "${IMAGE}@${digest}"
+          "$GITHUB_WORKSPACE/tools/sigstore_retry.sh" cosign sign --yes "${IMAGE}@${digest}"
 
   chart:
     # After the images: a published chart must never point at a missing image.
@@ -989,7 +989,7 @@ jobs:
         run: |
           sha256sum Tranibor-* latest.json latest.json.sig > SHA256SUMS
           for file in Tranibor-*.dmg Tranibor-*.deb Tranibor-*.AppImage Tranibor-*-setup.exe Tranibor-*.app.tar.gz latest.json SHA256SUMS; do
-            cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"
+            "$GITHUB_WORKSPACE/tools/sigstore_retry.sh" cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
