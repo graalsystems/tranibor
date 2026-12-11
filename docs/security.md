@@ -1764,6 +1764,8 @@ high-risk one waits for a second administrator, and a bundled one is checked aga
 provenance. A skill enters the catalogue only from a listed publisher, under an open licence, at a pinned
 commit; Anthropic's proprietary document skills and anything unlicensed are never listed or bundled.
 Who sees, installs and enables is decided by one server function (ADR 0074): every member sees a catalogue, only the organisation's administrator installs, and a project owner or the administrator enables an installed connector for a project.
+
+**Second approval of a plugin.** ADR 0050's second administrator is on by default. A deployment may turn it off (`TRANIBOR_PLUGIN_SECOND_APPROVAL=false`, chart `global.plugins.secondApproval: false`, [ADR 0287](adr/0287-the-second-approval-of-a-plugin-is-a-deployments-choice.md)): then one administrator, or an API token with the administrator's rights, can bring a server or a high-risk skill into an organisation alone. Signature and trust checks stay and every such install is audited as `plugin.approval.waived` with `approval: deployment`. Leave it on unless every administrator and every administrator token is trusted.
 A changed upstream reaches an organisation only when a catalogue release is merged **and** an
 administrator updates the skill: two people, as ADR 0050 asks against bait-and-switch.
 

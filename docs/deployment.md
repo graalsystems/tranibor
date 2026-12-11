@@ -2118,6 +2118,9 @@ start-up's pass):
 - **unless the source lists the plugin in `approval.single`** (ADR 0231 option A, signed OCI releases
   only): the reconcile installs it and the audit records `plugin.approval.waived`, see
   [plugins](plugins.md#one-administrator-for-the-plugins-the-operator-lists-adr-0231-option-a);
+- **or the deployment turned the second approval off** (`global.plugins.secondApproval: false`, see
+  [plugins](plugins.md#turning-the-second-approval-off-adr-0287)): default plugins keep their own rules, this switch
+  governs an administrator's install and upgrade;
 - **or the entry says `preapproved: true`**: listing it so is your approval, given through the
   review of this deployment's values. The plugin is installed and the audit trail records
   `plugin.default.preapproved` with the gate's reasons and `approved_by: deployment configuration`. The

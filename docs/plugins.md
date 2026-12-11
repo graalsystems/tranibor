@@ -1584,6 +1584,17 @@ index's host, the hosts `egress` lists, the blob storage of `ghcr.io` and Docker
 GitLab for a git release, all still bounded by the deployment's ceiling (`TRANIBOR_EGRESS_CEILING`) and
 mode. An index that names an artifact on another host reaches it only when that host is in `egress`.
 
+### Turning the second approval off (ADR 0287)
+
+The second administrator is the deployment's choice. `TRANIBOR_PLUGIN_SECOND_APPROVAL` (chart:
+`global.plugins.secondApproval`) is `true` by default: nothing changes. Set to `false`, an install or upgrade by
+any caller allowed to administer plugins (a person's session or an API token) is never held at 202
+`pending_approval`, for any plugin: it brings a server or a `high` skill, `approval.single` lists it or not. The
+signature, trust, digest and every other check stay. Each such install writes `plugin.approval.waived`
+(`approval: deployment`, the reasons, the source) before `plugin.install` / `plugin.upgrade`, which carry
+`approval: deployment`. A request already pending stays listed and can still be approved; turning the switch off
+applies nothing by itself.
+
 ### The supply-chain gate
 
 Once fetched, `assess_plugin` applies the rest of ADR 0050's gate. Each of its skills is assessed like
