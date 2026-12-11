@@ -7,8 +7,11 @@ governed search serves the person's personal space: `web_search.offered` reads t
 `PolicyCeiling.web_search` (born closed), the space's policy and the backend's declared data handling, so a
 ceiling that is closed, or a `regulated` bar the backend does not meet, offers nothing.
 `web_fetch` (S63-73) is offered under the same conditions, when the version names `fetch` as well
-(S63-81), and when the network of the person's personal space
-(narrowed by the agent's) allows at least one host. It reads ONLY a link that a search of this very discussion
+(S63-81), and when the discussion's network allows at least one host: the hosts the ORGANISATION's ceiling
+allows (`PolicyCeiling.network.allow_domains`, narrowed by the agent's, every deny list winning), not only
+the personal space's, whose default opens package registries alone (ADR 0238 §4, amended 2026-12-11,
+`network.discussion_network`). An empty ceiling list reads nothing; a ceiling without a list leaves the
+personal space's network in force. It reads ONLY a link that a search of this very discussion
 returned (`context.web_results`): any other URL is refused with a plain message, nothing sent, nothing booked.
 When it is not offered, `web_search`'s description says no page can be read in this discussion; when it is,
 a result on a host the network does not allow is `fetchable: false` and says so (`number_search_results`),

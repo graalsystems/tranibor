@@ -742,3 +742,84 @@ async def test_when_no_page_can_be_read_the_search_says_so_before_it_is_called(
     (search,) = [t["function"] for t in last["tools"] if t["function"]["name"] == "web_search"]
     assert "No web page can be read in this discussion" in search["description"]
     assert "web_fetch" not in await _offered(upstream)
+
+
+# ──────── the page reader reads what the organisation's network allows (ADR 0238 §4, 2026-12-11) ────────
+
+NEWS_HOST = "www.postgresql.org"
+#: The search backend's host: the organisation's network bounds the platform's own calls too.
+SEARCH_HOST = "api.search.brave.com"
+
+
+async def _org_network(client: AsyncClient, network: dict[str, Any]) -> None:
+    """The organisation's ceiling: the search open, and its network section as given."""
+    from .kits.web_in_conversation import CEILING_URL
+
+    stored = await client.put(
+        CEILING_URL, json={"ceiling": {"web_search": {"mode": "allow"}, "network": network}}
+    )
+    assert stored.status_code == 200, stored.text
+
+
+async def _space_registries_only(conversation: str, client: AsyncClient) -> None:
+    """The personal space's own network as it is born: package registries, never the page's host."""
+    await _allow_hosts(conversation, client, ["pypi.org", "github.com"])
+
+
+async def test_the_page_reader_opens_a_host_the_organisation_allows_beyond_the_personal_space(
+    client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream, backend: Any, pages: Any
+) -> None:
+    """Live on dev: the search worked, `reach.web_pages` counted 4, and no page was ever opened, because the
+    reader was bounded by the personal space's registries."""
+    from tranibor_adapters.web_search.base import result
+
+    pages.add(f"https://{NEWS_HOST}/robots.txt", "", content_type="text/plain")
+    pages.add(NEWS, "<html><title>News</title><body><p>PostgreSQL 18.1 is out.</p></body></html>")
+    conversation = await _conversation(client, admin)
+    await _space_registries_only(conversation, client)
+    await _org_network(client, {"allow_domains": [SEARCH_HOST, "postgresql.org", "pypi.org", "github.com"]})
+    backend.results[QUERY] = [result(NEWS_TITLE, NEWS, "PostgreSQL 18.1 is the latest release")]  # type: ignore[list-item]
+    upstream.model.call("web_search", {"query": QUERY}).call("web_fetch", {"url": NEWS}).say("18.1 [1].")
+    await _turn(client, conversation)
+    assert "web_fetch" in await _offered(upstream)
+    found, read = _tool_results(upstream)[-2:]
+    assert [r["fetchable"] for r in _found(found)["results"]] == [True]
+    assert "PostgreSQL 18.1 is out." in read
+    assert [url for (_, url, _, _) in pages.requests if url == NEWS] == [NEWS]
+
+
+async def test_the_page_reader_never_reads_beyond_the_organisations_list(
+    client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream, backend: Any, pages: Any
+) -> None:
+    conversation = await _two_results(client, admin, backend)
+    await _org_network(client, {"allow_domains": [SEARCH_HOST, PAGE_HOST]})
+    upstream.model.call("web_search", {"query": QUERY}).say("Done.")
+    await _turn(client, conversation)
+    found = _found(_tool_results(upstream)[-1])
+    assert [r["fetchable"] for r in found["results"]] == [True, False]
+
+
+async def test_the_organisations_deny_list_wins_over_its_open_web(
+    client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream, backend: Any, pages: Any
+) -> None:
+    conversation = await _two_results(client, admin, backend)
+    await _org_network(client, {"allow_domains": ["*"], "deny_domains": ["postgresql.org"]})
+    upstream.model.call("web_search", {"query": QUERY}).call("web_fetch", {"url": NEWS}).say("Done.")
+    await _turn(client, conversation)
+    found, refused = _tool_results(upstream)[-2:]
+    assert [r["fetchable"] for r in _found(found)["results"]] == [True, False]
+    assert "denied" in refused or "not allowed" in refused or "network" in refused, refused
+    assert not any(url == NEWS for (_, url, _, _) in pages.requests), "a denied host is never called"
+
+
+async def test_an_organisation_whose_network_list_is_empty_offers_no_page_reader(
+    client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream, backend: Any, pages: Any
+) -> None:
+    """Closed is closed, whatever the personal space allows."""
+    conversation = await _conversation(client, admin)
+    await _allow_hosts(conversation, client, [PAGE_HOST])
+    await _org_network(client, {"allow_domains": []})
+    upstream.model.say("Done.")
+    await _turn(client, conversation)
+    offered = await _offered(upstream)
+    assert "web_search" in offered and "web_fetch" not in offered
