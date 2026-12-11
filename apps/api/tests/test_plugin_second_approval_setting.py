@@ -14,7 +14,7 @@ from httpx import ASGITransport, AsyncClient
 from tranibor_adapters.fakes.kubernetes import FakeKubernetesApi
 from tranibor_api.config import Settings, get_settings
 
-from .test_plugin_single_approval import INSTALL, ORG, _actions, kube
+from .kits.plugin_single_approval import INSTALL, ORG, _actions, kube
 
 __all__ = ["kube"]
 
