@@ -104,6 +104,10 @@ class OrchestratorSettings(BaseSettings):
     #: Below this reservation (USD), a stage does not start: its key would be refused at its first
     #: model call (ADR 0047, S27-02). `TRANIBOR_MIN_RUN_RESERVATION_USD`.
     min_run_reservation_usd: float = Field(default=0.01, ge=0)
+    #: The most a retry may be reserved after the runner's guard stopped a stage that had done its work
+    #: (ADR 0287): the retry gets what a normal attempt of the stage is allotted, up to this. Once per stage
+    #: and work item. `TRANIBOR_GUARD_RETRY_RESERVE_MAX_USD`.
+    guard_retry_reserve_max_usd: float = Field(default=5.0, ge=0)
 
     #: The deployment's kill switch for context reduction (ADR 0055): `off` turns rtk and headroom
     #: off for every run, whatever a policy asks. `on` (the default) lets the policy decide, and a
