@@ -68,6 +68,15 @@ jobs:
           restore-keys: cli-binary-${{ matrix.name }}-
       - name: ccache (macOS)
         if: runner.os == 'macOS'
+        # ccache only speeds Nuitka up. On an Intel runner Homebrew may rebuild ccache's
+        # dependencies from source (cmake alone took 29 minutes on 2026-12-11) and the job hit
+        # its 6-hour limit twice: no upgrade of what the image has, 10 minutes at most, then on.
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_UPGRADE: "1"
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1"
         run: brew install ccache
       - name: import the signing certificate (macOS, when the secret exists)
         if: runner.os == 'macOS' && env.HAS_MACOS_CERTIFICATE == 'true'
@@ -215,6 +224,15 @@ jobs:
           restore-keys: outpost-binary-${{ matrix.name }}-
       - name: ccache (macOS)
         if: runner.os == 'macOS'
+        # ccache only speeds Nuitka up. On an Intel runner Homebrew may rebuild ccache's
+        # dependencies from source (cmake alone took 29 minutes on 2026-12-11) and the job hit
+        # its 6-hour limit twice: no upgrade of what the image has, 10 minutes at most, then on.
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_UPGRADE: "1"
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1"
         run: brew install ccache
       - name: build
         env:
