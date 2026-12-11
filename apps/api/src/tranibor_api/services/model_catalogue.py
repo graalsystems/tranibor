@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import CatalogueEntry, GatewayModel, ModelPolicy, Spend, utcnow
 from tranibor_core.cache_pricing import ResolvedMultipliers, input_cost_usd
 from tranibor_core.cache_pricing import resolve as resolve_multipliers
-from tranibor_core.models import DECISION_MODE, PLATFORM_PROFILES, TIERS, USAGES
+from tranibor_core.models import DECISION_MODE, PLATFORM_PROFILES, TIERS, USAGES, is_decision_model
 
 from ..db.models import Agent, AgentVersion, ModelCatalogueRow, Organization, Project
 from ..schemas.agents import AgentSpec
@@ -162,6 +162,12 @@ def refusal_for_spec(policy: ModelPolicy, spec: AgentSpec) -> str | None:
     """Why an agent version may not name its model, or `None`. A project may remap a profile
     (checked where the project's profiles are written)."""
     for name in models_named_by(spec, policy):
+        entry = policy.entries.get(name)
+        if is_decision_model(name, usages=entry.usages if entry else ()):
+            return (
+                f"the model `{name}` is a decision model (ADR 0121): it answers a workflow's decision steps "
+                "and cannot run an agent"
+            )
         refusal = policy.check(name, None, usage="agent")
         if refusal is not None:
             return refusal

@@ -8,6 +8,7 @@ then validates the result (model listed at the gateway, tool calling, compatible
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -144,7 +145,19 @@ USAGES: tuple[str, ...] = ("agent", "embed", "distill", "eval", "route", "decide
 #: The `mode` LiteLLM gives a decision model in `/model/info` (`typesafe/*`, `laya/*`): it answers
 #: typed questions on `/v1/systemone` and never chats or calls a tool (ADR 0121).
 DECISION_MODE = "evaluation"
+#: The platform's decision model (ADR 0121): the alias a decision step names when it names none.
+DECISION_ALIAS = "platform/decide"
 TIERS: tuple[str, ...] = ("cheap", "standard", "strong", "aux", "embed", "local")
+
+
+def is_decision_model(name: str, *, usages: Iterable[str] = (), mode: str | None = None) -> bool:
+    """Whether a model is a decision model (ADR 0121), never offered as a discussion's or an agent's.
+
+    It answers a decision step's typed questions and holds no conversation, so it is one when any of three
+    explicit marks says so: the catalogue enables it for `decide`, the gateway lists it in the `evaluation`
+    mode, or it is the platform's own decision alias. A gateway that serves the decision model through an
+    OpenAI-compatible route may list it as a chat model: the other two marks still hold."""
+    return "decide" in usages or mode == DECISION_MODE or name == DECISION_ALIAS
 
 
 @dataclass(slots=True)

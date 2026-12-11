@@ -239,6 +239,58 @@ async def test_a_model_the_organisation_does_not_allow_is_refused_with_a_code(
     assert (await _record(conversation)).model_choice is None
 
 
+async def test_the_decision_model_is_neither_listed_nor_chosen_and_a_discussion_pinned_to_it_still_reads(
+    client: AsyncClient, admin: str, upstream: Upstream
+) -> None:
+    """ADR 0121: the platform's decision model answers a workflow's decision steps; it holds no conversation.
+    It is left out even when the gateway lists it as a chat model that calls tools (an OpenAI-compatible
+    route) and when its entry also carries `agent`; a discussion that chose it before still reads, and its
+    next turn is refused before any call."""
+    from tranibor_api.db.models import AgentSessionRecord, ModelCatalogueRow, Organization
+    from tranibor_api.db.session import session_scope
+    from tranibor_core.domain import GatewayModel
+
+    upstream.gateway.models = [
+        *upstream.gateway.models,
+        GatewayModel(model_name="platform/decide", litellm_model="openai/house-decide", provider="openai"),
+        GatewayModel(model_name="acme/judge", litellm_model="openai/house-judge", provider="openai"),
+    ]
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+
+    async def names() -> list[str]:
+        return [
+            m["name"]
+            for m in (await client.get(MODELS, params={"conversation": conversation})).json()["items"]
+        ]
+
+    assert "platform/decide" not in await names(), "the platform's decision alias"
+    assert "acme/judge" in await names()
+    async with session_scope(orgs="*") as session:
+        org_id = (
+            await session.execute(select(Organization.id).where(Organization.slug == "northwind"))
+        ).scalar_one()
+        session.add(ModelCatalogueRow(org_id=org_id, model_name="acme/judge", usages=["agent", "decide"]))
+    assert not {"platform/decide", "acme/judge"} & set(await names()), "an entry enabled for `decide`"
+    for name in ("platform/decide", "acme/judge"):
+        refused = await client.patch(f"{ME}/{conversation}", json={"model": name})
+        assert refused.status_code == 422 and refused.json()["code"] == "model_not_choosable", refused.text
+
+    # Chosen before this change: the discussion still reads, its next turn says to choose another.
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, conversation)
+        assert record is not None
+        record.model_choice = record.model = "platform/decide"
+    read = await client.get(f"{ME}/{conversation}")
+    assert read.status_code == 200 and read.json()["model"] == "platform/decide", read.text
+    turn = await _say(client, conversation, "Still there?")
+    assert turn.status_code == 422 and turn.json()["code"] == "model_not_choosable", turn.text
+    assert "decision model" in turn.text
+    assert upstream.model.requests == [], "refused before any model call"
+    back = await client.patch(f"{ME}/{conversation}", json={"model": None})
+    assert back.status_code == 200 and back.json()["resolved_model"] == "platform/standard"
+
+
 async def test_a_chosen_model_disabled_since_refuses_the_next_turn_before_any_call(
     client: AsyncClient, admin: str, upstream: Upstream
 ) -> None:
