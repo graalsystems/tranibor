@@ -2,5 +2,5 @@ apiVersion: v2
 name: tranibor-api
 description: The Tranibor API (REST, webhooks, SSE, the runners' internal API)
 type: application
-version: 0.31.8
-appVersion: "0.31.8"
+version: 0.31.9
+appVersion: "0.31.9"
