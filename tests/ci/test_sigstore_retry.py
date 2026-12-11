@@ -82,3 +82,20 @@ def test_every_cosign_signature_of_the_release_goes_through_the_script() -> None
     unwrapped = [(name, line) for name, line in signing if not line.startswith(WRAPPED)]
     assert unwrapped == [], f"a signature cosign gives up on after two attempts: {unwrapped}"
     assert os.access(SCRIPT, os.X_OK), "the script must be executable on the runner"
+
+
+def test_every_job_that_signs_checks_the_script_out() -> None:
+    """A sparse checkout that leaves the script out fails the signature with exit 127 (v0.31.10's three
+    image manifests, run 48777327058)."""
+    jobs = yaml.safe_load(RELEASE.read_text())["jobs"]
+    for name, job in jobs.items():
+        steps = job.get("steps", [])
+        if not any(WRAPPED in str(step.get("run", "")) for step in steps):
+            continue
+        checkouts = [step for step in steps if "actions/checkout" in str(step.get("uses", ""))]
+        assert checkouts, f"{name} signs without checking the repository out"
+        sparse = str((checkouts[0].get("with") or {}).get("sparse-checkout", ""))
+        if sparse:
+            assert "tools/sigstore_retry.sh" in sparse.split(), (
+                f"{name}'s sparse checkout leaves the script out"
+            )
