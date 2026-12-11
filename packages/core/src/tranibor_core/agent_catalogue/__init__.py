@@ -291,8 +291,14 @@ def offline_directory() -> Path | None:
     """The offline plugin directory: `TRANIBOR_PLUGINS_OFFLINE`, else this repository's
     `plugins/offline/` (a source tree), else the API image's `/opt/choregos/plugins`."""
     configured = os.environ.get(OFFLINE_ENV)
-    if configured:
-        return Path(configured)
+    return Path(configured) if configured else builtin_directory()
+
+
+def builtin_directory() -> Path | None:
+    """The built-in plugins the core ships, whatever the deployment's offline directory says: this
+    repository's `plugins/offline/` (a source tree), else the API image's `/opt/choregos/plugins`. A
+    deployment that points `TRANIBOR_PLUGINS_OFFLINE` at its own plugins adds to these, it does not
+    remove the agents the core's own templates name."""
     for parent in FOLDER.resolve().parents:
         candidate = parent / "plugins" / "offline"
         if (candidate / LOCK).is_file():
@@ -331,6 +337,7 @@ __all__ = [
     "CatalogueSkill",
     "EvalCase",
     "MatrixCase",
+    "builtin_directory",
     "catalogue",
     "catalogue_skills",
     "entries",
