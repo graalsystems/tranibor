@@ -35,6 +35,10 @@ if TYPE_CHECKING:
 #: What `plugin.install` and `plugin.upgrade` carry when the operator's `approval.single` stood for the second
 #: person (ADR 0231 option A).
 SOURCE_POLICY = "source_policy"
+#: What they carry when the deployment turned the second approval off
+#: (`TRANIBOR_PLUGIN_SECOND_APPROVAL=false`,
+#: ADR 0287): one authorised administrator, person or token, stands for the second person.
+DEPLOYMENT = "deployment"
 
 INSTALL = "install"
 UPGRADE = "upgrade"
@@ -163,16 +167,23 @@ async def record_waiver(
     gate: PluginGate,
     *,
     action: str,
+    source: str = "",
+    by: str = SOURCE_POLICY,
 ) -> None:
-    """The second person was waived by the deployment's `approval.single` (ADR 0231): written in the
-    install's transaction, before `plugin.install` or `plugin.upgrade`, with what was waived and who
-    signed the release. Nothing is waived silently."""
-    assert gate.waived_for is not None
-    source, signer = gate.waived_for
+    """The second person was waived: by the source's `approval.single` (`by` = `source_policy`, ADR 0231) or
+    because the deployment turned the second approval off (`by` = `deployment`, ADR 0287). Written in the
+    install's transaction, before `plugin.install` or `plugin.upgrade`, with what was waived. Nothing is
+    waived silently."""
+    extra: dict[str, Any]
+    if by == DEPLOYMENT:
+        extra = {"source": source, "waived_by": "deployment setting TRANIBOR_PLUGIN_SECOND_APPROVAL=false"}
+    else:
+        assert gate.waived_for is not None
+        extra = {"source": gate.waived_for[0], "signer": gate.waived_for[1],
+                 "waived_by": "deployment configuration"}  # fmt: skip
     await record(session, principal or SYSTEM, "plugin.approval.waived", org_id=org_id, target_type="plugin",
                  target_id=plugin.name, request=action, version=plugin.version, digest=plugin.digest,
-                 source=source, signer=signer, reasons=list(gate.waived),
-                 waived_by="deployment configuration",
+                 reasons=list(gate.waived), approval=by, **extra,
                  requested_by=principal.email if principal is not None else None)  # fmt: skip
 
 

@@ -670,6 +670,12 @@ global:
   # gets, and the directory of plugins baked into the image. Rendered into the ConfigMap
   # `tranibor-plugins` (`TRANIBOR_PLUGINS_CONFIG`); an unusable configuration stops the API at start-up.
   plugins:
+    # The second administrator approval of a plugin that brings a server or a high-risk skill (ADR 0050,
+    # ADR 0287). true (the default) keeps it. false: ONE authorised administrator, person or API token,
+    # installs and upgrades any plugin alone, for every source, listed in `approval.single` or not; the
+    # signature and every other check stay, and each install is audited (`plugin.approval.waived`,
+    # `approval: deployment`). Requests already pending can still be approved; none is applied by this switch.
+    secondApproval: true
     # Each source: an index (`oci://…` or `https://…/index.yaml`) and a trust policy, a keyless cosign
     # identity and issuer (regular expressions, matched whole), or `key:` a public key file mounted in
     # the API (`api.extraVolumes`). Never unsigned. `approval.single` (ADR 0231 option A): plugins, by name

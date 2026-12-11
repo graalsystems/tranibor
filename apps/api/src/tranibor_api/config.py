@@ -236,6 +236,11 @@ class Settings(BaseSettings):
     #: (confirming or refusing an assistant's proposed write). Comma-separated; empty (the default) enforces
     #: the rule. Nothing else can be reopened: a governed action and a release never accept a token.
     legacy_decision_routes: str = ""
+    #: ADR 0050's second administrator approval of a plugin that brings a server or a high-risk skill.
+    #: True (the default) keeps it; False (`TRANIBOR_PLUGIN_SECOND_APPROVAL=false`, ADR 0287) lets one
+    #: authorised
+    #: administrator, person or token, install and upgrade any plugin alone, each time audited as waived.
+    plugin_second_approval: bool = True
     #: Development sign-in (`/auth/login?as=<email>`): OFF by default. It used to be on by default
     #: and never set by the chart: a production installation accepted `?code=dev:admin@x` and
     #: returned ORG_ADMIN on all organisations (inventory of 2026-09-24). The validator below

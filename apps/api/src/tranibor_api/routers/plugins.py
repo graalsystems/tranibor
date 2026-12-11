@@ -79,15 +79,20 @@ def _may_install(principal: Me, org: str) -> None:
         raise forbidden(f"plugins are installed, upgraded and uninstalled by the administrator of {org}")
 
 
-def _gate_for(gate: PluginGate, principal: Me, settings: Config) -> tuple[PluginGate, bool]:
-    """The gate this caller meets, and whether the operator's waiver (ADR 0231 option A) stands for the second
-    person. The waiver is a person's gesture: an API token or a run keeps the second approval, unless the
-    deployment still lets tokens install (`TRANIBOR_LEGACY_DECISION_ROUTES`)."""
+def _gate_for(gate: PluginGate, principal: Me, settings: Config) -> tuple[PluginGate, str | None]:
+    """The gate this caller meets, and what stood for the second person, if anything: `source_policy` when
+    the operator's waiver (ADR 0231 option A) does, `deployment` when the deployment turned the second
+    approval off (ADR 0287). The waiver is a person's gesture: an API token or a run keeps the second
+    approval, unless the deployment still lets tokens install (`TRANIBOR_LEGACY_DECISION_ROUTES`)."""
+    if not settings.plugin_second_approval:
+        if not (gate.reasons or gate.waived):
+            return gate, None
+        return PluginGate((), gate.skills, (*gate.waived, *gate.reasons)), approvals.DEPLOYMENT
     if not gate.waived:
-        return gate, False
+        return gate, None
     if holds_a_person_session(principal) or PLUGIN_INSTALLS in settings.legacy_decision_route_set():
-        return gate, True
-    return gate.without_waiver(), False
+        return gate, approvals.SOURCE_POLICY
+    return gate.without_waiver(), None
 
 
 def _supply_error(error: Exception) -> ApiError:
@@ -170,12 +175,18 @@ async def install_plugin(
                 return _pending(row)
             if waived:
                 await approvals.record_waiver(
-                    session, principal, org_id, plugin, gate, action=approvals.INSTALL
-                )
+                    session, principal, org_id, plugin, gate, action=approvals.INSTALL,
+                    source=body.source, by=waived,
+                )  # fmt: skip
             installed, _ = await installer.install(
-                session, org_id, plugin, body.source, settings, principal,
-                approval=approvals.SOURCE_POLICY if waived else None,
-            )  # fmt: skip
+                session,
+                org_id,
+                plugin,
+                body.source,
+                settings,
+                principal,
+                approval=waived,
+            )
     except SUPPLY_ERRORS as error:
         raise _supply_error(error) from error
     return await installer.to_dto(installed, supply)
@@ -208,15 +219,21 @@ async def upgrade_plugin(
                     session, org_id, approvals.UPGRADE, row.source, plugin, gate.reasons, principal
                 )
                 return _pending(request)
-            waived = waived and plugin.digest != row.digest
+            waived = waived if plugin.digest != row.digest else None
             if waived:
                 await approvals.record_waiver(
-                    session, principal, org_id, plugin, gate, action=approvals.UPGRADE
-                )
+                    session, principal, org_id, plugin, gate, action=approvals.UPGRADE,
+                    source=row.source, by=waived,
+                )  # fmt: skip
             previous, offered = await installer.upgrade(
-                session, org_id, row, plugin, settings, principal,
-                approval=approvals.SOURCE_POLICY if waived else None,
-            )  # fmt: skip
+                session,
+                org_id,
+                row,
+                plugin,
+                settings,
+                principal,
+                approval=waived,
+            )
     except SUPPLY_ERRORS as error:
         raise _supply_error(error) from error
     return PluginUpgradeResult(
