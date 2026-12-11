@@ -232,3 +232,21 @@ async def test_a_request_that_sets_no_output_limit_asks_for_the_default() -> Non
     await _loop(complete, call_tool)
 
     assert bodies[0]["max_tokens"] == DEFAULT_MAX_OUTPUT_TOKENS
+
+
+async def test_the_openai_shaped_cache_read_is_summed_flat_as_cached_tokens() -> None:
+    """ADR 0289: the loop's count is what a turn books when the gateway has not written its spend yet, so
+    the cache read nested under `prompt_tokens_details` must reach it."""
+
+    async def complete(body: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "choices": [{"message": {"role": "assistant", "content": "ok"}, "finish_reason": "stop"}],
+            "usage": {
+                "prompt_tokens": 9,
+                "completion_tokens": 1,
+                "prompt_tokens_details": {"cached_tokens": 6},
+            },
+        }
+
+    outcome = await _loop(complete, None)
+    assert outcome.usage["cached_tokens"] == 6 and outcome.usage["prompt_tokens"] == 9

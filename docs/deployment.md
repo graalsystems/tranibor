@@ -1232,6 +1232,13 @@ opened to the house assistant offer to one discussion turn, over all of them, ta
 connectors (ADR 0282). The ones left out are named on *Administration ›
 Ask* ([plugins](plugins.md#the-house-assistant-and-the-organisations-mcp-servers), [ADR 0277](adr/0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md)).
 
+`TRANIBOR_TURN_SPEND_READBACK_TIMEOUT_S` (30 by default; 0 books at once what the loop measured) and
+`TRANIBOR_TURN_SPEND_READBACK_STEP_S` (1.5 by default) bound how long a discussion turn's settlement waits for
+the gateway to have written the turn's spend (LiteLLM writes it in batches, after the call), and the pause
+between two reads. The wait is off the answer; the turn is booked once it shows, and the turn's key is revoked
+after. Past the timeout the loop's own token count is booked and the turn's `turn.ended` event says `estimated`
+([ADR 0289](adr/0289-a-discussion-turns-spend-is-read-back-once-the-gateway-has-written-it.md)).
+
 `TRANIBOR_ASK_PERSON_LISTING_TIMEOUT_S` (3 by default) bounds one `tools/list` that Ask makes as a person, for
 a connector that declares `lists_per_person`; past it Ask offers the person's last good listing under 24 h old,
 else every operation. `TRANIBOR_ASK_PERSON_LISTING_TTL_S` (600 by default) is how long what a server listed for a

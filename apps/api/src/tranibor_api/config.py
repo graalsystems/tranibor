@@ -734,6 +734,12 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     log_json: bool = True
     fx_usd_eur: float = 0.92
+    #: How long a discussion turn's settlement waits for the gateway to have written the turn's calls
+    #: (LiteLLM writes its spend logs in batches, a little after the call), in seconds; 0 books what the
+    #: loop measured at once (ADR 0289).
+    turn_spend_readback_timeout_s: float = 30.0
+    #: The pause between two reads of the key's spend while the settlement waits, in seconds.
+    turn_spend_readback_step_s: float = 1.5
 
     @property
     def cookies_secure(self) -> bool:

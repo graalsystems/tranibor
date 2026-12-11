@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 from tranibor_contracts import Effort
 
 from .base import Dto, PageMeta, absent
@@ -186,6 +186,13 @@ class AgentResponse(Dto):
     #: The numbered sources the turn read (S63-52): `[n]` in the text is `sources[n - 1]`. `citations` stays.
     sources: list[AgentSource] = Field(default_factory=list)
     reach: AgentReach = Field(default_factory=AgentReach)
+    #: What the loop summed from its calls' `usage`, cache keys included (ADR 0289): never on the wire, kept
+    #: for the settlement of a turn whose gateway has not written its spend yet.
+    _measured: dict[str, int] = PrivateAttr(default_factory=dict)
+
+    @property
+    def measured(self) -> dict[str, int]:
+        return self._measured
 
 
 class AgentDelta(Dto):
