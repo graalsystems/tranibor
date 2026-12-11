@@ -438,6 +438,7 @@ jobs:
           sparse-checkout: |
             trivy-secret.yaml
             .trivyignore
+            tools/sigstore_retry.sh
           sparse-checkout-cone-mode: false
       - name: Trivy scan of the published image (no CRITICAL tolerated)
         # The images of `main` were scanned, those of a release — the ones that go to
@@ -559,6 +560,7 @@ jobs:
           sparse-checkout: |
             trivy-secret.yaml
             .trivyignore
+            tools/sigstore_retry.sh
           sparse-checkout-cone-mode: false
       - name: Trivy scan of the published image (no CRITICAL tolerated)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -677,6 +679,7 @@ jobs:
           sparse-checkout: |
             trivy-secret.yaml
             .trivyignore
+            tools/sigstore_retry.sh
           sparse-checkout-cone-mode: false
       - name: Trivy scan of the published image (no CRITICAL tolerated)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
