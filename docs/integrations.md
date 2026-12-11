@@ -534,6 +534,14 @@ audited `org.connector.drift` with the parts that changed and the agents that us
 item `tool_drifted` to the responsible person and the administrators on each agent one of whose versions grants
 it (*Agents you watch*), and listed under *Changed tools* in the readiness of each project that reaches it.
 
+**A discovery made as a person deletes nothing** (ADR 0288). A connector that answers a person only has no
+identity of its own, so *Discover* lists it as the administrator who clicks, and the server may show that person
+less than others (ADR 0285). That discovery adds new tools (born closed) and closes the drifted ones, but keeps
+every operation it does not list, with its policy and the projects' tightenings; their names are in the audit
+line `org.connector.discover` (`not_listed_for_the_person`), not in `removed`. A connector with an identity of
+its own still loses what its server stopped listing. No route deletes one operation: on a person-only
+connector, set a vanished one `forbidden`.
+
 `auth_scheme` is `bearer` (the default, unchanged), `basic` or `oauth_client_credentials` (next
 section); `basic` needs `username`. The server allows about 1 000 calls per hour on Standard and
 Premium plans.
