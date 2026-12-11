@@ -10,17 +10,19 @@ from typing import Any
 
 import structlog
 from sqlalchemy import select
-from tranibor_api.db.models import Organization, Run
+from tranibor_api.db.models import CostLedger, Event, Organization, Run
 from tranibor_api.services import persist_event
 from tranibor_contracts import (
     Budget,
     EventType,
+    StageResult,
 )
 from tranibor_contracts.enums import RunCredential
 from tranibor_core.effort import BUDGET_FACTORS
 
 from ..config import get_settings
 from .plan import StagePlan
+from .stage_retry_reserve import RESERVE_REASON, RetryReserve, stopped_with_green_evidence
 
 logger = structlog.get_logger("choregos.stage")
 
@@ -93,6 +95,7 @@ async def _reservation(
     stage_usd: float,
     *,
     trial: bool = False,
+    owed: RetryReserve | None = None,
 ) -> Any:
     """What this run may spend (ADR 0047): the smallest of what is left under the stage budget, the
     agent's run, day and month budgets, the ticket budget, the project's day budget and the
@@ -102,7 +105,11 @@ async def _reservation(
 
     Serialized per scope: the scopes this stage reserves from are locked until the transaction ends
     (`lock_budget_scopes`), so a second stage reads the first one's reservation instead of the same
-    remainder."""
+    remainder.
+
+    `owed`: the reserve of a retry after a guard stop on green evidence (ADR 0287). The work item's remainder
+    is read, `owed` is told it and what the budget lacks, and the ticket's cap is raised by that, here, so the
+    decision is taken on the same figures as the reservation: nothing is written."""
     from tranibor_api.services.agents import spend_this_month, spend_today
     from tranibor_api.services.budgets import (
         lock_budget_scopes,
@@ -154,11 +161,16 @@ async def _reservation(
                 session, org_id=org_id, agent_slug=agent.agent.slug, exclude_run=run_id
             )
             left["agent_month"] = agent.spec.budget.monthly_usd - month - held
-    left["ticket"] = (
+    ticket_left = (
         ticket_budget(engine, item)
         - await ticket_spent(session, item.id, item.recurred_at)
         - await open_reservations(session, work_item_id=item.id, exclude_run=run_id)
     )
+    if owed is not None:
+        owed.left_usd = round(ticket_left, 6)
+        owed.top_up_usd = round(max(0.0, owed.reserve_usd - max(ticket_left, 0.0)), 6)
+        ticket_left += owed.top_up_usd
+    left["ticket"] = ticket_left
     if (day := engine.daily_budget()) is not None:
         left["project_day"] = (
             day
@@ -199,10 +211,17 @@ async def _stage_cap(
 
 
 async def _refuse_on_budget(
-    session: Any, bundle: Any, item: Any, run_id: str, plan: StagePlan, reservation: Any
+    session: Any,
+    bundle: Any,
+    item: Any,
+    run_id: str,
+    plan: StagePlan,
+    reservation: Any,
+    *,
+    detail: str | None = None,
 ) -> dict[str, Any]:
     """Not enough left to start: no key, no run. The interpreter sends the ticket to a person."""
-    detail = f"the stage `{plan.role}` did not start: {reservation.describe()}"
+    detail = detail or f"the stage `{plan.role}` did not start: {reservation.describe()}"
     logger.info("stage refused on budget", run_id=run_id, bound_by=reservation.bound_by)
     await persist_event(
         session,
@@ -275,18 +294,110 @@ async def _reserved_budget(  # noqa: PLR0913 - one reservation, each argument a 
     `prepare_stage` returns: nothing left to start on. A remote agent's declared cost must fit under every cap
     (a free one always starts); any other run needs the floor, and its budget becomes what is left."""
     run_id = _run_id(plan)
+    # A retry of a stage the guard stopped with its checks green is owed a reserve (ADR 0287).
+    owed = await _owed_a_reserve(session, item, plan, run_id, reserved_usd)
     reservation = await _reservation(
-        session, bundle, item, run_id, agent, reserved_usd, trial=plan.trial_spec is not None
+        session, bundle, item, run_id, agent, reserved_usd, trial=plan.trial_spec is not None, owed=owed
     )
-    if remote:
+    floor = (
+        0.0
+        if remote or resolved is None
+        else _reservation_floor(get_settings().min_run_reservation_usd, resolved)
+    )
+    if owed is not None:
+        # The reserve in full, or no retry: a cap of the project, organisation or agent is never raised.
+        refused = reservation.usd < max(owed.reserve_usd, floor) or reservation.below(floor)
+        await _journal_reserve(session, bundle, item, plan, run_id, owed, granted=not refused)
+        if refused:
+            detail = (
+                f"the stage `{plan.role}` did not start: {owed.words()}, but the retry cannot be given it: "
+                f"{reservation.describe()}; the work item stops here for a person to decide"
+            )
+            return await _refuse_on_budget(session, bundle, item, run_id, plan, reservation, detail=detail)
+        item.budget_top_up_usd = round(float(item.budget_top_up_usd or 0.0) + owed.top_up_usd, 6)
+    elif remote:
         if reservation.usd < reserved_usd:
             return await _refuse_on_budget(session, bundle, item, run_id, plan, reservation)
-        return budget
-    if resolved is None:
-        return budget
-    if reservation.below(_reservation_floor(get_settings().min_run_reservation_usd, resolved)):
+    elif resolved is not None and reservation.below(floor):
         return await _refuse_on_budget(session, bundle, item, run_id, plan, reservation)
+    if remote or resolved is None:
+        return budget
     return Budget(usd=reservation.usd, max_turns=budget.max_turns, max_minutes=budget.max_minutes)
+
+
+async def _owed_a_reserve(
+    session: Any, item: Any, plan: StagePlan, run_id: str, stage_usd: float
+) -> RetryReserve | None:
+    """The reserve this attempt is owed, or `None`: it is no retry of a guard stop on green evidence, or the
+    stage was already given one (once per stage and work item: a retry stopped again goes to a person, it
+    does not loop on money)."""
+    from sqlalchemy import func
+
+    if plan.attempt <= 1 or plan.trial_spec is not None:
+        return None
+    previous_id = f"{plan.work_item_id}-{plan.transition_id}-{plan.attempt - 1}"
+    previous = await session.get(Run, previous_id)
+    if previous is None or not previous.result:
+        return None
+    result = StageResult.model_validate(previous.result)
+    if not stopped_with_green_evidence(result):
+        return None
+    granted = await session.execute(
+        select(Event.id).where(
+            Event.work_item_id == item.id,
+            Event.type == EventType.COST_ALERT.value,
+            Event.payload["reason"].as_string() == RESERVE_REASON,
+            Event.payload["granted"].as_boolean().is_(True),
+            Event.payload["stage"].as_string() == plan.role,
+            Event.payload["run_id"].as_string() != run_id,
+        )
+    )
+    if granted.first() is not None:
+        return None
+    spent = (
+        await session.execute(
+            select(func.coalesce(func.sum(CostLedger.cost_usd), 0.0)).where(
+                CostLedger.run_id == previous_id, CostLedger.imported.is_(False)
+            )
+        )
+    ).scalar_one()
+    return RetryReserve(
+        reason=str(result.reason),
+        previous_run=previous_id,
+        spent_usd=round(float(spent), 6),
+        reserve_usd=round(min(stage_usd, get_settings().guard_retry_reserve_max_usd), 6),
+    )
+
+
+async def _journal_reserve(
+    session: Any, bundle: Any, item: Any, plan: StagePlan, run_id: str, owed: RetryReserve, *, granted: bool
+) -> None:
+    """The journal event: spent by the stopped attempt, left, reserved, and whether it was granted. A grant is
+    also written under the stopped attempt's own summary, where the operator reads why it stopped."""
+    previous = await session.get(Run, owed.previous_run)
+    if granted and previous is not None and previous.result:
+        note = f" [{owed.words()}]"
+        summary = str(previous.result.get("summary", ""))
+        if note not in summary:
+            previous.result = {**previous.result, "summary": summary[: 4000 - len(note)] + note}
+    await persist_event(
+        session,
+        EventType.COST_ALERT,
+        project_id=bundle.project.id,
+        work_item_id=item.id,
+        project_slug=bundle.slug,
+        subject=item.tracker_key,
+        reason=RESERVE_REASON,
+        stage=plan.role,
+        run_id=run_id,
+        previous_run=owed.previous_run,
+        stopped_by=owed.reason,
+        granted=granted,
+        spent_usd=owed.spent_usd,
+        left_usd=owed.left_usd,
+        reserved_usd=owed.reserve_usd,
+        top_up_usd=owed.top_up_usd if granted else 0.0,
+    )
 
 
 def _run_id(plan: StagePlan) -> str:
