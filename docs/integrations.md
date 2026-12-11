@@ -534,6 +534,14 @@ audited `org.connector.drift` with the parts that changed and the agents that us
 item `tool_drifted` to the responsible person and the administrators on each agent one of whose versions grants
 it (*Agents you watch*), and listed under *Changed tools* in the readiness of each project that reaches it.
 
+**A discovery made as a person deletes nothing** (ADR 0288). A connector that answers a person only has no
+identity of its own, so *Discover* lists it as the administrator who clicks, and the server may show that person
+less than others (ADR 0285). That discovery adds new tools (born closed) and closes the drifted ones, but keeps
+every operation it does not list, with its policy and the projects' tightenings; their names are in the audit
+line `org.connector.discover` (`not_listed_for_the_person`), not in `removed`. A connector with an identity of
+its own still loses what its server stopped listing. No route deletes one operation: on a person-only
+connector, set a vanished one `forbidden`.
+
 `auth_scheme` is `bearer` (the default, unchanged), `basic` or `oauth_client_credentials` (next
 section); `basic` needs `username`. The server allows about 1 000 calls per hour on Standard and
 Premium plans.
@@ -545,6 +553,10 @@ true (ada: `confirm`). Declare it only when the server really applies nothing wh
 administrator's word, never detected. Ask then previews a write at the source as the person, shows what the
 server says on the card, and applies it with the argument true once the person confirms; the model never
 sees or sets it. It counts for an operation whose input schema has that argument as a boolean.
+It applies to runs too (S63-134, [ADR 0290](adr/0290-a-runs-two-step-write-is-applied-by-the-platform.md)):
+the agent's schema has no such property and a value it sends is dropped; an `allowed` write, or one a person
+approved, is sent with it true, once, by the platform (the `action_key` is the same with or without the
+declaration); a run's read has it forced false. Runs' approvals show no source preview.
 
 `lists_per_person` (optional, a direct `mcp` connector; S63-130, [ADR 0285](adr/0285-ask-offers-what-the-server-lists-for-the-person.md)):
 `true` when the server's `tools/list` differs by person, because it hides the tools a person may not use

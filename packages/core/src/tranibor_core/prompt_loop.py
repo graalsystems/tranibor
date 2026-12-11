@@ -133,6 +133,10 @@ async def run_loop(  # noqa: PLR0913 - the loop and its four hooks
         for key, value in usage.items():
             if isinstance(value, int):
                 outcome.usage[key] = outcome.usage.get(key, 0) + value
+        # OpenAI's (and LiteLLM's normalised) cache read sits one level down: kept flat as `cached_tokens`.
+        details = usage.get("prompt_tokens_details")
+        if isinstance(details, dict) and isinstance(details.get("cached_tokens"), int):
+            outcome.usage["cached_tokens"] = outcome.usage.get("cached_tokens", 0) + details["cached_tokens"]
         reported = usage.get("prompt_tokens")
         outcome.prompt_tokens.append(reported if isinstance(reported, int) else None)
         if on_call is not None:

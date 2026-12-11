@@ -1670,13 +1670,14 @@ async def _read_by_the_broker(
     connector's key resolved HERE, and what the server returns passed to the injection guard: a
     third-party server writes what the agent will read."""
     from ..services.assistant_delegations import DelegationRefused
-    from ..services.broker import ArgumentsRefused, call, check_arguments
+    from ..services.broker import ArgumentsRefused, call, check_arguments, confirmed_for_a_read
     from ..services.task_reads import acting_for_read, journal_run_read
 
     try:
         check_arguments(tool, arguments)
     except ArgumentsRefused as refusal:
         raise _arguments_problem(refusal) from refusal
+    arguments = confirmed_for_a_read(tool, arguments)  # ADR 0290: a read never applies a two-step write
     # A step of a task's work item reads as the person under a standing delegation (S63-14), and its read is
     # a line of the reads journal (S63-16).
     try:

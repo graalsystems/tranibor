@@ -28,9 +28,10 @@ from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 from sqlalchemy import delete, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
-from tranibor_core.domain import aware
+from tranibor_core.domain import Spend, aware
 
 from ..config import get_settings
 from ..db.models import (
@@ -493,12 +494,184 @@ async def _settle_turn(
 ) -> None:
     """The turn's key ends with the turn: its spend booked with `session_id`, the key revoked, and what the
     answer cost journaled as `turn.usage` (S63-87). A failure here is logged, not raised: the key still dies
-    at its TTL, and the turn's answer is not lost."""
+    at its TTL, and the turn's answer is not lost.
+
+    LiteLLM writes a call's spend a little after it (batched), so a read right after the turn may find
+    nothing (ADR 0289). When the gateway already shows the turn's calls, the booking is made here; else a
+    task of its own waits for them off the request, and the answer does not."""
+    try:
+        spend = await _read_spend(gateway, key_id)
+        if spend is not None and _written(spend, answer):
+            await _book_turn(session, record, gateway, key_id, number, spend, answer, began)
+            return
+        if get_settings().turn_spend_readback_timeout_s <= 0:
+            await _book_turn(session, record, gateway, key_id, number, spend, answer, began)
+            return
+    except Exception as failure:
+        log.warning(
+            "conversation.turn_not_settled", session_id=record.id, turn=number, error=type(failure).__name__
+        )
+        return
+    held = asyncio.ensure_future(
+        _settle_when_written(record.id, gateway, key_id, number, answer=answer, began=began, first=spend)
+    )
+    _SETTLING.add(held)  # a task nobody holds can be collected before it ends
+    held.add_done_callback(_SETTLING.discard)
+
+
+#: The settlements waiting for their gateway (a strong reference each, until it ends).
+_SETTLING: set[asyncio.Future[None]] = set()
+#: The keys a settlement is booking right now in this process (the journal says which turns are booked).
+_BOOKED_KEYS: set[str] = set()
+
+
+async def _read_spend(gateway: Any, key_id: str) -> Any | None:
+    try:
+        return await gateway.spend(key_id)
+    except Exception as failure:  # the gateway does not answer: read again
+        log.warning("conversation.spend_unread", key_id=key_id, error=type(failure).__name__)
+        return None
+
+
+def _written(spend: Any, answer: AgentResponse | None) -> bool:
+    """Whether the gateway shows what the turn did: as many requests as the loop made model calls, with
+    tokens. A turn that made no call (refused, cancelled first) has nothing to wait for."""
+    calls = answer.usage.turns if answer is not None else 0
+    if not calls and not (answer is not None and (answer.usage.input_tokens or answer.usage.output_tokens)):
+        return True
+    return bool(spend.tokens_in or spend.tokens_out) and int(getattr(spend, "requests", 0) or 0) >= calls
+
+
+async def _settle_when_written(
+    conversation_id: str,
+    gateway: Any,
+    key_id: str,
+    number: int,
+    *,
+    answer: AgentResponse | None,
+    began: float | None,
+    first: Any | None,
+) -> None:
+    """Off the request, in a session of its own: reads the key's spend again, with a pause, until it shows
+    the turn's calls or `turn_spend_readback_timeout_s` is out, then books it; at the timeout the loop's own
+    count is booked, marked `estimated`. The key is revoked after, not before. Failures are logged: the key
+    dies at its TTL."""
+    from ..db.session import ALL_ORGS, session_scope
+
+    settings = get_settings()
+    step = max(settings.turn_spend_readback_step_s, 0.01)
+    deadline = time.monotonic() + settings.turn_spend_readback_timeout_s
+    spend, waited = first, 0
+    try:
+        while not (spend is not None and _written(spend, answer)) and time.monotonic() < deadline:
+            await asyncio.sleep(min(step, max(deadline - time.monotonic(), 0.0)))
+            waited += 1
+            spend = await _read_spend(gateway, key_id) or spend
+        for attempt in range(3):  # the journal's number can meet the next turn's: book again, once settled
+            try:
+                async with session_scope(orgs=ALL_ORGS) as session:
+                    record = await session.get(AgentSessionRecord, conversation_id)
+                    if record is None:  # the conversation was erased meanwhile: the key dies at its TTL
+                        return
+                    await _book_turn(
+                        session, record, gateway, key_id, number, spend, answer, began, detached=True
+                    )
+                return
+            except IntegrityError:
+                if attempt == 2:
+                    raise
+    except Exception as failure:
+        log.warning(
+            "conversation.turn_not_settled",
+            session_id=conversation_id,
+            turn=number,
+            error=type(failure).__name__,
+            waited=waited,
+        )
+
+
+def _estimated(spend: Any | None, answer: AgentResponse | None) -> Spend:
+    """What the loop measured, as a `Spend`, for a gateway that never showed the turn's calls."""
+    said = answer.measured if answer is not None else {}
+    cached = int(said.get("cache_read_input_tokens") or said.get("cached_tokens") or 0)
+    return Spend(
+        tokens_in=int(said.get("prompt_tokens", 0)),
+        tokens_out=int(said.get("completion_tokens", 0)),
+        tokens_cached=cached,
+        tokens_cache_write=int(said.get("cache_creation_input_tokens", 0)),
+        cost_usd=float(getattr(spend, "cost_usd", 0.0) or 0.0),
+        requests=answer.usage.turns if answer is not None else 0,
+        models_used=list(getattr(spend, "models_used", []) or []),
+    )
+
+
+async def _estimated_cost(gateway: Any, model: str, spend: Spend) -> float:
+    """The loop's tokens at the gateway's listed prices (a cache read at a tenth, a write at 1.25x); 0 when
+    the gateway does not list the model."""
+    try:
+        listed = next(
+            (m for m in await gateway.list_models() if model in {m.model_name, m.litellm_model}), None
+        )
+    except Exception:
+        return 0.0
+    if listed is None:
+        return 0.0
+    price_in = listed.input_cost_per_1k or 0.0
+    fresh = max(spend.tokens_in - spend.tokens_cached - spend.tokens_cache_write, 0)
+    return round(
+        (fresh + spend.tokens_cached * 0.1 + spend.tokens_cache_write * 1.25) / 1000 * price_in
+        + spend.tokens_out / 1000 * (listed.output_cost_per_1k or 0.0),
+        6,
+    )
+
+
+async def _already_booked(session: AsyncSession, record: AgentSessionRecord, number: int) -> bool:
+    rows = (
+        await session.execute(
+            select(AgentSessionEvent.payload).where(
+                AgentSessionEvent.session_id == record.id, AgentSessionEvent.type == "turn.ended"
+            )
+        )
+    ).scalars()
+    return any((payload or {}).get("turn") == number for payload in rows)
+
+
+async def _book_turn(  # noqa: PLR0913 - the turn's settlement, field by field
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    gateway: Any,
+    key_id: str,
+    number: int,
+    gateway_spend: Any | None,
+    answer: AgentResponse | None,
+    began: float | None,
+    *,
+    detached: bool = False,
+) -> None:
+    """One turn's ledger line, once: the gateway's spend when it shows the turn, else the loop's count
+    marked `estimated`; then the key is revoked, and `turn.ended` and `turn.usage` are journaled."""
     from .costs import record_cost
     from .model_catalogue import priced_spend
 
+    if key_id in _BOOKED_KEYS or await _already_booked(session, record, number):
+        return  # a retry, or a second settlement: the turn is booked
+    _BOOKED_KEYS.add(key_id)
     try:
-        spend = await gateway.spend(key_id)
+        estimated = gateway_spend is None or not _written(gateway_spend, answer)
+        spend: Spend = gateway_spend  # type: ignore[assignment]  # None only when estimated, replaced next
+        if estimated:
+            spend = _estimated(gateway_spend, answer)
+            if not spend.cost_usd:
+                spend = spend.model_copy(
+                    update={"cost_usd": await _estimated_cost(gateway, record.model, spend)}
+                )
+            log.warning(
+                "conversation.spend_estimated",
+                session_id=record.id,
+                turn=number,
+                prompt_tokens=spend.tokens_in,
+                completion_tokens=spend.tokens_out,
+            )
         spend, _priced = await priced_spend(
             session,
             record.org_id,
@@ -535,10 +708,17 @@ async def _settle_turn(
         )
         entry.installation_id, entry.user_id = record.installation_id, record.user_id
         entry.agent_slug, entry.agent_version = record.agent_slug, record.agent_version
-        record.cost_usd = round(record.cost_usd + spend.cost_usd, 6)
+        if detached:  # the next turn may be adding its own: add in the database, not on a stale copy
+            await session.execute(
+                update(AgentSessionRecord)
+                .where(AgentSessionRecord.id == record.id)
+                .values(cost_usd=AgentSessionRecord.cost_usd + round(spend.cost_usd, 6))
+            )
+        else:
+            record.cost_usd = round(record.cost_usd + spend.cost_usd, 6)
         revoked = True
         try:
-            await gateway.revoke(key_id)
+            await gateway.revoke(key_id)  # after the readback: the key's TTL is the net if this fails
         except Exception as error:  # a cleanup: the key still dies at its TTL
             log.warning("conversation.key_not_revoked", session_id=record.id, error=str(error)[:300])
             revoked = False
@@ -548,13 +728,19 @@ async def _settle_turn(
         if row is not None:
             row.revoked, row.spend_usd = revoked, spend.cost_usd
         await journal(
-            session, record, "turn.ended", {"turn": number, "cost_usd": spend.cost_usd, "revoked": revoked}
+            session,
+            record,
+            "turn.ended",
+            {
+                "turn": number,
+                "cost_usd": spend.cost_usd,
+                "revoked": revoked,
+                **({"estimated": True} if estimated else {}),
+            },
         )
         await journal(session, record, JOURNAL_USAGE, _usage_of(record, spend, answer, began).model_dump())
-    except Exception as failure:
-        log.warning(
-            "conversation.turn_not_settled", session_id=record.id, turn=number, error=type(failure).__name__
-        )
+    finally:
+        _BOOKED_KEYS.discard(key_id)  # in flight no more: the journal's `turn.ended` says it is booked
 
 
 def _usage_of(

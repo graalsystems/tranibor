@@ -89,7 +89,7 @@ class TurnToolset:
         return [
             LoopTool(
                 t.name,
-                str(t.announcement().get("description") or ""),
+                str(t.announcement(keep_confirm=True).get("description") or ""),
                 tool_parameters(t),
                 tier=self.tier_of(t.name),
             )
@@ -99,7 +99,9 @@ class TurnToolset:
     def announcements(self) -> list[dict[str, Any]]:
         """The same tools in MCP's `tools/list` shape, for a runner, in the order the prompt loop sends
         them: by tier, then by name."""
-        listed = [(self.tier_of(t.name), t.name, t.announcement()) for t in self.tools.values()] + [
+        listed = [
+            (self.tier_of(t.name), t.name, t.announcement(keep_confirm=True)) for t in self.tools.values()
+        ] + [
             (
                 self.tier_of(t.name, t.tier),
                 t.name,

@@ -815,7 +815,7 @@ async def _book_the_response(
         # its turn; the next turn is reserved from what is left of the conversation's cap.)
         await close_session(session, record, reason="budget_exceeded")
     await release_connection(session)
-    return AgentResponse(
+    booked = AgentResponse(
         id=response_id,
         session_id=record.id,
         status=status,
@@ -824,10 +824,12 @@ async def _book_the_response(
         usage=usage,
         error=error,
     )
+    booked.measured.update(outcome.usage if outcome else {})  # for the settlement (ADR 0289)
+    return booked
 
 
 def tool_parameters(tool: BrokerTool) -> dict[str, Any]:
-    schema = tool.announcement().get("inputSchema")
+    schema = tool.announcement(keep_confirm=True).get("inputSchema")
     return dict(schema) if isinstance(schema, dict) else {"type": "object", "properties": {}}
 
 

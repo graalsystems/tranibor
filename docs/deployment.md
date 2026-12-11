@@ -113,7 +113,7 @@ agent pod is scheduled beside it. The `cluster-proof` CI job runs both, on kind 
 
 ```bash
 helm upgrade --install tranibor oci://ghcr.io/graalsystems/charts/tranibor \
-  --version 0.31.11 --namespace tranibor --create-namespace \
+  --version 0.31.12 --namespace tranibor --create-namespace \
   -f my-values.yaml
 ```
 
@@ -1231,6 +1231,13 @@ in the run's journal ([plugins](plugins.md#calling-a-profile), ADR 0224).
 opened to the house assistant offer to one discussion turn, over all of them, taken round-robin across
 connectors (ADR 0282). The ones left out are named on *Administration ›
 Ask* ([plugins](plugins.md#the-house-assistant-and-the-organisations-mcp-servers), [ADR 0277](adr/0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md)).
+
+`TRANIBOR_TURN_SPEND_READBACK_TIMEOUT_S` (30 by default; 0 books at once what the loop measured) and
+`TRANIBOR_TURN_SPEND_READBACK_STEP_S` (1.5 by default) bound how long a discussion turn's settlement waits for
+the gateway to have written the turn's spend (LiteLLM writes it in batches, after the call), and the pause
+between two reads. The wait is off the answer; the turn is booked once it shows, and the turn's key is revoked
+after. Past the timeout the loop's own token count is booked and the turn's `turn.ended` event says `estimated`
+([ADR 0289](adr/0289-a-discussion-turns-spend-is-read-back-once-the-gateway-has-written-it.md)).
 
 `TRANIBOR_ASK_PERSON_LISTING_TIMEOUT_S` (3 by default) bounds one `tools/list` that Ask makes as a person, for
 a connector that declares `lists_per_person`; past it Ask offers the person's last good listing under 24 h old,
@@ -2458,7 +2465,7 @@ and Ecphoria the chart already carried, the two pieces a bare cluster lacked:
 | The egress proxy and NetworkPolicies | **On**, with the egress gate; the object store and Keycloak are walled like the PostgreSQL (the store admits only the API, the backup and its bucket Job; a runner reaches neither) |
 
 ```bash
-helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.31.11 \
+helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.31.12 \
   -n tranibor --create-namespace \
   -f values/all-in-one.yaml -f my-site.yaml     # all-in-one.yaml is in charts/tranibor/values/ of the chart
 ```
@@ -2992,7 +2999,7 @@ being killed by its liveness probe (#2139) can return to the defaults.
 
 ```bash
 curl -s https://<api-host>/edition
-{"edition":"community","features":[],"version":"0.31.11","publisher":null,"edition_version":null}
+{"edition":"community","features":[],"version":"0.31.12","publisher":null,"edition_version":null}
 ```
 
 `version` is the core's. `publisher` and `edition_version` are announced by the edition's plugin:
