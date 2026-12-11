@@ -138,7 +138,7 @@ def test_the_release_builds_tags_and_signs_each_image_under_its_one_name() -> No
     runs = "\n".join(str(step.get("run", "")) for step in manifest["steps"])
     assert '$(printf "${IMAGE}@sha256:%s " *)' in runs
     assert [line.strip() for line in runs.splitlines() if "cosign sign" in line] == [
-        'cosign sign --yes "${IMAGE}@${digest}"'
+        '"$GITHUB_WORKSPACE/tools/sigstore_retry.sh" cosign sign --yes "${IMAGE}@${digest}"'
     ]
     # Step (e): the former names are pushed by no job of the release, images or charts.
     for former in _former_names():
