@@ -244,8 +244,8 @@ async def test_the_decision_model_is_neither_listed_nor_chosen_and_a_discussion_
 ) -> None:
     """ADR 0121: the platform's decision model answers a workflow's decision steps; it holds no conversation.
     It is left out even when the gateway lists it as a chat model that calls tools (an OpenAI-compatible
-    route) and when its entry also carries `agent`; a discussion that chose it before still reads, and its
-    next turn is refused before any call."""
+    route); a chat model an administrator also enables for `decide` stays choosable; a discussion that chose
+    the decision model before still reads, and its next turn is refused before any call."""
     from tranibor_api.db.models import AgentSessionRecord, ModelCatalogueRow, Organization
     from tranibor_api.db.session import session_scope
     from tranibor_core.domain import GatewayModel
@@ -254,6 +254,7 @@ async def test_the_decision_model_is_neither_listed_nor_chosen_and_a_discussion_
         *upstream.gateway.models,
         GatewayModel(model_name="platform/decide", litellm_model="openai/house-decide", provider="openai"),
         GatewayModel(model_name="acme/judge", litellm_model="openai/house-judge", provider="openai"),
+        GatewayModel(model_name="acme/decider", litellm_model="openai/house-decider", provider="openai"),
     ]
     await _agent(client)
     conversation = await _open("northwind", admin)
@@ -265,14 +266,18 @@ async def test_the_decision_model_is_neither_listed_nor_chosen_and_a_discussion_
         ]
 
     assert "platform/decide" not in await names(), "the platform's decision alias"
-    assert "acme/judge" in await names()
+    assert {"acme/judge", "acme/decider"} <= set(await names())
     async with session_scope(orgs="*") as session:
         org_id = (
             await session.execute(select(Organization.id).where(Organization.slug == "northwind"))
         ).scalar_one()
         session.add(ModelCatalogueRow(org_id=org_id, model_name="acme/judge", usages=["agent", "decide"]))
-    assert not {"platform/decide", "acme/judge"} & set(await names()), "an entry enabled for `decide`"
-    for name in ("platform/decide", "acme/judge"):
+        session.add(ModelCatalogueRow(org_id=org_id, model_name="acme/decider", usages=["decide"]))
+    listed = set(await names())
+    assert "acme/judge" in listed, "a chat model also enabled for `decide` stays choosable"
+    assert not {"platform/decide", "acme/decider"} & listed, "an entry enabled for `decide` alone"
+    assert (await client.patch(f"{ME}/{conversation}", json={"model": "acme/judge"})).status_code == 200
+    for name in ("platform/decide", "acme/decider"):
         refused = await client.patch(f"{ME}/{conversation}", json={"model": name})
         assert refused.status_code == 422 and refused.json()["code"] == "model_not_choosable", refused.text
 

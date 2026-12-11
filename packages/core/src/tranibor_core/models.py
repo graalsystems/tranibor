@@ -154,10 +154,13 @@ def is_decision_model(name: str, *, usages: Iterable[str] = (), mode: str | None
     """Whether a model is a decision model (ADR 0121), never offered as a discussion's or an agent's.
 
     It answers a decision step's typed questions and holds no conversation, so it is one when any of three
-    explicit marks says so: the catalogue enables it for `decide`, the gateway lists it in the `evaluation`
-    mode, or it is the platform's own decision alias. A gateway that serves the decision model through an
-    OpenAI-compatible route may list it as a chat model: the other two marks still hold."""
-    return "decide" in usages or mode == DECISION_MODE or name == DECISION_ALIAS
+    explicit marks says so: the catalogue enables it for `decide` and not for `agent` (a chat model an
+    administrator also lets answer decision steps stays an agent model), the gateway lists it in the
+    `evaluation` mode, or it is the platform's own decision alias. A gateway that serves the decision model
+    through an OpenAI-compatible route may list it as a chat model: the other marks still hold."""
+    usages = tuple(usages)
+    decide_only = "decide" in usages and "agent" not in usages
+    return decide_only or mode == DECISION_MODE or name == DECISION_ALIAS
 
 
 @dataclass(slots=True)
