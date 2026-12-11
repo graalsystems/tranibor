@@ -452,3 +452,22 @@ async def test_a_token_principal_has_its_groups_re_read_at_every_request(
     await groups(INVESTORS)
     assert (await _rpc(client, installed, "tools/list", path=CONNECTOR)).status_code == 200
     assert (await client.get(listing, headers=rest)).json()["items"] != []
+
+
+def test_the_door_names_a_proposal_by_its_plain_title_not_its_technical_summary() -> None:
+    """S63-126: `To confirm:` showed `need: operation({json})`; it shows the readable title, and falls back
+    on the summary for an answer that has none."""
+    from tranibor_api.mcp.assistants import _spoken
+
+    def answer(**fields: str) -> dict[str, Any]:
+        action = {"id": "a", "summary": 'crm: createIssue({"x": 1})', "confirm_url": "https://c/x", **fields}
+        return {
+            "conversation_id": "c",
+            "status": "completed",
+            "text": "Ok.",
+            "pending_actions": [action],
+            "missing_accounts": [],
+        }
+
+    assert _spoken(answer(title="Create issue")).endswith("To confirm: Create issue (https://c/x)")
+    assert "createIssue" in _spoken(answer())

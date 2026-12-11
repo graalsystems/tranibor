@@ -53,6 +53,7 @@ from ..schemas.agent_sessions import (
     SourceKind,
     StepKind,
 )
+from ..schemas.conversation_actions import Phrase
 
 if TYPE_CHECKING:
     from ..db.models import AgentSessionRecord
@@ -317,7 +318,7 @@ class TurnObserver:
     sources: list[AgentSource] = field(default_factory=list)
     _numbers: dict[tuple[str, str], int] = field(default_factory=dict)
     _fresh: list[AgentSource] = field(default_factory=list)
-    _proposed: list[tuple[str, str]] = field(default_factory=list)
+    _proposed: list[tuple[str, str, Phrase | None]] = field(default_factory=list)
     _covered: dict[str, set[str]] = field(default_factory=dict)
     _uncounted: set[tuple[str, str]] = field(default_factory=set)
     #: Search results numbered for the model to cite, not sources until the answer cites one or a page of
@@ -426,8 +427,8 @@ class TurnObserver:
             web_pages=count("web_page", "web"),
         )
 
-    def proposed(self, action_id: str, summary: str) -> None:
-        self._proposed.append((action_id, summary))
+    def proposed(self, action_id: str, summary: str, phrase: Phrase | None = None) -> None:
+        self._proposed.append((action_id, summary, phrase))
 
     # ── a call ──
 
@@ -484,8 +485,11 @@ class TurnObserver:
             await self._journal(JOURNAL_SOURCE, source.model_dump(mode="json"))
             await self._send(SOURCE, source)
         proposed, self._proposed = self._proposed, []
-        for action_id, summary in proposed:
-            await self._send(PROPOSAL, {"action_id": action_id, "summary": summary})
+        for action_id, summary, phrase in proposed:
+            event: dict[str, Any] = {"action_id": action_id, "summary": summary}
+            if phrase is not None:  # additive (S63-126): an older client ignores it
+                event["summary_phrase"] = phrase.model_dump(mode="json")
+            await self._send(PROPOSAL, event)
 
     async def close(self, answer: str = "") -> None:
         """The turn's end: the search results its answer cites, then what it covered, as one journaled
@@ -498,7 +502,7 @@ class TurnObserver:
 
     # ── sending and journaling ──
 
-    async def _send(self, name: str, payload: AgentStep | AgentSource | dict[str, str]) -> None:
+    async def _send(self, name: str, payload: AgentStep | AgentSource | dict[str, Any]) -> None:
         if self.emit is None or name not in self.wants:
             return
         data = payload if isinstance(payload, dict) else payload.model_dump(mode="json")
@@ -545,10 +549,10 @@ def note_unconnected(connector: str, connect_url: str) -> None:
         observer.unconnected = (connector, connect_url)
 
 
-def note_proposal(action_id: str, summary: str) -> None:
+def note_proposal(action_id: str, summary: str, phrase: Phrase | None = None) -> None:
     observer = current()
     if observer is not None:
-        observer.proposed(action_id, summary)
+        observer.proposed(action_id, summary, phrase)
 
 
 def connector_titles(names: Iterable[str]) -> dict[str, str]:

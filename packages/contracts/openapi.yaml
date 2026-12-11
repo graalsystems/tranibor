@@ -11117,7 +11117,8 @@ components:
       required: [action_id, summary]
       properties:
         action_id: { type: string }
-        summary: { type: string }
+        summary: { type: string, description: "The stored summary, English audit text." }
+        summary_phrase: { $ref: "#/components/schemas/Phrase", description: "S63-126: the summary in plain words as a key and parameters, for the console to say in the person's language; absent when the server has none. An older client ignores it." }
     AgentReach:
       type: object
       description: "S63-52: what the turn actually read, counted by the server (not by the model)."
@@ -11143,6 +11144,7 @@ components:
         id: { type: string }
         summary: { type: string }
         confirm_url: { type: string, description: "the console's address where the person decides; the CLI and an editor cannot compute it" }
+        title: { type: [string, "null"], description: "S63-126: the proposal in plain English, without JSON or slugs (what the MCP door tells the person); absent on an older server." }
     AgentMissingAccount:
       type: object
       required: [need, connect_url]
@@ -14962,6 +14964,7 @@ components:
         key: { type: string }
         params: { type: object, additionalProperties: { type: string } }
         i18n: { type: object, additionalProperties: { type: object, additionalProperties: { type: string } }, description: "Parameter values a task's manifest wrote in another language, by language (`{fr: {what: ...}}`); the console puts the person's language over `params`, else `params` stand. Absent when there is none (S63-116)." }
+        marked: { type: boolean, description: "S63-126: the proposal was drafted after a restricted read; the console appends the mark (`warning.restricted_mark`) after the sentence in the person's language. Absent when false." }
     ActionPreview:
       type: object
       required: [title, lines, warnings]

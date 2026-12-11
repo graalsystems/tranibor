@@ -45,6 +45,7 @@ from ..config import get_settings
 from ..db.models import (
     AgentSessionEvent,
     AgentSessionRecord,
+    ConversationAction,
     GatewayKeyRow,
     ModelCatalogueRow,
     Organization,
@@ -1190,7 +1191,14 @@ async def journal(
     )
     await session.flush()
     if type_ == "action.proposed":  # every proposal, whichever tool made it, is shown (S63-52)
-        note_proposal(str(payload.get("action_id") or ""), str(payload.get("summary") or ""))
+        from .action_preview import summary_phrase_of
+
+        proposed = await session.get(ConversationAction, str(payload.get("action_id") or ""))
+        note_proposal(
+            str(payload.get("action_id") or ""),
+            str(payload.get("summary") or ""),
+            summary_phrase_of(proposed) if proposed is not None else None,
+        )
 
 
 async def _calls_so_far(session: AsyncSession, record: AgentSessionRecord) -> int:

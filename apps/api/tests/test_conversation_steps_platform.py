@@ -523,7 +523,15 @@ async def test_a_platform_proposal_is_announced_with_the_action_it_made(
     (action,) = (await client.get(f"{ME}/{conversation}/actions")).json()["items"]
 
     proposals = [e[2] for e in seen if e[1] == "proposal"]
-    assert proposals == [{"action_id": action["id"], "summary": action["summary"]}]
+    # S63-126: additive `summary_phrase`, the keyed plain title (an old client ignores it)
+    assert proposals == [
+        {
+            "action_id": action["id"],
+            "summary": action["summary"],
+            "summary_phrase": action["summary_phrase"],
+        }
+    ]
+    assert action["summary_phrase"]["key"] == "title.item_action.pause"
     names = [e[1] for e in seen]
     assert names.index("proposal") < names.index("response.completed")
     done = [e[2] for e in seen if e[1] == "step" and e[2]["state"] == "done"]
