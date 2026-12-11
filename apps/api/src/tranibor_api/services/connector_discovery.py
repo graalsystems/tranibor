@@ -2,7 +2,8 @@
 """What a server lists, applied to the organisation's operations, by hand or on a schedule (ADR 0034, 0254).
 
 - **`apply_listing`** is the one place a listing changes the operations: a new tool is born closed, a tool
-  whose definition drifted closes and its new definition is held for a person, a tool no longer listed goes.
+  whose definition drifted closes and its new definition is held for a person, a tool no longer listed goes,
+  unless the listing was made as a person (ADR 0288).
   The route `POST …/connectors/{name}/discover` and the schedule both call it.
 - **`tell_the_drift`** audits each drift `org.connector.drift` with the parts that changed, and writes an
   inbox item of kind `tool_drifted` to the responsible person (ADR 0252) and to each administrator of the
@@ -67,6 +68,8 @@ class Listing:
 
     diff: ConnectorDiscovery = field(default_factory=ConnectorDiscovery)
     undeclared: list[str] = field(default_factory=list)
+    #: Operations a discovery made AS A PERSON did not see and kept (ADR 0288); audited, not in the diff.
+    kept: list[str] = field(default_factory=list)
     drifts: dict[str, list[str]] = field(default_factory=dict)
 
 
@@ -172,8 +175,9 @@ async def apply_listing(
 ) -> Listing:
     """Apply what the server listed to the connector's operations (ADR 0034): a NEW tool is born closed
     (`forbidden`), a tool whose definition DRIFTS is closed again with the new definition held, a tool the
-    server no longer offers disappears, along with what the projects tightened on it. The connector is `ok`
-    and discovered now."""
+    server no longer offers disappears, along with what the projects tightened on it, unless the listing was
+    made as a person (a connector with no identity of its own): it is then one person's view, and what it
+    lacks is kept and reported in `Listing.kept` (ADR 0288). The connector is `ok` and discovered now."""
     from tranibor_adapters.mcp import definition_digest, definition_of, schema_digest
 
     existing_ops = {
@@ -186,6 +190,8 @@ async def apply_listing(
     }
     listing = Listing()
     diff = listing.diff
+    # A listing made as a person (the connector has no identity of its own) is that person's view only.
+    as_a_person = not _discovered_by_its_own_identity(instance)
     declared = (instance.plugin_server or {}).get("operations")
     for tool in tools:
         input_digest = schema_digest(tool.input_schema)
@@ -246,6 +252,11 @@ async def apply_listing(
     for tool_name, operation in existing_ops.items():
         if declared is not None and tool_name in declared:
             continue  # declared by the plugin: kept even while the server does not list it
+        if as_a_person:
+            # A server may list per person (ADR 0285): what this person's listing lacks is not gone for
+            # everyone, so it stays, with its policy and the projects' tightenings (ADR 0288).
+            listing.kept.append(tool_name)
+            continue
         await session.delete(operation)
         diff.removed.append(tool_name)
     now = utcnow()
@@ -276,6 +287,7 @@ async def record_listing(
         target_id=instance.id,
         **listing.diff.model_dump(),
         **({"undeclared": listing.undeclared} if listing.undeclared else {}),
+        **({"not_listed_for_the_person": listing.kept} if listing.kept else {}),
         **({"scheduled": True} if scheduled else {}),
     )
     await tell_the_drift(session, actor, organisation, instance, listing)
