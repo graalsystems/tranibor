@@ -18,9 +18,12 @@ describe("the CSS of a served theme (S39-03b)", () => {
   it("puts dark overrides under :not([data-mode=light]) and light ones under [data-mode=light]", () => {
     const css = themeCss(theme({ tokens: { dark: { primary: "#112233" }, light: { primary: "#445566" } } }));
     const [darkRule, lightRule] = rules(css);
-    expect(darkRule).toMatch(/^:root:root:not\(\[data-mode="light"\]\),:root:root \[data-mode="dark"\]\{/);
+    // `toCss` also writes the dark palette for a nested dark element that carries no theme of its own.
+    expect(darkRule).toMatch(
+      /^:root:root:not\(\[data-mode="light"\]\),:root:root \[data-mode="dark"\]:not\(\[data-theme\]\)\{/,
+    );
     expect(darkRule).toContain("--g-primary:#112233");
-    expect(lightRule).toMatch(/^:root:root\[data-mode="light"\],:root:root \[data-mode="light"\]\{/);
+    expect(lightRule).toMatch(/^:root:root\[data-mode="light"\],:root:root \[data-mode="light"\]:not\(\[data-theme\]\),/);
     expect(lightRule).toContain("--g-primary:#445566");
     // A dark override can never sit in the light rule, nor the reverse.
     expect(darkRule).not.toContain("#445566");
@@ -60,9 +63,13 @@ describe("the CSS of a served theme (S39-03b)", () => {
       }),
     );
     expect(css).toContain("--g-warning-text:#abcdef");
-    for (const dropped of ["red", "var(--x)", "#fff;", "body{", "display:none", "#123456"]) {
+    // The whole palette is written now (`--g-ansi-red`, `#000` in a `color-mix`): what must be absent is what
+    // was sent, not a word that also occurs in a role name.
+    const sent = ["--g-primary:red", "--g-primary-hover:var(--x)", "--g-primary-subtle:#fff;", "body{", "display:none", "#123456"];
+    for (const dropped of sent) {
       expect(css, dropped).not.toContain(dropped);
     }
+    expect(css).toContain("--g-primary:oklch(0.56 0.19 281)");
   });
 
   it("emits @font-face with font-display: swap and wires the title role", () => {
@@ -106,11 +113,12 @@ describe("the CSS of a served theme (S39-03b)", () => {
   it("emits the pill radius on its own variable, bounded to 0..999 (S39-03d)", () => {
     expect(themeCss(theme({ radius: { pill: 0 } }))).toContain("--g-radius-pill:0px");
     expect(themeCss(theme({ radius: { pill: 999 } }))).toContain("--g-radius-pill:999px");
-    // Absent, or out of bounds: the default round pill stays, and the other radii are not touched.
-    expect(themeCss(theme({ radius: { control: 2 } }))).not.toContain("--g-radius-pill");
+    // Absent, or out of bounds: the default round pill stays (`toCss` writes it, at 9999px), and the other radii
+    // are not touched.
+    expect(themeCss(theme({ radius: { control: 2 } }))).toContain("--g-radius-pill:9999px");
     expect(themeCss(theme({ radius: { pill: 1000 } }))).toBe("");
     expect(themeCss(theme({ radius: { pill: -1 } }))).toBe("");
-    expect(themeCss(theme({ radius: { pill: 0 } }))).not.toContain("--g-radius-control");
+    expect(themeCss(theme({ radius: { pill: 0 } }))).toContain("--g-radius-control:6px");
   });
 
   it("sets the sans font on the design system's variable", () => {

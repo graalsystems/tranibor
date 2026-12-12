@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { chooseTheme } from "./choose-theme";
-import { bodyBackground, DEFAULTS, rgb } from "./graal-colours";
+import { bodyBackground, DEFAULT_PRIMARY, DEFAULTS, painted, rgb } from "./graal-colours";
 
 /**
  * The console's theme (ADR 0043): dark by default, light or the system's at will, and the choice
@@ -44,4 +44,31 @@ test("\"system\" follows the system's mode", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-mode", "light");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-mode", "light");
+});
+
+// A page whose stylesheet did not load or compile (an `@import` of `@graal/*` that Tailwind could not resolve,
+// a CSS chunk that 404s) is white, with no layout. These assertions fail on it, whatever the cause: they read
+// what the browser computed, not the markup.
+test("the stylesheet applies: a laid-out sidebar, the design system's primary and its font", async ({ page }) => {
+  const stylesheets: number[] = [];
+  page.on("response", (response) => {
+    if (/\.css(\?.*)?$/.test(response.url())) stylesheets.push(response.status());
+  });
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("data-mode", "dark");
+  expect(stylesheets.length).toBeGreaterThan(0);
+  expect(stylesheets.every((status) => status === 200)).toBe(true);
+  expect(await background(page)).toBe(rgb(DEFAULTS.dark.background!));
+  const sidebar = await page.locator("[data-sidebar-panel]").boundingBox();
+  expect(sidebar?.width).toBeGreaterThan(150);
+  const primary = await page.evaluate(() => {
+    const probe = document.createElement("div");
+    probe.className = "bg-primary";
+    document.body.append(probe);
+    const colour = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return colour;
+  });
+  expect(await painted(page, primary)).toBe(await painted(page, DEFAULT_PRIMARY));
+  expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toMatch(/Geist/);
 });

@@ -12,7 +12,7 @@
  * A theme in the former vocabulary (`--tranibor-*` role names, no `schema_version`) is still
  * accepted: `sanitizeTheme` renames its roles to the graal ones (`normaliseLegacy`).
  */
-import { normaliseLegacy, toCss, type ResolvedTheme } from "@graal/theme";
+import { normaliseLegacy, toCss, toCssVariables, type ResolvedTheme } from "@graal/theme";
 import { OVERRIDABLE_ROLES } from "@graal/tokens";
 import type { Theme } from "@tranibor/contracts/api";
 
@@ -60,7 +60,15 @@ function safeTokens(tokens: unknown): Record<string, string> {
  * An empty string when there is nothing to override (the default theme).
  */
 export function themeCss(theme: ServedTheme): string {
-  return toCss(theme as unknown as ResolvedTheme, { selector: ":root:root", minify: true });
+  const resolved = theme as unknown as ResolvedTheme;
+  const css = toCss(resolved, { selector: ":root:root", minify: true });
+  // `toCss` states the whole palette for every theme (so that a theme nested in another starts again from its
+  // own values). The console has one theme and its stylesheet already wears the defaults: with nothing
+  // overridden, nothing is injected (about 10 kB of inline CSS on every page otherwise).
+  const overridden = (["dark", "light", "scales"] as const).some(
+    (group) => Object.keys(toCssVariables(resolved, group)).length > 0,
+  );
+  return overridden || css.includes("@font-face") ? css : "";
 }
 
 /**

@@ -27,6 +27,7 @@
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.2",
     "@graal/fonts": "0.1.0",
+    "@graal/outputs": "0.1.0",
     "@graal/react": "0.1.0",
     "@graal/tailwind": "0.1.0",
     "@graal/theme": "0.1.0",
