@@ -104,6 +104,27 @@ async def principal_groups(session: AsyncSession, user_id: str) -> list[str]:
     return [both for org_slug, group_slug in rows for both in wire.group_names(org_slug, group_slug)]
 
 
+async def external_group_ids(session: AsyncSession, user_id: str, org_id: str) -> list[str]:
+    """The directory identifiers (`external_id`, ADR 0160) of the organisation's groups one person belongs to,
+    sorted: what an external knowledge index names a group by (ADR 0291). A group without one (an internal
+    group never pushed by a directory) is left out, as a membership that no longer counts."""
+    rows = (
+        await session.execute(
+            select(OrgGroup.external_id)
+            .select_from(OrgGroupMember)
+            .join(OrgGroup, OrgGroup.id == OrgGroupMember.group_id)
+            .where(
+                OrgGroupMember.user_id == user_id,
+                OrgGroup.org_id == org_id,
+                OrgGroup.external_id.is_not(None),
+                _counted(org_id),
+            )
+            .order_by(OrgGroup.external_id)
+        )
+    ).scalars()
+    return sorted({str(external) for external in rows if external})
+
+
 async def groups_of(session: AsyncSession, user: User) -> list[str]:
     """Everything a person carries: the identity provider's claim as sent, then the table's groups."""
     claimed = [str(g) for g in (user.groups or [])]

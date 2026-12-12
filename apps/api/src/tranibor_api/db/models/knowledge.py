@@ -194,6 +194,13 @@ class KnowledgeBase(Base, PkMixin, TimestampMixin):
     #: `standard`, or `personal` (S63-69, ADR 0237): a person's private base of discussion files, read through
     #: its owner grant alone, invisible to administrators, and protected by a restrictive row-level policy.
     kind: Mapped[str] = mapped_column(String(16), default="standard", server_default="standard")
+    #: `builtin` (the platform indexes the documents it holds) | `external` (a window on an index the
+    #: organisation runs, ADR 0291): such a base holds no document, source or chunk of its own
+    index_backend: Mapped[str] = mapped_column(String(16), default="builtin", server_default="builtin")
+    #: an `external` base: the name of the organisation's `knowledge-index` connector
+    index_connector: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    #: an `external` base: `project` (the index's namespace), `sources`, `containers`, `everyone_principal`
+    index_config: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
 
 
 class KnowledgeGrant(Base, PkMixin, TimestampMixin):

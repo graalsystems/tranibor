@@ -12,12 +12,15 @@ from sqlalchemy import func, select
 from ...audit import record
 from ...db.models import KnowledgeDocument
 from ...deps import Db, Me
-from ...errors import conflict, unprocessable
+from ...errors import conflict, unprocessable, upstream
 from ...knowledge.access import (
     KnowledgeAction,
 )
+from ...knowledge.backends import router as backends
+from ...knowledge.backends.base import IndexMisconfiguredError
 from ...knowledge.conversion import conversions
-from ...knowledge.index import evaluate, reindex_base, search
+from ...knowledge.index import evaluate, reindex_base
+from ...knowledge.principals import reader_of_user
 from ...schemas.knowledge import (
     KnowledgeBaseDto,
     KnowledgeEvalSet,
@@ -41,9 +44,14 @@ async def search_knowledge_base(
     base = await _base(session, principal, org, slug)
     if base.serving_mode != "index":
         raise conflict(f"knowledge base `{slug}` is served as files: it has no index to search")
-    result = await search(session, [base], body.query, k=body.k)
+    reader = await reader_of_user(session, base.org_id, principal.user_id)
+    try:
+        # Strict: whoever searches in the console is told when an external index is misconfigured.
+        result = await backends.search(session, [base], body.query, k=body.k, reader=reader, strict=True)
+    except IndexMisconfiguredError as error:
+        raise upstream("knowledge index", error.message) from error
     return KnowledgeSearchResult.model_validate(
-        {"mode": result.mode, "hits": [asdict(h) for h in result.hits]}
+        {"mode": result.mode, "hits": [asdict(h) for h in result.hits], "unavailable": result.unavailable}
     )
 
 
@@ -58,6 +66,7 @@ async def reindex_knowledge_base(org: str, slug: Slug, session: Db, principal: M
     or the embedding model changed)."""
     base = await _base(session, principal, org, slug)
     _require(principal, org, base, KnowledgeAction.EDIT)
+    backends.require(base, "reindex")
     if base.serving_mode != "index":
         raise conflict(f"knowledge base `{slug}` is served as files: switch it to `index` first")
     dto = await _dto(session, principal, org, base, with_documents=True)
@@ -77,6 +86,7 @@ async def put_knowledge_eval_set(
     """The base's eval set: questions, and the documents expected to answer each."""
     base = await _base(session, principal, org, slug)
     _require(principal, org, base, KnowledgeAction.EDIT)
+    backends.require(base, "evaluate")
     base.eval_set = [case.model_dump() for case in body.cases]
     base.eval_result = None
     await session.flush()
@@ -92,6 +102,7 @@ async def run_knowledge_eval(org: str, slug: Slug, session: Db, principal: Me) -
     """Runs the eval set against the index: recall@5, per question. Shown on the base's page."""
     base = await _base(session, principal, org, slug)
     _require(principal, org, base, KnowledgeAction.EDIT)
+    backends.require(base, "evaluate")
     if base.serving_mode != "index":
         raise conflict(f"knowledge base `{slug}` is served as files: it has no index to evaluate")
     if not base.eval_set:

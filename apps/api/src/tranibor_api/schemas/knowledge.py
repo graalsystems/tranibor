@@ -13,6 +13,7 @@ from .base import Dto, PageMeta
 SLUG = r"^[a-z][a-z0-9-]{1,62}$"
 Scope = Literal["org", "projects", "groups"]
 ServingMode = Literal["files", "index"]
+IndexBackend = Literal["builtin", "external"]
 DocumentStatus = Literal["pending", "converting", "ready", "failed"]
 
 
@@ -21,6 +22,19 @@ def _scope_names_its_members(scope: str | None, projects: list[str] | None, grou
         raise ValueError("scope `projects` names at least one project")
     if scope == "groups" and not groups:
         raise ValueError("scope `groups` names at least one group")
+
+
+class KnowledgeIndexConfig(Dto):
+    """An `external` base (ADR 0291): where its documents live in the index, and what to narrow to."""
+
+    #: the index's project (its own namespace) that holds the documents
+    project: str = Field(min_length=1, max_length=128)
+    #: only documents of these sources (`confluence`, `sharepoint`...); empty: all
+    sources: list[str] = Field(default_factory=list, max_length=50)
+    #: only documents of these containers (a space key, a site or drive id); empty: all
+    containers: list[str] = Field(default_factory=list, max_length=200)
+    #: the principal every person of the organisation holds in the index (`org:all`), when it uses one
+    everyone_principal: str | None = Field(default=None, max_length=200)
 
 
 class KnowledgeBaseCreate(Dto):
@@ -33,6 +47,10 @@ class KnowledgeBaseCreate(Dto):
     serving_mode: ServingMode = "files"
     #: people read it only through a grant; a run is served it only for a person who reads it (ADR 0097)
     restricted: bool = False
+    #: `external`: a window on an index the organisation runs (ADR 0291), through `index_connector`
+    index_backend: IndexBackend = "builtin"
+    index_connector: str | None = Field(default=None, max_length=64)
+    index_config: KnowledgeIndexConfig | None = None
 
     @model_validator(mode="after")
     def _scope(self) -> KnowledgeBaseCreate:
@@ -61,6 +79,9 @@ class KnowledgeBasePatch(Dto):
     restricted: bool | None = None
     #: `agent:manage` only (S63-71): opts the base out of Ask
     hidden_from_ask: bool | None = None
+    #: an `external` base: its connector and its index configuration (ADR 0291)
+    index_connector: str | None = Field(default=None, max_length=64)
+    index_config: KnowledgeIndexConfig | None = None
 
 
 GrantSubject = Literal["user", "group", "project"]
@@ -161,6 +182,9 @@ class KnowledgeBaseDto(Dto):
     projects: list[str] = Field(default_factory=list)
     groups: list[str] = Field(default_factory=list)
     serving_mode: ServingMode
+    index_backend: IndexBackend = "builtin"
+    index_connector: str | None = None
+    index_config: KnowledgeIndexConfig | None = None
     status: str
     document_count: int = 0
     #: documents by status: `{"ready": 3, "failed": 1}`
@@ -261,12 +285,17 @@ class KnowledgeCitation(Dto):
     heading_path: list[str] = Field(default_factory=list)
     excerpt: str
     score: float
+    #: an `external` base: where the document lives at its source
+    source_url: str | None = None
 
 
 class KnowledgeSearchResult(Dto):
-    #: hybrid (full-text + pgvector) | full-text (no pgvector, or no embedder) | in-process (SQLite)
+    #: hybrid (full-text + pgvector) | full-text (no pgvector, or no embedder) | in-process (SQLite) |
+    #: external (only external bases answered)
     mode: str
     hits: list[KnowledgeCitation] = Field(default_factory=list)
+    #: the `external` bases whose index did not answer: their passages are missing, which proves nothing
+    unavailable: list[str] = Field(default_factory=list)
 
 
 SourceKind = Literal["sharepoint", "confluence", "web", "git", "mcp"]

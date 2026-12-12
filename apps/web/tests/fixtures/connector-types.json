@@ -96,6 +96,10 @@
   "type": "entra"
  },
  {
+  "kind": "knowledge-index",
+  "type": "ecphoria"
+ },
+ {
   "kind": "marketdata",
   "type": "alphavantage"
  },

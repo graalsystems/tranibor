@@ -42,6 +42,7 @@ PROJECT_KINDS = frozenset(ORDER) - PLATFORM_KINDS
 FAMILIES: dict[str, str] = {
     "tracker": "Work trackers",
     "documents": "Documents",
+    "knowledge-index": "Knowledge indexes",
     "identity": "Directory",
     "forge_account": "Member accounts",
     "chat_account": "Member accounts",
@@ -64,6 +65,7 @@ FAMILY_ORDER = (
     "CI",
     "Deployment",
     "Documents",
+    "Knowledge indexes",
     "Directory",
     "Member accounts",
     "Network operations",

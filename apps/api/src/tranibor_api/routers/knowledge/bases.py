@@ -26,6 +26,7 @@ from ...knowledge.access import (
     can_manage,
     visible_to,
 )
+from ...knowledge.backends.configure import check_external, config_dict
 from ...knowledge.conversion import conversions
 from ...knowledge.index import reindex_base
 from ...knowledge.serving import files_of
@@ -127,6 +128,15 @@ async def create_knowledge_base(
     ).first():
         raise conflict(f"knowledge base `{body.slug}` already exists")
     await _known_projects(session, organisation, body.projects)
+    index_config = config_dict(body.index_config)
+    await check_external(
+        session,
+        organisation.id,
+        index_backend=body.index_backend,
+        serving_mode=body.serving_mode,
+        index_connector=body.index_connector,
+        index_config=index_config,
+    )
     base = KnowledgeBase(
         org_id=organisation.id,
         slug=body.slug,
@@ -136,6 +146,9 @@ async def create_knowledge_base(
         projects=sorted(set(body.projects)) if body.scope == "projects" else [],
         groups=sorted(set(body.groups)) if body.scope == "groups" else [],
         serving_mode=body.serving_mode,
+        index_backend=body.index_backend,
+        index_connector=body.index_connector,
+        index_config=index_config,
         restricted=body.restricted,
         status="active",
         created_by=principal.email,
@@ -272,6 +285,10 @@ async def update_knowledge_base(
     if changes.get("hidden_from_ask") is not None and not can_manage(principal, org):
         # What Ask may read is the administrators' decision, not the base owners' (ADR 0238).
         raise forbidden("hiding a knowledge base from Ask needs org_admin")
+    reconfigures = any(changes.get(field) is not None for field in ("index_connector", "index_config"))
+    if reconfigures:
+        # Where an external base reads from, and which principal everyone holds there, is part of its reach.
+        _require(principal, org, base, KnowledgeAction.WIDEN)
     archives = changes.get("status") is not None
     if archives:
         _require(principal, org, base, KnowledgeAction.ARCHIVE)
@@ -289,10 +306,24 @@ async def update_knowledge_base(
     await _known_projects(
         session, await organisation_by_slug(session, org), projects if scope == "projects" else []
     )
+    new_config = base.index_config
+    if changes.get("index_config") is not None:
+        new_config = config_dict(changes["index_config"])
+    new_connector = changes.get("index_connector") or base.index_connector
+    if reconfigures or changes.get("serving_mode") is not None:
+        await check_external(
+            session,
+            base.org_id,
+            index_backend=base.index_backend,
+            serving_mode=changes.get("serving_mode") or base.serving_mode,
+            index_connector=new_connector,
+            index_config=new_config,
+        )
     reindex = changes.get("serving_mode") == "index" and base.serving_mode != "index"
     for field in ("name", "description", "serving_mode", "status", "restricted", "hidden_from_ask"):
         if field in changes and changes[field] is not None:
             setattr(base, field, changes[field])
+    base.index_connector, base.index_config = new_connector, new_config
     base.scope = scope
     base.projects = sorted(set(projects)) if scope == "projects" else []
     base.groups = sorted(set(groups)) if scope == "groups" else []

@@ -3096,6 +3096,38 @@ inputs:
   A network refusal or a missing connector shows on the source at its first sync; it does not refuse the
   project.
 
+#### A knowledge base that is an external index
+
+A corpus too large to hold in the platform (a Confluence of tens of thousands of pages, a SharePoint) lives in
+an index the organisation runs, and a base can be a window on it ([ADR 0291](adr/0291-knowledge-at-scale-an-external-index-and-per-document-permissions.md)).
+Declare the index once as an organisation connector of kind `knowledge-index` (type `ecphoria`: `base_url`,
+`tenant` and a `token` secret holding a `service` key), then create the base with
+`"index_backend": "external"`, `"serving_mode": "index"`, `"index_connector": "<connector name>"` and
+`"index_config": {"project": "kb", "sources": ["confluence"], "containers": ["ENG"], "everyone_principal": "org:all"}`
+(`project` is required; `sources` and `containers` narrow what the base shows; `everyone_principal` is optional).
+Agents search and read it through the same `knowledge_search` and `knowledge_read` tools; a citation carries
+`source_url`, the page's address at its source, and a search over built-in and external bases together fuses
+their rankings (its `mode` is `external` when only external bases answered, otherwise the built-in mode).
+
+**What it cannot do.** The platform holds none of its documents, so an external base takes no upload, no source,
+no reindex, no eval set and no distillation: each is refused (409) with the reason. Its page shows what the index
+says it holds (`index`), and the reason when the connector is missing or the index refused its key.
+
+**Who sees which document.** The index keeps each document's permissions and the platform sends the principals of
+the person it reads for: `user:<e-mail, lower case>`; `group:<external_id>` for each organisation group of the
+person that a directory pushed (SCIM, `external_id` set; an internal group has none); `atlassian:<account id>`
+when the person has a connected account on a connector whose `url` is on `atlassian.com`; and the base's
+`everyone_principal`. A document the person may not see is answered as one that does not exist. A run reads
+for the person it acts for (for an external base always, restricted or not); **a run with nobody behind it
+(a schedule, a webhook) is sent no principal and gets only the documents that carry no restriction**. The same
+holds for a conversation and Ask. The platform's own rules (grants, `restricted`, scope) still decide who is
+served the base at all; the index decides which of its documents.
+
+**When the index is down** a search still answers: the base is named in `unavailable` (and a conversation tells
+the person the search was incomplete), the other bases answer. A refused credential or a missing connector is a
+configuration error shown to administrators (the console's search answers 502 with the reason; a run is only told
+the index is not answering).
+
 ## 4. Write the policy
 
 ```yaml

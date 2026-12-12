@@ -8194,6 +8194,27 @@
     "type": "String(length=16)"
    },
    {
+    "default": "'builtin'",
+    "name": "index_backend",
+    "nullable": false,
+    "server_default": "'builtin'",
+    "type": "String(length=16)"
+   },
+   {
+    "default": null,
+    "name": "index_connector",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=64)"
+   },
+   {
+    "default": null,
+    "name": "index_config",
+    "nullable": true,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
     "default": "<function uuid7>",
     "name": "id",
     "nullable": false,

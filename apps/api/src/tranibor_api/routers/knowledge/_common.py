@@ -15,7 +15,6 @@ from ...db.models import (
     Agent,
     AgentVersion,
     KnowledgeBase,
-    KnowledgeChunk,
     KnowledgeDocument,
     KnowledgeGrant,
     KnowledgeSource,
@@ -34,13 +33,14 @@ from ...knowledge.access import (
     decide,
     role_of,
 )
-from ...knowledge.index import search_mode
+from ...knowledge.backends import router as backends
 from ...schemas.knowledge import (
     KnowledgeBaseDto,
     KnowledgeBaseUser,
     KnowledgeDocumentDto,
     KnowledgeDocumentOkf,
     KnowledgeGrantDto,
+    KnowledgeIndexConfig,
     KnowledgePermissions,
     KnowledgeSourceDto,
 )
@@ -214,6 +214,9 @@ async def _dto(
         projects=list(base.projects or []),
         groups=list(base.groups or []),
         serving_mode=base.serving_mode,
+        index_backend=base.index_backend,
+        index_connector=base.index_connector,
+        index_config=KnowledgeIndexConfig.model_validate(base.index_config) if base.index_config else None,
         status=base.status,
         document_count=sum(counts.values()),
         documents_by_status=counts,
@@ -221,7 +224,9 @@ async def _dto(
         created_at=base.created_at,
         updated_at=base.updated_at,
         documents=documents,
-        index=await _index_state(session, base) if base.serving_mode == "index" else None,
+        index=await _index_state(session, base, live=with_documents)
+        if base.serving_mode == "index"
+        else None,
         eval_set=list(base.eval_set or []),
         eval_result=base.eval_result,
         sources=[await _source_dto(session, source) for source in await _sources(session, base)]
@@ -335,15 +340,12 @@ async def _source_dto(session: AsyncSession, source: KnowledgeSource) -> Knowled
     )
 
 
-async def _index_state(session: AsyncSession, base: KnowledgeBase) -> dict[str, object]:
-    chunks, documents = (
-        await session.execute(
-            select(
-                func.count(KnowledgeChunk.id), func.count(func.distinct(KnowledgeChunk.document_id))
-            ).where(KnowledgeChunk.knowledge_base_id == base.id)
-        )
-    ).one()
-    return {"chunks": int(chunks), "documents": int(documents), "mode": await search_mode(session)}
+async def _index_state(session: AsyncSession, base: KnowledgeBase, *, live: bool) -> dict[str, object]:
+    """What the base's index holds. An external index is asked only for the reading of ONE base (`live`): a
+    listing of many would make a call to an index per row, and one slow index would hold the page."""
+    if not live and backends.is_external(base):
+        return {"chunks": 0, "documents": 0, "mode": "external"}
+    return await backends.stats(session, base)
 
 
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")

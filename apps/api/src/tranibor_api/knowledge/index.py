@@ -56,6 +56,9 @@ class Hit:
     heading_path: list[str]
     excerpt: str
     score: float
+    #: an `external` base's document, where it lives at its source (a citation links to it); None for a
+    #: document the platform holds
+    source_url: str | None = None
 
 
 @dataclass
@@ -65,6 +68,12 @@ class SearchResult:
     #: The gateway could not embed the query, so the hits are ranked by their words alone: a caller
     #: that tells a person (or a model) what it found must say so (S63-112).
     lexical_only: bool = False
+    #: The `external` bases whose index did not answer (unreachable, too slow, circuit open, misconfigured):
+    #: their passages are missing, which a caller that tells a person what it found must say (ADR 0291).
+    unavailable: list[str] = field(default_factory=list)
+    #: Among them, those that cannot be used as configured (no connector, a refused credential), by slug: the
+    #: sentence an administrator reads. Never shown to an agent as content.
+    misconfigured: dict[str, str] = field(default_factory=dict)
 
 
 async def has_vector_column(session: AsyncSession) -> bool:

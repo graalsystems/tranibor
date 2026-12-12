@@ -42,6 +42,7 @@ from ..db.models import (
 from ..rbac import Principal
 from ..services.org_groups import groups_of
 from .access import served_to_project, visible_to
+from .principals import Reader
 
 #: The initiator kinds whose subject is a person's e-mail.
 PERSON_KINDS = frozenset({"person", "mcp", "trial"})
@@ -334,9 +335,15 @@ class OnBehalf:
                 f"the knowledge base `{base.slug}` is not served to the project `{project_slug}` "
                 f"(scope `{base.scope}`, status `{base.status}`)"
             )
+        external = getattr(base, "index_backend", "builtin") == "external"
+        if not getattr(base, "restricted", False) and not external:
+            return None
+        # An external base's index decides per document what a person sees (ADR 0291): the person is always
+        # resolved for it, restricted or not, and a run with nobody behind it is served only what carries no
+        # restriction. A built-in base is unchanged.
+        await self._resolve()
         if not getattr(base, "restricted", False):
             return None
-        await self._resolve()
         if self._moved is not None:
             before, now = self._moved
             return (
@@ -362,3 +369,9 @@ class OnBehalf:
             return f"the knowledge base `{base.slug}` is restricted and `{self.email}` may not read it"
         self.restricted_served.add(base.slug)
         return None
+
+    async def reader(self) -> Reader:
+        """Whom a read of an external base is for: the person this run acts for, or nobody (fail closed)."""
+        await self._resolve()
+        user = await self._session.get(User, self._principal.user_id) if self._principal is not None else None
+        return Reader(org_id=self._org_id, user=user)
