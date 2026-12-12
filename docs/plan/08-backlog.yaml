@@ -9018,3 +9018,67 @@ stories:
     depends_on: [S92-01, S92-02, S92-03]
     acceptance:
       - "the release notes name the three stories."
+  - id: S93-01
+    title: "docs(adr): 0291 knowledge at scale, an external index and per-document permissions"
+    stream: S93
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "ADR 0291 is proposed and indexed (tests/docs/test_adr_index.py)"
+      - "Stream S93 and its stories are in the backlog and have a status row"
+    notes: "Stream S93, Knowledge at scale. The OpenAPI contract change of the base's new fields lands with S93-03, with the API code."
+  - id: S93-02
+    title: "feat(adapters): the external knowledge index adapter and its fake"
+    stream: S93
+    sprint: 1
+    priority: 2
+    size: M
+    depends_on: [S93-01]
+    acceptance:
+      - "A knowledge-index adapter of type ecphoria speaks the documents API (search, read, stats, health) with a bearer token, a tenant header, bounded timeouts and a circuit breaker"
+      - "A fake applies the permission rule exactly (no ACL visible to everyone, a list on intersection, an empty list to nobody) and is registered under TRANIBOR_FAKES=1"
+    notes: "No call to a real Ecphoria."
+  - id: S93-03
+    title: "feat(contracts,api): the index port, the external base and the principals of a person (ADR 0291)"
+    stream: S93
+    sprint: 2
+    priority: 1
+    size: L
+    depends_on: [S93-02]
+    acceptance:
+      - "A base with index_backend external is searched through the connector, with the person's principals; no person means unrestricted documents only"
+      - "knowledge_search and knowledge_read are unchanged for the agent; a search over several bases fuses by reciprocal rank"
+      - "contract-change: the base's index_backend, index_connector and index_config"
+    notes: "contract-change."
+  - id: S93-04
+    title: "feat(api): small-corpus hardening, language per base, ceilings as settings, live tests"
+    stream: S93
+    sprint: 2
+    priority: 2
+    size: M
+    depends_on: [S93-01]
+    acceptance:
+      - "The per-base document ceiling is a setting (default 5 000) and the refusal names the external index"
+      - "The full-text language is chosen per base"
+      - "A live test runs against a real service, or the row says it did not"
+  - id: S93-05
+    title: "feat(api): the knowledge tools on the MCP endpoint"
+    stream: S93
+    sprint: 3
+    priority: 3
+    size: M
+    depends_on: [S93-03]
+    acceptance:
+      - "An external client reaches knowledge_search and knowledge_read through the MCP endpoint, as the person, with the same permissions as an agent"
+  - id: S93-06
+    title: "feat(web,docs): the external base in the console and its documentation"
+    stream: S93
+    sprint: 3
+    priority: 4
+    size: M
+    depends_on: [S93-03]
+    acceptance:
+      - "A person creates an external base, sees who refreshes its permissions, and reads a citation with its source"
+      - "The reference documentation describes the two regimes"
