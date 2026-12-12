@@ -12971,6 +12971,10 @@ components:
         name: { type: string, minLength: 1, maxLength: 200 }
         description: { type: [string, "null"], maxLength: 2000 }
         serving_mode: { type: string, enum: [files, index], default: files }
+        index_backend: { type: string, enum: [builtin, external], default: builtin, description: "`builtin`: the platform indexes the documents it holds; `external`: the base is a window on an index the organisation runs (ADR 0291): it has no sources or uploads, requires `serving_mode: index` and an `index_connector`, and only an organisation administrator may create it from a project (403 otherwise)" }
+        index_connector: { type: [string, "null"], description: "an `external` base: the name of the organisation's `knowledge-index` connector" }
+        index_config: { $ref: "#/components/schemas/KnowledgeIndexConfig" }
+        language: { type: string, enum: [simple, french, english, german, spanish, italian, dutch, portuguese], default: simple, description: "a built-in base's search language (S93-04): `simple` finds words as written; another also finds the forms of a word in that language (PostgreSQL text-search configuration). Not for an `external` base" }
     KnowledgeBasePatch:
       type: object
       additionalProperties: false
@@ -13211,11 +13215,14 @@ components:
         documents: { type: [array, "null"], items: { $ref: "#/components/schemas/KnowledgeDocument" } }
         index:
           type: [object, "null"]
-          description: "`index` mode: chunks, documents indexed, and the search mode (`hybrid`, `full-text` without pgvector or embedder, `in-process` on SQLite)"
+          description: "`index` mode: chunks, documents indexed, and the search mode (`hybrid`, `full-text` without pgvector or embedder, `in-process` on SQLite, `external` for a window on an index the organisation runs)"
           properties:
             chunks: { type: integer }
             documents: { type: integer }
             mode: { type: string }
+            restricted_documents: { type: [integer, "null"], description: "an `external` base: how many of its documents carry a permission list, as the index counts them; absent when the index does not answer" }
+            last_ingest_at: { type: [string, "null"], format: date-time, description: "an `external` base: when the index last ingested a document, as it says; absent when the index does not answer" }
+            error: { type: [string, "null"], description: "an `external` base: why the index does not answer (misconfigured connector, refusal, outage), told to the administrators who read the page; absent when it answers" }
         eval_set: { type: array, items: { $ref: "#/components/schemas/KnowledgeEvalCase" } }
         sources: { type: [array, "null"], items: { $ref: "#/components/schemas/KnowledgeSource" }, description: returned by the reading of one base }
         sources_count: { type: integer, description: "how many sources the base is synced from; a listing carries it too" }

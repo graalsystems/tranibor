@@ -847,6 +847,22 @@ def test_the_distillation_job_is_in_the_contract() -> None:
     distillation = spec["components"]["schemas"]["KnowledgeBase"]["properties"]["distillation"]
     assert {"history", "stopped_by", "exclude", "max_usd"} <= set(distillation["properties"])
     assert distillation["properties"]["history"]["maxItems"] == 5
+    # S93-07: the three fields an external base's `index` block adds are named, not additional.
+    index = spec["components"]["schemas"]["KnowledgeBase"]["properties"]["index"]
+    assert index["properties"]["restricted_documents"]["type"] == ["integer", "null"]
+    assert index["properties"]["last_ingest_at"]["format"] == "date-time"
+    assert index["properties"]["error"]["type"] == ["string", "null"]
+    assert "external" in index["description"]
+    # S93-08: a project's page declares the same four index fields as the organisation's.
+    create = spec["components"]["schemas"]["KnowledgeBaseCreate"]["properties"]
+    project_create = spec["components"]["schemas"]["ProjectKnowledgeBaseCreate"]["properties"]
+    for field in ("index_backend", "index_connector", "index_config", "language"):
+        # The description of `index_backend` adds who may use `external` from a project.
+        same = {k: v for k, v in create[field].items() if k != "description"}
+        assert {k: v for k, v in project_create[field].items() if k != "description"} == same, field
+    assert create["index_backend"]["enum"] == ["builtin", "external"]
+    base = spec["components"]["schemas"]["KnowledgeBase"]["properties"]
+    assert base["index_backend"]["enum"] == ["builtin", "external"]
     for route in (
         "/projects/{id}/costs",
         "/projects/{id}/costs.csv",

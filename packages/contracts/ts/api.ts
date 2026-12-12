@@ -4098,6 +4098,13 @@ export type ProjectKnowledgeBaseCreate = {
   name: string;
   description?: string | null;
   serving_mode?: "files" | "index";
+  /** `builtin`: the platform indexes the documents it holds; `external`: the base is a window on an index the organisation runs (ADR 0291): it has no sources or uploads, requires `serving_mode: index` and an `index_connector`, and only an organisation administrator may create it from a project (403 otherwise) */
+  index_backend?: "builtin" | "external";
+  /** an `external` base: the name of the organisation's `knowledge-index` connector */
+  index_connector?: string | null;
+  index_config?: KnowledgeIndexConfig;
+  /** a built-in base's search language (S93-04): `simple` finds words as written; another also finds the forms of a word in that language (PostgreSQL text-search configuration). Not for an `external` base */
+  language?: "simple" | "french" | "english" | "german" | "spanish" | "italian" | "dutch" | "portuguese";
 };
 
 export type KnowledgeBasePatch = {
@@ -4355,11 +4362,17 @@ export type KnowledgeBase = {
   created_at?: string | null;
   updated_at?: string | null;
   documents?: Array<KnowledgeDocument> | null;
-  /** `index` mode: chunks, documents indexed, and the search mode (`hybrid`, `full-text` without pgvector or embedder, `in-process` on SQLite) */
+  /** `index` mode: chunks, documents indexed, and the search mode (`hybrid`, `full-text` without pgvector or embedder, `in-process` on SQLite, `external` for a window on an index the organisation runs) */
   index?: {
     chunks?: number;
     documents?: number;
     mode?: string;
+    /** an `external` base: how many of its documents carry a permission list, as the index counts them; absent when the index does not answer */
+    restricted_documents?: number | null;
+    /** an `external` base: when the index last ingested a document, as it says; absent when the index does not answer */
+    last_ingest_at?: string | null;
+    /** an `external` base: why the index does not answer (misconfigured connector, refusal, outage), told to the administrators who read the page; absent when it answers */
+    error?: string | null;
   } | null;
   eval_set?: Array<KnowledgeEvalCase>;
   /** returned by the reading of one base */
