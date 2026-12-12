@@ -1140,7 +1140,11 @@ The community edition serves one theme, its default (`GET /api/v1/theme`, public
 look (colours per mode, radii, title font, logo, product name, footer, default mode) is an
 enterprise feature: an extension calls `tranibor_api.extensions.declare_theme_provider(fn)` with
 `fn(session, org) -> dict | None` and the core validates what it returns (schema, then the
-console's contrast budget on the effective colours). An invalid theme is replaced by the default
+console's contrast budget on the effective colours). The colours are the graal design system's 101 roles
+(`primary`, `primary-text`, `surface-1`, `foreground`…, as `#rrggbb` or `oklch(L C H)`), the theme carries
+`schema_version: 1`, and it may `extends` a shipped theme (`graal`, `graal-night`); a theme written with the
+former `--tranibor-*` role names (no `schema_version`) is still read, renamed and served in the new names
+until 0.34.0 ([ADR 0291](adr/0291-the-console-s-look-comes-from-the-graal-design-system.md)). An invalid theme is replaced by the default
 (`X-Tranibor-Theme: fallback`, with the violations in the API log); an extension can check a theme
 itself with `tranibor_api.theme.validate_theme`. The radii a theme may set are `radius.control` (0 to 8 px),
 `radius.surface` (0 to 12 px) and `radius.pill` (0 to 999 px, on badges, chips, counters and bars; absent

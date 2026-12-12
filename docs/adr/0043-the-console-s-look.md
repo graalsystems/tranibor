@@ -1,6 +1,7 @@
 # 0043 — The console looks like an operations console: soft contrast, a sans-serif, a chosen theme
 
-- **Status**: accepted, 2026-10-10; §1, §6, §7 and the type of buttons and table headers (§4)
+- **Status**: accepted, 2026-10-10; §3 amended by [ADR 0291](0291-the-console-s-look-comes-from-the-graal-design-system.md)
+  (ink ceiling 18.5:1, hairline 1.2:1, placeholder 3:1); §1, §6, §7 and the type of buttons and table headers (§4)
   superseded by [ADR 0048](0048-the-console-owns-its-primitives.md) on 2026-10-12 — the console no
   longer depends on the Varga Foundation design system
 - **Concerns**: the web console (`apps/web`): its colours, type, shapes and theme; amends

@@ -1,0 +1,6 @@
+{
+  "name": "not-an-object",
+  "description": "A theme must be an object",
+  "op": "validate",
+  "theme": "graal"
+}

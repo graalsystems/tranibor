@@ -1,0 +1,14 @@
+{
+  "name": "extends-unknown",
+  "description": "extends names a theme nobody ships",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "extends": "graal-day"
+      }
+    }
+  ]
+}

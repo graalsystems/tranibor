@@ -1,0 +1,13 @@
+{
+  "name": "source-bad-extends",
+  "description": "A relative extends may not contain \"..\"",
+  "op": "validate",
+  "theme": {
+    "schema_version": 1,
+    "id": "case",
+    "extends": "../x.json"
+  },
+  "options": {
+    "form": "source"
+  }
+}

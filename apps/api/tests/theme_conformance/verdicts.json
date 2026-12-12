@@ -1,0 +1,220 @@
+{
+  "valid-acme-example": [],
+  "valid-acme-asset-prefix": [
+    "asset.prefix"
+  ],
+  "graal-default": [],
+  "no-layers": [],
+  "extends-graal-night": [],
+  "extends-chain-at-the-limit": [],
+  "extends-chain-too-deep": [
+    "extends.depth"
+  ],
+  "extends-cycle": [
+    "extends.cycle"
+  ],
+  "extends-itself": [
+    "extends.cycle"
+  ],
+  "extends-unknown": [
+    "extends.unknown"
+  ],
+  "extends-relative-without-loader": [
+    "extends.unknown"
+  ],
+  "extends-parent-null": [
+    "extends.parent-null"
+  ],
+  "legacy-tranibor-names": [
+    "legacy.renamed"
+  ],
+  "legacy-tranibor-conflict": [
+    "legacy.conflict",
+    "legacy.renamed"
+  ],
+  "legacy-names-refused-with-schema-version": [
+    "schema.propertyNames"
+  ],
+  "legacy-lacydon-names": [
+    "legacy.renamed"
+  ],
+  "legacy-none-only-lower-cases": [],
+  "unknown-role": [
+    "schema.propertyNames"
+  ],
+  "non-overridable-role": [
+    "schema.propertyNames"
+  ],
+  "bad-hex": [
+    "schema.pattern"
+  ],
+  "colour-rgb-function": [
+    "schema.pattern"
+  ],
+  "colour-alpha-hex": [
+    "schema.pattern"
+  ],
+  "colour-var-function": [
+    "schema.pattern"
+  ],
+  "colour-not-a-string": [
+    "schema.type"
+  ],
+  "oklch-lightness-out-of-range": [
+    "schema.pattern"
+  ],
+  "oklch-in-gamut": [],
+  "radius-out-of-range": [
+    "schema.maximum"
+  ],
+  "radius-not-an-integer": [
+    "schema.type"
+  ],
+  "font-family-injection": [
+    "schema.pattern"
+  ],
+  "font-too-many-faces": [
+    "schema.maxItems"
+  ],
+  "font-weight-out-of-range": [
+    "schema.maximum"
+  ],
+  "font-missing-faces": [
+    "schema.required"
+  ],
+  "font-mono-not-overridable": [
+    "schema.additionalProperties"
+  ],
+  "asset-traversal": [
+    "schema.not",
+    "schema.pattern"
+  ],
+  "asset-wrong-extension": [
+    "schema.pattern"
+  ],
+  "asset-traversal-resolved-form": [
+    "schema.not"
+  ],
+  "footer-too-long": [
+    "schema.maxLength"
+  ],
+  "product-name-empty": [
+    "schema.minLength"
+  ],
+  "unknown-top-level-field": [
+    "schema.additionalProperties"
+  ],
+  "not-an-object": [
+    "schema.type"
+  ],
+  "source-missing-id": [
+    "schema.required"
+  ],
+  "source-bad-extends": [
+    "schema.pattern"
+  ],
+  "source-parent-null": [
+    "extends.parent-null"
+  ],
+  "source-valid": [],
+  "layer-disabled": [],
+  "layers-merge-order": [],
+  "layers-radius-per-key": [],
+  "layers-fonts-replaced-whole": [],
+  "layers-empty-values-do-not-override": [],
+  "layer-explicit-id": [],
+  "partial-light-only": [],
+  "budget-ink-min": [
+    "budget.active.foreground-on-primary-subtle",
+    "budget.ink.min"
+  ],
+  "budget-ink-max": [
+    "budget.ink.max"
+  ],
+  "budget-muted-min": [
+    "budget.muted.min",
+    "budget.tone.text-on-subtle",
+    "budget.tone.text-on-surface"
+  ],
+  "budget-placeholder-min": [
+    "budget.placeholder.min"
+  ],
+  "budget-tone-text-on-surface": [
+    "budget.tone.text-on-subtle",
+    "budget.tone.text-on-surface"
+  ],
+  "budget-tone-text-on-subtle": [
+    "budget.status.dot-on-subtle",
+    "budget.tone.text-on-subtle"
+  ],
+  "budget-status-dot-on-subtle": [
+    "budget.status.dot-on-subtle",
+    "budget.tone.text-on-subtle"
+  ],
+  "budget-identity-text-on-surface": [
+    "budget.identity.text-on-subtle",
+    "budget.identity.text-on-surface"
+  ],
+  "budget-identity-text-on-subtle": [
+    "budget.identity.text-on-subtle"
+  ],
+  "budget-solid-primary": [
+    "budget.solid.primary",
+    "budget.solid.primary-hover"
+  ],
+  "budget-solid-primary-hover": [
+    "budget.solid.primary-hover"
+  ],
+  "budget-solid-agent": [
+    "budget.solid.agent",
+    "budget.tone.text-on-subtle",
+    "budget.tone.text-on-surface"
+  ],
+  "budget-solid-danger": [
+    "budget.solid.danger",
+    "budget.status.dot-on-subtle",
+    "budget.tone.text-on-subtle",
+    "budget.tone.text-on-surface"
+  ],
+  "budget-active-foreground-on-primary-subtle": [
+    "budget.active.foreground-on-primary-subtle",
+    "budget.tone.text-on-subtle"
+  ],
+  "budget-active-primary-text-on-surface-3": [
+    "budget.active.primary-text-on-surface-3",
+    "budget.ink.min",
+    "budget.muted.min"
+  ],
+  "budget-nontext-input": [
+    "budget.nontext.input"
+  ],
+  "budget-nontext-ring": [
+    "budget.nontext.ring"
+  ],
+  "budget-hairline-border": [
+    "budget.hairline.border"
+  ],
+  "budget-chart-contrast": [
+    "budget.chart.contrast"
+  ],
+  "budget-ansi-contrast": [
+    "budget.ansi.contrast"
+  ],
+  "budget-sidebar-darker": [
+    "budget.sidebar.darker"
+  ],
+  "budget-gamut-srgb": [
+    "budget.gamut.srgb"
+  ],
+  "budget-light-ink-min": [
+    "budget.active.foreground-on-primary-subtle",
+    "budget.ink.min"
+  ],
+  "budget-cvd-series": [
+    "budget.cvd.series"
+  ],
+  "budget-cvd-series-strict": [
+    "budget.cvd.series"
+  ],
+  "budget-cvd-not-evaluated-without-chart-tokens": []
+}
