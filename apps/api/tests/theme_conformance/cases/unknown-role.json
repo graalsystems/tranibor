@@ -1,0 +1,18 @@
+{
+  "name": "unknown-role",
+  "description": "A name that is neither a role nor a legacy name",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "tokens": {
+          "dark": {
+            "not-a-role": "#112233"
+          }
+        }
+      }
+    }
+  ]
+}

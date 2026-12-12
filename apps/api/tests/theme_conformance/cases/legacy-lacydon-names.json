@@ -1,0 +1,18 @@
+{
+  "name": "legacy-lacydon-names",
+  "description": "The lacydon vocabulary, asked for explicitly (shadcn aliases included)",
+  "op": "normalise",
+  "from": "lacydon",
+  "theme": {
+    "schema_version": 1,
+    "id": "case",
+    "tokens": {
+      "dark": {
+        "signal": "#665EDF",
+        "muted": "#17191E",
+        "accent": "#1F2227"
+      },
+      "light": {}
+    }
+  }
+}

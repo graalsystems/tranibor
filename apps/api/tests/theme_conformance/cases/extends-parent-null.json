@@ -1,0 +1,14 @@
+{
+  "name": "extends-parent-null",
+  "description": "extends: null is reserved to graal",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "acme",
+        "extends": null
+      }
+    }
+  ]
+}

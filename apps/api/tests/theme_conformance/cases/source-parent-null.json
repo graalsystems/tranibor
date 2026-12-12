@@ -1,0 +1,13 @@
+{
+  "name": "source-parent-null",
+  "description": "null parent on another theme than graal",
+  "op": "validate",
+  "theme": {
+    "schema_version": 1,
+    "id": "case",
+    "extends": null
+  },
+  "options": {
+    "form": "source"
+  }
+}

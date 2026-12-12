@@ -1,0 +1,20 @@
+{
+  "name": "font-family-injection",
+  "description": "A family that tries to close the rule",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "fonts": {
+          "title": {
+            "family": "\"};body{",
+            "weight": 600,
+            "faces": []
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "name": "non-overridable-role",
+  "description": "overlay carries alpha and is never overridable",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "tokens": {
+          "dark": {
+            "overlay": "#112233"
+          }
+        }
+      }
+    }
+  ]
+}

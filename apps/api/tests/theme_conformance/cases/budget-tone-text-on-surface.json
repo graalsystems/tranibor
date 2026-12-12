@@ -1,0 +1,18 @@
+{
+  "name": "budget-tone-text-on-surface",
+  "description": "Tinted text is unreadable on the surfaces",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "tokens": {
+          "dark": {
+            "danger-text": "#3b0a0a"
+          }
+        }
+      }
+    }
+  ]
+}

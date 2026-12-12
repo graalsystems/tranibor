@@ -1,0 +1,14 @@
+{
+  "name": "asset-traversal",
+  "description": "A file outside the theme folder",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "logo": "../x.svg"
+      }
+    }
+  ]
+}

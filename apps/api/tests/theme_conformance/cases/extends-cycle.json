@@ -1,0 +1,26 @@
+{
+  "name": "extends-cycle",
+  "description": "Two themes that extend each other",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "loop",
+        "extends": "cycle-a"
+      }
+    }
+  ],
+  "shipped": {
+    "cycle-a": {
+      "schema_version": 1,
+      "id": "cycle-a",
+      "extends": "cycle-b"
+    },
+    "cycle-b": {
+      "schema_version": 1,
+      "id": "cycle-b",
+      "extends": "cycle-a"
+    }
+  }
+}

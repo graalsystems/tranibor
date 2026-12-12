@@ -1,0 +1,16 @@
+{
+  "name": "asset-traversal-resolved-form",
+  "description": "A \"..\" segment in a served path",
+  "op": "validate",
+  "theme": {
+    "schema_version": 1,
+    "id": "sneaky",
+    "product_name": "Sneaky",
+    "default_mode": "dark",
+    "tokens": {
+      "dark": {},
+      "light": {}
+    },
+    "logo": "/api/v1/../x.svg"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "legacy-none-only-lower-cases",
+  "description": "from: none renames nothing and lower-cases colours",
+  "op": "normalise",
+  "from": "none",
+  "theme": {
+    "schema_version": 1,
+    "id": "case",
+    "tokens": {
+      "dark": {
+        "primary": "#665EDF",
+        "surface": "#0C0D10"
+      }
+    }
+  }
+}
