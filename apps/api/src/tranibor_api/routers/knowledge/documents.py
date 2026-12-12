@@ -26,6 +26,7 @@ from ...knowledge.access import (
     KnowledgeAction,
 )
 from ...knowledge.backends import router as backends
+from ...knowledge.ceilings import too_large, too_many_documents
 from ...knowledge.conversion import PENDING, conversions
 from ...knowledge.formats import DocumentRefusedError, accept
 from ...schemas.knowledge import (
@@ -120,7 +121,7 @@ async def upload_knowledge_document(
         await session.execute(select(func.count()).where(KnowledgeDocument.knowledge_base_id == base.id))
     ).scalar_one()
     if count >= settings.knowledge_max_documents:
-        raise conflict(f"knowledge base `{slug}` already holds {count} documents, its maximum")
+        raise conflict(too_many_documents(slug, count, settings.knowledge_max_documents))
     document = KnowledgeDocument(
         org_id=base.org_id,
         knowledge_base_id=base.id,
@@ -154,9 +155,7 @@ async def upload_knowledge_document(
 
 
 def _too_large(mib: int) -> ApiError:
-    return ApiError(
-        status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Payload too large", f"a document is at most {mib} MiB"
-    )
+    return ApiError(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Payload too large", too_large(mib))
 
 
 async def _document(

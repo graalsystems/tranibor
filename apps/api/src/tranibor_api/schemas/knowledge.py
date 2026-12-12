@@ -14,6 +14,8 @@ SLUG = r"^[a-z][a-z0-9-]{1,62}$"
 Scope = Literal["org", "projects", "groups"]
 ServingMode = Literal["files", "index"]
 IndexBackend = Literal["builtin", "external"]
+#: A built-in base's search language (S93-04): `knowledge/language.py` maps each to a PostgreSQL configuration
+SearchLanguage = Literal["simple", "french", "english", "german", "spanish", "italian", "dutch", "portuguese"]
 DocumentStatus = Literal["pending", "converting", "ready", "failed"]
 
 
@@ -51,6 +53,8 @@ class KnowledgeBaseCreate(Dto):
     index_backend: IndexBackend = "builtin"
     index_connector: str | None = Field(default=None, max_length=64)
     index_config: KnowledgeIndexConfig | None = None
+    #: a built-in base's search language; `simple` finds words as written
+    language: SearchLanguage = "simple"
 
     @model_validator(mode="after")
     def _scope(self) -> KnowledgeBaseCreate:
@@ -82,6 +86,8 @@ class KnowledgeBasePatch(Dto):
     #: an `external` base: its connector and its index configuration (ADR 0291)
     index_connector: str | None = Field(default=None, max_length=64)
     index_config: KnowledgeIndexConfig | None = None
+    #: a built-in base's search language (S93-04); changing it re-tokenises the base's chunks in place
+    language: SearchLanguage | None = None
 
 
 GrantSubject = Literal["user", "group", "project"]
@@ -185,6 +191,7 @@ class KnowledgeBaseDto(Dto):
     index_backend: IndexBackend = "builtin"
     index_connector: str | None = None
     index_config: KnowledgeIndexConfig | None = None
+    language: SearchLanguage = "simple"
     status: str
     document_count: int = 0
     #: documents by status: `{"ready": 3, "failed": 1}`

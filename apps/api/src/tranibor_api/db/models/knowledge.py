@@ -191,16 +191,16 @@ class KnowledgeBase(Base, PkMixin, TimestampMixin):
     installation_id: Mapped[str | None] = mapped_column(
         ForeignKey("assistant_installations.id", ondelete="SET NULL"), nullable=True, index=True
     )
-    #: `standard`, or `personal` (S63-69, ADR 0237): a person's private base of discussion files, read through
-    #: its owner grant alone, invisible to administrators, and protected by a restrictive row-level policy.
+    #: `standard`, or `personal` (S63-69, ADR 0237): a person's private base, read through its owner grant
+    #: alone and protected by a restrictive row-level policy.
     kind: Mapped[str] = mapped_column(String(16), default="standard", server_default="standard")
-    #: `builtin` (the platform indexes the documents it holds) | `external` (a window on an index the
-    #: organisation runs, ADR 0291): such a base holds no document, source or chunk of its own
+    #: `builtin` | `external` (ADR 0291: a window on the organisation's index, with no document of its own)
     index_backend: Mapped[str] = mapped_column(String(16), default="builtin", server_default="builtin")
     #: an `external` base: the name of the organisation's `knowledge-index` connector
     index_connector: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    #: an `external` base: `project` (the index's namespace), `sources`, `containers`, `everyone_principal`
+    #: an `external` base: `project`, `sources`, `containers`, `everyone_principal`
     index_config: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
+    language: Mapped[str] = mapped_column(String(16), default="simple", server_default="simple")  # S93-04
 
 
 class KnowledgeGrant(Base, PkMixin, TimestampMixin):

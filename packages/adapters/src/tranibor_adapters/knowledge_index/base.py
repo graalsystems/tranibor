@@ -100,7 +100,13 @@ class KnowledgeIndexAdapter(Protocol):
     ) -> IndexSearch: ...
 
     async def read(
-        self, *, project: str, path: str, section: str | None, principals: Sequence[str]
+        self,
+        *,
+        project: str,
+        path: str,
+        section: str | None,
+        principals: Sequence[str],
+        filters: IndexFilters | None = None,
     ) -> IndexDocument | None: ...
 
     async def stats(self, *, project: str) -> IndexStats: ...

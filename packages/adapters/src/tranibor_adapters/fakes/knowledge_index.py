@@ -200,13 +200,21 @@ class FakeKnowledgeIndex:
         return IndexSearch(mode="lexical", hits=hits)
 
     async def read(
-        self, *, project: str, path: str, section: str | None, principals: Sequence[str]
+        self,
+        *,
+        project: str,
+        path: str,
+        section: str | None,
+        principals: Sequence[str],
+        filters: IndexFilters | None = None,
     ) -> IndexDocument | None:
         self.calls.append(("read", project, tuple(principals)))
         self._maybe_fail("read")
         document = self._documents.get(project, {}).get(path)
         if document is None or not visible(document.acl, principals):
             return None
+        if filters is not None and not _matches(document, filters):
+            return None  # outside the base's scope: absent, like an invisible one
         trails = tuple(s.trail for s in document.sections)
         if section is None:
             markdown = document.markdown

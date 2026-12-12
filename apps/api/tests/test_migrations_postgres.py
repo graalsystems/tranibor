@@ -33,7 +33,16 @@ DIALECT_NOISE = ("modify_type", "modify_default", "modify_nullable", "modify_com
 #: Likewise the GIN index of the conversation search (S63-55): a function index the ORM cannot spell
 #: on SQLite, checked present below.
 SEARCH_INDEX = "ix_agent_sessions_search_text"
-POSTGRES_ONLY = {"search_tsv", "ix_knowledge_chunks_search_tsv", "embedding_vec", SEARCH_INDEX}
+#: And the per-language `search_tsv_lang` with its GIN index (S93-04): filled at indexing with the base's
+#: text-search configuration, so no generated expression the ORM could spell.
+POSTGRES_ONLY = {
+    "search_tsv",
+    "ix_knowledge_chunks_search_tsv",
+    "search_tsv_lang",
+    "ix_knowledge_chunks_search_tsv_lang",
+    "embedding_vec",
+    SEARCH_INDEX,
+}
 
 
 def _postgres_only(difference: Any) -> bool:

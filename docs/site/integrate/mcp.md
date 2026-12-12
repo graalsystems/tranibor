@@ -57,6 +57,8 @@ and `2025-03-26`.
 | `get_pending_decision` | what waits for **your** decision: the list, or one request's full context (question, form, work item, the draft already made, its link) | `mcp:read` |
 | `docs_search` | this documentation, in the version the instance runs: ranked pages with their slug, link and a snippet | `mcp:read` |
 | `docs_read` | one page of it as Markdown, by slug, or one of its sections; a long page comes in parts | `mcp:read` |
+| `knowledge_search` | your organisation's knowledge, **with your rights**: numbered passages with their base, title, heading path and link at the source; an index that did not answer is named | `mcp:read` |
+| `knowledge_read` | one document of a knowledge base you may read, or one section of it; a document you may not see answers like one that does not exist | `mcp:read` |
 | `create_work_item` | opens a work item in a project | `mcp:write` and the right to control work items |
 | `draft_decision` | deposits a draft of the decision of a request waiting for you; it decides nothing, you take or discard it in the console | `mcp:write` and the right to decide work items |
 | `admin_*` | administration for an organisation's administrator (plugins, instances, connectors' non-secret configuration, policy ceiling, member roles; reads of members and audit): see *Administering from a client* | `mcp:admin` and `org_admin` of the organisation |
@@ -73,6 +75,11 @@ answers like one that does not exist.
 connected to the door answers how Tranibor works from the documentation of the version installed,
 with no access to the internet. An instance built without the documentation answers that it carries
 none.
+
+`knowledge_search` and `knowledge_read` let an assistant connected to the door read the knowledge bases
+**you** may read in the console: the same visibility (a restricted base needs your grant) and, for a base that
+is a window on an external index, the permissions the index keeps for you. A document restricted to someone
+else is neither found nor readable. The tools only read.
 
 The same pages are also MCP **resources**: `resources/list` gives each page (its public URL as URI,
 its slug as name, `text/markdown`, the date it was last written) and `resources/read` its Markdown

@@ -141,7 +141,12 @@ class ConfluenceSource:
         auth: str = "basic",
         cloud_id: str | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
+        max_pages: int = MAX_PAGES,
+        ceiling_advice: str = "",
     ) -> None:
+        self.max_pages = max(1, max_pages)
+        #: What the refusal for size adds: the deployment's setting and the way out (the API words it).
+        self.ceiling_advice = ceiling_advice
         if not _SITE.match(base_url):
             raise SourceRefusedError(
                 f"not an Atlassian Cloud site (https://<site>.atlassian.net): {base_url}"
@@ -175,6 +180,12 @@ class ConfluenceSource:
 
     # -- requests -----------------------------------------------------------------------------
 
+    def _too_many(self, what: str) -> str:
+        """A refusal for size: what is too large, a narrower source, then the deployment's way out."""
+        return f"{what}: name a `page_id` or narrow the source" + (
+            f", or {self.ceiling_advice}" if self.ceiling_advice else ""
+        )
+
     def _url(self, link: str) -> str:
         """A path or a `_links.next` of the API, as an absolute URL on the site or the gateway."""
         if link.startswith("http"):
@@ -193,7 +204,7 @@ class ConfluenceSource:
         while True:
             results.extend(page.get("results", []))
             if len(results) > MAX_LISTED:
-                raise SourceRefusedError(f"more than {MAX_LISTED} entries in {link}: name a page_id")
+                raise SourceRefusedError(self._too_many(f"more than {MAX_LISTED} entries in {link}"))
             following = (page.get("_links") or {}).get("next")
             if not following:
                 return results
@@ -231,8 +242,10 @@ class ConfluenceSource:
             chosen = await self._tree(by_id)
             if not self.include_root:
                 chosen = [pid for pid in chosen if pid not in self.roots]
-        if len(chosen) > MAX_PAGES:
-            raise SourceRefusedError(f"{len(chosen)} pages, more than {MAX_PAGES}: name a page_id")
+        if len(chosen) > self.max_pages:
+            raise SourceRefusedError(
+                self._too_many(f"{len(chosen)} pages, more than the {self.max_pages} one sync keeps")
+            )
         for pid in chosen:
             self._trails[pid] = await self._trail(pid)
         return [by_id[pid] for pid in chosen]
@@ -282,7 +295,7 @@ class ConfluenceSource:
             )
             found.extend(batch)
             if len(found) > MAX_LISTED:
-                raise SourceRefusedError(f"more than {MAX_LISTED} entries under page {root}")
+                raise SourceRefusedError(self._too_many(f"more than {MAX_LISTED} entries under page {root}"))
             queue.extend(
                 (str(d["type"]), str(d["id"]))
                 for d in batch
@@ -429,6 +442,8 @@ class ConfluenceDocumentsConnector:
             include_root=bool(config.get("include_root", True)),
             include_attachments=bool(config.get("include_attachments", False)),
             labels=list(config.get("labels") or []),
+            max_pages=int(self.config.get("max_pages") or MAX_PAGES),
+            ceiling_advice=str(self.config.get("ceiling_advice") or ""),
         )
 
     async def test(self) -> dict[str, Any]:

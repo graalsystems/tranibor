@@ -9,6 +9,7 @@ from typing import Annotated
 
 from fastapi import Query, Response, status
 from sqlalchemy import or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import undefer
 
 from ...audit import record
@@ -28,7 +29,7 @@ from ...knowledge.access import (
 )
 from ...knowledge.backends.configure import check_external, config_dict
 from ...knowledge.conversion import conversions
-from ...knowledge.index import reindex_base
+from ...knowledge.index import refill_language, reindex_base
 from ...knowledge.serving import files_of
 from ...rbac import Permission
 from ...schemas.knowledge import (
@@ -129,6 +130,10 @@ async def create_knowledge_base(
         raise conflict(f"knowledge base `{body.slug}` already exists")
     await _known_projects(session, organisation, body.projects)
     index_config = config_dict(body.index_config)
+    if body.index_backend == "external" and body.language != "simple":
+        raise unprocessable(
+            "the search language belongs to a built-in knowledge base: the index decides here"
+        )
     await check_external(
         session,
         organisation.id,
@@ -149,6 +154,7 @@ async def create_knowledge_base(
         index_backend=body.index_backend,
         index_connector=body.index_connector,
         index_config=index_config,
+        language=body.language,
         restricted=body.restricted,
         status="active",
         created_by=principal.email,
@@ -265,6 +271,33 @@ async def export_knowledge_base(org: str, slug: Slug, session: Db, principal: Me
     )
 
 
+def _change_language(base: KnowledgeBase, language: str | None) -> bool:
+    """Sets the base's search language; whether it changed. A new language re-tokenises the chunks already
+    indexed (`search_tsv_lang`, PostgreSQL only): one UPDATE for the base, no new cut or embedding."""
+    if language is None:
+        return False
+    if base.index_backend == "external" and language != "simple":
+        raise unprocessable(
+            "the search language belongs to a built-in knowledge base: the index decides here"
+        )
+    changed = language != base.language
+    base.language = language
+    return changed
+
+
+async def _after_update(
+    session: AsyncSession, org: str, base: KnowledgeBase, *, reindex: bool, refill: bool
+) -> None:
+    """Switched to `index`: its ready documents are cut and embedded in the background. A new language of an
+    indexed base: its chunks are re-tokenised in the background (no new embedding)."""
+    if reindex:
+        await session.commit()
+        conversions.spawn("reindex", partial(reindex_base, org, base.id))
+    elif refill and base.serving_mode == "index":
+        await session.commit()
+        conversions.spawn("refill-language", partial(refill_language, org, base.id))
+
+
 @router.patch(
     "/orgs/{org}/knowledge/{slug}", response_model=KnowledgeBaseDto, operation_id="updateKnowledgeBase"
 )
@@ -320,6 +353,7 @@ async def update_knowledge_base(
             index_config=new_config,
         )
     reindex = changes.get("serving_mode") == "index" and base.serving_mode != "index"
+    refill = _change_language(base, changes.get("language"))
     for field in ("name", "description", "serving_mode", "status", "restricted", "hidden_from_ask"):
         if field in changes and changes[field] is not None:
             setattr(base, field, changes[field])
@@ -342,8 +376,5 @@ async def update_knowledge_base(
         changes=sorted(changes),
     )
     dto = await _dto(session, principal, org, base, with_documents=True)
-    if reindex:
-        # Switched to `index`: its ready documents are cut and embedded in the background.
-        await session.commit()
-        conversions.spawn("reindex", partial(reindex_base, org, base.id))
+    await _after_update(session, org, base, reindex=reindex, refill=refill)
     return dto

@@ -178,7 +178,11 @@ class ExternalBackend:
         principals = await reader.principals(session, base)
         try:
             found = await adapter.read(
-                project=project_of(base), path=document_id, section=None, principals=principals
+                project=project_of(base),
+                path=document_id,
+                section=None,
+                principals=principals,
+                filters=filters_of(base),  # the base's scope holds for a read by path too
             )
         except IndexUnavailableError as error:
             logger.warning("knowledge.index.unavailable", base=base.slug, error=str(error)[:300])

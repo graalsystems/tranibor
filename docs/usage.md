@@ -2709,6 +2709,18 @@ curl -X POST $API/orgs/acme/knowledge/architecture/documents -F file=@zoning-pri
 50 by default), `?cursor=` (the `meta.next_cursor` of the page before), `?q=` (a part of the slug or the name) and
 `?scope=org|projects|groups`. `GET /orgs/{org}/skills` pages the same way (`?q=` on the slug or the description).
 
+**Ceilings, language and the way out** (S93-04). A base holds at most `TRANIBOR_KNOWLEDGE_MAX_DOCUMENTS`
+documents (5000 by default; it was 500): the upload that would pass it is a 409 and a source's sync keeps
+the documents it has and says why it stopped. A Confluence source keeps at most
+`TRANIBOR_KNOWLEDGE_CONFLUENCE_MAX_PAGES` pages per sync (5000) and a Microsoft Graph drive follows at most
+`TRANIBOR_KNOWLEDGE_GRAPH_MAX_DELTA_PAGES` delta pages per sync (200, then resumes where it stopped).
+Every refusal names the limit, the setting that moves it and, beyond it, the external index
+(`index_backend: external`, ADR 0291). A base has a search `language` (`simple` by default, or `french`,
+`english`, `german`, `spanish`, `italian`, `dutch`, `portuguese`; built-in bases only): a word is also
+found by its stem and without its accents, and still verbatim; changing it reindexes the base in the
+background. On PostgreSQL the stems come from a second column, `search_tsv_lang`; on SQLite, from a light
+per-language rule.
+
 An upload (Word, PowerPoint, Excel, PDF, HTML, markdown, text, and structured text: YAML (`.yaml`,
 `.yml`), JSON, TOML; 20 MiB by default,
 `TRANIBOR_KNOWLEDGE_MAX_UPLOAD_MIB`) is answered `202 pending` and converted to markdown **in the

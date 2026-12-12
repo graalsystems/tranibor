@@ -514,8 +514,16 @@ class Settings(BaseSettings):
     # Knowledge bases (ADR 0051)
     #: The largest file an upload accepts; a bigger one is refused before it is read in full.
     knowledge_max_upload_mib: int = 20
-    #: How many documents one knowledge base holds.
-    knowledge_max_documents: int = 500
+    #: How many documents one built-in knowledge base holds (S93-04). Past it an upload or a sync is refused,
+    #: and the refusal says so: a corpus larger than a few thousand documents belongs in an external index
+    #: (`index_backend: external`, ADR 0291), which has no such ceiling.
+    knowledge_max_documents: int = 5000
+    #: How many pages one Confluence source keeps per sync; past it the source is refused and names a
+    #: `page_id` (S93-04: it was the constant `MAX_PAGES` of the adapter).
+    knowledge_confluence_max_pages: int = 5000
+    #: How many delta pages of a SharePoint or OneDrive drive one sync follows; a larger drive resumes at
+    #: the next sync (S93-04: it was the constant `MAX_PAGES` of the adapter).
+    knowledge_graph_max_delta_pages: int = 200
     #: The largest markdown a conversion may produce; past it the document fails, it is not cut.
     knowledge_max_markdown_mib: int = 8
     #: The most rows a workbook's sheet gives once converted; the rest is counted, not shown (S42-09c).

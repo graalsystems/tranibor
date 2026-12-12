@@ -743,3 +743,27 @@ async def test_links_are_never_parsed_out_of_a_document() -> None:
     crawl = WebCrawlSource(url=root, include_documents=True, transport=_typed(site), resolver=_public)
     changes = await crawl.changes(None)
     assert [i.name for i in changes.items] == ["index.html", "deck.pdf"]
+
+
+async def test_graph_follows_at_most_the_deployments_delta_pages_and_resumes_next_time() -> None:
+    """S93-04: the number of delta pages one sync follows is an argument; a larger drive resumes."""
+    first = f"{GRAPH}/drives/d1/root/delta"
+    pages = {
+        first: {"value": [], "@odata.nextLink": f"{first}?token=p2"},
+        f"{first}?token=p2": {"value": [], "@odata.nextLink": f"{first}?token=p3"},
+        f"{first}?token=p3": {"value": [], "@odata.deltaLink": f"{first}?token=done"},
+    }
+    seen: list[httpx.Request] = []
+    source = GraphDriveSource(
+        tenant_id="t", client_id="c", client_secret="s", drive_id="d1", max_pages=2,
+        transport=_graph_transport(pages, seen),
+    )  # fmt: skip
+    changes = await source.changes(None)
+    assert changes.cursor == {"delta_link": f"{first}?token=p3", "drive_id": "d1"}, "stopped, resumes at p3"
+    assert len([r for r in seen if "delta" in str(r.url)]) == 2
+    from tranibor_adapters.documents.graph import GraphDocumentsConnector
+
+    connector = GraphDocumentsConnector(
+        {"tenant_id": "t", "client_id": "c", "client_secret": "s", "max_delta_pages": 9}
+    )
+    assert connector.source({"drive_id": "d1"}, key="k").max_pages == 9

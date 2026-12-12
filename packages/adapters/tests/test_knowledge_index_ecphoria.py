@@ -126,6 +126,17 @@ async def test_a_read_without_a_section_omits_it() -> None:
     assert "section" not in wire.body(0) and document is not None and document.title is None
 
 
+async def test_a_read_sends_the_scope_filters_only_when_there_are_some() -> None:
+    wire = Wire({("POST", "/api/v1/documents/read"): (200, {"path": "p/1", "markdown": "m"})})
+    index = index_for(wire)
+    scoped = IndexFilters(sources=("confluence",), containers=("ENG",))
+    await index.read(project="kb", path="p/1", section=None, principals=[], filters=scoped)
+    assert wire.body(0)["filters"] == {"sources": ["confluence"], "containers": ["ENG"]}
+    await index.read(project="kb", path="p/1", section=None, principals=[], filters=IndexFilters())
+    await index.read(project="kb", path="p/1", section=None, principals=[])
+    assert "filters" not in wire.body(1) and "filters" not in wire.body(2)
+
+
 async def test_a_404_on_read_is_none_and_does_not_count_against_the_index() -> None:
     wire = Wire(
         {("POST", "/api/v1/documents/read"): (404, {"error": {"code": "NOT_FOUND", "message": "no"}})}

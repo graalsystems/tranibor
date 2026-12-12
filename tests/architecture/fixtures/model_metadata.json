@@ -8215,6 +8215,13 @@
     "type": "Json()"
    },
    {
+    "default": "'simple'",
+    "name": "language",
+    "nullable": false,
+    "server_default": "'simple'",
+    "type": "String(length=16)"
+   },
+   {
     "default": "<function uuid7>",
     "name": "id",
     "nullable": false,

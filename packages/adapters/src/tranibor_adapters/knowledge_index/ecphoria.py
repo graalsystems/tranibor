@@ -85,11 +85,20 @@ class EcphoriaKnowledgeIndex:
         return IndexSearch(mode=str(payload.get("mode") or "lexical"), hits=hits)
 
     async def read(
-        self, *, project: str, path: str, section: str | None, principals: Sequence[str]
+        self,
+        *,
+        project: str,
+        path: str,
+        section: str | None,
+        principals: Sequence[str],
+        filters: IndexFilters | None = None,
     ) -> IndexDocument | None:
         body: dict[str, Any] = {"project": project, "path": path, "principals": list(principals)}
         if section:
             body["section"] = section
+        scope = _filters_body(filters) if filters is not None else {}
+        if scope:  # an older index never sees the key when the base has no scope
+            body["filters"] = scope
         payload = await self._call("POST", "/api/v1/documents/read", json=body, missing_ok=True)
         if payload is None:  # invisible and absent are the same answer
             return None

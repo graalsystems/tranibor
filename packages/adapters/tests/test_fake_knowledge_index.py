@@ -84,6 +84,16 @@ async def test_a_document_the_caller_may_not_see_reads_like_an_absent_one() -> N
     assert document is not None and document.markdown == "# S\nbody"
 
 
+async def test_a_read_outside_the_filters_is_absent_like_an_invisible_document() -> None:
+    fake = FakeKnowledgeIndex()
+    fake.put("kb", "eng/1", "# E\nbody", facets={"source": "confluence", "container": "ENG"})
+    fake.put("kb", "hr/1", "# H\nbody", facets={"source": "confluence", "container": "HR"})
+    scope = IndexFilters(containers=("ENG",))
+    assert await fake.read(project="kb", path="eng/1", section=None, principals=[], filters=scope) is not None
+    assert await fake.read(project="kb", path="hr/1", section=None, principals=[], filters=scope) is None
+    assert await fake.read(project="kb", path="hr/1", section=None, principals=[]) is not None
+
+
 async def test_a_read_selects_a_section_and_lists_the_trails() -> None:
     fake = FakeKnowledgeIndex()
     fake.put("kb", "g", GUIDE, facets={"url": "https://u/g"})

@@ -217,6 +217,7 @@ async def _dto(
         index_backend=base.index_backend,
         index_connector=base.index_connector,
         index_config=KnowledgeIndexConfig.model_validate(base.index_config) if base.index_config else None,
+        language=base.language or "simple",
         status=base.status,
         document_count=sum(counts.values()),
         documents_by_status=counts,

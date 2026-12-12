@@ -41,12 +41,12 @@ def heavy_chunk(markdown: str, title: str, **kw: Any) -> Any:
     return chunk(markdown, title, **kw)
 
 
-def heavy_rankings(query: str, vector: list[float], rows: Any) -> Any:
+def heavy_rankings(query: str, vector: list[float], rows: Any, languages: Any = None) -> Any:
     from tranibor_api.knowledge.index import _rankings
 
     _mark()
     _spin(SPIN_S)
-    return _rankings(query, vector, rows)
+    return _rankings(query, vector, rows, languages)
 
 
 @pytest.fixture(autouse=True)

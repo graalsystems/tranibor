@@ -33,6 +33,9 @@ from ..logging import get_logger
 from . import offload, okf
 from .chunking import chunk
 from .embeddings import Embedder, check_model_usage, cosine, embedding_model, get_embedder, words
+from .language import DEFAULT as DEFAULT_LANGUAGE
+from .language import config_of, query_terms
+from .language import tokens as tokenize
 
 logger = get_logger("choregos.knowledge.index")
 
@@ -157,6 +160,8 @@ async def index_in_session(session: AsyncSession, document_id: str, embedder: Em
     ]
     session.add_all(rows)
     await session.flush()
+    if not get_settings().is_sqlite and base.language != DEFAULT_LANGUAGE:
+        await fill_language(session, base, document_id=document_id)
     if vectors is not None and mode == HYBRID:
         await session.execute(
             text("UPDATE knowledge_chunks SET embedding_vec = CAST(:v AS vector) WHERE id = :id"),
@@ -164,6 +169,35 @@ async def index_in_session(session: AsyncSession, document_id: str, embedder: Em
         )
     logger.info("knowledge.document.indexed", document=document_id, chunks=len(rows), mode=mode)
     return len(rows)
+
+
+async def fill_language(
+    session: AsyncSession, base: KnowledgeBase, *, document_id: str | None = None
+) -> None:
+    """Fills `search_tsv_lang` (PostgreSQL only) with the base's language configuration, for one document's
+    chunks or for the whole base; `simple` empties it. SQLite has no such column: its in-process ranking
+    reads the language from the base at search time, so a switch needs no refill there (S93-04)."""
+    if get_settings().is_sqlite:
+        return
+    where = "knowledge_base_id = :base" + (" AND document_id = :document" if document_id else "")
+    arguments: dict[str, Any] = {"base": base.id, "config": config_of(base.language)}
+    if document_id:
+        arguments["document"] = document_id
+    expression = (
+        "NULL" if base.language == DEFAULT_LANGUAGE else "to_tsvector(CAST(:config AS regconfig), text)"
+    )
+    statement = f"UPDATE knowledge_chunks SET search_tsv_lang = {expression} WHERE {where}"  # noqa: S608 - constants
+    if base.language == DEFAULT_LANGUAGE:
+        arguments.pop("config")
+    await session.execute(text(statement), arguments)
+
+
+async def refill_language(org: str, base_id: str) -> None:
+    """After a base changed language: its chunks are re-tokenised in place, not re-cut or re-embedded."""
+    async with session_scope(orgs=[org]) as session:
+        base = await session.get(KnowledgeBase, base_id)
+        if base is not None:
+            await fill_language(session, base)
 
 
 async def reindex_base(org: str, base_id: str) -> int:
@@ -202,12 +236,26 @@ def fuse(*rankings: list[str], k: int = RRF_K) -> list[tuple[str, float]]:
     return sorted(scores.items(), key=lambda item: (-item[1], item[0]))
 
 
-def bm25(query: str, documents: dict[str, str], *, k1: float = 1.2, b: float = 0.75) -> list[str]:
-    """Okapi BM25 over the given texts: the keys, best first (only those sharing a word)."""
-    terms = set(words(query))
+def bm25(
+    query: str,
+    documents: dict[str, str],
+    *,
+    k1: float = 1.2,
+    b: float = 0.75,
+    languages: dict[str, str] | None = None,
+) -> list[str]:
+    """Okapi BM25 over the given texts: the keys, best first (only those sharing a word).
+
+    `languages` maps a key to the language of its base (S93-04): a text is counted with its language's
+    light normal forms next to its words, and the query is read in every language present, so that a plural
+    or a feminine finds its singular. Without it, the words alone, as before."""
+    spoken = {DEFAULT_LANGUAGE, *(languages or {}).values()}
+    terms = {term for language in spoken for term in tokenize(query, language)}
     if not terms or not documents:
         return []
-    tokenised = {key: words(body) for key, body in documents.items()}
+    tokenised = {
+        key: tokenize(body, (languages or {}).get(key, DEFAULT_LANGUAGE)) for key, body in documents.items()
+    }
     average = sum(len(t) for t in tokenised.values()) / len(tokenised) or 1.0
     frequency = Counter(term for tokens in tokenised.values() for term in set(tokens) & terms)
     scored: list[tuple[float, str]] = []
@@ -224,23 +272,59 @@ def bm25(query: str, documents: dict[str, str], *, k1: float = 1.2, b: float = 0
 
 
 async def _full_text(
-    session: AsyncSession, base_ids: list[str], query: str, documents: list[str] | None = None
+    session: AsyncSession,
+    base_ids: list[str],
+    query: str,
+    documents: list[str] | None = None,
+    languages: dict[str, str] | None = None,
 ) -> list[str]:
+    """The full-text ranking. A base of the `simple` language is matched verbatim, as it always was. A base
+    of another language is matched verbatim AND through its language's configuration, and its rank is the
+    sum of the two `ts_rank_cd` (S93-04): a chunk with the very word ranks above one with only a form of
+    it, and a chunk with only a form of it is still found. Bases of different languages are asked one
+    group at a time and their candidates merged by that rank."""
     terms = sorted(set(words(query)))
     if not terms:
         return []
     only = " AND document_id IN :docs" if documents is not None else ""
-    statement = text(
-        "SELECT id FROM knowledge_chunks, to_tsquery('simple', :q) AS q "  # noqa: S608 - `only` is a constant
-        f"WHERE knowledge_base_id IN :bases{only} AND search_tsv @@ q "
-        "ORDER BY ts_rank_cd(search_tsv, q) DESC, id LIMIT :n"
-    ).bindparams(bindparam("bases", expanding=True))
-    arguments: dict[str, Any] = {"q": " | ".join(terms), "bases": base_ids, "n": CANDIDATES}
-    if documents is not None:
-        statement = statement.bindparams(bindparam("docs", expanding=True))
-        arguments["docs"] = documents
-    rows = await session.execute(statement, arguments)
-    return [str(row[0]) for row in rows]
+    groups: dict[str, list[str]] = {}
+    for base_id in base_ids:
+        groups.setdefault((languages or {}).get(base_id, DEFAULT_LANGUAGE), []).append(base_id)
+    ranked: list[tuple[float, str]] = []
+    for language, members in sorted(groups.items()):
+        if language == DEFAULT_LANGUAGE:
+            statement = text(
+                "SELECT id, ts_rank_cd(search_tsv, q) AS rank "  # noqa: S608 - `only` is a constant
+                "FROM knowledge_chunks, to_tsquery('simple', :q) AS q "
+                f"WHERE knowledge_base_id IN :bases{only} AND search_tsv @@ q "
+                "ORDER BY rank DESC, id LIMIT :n"
+            ).bindparams(bindparam("bases", expanding=True))
+            arguments: dict[str, Any] = {"q": " | ".join(terms), "bases": members, "n": CANDIDATES}
+        else:
+            own = query_terms(query)
+            if not own:
+                continue
+            statement = text(
+                "SELECT id, ts_rank_cd(search_tsv, qs) "  # noqa: S608 - `only` is a constant
+                "+ coalesce(ts_rank_cd(search_tsv_lang, ql), 0) AS rank "
+                "FROM knowledge_chunks, to_tsquery('simple', :q) AS qs, "
+                "to_tsquery(CAST(:config AS regconfig), :ql) AS ql "
+                f"WHERE knowledge_base_id IN :bases{only} AND (search_tsv @@ qs OR search_tsv_lang @@ ql) "
+                "ORDER BY rank DESC, id LIMIT :n"
+            ).bindparams(bindparam("bases", expanding=True))
+            arguments = {
+                "q": " | ".join(terms),
+                "ql": " | ".join(own),
+                "config": config_of(language),
+                "bases": members,
+                "n": CANDIDATES,
+            }
+        if documents is not None:
+            statement = statement.bindparams(bindparam("docs", expanding=True))
+            arguments["docs"] = documents
+        ranked += [(float(row[1] or 0.0), str(row[0])) for row in await session.execute(statement, arguments)]
+    ranked.sort(key=lambda item: (-item[0], item[1]))
+    return [key for _, key in ranked[:CANDIDATES]]
 
 
 async def _nearest(
@@ -272,21 +356,31 @@ async def _in_process(
     query: str,
     embedder: Embedder | None,
     documents: list[str] | None = None,
+    languages: dict[str, str] | None = None,
 ) -> tuple[list[list[str]], bool]:
     """The rankings, and whether the query could not be embedded though it should have been."""
-    statement = select(KnowledgeChunk.id, KnowledgeChunk.text, KnowledgeChunk.embedding).where(
-        KnowledgeChunk.knowledge_base_id.in_(base_ids)
-    )
+    statement = select(
+        KnowledgeChunk.id, KnowledgeChunk.text, KnowledgeChunk.embedding, KnowledgeChunk.knowledge_base_id
+    ).where(KnowledgeChunk.knowledge_base_id.in_(base_ids))
     if documents is not None:
         statement = statement.where(KnowledgeChunk.document_id.in_(documents))
-    rows = list((await session.execute(statement)).tuples())
+    found = list((await session.execute(statement)).tuples())
+    rows = [(i, t, e) for i, t, e, _ in found]
+    # Only the chunks of a base with a language are named: the others are read as `simple`.
+    spoken = {
+        str(i): (languages or {})[b]
+        for i, _, _, b in found
+        if (languages or {}).get(b, DEFAULT_LANGUAGE) != DEFAULT_LANGUAGE
+    }
     vector = await _query_vector(embedder, query) if embedder is not None else None
     if vector is None:
-        return [await offload.run(_lexical, query, [(str(i), t) for i, t, _ in rows])], embedder is not None
+        return [
+            await offload.run(_lexical, query, [(str(i), t) for i, t, _ in rows], spoken)
+        ], embedder is not None
     return (
         list(
             await offload.run(
-                _rankings, query, vector, [(str(i), t, list(e) if e else None) for i, t, e in rows]
+                _rankings, query, vector, [(str(i), t, list(e) if e else None) for i, t, e in rows], spoken
             )
         ),
         False,
@@ -313,17 +407,20 @@ async def _query_vector(embedder: Embedder, query: str) -> list[float] | None:
     return vector
 
 
-def _lexical(query: str, rows: list[tuple[str, str]]) -> list[str]:
-    return bm25(query, dict(rows))[:CANDIDATES]
+def _lexical(query: str, rows: list[tuple[str, str]], languages: dict[str, str] | None = None) -> list[str]:
+    return bm25(query, dict(rows), languages=languages)[:CANDIDATES]
 
 
 def _rankings(
-    query: str, vector: list[float], rows: list[tuple[str, str, list[float] | None]]
+    query: str,
+    vector: list[float],
+    rows: list[tuple[str, str, list[float] | None]],
+    languages: dict[str, str] | None = None,
 ) -> list[list[str]]:
     """The two in-process rankings (BM25, cosine): CPU-bound, so run in the worker process."""
     scored = sorted(((cosine(vector, e), i) for i, _, e in rows if e), key=lambda item: (-item[0], item[1]))
     return [
-        _lexical(query, [(i, t) for i, t, _ in rows]),
+        _lexical(query, [(i, t) for i, t, _ in rows], languages),
         [k for score, k in scored[:CANDIDATES] if score > 0],
     ]
 
@@ -347,11 +444,12 @@ async def search(
     if not by_id or not query.strip() or documents == []:
         return SearchResult(mode=mode)
     base_ids = sorted(by_id)
+    languages = {base.id: str(getattr(base, "language", None) or DEFAULT_LANGUAGE) for base in by_id.values()}
     lexical_only = False
     if mode == IN_PROCESS:
-        rankings, lexical_only = await _in_process(session, base_ids, query, embedder, documents)
+        rankings, lexical_only = await _in_process(session, base_ids, query, embedder, documents, languages)
     else:
-        rankings = [await _full_text(session, base_ids, query, documents)]
+        rankings = [await _full_text(session, base_ids, query, documents, languages)]
         vector = await _query_vector(embedder, query) if mode == HYBRID and embedder is not None else None
         if vector is not None:
             rankings.append(await _nearest(session, base_ids, vector, documents))

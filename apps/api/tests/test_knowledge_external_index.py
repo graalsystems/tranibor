@@ -749,3 +749,68 @@ async def test_the_installation_of_an_assistant_serves_its_external_base_to_its_
     (result,) = _tool_results(upstream)
     assert "rollout of the zebra platform" in result and "salary bands" not in result
     assert f"user:{ADMIN}" in {p for call in index.calls if call[0] == "search" for p in call[2] or ()}
+
+
+# ───────────────────────────── a base scoped to containers scopes its reads too ─────────────────────────────
+
+
+async def test_a_base_scoped_to_a_container_cannot_read_another_container_of_the_project(
+    client: AsyncClient, admin: str, project: dict[str, Any], index: FakeKnowledgeIndex
+) -> None:
+    """The person may see the HR page (their ACL allows it); the base is scoped to ENG: no door to HR.
+    The console has no read-by-path route for an external base: its door is the search, which the scope
+    already narrowed (`test_the_sources_and_containers_of_the_base_narrow_the_search`)."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import KnowledgeBase
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.knowledge.principals import Reader
+    from tranibor_api.services.conversation_knowledge import serve
+
+    await _connector()
+    await _external(client, index_config={"project": "kb", "containers": ["ENG"]})
+    await _uid(client, BOB, org_role="viewer")
+    index.put("kb", "confluence/acme/ENG/1", PLAN, acl=None, facets={"container": "ENG"})
+    index.put("kb", "confluence/acme/HR/2", SALARY, acl=None, facets={"container": "HR"})
+    # a run
+    token = await _run(project, [{"slug": "wiki", "mode": "index"}], f"person:{BOB}")
+    client.cookies.clear()
+    headers = {"Authorization": f"Bearer {token}"}
+    statuses = {}
+    for path in ("confluence/acme/ENG/1", "confluence/acme/HR/2"):
+        answer = await client.post(
+            "/api/v1/internal/runs/run-kb/knowledge/read",
+            json={"knowledge_base": "wiki", "document_id": path},
+            headers=headers,
+        )
+        statuses[path] = answer.status_code
+    assert statuses == {"confluence/acme/ENG/1": 200, "confluence/acme/HR/2": 404}
+    # a conversation
+    async with session_scope(orgs="*") as session:
+        wiki = [(await session.execute(select(KnowledgeBase))).scalar_one()]
+        reader = Reader(org_id=wiki[0].org_id, user=User_(BOB))
+        inside = await serve(
+            session,
+            wiki,
+            "knowledge_get",
+            {"base": "wiki", "document_id": "confluence/acme/ENG/1"},
+            None,
+            None,
+            reader,
+        )
+        outside = await serve(
+            session,
+            wiki,
+            "knowledge_get",
+            {"base": "wiki", "document_id": "confluence/acme/HR/2"},
+            None,
+            None,
+            reader,
+        )
+    assert "zebra platform" in inside
+    assert outside == "no such document in this knowledge base"
+
+
+def User_(email: str) -> Any:  # noqa: N802
+    from tranibor_api.db.models import User
+
+    return User(id="u-" + email, email=email, display_name=email)
