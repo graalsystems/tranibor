@@ -678,6 +678,20 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
         ),
         ("token",),
     ),
+    # An external index of documents that another system fills (ADR 0291): read with a `service` key, which
+    # may assert the principals of the person it reads for.
+    ("knowledge-index", "ecphoria"): ConnectorTypeSpec(
+        "Ecphoria (external knowledge index)",
+        ("knowledge-index",),
+        _object_schema(
+            {
+                "base_url": {"type": "string", "format": "uri"},
+                "tenant": _TEXT,
+            },
+            ("base_url",),
+        ),
+        ("token",),
+    ),
     ("memory", "lexical"): ConnectorTypeSpec("lexical (fallback, no service)", ("memory",)),
     ("memory", "pgvector"): ConnectorTypeSpec(
         "pgvector (deprecated alias of lexical)", ("memory",), deprecated=True

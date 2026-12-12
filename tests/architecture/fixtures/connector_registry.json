@@ -161,6 +161,26 @@
   },
   {
     "capabilities": [
+      "knowledge-index"
+    ],
+    "config_schema": {
+      "properties": {},
+      "type": "object"
+    },
+    "deprecated": false,
+    "dev_only": false,
+    "display": "fake",
+    "has_check_config": false,
+    "has_egress": false,
+    "has_factory": true,
+    "kind": "knowledge-index",
+    "operations": [],
+    "pooled_fields": [],
+    "secret_fields": [],
+    "type": "fake"
+  },
+  {
+    "capabilities": [
       "mdm"
     ],
     "config_schema": {
@@ -844,6 +864,39 @@
     "has_egress": false,
     "has_factory": true,
     "kind": "memory",
+    "operations": [],
+    "pooled_fields": [],
+    "secret_fields": [
+      "token"
+    ],
+    "type": "ecphoria"
+  },
+  {
+    "capabilities": [
+      "knowledge-index"
+    ],
+    "config_schema": {
+      "properties": {
+        "base_url": {
+          "format": "uri",
+          "type": "string"
+        },
+        "tenant": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "base_url"
+      ],
+      "type": "object"
+    },
+    "deprecated": false,
+    "dev_only": false,
+    "display": "Ecphoria (external knowledge index)",
+    "has_check_config": false,
+    "has_egress": false,
+    "has_factory": true,
+    "kind": "knowledge-index",
     "operations": [],
     "pooled_fields": [],
     "secret_fields": [
