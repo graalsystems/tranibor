@@ -29,7 +29,7 @@ implementation generates and any other implementation must reproduce.
    (`primary`, `primary-text`, `surface-1`, `foreground`, `cat-3-subtle`…); `ThemeColour` accepts `#rrggbb`
    or the strict `oklch(L C H)`; `Theme` carries `schema_version: 1`. The contract change is a
    `contract-change` (ADR 0001) already merged on this branch. The console's own stylesheet stops declaring
-   roles (the console's migration, a separate change of the same release).
+   roles (point 9).
 2. **The API validates with the design system's data, not its own.** `tranibor_api.theme` is driven by
    `apps/api/src/tranibor_api/theme_data/`, copied from `@graal/theme` by `pnpm theme:defaults`
    (`apps/web/scripts/export-theme-defaults.mts`): the two JSON Schemas, `budget.json`, `roles.json`,
@@ -58,8 +58,9 @@ implementation generates and any other implementation must reproduce.
    reports `legacy.renamed` / `legacy.conflict` as warnings and serves the theme in the new names with
    `schema_version: 1`. A theme without `schema_version` is legacy only if it holds a name that exists only in the legacy
    table (`danger` and `info` are both legacy text names and graal solid roles), so normalising twice never
-   moves a colour; a graal name set explicitly beats its legacy alias. (The design system's JavaScript
-   renames every such theme unconditionally: a difference reported upstream.) A theme that carries
+   moves a colour; a graal name set explicitly beats its legacy alias. (The design system's JavaScript did
+   rename every such theme unconditionally; it now reads a document without `schema_version` as legacy only
+   on that same condition, and the conformance suite has the cases for it, so the two agree.) A theme that carries
    `schema_version` is never renamed: `accent` is then an unknown role. At 0.34.0 the vocabulary is refused;
    `tests/test_theme_contract.py::test_the_legacy_names_are_removed_with_0_34_0` turns red when the API
    reaches that version, until the shim is deleted. Stored themes of the enterprise edition are normalised
@@ -70,6 +71,26 @@ implementation generates and any other implementation must reproduce.
 8. **Provenance.** The Radix Colors scales the hues derive from are carried by the design system's own
    notices; `NOTICE` names the design system and the attributions it carries.
 
+9. **The console wears the design system (`apps/web`).** `globals.css` imports `@graal/tailwind/preset.css`,
+   the compatibility layer `@graal/tailwind/compat/tranibor.css` (the console's former utility names and
+   `--tranibor-*` aliases resolve to `--g-*` roles) and `@graal/react/styles.css`; `styles/theme.css` keeps
+   only what is the console's own. The Radix-derived palette and the `geist` package are gone
+   (`@graal/fonts` carries Geist). The mode is `data-mode="dark|light"` on `<html>` (head script,
+   preferences, the `dark:` variant); `data-theme` is the design system's word for the brand and the
+   console does not set it. A served theme is applied by `lib/served-theme.ts`: `themeCss` is `toCss` of
+   `@graal/theme` under `:root:root` (`sanitizeTheme` runs `normaliseLegacy` first, for a theme in the former names); `toCss`
+   writes the whole palette of every theme, so `themeCss` returns an empty string when the theme overrides
+   nothing and the page carries no inline stylesheet for the default look. The look changes on purpose
+   (Graphite indigo, 6 px controls, 8 px surfaces). The console's bundle ceiling
+   (`apps/web/scripts/bundle-budget.mjs`) moves from 4000 to 4050 kB: running `toCss` and `normaliseLegacy`
+   in the browser brings the colour science of `@graal/tokens` (about 100 kB in one chunk); the build
+   measures 4028 kB.
+10. **The desktop windows and the documentation site.** The three desktop windows link `graal.css`
+    (`@graal/outputs`' `standalone-auto.css`, copied to `apps/desktop/ui/graal.css` by `pnpm theme:defaults`
+    and checked by the drift test) and use its `.g-*` classes; `style.css` keeps only layout. The
+    Docusaurus site (`website/`) maps Infima's variables onto the `--g-*` roles in `custom.css`, imports
+    `@graal/tokens` and `@graal/fonts`, and mirrors its colour mode onto `data-mode`.
+
 ## Consequences
 
 - A customer theme is written once, in one vocabulary, for the console, the site and the sign-in pages.
@@ -78,10 +99,14 @@ implementation generates and any other implementation must reproduce.
 - `jsonschema` becomes a declared dependency of `apps/api` (it was locked through the core).
 - A plugin that provides a theme in the former names keeps working for the window, with warnings in the log
   of the validation, and sees its theme served in the new names.
-- No ratchet and no allowlist of ADR 0099 moves: no import crosses a boundary it did not, no router imports
-  a private name, no organisation lookup and no API path is added.
+- In the API: no import crosses a boundary it did not, no router imports a private name, no organisation
+  lookup and no API path is added.
+- The `@graal/*` packages are consumed at the exact version 0.1.0, which is not on npm yet: the frozen
+  lockfiles of `apps/web` and `website` cannot be regenerated, and the CI jobs that install them stay red
+  until the packages are published. This is stated in the story's row of `docs/plan/status/outside-backlog.md`.
+- The one ceiling that moves is the console's bundle budget (point 9); no ratchet or allowlist of ADR 0099
+  moves for the console, the desktop or the site either.
 
 ## Not decided here
 
-The console's own migration (stylesheet, codemod of the utilities, `data-mode`), the enterprise edition's
-reading of stored layers, the Docusaurus site and the Android app are separate changes.
+The enterprise edition's reading of stored layers and the Android app are separate changes.
