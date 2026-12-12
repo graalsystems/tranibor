@@ -1,7 +1,7 @@
 """A core template keeps its catalogue agents on a deployment with its own offline plugins.
 
 A deployment that mounts its private plugins as `global.plugins.offline` (`TRANIBOR_PLUGINS_OFFLINE`)
-replaced the directory the core's templates read their `catalogue:` names from: on Diametral's dev,
+replaced the directory the core's templates read their `catalogue:` names from: on an operator's dev,
 `github-software-delivery` was refused with "`catalogue:triager`: the platform's catalogue has no such
 agent". The names now resolve in the deployment's directory first, then in the plugins the core ships.
 """

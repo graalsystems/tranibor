@@ -296,7 +296,7 @@ def offline_directory() -> Path | None:
 
 def builtin_directory() -> Path | None:
     """The built-in plugins the core ships, whatever the deployment's offline directory says: this
-    repository's `plugins/offline/` (a source tree), else the API image's `/opt/choregos/plugins`. A
+    repository's `plugins/offline/` (a source tree), else the API image's (`IMAGE_OFFLINE`). A
     deployment that points `TRANIBOR_PLUGINS_OFFLINE` at its own plugins adds to these, it does not
     remove the agents the core's own templates name."""
     for parent in FOLDER.resolve().parents:
