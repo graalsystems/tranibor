@@ -208,7 +208,7 @@ def test_the_coupling_pattern_catches_a_dependency_and_spares_the_design_system(
         "graal_only = {}",
         'const GRAAL = join(WEB, "node_modules/@graal/tailwind");',
         "the graal design system: 101 roles",
-        "`https://graal.systems/en/docs/agentic-platform` by default",
+        "homepage = https://www.graalsystems.example/handbook",
     )
     assert all(COUPLING.search(text) for text in caught), "the pattern no longer sees a dependency"
     assert not any(COUPLING.search(text) for text in spared), "the pattern flags the design system"
