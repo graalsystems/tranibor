@@ -9103,101 +9103,121 @@ components:
       description: Unprocessable entity
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
   schemas:
-    ThemeColour: { type: string, pattern: "^#[0-9a-fA-F]{6}$", description: "#rrggbb only: no var(), no name, no alpha, so it is safe to emit as CSS and measurable for contrast" }
+    ThemeColour:
+      type: string
+      pattern: "^(?:#[0-9a-fA-F]{6}|oklch\\((0(\\.\\d{1,4})?|1(\\.0{1,4})?) (0(\\.\\d{1,4})?) ((360|3[0-5]\\d|[12]?\\d?\\d)(\\.\\d{1,3})?)\\))$"
+      description: "Either `#rrggbb` or the strict `oklch(L C H)` form: no var(), no name, no alpha, so it is safe to emit as CSS and measurable for contrast"
     ThemeTokens:
       type: object
       description: >
-        Sparse overrides of the console's colour roles (the names are the `--tranibor-*` custom
-        properties of `theme.css` without the prefix). A role left out keeps the console default.
+        Sparse overrides of the console's colour roles. The property names are the 101 overridable
+        roles of the graal design system (`--g-<role>`, without the prefix), generated from
+        `@graal/theme`. A role left out keeps the console default. The legacy `--tranibor-*` role
+        names are accepted on input until 0.34.0 and normalised to these names by the API: this
+        contract describes the new names only.
       additionalProperties: false
       properties:
-        accent: { $ref: "#/components/schemas/ThemeColour" }
-        accent-hover: { $ref: "#/components/schemas/ThemeColour" }
-        accent-ink: { $ref: "#/components/schemas/ThemeColour" }
-        accent-line: { $ref: "#/components/schemas/ThemeColour" }
-        accent-soft: { $ref: "#/components/schemas/ThemeColour" }
-        accent-strong: { $ref: "#/components/schemas/ThemeColour" }
-        agent-ink: { $ref: "#/components/schemas/ThemeColour" }
+        agent: { $ref: "#/components/schemas/ThemeColour" }
+        agent-foreground: { $ref: "#/components/schemas/ThemeColour" }
         agent-line: { $ref: "#/components/schemas/ThemeColour" }
-        agent-soft: { $ref: "#/components/schemas/ThemeColour" }
-        agent-solid: { $ref: "#/components/schemas/ThemeColour" }
-        cat-1-ink: { $ref: "#/components/schemas/ThemeColour" }
+        agent-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        agent-text: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-black: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-blue: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-bright-black: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-bright-blue: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-bright-cyan: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-bright-green: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-bright-magenta: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-bright-red: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-bright-white: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-bright-yellow: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-cyan: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-green: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-magenta: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-red: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-white: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-yellow: { $ref: "#/components/schemas/ThemeColour" }
+        background: { $ref: "#/components/schemas/ThemeColour" }
+        border: { $ref: "#/components/schemas/ThemeColour" }
+        cat-1: { $ref: "#/components/schemas/ThemeColour" }
         cat-1-line: { $ref: "#/components/schemas/ThemeColour" }
-        cat-1-soft: { $ref: "#/components/schemas/ThemeColour" }
-        cat-1-solid: { $ref: "#/components/schemas/ThemeColour" }
-        cat-2-ink: { $ref: "#/components/schemas/ThemeColour" }
+        cat-1-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        cat-1-text: { $ref: "#/components/schemas/ThemeColour" }
+        cat-2: { $ref: "#/components/schemas/ThemeColour" }
         cat-2-line: { $ref: "#/components/schemas/ThemeColour" }
-        cat-2-soft: { $ref: "#/components/schemas/ThemeColour" }
-        cat-2-solid: { $ref: "#/components/schemas/ThemeColour" }
-        cat-3-ink: { $ref: "#/components/schemas/ThemeColour" }
+        cat-2-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        cat-2-text: { $ref: "#/components/schemas/ThemeColour" }
+        cat-3: { $ref: "#/components/schemas/ThemeColour" }
         cat-3-line: { $ref: "#/components/schemas/ThemeColour" }
-        cat-3-soft: { $ref: "#/components/schemas/ThemeColour" }
-        cat-3-solid: { $ref: "#/components/schemas/ThemeColour" }
-        cat-4-ink: { $ref: "#/components/schemas/ThemeColour" }
+        cat-3-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        cat-3-text: { $ref: "#/components/schemas/ThemeColour" }
+        cat-4: { $ref: "#/components/schemas/ThemeColour" }
         cat-4-line: { $ref: "#/components/schemas/ThemeColour" }
-        cat-4-soft: { $ref: "#/components/schemas/ThemeColour" }
-        cat-4-solid: { $ref: "#/components/schemas/ThemeColour" }
-        cat-5-ink: { $ref: "#/components/schemas/ThemeColour" }
+        cat-4-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        cat-4-text: { $ref: "#/components/schemas/ThemeColour" }
+        cat-5: { $ref: "#/components/schemas/ThemeColour" }
         cat-5-line: { $ref: "#/components/schemas/ThemeColour" }
-        cat-5-soft: { $ref: "#/components/schemas/ThemeColour" }
-        cat-5-solid: { $ref: "#/components/schemas/ThemeColour" }
-        cat-6-ink: { $ref: "#/components/schemas/ThemeColour" }
+        cat-5-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        cat-5-text: { $ref: "#/components/schemas/ThemeColour" }
+        cat-6: { $ref: "#/components/schemas/ThemeColour" }
         cat-6-line: { $ref: "#/components/schemas/ThemeColour" }
-        cat-6-soft: { $ref: "#/components/schemas/ThemeColour" }
-        cat-6-solid: { $ref: "#/components/schemas/ThemeColour" }
-        cat-7-ink: { $ref: "#/components/schemas/ThemeColour" }
+        cat-6-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        cat-6-text: { $ref: "#/components/schemas/ThemeColour" }
+        cat-7: { $ref: "#/components/schemas/ThemeColour" }
         cat-7-line: { $ref: "#/components/schemas/ThemeColour" }
-        cat-7-soft: { $ref: "#/components/schemas/ThemeColour" }
-        cat-7-solid: { $ref: "#/components/schemas/ThemeColour" }
-        cat-8-ink: { $ref: "#/components/schemas/ThemeColour" }
+        cat-7-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        cat-7-text: { $ref: "#/components/schemas/ThemeColour" }
+        cat-8: { $ref: "#/components/schemas/ThemeColour" }
         cat-8-line: { $ref: "#/components/schemas/ThemeColour" }
-        cat-8-soft: { $ref: "#/components/schemas/ThemeColour" }
-        cat-8-solid: { $ref: "#/components/schemas/ThemeColour" }
+        cat-8-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        cat-8-text: { $ref: "#/components/schemas/ThemeColour" }
+        chart-1: { $ref: "#/components/schemas/ThemeColour" }
+        chart-2: { $ref: "#/components/schemas/ThemeColour" }
+        chart-3: { $ref: "#/components/schemas/ThemeColour" }
+        chart-4: { $ref: "#/components/schemas/ThemeColour" }
+        chart-5: { $ref: "#/components/schemas/ThemeColour" }
         danger: { $ref: "#/components/schemas/ThemeColour" }
-        failed-ink: { $ref: "#/components/schemas/ThemeColour" }
-        failed-line: { $ref: "#/components/schemas/ThemeColour" }
-        failed-soft: { $ref: "#/components/schemas/ThemeColour" }
-        failed-solid: { $ref: "#/components/schemas/ThemeColour" }
-        focus: { $ref: "#/components/schemas/ThemeColour" }
+        danger-foreground: { $ref: "#/components/schemas/ThemeColour" }
+        danger-line: { $ref: "#/components/schemas/ThemeColour" }
+        danger-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        danger-text: { $ref: "#/components/schemas/ThemeColour" }
+        foreground: { $ref: "#/components/schemas/ThemeColour" }
         info: { $ref: "#/components/schemas/ThemeColour" }
         info-line: { $ref: "#/components/schemas/ThemeColour" }
-        info-soft: { $ref: "#/components/schemas/ThemeColour" }
-        ink: { $ref: "#/components/schemas/ThemeColour" }
-        ink-muted: { $ref: "#/components/schemas/ThemeColour" }
-        ink-placeholder: { $ref: "#/components/schemas/ThemeColour" }
-        ink-subtle: { $ref: "#/components/schemas/ThemeColour" }
-        inverse: { $ref: "#/components/schemas/ThemeColour" }
-        inverse-hover: { $ref: "#/components/schemas/ThemeColour" }
-        inverse-ink: { $ref: "#/components/schemas/ThemeColour" }
-        line: { $ref: "#/components/schemas/ThemeColour" }
-        line-strong: { $ref: "#/components/schemas/ThemeColour" }
-        neutral-ink: { $ref: "#/components/schemas/ThemeColour" }
+        info-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        info-text: { $ref: "#/components/schemas/ThemeColour" }
+        input: { $ref: "#/components/schemas/ThemeColour" }
+        muted-foreground: { $ref: "#/components/schemas/ThemeColour" }
+        neutral: { $ref: "#/components/schemas/ThemeColour" }
         neutral-line: { $ref: "#/components/schemas/ThemeColour" }
-        neutral-soft: { $ref: "#/components/schemas/ThemeColour" }
-        neutral-solid: { $ref: "#/components/schemas/ThemeColour" }
-        ok: { $ref: "#/components/schemas/ThemeColour" }
-        raised: { $ref: "#/components/schemas/ThemeColour" }
-        retrying-ink: { $ref: "#/components/schemas/ThemeColour" }
-        retrying-line: { $ref: "#/components/schemas/ThemeColour" }
-        retrying-soft: { $ref: "#/components/schemas/ThemeColour" }
-        retrying-solid: { $ref: "#/components/schemas/ThemeColour" }
-        running-ink: { $ref: "#/components/schemas/ThemeColour" }
-        running-line: { $ref: "#/components/schemas/ThemeColour" }
-        running-soft: { $ref: "#/components/schemas/ThemeColour" }
-        running-solid: { $ref: "#/components/schemas/ThemeColour" }
+        neutral-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        neutral-text: { $ref: "#/components/schemas/ThemeColour" }
+        popover: { $ref: "#/components/schemas/ThemeColour" }
+        primary: { $ref: "#/components/schemas/ThemeColour" }
+        primary-foreground: { $ref: "#/components/schemas/ThemeColour" }
+        primary-hover: { $ref: "#/components/schemas/ThemeColour" }
+        primary-line: { $ref: "#/components/schemas/ThemeColour" }
+        primary-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        primary-text: { $ref: "#/components/schemas/ThemeColour" }
+        ring: { $ref: "#/components/schemas/ThemeColour" }
+        scheduled: { $ref: "#/components/schemas/ThemeColour" }
+        scheduled-line: { $ref: "#/components/schemas/ThemeColour" }
+        scheduled-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        scheduled-text: { $ref: "#/components/schemas/ThemeColour" }
         sidebar: { $ref: "#/components/schemas/ThemeColour" }
-        succeeded-ink: { $ref: "#/components/schemas/ThemeColour" }
-        succeeded-line: { $ref: "#/components/schemas/ThemeColour" }
-        succeeded-soft: { $ref: "#/components/schemas/ThemeColour" }
-        succeeded-solid: { $ref: "#/components/schemas/ThemeColour" }
-        surface: { $ref: "#/components/schemas/ThemeColour" }
-        surface-muted: { $ref: "#/components/schemas/ThemeColour" }
-        surface-sunken: { $ref: "#/components/schemas/ThemeColour" }
-        waiting-ink: { $ref: "#/components/schemas/ThemeColour" }
-        waiting-line: { $ref: "#/components/schemas/ThemeColour" }
-        waiting-soft: { $ref: "#/components/schemas/ThemeColour" }
-        waiting-solid: { $ref: "#/components/schemas/ThemeColour" }
-        warn: { $ref: "#/components/schemas/ThemeColour" }
+        subtle-foreground: { $ref: "#/components/schemas/ThemeColour" }
+        success: { $ref: "#/components/schemas/ThemeColour" }
+        success-line: { $ref: "#/components/schemas/ThemeColour" }
+        success-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        success-text: { $ref: "#/components/schemas/ThemeColour" }
+        surface-1: { $ref: "#/components/schemas/ThemeColour" }
+        surface-2: { $ref: "#/components/schemas/ThemeColour" }
+        surface-3: { $ref: "#/components/schemas/ThemeColour" }
+        warning: { $ref: "#/components/schemas/ThemeColour" }
+        warning-line: { $ref: "#/components/schemas/ThemeColour" }
+        warning-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        warning-text: { $ref: "#/components/schemas/ThemeColour" }
     ThemeAsset:
       type: string
       pattern: "^/api/v1/[A-Za-z0-9/_.-]{1,200}$"
@@ -9223,6 +9243,7 @@ components:
       required: [id, product_name, default_mode, tokens]
       additionalProperties: false
       properties:
+        schema_version: { type: integer, const: 1, description: "Emitted by `@graal/theme`'s `resolve()`; absent in themes built before the graal design system" }
         id: { type: string, pattern: "^[a-z0-9][a-z0-9_-]{0,63}$", description: "`default` in the community edition" }
         product_name: { type: string, minLength: 1, maxLength: 40, description: "The wordmark text and the document-title suffix" }
         default_mode: { type: string, enum: [dark, light], description: "The mode used when the person has no preference" }
