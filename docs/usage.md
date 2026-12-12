@@ -3144,8 +3144,10 @@ may read, one question at a time; it has no ranking across sources and no citati
 **In the console.** *Knowledge → Create a knowledge base* asks **Where is the index?**: *Built in* (today's
 form, plus the base's search language) or *External index*, which asks for the `knowledge-index` connector, the
 index's project, the optional sources and containers, and the optional everyone principal. A project's own
-creation page makes built-in bases only; an external base is an organisation's, created from the registry. The
-page of an external base shows where it points, what the index holds (documents, sections, restricted
+creation page asks the same question; the *External index* choice is shown to an organisation administrator
+only (`org_admin`), because the connector holds a key that may read as any person, and the API refuses a
+project owner who is not one (403, naming the organisation's knowledge page). A project owner still creates a
+built-in base there, with its search language. The page of an external base shows where it points, what the index holds (documents, sections, restricted
 documents, last load) or the index's own error, a search whose citations link to their source, and, for someone
 who may widen the base's reach, the connector and its configuration to change. It offers no upload, source,
 reindex, distillation or eval set. A search that could not ask an index says which base did not answer and that

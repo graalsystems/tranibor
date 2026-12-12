@@ -69,6 +69,13 @@ class ProjectKnowledgeBaseCreate(Dto):
     name: str = Field(min_length=1, max_length=200)
     description: str | None = Field(default=None, max_length=2000)
     serving_mode: ServingMode = "files"
+    #: `external`: a window on an index the organisation runs (ADR 0291); only an organisation
+    #: administrator may declare it from a project
+    index_backend: IndexBackend = "builtin"
+    index_connector: str | None = Field(default=None, max_length=64)
+    index_config: KnowledgeIndexConfig | None = None
+    #: a built-in base's search language; `simple` finds words as written
+    language: SearchLanguage = "simple"
 
 
 class KnowledgeBasePatch(Dto):

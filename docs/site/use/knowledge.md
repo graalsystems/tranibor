@@ -94,8 +94,9 @@ has none, because its index decides.
 
 An external base has no documents of its own, so it has no upload, no source to sync and no distillation.
 **The index decides, document by document, what each person sees**; the base's scope and grants only decide
-who may open the base. A project's own **New knowledge base** page makes built-in bases only: create an
-external one from the organisation's **Knowledge** page.
+who may open the base. A project's own **New knowledge base** page asks the same question, but offers **External index** only to an
+organisation admin, because the connector's key may read as any person. A project owner who is not one creates
+built-in bases there, and asks an admin for an external one (or for the organisation's **Knowledge** page).
 
 If the index does not answer, a search says which base did not and that its result is incomplete; the other
 bases still answer.

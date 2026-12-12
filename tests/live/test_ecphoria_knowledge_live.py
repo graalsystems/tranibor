@@ -5,25 +5,24 @@ that what a person may not see never reaches them. It READS a corpus another pro
 paths, their ACLs and their facets are the loader's); it writes nothing. The test is parameterised by the
 environment, so that it can be pointed at any corpus:
 
-    ECPHORIA_LIVE_URL=http://127.0.0.1:8432 \\
-    ECPHORIA_LIVE_SERVICE_KEY=<a key of role `service`> \\
-    [ECPHORIA_LIVE_TENANT=kb] \\
-    [ECPHORIA_LIVE_PROJECT=corpus-e2e] \\
-    ECPHORIA_LIVE_QUERY=<a question, in the language of the corpus> \\
-    ECPHORIA_LIVE_EXPECT_PATH=confluence/acme.atlassian.net/ENG/100 \\
-    ECPHORIA_LIVE_RESTRICTED_PATH=confluence/acme.atlassian.net/HR/200 \\
-    [ECPHORIA_LIVE_RESTRICTED_QUERY=<a query that finds the restricted document; default: the query>] \\
-    ECPHORIA_LIVE_ALLOWED_PRINCIPAL=user:alice@acme.fr \\
-    ECPHORIA_LIVE_DENIED_PRINCIPAL=user:bob@acme.fr \\
+    TRANIBOR_LIVE_ECPHORIA_KB_URL=http://127.0.0.1:8432 \\
+    TRANIBOR_LIVE_ECPHORIA_KB_SERVICE_KEY=<a key of role `service`> \\
+    [TRANIBOR_LIVE_ECPHORIA_KB_TENANT=kb] \\
+    [TRANIBOR_LIVE_ECPHORIA_KB_PROJECT=corpus-e2e] \\
+    TRANIBOR_LIVE_ECPHORIA_KB_QUERY=<a question, in the language of the corpus> \\
+    TRANIBOR_LIVE_ECPHORIA_KB_EXPECT_PATH=confluence/acme.atlassian.net/ENG/100 \\
+    TRANIBOR_LIVE_ECPHORIA_KB_RESTRICTED_PATH=confluence/acme.atlassian.net/HR/200 \\
+    [TRANIBOR_LIVE_ECPHORIA_KB_RESTRICTED_QUERY=<finds the restricted document; default: the query>] \\
+    TRANIBOR_LIVE_ECPHORIA_KB_ALLOWED_PRINCIPAL=user:alice@acme.fr \\
+    TRANIBOR_LIVE_ECPHORIA_KB_DENIED_PRINCIPAL=user:bob@acme.fr \\
       uv run pytest tests/live/test_ecphoria_knowledge_live.py -m live
 
-Each assertion needs its own variables and is SKIPPED, not failed, without them
-(`TRANIBOR_LIVE_REQUIRED=ecphoria`
-or `all` turns a missing URL or key into a failure). The restricted document is expected to carry an ACL that
-holds the allowed principal and not the denied one. Two doors are asked: the adapter
-(`EcphoriaKnowledgeIndex`)
-and the platform's router (`backends.router`) with an external base wired to a `knowledge-index` connector at
-that URL, in a throw-away SQLite database.
+Each assertion needs its own variables and is SKIPPED, not failed, without them;
+`TRANIBOR_LIVE_REQUIRED=ecphoria` or `all` turns any missing mandatory one into a failure (`require`, like the
+other live tests). The nightly's `live` job passes all ten from repository secrets of the same names. The
+restricted document is expected to carry an ACL that holds the allowed principal and not the denied one. Two
+doors are asked: the adapter (`EcphoriaKnowledgeIndex`) and the platform's router (`backends.router`) with an
+external base wired to a `knowledge-index` connector at that URL, in a throw-away SQLite database.
 """
 
 from __future__ import annotations
@@ -38,26 +37,12 @@ import pytest
 from tranibor_adapters.knowledge_index import IndexFilters
 from tranibor_adapters.knowledge_index.ecphoria import EcphoriaKnowledgeIndex
 
-from .conftest import required_services
+from .conftest import require
 
 pytestmark = pytest.mark.live
 
 DEFAULT_PROJECT = "corpus-e2e"
 SECRET_ENV = "CONNECTOR_ECPHORIA_LIVE_SERVICE_KEY"
-
-
-def _need(*names: str) -> dict[str, str]:
-    """The variables, or a skip naming the missing ones (a failure when `ecphoria` is a required service)."""
-    values = {name: os.environ.get(name, "") for name in names}
-    missing = [name for name, value in values.items() if not value]
-    if missing:
-        wanted = required_services()
-        if {"ecphoria", "all"} & wanted and {"ECPHORIA_LIVE_URL", "ECPHORIA_LIVE_SERVICE_KEY"} & set(missing):
-            pytest.fail(
-                f"live test required for ecphoria but variables not set: {', '.join(missing)}", pytrace=False
-            )
-        pytest.skip(f"live test skipped — variables not set: {', '.join(missing)}")
-    return values
 
 
 @dataclass(frozen=True)
@@ -69,12 +54,12 @@ class Live:
 
 
 def _live() -> Live:
-    env = _need("ECPHORIA_LIVE_URL", "ECPHORIA_LIVE_SERVICE_KEY")
+    env = require("TRANIBOR_LIVE_ECPHORIA_KB_URL", "TRANIBOR_LIVE_ECPHORIA_KB_SERVICE_KEY")
     return Live(
-        url=env["ECPHORIA_LIVE_URL"],
-        key=env["ECPHORIA_LIVE_SERVICE_KEY"],
-        tenant=os.environ.get("ECPHORIA_LIVE_TENANT") or None,
-        project=os.environ.get("ECPHORIA_LIVE_PROJECT") or DEFAULT_PROJECT,
+        url=env["TRANIBOR_LIVE_ECPHORIA_KB_URL"],
+        key=env["TRANIBOR_LIVE_ECPHORIA_KB_SERVICE_KEY"],
+        tenant=os.environ.get("TRANIBOR_LIVE_ECPHORIA_KB_TENANT") or None,
+        project=os.environ.get("TRANIBOR_LIVE_ECPHORIA_KB_PROJECT") or DEFAULT_PROJECT,
     )
 
 
@@ -103,13 +88,19 @@ async def test_the_index_answers_its_health_and_its_stats(index: EcphoriaKnowled
 
 
 async def test_the_query_finds_the_expected_document_with_its_link(index: EcphoriaKnowledgeIndex) -> None:
-    live, env = _live(), _need("ECPHORIA_LIVE_QUERY", "ECPHORIA_LIVE_EXPECT_PATH")
+    live, env = _live(), require("TRANIBOR_LIVE_ECPHORIA_KB_QUERY", "TRANIBOR_LIVE_ECPHORIA_KB_EXPECT_PATH")
     found = await index.search(
-        project=live.project, query=env["ECPHORIA_LIVE_QUERY"], k=10, principals=[], filters=IndexFilters()
+        project=live.project,
+        query=env["TRANIBOR_LIVE_ECPHORIA_KB_QUERY"],
+        k=10,
+        principals=[],
+        filters=IndexFilters(),
     )
     assert found.hits, "the query finds something"
-    hits = [hit for hit in found.hits if env["ECPHORIA_LIVE_EXPECT_PATH"] in hit.path]
-    assert hits, f"{env['ECPHORIA_LIVE_EXPECT_PATH']} is not among {[hit.path for hit in found.hits]}"
+    hits = [hit for hit in found.hits if env["TRANIBOR_LIVE_ECPHORIA_KB_EXPECT_PATH"] in hit.path]
+    assert hits, (
+        f"{env['TRANIBOR_LIVE_ECPHORIA_KB_EXPECT_PATH']} is not among {[hit.path for hit in found.hits]}"
+    )
     assert hits[0].url and hits[0].url.startswith("http"), "a citation needs the document's link"
     assert hits[0].excerpt and len(hits[0].excerpt) <= 600
 
@@ -118,13 +109,15 @@ async def test_the_restricted_document_is_for_the_allowed_principal_only(
     index: EcphoriaKnowledgeIndex,
 ) -> None:
     live = _live()
-    env = _need(
-        "ECPHORIA_LIVE_RESTRICTED_PATH", "ECPHORIA_LIVE_ALLOWED_PRINCIPAL", "ECPHORIA_LIVE_DENIED_PRINCIPAL"
+    env = require(
+        "TRANIBOR_LIVE_ECPHORIA_KB_RESTRICTED_PATH",
+        "TRANIBOR_LIVE_ECPHORIA_KB_ALLOWED_PRINCIPAL",
+        "TRANIBOR_LIVE_ECPHORIA_KB_DENIED_PRINCIPAL",
     )
-    path = env["ECPHORIA_LIVE_RESTRICTED_PATH"]
+    path = env["TRANIBOR_LIVE_ECPHORIA_KB_RESTRICTED_PATH"]
     query = (
-        os.environ.get("ECPHORIA_LIVE_RESTRICTED_QUERY")
-        or _need("ECPHORIA_LIVE_QUERY")["ECPHORIA_LIVE_QUERY"]
+        os.environ.get("TRANIBOR_LIVE_ECPHORIA_KB_RESTRICTED_QUERY")
+        or require("TRANIBOR_LIVE_ECPHORIA_KB_QUERY")["TRANIBOR_LIVE_ECPHORIA_KB_QUERY"]
     )
 
     async def paths(principals: list[str]) -> list[str]:
@@ -136,8 +129,8 @@ async def test_the_restricted_document_is_for_the_allowed_principal_only(
     async def read(principals: list[str]) -> Any:
         return await index.read(project=live.project, path=path, section=None, principals=principals)
 
-    allowed = [env["ECPHORIA_LIVE_ALLOWED_PRINCIPAL"]]
-    denied = [env["ECPHORIA_LIVE_DENIED_PRINCIPAL"]]
+    allowed = [env["TRANIBOR_LIVE_ECPHORIA_KB_ALLOWED_PRINCIPAL"]]
+    denied = [env["TRANIBOR_LIVE_ECPHORIA_KB_DENIED_PRINCIPAL"]]
     assert any(path in found for found in await paths(allowed)), "found with the allowed principal"
     document = await read(allowed)
     assert document is not None and document.markdown, "readable with the allowed principal"
@@ -235,14 +228,16 @@ async def test_the_door_finds_the_expected_document_and_cites_its_source(wired: 
     from tranibor_api.db.session import session_scope
     from tranibor_api.knowledge.backends import router
 
-    env = _need("ECPHORIA_LIVE_QUERY", "ECPHORIA_LIVE_EXPECT_PATH")
+    env = require("TRANIBOR_LIVE_ECPHORIA_KB_QUERY", "TRANIBOR_LIVE_ECPHORIA_KB_EXPECT_PATH")
     async with session_scope(orgs="*") as session:
         result = await router.search(
-            session, [wired.base], env["ECPHORIA_LIVE_QUERY"], k=10, reader=None, strict=True
+            session, [wired.base], env["TRANIBOR_LIVE_ECPHORIA_KB_QUERY"], k=10, reader=None, strict=True
         )
     assert not result.unavailable and not result.misconfigured
-    hits = [hit for hit in result.hits if env["ECPHORIA_LIVE_EXPECT_PATH"] in hit.document_id]
-    assert hits, f"{env['ECPHORIA_LIVE_EXPECT_PATH']} is not among {[h.document_id for h in result.hits]}"
+    hits = [hit for hit in result.hits if env["TRANIBOR_LIVE_ECPHORIA_KB_EXPECT_PATH"] in hit.document_id]
+    assert hits, (
+        f"{env['TRANIBOR_LIVE_ECPHORIA_KB_EXPECT_PATH']} is not among {[h.document_id for h in result.hits]}"
+    )
     assert hits[0].source_url and hits[0].source_url.startswith("http")
     assert hits[0].knowledge_base == "corpus" and hits[0].document
 
@@ -251,18 +246,20 @@ async def test_the_door_gives_the_restricted_document_to_the_allowed_person_only
     from tranibor_api.db.session import session_scope
     from tranibor_api.knowledge.backends import router
 
-    env = _need(
-        "ECPHORIA_LIVE_RESTRICTED_PATH", "ECPHORIA_LIVE_ALLOWED_PRINCIPAL", "ECPHORIA_LIVE_DENIED_PRINCIPAL"
+    env = require(
+        "TRANIBOR_LIVE_ECPHORIA_KB_RESTRICTED_PATH",
+        "TRANIBOR_LIVE_ECPHORIA_KB_ALLOWED_PRINCIPAL",
+        "TRANIBOR_LIVE_ECPHORIA_KB_DENIED_PRINCIPAL",
     )
-    path = env["ECPHORIA_LIVE_RESTRICTED_PATH"]
+    path = env["TRANIBOR_LIVE_ECPHORIA_KB_RESTRICTED_PATH"]
     query = (
-        os.environ.get("ECPHORIA_LIVE_RESTRICTED_QUERY")
-        or _need("ECPHORIA_LIVE_QUERY")["ECPHORIA_LIVE_QUERY"]
+        os.environ.get("TRANIBOR_LIVE_ECPHORIA_KB_RESTRICTED_QUERY")
+        or require("TRANIBOR_LIVE_ECPHORIA_KB_QUERY")["TRANIBOR_LIVE_ECPHORIA_KB_QUERY"]
     )
     async with session_scope(orgs="*") as session:
         for label, principal, sees in (
-            ("allowed", env["ECPHORIA_LIVE_ALLOWED_PRINCIPAL"], True),
-            ("denied", env["ECPHORIA_LIVE_DENIED_PRINCIPAL"], False),
+            ("allowed", env["TRANIBOR_LIVE_ECPHORIA_KB_ALLOWED_PRINCIPAL"], True),
+            ("denied", env["TRANIBOR_LIVE_ECPHORIA_KB_DENIED_PRINCIPAL"], False),
             ("nobody", None, False),
         ):
             reader = _reader(wired, principal)

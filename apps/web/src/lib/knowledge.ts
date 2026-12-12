@@ -22,16 +22,23 @@ export function ownedByProject(base: Pick<KnowledgeBase, "owner_project">, slug:
   return base.owner_project === slug;
 }
 
+/** Whether the person is an administrator of the organisation (an `org_admin` role held on no project). */
+export function isOrgAdminOf(
+  memberships: readonly { org?: string | null; role?: string | null; project_slug?: string | null }[],
+  org: string,
+): boolean {
+  return memberships.some((m) => m.org === org && !m.project_slug && m.role === "org_admin");
+}
+
 /** Who may create and curate a project's bases: an organisation administrator, or an owner of this project. */
 export function managesKnowledgeOf(
   memberships: readonly { org?: string | null; role?: string | null; project_slug?: string | null }[],
   org: string,
   slug: string,
 ): boolean {
-  return memberships.some(
-    (m) =>
-      m.org === org &&
-      ((!m.project_slug && m.role === "org_admin") || (m.project_slug === slug && m.role === "project_owner")),
+  return (
+    isOrgAdminOf(memberships, org) ||
+    memberships.some((m) => m.org === org && m.project_slug === slug && m.role === "project_owner")
   );
 }
 
@@ -818,9 +825,9 @@ export function isExternal(
 }
 
 /**
- * What an external index says it holds, as the base's own page reads it. The contract's `index` block
- * names `chunks`, `documents` and `mode`; the API adds the three below for an external base (`error` is the
- * reason when the index is misconfigured or not answering, never a zero).
+ * What an external index says it holds, as the base's own page reads it. The contract's `index` block names
+ * `restricted_documents`, `last_ingest_at` and `error` for an external base (`error` is the reason when the
+ * index is misconfigured or not answering, never a zero).
  */
 export type ExternalStats = {
   documents: number;
@@ -833,14 +840,7 @@ export type ExternalStats = {
 export function externalStatsOf(
   base: Partial<Pick<KnowledgeBase, "index">>,
 ): ExternalStats | null {
-  const index = base.index as
-    | (NonNullable<KnowledgeBase["index"]> & {
-        restricted_documents?: number | null;
-        last_ingest_at?: string | null;
-        error?: string | null;
-      })
-    | null
-    | undefined;
+  const index = base.index;
   if (!index) return null;
   return {
     documents: index.documents ?? 0,

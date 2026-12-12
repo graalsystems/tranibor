@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
+from typing import Any
 from weakref import WeakKeyDictionary
 
 from sqlalchemy import func, select
@@ -34,7 +35,9 @@ from ...knowledge.access import (
     role_of,
 )
 from ...knowledge.backends import router as backends
+from ...knowledge.backends.configure import check_external, config_dict
 from ...schemas.knowledge import (
+    KnowledgeBaseCreate,
     KnowledgeBaseDto,
     KnowledgeBaseUser,
     KnowledgeDocumentDto,
@@ -43,6 +46,7 @@ from ...schemas.knowledge import (
     KnowledgeIndexConfig,
     KnowledgePermissions,
     KnowledgeSourceDto,
+    ProjectKnowledgeBaseCreate,
 )
 from ...services.agent_governance import visible_clause
 from ...services.organisations import organisation_by_slug
@@ -58,6 +62,38 @@ def _member(principal: Me, org: str) -> None:
 def _manage(principal: Me, org: str) -> None:
     if not can_manage(principal, org):
         raise forbidden("curating a knowledge base needs the org_admin role")
+
+
+def _external_needs_admin(principal: Me, org: str, body: ProjectKnowledgeBaseCreate) -> None:
+    """Declaring an external base from a project is for the organisation administrator: its connector
+    holds a key that may read as any person (ADR 0291), which a project owner does not hold."""
+    if body.index_backend == "external" and not can_manage(principal, org):
+        raise forbidden(
+            "creating an external knowledge base needs the org_admin role: its connector holds a key "
+            f"that may read as any person. Ask an administrator, or create it from the knowledge page "
+            f"of {org} (/knowledge/new)"
+        )
+
+
+async def _declared_index(
+    session: AsyncSession, org_id: str, body: KnowledgeBaseCreate | ProjectKnowledgeBaseCreate
+) -> dict[str, Any] | None:
+    """What both creation routes validate the same way: an external base keeps its search language
+    `simple` and names a coherent connector and project (422 otherwise). Returns the stored `index_config`."""
+    index_config = config_dict(body.index_config)
+    if body.index_backend == "external" and body.language != "simple":
+        raise unprocessable(
+            "the search language belongs to a built-in knowledge base: the index decides here"
+        )
+    await check_external(
+        session,
+        org_id,
+        index_backend=body.index_backend,
+        serving_mode=body.serving_mode,
+        index_connector=body.index_connector,
+        index_config=index_config,
+    )
+    return index_config
 
 
 #: The grants of the bases loaded in this request, so `_require` never queries twice for one base.

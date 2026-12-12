@@ -99,8 +99,8 @@ What was built differs from the text above in these points; where they disagree,
   filters as a search, so a base scoped to one container cannot read another container's document by id.
 - **The base's page shows the index's own counts**, with `restricted_documents`, `last_ingest_at` and, when the
   index is misconfigured or not answering, an `error` text instead of zeros. In a listing an external base shows
-  static counts (no network call per row). The contract's `index` block does not yet declare those three
-  fields; the console reads them as additional properties.
+  static counts (no network call per row). The contract's `index` block names those three fields
+  (S93-07), and the console reads them through the generated type.
 - **The key is of role `service`, not "read-only".** The text above says "a read-only key that is allowed to
   assert principals"; what the index requires is a key that may assert them, which it grants to its `service`
   role, so the key can read as anyone and is a high-value secret (`docs/deployment.md`, "Connecting an external
@@ -113,6 +113,13 @@ What was built differs from the text above in these points; where they disagree,
   per-person principals, a machine caller reads unrestricted documents only. They are not offered to Ask; a base
   hidden from Ask is still searchable through the door by those who may read it.
 - **The console** (S93-06): the creation form asks "Where is the index?" and an external base's page offers
-  none of the built-in controls. An external base is created from the organisation's registry; a project's own
-  creation page makes built-in bases only, because the project route of the contract takes neither
-  `index_backend` nor `language`.
+  none of the built-in controls. An external base is created from the organisation's registry or from a
+  project's creation page (S93-08): the project route takes `index_backend`, `index_connector`, `index_config`
+  and `language` like the organisation's, and both validate through one helper. **Creating an external base
+  from a project needs the organisation administrator** (`org_admin`), because its connector holds a key that
+  may read as any person, which a project owner does not hold: a project owner without that right is refused
+  with a 403 that says so and names the organisation's knowledge page, and the project page shows the external
+  choice only to an administrator. The same holds afterwards: changing the `index_connector` or the
+  `index_config` of an external base needs the administrator too, whoever owns the base, so a project's
+  owners curate the base an administrator declared in their project and do not choose what it reads. A
+  built-in base with a search `language` stays open to whoever may create a project's base.

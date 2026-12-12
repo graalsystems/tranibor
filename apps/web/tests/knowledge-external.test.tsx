@@ -51,6 +51,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       knowledgeBase: vi.fn(),
       knowledgeDocuments: vi.fn(),
       createKnowledgeBase: vi.fn(),
+      createProjectKnowledgeBase: vi.fn(),
       updateKnowledgeBase: vi.fn(),
       searchKnowledgeBase: vi.fn(),
       orgConnectors: vi.fn(),
@@ -104,7 +105,7 @@ const external: KnowledgeBase = {
     mode: "external",
     restricted_documents: 310,
     last_ingest_at: "2026-12-11T22:00:00Z",
-  } as KnowledgeBase["index"],
+  },
   can: { edit: true, distill: true, share: true, archive: true, widen: true },
   my_role: "owner",
   grants: [],
@@ -302,24 +303,98 @@ describe("creating a base: where is the index? (ADR 0291)", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
-  it("a project's page does not create an external base and points to the registry", async () => {
+  it("a project's page creates an external base with the same fields, owned by the project", async () => {
     vi.mocked(api.project).mockResolvedValue({
       slug: "billing-api",
       name: "Billing API",
     } as never);
+    vi.mocked(api.createProjectKnowledgeBase).mockResolvedValue({
+      ...external,
+      slug: "estate",
+    });
     await wrap(
       <NewProjectKnowledgePage
         params={Promise.resolve({ slug: "billing-api" })}
       />,
     );
-    const note = await screen.findByTestId("knowledge-external-elsewhere");
-    expect(note).toHaveTextContent(
-      "external index is created from the organisation's registry",
+    expect(
+      screen.queryByTestId("knowledge-external-elsewhere"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Built in/ })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: /External index/ }));
+    expect(screen.getByTestId("knowledge-external-what")).toHaveTextContent(
+      "holds no document",
     );
-    expect(within(note).getByRole("link")).toHaveAttribute(
-      "href",
-      "/knowledge/new",
+    expect(screen.queryByLabelText("Served as")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Search language/)).not.toBeInTheDocument();
+    const submit = screen.getByRole("button", { name: "Create" });
+    fireEvent.change(screen.getByPlaceholderText("runbooks"), {
+      target: { value: "estate" },
+    });
+    fireEvent.change(await screen.findByLabelText("Index connector"), {
+      target: { value: "company-index" },
+    });
+    fireEvent.change(screen.getByLabelText("Project in the index"), {
+      target: { value: "kb" },
+    });
+    fireEvent.change(screen.getByLabelText("Containers (optional)"), {
+      target: { value: "ENG" },
+    });
+    fireEvent.click(submit);
+    await waitFor(() =>
+      expect(api.createProjectKnowledgeBase).toHaveBeenCalled(),
     );
+    const [project, body] = vi.mocked(api.createProjectKnowledgeBase).mock
+      .calls[0]!;
+    expect(project).toBe("billing-api");
+    expect(body).toEqual({
+      slug: "estate",
+      name: "estate",
+      serving_mode: "index",
+      index_backend: "external",
+      index_connector: "company-index",
+      index_config: {
+        project: "kb",
+        sources: [],
+        containers: ["ENG"],
+        everyone_principal: null,
+      },
+    });
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith("/p/billing-api/knowledge/estate"),
+    );
+  });
+
+  it("a project's page shows the server's refusal as the form error", async () => {
+    vi.mocked(api.project).mockResolvedValue({
+      slug: "billing-api",
+      name: "Billing API",
+    } as never);
+    vi.mocked(api.createProjectKnowledgeBase).mockRejectedValue(
+      new Error("creating an external knowledge base needs the org_admin role"),
+    );
+    await wrap(
+      <NewProjectKnowledgePage
+        params={Promise.resolve({ slug: "billing-api" })}
+      />,
+    );
+    fireEvent.click(screen.getByRole("radio", { name: /External index/ }));
+    fireEvent.change(screen.getByPlaceholderText("runbooks"), {
+      target: { value: "estate" },
+    });
+    fireEvent.change(await screen.findByLabelText("Index connector"), {
+      target: { value: "company-index" },
+    });
+    fireEvent.change(screen.getByLabelText("Project in the index"), {
+      target: { value: "kb" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    expect(
+      await screen.findByText(
+        "creating an external knowledge base needs the org_admin role",
+      ),
+    ).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
   });
 });
 

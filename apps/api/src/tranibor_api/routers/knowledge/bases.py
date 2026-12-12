@@ -42,7 +42,9 @@ from ...schemas.knowledge import (
 from ...services.organisations import organisation_by_slug
 from ._common import (
     _base,
+    _declared_index,
     _dto,
+    _external_needs_admin,
     _grants_of,
     _known_projects,
     _manage,
@@ -129,19 +131,7 @@ async def create_knowledge_base(
     ).first():
         raise conflict(f"knowledge base `{body.slug}` already exists")
     await _known_projects(session, organisation, body.projects)
-    index_config = config_dict(body.index_config)
-    if body.index_backend == "external" and body.language != "simple":
-        raise unprocessable(
-            "the search language belongs to a built-in knowledge base: the index decides here"
-        )
-    await check_external(
-        session,
-        organisation.id,
-        index_backend=body.index_backend,
-        serving_mode=body.serving_mode,
-        index_connector=body.index_connector,
-        index_config=index_config,
-    )
+    index_config = await _declared_index(session, organisation.id, body)
     base = KnowledgeBase(
         org_id=organisation.id,
         slug=body.slug,
@@ -183,8 +173,11 @@ async def create_project_knowledge_base(
     ctx: ProjectCtx, body: ProjectKnowledgeBaseCreate, session: Db
 ) -> KnowledgeBaseDto:
     """A base owned by this project (S39-14): served to its runs only, curated by its owners
-    (`project:write`). Its owners, like the administrator, may widen its reach."""
+    (`project:write`). Its owners, like the administrator, may widen its reach. An `external` base
+    (ADR 0291) is the organisation administrator's to declare: its connector holds a key that may read as
+    any person."""
     ctx.require(Permission.PROJECT_WRITE)
+    _external_needs_admin(ctx.principal, ctx.org_slug, body)
     organisation = await organisation_by_slug(session, ctx.org_slug)
     if (
         await session.execute(
@@ -194,6 +187,7 @@ async def create_project_knowledge_base(
         )
     ).first():
         raise conflict(f"knowledge base `{body.slug}` already exists")
+    index_config = await _declared_index(session, organisation.id, body)
     base = KnowledgeBase(
         org_id=organisation.id,
         slug=body.slug,
@@ -204,6 +198,10 @@ async def create_project_knowledge_base(
         groups=[],
         owner_project=ctx.project.slug,
         serving_mode=body.serving_mode,
+        index_backend=body.index_backend,
+        index_connector=body.index_connector,
+        index_config=index_config,
+        language=body.language,
         status="active",
         created_by=ctx.principal.email,
     )
@@ -322,6 +320,13 @@ async def update_knowledge_base(
     if reconfigures:
         # Where an external base reads from, and which principal everyone holds there, is part of its reach.
         _require(principal, org, base, KnowledgeAction.WIDEN)
+        if not can_manage(principal, org):
+            # A project's owners may widen their base; pointing it at another connector or another part of
+            # the index is declaring an external base again, which is the administrator's (ADR 0291).
+            raise forbidden(
+                "changing where an external knowledge base reads from needs the org_admin role: its "
+                "connector holds a key that may read as any person"
+            )
     archives = changes.get("status") is not None
     if archives:
         _require(principal, org, base, KnowledgeAction.ARCHIVE)
