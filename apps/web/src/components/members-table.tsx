@@ -104,7 +104,7 @@ export function MembersTable({ project }: { project: string }) {
               emails: emails(rows),
             })}
             {lowering && (
-              <strong className="mt-1 block text-danger">
+              <strong className="mt-1 block text-danger-text">
                 {t("partsB.membersTable.lowersYou", { role: label(newRole) })}
               </strong>
             )}

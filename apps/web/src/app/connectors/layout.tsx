@@ -33,7 +33,7 @@ export default function ConnectorsLayout({ children }: { children: ReactNode }) 
                   href={tab.href}
                   aria-current={current ? "page" : undefined}
                   className={`inline-block border-b-2 px-1 pb-2 no-underline ${
-                    current ? "border-accent font-medium text-ink" : "border-transparent text-ink-muted hover:text-ink"
+                    current ? "border-primary font-medium text-ink" : "border-transparent text-ink-muted hover:text-ink"
                   }`}
                 >
                   {t(tab.key)}

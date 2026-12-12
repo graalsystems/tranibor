@@ -818,7 +818,7 @@ function Correspondance({
         }}
       />
       {unreadable.length > 0 && (
-        <p className="text-xs text-danger" role="alert">
+        <p className="text-xs text-danger-text" role="alert">
           {t(
             unreadable.length > 1
               ? "partsB.schemaForm.unreadableMany"
@@ -966,7 +966,7 @@ function AssetField({
         )}
       </div>
       {erreur && (
-        <p className="text-xs text-danger" role="alert">
+        <p className="text-xs text-danger-text" role="alert">
           {erreur}
         </p>
       )}

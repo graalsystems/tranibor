@@ -71,7 +71,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const preference = (stored ?? DEFAULT_THEME) as PreferenceDeTheme;
   const theme = themeResolu(preference, mode === "light", defaultTheme());
 
-  // The DOM follows: React never renders `data-theme`, only the head script and this effect write it.
+  // The DOM follows: React never renders `data-mode`, only the head script and this effect write it.
   useEffect(() => {
     appliquerLeTheme(preference);
   }, [preference, theme]);
