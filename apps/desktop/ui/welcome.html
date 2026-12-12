@@ -4,16 +4,17 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Welcome to Tranibor</title>
+  <link rel="stylesheet" href="graal.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main>
+  <main class="g-container">
     <h1>Welcome to Tranibor</h1>
     <p>This sets up your own installation on this computer, with Docker or Podman. Your data stays here.</p>
     <form id="form">
-      <label for="email">Your e-mail address (it names you as the owner)</label>
-      <input id="email" type="email" required autocomplete="email">
-      <button type="submit">Set up</button>
+      <label class="g-label" for="email">Your e-mail address (it names you as the owner)</label>
+      <input class="g-input" id="email" type="email" required autocomplete="email">
+      <button class="g-btn g-btn--primary" type="submit">Set up</button>
     </form>
     <p id="message" role="status"></p>
   </main>
