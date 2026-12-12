@@ -41,6 +41,31 @@ uses.
 For a handful of facts only one work item needs, give the document as an input of the work item
 instead of keeping a base that must be synced.
 
+## Small corpus or large corpus?
+
+A knowledge base can hold its documents itself (**built in**) or be a window on an **external index** that
+another system fills. Choose by the size of the corpus and by who must see what.
+
+| | Built in | External index |
+| :-- | :-- | :-- |
+| Corpus size | Up to 5 000 documents per base (`TRANIBOR_KNOWLEDGE_MAX_DOCUMENTS`); a few hundred is comfortable | Tens of thousands of documents and more |
+| Who cleans the data | The platform converts what you upload or sync | A document pipeline you run extracts, cleans and loads the index |
+| Who sees which document | **Per base**: everyone who may read the base reads all its documents | **Per document**: the index decides, from the person's e-mail, groups and linked accounts |
+| Freshness | As of the last sync of each source | As of the last load of the index, permissions included |
+| What the platform holds | The documents, their text and their index | Only a pointer to the index; it never writes to it |
+| Upload, sources, sync, distillation, eval set | Yes | No |
+
+The limits are plain. The built-in search is exact, not approximate, which is right up to its ceiling and no
+further; **per-document permissions exist only for an external index**, so do not index a broad site in one
+built-in base if some of its pages are for fewer people. A third way needs no index at all: an assistant with
+a `documents` plugin searches Confluence or SharePoint live, with the person's own rights, one question at a
+time.
+
+A built-in base also has a **search language** (words as written by default; French, English, German, Spanish,
+Italian, Dutch or Portuguese), chosen when you create it and changeable on its page: the search then also finds
+other forms of a word in that language, and changing it re-indexes the base in the background. An external base
+has none, because its index decides.
+
 ## Create a knowledge base
 
 ### For one project
@@ -55,6 +80,25 @@ instead of keeping a base that must be synced.
 1. Open **Knowledge** in the organisation's sidebar. It lists every base, with who uses each one.
 2. In **Create a knowledge base**, choose who it is for: the whole organisation, a list of projects, or
    the people of some identity-provider groups (a group's base is for people, never for a run).
+
+### On an external index
+
+1. An organisation admin declares the index once, as a connector of kind **Knowledge indexes**
+   (see [Connecting an external knowledge index](../../deployment.md#connecting-an-external-knowledge-index)).
+2. In **Create a knowledge base**, answer **Where is the index?** with **External index**. Choose the
+   connector, give the **project** in the index, and, if you want to show only part of it, its **sources**
+   and **containers**. If the index uses a principal that every member holds (for example `org:all`), write
+   it in **Everyone principal**; leave it empty otherwise.
+3. Create it. The page shows where the base points and what the index holds. Search it there: each citation
+   links to its page at the source.
+
+An external base has no documents of its own, so it has no upload, no source to sync and no distillation.
+**The index decides, document by document, what each person sees**; the base's scope and grants only decide
+who may open the base. A project's own **New knowledge base** page makes built-in bases only: create an
+external one from the organisation's **Knowledge** page.
+
+If the index does not answer, a search says which base did not and that its result is incomplete; the other
+bases still answer.
 
 ## Feed it
 
@@ -186,6 +230,8 @@ not list are left alone. These commands need an organisation admin's token.
 | A source cannot be added: the host is not allowed | The organisation must open that host for its network. An admin presses **Allow and continue**; anyone else presses **Ask an administrator** |
 | A Confluence or SharePoint source cannot sync | The organisation has no connector of that kind yet; ask an organisation admin |
 | An MCP source fails with "answers people only" | The connector has no credential of its own; a sync acts for nobody. Ask an admin to give it one |
+| An external base's page shows a red banner instead of its counts | The index did not answer as it should: the banner gives its reason (the connector is missing, the key was refused, the index is down). An admin fixes the connector; nothing is lost, the base only points at the index |
+| A search says a result is incomplete | The index of the named base did not answer, so its passages are missing: it does not prove the knowledge is silent. Try again, or tell an admin |
 | A run stops before it starts and names a knowledge base | The run's project is not served that base, or the base is restricted and the work item names no person who reads it |
 
 ## Go further

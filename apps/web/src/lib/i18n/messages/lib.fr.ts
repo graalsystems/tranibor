@@ -692,4 +692,17 @@ export const lib: Record<keyof typeof english, string> = {
   "lib.rules.default.mustAsk.ceiling": "Les agents de cette organisation doivent demander à une personne avant tout ce que les règles ci-dessous n'autorisent pas.", // lang: fr-ok
   "lib.rules.default.mustAsk.project": "Les agents de ce projet doivent demander à une personne avant tout ce que les règles ci-dessous n'autorisent pas.", // lang: fr-ok
   "lib.rules.default.mustAsk.agent": "Cet agent doit demander à une personne avant tout ce que les règles ci-dessous n'autorisent pas.", // lang: fr-ok
+  "lib.knowledge.searchMode.external": "l'index externe (c'est lui qui classe les passages)", // lang: fr-ok
+  "lib.knowledge.index.external": "index externe", // lang: fr-ok
+  "lib.knowledge.health.externalTitle": "Lecture d'un index externe", // lang: fr-ok
+  "lib.knowledge.health.externalDetail": "Cette base ne détient aucun document : chaque recherche interroge l'index, qui décide document par document ce que chacun voit.", // lang: fr-ok
+  "lib.knowledge.health.externalDownTitle": "L'index ne répond pas comme il le devrait", // lang: fr-ok
+  "lib.knowledge.language.simple": "Les mots tels qu'écrits (par défaut)", // lang: fr-ok
+  "lib.knowledge.language.french": "Français", // lang: fr-ok
+  "lib.knowledge.language.english": "Anglais", // lang: fr-ok
+  "lib.knowledge.language.german": "Allemand", // lang: fr-ok
+  "lib.knowledge.language.spanish": "Espagnol", // lang: fr-ok
+  "lib.knowledge.language.italian": "Italien", // lang: fr-ok
+  "lib.knowledge.language.dutch": "Néerlandais", // lang: fr-ok
+  "lib.knowledge.language.portuguese": "Portugais", // lang: fr-ok
 };

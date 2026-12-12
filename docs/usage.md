@@ -3121,6 +3121,36 @@ Agents search and read it through the same `knowledge_search` and `knowledge_rea
 `source_url`, the page's address at its source, and a search over built-in and external bases together fuses
 their rankings (its `mode` is `external` when only external bases answered, otherwise the built-in mode).
 
+**Which regime for which corpus.** Two ways to hold knowledge, and a third that holds none:
+
+| | Built-in base | External index | Live search (`documents` plugins) |
+|:--|:--|:--|:--|
+| Corpus size | up to `TRANIBOR_KNOWLEDGE_MAX_DOCUMENTS` documents per base (5 000 by default), a few hundred is comfortable | tens of thousands of documents and more: the index's own limits | no corpus: the source answers each question |
+| Who cleans the data | the platform: it converts uploads and synced sources to markdown | another system, a document pipeline you run, which extracts, cleans and loads the index | nobody: the source's pages are read as they are |
+| Permissions | **per base**: scope, grants and `restricted` decide who reads every document of it | **per document**: the index keeps each document's ACL and the platform sends the principals of the person; the base's own scope and grants decide only who may open the base | the person's **own rights** at the source, through their connected account |
+| Freshness | as of the last sync of each source | as of the last load of the index, **including permissions**: a right withdrawn at the source disappears once the pipeline has refreshed the index | live |
+| What the platform holds | the documents, their markdown and their index (Postgres) | the base's pointer (connector, project, filters) and nothing of the corpus; it never writes to the index | nothing |
+| Search | hybrid: exact (brute-force) vector search plus full text, in the base's `language` | the index's own ranking; the platform fuses several bases by reciprocal rank | the source's own search |
+| Uploads, sources, sync, reindex, eval set, distillation | yes | **no**: each is refused (409) with the reason | not applicable |
+
+The limits, plainly. The built-in path holds at most `TRANIBOR_KNOWLEDGE_MAX_DOCUMENTS` documents per base
+(raise it between 500 and 5 000, or move the corpus out); its vector search is **exact, with no approximate
+(ANN) index**, which is right at that size and is not meant to grow past it. **Per-document permissions exist
+only on the external path**: a built-in base never knows which of its documents a person may see, so one broad
+site indexed in one built-in base is shown to every reader of that base (ADR 0238 §3). The third way, live
+search through a `documents` plugin (Confluence, SharePoint), needs no index and shows exactly what the person
+may read, one question at a time; it has no ranking across sources and no citations kept.
+
+**In the console.** *Knowledge → Create a knowledge base* asks **Where is the index?**: *Built in* (today's
+form, plus the base's search language) or *External index*, which asks for the `knowledge-index` connector, the
+index's project, the optional sources and containers, and the optional everyone principal. A project's own
+creation page makes built-in bases only; an external base is an organisation's, created from the registry. The
+page of an external base shows where it points, what the index holds (documents, sections, restricted
+documents, last load) or the index's own error, a search whose citations link to their source, and, for someone
+who may widen the base's reach, the connector and its configuration to change. It offers no upload, source,
+reindex, distillation or eval set. A search that could not ask an index says which base did not answer and that
+the result is incomplete.
+
 **What it cannot do.** The platform holds none of its documents, so an external base takes no upload, no source,
 no reindex, no eval set and no distillation: each is refused (409) with the reason. Its page shows what the index
 says it holds (`index`), and the reason when the connector is missing or the index refused its key.

@@ -608,4 +608,44 @@ export const partsA = {
   "partsA.knowledgeSources.headersLabel": "http headers",
   "partsA.knowledgeSources.secretHeader":
     "{names} looks like a credential: it would be stored in the clear, so the API refuses it here. Put it in a login connector.",
+  "partsA.knowledgeExternal.title": "External index",
+  "partsA.knowledgeExternal.intro":
+    "This base is a window on an index your organisation runs. The platform holds none of its documents and never writes to the index; the index decides, document by document, what each person sees.",
+  "partsA.knowledgeExternal.noControls":
+    "There is nothing to upload, sync, reindex, distil or evaluate here: the index is filled elsewhere.",
+  "partsA.knowledgeExternal.whereTitle": "Where it points",
+  "partsA.knowledgeExternal.connector": "Connector",
+  "partsA.knowledgeExternal.project": "Project in the index",
+  "partsA.knowledgeExternal.sources": "Sources",
+  "partsA.knowledgeExternal.containers": "Containers",
+  "partsA.knowledgeExternal.everyone": "Everyone principal",
+  "partsA.knowledgeExternal.all": "all",
+  "partsA.knowledgeExternal.none": "none",
+  "partsA.knowledgeExternal.statsTitle": "What the index holds",
+  "partsA.knowledgeExternal.documents": "Documents",
+  "partsA.knowledgeExternal.sections": "Sections",
+  "partsA.knowledgeExternal.restricted": "Restricted documents",
+  "partsA.knowledgeExternal.lastIngest": "Last ingest",
+  "partsA.knowledgeExternal.never": "never",
+  "partsA.knowledgeExternal.unknown": "not reported",
+  "partsA.knowledgeExternal.error":
+    "The index did not answer as it should: {error}",
+  "partsA.knowledgeExternal.editTitle": "Change what it points at",
+  "partsA.knowledgeExternal.save": "Save",
+  "partsA.knowledgeExternal.saved": "Saved.",
+  "partsA.knowledgeExternal.readOnly":
+    "Only someone who may widen the base's reach can change where it points.",
+  "partsA.knowledgeExternal.badge": "External index",
+  "partsA.knowledgeExternal.connectorDeleted":
+    "{name} (not found among the connectors)",
+  "partsA.knowledgeIndex.unavailable":
+    "Incomplete result: the index of {bases} did not answer, so its passages are missing. This is not proof that the knowledge is silent. Try again later.",
+  "partsA.knowledgeIndex.atSource": "Open at the source",
+  "partsA.knowledgeIndex.sourceAddress": "Source: {url}",
+  "partsA.knowledgeIndex.language": "Search language",
+  "partsA.knowledgeIndex.languageHelp":
+    "A built-in base finds other forms of a word in its language. Changing it re-indexes the base's passages in the background.",
+  "partsA.knowledgeIndex.languageSave": "Change language",
+  "partsA.knowledgeIndex.languageReindex":
+    "Re-indexing in the background: results may change for a moment.",
 } as const;

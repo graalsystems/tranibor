@@ -2,13 +2,9 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Card,
-  ErrorNote,
-  Input,
-  Textarea,
-  buttonClasses,
-} from "@/components/ui";
+import { KnowledgeLanguage } from "@/components/knowledge-language";
+import { KnowledgeSearch } from "@/components/knowledge-search";
+import { Card, ErrorNote, Textarea, buttonClasses } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
 import {
@@ -17,7 +13,7 @@ import {
   recallLabel,
   searchModeLabel,
 } from "@/lib/knowledge";
-import type { KnowledgeBase, KnowledgeSearchResult } from "@/lib/types";
+import type { KnowledgeBase } from "@/lib/types";
 
 /**
  * An `index` knowledge base (ADR 0051): how it ranks here, a search that cites, and its eval set —
@@ -36,8 +32,6 @@ export function KnowledgeIndex({
   /** `can.edit` of the base (S42-11): search stays open to readers, reindexing and the eval set do not. */
   canEdit?: boolean;
 }) {
-  const [query, setQuery] = useState("");
-  const [result, setResult] = useState<KnowledgeSearchResult | null>(null);
   const [evalText, setEvalText] = useState(() => formatEvalSet(base.eval_set));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -87,61 +81,13 @@ export function KnowledgeIndex({
                 })
               : t("partsA.knowledgeIndex.notIndexed")}
           </p>
-          <form
-            className="flex flex-wrap gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (query.trim())
-                void act(async () =>
-                  setResult(
-                    await api.searchKnowledgeBase(org, base.slug, query),
-                  ),
-                );
-            }}
-          >
-            <Input
-              aria-label={t("partsA.knowledgeIndex.searchLabel")}
-              className="min-w-0 flex-1"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t("partsA.knowledgeIndex.searchPlaceholder")}
-            />
-            <button
-              type="submit"
-              className={buttonClasses("secondary", "sm")}
-              disabled={busy}
-            >
-              {t("partsA.knowledgeIndex.search")}
-            </button>
-          </form>
-          {result && (
-            <ol className="space-y-2" data-testid="knowledge-hits">
-              {result.hits.length === 0 && (
-                <li className="text-ink-muted">
-                  {t("partsA.knowledgeIndex.nothing")}
-                </li>
-              )}
-              {result.hits.map((hit, n) => (
-                <li
-                  key={`${hit.document_id}-${n}`}
-                  className="border-l-2 border-line pl-2"
-                >
-                  <p>
-                    <span className="font-mono text-xs text-ink-muted">
-                      [{n + 1}]
-                    </span>{" "}
-                    <strong>{hit.document}</strong>{" "}
-                    <span className="text-xs text-ink-muted">
-                      {hit.filename} —{" "}
-                      {hit.heading_path.join(" > ") ||
-                        t("partsA.knowledgeIndex.top")}
-                    </span>
-                  </p>
-                  <p className="whitespace-pre-wrap text-xs">{hit.excerpt}</p>
-                </li>
-              ))}
-            </ol>
-          )}
+          <KnowledgeLanguage
+            org={org}
+            base={base}
+            canEdit={canEdit}
+            onChange={onChange}
+          />
+          <KnowledgeSearch org={org} slug={base.slug} onSearched={onChange} />
         </div>
       </Card>
       <Card title={t("partsA.knowledgeIndex.evalSet")}>

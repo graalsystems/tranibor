@@ -81,3 +81,38 @@ the assistant and for external clients.
 - **Per-document ACL in the built-in index**: needs a permission resolver per source in Tranibor, which is the
   pipeline's work and the riskiest part.
 - **An approximate index (HNSW) in Postgres**: moves the ceiling without removing the permission problem.
+
+## As built (S93-03 to S93-06)
+
+What was built differs from the text above in these points; where they disagree, this section and the code win.
+
+- **The search result says which index did not answer.** `KnowledgeSearchResult` gains `unavailable` (the slugs
+  of the external bases whose index did not answer) and `mode` gains `external`. The consequence "a search answers
+  a named error for that base" became: the search still answers with the other bases' passages, the base is
+  named in `unavailable`, and the console, a conversation and the MCP door say that the result is incomplete.
+  A refused credential or a missing connector is told to administrators (the console's search answers `502`
+  with the reason) and, to a run or a conversation, only as "not answering".
+- **A base has a search language** (`language`, S93-04), for built-in bases only: `simple` (the default),
+  `french`, `english`, `german`, `spanish`, `italian`, `dutch` or `portuguese`. An external base keeps
+  `simple`: the index decides.
+- **`read` carries the base's filters.** A read of one document goes through the same `sources` and `containers`
+  filters as a search, so a base scoped to one container cannot read another container's document by id.
+- **The base's page shows the index's own counts**, with `restricted_documents`, `last_ingest_at` and, when the
+  index is misconfigured or not answering, an `error` text instead of zeros. In a listing an external base shows
+  static counts (no network call per row). The contract's `index` block does not yet declare those three
+  fields; the console reads them as additional properties.
+- **The key is of role `service`, not "read-only".** The text above says "a read-only key that is allowed to
+  assert principals"; what the index requires is a key that may assert them, which it grants to its `service`
+  role, so the key can read as anyone and is a high-value secret (`docs/deployment.md`, "Connecting an external
+  knowledge index").
+- **Changing `index_connector` or `index_config` needs the right to widen the base's reach**, since it changes
+  what the base may show.
+- **The ceilings are settings** (S93-04): `TRANIBOR_KNOWLEDGE_MAX_DOCUMENTS` (5 000), and the Confluence and Graph
+  limits; every refusal names the setting and the external index.
+- **Two read-only tools on the MCP door**, `knowledge_search` and `knowledge_read` (S93-05): the same
+  per-person principals, a machine caller reads unrestricted documents only. They are not offered to Ask; a base
+  hidden from Ask is still searchable through the door by those who may read it.
+- **The console** (S93-06): the creation form asks "Where is the index?" and an external base's page offers
+  none of the built-in controls. An external base is created from the organisation's registry; a project's own
+  creation page makes built-in bases only, because the project route of the contract takes neither
+  `index_backend` nor `language`.

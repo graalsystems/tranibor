@@ -685,8 +685,23 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
         ("knowledge-index",),
         _object_schema(
             {
-                "base_url": {"type": "string", "format": "uri"},
-                "tenant": _TEXT,
+                "base_url": {
+                    "type": "string",
+                    "format": "uri",
+                    "description": "the address of the index's HTTP API, reachable from the platform's API "
+                    "(for example http://index.<namespace>.svc:8432); with https behind a private CA, the CA "
+                    "must be in the API's trust store",
+                },
+                "tenant": {
+                    **_TEXT,
+                    "description": "the index's tenant that holds the documents; empty: the key's own",
+                },
+                "token": {
+                    "type": "string",
+                    "title": "token",
+                    "x-help": "a key of role `service`, which may read as any person: a high-value secret, "
+                    "stored as a reference (env:NAME), never as a value",
+                },
             },
             ("base_url",),
         ),

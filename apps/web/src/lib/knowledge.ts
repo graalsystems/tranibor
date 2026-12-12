@@ -73,6 +73,7 @@ export function searchModeLabel(mode: string | undefined): string {
   if (mode === "hybrid") return tl("lib.knowledge.searchMode.hybrid");
   if (mode === "full-text") return tl("lib.knowledge.searchMode.fullText");
   if (mode === "in-process") return tl("lib.knowledge.searchMode.inProcess");
+  if (mode === "external") return tl("lib.knowledge.searchMode.external");
   return mode ?? "—";
 }
 
@@ -563,7 +564,8 @@ const documents = (n: number) => `${n} ${n === 1 || (n === 0 && renderedLocale()
  * ready. What is ready is served even while the rest converts or failed, and the sentence says so.
  */
 export function baseHealth(
-  base: Pick<KnowledgeBase, "status" | "documents_by_status" | "sources" | "serving_mode">,
+  base: Pick<KnowledgeBase, "status" | "documents_by_status" | "sources" | "serving_mode"> &
+    Partial<Pick<KnowledgeBase, "index_backend" | "index">>,
 ): BaseHealth {
   const counts = base.documents_by_status ?? {};
   const ready = counts.ready ?? 0;
@@ -582,6 +584,24 @@ export function baseHealth(
       tone: "neutral",
       title: tl("lib.knowledge.health.archivedTitle"),
       detail: tl("lib.knowledge.health.archivedDetail"),
+    };
+  }
+  if (base.index_backend === "external") {
+    // No document is held here: what is told is what the index says, or why it cannot say.
+    const error = externalStatsOf(base)?.error;
+    if (error) {
+      return {
+        state: "attention",
+        tone: "danger",
+        title: tl("lib.knowledge.health.externalDownTitle"),
+        detail: error,
+      };
+    }
+    return {
+      state: "ready",
+      tone: "ok",
+      title: tl("lib.knowledge.health.externalTitle"),
+      detail: tl("lib.knowledge.health.externalDetail"),
     };
   }
   if (failed || broken.length) {
@@ -705,7 +725,9 @@ export function indexLine(index: KnowledgeBase["index"]): string {
       ? tl("lib.knowledge.index.hybrid")
       : index.mode === "full-text"
         ? tl("lib.knowledge.index.fullText")
-        : (index.mode ?? tl("lib.knowledge.index.search"));
+        : index.mode === "external"
+          ? tl("lib.knowledge.index.external")
+          : (index.mode ?? tl("lib.knowledge.index.search"));
   return tl("lib.knowledge.index.line", {
     documents: documents(index.documents ?? 0),
     passages: counted(index.chunks ?? 0, "lib.knowledge.passages.one", "lib.knowledge.passages.many"),
@@ -786,4 +808,128 @@ export function okfBadge(doc: Pick<KnowledgeDocument, "okf">): { label: string; 
     return { label: tl("lib.knowledge.okf.stale"), tone: "warn", title: tl("lib.knowledge.okf.staleTitle", { after: okf.stale_after ?? "?" }) };
   if (okf.status === "draft") return { label: tl("lib.knowledge.okf.draft"), tone: "neutral", title: tl("lib.knowledge.okf.draftTitle") };
   return null;
+}
+
+/** A base that is a window on an index the organisation runs (ADR 0291): it holds no document. */
+export function isExternal(
+  base: Pick<KnowledgeBase, "index_backend"> | undefined,
+): boolean {
+  return base?.index_backend === "external";
+}
+
+/**
+ * What an external index says it holds, as the base's own page reads it. The contract's `index` block
+ * names `chunks`, `documents` and `mode`; the API adds the three below for an external base (`error` is the
+ * reason when the index is misconfigured or not answering, never a zero).
+ */
+export type ExternalStats = {
+  documents: number;
+  sections: number;
+  restricted_documents: number | null;
+  last_ingest_at: string | null;
+  error: string | null;
+};
+
+export function externalStatsOf(
+  base: Partial<Pick<KnowledgeBase, "index">>,
+): ExternalStats | null {
+  const index = base.index as
+    | (NonNullable<KnowledgeBase["index"]> & {
+        restricted_documents?: number | null;
+        last_ingest_at?: string | null;
+        error?: string | null;
+      })
+    | null
+    | undefined;
+  if (!index) return null;
+  return {
+    documents: index.documents ?? 0,
+    sections: index.chunks ?? 0,
+    restricted_documents: index.restricted_documents ?? null,
+    last_ingest_at: index.last_ingest_at ?? null,
+    error: index.error ? String(index.error) : null,
+  };
+}
+
+/** The search languages of a built-in base (`KnowledgeBase.language`), `simple` first: the default. */
+export const SEARCH_LANGUAGES = [
+  "simple",
+  "french",
+  "english",
+  "german",
+  "spanish",
+  "italian",
+  "dutch",
+  "portuguese",
+] as const;
+export type SearchLanguage = (typeof SEARCH_LANGUAGES)[number];
+
+export function languageLabel(language: SearchLanguage): string {
+  return tl(`lib.knowledge.language.${language}`);
+}
+
+/** `a, b ,, a` → `["a", "b"]`: a comma list typed in a form, trimmed and without repeats. */
+export function splitList(text: string): string[] {
+  return [
+    ...new Set(
+      text
+        .split(",")
+        .map((part) => part.trim())
+        .filter(Boolean),
+    ),
+  ];
+}
+
+/** What a person typed to point a base at an index. */
+export type IndexFields = {
+  connector: string;
+  project: string;
+  sources: string;
+  containers: string;
+  everyone: string;
+};
+
+export const NO_INDEX_FIELDS: IndexFields = {
+  connector: "",
+  project: "",
+  sources: "",
+  containers: "",
+  everyone: "",
+};
+
+/** The fields as the API takes them: only what was filled is sent (an empty list or principal is "none"). */
+export function indexConfigOf(
+  fields: IndexFields,
+): NonNullable<KnowledgeBase["index_config"]> {
+  return {
+    project: fields.project.trim(),
+    sources: splitList(fields.sources),
+    containers: splitList(fields.containers),
+    everyone_principal: fields.everyone.trim() || null,
+  };
+}
+
+/** The form's fields from a base already pointed at an index. */
+export function indexFieldsOf(
+  base: Pick<KnowledgeBase, "index_connector" | "index_config">,
+): IndexFields {
+  const config = base.index_config;
+  return {
+    connector: base.index_connector ?? "",
+    project: config?.project ?? "",
+    sources: (config?.sources ?? []).join(", "),
+    containers: (config?.containers ?? []).join(", "),
+    everyone: config?.everyone_principal ?? "",
+  };
+}
+
+/** A citation's source address, only when it is a web address a click may open (`http:` or `https:`); else `null`. */
+export function linkableUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const protocol = new URL(url).protocol;
+    return protocol === "https:" || protocol === "http:" ? url.trim() : null;
+  } catch {
+    return null;
+  }
 }

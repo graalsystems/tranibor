@@ -566,6 +566,8 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.knowledge.bulkRefused": "{slug} : {reason}", // lang: fr-ok
   "shell.knowledge.createIntro":
     "Une base naît vide : une fois créée, sa page reçoit ses documents et les sources qu'elle synchronise.", // lang: fr-ok
+  "shell.knowledge.createIntroExternal":
+    "Une base externe ne détient aucun document : une fois créée, sa page montre ce que l'index contient et l'interroge.", // lang: fr-ok
   "shell.knowledge.description": "Présentation", // lang: fr-ok
   "shell.knowledge.slugReserved":
     "« {slug} » est réservé par les adresses de la console : choisissez un autre identifiant.", // lang: fr-ok
@@ -788,4 +790,26 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.eventRules.search": "Rechercher dans mes règles", // lang: fr-ok
   "shell.eventRules.deleteQuestion": "Supprimer {n} règle(s) : {names} ? Les événements auxquels elles répondaient ne font plus rien, sauf si une règle suivante correspond.", // lang: fr-ok
   "shell.eventRules.back": "Retour à mes règles d’événements", // lang: fr-ok
+  "shell.knowledge.where": "Où est l'index ?", // lang: fr-ok
+  "shell.knowledge.whereBuiltin": "Intégré — la plateforme indexe les documents", // lang: fr-ok
+  "shell.knowledge.whereExternal": "Index externe — une fenêtre sur un index que vous exploitez", // lang: fr-ok
+  "shell.knowledge.whereHelp": "L'index intégré convient à quelques centaines de documents par base : jusqu'à 5 000 documents (TRANIBOR_KNOWLEDGE_MAX_DOCUMENTS), recherche exacte, un seul jeu de droits par base. Un corpus plus grand relève d'un index externe.", // lang: fr-ok
+  "shell.knowledge.language": "Langue de recherche", // lang: fr-ok
+  "shell.knowledge.languageHelp": "Trouve aussi les autres formes d'un mot dans cette langue. La changer plus tard réindexe les passages de la base en arrière-plan.", // lang: fr-ok
+  "shell.knowledge.externalWhat": "Une base externe ne détient aucun document : c'est une fenêtre sur un index que votre organisation exploite et qu'un autre système alimente. La plateforme ne fait que le chercher et le lire, et montre chaque citation avec un lien vers sa source.", // lang: fr-ok
+  "shell.knowledge.externalPermissions": "L'index décide, document par document, ce que chacun voit ; la portée et les droits de cette base décident seulement qui peut l'ouvrir.", // lang: fr-ok
+  "shell.knowledge.connector": "Connecteur d'index", // lang: fr-ok
+  "shell.knowledge.connectorPick": "Choisir un connecteur", // lang: fr-ok
+  "shell.knowledge.connectorNone": "Votre organisation n'a pas encore de connecteur d'index de connaissances.", // lang: fr-ok
+  "shell.knowledge.connectorDeclare": "En déclarer un sur la page des connecteurs", // lang: fr-ok
+  "shell.knowledge.connectorReading": "Lecture des connecteurs…", // lang: fr-ok
+  "shell.knowledge.indexProject": "Projet dans l'index", // lang: fr-ok
+  "shell.knowledge.indexProjectHelp": "L'espace de noms de l'index qui contient les documents.", // lang: fr-ok
+  "shell.knowledge.indexSources": "Sources (facultatif)", // lang: fr-ok
+  "shell.knowledge.indexSourcesHelp": "Séparées par des virgules, par exemple confluence, sharepoint. Vide : toutes les sources.", // lang: fr-ok
+  "shell.knowledge.indexContainers": "Conteneurs (facultatif)", // lang: fr-ok
+  "shell.knowledge.indexContainersHelp": "Séparés par des virgules : une clé d'espace, un site ou un identifiant de lecteur. Vide : tous les conteneurs.", // lang: fr-ok
+  "shell.knowledge.everyone": "Principal « tout le monde » (facultatif)", // lang: fr-ok
+  "shell.knowledge.everyoneHelp": "Le principal que tout membre détient dans l'index, par exemple org:all. Laissez vide si l'index n'en utilise pas.", // lang: fr-ok
+  "shell.knowledge.externalIncomplete": "Une base externe a besoin d'un connecteur et du projet de l'index.", // lang: fr-ok
 };

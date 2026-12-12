@@ -631,4 +631,44 @@ export const partsA: Record<keyof typeof english, string> = {
   "partsA.knowledgeSources.headersLabel": "en-têtes http", // lang: fr-ok
   "partsA.knowledgeSources.secretHeader":
     "{names} ressemble à un identifiant secret : il serait stocké en clair, l'API le refuse donc ici. Placez-le dans un connecteur de connexion.", // lang: fr-ok
+  "partsA.knowledgeExternal.title": "Index externe", // lang: fr-ok
+  "partsA.knowledgeExternal.intro":
+    "Cette base est une fenêtre sur un index que votre organisation exploite. La plateforme n'en détient aucun document et n'écrit jamais dans l'index ; l'index décide, document par document, ce que chacun voit.", // lang: fr-ok
+  "partsA.knowledgeExternal.noControls":
+    "Il n'y a rien à téléverser, synchroniser, réindexer, distiller ou évaluer ici : l'index est alimenté ailleurs.", // lang: fr-ok
+  "partsA.knowledgeExternal.whereTitle": "Ce qu'elle vise", // lang: fr-ok
+  "partsA.knowledgeExternal.connector": "Connecteur", // lang: fr-ok
+  "partsA.knowledgeExternal.project": "Projet dans l'index", // lang: fr-ok
+  "partsA.knowledgeExternal.sources": "Sources", // lang: fr-ok
+  "partsA.knowledgeExternal.containers": "Conteneurs", // lang: fr-ok
+  "partsA.knowledgeExternal.everyone": "Principal « tout le monde »", // lang: fr-ok
+  "partsA.knowledgeExternal.all": "tous", // lang: fr-ok
+  "partsA.knowledgeExternal.none": "aucun", // lang: fr-ok
+  "partsA.knowledgeExternal.statsTitle": "Ce que contient l'index", // lang: fr-ok
+  "partsA.knowledgeExternal.documents": "Documents", // lang: fr-ok
+  "partsA.knowledgeExternal.sections": "Sections", // lang: fr-ok
+  "partsA.knowledgeExternal.restricted": "Documents restreints", // lang: fr-ok
+  "partsA.knowledgeExternal.lastIngest": "Dernier chargement", // lang: fr-ok
+  "partsA.knowledgeExternal.never": "jamais", // lang: fr-ok
+  "partsA.knowledgeExternal.unknown": "non communiqué", // lang: fr-ok
+  "partsA.knowledgeExternal.error":
+    "L'index n'a pas répondu comme il le devrait : {error}", // lang: fr-ok
+  "partsA.knowledgeExternal.editTitle": "Modifier ce qu'elle vise", // lang: fr-ok
+  "partsA.knowledgeExternal.save": "Enregistrer", // lang: fr-ok
+  "partsA.knowledgeExternal.saved": "Enregistré.", // lang: fr-ok
+  "partsA.knowledgeExternal.readOnly":
+    "Seule une personne qui peut élargir la portée de la base peut changer ce qu'elle vise.", // lang: fr-ok
+  "partsA.knowledgeExternal.badge": "Index externe", // lang: fr-ok
+  "partsA.knowledgeExternal.connectorDeleted":
+    "{name} (introuvable parmi les connecteurs)", // lang: fr-ok
+  "partsA.knowledgeIndex.unavailable":
+    "Résultat incomplet : l'index de {bases} n'a pas répondu, ses passages manquent. Cela ne prouve pas que la connaissance se tait. Réessayez plus tard.", // lang: fr-ok
+  "partsA.knowledgeIndex.atSource": "Ouvrir à la source", // lang: fr-ok
+  "partsA.knowledgeIndex.sourceAddress": "Source : {url}", // lang: fr-ok
+  "partsA.knowledgeIndex.language": "Langue de recherche", // lang: fr-ok
+  "partsA.knowledgeIndex.languageHelp":
+    "Une base intégrée trouve les autres formes d'un mot de sa langue. La changer réindexe les passages de la base en arrière-plan.", // lang: fr-ok
+  "partsA.knowledgeIndex.languageSave": "Changer la langue", // lang: fr-ok
+  "partsA.knowledgeIndex.languageReindex":
+    "Réindexation en arrière-plan : les résultats peuvent changer un instant.", // lang: fr-ok
 };

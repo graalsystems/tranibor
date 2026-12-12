@@ -138,6 +138,15 @@ export default function NewProjectKnowledgePage({
             <option value="index">{t("project.knowledgePage.index")}</option>
           </Select>
         </label>
+        <p
+          className="text-xs text-ink-muted"
+          data-testid="knowledge-external-elsewhere"
+        >
+          {t("project.knowledgePage.externalElsewhere")}{" "}
+          <Link href="/knowledge/new" className="underline">
+            {t("shell.knowledge.create")}
+          </Link>
+        </p>
         <div className="flex items-center gap-3">
           <Button type="submit" tone="primary" disabled={busy || reserved}>
             {t("project.knowledgePage.create")}

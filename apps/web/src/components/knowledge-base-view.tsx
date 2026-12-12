@@ -12,6 +12,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { KnowledgeAccess } from "@/components/knowledge-access";
 import { KnowledgeDistill } from "@/components/knowledge-distill";
+import { KnowledgeExternal } from "@/components/knowledge-external";
 import {
   KnowledgeServing,
   KnowledgeStatusBanner,
@@ -37,6 +38,7 @@ import { useMessages, type MessageKey } from "@/lib/i18n";
 import {
   distillationLabel,
   documentStatus,
+  isExternal,
   okfBadge,
   permissionsOf,
   stillConverting,
@@ -160,7 +162,8 @@ export function KnowledgeBaseView({
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) =>
       last.meta.has_more ? (last.meta.next_cursor ?? undefined) : undefined,
-    enabled: base.data !== undefined,
+    // An external base holds no document: nothing to list, and the API would refuse it.
+    enabled: base.data !== undefined && !isExternal(base.data),
     // The rows follow a conversion like the base does: their status changes under the reader's eyes.
     refetchInterval: converting ? 2000 : false,
   });
@@ -230,6 +233,7 @@ export function KnowledgeBaseView({
   const total = base.data.document_count ?? 0;
   const listed = pages.data?.pages.flatMap((page) => page.items) ?? [];
   const can = permissionsOf(base.data);
+  const external = isExternal(base.data);
   // The server's sentence for what this person may not do: shown where the gesture would be.
   const why = base.data.cannot_reason ?? undefined;
   return (
@@ -259,380 +263,420 @@ export function KnowledgeBaseView({
         )}
       </div>
       <KnowledgeStatusBanner base={base.data} />
-      <div className="grid gap-6 lg:grid-cols-2">
-        <KnowledgeUsedBy base={base.data} />
-        <KnowledgeServing
-          base={base.data}
-          canEdit={can.edit}
-          why={why}
-          onChange={(mode) =>
-            void act(() =>
-              api.updateKnowledgeBase(org, slug, { serving_mode: mode }),
-            )
-          }
-        >
-          <div
-            className="space-y-1 border-t border-line pt-3"
-            data-testid="knowledge-distillation"
-          >
-            <p className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-medium text-ink-muted">
-                {t("partsA.knowledgeBase.principlesSkill")}
-              </span>
-              <span>{distillationLabel(base.data.distillation)}</span>
-              {base.data.distillation?.skill ? (
-                <Link
-                  href={skillHref(String(base.data.distillation.skill))}
-                  className="underline"
-                >
-                  {t("partsA.knowledgeBase.review")}
-                </Link>
-              ) : null}
-            </p>
-            <p className="text-xs text-ink-muted">
-              {t("partsA.knowledgeBase.principlesHelp")}
-            </p>
-            {/* The run and the estimate are cards: each takes a line of its own under the buttons. */}
-            <div className="flex flex-wrap items-center gap-2 [&>div]:basis-full [&>section]:basis-full">
-              {can.distill ? (
-                <KnowledgeDistill
-                  org={org}
-                  slug={slug}
-                  onStarted={refresh}
-                  distillation={base.data.distillation}
-                />
-              ) : (
-                <>
+      {external ? (
+        <>
+          <KnowledgeUsedBy base={base.data} />
+          <KnowledgeExternal
+            org={org}
+            base={base.data}
+            canEdit={can.widen}
+            onChange={() => void refresh()}
+          />
+        </>
+      ) : (
+        <>
+          <div className="grid gap-6 lg:grid-cols-2">
+            <KnowledgeUsedBy base={base.data} />
+            <KnowledgeServing
+              base={base.data}
+              canEdit={can.edit}
+              why={why}
+              onChange={(mode) =>
+                void act(() =>
+                  api.updateKnowledgeBase(org, slug, { serving_mode: mode }),
+                )
+              }
+            >
+              <div
+                className="space-y-1 border-t border-line pt-3"
+                data-testid="knowledge-distillation"
+              >
+                <p className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-medium text-ink-muted">
+                    {t("partsA.knowledgeBase.principlesSkill")}
+                  </span>
+                  <span>{distillationLabel(base.data.distillation)}</span>
+                  {base.data.distillation?.skill ? (
+                    <Link
+                      href={skillHref(String(base.data.distillation.skill))}
+                      className="underline"
+                    >
+                      {t("partsA.knowledgeBase.review")}
+                    </Link>
+                  ) : null}
+                </p>
+                <p className="text-xs text-ink-muted">
+                  {t("partsA.knowledgeBase.principlesHelp")}
+                </p>
+                {/* The run and the estimate are cards: each takes a line of its own under the buttons. */}
+                <div className="flex flex-wrap items-center gap-2 [&>div]:basis-full [&>section]:basis-full">
+                  {can.distill ? (
+                    <KnowledgeDistill
+                      org={org}
+                      slug={slug}
+                      onStarted={refresh}
+                      distillation={base.data.distillation}
+                    />
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className={buttonClasses("secondary", "sm")}
+                        disabled
+                        title={why}
+                      >
+                        {t("partsA.knowledge.distill")}
+                      </button>
+                      {why && (
+                        <span className="text-xs text-ink-muted">{why}</span>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            </KnowledgeServing>
+          </div>
+          <Card
+            title={t("partsA.knowledgeBase.documents")}
+            icon={FileText}
+            action={
+              <div className="flex flex-wrap items-center gap-2">
+                {total > 0 && (
                   <button
                     type="button"
                     className={buttonClasses("secondary", "sm")}
-                    disabled
-                    title={why}
+                    title={t("partsA.knowledgeBase.downloadTitle")}
+                    onClick={() => void download()}
                   >
-                    {t("partsA.knowledge.distill")}
+                    <Download
+                      aria-hidden
+                      className="size-3.5"
+                      strokeWidth={2}
+                    />
+                    {t("partsA.knowledgeBase.download")}
                   </button>
-                  {why && <span className="text-xs text-ink-muted">{why}</span>}
+                )}
+                {can.edit && (
+                  <label
+                    className={cn(
+                      buttonClasses("primary", "sm"),
+                      "cursor-pointer focus-within:outline-2 focus-within:outline-accent",
+                    )}
+                  >
+                    <Upload aria-hidden className="size-3.5" strokeWidth={2} />
+                    {t("partsA.knowledgeBase.upload")}
+                    <input
+                      ref={file}
+                      type="file"
+                      multiple
+                      aria-label={t("partsA.knowledgeBase.toUpload")}
+                      className="sr-only"
+                      accept=".docx,.pptx,.xlsx,.pdf,.md,.markdown,.html,.htm,.txt,.yaml,.yml,.json,.toml"
+                      onChange={(event) => {
+                        if (event.target.files?.length)
+                          void upload(event.target.files);
+                      }}
+                    />
+                  </label>
+                )}
+              </div>
+            }
+          >
+            <div className="space-y-3">
+              {can.edit ? (
+                <p className="text-xs text-ink-muted">
+                  {t("partsA.knowledgeBase.formats")}
+                </p>
+              ) : (
+                <p
+                  className="text-sm text-ink-muted"
+                  data-testid="knowledge-read-only"
+                >
+                  {why ?? t("partsA.knowledgeBase.readOnly")}
+                </p>
+              )}
+              {notice && (
+                <p role="status" className="text-sm">
+                  {notice}
+                </p>
+              )}
+              {error && <ErrorNote>{error}</ErrorNote>}
+              {total === 0 ? (
+                <Empty title={t("partsA.knowledgeBase.noDocument")}>
+                  {can.edit
+                    ? t("partsA.knowledgeBase.uploadOrAdd")
+                    : t("partsA.knowledgeBase.nobodyAdded")}
+                </Empty>
+              ) : (
+                <>
+                  <Input
+                    type="search"
+                    aria-label={t("partsA.knowledgeBase.searchByName")}
+                    placeholder={t("partsA.knowledgeBase.searchPlaceholder")}
+                    value={text}
+                    onChange={(event) => setText(event.target.value)}
+                    className="max-w-sm"
+                  />
+                  <div
+                    className="flex flex-wrap gap-2"
+                    role="group"
+                    aria-label={t("partsA.knowledgeBase.filterByStatus")}
+                    data-testid="knowledge-document-filter"
+                  >
+                    {FILTERS.filter(
+                      (f) => f.key === "all" || countOf(counts, f.key) > 0,
+                    ).map((f) => (
+                      <button
+                        key={f.key}
+                        type="button"
+                        aria-pressed={active === f.key}
+                        onClick={() => setFilter(f.key)}
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-pill border px-2.5 py-0.5 text-xs font-medium",
+                          active === f.key
+                            ? "border-line-strong bg-surface-muted text-ink"
+                            : "border-line text-ink-muted hover:text-ink",
+                        )}
+                      >
+                        {f.tone && <Dot tone={f.tone} />}
+                        {t(f.label)}
+                        <span className="font-mono tabular-nums">
+                          {f.key === "all" ? total : countOf(counts, f.key)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  {pages.error ? (
+                    <ErrorNote>{String(pages.error)}</ErrorNote>
+                  ) : !pages.data ? (
+                    <p className="text-sm text-ink-muted">
+                      {t("partsA.knowledgeBase.readingDocuments")}
+                    </p>
+                  ) : listed.length === 0 ? (
+                    <Empty>
+                      {search
+                        ? t("partsA.knowledgeBase.noMatch", { search })
+                        : t("partsA.knowledgeBase.noneInState")}
+                    </Empty>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table
+                        className="w-full text-sm"
+                        data-testid="knowledge-documents"
+                      >
+                        <thead className="text-left text-xs text-ink-muted">
+                          <tr>
+                            <th className="py-1 font-normal">
+                              {t("partsA.knowledgeBase.document")}
+                            </th>
+                            <th className="py-1 font-normal">
+                              {t("partsA.knowledgeBase.status")}
+                            </th>
+                            <th className="py-1 font-normal">
+                              {t("partsA.knowledgeBase.uploadedAt")}
+                            </th>
+                            <th className="py-1 font-normal" />
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {listed.map((doc) => {
+                            const status = documentStatus(doc.status) ?? {
+                              label: doc.status,
+                              tone: "neutral" as const,
+                            };
+                            const lifecycle = okfBadge(doc);
+                            return (
+                              <tr
+                                key={doc.id}
+                                className="border-t border-line align-top"
+                                data-status={doc.status}
+                              >
+                                <td className="py-2 pr-3">
+                                  <button
+                                    type="button"
+                                    className="text-left font-medium hover:underline"
+                                    onClick={() => setShown(doc.id)}
+                                  >
+                                    {doc.title}
+                                  </button>
+                                  <p className="font-mono text-xs text-ink-muted">
+                                    {doc.filename} ·{" "}
+                                    {Math.max(
+                                      1,
+                                      Math.round(doc.size_bytes / 1024),
+                                    )}{" "}
+                                    KiB
+                                    {doc.source_url && (
+                                      <>
+                                        {" · "}
+                                        <a
+                                          href={doc.source_url}
+                                          className="underline"
+                                          target="_blank"
+                                          rel="noreferrer"
+                                        >
+                                          {t("partsA.knowledgeBase.atSource")}
+                                        </a>
+                                      </>
+                                    )}
+                                  </p>
+                                  {doc.error && (
+                                    <p className="mt-1 text-xs text-failed-ink">
+                                      {doc.error}
+                                    </p>
+                                  )}
+                                  {(doc.warnings ?? []).length > 0 && (
+                                    <ul
+                                      className="mt-1 text-xs text-waiting-ink"
+                                      data-testid={`document-warnings-${doc.id}`}
+                                    >
+                                      {(doc.warnings ?? []).map((warning) => (
+                                        <li key={warning}>
+                                          {t("partsA.knowledge.cut", {
+                                            reason: warning,
+                                          })}
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  )}
+                                </td>
+                                <td className="py-2 pr-3">
+                                  <Badge tone={status.tone}>
+                                    {status.label}
+                                  </Badge>
+                                  {lifecycle && (
+                                    <span
+                                      className="ml-1"
+                                      title={lifecycle.title}
+                                      data-testid={`document-okf-${doc.id}`}
+                                    >
+                                      <Badge tone={lifecycle.tone}>
+                                        {lifecycle.label}
+                                      </Badge>
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="py-2 pr-3 text-xs text-ink-muted">
+                                  {doc.created_at
+                                    ? relative(doc.created_at)
+                                    : "—"}
+                                </td>
+                                <td className="py-2">
+                                  <div className="flex justify-end gap-2">
+                                    {doc.status === "failed" && can.edit && (
+                                      <button
+                                        type="button"
+                                        className={buttonClasses(
+                                          "secondary",
+                                          "sm",
+                                        )}
+                                        onClick={() =>
+                                          void act(() =>
+                                            api.convertKnowledgeDocument(
+                                              org,
+                                              slug,
+                                              doc.id,
+                                            ),
+                                          )
+                                        }
+                                      >
+                                        {t("partsA.knowledgeBase.convertAgain")}
+                                      </button>
+                                    )}
+                                    {can.edit ? (
+                                      <button
+                                        type="button"
+                                        className={buttonClasses(
+                                          "danger",
+                                          "sm",
+                                        )}
+                                        onClick={() =>
+                                          void act(() =>
+                                            api.deleteKnowledgeDocument(
+                                              org,
+                                              slug,
+                                              doc.id,
+                                            ),
+                                          )
+                                        }
+                                      >
+                                        {t("partsA.knowledgeBase.delete")}
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        className={buttonClasses(
+                                          "danger",
+                                          "sm",
+                                        )}
+                                        disabled
+                                        title={why}
+                                      >
+                                        {t("partsA.knowledgeBase.delete")}
+                                      </button>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                  {pages.data && listed.length > 0 && (
+                    <div
+                      className="flex flex-wrap items-center gap-3 text-xs text-ink-muted"
+                      data-testid="knowledge-documents-shown"
+                    >
+                      <span>
+                        {t("partsA.knowledgeBase.shown", {
+                          count: listed.length,
+                        })}
+                        {!search && (
+                          <>
+                            {" "}
+                            {t("partsA.knowledgeBase.ofTotal", {
+                              total:
+                                active === "all"
+                                  ? total
+                                  : countOf(counts, active),
+                            })}
+                          </>
+                        )}
+                      </span>
+                      {pages.hasNextPage && (
+                        <button
+                          type="button"
+                          className={buttonClasses("secondary", "sm")}
+                          disabled={pages.isFetchingNextPage}
+                          onClick={() => void pages.fetchNextPage()}
+                        >
+                          {t("partsA.knowledgeBase.more")}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </>
               )}
             </div>
-          </div>
-        </KnowledgeServing>
-      </div>
-      <Card
-        title={t("partsA.knowledgeBase.documents")}
-        icon={FileText}
-        action={
-          <div className="flex flex-wrap items-center gap-2">
-            {total > 0 && (
-              <button
-                type="button"
-                className={buttonClasses("secondary", "sm")}
-                title={t("partsA.knowledgeBase.downloadTitle")}
-                onClick={() => void download()}
-              >
-                <Download aria-hidden className="size-3.5" strokeWidth={2} />
-                {t("partsA.knowledgeBase.download")}
-              </button>
-            )}
-            {can.edit && (
-              <label
-                className={cn(
-                  buttonClasses("primary", "sm"),
-                  "cursor-pointer focus-within:outline-2 focus-within:outline-accent",
-                )}
-              >
-                <Upload aria-hidden className="size-3.5" strokeWidth={2} />
-                {t("partsA.knowledgeBase.upload")}
-                <input
-                  ref={file}
-                  type="file"
-                  multiple
-                  aria-label={t("partsA.knowledgeBase.toUpload")}
-                  className="sr-only"
-                  accept=".docx,.pptx,.xlsx,.pdf,.md,.markdown,.html,.htm,.txt,.yaml,.yml,.json,.toml"
-                  onChange={(event) => {
-                    if (event.target.files?.length)
-                      void upload(event.target.files);
-                  }}
-                />
-              </label>
-            )}
-          </div>
-        }
-      >
-        <div className="space-y-3">
-          {can.edit ? (
-            <p className="text-xs text-ink-muted">
-              {t("partsA.knowledgeBase.formats")}
-            </p>
-          ) : (
-            <p
-              className="text-sm text-ink-muted"
-              data-testid="knowledge-read-only"
-            >
-              {why ?? t("partsA.knowledgeBase.readOnly")}
-            </p>
+          </Card>
+          <KnowledgeSources
+            org={org}
+            slug={slug}
+            sources={base.data.sources ?? []}
+            onChange={() => void refresh()}
+            canEdit={can.edit}
+          />
+          {base.data.serving_mode === "index" && (
+            <KnowledgeIndex
+              org={org}
+              base={base.data}
+              onChange={() => void refresh()}
+              canEdit={can.edit}
+            />
           )}
-          {notice && (
-            <p role="status" className="text-sm">
-              {notice}
-            </p>
-          )}
-          {error && <ErrorNote>{error}</ErrorNote>}
-          {total === 0 ? (
-            <Empty title={t("partsA.knowledgeBase.noDocument")}>
-              {can.edit
-                ? t("partsA.knowledgeBase.uploadOrAdd")
-                : t("partsA.knowledgeBase.nobodyAdded")}
-            </Empty>
-          ) : (
-            <>
-              <Input
-                type="search"
-                aria-label={t("partsA.knowledgeBase.searchByName")}
-                placeholder={t("partsA.knowledgeBase.searchPlaceholder")}
-                value={text}
-                onChange={(event) => setText(event.target.value)}
-                className="max-w-sm"
-              />
-              <div
-                className="flex flex-wrap gap-2"
-                role="group"
-                aria-label={t("partsA.knowledgeBase.filterByStatus")}
-                data-testid="knowledge-document-filter"
-              >
-                {FILTERS.filter(
-                  (f) => f.key === "all" || countOf(counts, f.key) > 0,
-                ).map((f) => (
-                  <button
-                    key={f.key}
-                    type="button"
-                    aria-pressed={active === f.key}
-                    onClick={() => setFilter(f.key)}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-pill border px-2.5 py-0.5 text-xs font-medium",
-                      active === f.key
-                        ? "border-line-strong bg-surface-muted text-ink"
-                        : "border-line text-ink-muted hover:text-ink",
-                    )}
-                  >
-                    {f.tone && <Dot tone={f.tone} />}
-                    {t(f.label)}
-                    <span className="font-mono tabular-nums">
-                      {f.key === "all" ? total : countOf(counts, f.key)}
-                    </span>
-                  </button>
-                ))}
-              </div>
-              {pages.error ? (
-                <ErrorNote>{String(pages.error)}</ErrorNote>
-              ) : !pages.data ? (
-                <p className="text-sm text-ink-muted">
-                  {t("partsA.knowledgeBase.readingDocuments")}
-                </p>
-              ) : listed.length === 0 ? (
-                <Empty>
-                  {search
-                    ? t("partsA.knowledgeBase.noMatch", { search })
-                    : t("partsA.knowledgeBase.noneInState")}
-                </Empty>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table
-                    className="w-full text-sm"
-                    data-testid="knowledge-documents"
-                  >
-                    <thead className="text-left text-xs text-ink-muted">
-                      <tr>
-                        <th className="py-1 font-normal">
-                          {t("partsA.knowledgeBase.document")}
-                        </th>
-                        <th className="py-1 font-normal">
-                          {t("partsA.knowledgeBase.status")}
-                        </th>
-                        <th className="py-1 font-normal">
-                          {t("partsA.knowledgeBase.uploadedAt")}
-                        </th>
-                        <th className="py-1 font-normal" />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {listed.map((doc) => {
-                        const status = documentStatus(doc.status) ?? {
-                          label: doc.status,
-                          tone: "neutral" as const,
-                        };
-                        const lifecycle = okfBadge(doc);
-                        return (
-                          <tr
-                            key={doc.id}
-                            className="border-t border-line align-top"
-                            data-status={doc.status}
-                          >
-                            <td className="py-2 pr-3">
-                              <button
-                                type="button"
-                                className="text-left font-medium hover:underline"
-                                onClick={() => setShown(doc.id)}
-                              >
-                                {doc.title}
-                              </button>
-                              <p className="font-mono text-xs text-ink-muted">
-                                {doc.filename} ·{" "}
-                                {Math.max(1, Math.round(doc.size_bytes / 1024))}{" "}
-                                KiB
-                                {doc.source_url && (
-                                  <>
-                                    {" · "}
-                                    <a
-                                      href={doc.source_url}
-                                      className="underline"
-                                      target="_blank"
-                                      rel="noreferrer"
-                                    >
-                                      {t("partsA.knowledgeBase.atSource")}
-                                    </a>
-                                  </>
-                                )}
-                              </p>
-                              {doc.error && (
-                                <p className="mt-1 text-xs text-failed-ink">
-                                  {doc.error}
-                                </p>
-                              )}
-                              {(doc.warnings ?? []).length > 0 && (
-                                <ul
-                                  className="mt-1 text-xs text-waiting-ink"
-                                  data-testid={`document-warnings-${doc.id}`}
-                                >
-                                  {(doc.warnings ?? []).map((warning) => (
-                                    <li key={warning}>
-                                      {t("partsA.knowledge.cut", {
-                                        reason: warning,
-                                      })}
-                                    </li>
-                                  ))}
-                                </ul>
-                              )}
-                            </td>
-                            <td className="py-2 pr-3">
-                              <Badge tone={status.tone}>{status.label}</Badge>
-                              {lifecycle && (
-                                <span
-                                  className="ml-1"
-                                  title={lifecycle.title}
-                                  data-testid={`document-okf-${doc.id}`}
-                                >
-                                  <Badge tone={lifecycle.tone}>
-                                    {lifecycle.label}
-                                  </Badge>
-                                </span>
-                              )}
-                            </td>
-                            <td className="py-2 pr-3 text-xs text-ink-muted">
-                              {doc.created_at ? relative(doc.created_at) : "—"}
-                            </td>
-                            <td className="py-2">
-                              <div className="flex justify-end gap-2">
-                                {doc.status === "failed" && can.edit && (
-                                  <button
-                                    type="button"
-                                    className={buttonClasses("secondary", "sm")}
-                                    onClick={() =>
-                                      void act(() =>
-                                        api.convertKnowledgeDocument(
-                                          org,
-                                          slug,
-                                          doc.id,
-                                        ),
-                                      )
-                                    }
-                                  >
-                                    {t("partsA.knowledgeBase.convertAgain")}
-                                  </button>
-                                )}
-                                {can.edit ? (
-                                  <button
-                                    type="button"
-                                    className={buttonClasses("danger", "sm")}
-                                    onClick={() =>
-                                      void act(() =>
-                                        api.deleteKnowledgeDocument(
-                                          org,
-                                          slug,
-                                          doc.id,
-                                        ),
-                                      )
-                                    }
-                                  >
-                                    {t("partsA.knowledgeBase.delete")}
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    className={buttonClasses("danger", "sm")}
-                                    disabled
-                                    title={why}
-                                  >
-                                    {t("partsA.knowledgeBase.delete")}
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-              {pages.data && listed.length > 0 && (
-                <div
-                  className="flex flex-wrap items-center gap-3 text-xs text-ink-muted"
-                  data-testid="knowledge-documents-shown"
-                >
-                  <span>
-                    {t("partsA.knowledgeBase.shown", { count: listed.length })}
-                    {!search && (
-                      <>
-                        {" "}
-                        {t("partsA.knowledgeBase.ofTotal", {
-                          total:
-                            active === "all" ? total : countOf(counts, active),
-                        })}
-                      </>
-                    )}
-                  </span>
-                  {pages.hasNextPage && (
-                    <button
-                      type="button"
-                      className={buttonClasses("secondary", "sm")}
-                      disabled={pages.isFetchingNextPage}
-                      onClick={() => void pages.fetchNextPage()}
-                    >
-                      {t("partsA.knowledgeBase.more")}
-                    </button>
-                  )}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      </Card>
-      <KnowledgeSources
-        org={org}
-        slug={slug}
-        sources={base.data.sources ?? []}
-        onChange={() => void refresh()}
-        canEdit={can.edit}
-      />
-      {base.data.serving_mode === "index" && (
-        <KnowledgeIndex
-          org={org}
-          base={base.data}
-          onChange={() => void refresh()}
-          canEdit={can.edit}
-        />
+        </>
       )}
       <KnowledgeAccess
         org={org}

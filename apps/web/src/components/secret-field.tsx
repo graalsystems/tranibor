@@ -171,6 +171,7 @@ export function SecretField({
           onChange={(next) => onChange?.(next)}
           allowReference={allowReference}
         />
+        {hint && <SecretHint hint={hint} field={field} />}
       </div>
     );
   }
