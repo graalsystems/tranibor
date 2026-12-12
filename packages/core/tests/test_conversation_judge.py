@@ -109,6 +109,44 @@ async def test_a_malformed_judge_answer_fails_the_case() -> None:
         assert result.results[0].failures[0].kind == "rubric"
 
 
+async def test_a_verdict_written_after_prose_is_read_and_still_validated() -> None:
+    """Live finding 2026-12-12: the gateway does not always hold the judge to a JSON answer, and it wrote a
+    sentence of reasoning before its verdict; that verdict counts, validated like any other."""
+    verdict = json.dumps(
+        {
+            "scores": [
+                {"criterion": CLEAR, "score": 1, "reason": "x"},
+                {"criterion": CALM, "score": 1, "reason": "y"},
+            ]
+        }
+    )
+    for content in (f"The answer is clear and calm.\n\n{verdict}", f"Thinking {{about it}}. {verdict} Done."):
+        result = await _play(Model(_say(content)))
+        assert result.passed, result.results[0].failures
+    low = json.dumps(
+        {
+            "scores": [
+                {"criterion": CLEAR, "score": 0.2, "reason": "x"},
+                {"criterion": CALM, "score": 1, "reason": "y"},
+            ]
+        }
+    )
+    assert not (await _play(Model(_say(f"Some prose. {low}")))).passed
+    bad = json.dumps({"scores": [{"criterion": CLEAR, "score": 1, "reason": "x"}]})  # one missing
+    assert not (await _play(Model(_say(f"Some prose. {bad}")))).passed
+    assert not (await _play(Model(_say('Prose and {"other": 1} only.')))).passed
+
+
+async def test_the_judge_reads_what_each_tool_answered() -> None:
+    """A criterion scores the answer against what was read ("from the reader's result"): the transcript the
+    judge reads holds each tool's answer, not only its call."""
+    judge = Model(_scores(1, 1))
+    await _play(judge)
+    transcript = judge.bodies[0]["messages"][1]["content"]
+    assert f"TOOL CALL: {QUOTE}" in transcript
+    assert 'TOOL RESULT: {"price": 12.34}' in transcript
+
+
 async def test_a_judge_that_refuses_or_fails_fails_the_case() -> None:
     refusal = {"role": "assistant", "content": None, "refusal": "I cannot help with that"}
     refused = await _play(Model(refusal))
