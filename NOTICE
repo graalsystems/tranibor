@@ -33,13 +33,12 @@ own licence and its own notices:
 
 Embedded in the web console (apps/web):
 
-  Radix Colors        MIT          colour scales of the console's theme
-                                   (apps/web/src/styles/theme.css)
-                                   Copyright (c) 2022 WorkOS
-  Geist, Geist Mono   OFL-1.1      the console's typefaces, self-hosted from the
-                                   `geist` package
-                                   Copyright (c) 2023 Vercel, in collaboration
-                                   with basement.studio
+  graal design system  Apache-2.0  the console's tokens, colour roles, typefaces and
+                                   theme contract (`@graal/*` packages). It carries
+                                   its own notices, among them the Geist and Geist
+                                   Mono typefaces (OFL-1.1, Copyright 2024 The Geist
+                                   Project Authors) and colour scales derived from
+                                   Radix Colors (MIT, Copyright (c) 2022 WorkOS)
   Lucide              ISC          the console's icons (`lucide-react`)
                                    Copyright (c) 2026 Lucide Icons and Contributors;
                                    the icons Lucide derives from Feather are MIT,

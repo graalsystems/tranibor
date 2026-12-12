@@ -1,0 +1,18 @@
+{
+  "name": "budget-hairline-border",
+  "description": "The hairline border is invisible",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "tokens": {
+          "dark": {
+            "border": "#0d0e11"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "name": "font-too-many-faces",
+  "description": "At most eight faces",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "fonts": {
+          "sans": {
+            "family": "Many",
+            "weight": 400,
+            "faces": [
+              {
+                "src": "many-0.woff2",
+                "weight": 400,
+                "style": "normal"
+              },
+              {
+                "src": "many-1.woff2",
+                "weight": 400,
+                "style": "normal"
+              },
+              {
+                "src": "many-2.woff2",
+                "weight": 400,
+                "style": "normal"
+              },
+              {
+                "src": "many-3.woff2",
+                "weight": 400,
+                "style": "normal"
+              },
+              {
+                "src": "many-4.woff2",
+                "weight": 400,
+                "style": "normal"
+              },
+              {
+                "src": "many-5.woff2",
+                "weight": 400,
+                "style": "normal"
+              },
+              {
+                "src": "many-6.woff2",
+                "weight": 400,
+                "style": "normal"
+              },
+              {
+                "src": "many-7.woff2",
+                "weight": 400,
+                "style": "normal"
+              },
+              {
+                "src": "many-8.woff2",
+                "weight": 400,
+                "style": "normal"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

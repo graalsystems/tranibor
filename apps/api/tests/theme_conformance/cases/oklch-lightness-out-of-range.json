@@ -1,0 +1,18 @@
+{
+  "name": "oklch-lightness-out-of-range",
+  "description": "L above 1",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "tokens": {
+          "dark": {
+            "primary": "oklch(1.5 0.1 100)"
+          }
+        }
+      }
+    }
+  ]
+}

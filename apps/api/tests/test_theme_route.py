@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Iterator
 from typing import Any
 
@@ -12,7 +13,7 @@ import tranibor_contracts as contracts
 from httpx import AsyncClient
 from tranibor_api.extensions import declare_theme_provider, reset
 
-from .theme_fixtures import SAMPLE_THEME, sample
+from .theme_fixtures import LEGACY_SAMPLE_THEME, SAMPLE_THEME, sample
 
 
 @pytest.fixture(autouse=True)
@@ -57,6 +58,29 @@ async def test_a_provider_theme_is_served_and_matches_the_contract(client: Async
     assert seen[0][0] is not None and seen[0][1] is None
 
 
+async def test_a_theme_in_the_legacy_role_names_is_served_in_the_graal_names(client: AsyncClient) -> None:
+    """Until 0.34.0 a provider written for the former vocabulary still works: the route renames it."""
+    declare_theme_provider(lambda session, org: copy.deepcopy(LEGACY_SAMPLE_THEME))
+    response = await client.get("/api/v1/theme")
+    assert response.headers["x-tranibor-theme"] == "provided"
+    assert response.json() == SAMPLE_THEME
+    jsonschema.validate(response.json(), _schema())
+
+
+async def test_a_source_theme_that_extends_a_shipped_one_is_served_flat(client: AsyncClient) -> None:
+    declare_theme_provider(lambda session, org: sample(extends="graal-night"))
+    body = (await client.get("/api/v1/theme")).json()
+    assert "extends" not in body and body["radius"]["control"] == 2  # the theme's own radius wins per key
+    assert body["radius"]["pill"] == 0 and body["schema_version"] == 1
+
+
+async def test_a_theme_that_references_a_file_off_the_api_is_never_served(client: AsyncClient) -> None:
+    declare_theme_provider(lambda session, org: sample(logo="/static/logo.svg"))
+    response = await client.get("/api/v1/theme")
+    assert response.json()["id"] == "default"
+    assert response.headers["x-tranibor-theme"] == "fallback"
+
+
 async def test_an_async_provider_is_awaited_and_gets_the_organisation(client: AsyncClient) -> None:
     orgs: list[str | None] = []
 
@@ -90,16 +114,18 @@ async def test_a_provider_that_raises_falls_back_to_the_default(client: AsyncCli
 
 async def test_an_invalid_theme_is_never_served_and_the_log_names_the_violation(client: AsyncClient) -> None:
     bad = sample()
-    bad["tokens"]["light"]["ink"] = "#000000"
-    bad["tokens"]["light"]["surface"] = "#ffffff"
-    bad["tokens"]["light"]["raised"] = "#ffffff"
+    bad["tokens"]["light"]["foreground"] = "#000000"
+    bad["tokens"]["light"]["background"] = "#ffffff"
+    bad["tokens"]["light"]["surface-1"] = "#ffffff"
     declare_theme_provider(lambda session, org: bad)
     with structlog.testing.capture_logs() as logs:
         response = await client.get("/api/v1/theme")
     assert response.json()["id"] == "default"
     assert response.headers["x-choregos-theme"] == "fallback"
     event = next(entry for entry in logs if entry["event"] == "theme.invalid")
-    assert any("ink on surface: too hard" in violation for violation in event["violations"])
+    assert any(
+        "primary ink" in violation or "foreground on" in violation for violation in event["violations"]
+    )
 
 
 async def test_etag_gives_a_304(client: AsyncClient) -> None:

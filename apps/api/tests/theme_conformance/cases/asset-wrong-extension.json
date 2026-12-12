@@ -1,0 +1,14 @@
+{
+  "name": "asset-wrong-extension",
+  "description": "Only svg, png, ico and woff2",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "logo": "logo.exe"
+      }
+    }
+  ]
+}

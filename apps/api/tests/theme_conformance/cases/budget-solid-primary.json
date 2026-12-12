@@ -1,0 +1,19 @@
+{
+  "name": "budget-solid-primary",
+  "description": "Text on the primary fill",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "tokens": {
+          "dark": {
+            "primary": "#2a2a2a",
+            "primary-foreground": "#303030"
+          }
+        }
+      }
+    }
+  ]
+}

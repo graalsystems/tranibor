@@ -1,0 +1,18 @@
+{
+  "name": "budget-active-foreground-on-primary-subtle",
+  "description": "Text on the active element",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "tokens": {
+          "dark": {
+            "primary-subtle": "#808080"
+          }
+        }
+      }
+    }
+  ]
+}

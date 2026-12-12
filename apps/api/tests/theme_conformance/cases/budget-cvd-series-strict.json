@@ -1,0 +1,25 @@
+{
+  "name": "budget-cvd-series-strict",
+  "description": "The same, refused with strict",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "tokens": {
+          "dark": {
+            "chart-1": "#4d8dff",
+            "chart-2": "#4e8dff",
+            "chart-3": "#4d8eff",
+            "chart-4": "#4e8eff",
+            "chart-5": "#4f8dff"
+          }
+        }
+      }
+    }
+  ],
+  "options": {
+    "strict": true
+  }
+}

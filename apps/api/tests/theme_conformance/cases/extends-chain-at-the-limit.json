@@ -1,0 +1,31 @@
+{
+  "name": "extends-chain-at-the-limit",
+  "description": "A chain of four parents is allowed",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "deep",
+        "extends": "chain-1"
+      }
+    }
+  ],
+  "shipped": {
+    "chain-1": {
+      "schema_version": 1,
+      "id": "chain-1",
+      "extends": "chain-2"
+    },
+    "chain-2": {
+      "schema_version": 1,
+      "id": "chain-2",
+      "extends": "chain-3"
+    },
+    "chain-3": {
+      "schema_version": 1,
+      "id": "chain-3",
+      "extends": "graal"
+    }
+  }
+}

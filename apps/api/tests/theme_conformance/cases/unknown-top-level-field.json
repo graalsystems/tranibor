@@ -1,0 +1,14 @@
+{
+  "name": "unknown-top-level-field",
+  "description": "No free-form field",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "css": "body{display:none}"
+      }
+    }
+  ]
+}

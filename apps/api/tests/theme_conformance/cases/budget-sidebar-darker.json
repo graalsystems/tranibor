@@ -1,0 +1,18 @@
+{
+  "name": "budget-sidebar-darker",
+  "description": "The sidebar is lighter than the page",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "tokens": {
+          "dark": {
+            "sidebar": "#2a2d33"
+          }
+        }
+      }
+    }
+  ]
+}

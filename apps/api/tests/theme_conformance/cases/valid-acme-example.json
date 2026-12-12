@@ -1,0 +1,50 @@
+{
+  "name": "valid-acme-example",
+  "description": "The example client theme resolves without a violation",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "$schema": "https://unpkg.com/@graal/theme@0.1/theme.schema.json",
+        "schema_version": 1,
+        "id": "acme",
+        "extends": "graal",
+        "product_name": "Acme Data",
+        "default_mode": "light",
+        "tokens": {
+          "light": {
+            "primary": "#0057ff",
+            "primary-text": "#0046cc"
+          },
+          "dark": {
+            "primary": "#2563eb",
+            "primary-text": "#9dbbff"
+          }
+        },
+        "radius": {
+          "control": 2,
+          "surface": 4
+        },
+        "fonts": {
+          "title": {
+            "family": "Inter Display",
+            "weight": 600,
+            "faces": [
+              {
+                "src": "inter-display-600.woff2",
+                "weight": 600,
+                "style": "normal"
+              }
+            ]
+          }
+        },
+        "logo": "acme-logo.svg",
+        "logo_dark": "acme-logo-dark.svg",
+        "favicon": "favicon.svg",
+        "footer": {
+          "text": "Acme Data, powered by graal"
+        }
+      }
+    }
+  ]
+}
