@@ -4089,6 +4089,8 @@ export type KnowledgeBaseCreate = {
   /** an `external` base: the name of the organisation's `knowledge-index` connector */
   index_connector?: string | null;
   index_config?: KnowledgeIndexConfig;
+  /** a built-in base's search language (S93-04): `simple` finds words as written; another also finds the forms of a word in that language (PostgreSQL text-search configuration). Not for an `external` base */
+  language?: "simple" | "french" | "english" | "german" | "spanish" | "italian" | "dutch" | "portuguese";
 };
 
 export type ProjectKnowledgeBaseCreate = {
@@ -4113,6 +4115,8 @@ export type KnowledgeBasePatch = {
   /** an `external` base: the name of the organisation's `knowledge-index` connector */
   index_connector?: string | null;
   index_config?: KnowledgeIndexConfig;
+  /** a built-in base's search language (S93-04); a change re-tokenises its indexed chunks in place */
+  language?: "simple" | "french" | "english" | "german" | "spanish" | "italian" | "dutch" | "portuguese" | null;
 };
 
 export type AskKnowledgeBase = {
@@ -4340,6 +4344,8 @@ export type KnowledgeBase = {
   index_backend?: "builtin" | "external";
   index_connector?: string | null;
   index_config?: KnowledgeIndexConfig;
+  /** a built-in base's search language (S93-04) */
+  language?: "simple" | "french" | "english" | "german" | "spanish" | "italian" | "dutch" | "portuguese";
   status: string;
   document_count?: number;
   documents_by_status?: {

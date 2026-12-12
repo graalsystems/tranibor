@@ -12961,6 +12961,7 @@ components:
         index_backend: { type: string, enum: [builtin, external], default: builtin, description: "`builtin`: the platform indexes the documents it holds; `external`: the base is a window on an index the organisation runs (ADR 0291): it has no sources or uploads, requires `serving_mode: index` and an `index_connector`" }
         index_connector: { type: [string, "null"], description: "an `external` base: the name of the organisation's `knowledge-index` connector" }
         index_config: { $ref: "#/components/schemas/KnowledgeIndexConfig" }
+        language: { type: string, enum: [simple, french, english, german, spanish, italian, dutch, portuguese], default: simple, description: "a built-in base's search language (S93-04): `simple` finds words as written; another also finds the forms of a word in that language (PostgreSQL text-search configuration). Not for an `external` base" }
     ProjectKnowledgeBaseCreate:
       type: object
       required: [slug, name]
@@ -12985,6 +12986,7 @@ components:
         hidden_from_ask: { type: [boolean, "null"], description: "`agent:manage` only: when true no Ask conversation is ever served the base (S63-71)" }
         index_connector: { type: [string, "null"], description: "an `external` base: the name of the organisation's `knowledge-index` connector" }
         index_config: { $ref: "#/components/schemas/KnowledgeIndexConfig" }
+        language: { type: [string, "null"], enum: [simple, french, english, german, spanish, italian, dutch, portuguese, null], description: "a built-in base's search language (S93-04); a change re-tokenises its indexed chunks in place" }
     AskKnowledgeBase:
       type: object
       required: [slug, name, scope, serving_mode, restricted, hidden_from_ask, groups, projects, grants, searched_by_ask]
@@ -13199,6 +13201,7 @@ components:
         index_backend: { type: string, enum: [builtin, external], description: "`external`: a window on an index the organisation runs (ADR 0291)" }
         index_connector: { type: [string, "null"] }
         index_config: { $ref: "#/components/schemas/KnowledgeIndexConfig" }
+        language: { type: string, enum: [simple, french, english, german, spanish, italian, dutch, portuguese], description: "a built-in base's search language (S93-04)" }
         status: { type: string }
         document_count: { type: integer }
         documents_by_status: { type: object, additionalProperties: { type: integer } }
