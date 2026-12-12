@@ -14,8 +14,12 @@ def test_the_spec_declares_the_connection_and_its_secret() -> None:
     assert spec is not None
     assert spec.secret_fields == ("token",) and spec.capabilities == ("knowledge-index",)
     schema = spec.config_schema
-    assert schema["properties"]["base_url"] == {"type": "string", "format": "uri"}
-    assert "tenant" in schema["properties"] and schema["required"] == ["base_url"]
+    base_url = schema["properties"]["base_url"]
+    assert (base_url["type"], base_url["format"]) == ("string", "uri") and base_url["description"]
+    assert schema["required"] == ["base_url"]
+    # The form says what the token must be next to the tenant: the secret itself is never a setting.
+    assert "role `service`" in schema["properties"]["tenant"]["description"]
+    assert "token" not in schema["properties"]
     assert ("knowledge-index", "ecphoria", spec) in registry.connector_types()
     assert registry.available("knowledge-index") == ["ecphoria", "fake"]
 

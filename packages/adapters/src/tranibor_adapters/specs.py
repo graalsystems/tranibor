@@ -694,13 +694,9 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
                 },
                 "tenant": {
                     **_TEXT,
-                    "description": "the index's tenant that holds the documents; empty: the key's own",
-                },
-                "token": {
-                    "type": "string",
-                    "title": "token",
-                    "x-help": "a key of role `service`, which may read as any person: a high-value secret, "
-                    "stored as a reference (env:NAME), never as a value",
+                    "description": "the index's tenant that holds the documents; empty: the key's own. The "
+                    "token below must be a key of role `service` of that tenant: it may read as any person, "
+                    "so it is a high-value secret, stored as a reference (env:NAME), never as a value",
                 },
             },
             ("base_url",),
