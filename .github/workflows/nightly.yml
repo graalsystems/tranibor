@@ -520,6 +520,10 @@ jobs:
           gh release download --repo "$GITHUB_REPOSITORY" --pattern tranibor-linux-x86_64 --dir "$RUNNER_TEMP"
           chmod +x "$RUNNER_TEMP/tranibor-linux-x86_64"
           "$RUNNER_TEMP/tranibor-linux-x86_64" --version
+      - name: the scripted agent, over that release's runner image (a run's stage is a container of it, #3011)
+        run: |
+          version="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          uv run python tools/personal_install_check.py scripted-runner --version "${version#v}"
       - name: the owner's request, from init to done
         run: uv run python tools/personal_install_check.py run --tranibor "$RUNNER_TEMP/tranibor-linux-x86_64" --data-dir "$TRANIBOR_DATA_DIR" --stage-timeout 600
       - name: logs of the installation

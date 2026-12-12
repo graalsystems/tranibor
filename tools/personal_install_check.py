@@ -4,17 +4,23 @@
 
 What the person does, with the CLI they would use and nothing else of the platform:
 
-    tools/personal_install_check.py images      # build the five images the bundle runs (a PR has no release)
+    tools/personal_install_check.py images      # build the five images the bundle runs (a PR has no release),
+                                                # and a runner image with the scripted agent in it
     tools/personal_install_check.py manifest    # name them by digest in the CLI's release manifest
     tools/personal_install_check.py run         # init, up, a request, two approvals, done
-    # nightly: `run --tranibor <the released binary>`, no `images`, no `manifest`: the release's own digests
+    # nightly: `scripted-runner` over the released runner image, then `run --tranibor <the released binary>`;
+    # no `images`, no `manifest`: the release's own digests
 
 `run` drives `tranibor local` as a subprocess (`init`, `up`, `runner login claude`, `open`) and then the
 console's REST API as the owner, signed in by an owner ticket on the loopback door:
 
 1. `init` and `up` write the data directory and start the bundle, then enrol and start the runner. A scripted
-   ACP agent stands in for the vendor's adapter: an executable named `claude-agent-acp` first on the `PATH`
-   the runner is started with (the vendor's CLI of a run is that adapter and nothing else, ADR 0264 §4).
+   ACP agent stands in for the vendor's adapter: `claude-agent-acp` in the runner image the runner starts its
+   runs in (the vendor's CLI of a run is that adapter and nothing else, ADR 0264 §4). `tranibor local up`
+   writes `runs.mode: docker`, so a run's stage and its agent are containers of that image
+   (`ghcr.io/…/tranibor-runner:<version>`): `images` and `scripted-runner` build it under that very tag,
+   and `docker run` takes a local tag without pulling it. An adapter on the host's `PATH` is never started
+   (#3011).
 2. A fake subscription token (the shape of a Claude one, no account behind it) is handed to the runner on
    standard input, as `runner login claude` takes it.
 3. The owner's ticket opens the console; the work item is filed in the owner's personal space, the workflow
@@ -45,6 +51,7 @@ import shlex
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -68,6 +75,14 @@ IMAGES: dict[str, tuple[str, str | None]] = {
     "outpost": ("docker/outpost.Dockerfile", None),
     "relay": ("docker/relay.Dockerfile", None),
 }
+
+#: The runner image the check's runs start in, built from this tree: the cluster tests' runner (the runner's
+#: venv, its entrypoint and its user, without the agent toolchain that takes half an hour to build), which
+#: `scripted_runner_argv` then overlays with the scripted agent. Not in the manifest: the outpost names the
+#: runner image by its tag (`runhost_docker.default_image`), never by digest.
+RUNNER_DOCKERFILE = "tests/cluster/assets/runner.Dockerfile"
+#: Where the scripted agent sits in that image; the runner's `python3` runs it (standard library only).
+SCRIPTED_AGENT_DIR = "/opt/scripted-agent"
 
 #: A Claude subscription token as the vendor writes one, and nothing behind it. The runner refuses anything
 #: that is not a whole token of this shape (`tranibor-outpost personal login`), so the check cannot use a
@@ -134,6 +149,49 @@ def build_argv(component: str, version: str, *, outpost_dir: Path | None = None)
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 
 
+def runner_build_argv(version: str) -> list[str]:
+    """`docker build` of the runner image from this tree, under the tag the outpost starts its runs in."""
+    return ["docker", "build", "-f", RUNNER_DOCKERFILE, "-t", image_ref("runner", version), "."]
+
+
+def scripted_runner_dockerfile(base: str) -> str:
+    """A layer over `base` whose `claude-agent-acp` (and the `claude-code-acp` a stage may still name) is the
+    scripted agent. World-readable and executable: the agent's own container runs it as another uid, on a
+    read-only root (ADR 0146). Back to the runner's user, the way `base` ends."""
+    return (
+        f"FROM {base}\n"
+        "USER 0\n"
+        f"COPY fake_agent.py claude-agent-acp {SCRIPTED_AGENT_DIR}/\n"
+        f"RUN chmod 0755 {SCRIPTED_AGENT_DIR} {SCRIPTED_AGENT_DIR}/claude-agent-acp"
+        f" && chmod 0644 {SCRIPTED_AGENT_DIR}/fake_agent.py"
+        f" && ln -sf {SCRIPTED_AGENT_DIR}/claude-agent-acp /usr/local/bin/claude-agent-acp"
+        f" && ln -sf {SCRIPTED_AGENT_DIR}/claude-agent-acp /usr/local/bin/claude-code-acp\n"
+        "USER 1000\n"
+    )
+
+
+def scripted_runner_context(directory: Path, base: str, scenario: Mapping[str, Any] = SCENARIO) -> Path:
+    """The build context of the scripted layer: its Dockerfile, the fake agent, and the `claude-agent-acp`
+    that runs it scripted by `scenario`."""
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "Dockerfile").write_text(scripted_runner_dockerfile(base), encoding="utf-8")
+    (directory / "fake_agent.py").write_bytes(FAKE_AGENT.read_bytes())
+    agent_script(directory, "python3", f"{SCRIPTED_AGENT_DIR}/fake_agent.py", scenario)
+    return directory
+
+
+def scripted_runner_argv(version: str, context: Path) -> list[str]:
+    """The scripted layer, tagged as the runner image it overlays: the runs start in it."""
+    return ["docker", "build", "-t", image_ref("runner", version), str(context)]
+
+
+def build_scripted_runner(version: str, context: Path) -> None:
+    step("the scripted agent, in the runner image the runs start in")
+    scripted_runner_context(context, image_ref("runner", version))
+    if subprocess.run(scripted_runner_argv(version, context), check=False).returncode:  # noqa: S603
+        raise CheckError("the scripted runner image did not build")
+
+
 def manifest_for(version: str, digest_of: Callable[[str], str]) -> dict[str, Any]:
     """The CLI's `release-images.json`: the digest of each image, as the engine reports it for the image
     just built. The engine must keep the image's manifest digest (Docker's containerd image store does): an
@@ -162,15 +220,21 @@ def engine_digest(reference: str) -> str:
 # ───────────────────────────── the scripted agent ─────────────────────────────
 
 
-def agent_shim(directory: Path, scenario: Mapping[str, Any] = SCENARIO) -> Path:
-    """`claude-agent-acp` in `directory`: the fake ACP agent, scripted by `scenario`. First on the runner's
-    `PATH`, it is what the backend's launch plan runs for a run on the subscription."""
+def agent_script(directory: Path, python: str, agent: str, scenario: Mapping[str, Any] = SCENARIO) -> Path:
+    """`claude-agent-acp` in `directory`: `python` running the fake ACP agent at `agent`, scripted by
+    `scenario`. It is what the backend's launch plan runs for a run on the subscription."""
     directory.mkdir(parents=True, exist_ok=True)
-    command = ["env", f"FAKE_AGENT_SCRIPT={json.dumps(scenario)}", sys.executable, str(FAKE_AGENT)]
+    command = ["env", f"FAKE_AGENT_SCRIPT={json.dumps(scenario)}", python, agent]
     shim = directory / "claude-agent-acp"
     shim.write_text(f"#!/bin/sh\nexec {shlex.join(command)}\n", encoding="utf-8")
     shim.chmod(shim.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     return shim
+
+
+def agent_shim(directory: Path, scenario: Mapping[str, Any] = SCENARIO) -> Path:
+    """The scripted `claude-agent-acp` on this machine, with this interpreter: for a runner whose runs start
+    on the host (`native` mode), and for this module's own tests of the protocol."""
+    return agent_script(directory, sys.executable, str(FAKE_AGENT), scenario)
 
 
 # ───────────────────────────── the console, as the owner ─────────────────────────────
@@ -413,9 +477,7 @@ def port_of(data_dir: Path) -> int:
 def run_check(args: argparse.Namespace) -> int:
     tranibor = shlex.split(args.tranibor)
     data_dir = Path(args.data_dir).resolve()
-    shims = data_dir.parent / f"{data_dir.name}-agent"
-    agent_shim(shims)
-    env = {**os.environ, "PATH": f"{shims}{os.pathsep}{os.environ.get('PATH', '')}"}
+    env = dict(os.environ)
     env.pop("TRANIBOR_VERSION", None)
 
     step("tranibor local init")
@@ -461,6 +523,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         type=Path,
         help="a directory of runner binaries and their manifest, for the API image to serve (S89-49)",
     )
+    scripted = commands.add_parser(
+        "scripted-runner", help="overlay the runner image of a release with the scripted agent"
+    )
+    scripted.add_argument("--version", required=True)
     manifest = commands.add_parser("manifest", help="write the CLI's release manifest from the built images")
     manifest.add_argument("--version", required=True)
     manifest.add_argument("--output", default=str(MANIFEST))
@@ -480,6 +546,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                 argv_build = build_argv(component, args.version, outpost_dir=args.outpost_dir)
                 if subprocess.run(argv_build, cwd=ROOT, check=False).returncode:  # noqa: S603
                     raise CheckError(f"the {component} image did not build")
+            step("building the runner image the runs start in")
+            if subprocess.run(runner_build_argv(args.version), cwd=ROOT, check=False).returncode:  # noqa: S603
+                raise CheckError("the runner image did not build")
+            with tempfile.TemporaryDirectory() as context:
+                build_scripted_runner(args.version, Path(context))
+            return 0
+        if args.command == "scripted-runner":
+            with tempfile.TemporaryDirectory() as context:
+                build_scripted_runner(args.version, Path(context))
             return 0
         if args.command == "manifest":
             Path(args.output).write_text(
