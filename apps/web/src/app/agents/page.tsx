@@ -65,7 +65,7 @@ const STATUS: Record<string, MessageKey> = {
 const locked = (agent: Agent) => agent.can?.manage === false;
 
 const chip = (active: boolean) =>
-  `rounded-pill border px-3 py-1 text-xs ${active ? "border-accent-line bg-accent-soft text-accent-strong" : "border-line text-ink-muted hover:bg-surface-muted"}`;
+  `rounded-pill border px-3 py-1 text-xs ${active ? "border-primary-line bg-primary-subtle text-primary-text" : "border-line text-ink-muted hover:bg-surface-muted"}`;
 
 function Agents() {
   const { t } = useMessages();

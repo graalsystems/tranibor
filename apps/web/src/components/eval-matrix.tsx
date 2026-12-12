@@ -52,7 +52,7 @@ export function EvalMatrixTable({ entries }: { entries: Entry[] }) {
               <td>{entry.backend}</td>
               <td className="font-mono text-xs">{entry.model}</td>
               <td>
-                {entry.validated ? "✓" : <span className="text-danger">✗</span>}
+                {entry.validated ? "✓" : <span className="text-danger-text">✗</span>}
               </td>
               <td className="text-right">
                 {entry.success_rate != null

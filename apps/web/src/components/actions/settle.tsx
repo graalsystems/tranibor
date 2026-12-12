@@ -162,7 +162,7 @@ export function SettleInDoubt({
             aria-invalid={!parsed.ok}
           />
           {!parsed.ok && (
-            <span className="text-xs text-danger">
+            <span className="text-xs text-danger-text">
               {t("workflow.settle.notJson")}
             </span>
           )}

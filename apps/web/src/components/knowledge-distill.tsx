@@ -264,7 +264,7 @@ export function KnowledgeDistill({
           {estimate.refused_reason && (
             <p
               role="alert"
-              className="mt-3 text-sm text-danger"
+              className="mt-3 text-sm text-danger-text"
               data-testid="estimate-refused"
             >
               {estimate.refused_reason}

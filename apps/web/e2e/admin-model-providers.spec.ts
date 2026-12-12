@@ -37,7 +37,7 @@ test("a provider is added, keyed, tested and removed", async ({ page }) => {
   if (process.env.PROVIDERS_SHOTS) {
     for (const theme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: theme });
-      await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+      await page.evaluate((t) => document.documentElement.setAttribute("data-mode", t), theme);
       await page.waitForTimeout(500); // the colours transition (200 ms)
       await page.screenshot({ path: `${process.env.PROVIDERS_SHOTS}/providers-${theme}.png`, fullPage: true });
     }

@@ -131,7 +131,12 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // and a page per plugin, the Identity page's summaries, the audit log's entry page and its renderers by action
 // (#2951, #2953, #2954), and Ask's sources (the composer chip, the admin and member tables, #2959), with their
 // English and French messages: the build measures 3904 kB with main at 663bb861f. No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4000);
+// 2026-12-12 (T-1, the console on the graal design system): 4000 -> 4050 kB. Main measures 3904 kB; the build on
+// `@graal/*` measures 4018 kB, 114 kB more. All of it is `toCss` and `normaliseLegacy` of `@graal/theme`, which
+// the browser runs when an organisation's theme replaces the instance's (`lib/served-theme.ts`): they pull in the
+// colour science of `@graal/tokens` (the oklch conversions, the derivation formulas and the default colours) in
+// one 96 kB chunk. The stylesheet is not counted here, and `geist` (CSS and fonts) left the JS for `@graal/fonts`.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4050);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

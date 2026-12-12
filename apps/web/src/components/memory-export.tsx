@@ -47,7 +47,7 @@ export function MemoryExport({
         {t("partsB.memoryExport.download")}
       </Button>
       {error && (
-        <p role="alert" className="text-xs text-danger">
+        <p role="alert" className="text-xs text-danger-text">
           {error}
         </p>
       )}

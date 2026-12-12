@@ -250,7 +250,7 @@ export default function BoardPage({
         // Never a silent cut (S55-03): the board read the most recent tickets and says so.
         <p
           role="status"
-          className="border border-info-line bg-info-soft px-3 py-2 text-sm text-info"
+          className="border border-info-line bg-info-soft px-3 py-2 text-sm text-info-text"
           data-testid="board-truncated"
         >
           {t("project.board.truncated", {
