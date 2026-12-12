@@ -6,8 +6,9 @@
   stylesheet; supersedes [ADR 0048](0048-the-console-owns-its-primitives.md) §1 (as far as the colour
   roles and fonts go), §5 and §6; amends [ADR 0043](0043-the-console-s-look.md) §3 (two thresholds),
   [ADR 0064](0064-a-theme-is-data-the-console-applies.md) §4 (the defaults) and
-  [ADR 0120](0120-colour-orients.md) (the `cat-*` roles are renamed, not removed); the ESLint rule that
-  refuses `@varga/*` stays
+  [ADR 0120](0120-colour-orients.md) (the `cat-*` roles are renamed, not removed) and
+  [ADR 0079](0079-choregos-and-graal-are-autonomous-products.md) §5 (the guard allows the design system's
+  name in the files that consume it); the ESLint rule that refuses `@varga/*` stays
 
 ## Context
 
@@ -90,6 +91,15 @@ implementation generates and any other implementation must reproduce.
     and checked by the drift test) and use its `.g-*` classes; `style.css` keeps only layout. The
     Docusaurus site (`website/`) maps Infima's variables onto the `--g-*` roles in `custom.css`, imports
     `@graal/tokens` and `@graal/fonts`, and mirrors its colour mode onto `data-mode`.
+11. **The design system is not the data platform.** ADR 0079 keeps Tranibor free of any dependency on
+    graal, the data platform, and its test refuses the name in what ships. The design system carries the
+    same name because the same publisher ships it (`@graal/*`, theme ids `graal` and `graal-night`); it is
+    a library of styles resolved at build time, it reaches no runtime, and Tranibor still installs and
+    runs with no graal deployed. `tests/licences/test_independent_products.py` therefore allows a fourth
+    thing: the name in the files that consume the design system, listed one by one
+    (`DESIGN_SYSTEM_FILES`) plus the two trees of copied data. Those files still may not hold the name in
+    the shape of a dependency (a `GRAAL_*` setting, a host, a port, a client), and an entry that no longer
+    names the design system is refused, so the list only shrinks unless a new file consumes it.
 
 ## Consequences
 
@@ -104,8 +114,9 @@ implementation generates and any other implementation must reproduce.
 - The `@graal/*` packages are consumed at the exact version 0.1.0, which is not on npm yet: the frozen
   lockfiles of `apps/web` and `website` cannot be regenerated, and the CI jobs that install them stay red
   until the packages are published. This is stated in the story's row of `docs/plan/status/outside-backlog.md`.
-- The one ceiling that moves is the console's bundle budget (point 9); no ratchet or allowlist of ADR 0099
-  moves for the console, the desktop or the site either.
+- The one ceiling that moves is the console's bundle budget (point 9), and the one allowlist that moves is
+  the licence guard's list of design system files (point 11); no other ratchet or allowlist of ADR 0099
+  moves for the console, the desktop or the site.
 
 ## Not decided here
 
