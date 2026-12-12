@@ -1,0 +1,11 @@
+{
+  "name": "source-missing-id",
+  "description": "The source form requires id",
+  "op": "validate",
+  "theme": {
+    "schema_version": 1
+  },
+  "options": {
+    "form": "source"
+  }
+}

@@ -1,6 +1,7 @@
 # 0120 — Colour orients: one accent for actions, a categorical palette and an info tone to find one's way
 
-- **Status**: accepted, 2026-11-03, by the product owner ("it lacks colour, with the default theme
+- **Status**: accepted, 2026-11-03; the `cat-*` roles renamed by
+  [ADR 0291](0291-the-console-s-look-comes-from-the-graal-design-system.md), by the product owner ("it lacks colour, with the default theme
   as with ours; the product is already complex, the console must make it simple")
 - **Concerns**: `apps/web/src/styles/theme.css`, `apps/web/src/app/globals.css`, `components/ui.tsx`,
   `lib/workflow-hue.ts`; amends [ADR 0043](0043-the-console-s-look.md) §2 and
