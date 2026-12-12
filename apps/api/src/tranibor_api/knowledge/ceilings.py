@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """What a refusal for size says (S93-04): the limit, the setting that raises it, and the way out.
 
 A built-in knowledge base is meant for a small corpus. Every place that refuses a document or a page for

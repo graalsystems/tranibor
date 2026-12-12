@@ -16,15 +16,13 @@ from httpx import AsyncClient
 from tranibor_adapters.fakes.knowledge_index import FakeKnowledgeIndex, fake_knowledge_index
 from tranibor_adapters.knowledge_index import IndexRefusedError
 
-from .test_knowledge_external_index import (
-    ALICE,
-    BOB,
-    _connector,
-    _external,
-    _stage,
-)
+from .kits.knowledge_external import ALICE, BOB
+from .kits.knowledge_external import connector as _connector
+from .kits.knowledge_external import external as _external
+from .kits.knowledge_external import stage as _stage
+from .kits.mcp_docs import rpc as _rpc
+from .kits.mcp_docs import token as _token
 from .test_knowledge_rights import ORG, _as, _uid
-from .test_mcp_docs import _rpc
 
 PATHS = {"eng": "confluence/acme/ENG/1", "hr": "confluence/acme/HR/2", "public": "sharepoint/s/d/3"}
 BOARD = "# Board minutes\n\n## Budget\n\nThe quokka budget was approved in full.\n"
@@ -85,8 +83,6 @@ async def _board_document_id(client: AsyncClient) -> str:
 async def test_both_tools_are_announced_read_only_to_a_read_token_on_every_door(
     client: AsyncClient, admin: str, project: dict[str, Any]
 ) -> None:
-    from .test_mcp_docs import _token
-
     token = await _token(client, "mcp:read")
     for path in ("/mcp", "/mcp/projects/northwind:billing-api"):
         found = {

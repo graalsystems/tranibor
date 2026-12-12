@@ -883,7 +883,7 @@
           "type": "string"
         },
         "tenant": {
-          "description": "the index's tenant that holds the documents; empty: the key's own. The token below must be a key of role `service` of that tenant: it may read as any person, so it is a high-value secret, stored as a reference (env:NAME), never as a value",
+          "description": "the index's tenant that holds the documents; empty: the key's own. The token below must be a key of role `service` of that tenant: it may read as any person, so it is a high-value secret, given to this connector alone",
           "type": "string"
         }
       },

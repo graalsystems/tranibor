@@ -11,32 +11,15 @@ from typing import Any
 
 import pytest
 from alembic import command
-from alembic.config import Config
 from sqlalchemy import create_engine, inspect, text
 from tranibor_api.config import get_settings
 
-API = pathlib.Path(__file__).resolve().parents[1]
+from .kits.knowledge_external import alembic_config as _config
+from .kits.knowledge_external import insert_base as _insert
+
 BEFORE = "8c3e5a7d1f92"
 EXTERNAL = "9d2f6b8a4c13"
 NEW = {"index_backend", "index_connector", "index_config"}
-
-
-def _config(url: str) -> Config:
-    config = Config(str(API / "alembic.ini"))
-    config.set_main_option("script_location", str(API / "src" / "tranibor_api" / "migrations"))
-    config.set_main_option("sqlalchemy.url", url)
-    return config
-
-
-def _insert(connection: Any, base_id: str, slug: str) -> None:
-    connection.execute(
-        text(
-            "INSERT INTO knowledge_bases (id, org_id, slug, name, scope, projects, groups, serving_mode, "
-            "status, eval_set, restricted, hidden_from_ask, kind, created_at, updated_at) VALUES "
-            f"('{base_id}', 'o1', '{slug}', 'B', 'org', '[]', '[]', 'files', 'active', '[]', 0, 0, "
-            "'standard', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
-        )
-    )
 
 
 def test_the_external_index_migration_goes_up_and_down_on_sqlite(

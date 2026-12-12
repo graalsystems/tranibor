@@ -1381,13 +1381,12 @@ type `ecphoria` (**Connectors → Add**, family *Knowledge indexes*; `/connector
 |:--|:--|
 | `base_url` | The address of the index's HTTP API, reachable from the API pods (`http://index.<namespace>.svc:8432`, or an `https://` address) |
 | `tenant` | The index's tenant that holds the documents (sent as `X-Ecphoria-Tenant`); empty: the key's own |
-| `token` (secret) | A key of role **`service`**, stored as a secret reference (`env:NAME`, Vault), never as a value |
+| `token` (secret) | A key of role **`service`**, typed once in the console (write-only, sealed: [ADR 0058](adr/0058-connector-secrets-are-write-only-values.md)) or given as a reference by an operator |
 
 **2. The key, and why that role.** Only a key of role `service` may *assert the principals* of the person a
 request is made for: that is how the index answers "what may this person read" with one key, instead of one key
-per person. It follows that this key **can read as anyone**, so it is a high-value secret: store it as a
-secret reference, give it to this connector alone, rotate it as you rotate any service credential, and do not
-reuse a key that can also write. The index refuses a search or a read made with a key of another role (`403`); the
+per person. It follows that this key **can read as anyone**, so it is a high-value secret: give it to this
+connector alone, rotate it as you rotate any service credential, and do not reuse a key that can also write. The index refuses a search or a read made with a key of another role (`403`); the
 base's page then shows the index's refusal.
 
 **3. Reachability.** The API pods open the connection (a search, a read, the page's counts), so the index's

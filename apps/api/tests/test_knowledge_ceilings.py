@@ -13,7 +13,8 @@ import pytest
 from httpx import AsyncClient
 from tranibor_api.config import Settings, reset_settings_cache
 
-from .test_knowledge_sources import _sharepoint, _sync
+from .kits.knowledge_sources import sharepoint as _sharepoint
+from .kits.knowledge_sources import sync as _sync
 
 BASE = "/api/v1/orgs/northwind/knowledge"
 WAY_OUT = "external index (`index_backend: external`, ADR 0291)"

@@ -20,7 +20,8 @@ from tranibor_api.config import get_settings
 from tranibor_api.knowledge import index
 from tranibor_api.knowledge.language import LANGUAGES, config_of, query_terms, stem, tokens
 
-from .test_knowledge_external_migration import _config, _insert
+from .kits.knowledge_external import alembic_config as _config
+from .kits.knowledge_external import insert_base as _insert
 
 BASE = "/api/v1/orgs/northwind/knowledge"
 INVOICES = (
