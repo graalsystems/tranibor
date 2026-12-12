@@ -1,10 +1,7 @@
-body { font: 15px/1.5 system-ui, sans-serif; margin: 0; padding: 24px; color: #1b1b1f; background: #fafafa; }
-main { max-width: 460px; margin: 0 auto; }
-h1 { font-size: 20px; margin: 0 0 12px; }
-label { display: block; margin: 16px 0 6px; font-weight: 600; }
-input { width: 100%; box-sizing: border-box; padding: 8px; font: inherit; }
-button { margin-top: 16px; padding: 8px 16px; font: inherit; }
-code { background: #ececf0; padding: 1px 4px; border-radius: 3px; }
-#message { margin-top: 16px; min-height: 1.5em; }
-#message.error { color: #b00020; }
-@media (prefers-color-scheme: dark) { body { color: #ececf0; background: #1b1b1f; } code { background: #33343a; } }
+/* Layout only: every colour, font and radius comes from graal.css (the design system's standalone
+   output, @graal/outputs standalone-auto.css, which follows the system's light/dark preference). */
+main { max-width: 460px; padding: 24px; }
+.g-label { margin: 16px 0 6px; }
+.g-btn { margin-top: 16px; padding: 8px 16px; }
+#message { margin-top: 16px; min-height: 1.5em; color: var(--g-muted-foreground); }
+#message.error { color: var(--g-danger-text); }

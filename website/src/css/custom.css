@@ -1,0 +1,104 @@
+/*
+ * The documentation site on the graal design system: Infima's variables read the `--g-*` roles, so the
+ * site holds no colour of its own (ADR 0046's language rule applies; the colour rule is the design
+ * system's: values live in @graal/tokens, never here).
+ *
+ * Docusaurus marks the colour mode with `data-theme="light|dark"` on <html>; the design system marks it
+ * with `data-mode` (and keeps `data-theme` for the brand). `docusaurus.config.ts` mirrors the first onto
+ * the second, so the token variables below switch with the site's own toggle.
+ */
+@import "@graal/fonts/fonts.css";
+@import "@graal/tokens/tokens.css";
+
+:root {
+  --ifm-font-family-base: var(--g-font-sans);
+  --ifm-font-family-monospace: var(--g-font-mono);
+  --ifm-heading-font-family: var(--g-font-title);
+  --ifm-heading-font-weight: var(--g-font-title-weight);
+
+  --ifm-global-radius: var(--g-radius-control);
+  --ifm-code-border-radius: var(--g-radius-control);
+  --ifm-button-border-radius: var(--g-radius-control);
+  --ifm-pre-border-radius: var(--g-radius-surface);
+  --ifm-card-border-radius: var(--g-radius-surface);
+  --ifm-alert-border-radius: var(--g-radius-surface);
+}
+
+/* Both Docusaurus modes read the same roles: the mode itself is carried by `data-mode`. */
+:root,
+[data-theme="light"],
+[data-theme="dark"] {
+  --ifm-color-primary: var(--g-primary);
+  --ifm-color-primary-dark: color-mix(in oklab, var(--g-primary) 90%, var(--g-foreground));
+  --ifm-color-primary-darker: color-mix(in oklab, var(--g-primary) 82%, var(--g-foreground));
+  --ifm-color-primary-darkest: color-mix(in oklab, var(--g-primary) 66%, var(--g-foreground));
+  --ifm-color-primary-light: color-mix(in oklab, var(--g-primary) 90%, var(--g-background));
+  --ifm-color-primary-lighter: color-mix(in oklab, var(--g-primary) 80%, var(--g-background));
+  --ifm-color-primary-lightest: color-mix(in oklab, var(--g-primary) 60%, var(--g-background));
+  --ifm-color-content: var(--g-foreground);
+  --ifm-color-content-secondary: var(--g-muted-foreground);
+  --ifm-color-content-inverse: var(--g-background);
+  --ifm-color-secondary: var(--g-neutral);
+  --ifm-color-success: var(--g-success);
+  --ifm-color-info: var(--g-info);
+  --ifm-color-warning: var(--g-warning);
+  --ifm-color-danger: var(--g-danger);
+
+  --ifm-background-color: var(--g-background);
+  --ifm-background-surface-color: var(--g-surface-1);
+  --ifm-font-color-base: var(--g-foreground);
+  --ifm-font-color-secondary: var(--g-muted-foreground);
+  --ifm-link-color: var(--g-primary-text);
+  --ifm-link-hover-color: var(--g-primary-hover);
+  --ifm-heading-color: var(--g-foreground);
+
+  --ifm-color-emphasis-0: var(--g-background);
+  --ifm-color-emphasis-100: var(--g-surface-2);
+  --ifm-color-emphasis-200: var(--g-surface-3);
+  --ifm-color-emphasis-300: var(--g-border);
+  --ifm-color-emphasis-400: var(--g-input);
+  --ifm-color-emphasis-500: var(--g-subtle-foreground);
+  --ifm-color-emphasis-600: var(--g-muted-foreground);
+  --ifm-color-emphasis-700: var(--g-muted-foreground);
+  --ifm-color-emphasis-800: var(--g-foreground);
+  --ifm-color-emphasis-900: var(--g-foreground);
+  --ifm-color-emphasis-1000: var(--g-foreground);
+
+  --ifm-hr-background-color: var(--g-border);
+  --ifm-code-background: var(--g-surface-3);
+  --ifm-table-border-color: var(--g-border);
+  --ifm-table-stripe-background: var(--g-surface-2);
+  --ifm-table-head-background: var(--g-surface-2);
+
+  --ifm-navbar-background-color: var(--g-surface-1);
+  --ifm-navbar-link-hover-color: var(--g-primary-text);
+  --ifm-footer-background-color: var(--g-sidebar);
+  --ifm-footer-color: var(--g-muted-foreground);
+  --ifm-footer-title-color: var(--g-foreground);
+  --ifm-footer-link-color: var(--g-muted-foreground);
+  --ifm-footer-link-hover-color: var(--g-primary-text);
+
+  --ifm-menu-color: var(--g-muted-foreground);
+  --ifm-menu-color-active: var(--g-primary-text);
+  --ifm-menu-color-background-active: var(--g-surface-2);
+  --ifm-menu-color-background-hover: var(--g-surface-2);
+  --ifm-toc-border-color: var(--g-border);
+  --ifm-scrollbar-track-background-color: var(--g-surface-2);
+  --ifm-scrollbar-thumb-background-color: var(--g-scroll-hint);
+  --ifm-scrollbar-thumb-hover-background-color: var(--g-subtle-foreground);
+
+  --docusaurus-highlighted-code-line-bg: var(--g-highlight);
+}
+
+/* Code blocks: Prism's own theme paints them, so they follow the surfaces instead. */
+.theme-code-block,
+[class*="codeBlockContainer"] {
+  --prism-background-color: var(--g-surface-2);
+  --prism-color: var(--g-foreground);
+  border: 1px solid var(--g-border);
+}
+
+.footer--dark {
+  --ifm-footer-background-color: var(--g-sidebar);
+  --ifm-footer-color: var(--g-muted-foreground);
+}
