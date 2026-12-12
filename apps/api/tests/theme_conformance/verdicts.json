@@ -39,6 +39,19 @@
     "legacy.renamed"
   ],
   "legacy-none-only-lower-cases": [],
+  "legacy-graal-names-without-schema-version": [],
+  "legacy-mixed-with-colliding-names": [
+    "legacy.renamed"
+  ],
+  "legacy-graal-name-beats-its-alias": [
+    "legacy.conflict",
+    "legacy.renamed"
+  ],
+  "legacy-second-pass-is-a-no-op": [],
+  "legacy-graal-names-resolve": [],
+  "legacy-mixed-resolve": [
+    "legacy.renamed"
+  ],
   "unknown-role": [
     "schema.propertyNames"
   ],
