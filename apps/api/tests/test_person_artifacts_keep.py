@@ -262,6 +262,8 @@ async def test_stopping_to_keep_an_artifact_whose_discussion_is_gone_is_refused(
 
     # An origin that never named a discussion is the same case.
     orphan = await _write(store, admin, "conv-nowhere", content=NOTES)
+    not_kept = await client.delete(f"{API}/artifacts/{orphan}/keep")
+    assert not_kept.status_code == 200 and not_kept.json()["kept"] is False, "nothing to refuse: not kept"
     assert (await client.put(f"{API}/artifacts/{orphan}/keep")).status_code == 200
     assert (await client.delete(f"{API}/artifacts/{orphan}/keep")).status_code == 409
 
@@ -276,6 +278,9 @@ async def test_stopping_to_keep_an_artifact_whose_discussion_is_gone_is_refused(
 async def test_the_listing_filters_on_kept_and_says_whether_the_discussion_exists(
     client: AsyncClient, admin: str, project: dict[str, Any], store: FakeObjectStore
 ) -> None:
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.db.session import session_scope
+
     await _agent(client)
     here = await _open("northwind", admin)
     gone = await _open("northwind", admin)
@@ -309,6 +314,20 @@ async def test_the_listing_filters_on_kept_and_says_whether_the_discussion_exist
     ).json()
     assert [i["name"] for i in rest["items"]] == ["a"] and rest["meta"]["has_more"] is False
     assert (await client.get(f"{API}/me/artifacts", params={"kept": "perhaps"})).status_code == 422
+
+    # An origin that names a session which is not a discussion names nothing Ask opens.
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, here)
+        assert record is not None
+        record.kind = "session"
+    assert {i["name"]: i["origin_exists"] for i in await _listed(client, conversation=here)} == {
+        "a": False,
+        "b": False,
+    }
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, here)
+        assert record is not None
+        record.kind = "conversation"
 
     # An origin that names a discussion of someone else's names nothing its owner can open.
     async with as_person(client, DEV, "contributor") as other:

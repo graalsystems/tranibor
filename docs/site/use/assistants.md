@@ -68,9 +68,29 @@ tables. For example: "Write a three-slide presentation of our billing process". 
 4. To change it, say so: "make slide 2 shorter". Ask changes that passage and the artifact gets its next version;
    **Version** in the preview goes back to an earlier one.
 
-The preview is approximate: download the file for the exact layout. The artifact is yours alone and goes with the
-discussion when you delete it. The layout is a plain one in your organisation's colour: Ask does not use a company
-template, and writes no chart, image, PDF or spreadsheet formula.
+The preview is approximate: download the file for the exact layout. The layout is a plain one in your
+organisation's colour: Ask does not use a company template, and writes no chart, image, PDF or spreadsheet
+formula.
+
+#### Keep an artifact
+
+An artifact is yours alone, and it lives as long as its discussion: when the discussion is deleted, by you or
+at the end of its retention, the artifact is erased with it. To hold on to one, keep it.
+
+1. Open the artifact's preview and press **Keep**. The button stays pressed, and the line beside it says that
+   the artifact is kept.
+2. Open **Artifacts** in the navigation, under Ask. The page lists what you kept, the last written first, with
+   its layout, its latest version and when it was last written. A **Restricted** mark says that its latest
+   version was written after the discussion read restricted content.
+3. Press an artifact's title to open it in the same preview: its versions, its source and its downloads.
+   **Open the discussion** goes back to the discussion that wrote it, as long as that discussion exists;
+   **Erased** says it no longer does.
+4. To let one go, tick it and press **Stop keeping**: it goes with its discussion again. Pressing **Keep** again
+   in its preview does the same. Once its discussion is erased, an artifact cannot stop being kept, since it
+   would belong to nothing: the page says so, and you erase it instead.
+5. To erase one for good, tick it and press **Erase**, then confirm. Every version of it is erased.
+
+A kept artifact stays until you erase it. Keeping does not share it: nobody else reads it.
 
 ### Thumbs and feedback
 

@@ -74,6 +74,8 @@ const PAGES = [
   "/skills/library",
   "/costs",
   "/activity",
+  // What the person kept of what Ask wrote (S95-04).
+  "/artifacts",
   "/skills/onboarding-procedure",
   "/p/billing-api/agents",
   "/p/billing-api/agents/pin",

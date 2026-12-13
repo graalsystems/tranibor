@@ -52,8 +52,19 @@ It is its owner's alone: another member and an organisation administrator get 40
 `GET /me/artifacts`, `GET /artifacts/{id}` and its versions, the database refuses the rows to any
 session that does not name the owner, and every route asks one function
 (`artifact_access.readable`). A person holds at most 50 artifacts per discussion and a revision at
-most 10 MiB. Deleting the discussion, by hand, by retention or by an erasure, erases its artifacts
-and their bytes; when the object store refuses, nothing is erased and the discussion stays.
+most 10 MiB. Deleting the discussion, by hand, by retention or by an erasure, erases the artifacts
+nobody kept and their bytes; when the object store refuses, nothing is erased and the discussion
+stays.
+
+A person **keeps** an artifact (ADR 0295 §6): `PUT /artifacts/{id}/keep` sets `kept_at`, once, and
+`DELETE /artifacts/{id}/keep` clears it; each real change leaves one audit row (`artifact.keep`,
+`artifact.unkeep`) that names the head and no content. A kept artifact outlives its discussion: it
+is still read, exported and listed, with what it was made from, until its owner erases it
+(`DELETE /artifacts/{id}`); `origin` then names a discussion that no longer exists, which
+`origin_exists` says. Stopping to keep it at that point is refused (409): it would belong to
+nothing, and nothing would ever erase it. `GET /me/artifacts?kept=true` is what the console's
+Artifacts page lists. Keeping is the owner's alone and stays so when an artifact is shared: a
+reader reads, and decides nothing about how long it lives (`artifact_access.owns`).
 
 A revision an assistant writes in a discussion records what it was made from (ADR 0295 §10): its
 `provenance` lists, once each and in the order first read, the references of what the discussion had
