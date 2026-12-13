@@ -9140,3 +9140,108 @@ stories:
     acceptance:
       - "The nightly live job passes the ten variables of the Ecphoria knowledge test from secrets, and a test fails if the job stops passing one"
     notes: "The repository holds none of these secrets yet: the row says no night has run it."
+  - id: S94-01
+    title: "docs(adr): 0294 notices go through open providers, and each project routes its own"
+    stream: S94
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "ADR 0294 is proposed and indexed (tests/docs/test_adr_index.py)"
+      - "Stream S94 and its stories are in the backlog and have a status row"
+  - id: S94-02
+    title: "contract(api,adapters): a connector type says whom it can reach, and a channel is an organisation's connector"
+    stream: S94
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S94-01]
+    acceptance:
+      - "A connector type registered by a test alone, with `notifies.person`, is offered by the administrator, ordered by a member and told a notice, with no change in the core or the console"
+      - "A stored order and offer naming teams, slack or email become the connectors that carried them, replayed down and up on PostgreSQL"
+      - "Two connectors of one type are offered side by side"
+  - id: S94-03
+    title: "feat(api,orchestrator): the project's and the organisation's notices go through the outbox"
+    stream: S94
+    sprint: 1
+    priority: 2
+    size: M
+    depends_on: [S94-01]
+    acceptance:
+      - "A notice whose destination fails twice then answers is sent once, and its state is readable"
+      - "A notice that cannot leave fails no activity, and a replayed activity queues nothing twice"
+      - "A finding's notice carries no evidence, and a restricted item's no title"
+  - id: S94-04
+    title: "contract(contracts,api): a project's destinations and rules, the organisation's own for its events"
+    stream: S94
+    sprint: 2
+    priority: 2
+    size: L
+    depends_on: [S94-02, S94-03]
+    acceptance:
+      - "Two events of one project reach two destinations, and a destination named by two rules is told once"
+      - "An event no rule matches is recorded as unrouted"
+      - "A project with slack_channel or emails and no destinations keeps its target; one with neither is sent nothing on #choregos"
+      - "A destination whose connector is not available to the project is refused"
+  - id: S94-05
+    title: "feat(web): the project's Notifications page, destinations, rules, a test and what was sent"
+    stream: S94
+    sprint: 2
+    priority: 3
+    size: M
+    depends_on: [S94-04]
+    acceptance:
+      - "An owner adds a destination and a rule, tries it, and reads the last notices with their state"
+      - "A failed or unrouted notice is visible there"
+  - id: S94-06
+    title: "contract(adapters,api): notify/webhook, one signed document"
+    stream: S94
+    sprint: 2
+    priority: 2
+    size: S
+    depends_on: [S94-02]
+    acceptance:
+      - "A receiver verifies the signature with the documented recipe, and a retry carries the same Idempotency-Key"
+      - "A host off the allowlist, a private address and a redirect are refused"
+      - "The task deliveries sign through the same module, their header unchanged"
+  - id: S94-07
+    title: "contract(contracts,adapters): the notify profile a plugin's server implements"
+    stream: S94
+    sprint: 3
+    priority: 3
+    size: M
+    depends_on: [S94-02, S94-04]
+    acceptance:
+      - "An example plugin's server sends a notice to a person and to a place with no change in the core"
+      - "A server that misses a tool of the profile is refused at validation"
+      - "No run and no conversation is offered the profile's tools"
+  - id: S94-08
+    title: "docs(adr): a member proves a phone number and consents to be told there"
+    stream: S94
+    sprint: 3
+    priority: 4
+    size: S
+    depends_on: [S94-01]
+    acceptance:
+      - "An ADR decides the code, its limits, the consent and its withdrawal"
+  - id: S94-09
+    title: "feat(plugins): WhatsApp through Meta's Cloud API"
+    stream: S94
+    sprint: 4
+    priority: 4
+    size: M
+    depends_on: [S94-07, S94-08]
+    acceptance:
+      - "A notice reaches a proven number against the fake Cloud API, and an unproven number is never sent to"
+      - "The procedure says what Meta asks: the verified business, the number, the approved template"
+  - id: S94-10
+    title: "refactor(api): an assistant's task deliveries and Web Push through the same providers"
+    stream: S94
+    sprint: 4
+    priority: 5
+    size: M
+    depends_on: [S94-03, S94-06]
+    acceptance:
+      - "A task's email, Teams and webhook deliveries go through the organisation's connectors, once per revision"
+      - "A person told on a device is not told again on the next channel"
