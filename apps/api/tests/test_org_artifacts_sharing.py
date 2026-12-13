@@ -147,3 +147,37 @@ async def test_a_project_owner_cannot_change_it_and_a_member_reads_it(
         assert refused.status_code == 403, refused.text
     assert (await _stored())[ORG_SETTING] == "off"
     assert await _shown(client) == "off"
+
+
+async def test_a_platform_administrator_who_is_not_its_administrator_cannot_change_it(
+    client: AsyncClient, admin: str
+) -> None:
+    """He renames the organisation (an instance gesture), and is refused its switches: what its members
+    share is the organisation's choice. Refused before anything else of the request is applied."""
+    from sqlalchemy import delete, select
+    from tranibor_api.db.models import Membership, User
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.edition import reset
+
+    from .kits.organisation import declare_administrator
+
+    await declare_administrator({"platform@example.dev"})
+    try:
+        await login(client, "platform@example.dev")
+        async with session_scope(orgs="*") as session:  # the dev login enrolled him: he is an outsider
+            me = (
+                await session.execute(select(User).where(User.email == "platform@example.dev"))
+            ).scalar_one()
+            await session.execute(delete(Membership).where(Membership.user_id == me.id))
+        for attempt in ("off", None):
+            refused = await client.patch(
+                f"{ORG}/northwind", json={"name": "Globex", "artifacts_sharing": attempt}
+            )
+            assert refused.status_code == 403, refused.text
+            assert "org_admin" in refused.text
+        assert ORG_SETTING not in await _stored()
+        renamed = await client.patch(f"{ORG}/northwind", json={"name": "Globex"})
+        assert renamed.status_code == 200, "the same person, without the switch, is let through"
+        assert renamed.json()["artifacts_sharing"] == "all"
+    finally:
+        reset()

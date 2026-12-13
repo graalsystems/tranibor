@@ -78,8 +78,12 @@ def store() -> Iterator[FakeObjectStore]:
     artifact_exports.CACHE.clear()
 
 
-async def _bases() -> dict[str, str]:
-    """An open base and a restricted one, each with one indexed document; their document ids by slug."""
+async def _bases(*only: str) -> dict[str, str]:
+    """An open base and a restricted one, each with one indexed document; their document ids by slug.
+
+    `only` makes the named ones alone: a search that names no base reads every base the person reaches, and on
+    PostgreSQL its vector half returns a passage whatever the words (a test that must not read the restricted
+    base does not make it)."""
     from tranibor_api.db.models import Organization
     from tranibor_api.db.session import session_scope
     from tranibor_api.knowledge.index import index_document
@@ -88,16 +92,19 @@ async def _bases() -> dict[str, str]:
         org_id = (
             await session.execute(select(Organization.id).where(Organization.slug == "northwind"))
         ).scalar_one()
-        made = {
-            "open-a": await _base(session, org_id, "open-a", f"Rates stay flat this quarter {IN_THE_BASE}."),
-            "board-notes": await _base(
+        made = {}
+        if not only or "open-a" in only:
+            made["open-a"] = await _base(
+                session, org_id, "open-a", f"Rates stay flat this quarter {IN_THE_BASE}."
+            )
+        if not only or "board-notes" in only:
+            made["board-notes"] = await _base(
                 session,
                 org_id,
                 "board-notes",
                 f"Rates and the confidential merger {IN_THE_RESTRICTED_BASE}.",
                 restricted=True,
-            ),
-        }
+            )
     for ids in made.values():
         await index_document("northwind", ids["document"])
     return {slug: ids["document"] for slug, ids in made.items()}
@@ -172,7 +179,7 @@ async def test_a_revision_names_the_knowledge_the_connector_and_the_file_it_foll
     await _open_to_ask(client)
     await _sign_in_sealed()
     source.answers["suivi_commande"] = f"The order ships on {IN_THE_ANSWER} day."
-    documents = await _bases()
+    documents = await _bases("open-a")
     conversation = await _open(client)
     (file,) = (await upload(client, conversation, "plan.md", BUDGET)).json()["items"]
 
@@ -379,7 +386,6 @@ async def test_a_restricted_read_made_after_a_file_is_still_one(
     from tranibor_api.db.session import session_scope
 
     await _house(client)
-    await _bases()
     conversation = await _open(client)
     await upload(client, conversation, "plan.md", BUDGET)
     await _turn(
@@ -394,6 +400,7 @@ async def test_a_restricted_read_made_after_a_file_is_still_one(
     assert first["restricted"] is False and first["provenance"]["tainted"] is True
     assert (await _record(conversation)).context["tainted_by"] == "discussion_file"
 
+    await _bases("board-notes")
     await _turn(
         client, upstream, conversation, ("knowledge_search", {"base": "board-notes", "query": "merger"})
     )
@@ -653,3 +660,18 @@ async def test_a_revision_written_outside_a_discussion_records_what_it_is_given_
         assert same.id == told.id and same.provenance == given and same.restricted is True
         shown = to_contract(told)
         assert shown.restricted is True and shown.provenance is not None and shown.provenance.tainted is True
+
+
+async def test_a_work_items_revision_records_none_of_it(client: AsyncClient, project: dict[str, Any]) -> None:
+    """Its restriction is its work item's mark (ADR 0114), and what it was made from is its run."""
+    from .kits.artifacts import _post, _run, _work_item
+    from .kits.artifacts import _rows as _of_the_item
+
+    item = await _work_item(client, project)
+    headers = await _run(item, project, "run-refine", "refine")
+    await _post(client, "run-refine", headers, {"spec_markdown": "# Spec\n\nDeduct credit notes.\n"})
+    (row,) = await _of_the_item(item["id"])
+    assert (row.provenance, row.restricted) == (None, False)
+    read = await client.get(f"{API}/work-items/{item['id']}/artifacts/spec_markdown@1")
+    assert read.status_code == 200, read.text
+    assert (read.json()["provenance"], read.json()["restricted"]) == (None, False)
