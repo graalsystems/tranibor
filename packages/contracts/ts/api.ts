@@ -5758,6 +5758,8 @@ export type Org = {
   complete_agents?: "required" | null;
   /** who a discussion may propose to start a workflow for (S63-60, ADR 0158 amended): `person` (the default) lets it propose any workflow its person may start (`item:control`) that is not `metadata.requestable: false`; `bound` only through a need bound to a workflow. */
   start_workflows?: "person" | "bound";
+  /** which revisions of an artifact a person holds may be shared (S95-05, ADR 0295 §10), the organisation setting `artifacts.sharing`: `all` (the default), `not_restricted` (only a revision that is not restricted) or `off` (none). Stored and read; no route enforces it yet. */
+  artifacts_sharing?: "all" | "not_restricted" | "off";
   /** the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins. */
   language?: "en" | "fr" | null;
   /** how often the organisation's MCP connectors are discovered again without a person, in seconds, when it chose longer than the deployment (ADR 0254 §4); null follows the deployment's `TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S`. */
@@ -5783,6 +5785,8 @@ export type OrgUpdate = {
   complete_agents?: "required" | null;
   /** who a discussion may propose to start a workflow for (S63-60); org_admin only (403 otherwise). Absent: unchanged; `person` or `bound`: the choice; null: back to the default, `person`. Audited in `org.update`. */
   start_workflows?: "person" | "bound" | null;
+  /** which revisions of a person's artifacts may be shared (S95-05, ADR 0295 §10); org_admin only (403 otherwise). Absent: unchanged; `all`, `not_restricted` or `off`: the choice; null: back to the default, `all`. Audited in `org.update`. */
+  artifacts_sharing?: "all" | "not_restricted" | "off" | null;
   /** the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`. */
   language?: "en" | "fr" | null;
   /** how often its MCP connectors are discovered again without a person, in seconds (ADR 0254 §4); org_admin only (403 otherwise). Shorter than the deployment's interval changes nothing: the deployment's holds. Absent: unchanged; null: back to the deployment's. Audited in `org.update`. */
@@ -8709,6 +8713,8 @@ export type ArtifactHead = {
   media_type?: string | null;
   /** The size of its latest revision, in bytes. */
   size?: number | null;
+  /** Whether its latest revision was written in a discussion that had read a restricted source (S95-05, ADR 0295 §10); an earlier revision may not be. */
+  restricted?: boolean;
   created_at: string;
   /** When it was last written. */
   updated_at: string;
@@ -8725,6 +8731,8 @@ export type MessageArtifact = {
   /** The version this answer wrote; the artifact may have later ones. */
   version: number;
   layout?: "document" | "slides" | "sheet" | null;
+  /** Whether this version was written after the discussion read a restricted source (S95-05, ADR 0295 §10). */
+  restricted?: boolean;
 };
 
 /** One page of the caller's artifacts, the last written first (ADR 0206). */
@@ -8744,6 +8752,8 @@ export type ArtifactHeadDetail = {
   type?: string | null;
   media_type?: string | null;
   size?: number | null;
+  /** Whether its latest revision is restricted (S95-05); each revision in `versions` says it for itself. */
+  restricted?: boolean;
   created_at: string;
   updated_at: string;
   versions: ArtifactPage;
