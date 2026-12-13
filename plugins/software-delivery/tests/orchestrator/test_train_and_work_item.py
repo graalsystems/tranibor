@@ -570,4 +570,4 @@ async def test_the_train_delivers_and_notifies_the_ticket_without_a_notifier(
             await train.result()
     assert issue["state"] == "deployed_prod"
     assert [release.status for release in await _releases()] == ["done"]
-    assert {n.status for n in await project_notices(setup.project_id)} == {"undelivered"}, "said, not guessed"
+    assert {n.status for n in await project_notices(setup.project_id)} == {"unrouted"}, "said, not guessed"

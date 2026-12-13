@@ -34,7 +34,10 @@ from .identity.entra import OPERATIONS_ENTRA as _OPERATIONS_ENTRA
 from .netops.cilium import CiliumNetwork as _CiliumNetwork
 from .netops.nginx import NginxConfig as _NginxConfig
 from .netops.pfsense import PfSenseFirewall as _PfSenseFirewall
+from .notices import ADDRESSES as _ADDRESSES
+from .notices import CHANNEL as _CHANNEL
 from .notices import EMAIL as _EMAIL
+from .notices import NOTHING as _NOTHING
 from .notices import NoticeSpec
 from .notify.slack import direct_messages as _slack_sender
 from .notify.slack import instance_of_config as _slack_instance
@@ -965,6 +968,8 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
                 needs="bot_token",
                 elsewhere=("mode", "signing_secret", "app_token"),
                 sender=_slack_sender,
+                place=_CHANNEL,
+                address=lambda target: str(target["channel"]),
             ),
         )
         for source, display in (("slack", "Slack events (a member's mentions and messages reach them)"),)
@@ -1225,8 +1230,9 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
     ("notify", "slack"): ConnectorTypeSpec(
         "Slack",
         ("notify",),
-        _object_schema({"channel": {"type": "string", "default": "#choregos"}, "public_url": _TEXT}),
+        _object_schema({"channel": _TEXT, "public_url": _TEXT}),
         ("webhook_url", "bot_token"),
+        notifies=NoticeSpec("Slack", place=_CHANNEL, address=lambda target: str(target["channel"])),
     ),
     # The URL is the credential: a sealed secret, never a configuration value. The host is not known
     # until it is resolved, so the organisation's list opens it when the first card is refused.
@@ -1236,6 +1242,9 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
         _object_schema({}),
         ("webhook_url",),
         egress=lambda cfg: [],
+        notifies=NoticeSpec(
+            "Microsoft Teams channel", needs="webhook_url", place=_NOTHING, address=lambda target: ""
+        ),
     ),
     # SMTP does not go through the httpx egress guard: the spec declares its egress, and the
     # operator's network policy must open it.
@@ -1256,6 +1265,12 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
         ),
         ("password",),
         egress=lambda cfg: [(str(cfg["host"]), int(cfg.get("port", 587)))],
-        notifies=NoticeSpec("E-mail", _EMAIL, elsewhere=("to",)),
+        notifies=NoticeSpec(
+            "E-mail",
+            _EMAIL,
+            elsewhere=("to",),
+            place=_ADDRESSES,
+            address=lambda target: ",".join(target["to"]),
+        ),
     ),
 }

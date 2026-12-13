@@ -34,7 +34,7 @@ class SlackNotifier:
         *,
         webhook_url: str = "",
         bot_token: str = "",
-        default_channel: str = "#choregos",
+        default_channel: str = "",
         public_url: str = "",
         client: httpx.AsyncClient | None = None,
     ) -> None:
@@ -51,6 +51,8 @@ class SlackNotifier:
         blocks = self._blocks(message)
         payload: dict[str, Any] = {"text": message.title, "blocks": blocks}
         if self.bot_token:
+            if not (channel or self.default_channel):
+                raise UpstreamError("slack", "no channel: name one on the project or on the connector")
             response = await self._client.post(
                 "https://slack.com/api/chat.postMessage",
                 headers={"Authorization": f"Bearer {self.bot_token}"},

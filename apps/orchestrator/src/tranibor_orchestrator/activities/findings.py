@@ -174,6 +174,7 @@ async def triage_finding(payload: dict[str, Any]) -> dict[str, Any]:
                 line=row.title,
                 path="findings",
                 severity="error" if row.severity == "critical" else "warning",
+                level=row.severity,
                 item=origin,
             )
         # The ticket exists outside: the finding says so NOW (#744). Committed at the end, a failure

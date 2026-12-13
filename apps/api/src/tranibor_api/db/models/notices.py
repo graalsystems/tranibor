@@ -13,6 +13,8 @@ from ..base import Base, Json, PkMixin, TimestampMixin
 
 #: A row's life: `queued` (due at `next_attempt_at`), then one of the three closed states.
 QUEUED, SENT, MOOT, UNDELIVERED = "queued", "sent", "moot", "undelivered"
+#: A place's only: no destination was chosen for the event (ADR 0294 §3). Born closed.
+UNROUTED = "unrouted"
 
 
 class PersonalNotice(Base, PkMixin, TimestampMixin):
@@ -91,7 +93,7 @@ class PlaceNotice(Base, PkMixin, TimestampMixin):
     #: What happened: `finding.recorded`, `work_item.decision_needed`. An open list (ADR 0294 §3).
     event: Mapped[str] = mapped_column(String(64))
     reference: Mapped[str] = mapped_column(String(200))
-    #: The destination's name in the project; its connector and target are read when it is delivered.
+    #: The destination's name; its connector and target are read when it is delivered. Empty: `unrouted`.
     destination: Mapped[str] = mapped_column(String(64))
     #: `{title, line, url, severity}`, and `refs` (`work_item_id`, `request_id`), read again at delivery.
     payload: Mapped[dict[str, Any]] = mapped_column(Json, default=dict)

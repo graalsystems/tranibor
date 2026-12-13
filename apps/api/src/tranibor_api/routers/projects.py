@@ -43,7 +43,7 @@ from ..schemas import (
     ProvisionStatus,
     ProvisionStep,
 )
-from ..services import persist_event, project_dto
+from ..services import notice_routes, persist_event, project_dto
 from ..services.connector_discovery import ORG_SETTING
 from ..services.organisations import organisation_by_slug
 from ..services.personal_spaces import listed
@@ -483,6 +483,13 @@ async def update_project(ctx: ProjectCtx, body: ProjectUpdate, session: Db) -> P
             # opens to the project. Leaving them to the project team would make its own list the only
             # control — a project owner could thus open the tools of another trade.
             ctx.require(Permission.TOOLS_GRANT)
+        await notice_routes.require_valid(
+            session,
+            ctx.project.org_id,
+            ctx.project,
+            body.config.notify,
+            before=notice_routes.routing_of_project(ctx.project),
+        )
         ctx.project.config = body.config.model_dump(mode="json", exclude_none=True)
     notes_changed = False
     if "assistant_notes" in body.model_fields_set:

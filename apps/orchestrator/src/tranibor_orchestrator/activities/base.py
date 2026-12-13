@@ -452,6 +452,7 @@ async def tell_project(  # noqa: PLR0913 - a notice, field by field, keyword-onl
     path: str | None = None,
     url: str | None = None,
     severity: place_notices.Severity = "info",
+    level: str | None = None,
     item: WorkItem | None = None,
     request_id: str | None = None,
 ) -> bool:
@@ -474,9 +475,20 @@ async def tell_project(  # noqa: PLR0913 - a notice, field by field, keyword-onl
         line=line,
         url=link,
         severity=severity,
+        level=level,
         item=item,
         request_id=request_id,
     )
+
+
+async def tell_organisation(
+    session: AsyncSession, org_id: str, event: str, reference: str, **words: Any
+) -> bool:
+    """Queue a notice of the organisation's own event for its own destinations; whether there is one."""
+    organisation = await session.get(Organization, org_id)
+    if organisation is None:
+        return False
+    return await place_notices.tell_organisation(session, organisation, event, reference, **words)
 
 
 def notification_target(bundle: Any) -> str:
@@ -484,7 +496,7 @@ def notification_target(bundle: Any) -> str:
     emails = list(bundle.config.notify.emails)
     if emails and getattr(bundle.adapters.notify, "channel_kind", "") == "email":
         return ",".join(emails)
-    return str(bundle.config.notify.slack_channel or "#choregos")
+    return str(bundle.config.notify.slack_channel or "")
 
 
 def without_secrets(stage_input: dict[str, Any] | None, *, keep_gateway_key: bool) -> dict[str, Any]:

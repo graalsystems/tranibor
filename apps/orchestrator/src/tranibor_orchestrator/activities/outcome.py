@@ -47,7 +47,7 @@ from tranibor_core.unified_diff import unified_diff
 
 from ..config import get_settings
 from ..train_client import signal_findings
-from .base import db, load_work_item, project_bundle, tell_project, work_item_workflow
+from .base import console_base, db, load_work_item, project_bundle, tell_organisation, work_item_workflow
 from .placement import JOB_BACKEND
 from .remote import declared_cost_usd
 from .repositories import adopt
@@ -60,13 +60,14 @@ AGENT_SOURCE = "agent"
 
 async def _tell_of_agent_alerts(session: Any, bundle: Any) -> None:
     """The monthly alerts of the organisation's agents (50, 80, 100 %) that were not announced yet. One notice
-    each; `notified_at` says it was queued. A project nobody can be told in leaves the alert to the next
-    stage end, of this project or another; the inbox has it meanwhile."""
+    each, to the organisation's own destinations and never a project's (ADR 0294 §3); `notified_at` says one
+    was queued. With no destination the alert is in the inbox, and the notice recorded `unrouted`."""
+    base = await console_base(bundle)
     for alert in await unsent_month_alerts(session, bundle.project.org_id):
         full = alert.threshold >= 100
-        if not await tell_project(
+        if await tell_organisation(
             session,
-            bundle,
+            bundle.project.org_id,
             notice_events.AGENT_BUDGET,
             alert.id,
             title=(
@@ -78,10 +79,10 @@ async def _tell_of_agent_alerts(session: Any, bundle: Any) -> None:
                 if full
                 else "Nothing is stopped yet."
             ),
+            url=f"{base}/agents/{alert.subject}",
             severity="error" if full else "warning",
         ):
-            return
-        alert.notified_at = utcnow()
+            alert.notified_at = utcnow()
 
 
 @activity.defn(name="collect_spend")

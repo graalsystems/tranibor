@@ -2966,7 +2966,7 @@
       {
         "key": "in_choregos",
         "title": "In Tranibor",
-        "markdown": "1. Project settings, Connectors, **Notify**, type **Slack** (or an organisation connector).\n2. `channel`: for example `#choregos`.\n3. `public_url`: this platform's console address, `https://tranibor.example.com`. Messages carry a button that opens\n   the item here.\n4. Paste **one** of `webhook_url` or `bot_token` in its password field (sealed, shown once)."
+        "markdown": "1. Project settings, Connectors, **Notify**, type **Slack** (or an organisation connector).\n2. `channel`: for example `#tranibor`. A project or a destination that names its own channel uses that one.\n3. `public_url`: this platform's console address, `https://tranibor.example.com`. Messages carry a button that opens\n   the item here.\n4. Paste **one** of `webhook_url` or `bot_token` in its password field (sealed, shown once)."
       },
       {
         "key": "test",
@@ -2987,7 +2987,7 @@
       "hooks.slack.com"
     ],
     "fields": {
-      "channel": "the channel notifications go to, for example #choregos",
+      "channel": "the channel notifications go to, for example #tranibor",
       "public_url": "this platform's console address, used for the buttons' links",
       "webhook_url": "an incoming webhook URL (simple mode)",
       "bot_token": "a bot token (the mode that posts to any channel it is in)"

@@ -1042,6 +1042,88 @@ export type NoticeConnectorsPut = {
   connectors: Array<string>;
 };
 
+/** A place several people read, reached through one of the organisation's connectors. */
+export type NoticeDestination = {
+  name: string;
+  connector: string;
+  /** what the connector's type asks to know where to post (`target_schema`) */
+  target?: {
+    [key: string]: unknown;
+  };
+};
+
+/** Every rule that matches applies; a destination named by two is told once. */
+export type NoticeRule = {
+  /** an event (`finding.recorded`), a family (`finding.*`) or every event (`*`) */
+  events: Array<string>;
+  /** narrows `finding.recorded` to this severity and above */
+  min_severity?: "low" | "medium" | "high" | "critical" | null;
+  to: Array<string>;
+};
+
+export type NoticeEventView = {
+  name: string;
+  label: string;
+};
+
+export type NoticePlaceConnector = {
+  connector: string;
+  connector_type: string;
+  label: string;
+  /** the JSON Schema of a destination's `target` */
+  target_schema: {
+    [key: string]: unknown;
+  };
+  /** false while it lacks the secret it sends with: a destination that names it is refused */
+  ready: boolean;
+};
+
+export type NoticeOptions = {
+  events: Array<NoticeEventView>;
+  connectors: Array<NoticePlaceConnector>;
+  own_connector: boolean;
+};
+
+export type OrgNoticeRules = {
+  destinations: Array<NoticeDestination>;
+  rules: Array<NoticeRule>;
+  events: Array<NoticeEventView>;
+  connectors: Array<NoticePlaceConnector>;
+};
+
+export type OrgNoticeRulesPut = {
+  destinations?: Array<NoticeDestination>;
+  rules?: Array<NoticeRule>;
+};
+
+export type NoticeRecord = {
+  id: string;
+  event: string;
+  /** empty when no rule chose one */
+  destination: string;
+  title: string;
+  line: string;
+  url: string;
+  /** `moot`: the decision it asked for was taken first; `unrouted`: no rule chose a destination */
+  status: "queued" | "sent" | "moot" | "undelivered" | "unrouted";
+  attempts: number;
+  outcome: string | null;
+  /** the class of the last error, never a body */
+  error: string | null;
+  created_at: string;
+  closed_at: string | null;
+};
+
+export type NoticeRecordList = {
+  items: Array<NoticeRecord>;
+};
+
+export type NoticeDestinationTest = {
+  outcome: "sent" | "not_reachable" | "failed";
+  /** why it did not leave; never a secret */
+  detail?: string | null;
+};
+
 export type NoticeConnectorTest = {
   /** `link_account`: the caller has no verified account in the tool; `not_reachable`: the tool refuses them, for example a Teams bot not installed for them; `failed`: refused or unreachable. `detail` says why. */
   outcome: "sent" | "link_account" | "not_reachable" | "failed";
@@ -9191,6 +9273,7 @@ export interface Operations {
   getOrgGroup: { method: "GET"; path: "/orgs/{org}/groups/{slug}"; body: never; response: OrgGroup };
   getOrgModelProvider: { method: "GET"; path: "/orgs/{org}/providers/{name}"; body: never; response: ModelProvider };
   getOrgNoticeConnectors: { method: "GET"; path: "/orgs/{org}/notice-connectors"; body: never; response: NoticeConnectors };
+  getOrgNoticeRules: { method: "GET"; path: "/orgs/{org}/notice-rules"; body: never; response: OrgNoticeRules };
   getOrgSaml: { method: "GET"; path: "/orgs/{org}/saml"; body: never; response: SamlProvider };
   getOrgSecurity: { method: "GET"; path: "/orgs/{org}/security"; body: never; response: OrgSecurity };
   getOutboundProxy: { method: "GET"; path: "/orgs/{org}/outbound-proxy"; body: never; response: OutboundProxyState };
@@ -9213,6 +9296,7 @@ export interface Operations {
   getProjectMemoryOverview: { method: "GET"; path: "/orgs/{org}/memory/projects"; body: never; response: MemoryOverview };
   getProjectModels: { method: "GET"; path: "/projects/{id}/models"; body: never; response: ProjectModels };
   getProjectNetwork: { method: "GET"; path: "/projects/{id}/network"; body: never; response: ProjectNetwork };
+  getProjectNoticeOptions: { method: "GET"; path: "/projects/{id}/notice-options"; body: never; response: NoticeOptions };
   getProjectReadiness: { method: "GET"; path: "/projects/{id}/readiness"; body: never; response: ProjectReadiness };
   getProjectTools: { method: "GET"; path: "/projects/{id}/tools"; body: never; response: {
   allows_all: boolean;
@@ -9404,6 +9488,7 @@ export interface Operations {
   listOrgGroupMembers: { method: "GET"; path: "/orgs/{org}/groups/{slug}/members"; body: never; response: OrgGroupMemberList };
   listOrgGroups: { method: "GET"; path: "/orgs/{org}/groups"; body: never; response: OrgGroupList };
   listOrgModelProviders: { method: "GET"; path: "/orgs/{org}/providers"; body: never; response: ModelProviderPage };
+  listOrgNotices: { method: "GET"; path: "/orgs/{org}/notices"; body: never; response: NoticeRecordList };
   listOrgs: { method: "GET"; path: "/orgs"; body: never; response: OrgPage };
   listOutpostCalls: { method: "GET"; path: "/orgs/{org}/outposts/{slug}/calls"; body: never; response: OutpostCallPage };
   listOutpostEnrolments: { method: "GET"; path: "/orgs/{org}/outposts/{slug}/enrolments"; body: never; response: OutpostEnrolmentList };
@@ -9421,6 +9506,7 @@ export interface Operations {
   listProcedures: { method: "GET"; path: "/procedures"; body: never; response: Array<ProcedureSummary> };
   listProjectAgents: { method: "GET"; path: "/projects/{id}/agents"; body: never; response: ProjectAgentPage };
   listProjectMemories: { method: "GET"; path: "/projects/{id}/memories"; body: never; response: MemoryStorePage };
+  listProjectNotices: { method: "GET"; path: "/projects/{id}/notices"; body: never; response: NoticeRecordList };
   listProjectOperations: { method: "GET"; path: "/projects/{id}/operations"; body: never; response: ProjectOperationPage };
   listProjectOrgConnectors: { method: "GET"; path: "/projects/{id}/org-connectors"; body: never; response: ProjectOrgConnectorPage };
   listProjectRequirements: { method: "GET"; path: "/projects/{id}/requirements"; body: never; response: Array<ProjectRequirement> };
@@ -9511,6 +9597,7 @@ export interface Operations {
   putMyTaskSubscription: { method: "PUT"; path: "/me/assistants/{org}/{slug}/tasks/{task}"; body: TaskSubscriptionPut; response: TaskSubscription };
   putNamedWorkflow: { method: "PUT"; path: "/projects/{id}/workflows/{name}"; body: WorkflowPut; response: WorkflowDef };
   putOrgNoticeConnectors: { method: "PUT"; path: "/orgs/{org}/notice-connectors"; body: NoticeConnectorsPut; response: NoticeConnectors };
+  putOrgNoticeRules: { method: "PUT"; path: "/orgs/{org}/notice-rules"; body: OrgNoticeRulesPut; response: OrgNoticeRules };
   putOutboundProxy: { method: "PUT"; path: "/orgs/{org}/outbound-proxy"; body: OutboundProxyPut; response: OutboundProxyState };
   putPolicy: { method: "PUT"; path: "/projects/{id}/policy"; body: PolicyPut; response: PolicyDef };
   putPolicyCeiling: { method: "PUT"; path: "/orgs/{org}/policy-ceiling"; body: PolicyCeilingPut; response: PolicyCeilingState };
@@ -9637,8 +9724,10 @@ export interface Operations {
   testMyPushSubscription: { method: "POST"; path: "/me/push-subscriptions/{id}/test"; body: never; response: void };
   testOrgModelProvider: { method: "POST"; path: "/orgs/{org}/providers/{name}/test"; body: never; response: ModelProviderTest };
   testOrgNoticeConnector: { method: "POST"; path: "/orgs/{org}/notice-connectors/{connector}/test"; body: never; response: NoticeConnectorTest };
+  testOrgNoticeDestination: { method: "POST"; path: "/orgs/{org}/notice-destinations/{destination}/test"; body: never; response: NoticeDestinationTest };
   testOutboundProxy: { method: "POST"; path: "/orgs/{org}/outbound-proxy/test"; body: never; response: OutboundProxyTest };
   testPlatformModelProvider: { method: "POST"; path: "/platform/providers/{name}/test"; body: never; response: ModelProviderTest };
+  testProjectNoticeDestination: { method: "POST"; path: "/projects/{id}/notice-destinations/{destination}/test"; body: never; response: NoticeDestinationTest };
   theme: { method: "GET"; path: "/theme"; body: never; response: Theme };
   tightenProjectOperation: { method: "PUT"; path: "/projects/{id}/operations/{connector}/{operation}"; body: ProjectOperationPut; response: ProjectOperation };
   transferAgentOwnership: { method: "POST"; path: "/orgs/{org}/agents/{slug}/owner"; body: AgentOwnerChange; response: Agent };

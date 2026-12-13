@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 from temporalio.exceptions import ApplicationError
-from tranibor_testkit.orchestrator import project_notices, with_a_notifier
+from tranibor_testkit.orchestrator import project_notices, with_an_organisation_destination
 
 from .conftest import Fixture
 from .kits.registry_agent import agent_stage_plan, install_agent
@@ -75,12 +75,12 @@ async def test_three_alerts_are_queued_the_agent_is_suspended_and_its_runs_are_r
     from tranibor_orchestrator.activities.stage import prepare_stage
 
     await _with_cap(setup, 10.0)
-    await with_a_notifier(setup.project_id)
+    await with_an_organisation_destination()
     for n, amount in enumerate((5.5, 2.6, 2.0)):  # 5.5, 8.1, 10.1 of 10
         await _spend_as_agent(setup, amount, n)
         await _tell(setup)
     await _tell(setup)  # nothing new: nothing is sent again
-    notices = await project_notices(setup.project_id)
+    notices = await project_notices(None)
     titles = [notice.payload["title"] for notice in notices]
     assert len(titles) == 3, titles
     assert ["50 %" in titles[0], "80 %" in titles[1], "100 %" in titles[2]] == [True] * 3
@@ -92,7 +92,7 @@ async def test_three_alerts_are_queued_the_agent_is_suspended_and_its_runs_are_r
     assert "suspended" in str(refused.value)
 
 
-async def test_a_project_nobody_can_be_told_in_leaves_the_alert_to_the_next(setup: Fixture) -> None:
+async def test_an_alert_without_a_destination_is_shown_by_no_project(setup: Fixture) -> None:
     from sqlalchemy import select
     from tranibor_api.db.models import BudgetAlert
     from tranibor_api.db.session import session_scope
@@ -107,7 +107,8 @@ async def test_a_project_nobody_can_be_told_in_leaves_the_alert_to_the_next(setu
     await _spend_as_agent(setup, 6.0, 0)
     await _tell(setup)
     assert await announced() == [False]
-    assert [n.status for n in await project_notices(setup.project_id)] == ["undelivered"]
+    assert [n.status for n in await project_notices(None)] == ["unrouted"]
+    assert await project_notices(setup.project_id) == []
 
 
 async def test_the_key_is_minted_at_what_is_left_of_the_monthly_cap(setup: Fixture) -> None:

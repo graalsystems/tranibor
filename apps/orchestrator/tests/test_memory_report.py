@@ -43,7 +43,7 @@ async def _closed_tickets(project_id: str, count: int, attempts: int, cost: floa
                 )
 
 
-async def test_the_report_is_posted_on_the_project_channel(setup: Fixture) -> None:
+async def test_the_report_is_a_notice_of_the_organisation(setup: Fixture) -> None:
     await _closed_tickets(setup.project_id, count=3, attempts=1, cost=1.0)
 
     report = await memory_activities.memory_ab_report({"org": "northwind", "weeks": 4, "notify": True})
@@ -52,14 +52,14 @@ async def test_the_report_is_posted_on_the_project_channel(setup: Fixture) -> No
     assert report["verdict"] == "not enough data", "three tickets prove nothing"
     # Memory on, no run given a memory (#2776): measured, posted, and named as such.
     assert report["starved"] == ["billing-api"]
-    titles = [notice.payload["title"] for notice in await project_notices(setup.project_id)]
+    titles = [notice.payload["title"] for notice in await project_notices(None)]
     assert any("A/B report" in title for title in titles), titles
 
 
 async def test_without_a_measurable_project_nothing_is_posted(setup: Fixture) -> None:
     report = await memory_activities.memory_ab_report({"org": "northwind", "weeks": 4, "notify": True})
     assert report["groups"]["with_memory"]["tickets"] == 0
-    assert await project_notices(setup.project_id) == []
+    assert await project_notices(None) == []
 
 
 async def _skip_to(temporal_env: Any, weekday: int, at: timedelta) -> None:
@@ -93,7 +93,7 @@ async def _ingest_three_cycles(setup: Fixture, temporal_env: Any, worker_factory
         )
         with pytest.raises(WorkflowContinuedAsNewError):
             await handle.result(follow_runs=False)
-        notices = await project_notices(setup.project_id)
+        notices = await project_notices(None)
         reports = [n.payload["title"] for n in notices if "A/B report" in n.payload["title"]]
         await temporal_env.client.get_workflow_handle(f"mem-{setup.project_slug}").terminate("test over")
     return reports

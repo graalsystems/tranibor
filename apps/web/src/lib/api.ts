@@ -193,6 +193,11 @@ import type {
   NoticeChannels,
   NoticeChannelsPut,
   NoticeConnectors,
+  NoticeDestinationTest,
+  NoticeOptions,
+  NoticeRecordList,
+  OrgNoticeRules,
+  OrgNoticeRulesPut,
   NoticeConnectorsPut,
   NoticeConnectorTest,
   Avatar,
@@ -1577,6 +1582,29 @@ export const api = {
     request<NoticeConnectorTest>(`/orgs/${encodeURIComponent(org)}/notice-connectors/${encodeURIComponent(connector)}/test`, {
       method: "POST",
     }),
+  /** What a project's destinations and rules may name: events, and connectors with the schema of their target. */
+  noticeOptions: (project: string) => request<NoticeOptions>(`/projects/${qualify(project)}/notice-options`),
+  /** A project's last notices, newest first, and what became of each (ADR 0294 §8). */
+  projectNotices: (project: string) => request<NoticeRecordList>(`/projects/${qualify(project)}/notices`),
+  /** Sends one test notice to a destination as it is saved. */
+  testNoticeDestination: (project: string, destination: string) =>
+    request<NoticeDestinationTest>(
+      `/projects/${qualify(project)}/notice-destinations/${encodeURIComponent(destination)}/test`,
+      { method: "POST" },
+    ),
+  /** Where the organisation's own events go: its administrator's. */
+  orgNoticeRules: (org: string) => request<OrgNoticeRules>(`/orgs/${encodeURIComponent(org)}/notice-rules`),
+  putOrgNoticeRules: (org: string, body: OrgNoticeRulesPut) =>
+    request<OrgNoticeRules>(`/orgs/${encodeURIComponent(org)}/notice-rules`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  orgNotices: (org: string) => request<NoticeRecordList>(`/orgs/${encodeURIComponent(org)}/notices`),
+  testOrgNoticeDestination: (org: string, destination: string) =>
+    request<NoticeDestinationTest>(
+      `/orgs/${encodeURIComponent(org)}/notice-destinations/${encodeURIComponent(destination)}/test`,
+      { method: "POST" },
+    ),
   /** The caller's own runners, one per organisation at most (ADR 0262 §1, S89-54): names and counts, never a credential. */
   myRunners: () => request<PersonalRunnerList>("/me/runners"),
   /** The caller's event rules in an organisation, in the order they are tried (S89-66, ADR 0273 §9). */

@@ -29,16 +29,9 @@ from tranibor_orchestrator.wire_names import read_key
 
 from ..connectors import cd_of, scm_of
 from ..names import ReleaseEvent
+from ..notices import APPROVAL_REQUESTED, DEPLOYED, ROLLED_BACK, TERRAFORM_FAILED
 
 logger = get_logger("choregos.train")
-
-
-#: What the train announces to its project (ADR 0294 §3). Each is a row written beside the step: a notifier
-#: that fails never undoes a delivery (S22-26).
-APPROVAL_REQUESTED = "release.approval_requested"
-DEPLOYED = "release.deployed"
-ROLLED_BACK = "release.rolled_back"
-TERRAFORM_FAILED = "release.terraform_failed"
 
 
 def _batch(release: Release) -> str:

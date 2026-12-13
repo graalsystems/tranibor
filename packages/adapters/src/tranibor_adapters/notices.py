@@ -19,6 +19,34 @@ if TYPE_CHECKING:
 
 #: `NoticeSpec.person` for the address the person signs in with.
 EMAIL: Final = "email"
+
+
+def _object(properties: dict[str, Any], *required: str) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": list(required),
+        "additionalProperties": False,
+    }
+
+
+#: The targets of the core's own types. A webhook's target is in its secret: nothing to say.
+CHANNEL: Final = _object(
+    {"channel": {"type": "string", "pattern": r"^(#[^\s#@]{1,80}|[CG][A-Z0-9]{6,20})$", "maxLength": 81}},
+    "channel",
+)
+ADDRESSES: Final = _object(
+    {
+        "to": {
+            "type": "array",
+            "items": {"type": "string", "pattern": r"^[^@\s,]+@[^@\s,]+$", "maxLength": 254},
+            "minItems": 1,
+            "maxItems": 20,
+        }
+    },
+    "to",
+)
+NOTHING: Final = _object({})
 _ACCOUNT: Final = "account:"
 
 
@@ -38,12 +66,18 @@ class NoticeSpec:
     needs: str | None = None
     #: The fields of the type that play no part in a notice: the notices' set-up form leaves them out.
     elsewhere: tuple[str, ...] = ()
+    #: How it addresses a PLACE several people read (ADR 0294 §3): the JSON Schema of a destination's target,
+    #: and the address the target says. `None`: it reaches no place.
+    place: Mapping[str, Any] | None = None
+    address: Callable[[Mapping[str, Any]], str] | None = None
     #: What sends, from the resolved configuration; `None`: the adapter the registry builds for the type.
     sender: Callable[[dict[str, Any]], Notifier] | None = None
 
     def __post_init__(self) -> None:
         if self.person is not None and self.person != EMAIL and not self.account_provider:
             raise ValueError(f"`person` is `email` or `account:<provider>`, not `{self.person}`")
+        if (self.place is None) != (self.address is None):
+            raise ValueError("a place needs both its schema and the address its target says")
         if self.account_provider and self.instance is None:
             raise ValueError("a person named by a linked account needs `instance`, the tenant it must be of")
 
@@ -70,4 +104,4 @@ async def send_notice(
     await notifier.send(address, message)
 
 
-__all__ = ["EMAIL", "NoticeSpec", "send_notice"]
+__all__ = ["ADDRESSES", "CHANNEL", "EMAIL", "NOTHING", "NoticeSpec", "send_notice"]

@@ -2879,7 +2879,6 @@
     "config_schema": {
       "properties": {
         "channel": {
-          "default": "#choregos",
           "type": "string"
         },
         "public_url": {

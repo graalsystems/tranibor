@@ -2895,6 +2895,44 @@ paths:
       requestBody:
         content: { application/json: { schema: { type: object, properties: { reason: { type: string } } } } }
       responses: { "202": { description: Abort passed on } }
+  /projects/{id}/notice-options:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [session]
+      operationId: getProjectNoticeOptions
+      description: "What the project's `notify.destinations` and `notify.rules` may name (ADR 0294 §3, §4): the events the core and the installed plugins declare, and the organisation's connectors available to this project that post to a place, each with the JSON Schema of its target. `own_connector`: the project declares no destination, and its own `notify` connector takes every event."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NoticeOptions" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /projects/{id}/notices:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [session]
+      operationId: listProjectNotices
+      description: "The project's last notices, newest first, and what became of each (ADR 0294 §8). Kept 30 days once closed. The title of a work item restricted since is withheld."
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NoticeRecordList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /projects/{id}/notice-destinations/{destination}/test:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: destination, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    post:
+      tags: [session]
+      operationId: testProjectNoticeDestination
+      description: "Sends one test notice to a destination as it is saved (`default` for the project's own connector). 422 when it cannot be told. Whoever may edit the project's settings. Audited as `project.notice_test`."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NoticeDestinationTest" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /projects/{id}/findings:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -7521,6 +7559,59 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AskKnowledge" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/notice-rules:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      tags: [session]
+      operationId: getOrgNoticeRules
+      description: "Where the organisation's own events go, an agent's monthly budget and the memory report (ADR 0294 §3): its destinations, its rules, and what they may name. For the organisation's administrator (`tools:grant`)."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/OrgNoticeRules" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [session]
+      operationId: putOrgNoticeRules
+      description: "Writes them, whole: what is left out is removed. 422 for a rule that names an unknown destination or an event nobody declares, a connector that posts to no place, or a target its type does not take; what was already saved and has since stopped being valid may be written again. Audited as `org.notice_rules`. The organisation's administrator only."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/OrgNoticeRulesPut" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/OrgNoticeRules" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/notices:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      tags: [session]
+      operationId: listOrgNotices
+      description: "The notices of the organisation's own events, newest first, and what became of each. The organisation's administrator only."
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NoticeRecordList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/notice-destinations/{destination}/test:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: destination, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    post:
+      tags: [session]
+      operationId: testOrgNoticeDestination
+      description: "Sends one test notice to one of the organisation's destinations as it is saved. 422 when it cannot be told. The organisation's administrator only. Audited as `org.notice_test`."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NoticeDestinationTest" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /orgs/{org}/notice-connectors:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -10081,6 +10172,84 @@ components:
       required: [connectors]
       properties:
         connectors: { type: array, maxItems: 20, items: { type: string, minLength: 1, maxLength: 64 } }
+    NoticeDestination:
+      type: object
+      description: "A place several people read, reached through one of the organisation's connectors."
+      required: [name, connector]
+      properties:
+        name: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$" }
+        connector: { type: string, minLength: 1, maxLength: 64 }
+        target: { type: object, additionalProperties: true, description: "what the connector's type asks to know where to post (`target_schema`)" }
+    NoticeRule:
+      type: object
+      description: "Every rule that matches applies; a destination named by two is told once."
+      required: [events, to]
+      properties:
+        events: { type: array, minItems: 1, maxItems: 20, items: { type: string }, description: "an event (`finding.recorded`), a family (`finding.*`) or every event (`*`)" }
+        min_severity: { type: [string, "null"], enum: [low, medium, high, critical, null], description: "narrows `finding.recorded` to this severity and above" }
+        to: { type: array, minItems: 1, maxItems: 20, items: { type: string } }
+    NoticeEventView:
+      type: object
+      required: [name, label]
+      properties:
+        name: { type: string }
+        label: { type: string }
+    NoticePlaceConnector:
+      type: object
+      required: [connector, connector_type, label, target_schema, ready]
+      properties:
+        connector: { type: string }
+        connector_type: { type: string }
+        label: { type: string }
+        target_schema: { type: object, additionalProperties: true, description: "the JSON Schema of a destination's `target`" }
+        ready: { type: boolean, description: "false while it lacks the secret it sends with: a destination that names it is refused" }
+    NoticeOptions:
+      type: object
+      required: [events, connectors, own_connector]
+      properties:
+        events: { type: array, items: { $ref: "#/components/schemas/NoticeEventView" } }
+        connectors: { type: array, items: { $ref: "#/components/schemas/NoticePlaceConnector" } }
+        own_connector: { type: boolean }
+    OrgNoticeRules:
+      type: object
+      required: [destinations, rules, events, connectors]
+      properties:
+        destinations: { type: array, items: { $ref: "#/components/schemas/NoticeDestination" } }
+        rules: { type: array, items: { $ref: "#/components/schemas/NoticeRule" } }
+        events: { type: array, items: { $ref: "#/components/schemas/NoticeEventView" } }
+        connectors: { type: array, items: { $ref: "#/components/schemas/NoticePlaceConnector" } }
+    OrgNoticeRulesPut:
+      type: object
+      properties:
+        destinations: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/NoticeDestination" } }
+        rules: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/NoticeRule" } }
+    NoticeRecord:
+      type: object
+      required: [id, event, destination, title, line, url, status, attempts, outcome, error, created_at, closed_at]
+      properties:
+        id: { type: string }
+        event: { type: string }
+        destination: { type: string, description: "empty when no rule chose one" }
+        title: { type: string }
+        line: { type: string }
+        url: { type: string }
+        status: { type: string, enum: [queued, sent, moot, undelivered, unrouted], description: "`moot`: the decision it asked for was taken first; `unrouted`: no rule chose a destination" }
+        attempts: { type: integer }
+        outcome: { type: [string, "null"] }
+        error: { type: [string, "null"], description: "the class of the last error, never a body" }
+        created_at: { type: string, format: date-time }
+        closed_at: { type: [string, "null"], format: date-time }
+    NoticeRecordList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/NoticeRecord" } }
+    NoticeDestinationTest:
+      type: object
+      required: [outcome]
+      properties:
+        outcome: { type: string, enum: [sent, not_reachable, failed] }
+        detail: { type: [string, "null"], description: "why it did not leave; never a secret" }
     NoticeConnectorTest:
       type: object
       required: [outcome]

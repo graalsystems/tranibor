@@ -869,7 +869,7 @@ def _register_mcp_and_notifiers() -> None:
         lambda cfg: SlackNotifier(
             webhook_url=cfg.get("webhook_url", _env("TRANIBOR_SLACK_WEBHOOK", "")),
             bot_token=cfg.get("bot_token", _env("TRANIBOR_SLACK_TOKEN", "")),
-            default_channel=cfg.get("channel", "#choregos"),
+            default_channel=cfg.get("channel", ""),
             public_url=cfg.get("public_url", _env("TRANIBOR_PUBLIC_URL", "")),
         )
     )

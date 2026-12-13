@@ -21,7 +21,7 @@ from tranibor_core import Fact, Provenance, memory_namespace, notice_events, utc
 from tranibor_core.memory_scope import parse_namespace
 from tranibor_core.restricted import is_marked
 
-from .base import db, org_memory, project_bundle, tell_project
+from .base import console_base, db, org_memory, project_bundle, tell_organisation
 
 
 def _write_target(project: str, run: Any) -> tuple[str | None, bool]:
@@ -478,14 +478,16 @@ async def memory_ab_report(payload: dict[str, Any]) -> dict[str, Any]:
     ]
     if payload.get("notify") and projects:
         async with db() as session:
+            # The organisation's, whole: it goes to its own destinations, not to the first project's.
             bundle = await project_bundle(session, projects[0])
-            report["notified"] = await tell_project(
+            report["notified"] = await tell_organisation(
                 session,
-                bundle,
+                bundle.project.org_id,
                 notice_events.MEMORY_REPORT,
                 str(payload.get("period") or f"{utcnow():%G-W%V}"),
                 title=f"Memory: A/B report over {report['weeks']} weeks — {report['verdict']}",
                 line=str(report["detail"]),
+                url=f"{await console_base(bundle)}/memories",
                 severity="warning" if report["verdict"] == "memory does not pay off" or starved else "info",
             )
     return report

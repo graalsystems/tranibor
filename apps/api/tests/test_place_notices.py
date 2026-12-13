@@ -165,7 +165,7 @@ async def test_a_project_without_a_connector_says_nobody_was_told(app: Any, org:
     assert await _tell(project_id) is False
     assert await _tell(project_id) is False
     (row,) = await _rows()
-    assert (row.status, row.outcomes[0]["outcome"]) == ("undelivered", "no_connector")
+    assert (row.status, row.destination, row.outcomes) == ("unrouted", "", [])
 
 
 async def test_a_notice_that_cannot_be_queued_fails_nothing(
@@ -177,10 +177,10 @@ async def test_a_notice_that_cannot_be_queued_fails_nothing(
 
     project_id, _ = await _scene()
 
-    async def broken(*_: Any) -> Any:
+    async def broken(*_: Any, **__: Any) -> Any:
         raise RuntimeError("no outbox")
 
-    monkeypatch.setattr(place_notices, "_standing", broken)
+    monkeypatch.setattr(place_notices, "_queue", broken)
     async with session_scope(orgs="*") as session:
         project = await session.get(Project, project_id)
         assert project is not None

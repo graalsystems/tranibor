@@ -14,8 +14,10 @@ promises (ADR 0246):
 - **`deliver_due`** is the API loop's: it sends each row due, and retries a failure with a growing delay,
   five attempts, then closes it `undelivered`: recorded, never silent.
 
-A project has one destination today, `DEFAULT`: its `notify` connector, and `notify.emails` or
-`notify.slack_channel`. Both are read at delivery: a channel corrected while a notice waits is the one used.
+The rules of `notice_routes` choose the destinations when the event happens; the connector and the target of
+each are read at delivery, so a channel corrected while a notice waits is the one used. An event no rule
+matches, or that has nowhere to go, is one row `unrouted`. The organisation's own events (`tell_organisation`)
+follow its own destinations, and never a project's.
 """
 
 from __future__ import annotations
@@ -29,19 +31,18 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters import build
 from tranibor_adapters.errors import NotReachableError
-from tranibor_contracts import ProjectConfig
 from tranibor_core import Message, utcnow
 from tranibor_core.restricted import WITHHELD, is_marked
 
-from ..db.models import Connector, HumanRequest, Organization, PlaceNotice, Project, WorkItem
-from ..db.models.notices import MOOT, QUEUED, SENT, UNDELIVERED
+from ..db.models import HumanRequest, Organization, PlaceNotice, Project, WorkItem
+from ..db.models.notices import MOOT, QUEUED, SENT, UNDELIVERED, UNROUTED
 from ..db.session import in_platform_scope, release_connection, session_scope
 from ..logging import get_logger
+from . import notice_routes
+from .notice_routes import Route
 
 log = get_logger("tranibor.place_notices")
 
-#: The destination of a project that declares none: its `notify` connector.
-DEFAULT: Final = "default"
 MAX_ATTEMPTS: Final = 5
 BACKOFF_S: Final = 60
 BATCH: Final = 200
@@ -79,41 +80,32 @@ async def tell_project(  # noqa: PLR0913 - a notice, field by field, keyword-onl
     line: str = "",
     url: str = "",
     severity: Severity = "info",
+    level: str | None = None,
     item: WorkItem | None = None,
     request_id: str | None = None,
 ) -> bool:
-    """Queue one notice for the project's destinations; whether one of them can be told. `line` is withheld
-    when `item` is marked. `request_id` is the decision it asks for: decided before the delivery, the notice
-    is `moot`. It never raises: a failure is logged and the caller's act goes on."""
+    """Queue one notice per destination the project's rules choose; whether there is one. `line` is withheld
+    when `item` is marked. `level` is a finding's severity, which a rule may narrow. `request_id` is the
+    decision it asks for: decided before the delivery, the notice is `moot`. It never raises: a failure is
+    logged and the caller's act goes on."""
     try:
+        refs = {"work_item_id": item.id if item is not None else None, "request_id": request_id}
+        payload = {
+            "title": title,
+            "line": WITHHELD if item is not None and is_marked(item) else line,
+            "url": url,
+            "severity": severity,
+            "refs": {name: value for name, value in refs.items() if value},
+        }
         async with session.begin_nested(), in_platform_scope(session):
-            stand = await _standing(session, project.id, event, reference, DEFAULT)
-            if stand is not None:  # the activity is replayed: the answer it had
-                return stand.status != UNDELIVERED
-            refs = {"work_item_id": item.id if item is not None else None, "request_id": request_id}
-            now = utcnow()
-            notice = PlaceNotice(
-                org_id=project.org_id,
-                project_id=project.id,
-                event=event,
-                reference=reference,
-                destination=DEFAULT,
-                payload={
-                    "title": title,
-                    "line": WITHHELD if item is not None and is_marked(item) else line,
-                    "url": url,
-                    "severity": severity,
-                    "refs": {name: value for name, value in refs.items() if value},
-                },
-                next_attempt_at=now,
-            )
-            reachable = await _connector(session, project.id) is not None
-            if not reachable:
-                _outcome(notice, "no_connector", now)
-                _close(notice, UNDELIVERED, now)
-            session.add(notice)
-            await session.flush()
-        return reachable
+            routing = notice_routes.routing_of_project(project)
+            if routing.destinations:
+                chosen = notice_routes.destinations_for(routing, event, level)
+            else:
+                chosen = (
+                    [notice_routes.DEFAULT] if await notice_routes.has_own_route(session, project) else []
+                )
+            return await _queue(session, project.org_id, project.id, event, reference, payload, chosen)
     except IntegrityError:
         return True  # another worker queued it first
     except Exception as error:  # a notice never fails the act
@@ -121,35 +113,73 @@ async def tell_project(  # noqa: PLR0913 - a notice, field by field, keyword-onl
         return False
 
 
-async def _standing(
-    session: AsyncSession, project_id: str, event: str, reference: str, destination: str
-) -> PlaceNotice | None:
-    return (
+async def tell_organisation(
+    session: AsyncSession,
+    organisation: Organization,
+    event: str,
+    reference: str,
+    *,
+    title: str,
+    line: str = "",
+    url: str = "",
+    severity: Severity = "info",
+) -> bool:
+    """`tell_project` for an event that is the organisation's: its own destinations, none of a project."""
+    try:
+        payload = {"title": title, "line": line, "url": url, "severity": severity, "refs": {}}
+        async with session.begin_nested(), in_platform_scope(session):
+            chosen = notice_routes.destinations_for(
+                notice_routes.routing_of_organisation(organisation), event, None
+            )
+            return await _queue(session, organisation.id, None, event, reference, payload, chosen)
+    except IntegrityError:
+        return True
+    except Exception as error:
+        log.warning("place_notice.queue_failed", notice=event, error=f"{type(error).__name__}: {error}"[:200])
+        return False
+
+
+async def _queue(
+    session: AsyncSession,
+    org_id: str,
+    project_id: str | None,
+    event: str,
+    reference: str,
+    payload: dict[str, Any],
+    chosen: list[str],
+) -> bool:
+    """One row per destination, or the one that says there was none. An event already queued has the answer
+    it had: the rules that changed since do not announce it again."""
+    standing = (
         await session.execute(
-            select(PlaceNotice).where(
-                PlaceNotice.project_id == project_id,
+            select(PlaceNotice.status).where(
+                PlaceNotice.org_id == org_id,
+                PlaceNotice.project_id == project_id
+                if project_id is not None
+                else PlaceNotice.project_id.is_(None),
                 PlaceNotice.event == event,
                 PlaceNotice.reference == reference,
-                PlaceNotice.destination == destination,
             )
         )
-    ).scalar_one_or_none()
-
-
-async def _connector(session: AsyncSession, project_id: str) -> Connector | None:
-    return (
-        await session.execute(
-            select(Connector).where(Connector.project_id == project_id, Connector.kind == "notify")
+    ).scalars()
+    if states := list(standing):
+        return any(state != UNROUTED for state in states)
+    now = utcnow()
+    for destination in chosen or [""]:
+        notice = PlaceNotice(
+            org_id=org_id,
+            project_id=project_id,
+            event=event,
+            reference=reference,
+            destination=destination,
+            payload=payload,
+            next_attempt_at=now,
         )
-    ).scalar_one_or_none()
-
-
-def _address(project: Project, connector: Connector) -> str:
-    """The addresses for an e-mail connector, else the channel; empty, the connector's own target."""
-    notify = ProjectConfig.model_validate(project.config).notify
-    if connector.type == "email" and notify.emails:
-        return ",".join(notify.emails)
-    return notify.slack_channel or ""
+        if not chosen:
+            _close(notice, UNROUTED, now)
+        session.add(notice)
+    await session.flush()
+    return bool(chosen)
 
 
 # ───────────────────────────────── delivery ─────────────────────────────────────
@@ -188,33 +218,43 @@ async def _words(session: AsyncSession, notice: PlaceNotice) -> Message | None:
     )
 
 
-async def _deliver(session: AsyncSession, notice: PlaceNotice, now: datetime) -> str:
-    """Send one notice: the state it closes in. Any error it raises is a failed attempt."""
+async def send(session: AsyncSession, organisation: Organization, route: Route, message: Message) -> None:
+    """Send through a destination, under the organisation's egress list. Raises what the tool answers."""
     from ..secret_store import resolved_configuration
     from .egress import egress_scope
 
-    message = await _words(session, notice)
-    if message is None:
-        return MOOT
-    project = await session.get(Project, notice.project_id) if notice.project_id else None
-    organisation = await session.get(Organization, notice.org_id)
-    connector = await _connector(session, project.id) if project is not None else None
-    if project is None or organisation is None or connector is None:
-        _outcome(notice, "no_connector", now)
-        return UNDELIVERED
+    connector = route.connector
     configuration = await resolved_configuration(
         session,
-        notice.org_id,
+        organisation.id,
         connector.kind,
         connector.type,
         connector.config,
         connector.secret_refs,
-        connector.secret_ref,
+        route.secret_ref,
     )
     sender = _SENDERS[0] if _SENDERS else _send
+    async with egress_scope(session, organisation, "api", "project.notice"):
+        await sender(connector.kind, connector.type, configuration, route.address, message)
+
+
+async def _deliver(session: AsyncSession, notice: PlaceNotice, now: datetime) -> str:
+    """Send one notice: the state it closes in. Any error it raises is a failed attempt."""
+    message = await _words(session, notice)
+    if message is None:
+        return MOOT
+    organisation = await session.get(Organization, notice.org_id)
+    project = await session.get(Project, notice.project_id) if notice.project_id else None
+    route = (
+        await notice_routes.route_of(session, organisation, project, notice.destination)
+        if organisation is not None
+        else None
+    )
+    if organisation is None or route is None:
+        _outcome(notice, "withdrawn", now)
+        return UNDELIVERED
     try:
-        async with egress_scope(session, organisation, "api", "project.notice"):
-            await sender(connector.kind, connector.type, configuration, _address(project, connector), message)
+        await send(session, organisation, route, message)
     except NotReachableError:
         _outcome(notice, "not_reachable", now)
         return UNDELIVERED

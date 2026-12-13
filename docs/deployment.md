@@ -3186,6 +3186,24 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
+## Upgrading past 0.32.0: each project routes its own notices
+
+([ADR 0294](adr/0294-notices-go-through-open-providers-and-each-project-routes-its-own.md).) A project that names a
+channel or addresses keeps them. Five things change.
+
+- **No channel is invented.** A Slack connector with a bot token posted to `#choregos` when neither the project nor the
+  connector named a channel. It now posts nowhere, and the notice is recorded `unrouted`. Set `channel` on the
+  connector, or `notify.slack_channel` on the project.
+- **The organisation's events leave the projects.** An agent's monthly budget and the memory's weekly report go
+  nowhere until an administrator gives them a destination (`PUT /orgs/{org}/notice-rules`). The inbox still shows the budget.
+- **A message carries a title and a link.** A finding's excerpt of evidence, a rollback's reason and a
+  deployment's list of work items stay in the console.
+- **Notices leave from the API's pods**, no longer from the orchestrator's, within a minute or so. A network policy
+  that opened Slack, Teams or the SMTP relay for the orchestrator alone must open it for the API. The organisation's
+  egress list applies to the Teams webhook.
+- **The connector is what sends.** `TRANIBOR_SLACK_TOKEN` or `TRANIBOR_SLACK_WEBHOOK` on the orchestrator, without a
+  `notify` connector on the project, sends nothing any more: declare the connector.
+
 ## Upgrading past 0.30.1: a standing task's run is `subscriber:<email>`, and reads a restricted base only under its delegation
 
 ([ADR 0273](adr/0273-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §12, S89-59.)
@@ -3564,7 +3582,7 @@ protocol's `typ`, `Upgrade` token and nonce label (inputs to a hash or a signatu
 holds that user with its memberships: renaming the default would sign a returning person in as a new user with none
 of their projects); the Claude Code plugin and its marketplace, `choregos@choregos` (published from this public
 repository: each user's Claude Code stored the install under that key, a marketplace has one name, and renaming it
-orphans every install; it moves in 0.32.0 with a re-install named in those notes); the Slack notifier's default channel `#choregos` (a channel in your workspace: a renamed default would post where no channel exists; set `channel` to move); the database, its role, the
+orphans every install; it moves in 0.32.0 with a re-install named in those notes); the database, its role, the
 Keycloak realm and clients, the Temporal names (ADR 0226 §6). The run's workspace directory, the stage schema ids,
 the chart's labels, environment variables and metrics move in their own rounds (R9a, R9b).
 
