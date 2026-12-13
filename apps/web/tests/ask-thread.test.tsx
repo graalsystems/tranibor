@@ -154,9 +154,29 @@ describe("the thread", () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     wrap(<AskThread id="c1" conversation={said as never} />);
-    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    fireEvent.click(within(screen.getByTestId("answer")).getByRole("button", { name: "Copy" }));
     expect(writeText).toHaveBeenCalledWith("Rates rose [1].");
     expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
+  });
+
+  it("copies a question, without the note about its files (S63-135)", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const asked = { ...said, messages: [{ role: "user", content: "Read this\n\n[Files attached to this message. a.md]" }] };
+    wrap(<AskThread id="c1" conversation={asked as never} />);
+    fireEvent.click(within(screen.getByTestId("question")).getByRole("button", { name: "Copy" }));
+    expect(writeText).toHaveBeenCalledWith("Read this");
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["refused", { writeText: () => Promise.reject(new Error("NotAllowedError")) }],
+    ["absent", undefined],
+  ])("says when the clipboard is %s (S63-135)", async (_, clipboard) => {
+    Object.defineProperty(navigator, "clipboard", { value: clipboard, configurable: true });
+    wrap(<AskThread id="c1" conversation={said as never} />);
+    fireEvent.click(within(screen.getByTestId("answer")).getByRole("button", { name: "Copy" }));
+    expect(await screen.findByRole("button", { name: "Could not copy: select the text instead" })).toBeInTheDocument();
   });
 
   it("shows what an answer cost behind its details button, and no button when the turn left no record (S63-87)", () => {

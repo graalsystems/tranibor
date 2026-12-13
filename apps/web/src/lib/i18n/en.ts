@@ -95,6 +95,7 @@ export const en = {
   "ask.stopped": "Stopped.",
   "ask.copy": "Copy",
   "ask.copied": "Copied",
+  "ask.copyFailed": "Could not copy: select the text instead",
   "ask.details": "Details of this answer",
   "ask.detailsModel": "Model",
   "ask.detailsTokensIn": "Tokens in",

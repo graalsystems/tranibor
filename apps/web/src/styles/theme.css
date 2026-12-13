@@ -425,9 +425,11 @@
     font-family: var(--tranibor-font-mono);
   }
 
+  /* The full accent with its own ink: `accent-soft` is also the ground of the person's bubble in a discussion,
+     where a selection drawn with it cannot be seen. */
   ::selection {
-    background: var(--tranibor-accent-soft);
-    color: var(--tranibor-ink);
+    background: var(--tranibor-accent);
+    color: var(--tranibor-accent-ink);
   }
 
   /* The keyboard focus: the accent, 2 px. */
