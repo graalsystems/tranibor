@@ -7,7 +7,8 @@
   [ADR 0275](0275-a-work-item-changes-any-of-its-projects-repositories.md)
 - **Concerns**: `tranibor_adapters.project_repository`, the specs of `scm/github`, `ci/github-actions`,
   `cd/argocd`, `tracker/github-issues`, `routers/connectors.py`, `services/connector_health.py`, the
-  orchestrator's `load_project`, the console's connector form and card
+  orchestrator's `load_project`, `services/project_connectors.py`, the console's connector form and card, the
+  project creation form
 
 ## Context
 
@@ -35,6 +36,11 @@ A copy also goes stale: changing the project's primary left the connector testin
    this organisation claimed: refused on save (422), and on a test as in a run (`pin_for_runtime`), so that
    declaring somebody else's repository in a project does not say whether it exists.
 6. **Nothing to take it from is refused on save**, naming the two ways out.
+7. **A project is born with the connector that needs nothing more.** A type says so in its spec
+   (`from_the_start`, `scm/github` today: no secret, no field but the repository). `create_project_as`, shared by
+   the console, the API and Ask, creates and tests it when the organisation claimed an installation on the owner of
+   the primary repository. Otherwise the project is created without it: the creation is never refused for this.
+   The console's form picks the repositories among those the App sees and offers to install it on an account.
 
 ## Alternatives rejected
 

@@ -45,6 +45,7 @@ SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
             },
         ),
         github_repository="repo",
+        from_the_start=True,
     ),
     ("scm", "gitlab"): ConnectorTypeSpec(
         "GitLab",

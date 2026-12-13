@@ -115,12 +115,18 @@ export function GitHubRepoField({
   onChange,
   disabled,
   describedBy,
+  label,
+  onPicked,
 }: {
   id: string;
   value: string;
   onChange: (value: string | undefined) => void;
   disabled?: boolean;
   describedBy?: string;
+  /** The field's name, where no `<label>` points at `id`. */
+  label?: string;
+  /** Called after `onChange` when the repository was picked in the list, not typed. */
+  onPicked?: () => void;
 }) {
   const { org } = useSession();
   const { t } = useMessages();
@@ -161,6 +167,7 @@ export function GitHubRepoField({
           value={value}
           placeholder={t("partsA.githubRepo.placeholder")}
           disabled={disabled}
+          aria-label={label}
           aria-describedby={describedBy}
           onChange={(event) =>
             onChange(event.target.value === "" ? undefined : event.target.value)
@@ -223,7 +230,8 @@ export function GitHubRepoField({
             value={q}
             placeholder={t("partsA.githubRepo.search")}
             disabled={disabled}
-            aria-describedby={describedBy}
+            aria-label={label}
+          aria-describedby={describedBy}
             onChange={(event) => setQ(event.target.value)}
           />
           {repositories.error && (
@@ -240,7 +248,10 @@ export function GitHubRepoField({
                   disabled={disabled}
                   aria-pressed={repo.full_name === value}
                   className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-surface-sunken aria-pressed:bg-surface-sunken"
-                  onClick={() => onChange(repo.full_name)}
+                  onClick={() => {
+                    onChange(repo.full_name);
+                    onPicked?.();
+                  }}
                 >
                   <span className="font-mono break-all">{repo.full_name}</span>
                   <span className="shrink-0 text-xs text-ink-muted">

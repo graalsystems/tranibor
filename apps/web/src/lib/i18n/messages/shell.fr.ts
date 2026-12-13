@@ -667,6 +667,13 @@ export const shell: Record<keyof typeof english, string> = {
     "D'autres connecteurs (un stockage de documents, un SIRH ou un outil de tickets, des notifications) s'ajoutent dans les paramètres du projet.", // lang: fr-ok
   "shell.newProject.otherSoftware":
     "Les autres connecteurs (SCM, CI, CD, passerelle) se règlent dans les paramètres du projet.", // lang: fr-ok
+  "shell.newProject.change": "Changer", // lang: fr-ok
+  "shell.newProject.changeRepository": "Changer : {label}", // lang: fr-ok
+  "shell.newProject.sumScm": "Code source", // lang: fr-ok
+  "shell.newProject.scmComes": "GitHub, connecté avec le projet", // lang: fr-ok
+  "shell.newProject.scmLater": "À connecter dans les paramètres du projet", // lang: fr-ok
+  "shell.newProject.otherWithScm":
+    "GitHub est connecté avec le projet ; les autres connecteurs (CI, CD, passerelle) se règlent dans les paramètres du projet.", // lang: fr-ok
   "shell.newProject.retryNote":
     "— une nouvelle tentative reprend à partir de là, ou", // lang: fr-ok
   "shell.newProject.openProject": "ouvrez le projet", // lang: fr-ok
