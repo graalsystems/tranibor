@@ -40,6 +40,11 @@ import type {
   McpCatalogueInstall,
   McpServerProbe,
   OperationPatch,
+  NoticeChannels,
+  NoticeChannelsPut,
+  NoticeConnectors,
+  NoticeConnectorsPut,
+  NoticeConnectorTest,
   OrgConnector,
   SkillCatalogue,
   SkillCatalogueEntry,
@@ -2748,6 +2753,115 @@ export const connectorTypes: ConnectorType[] = [
   { kind: "runtime", type: "k8s_job", display: "Kubernetes Job", config_schema: objet({ service_account: { type: "string" } }), capabilities: ["runtime"], secret_fields: [] },
   { kind: "gateway", type: "litellm", display: "LiteLLM", config_schema: objet({ base_url: { type: "string" } }), capabilities: ["gateway"], secret_fields: ["master_key"] },
   { kind: "notify", type: "slack", display: "Slack", config_schema: objet({ channel: { type: "string" } }), capabilities: ["notify"], secret_fields: ["webhook_url", "bot_token"] },
+  // The three that carry a personal notice, as the registry declares them (ADR 0246).
+  {
+    kind: "chat",
+    type: "slack",
+    display: "Slack events (a member's mentions and messages reach them)",
+    config_schema: {
+      type: "object",
+      properties: {
+        team_id: {
+          type: "string",
+          description: "the Slack team id this connector is bound to (T0123...)"
+        },
+        mode: {
+          type: "string",
+          enum: [
+            "events",
+            "socket"
+          ],
+          description: "`events`: Slack posts here; `socket`: the platform opens the socket"
+        }
+      },
+      required: [
+        "team_id"
+      ]
+    },
+    capabilities: [
+      "chat"
+    ],
+    secret_fields: [
+      "signing_secret",
+      "bot_token",
+      "app_token"
+    ]
+  },
+  {
+    kind: "chat",
+    type: "teams",
+    display: "Microsoft Teams bot (tells a member in person)",
+    config_schema: {
+      type: "object",
+      properties: {
+        app_id: {
+          type: "string",
+          description: "the bot's application (client) id, a GUID"
+        },
+        tenant_id: {
+          type: "string",
+          description: "the directory (tenant) id of the organisation, a GUID"
+        }
+      },
+      required: [
+        "app_id",
+        "tenant_id"
+      ]
+    },
+    capabilities: [
+      "chat"
+    ],
+    secret_fields: [
+      "client_secret"
+    ]
+  },
+  {
+    kind: "notify",
+    type: "email",
+    display: "E-mail (SMTP)",
+    config_schema: {
+      type: "object",
+      properties: {
+        host: {
+          type: "string"
+        },
+        port: {
+          type: "integer",
+          default: 587
+        },
+        username: {
+          type: "string"
+        },
+        from_address: {
+          type: "string"
+        },
+        to: {
+          type: "array",
+          items: {
+            type: "string"
+          }
+        },
+        starttls: {
+          type: "boolean",
+          default: true
+        },
+        use_ssl: {
+          type: "boolean",
+          default: false
+        }
+      },
+      required: [
+        "host",
+        "from_address"
+      ]
+    },
+    capabilities: [
+      "notify"
+    ],
+    secret_fields: [
+      "password"
+    ]
+  },
   { kind: "identity", type: "entra", display: "Microsoft Entra ID", config_schema: objet({ tenant: { type: "string" } }, ["tenant"]), capabilities: ["identity"], secret_fields: ["client_secret"] },
   {
     kind: "documents",
@@ -3358,6 +3472,46 @@ function mockMemberProfile(org: string, userId: string): MemberProfile {
 const MOCK_MEMBER_SECRET_SPEC = { name: "user_token", title: "Your BoondManager user token", description: "In BoondManager, Settings > Security > API access." };
 const MOCK_MEMBER_SECRET_FIELD = { ...MOCK_MEMBER_SECRET_SPEC };
 let mockMemberSecretSetAt: string | null = null;
+
+/** The notice channels the demo's organisation offers (ADR 0246 §4): Teams and e-mail, no Slack. */
+const mockNoticeConnectors: NoticeConnectorsPut = { teams: "teams-bot", email: "smtp-relay" };
+const MOCK_NOTICE_TYPES = { teams: "chat/teams", slack: "chat/slack", email: "notify/email" } as const;
+const MOCK_NOTICE_CHOICES = { teams: ["teams-bot"], slack: [], email: ["smtp-relay"] };
+let mockNoticeOrder: NoticeChannels["channels"] | null = null;
+
+function noticeConnectorsApi(method: string, tried: string | undefined, body: unknown): NoticeConnectors | NoticeConnectorTest {
+  if (tried) return { outcome: "sent", detail: null };
+  if (method === "PUT") Object.assign(mockNoticeConnectors, { teams: null, slack: null, email: null }, body);
+  return {
+    org: mockOrg.slug,
+    web_push: true,
+    channels: (["teams", "slack", "email"] as const).map((channel) => ({
+      channel,
+      connector: mockNoticeConnectors[channel] ?? null,
+      state: mockNoticeConnectors[channel] ? "ready" : "off",
+      connector_type: MOCK_NOTICE_TYPES[channel],
+      choices: [...new Set([...MOCK_NOTICE_CHOICES[channel], ...(mockNoticeConnectors[channel] ? [mockNoticeConnectors[channel]] : [])])],
+      members_can_link: channel === "email" ? null : true,
+    })),
+  };
+}
+
+function myNoticeChannelsApi(method: string, body: unknown): NoticeChannels {
+  if (method === "PUT") mockNoticeOrder = (body as NoticeChannelsPut).channels;
+  const offered: NoticeChannels["offered"] = [
+    { channel: "web_push", reach: "no_device" },
+    ...(mockNoticeConnectors.teams ? [{ channel: "teams", reach: "link_account" } as const] : []),
+    ...(mockNoticeConnectors.slack ? [{ channel: "slack", reach: "link_account" } as const] : []),
+    ...(mockNoticeConnectors.email ? [{ channel: "email", reach: "ready" } as const] : []),
+  ];
+  const names = offered.map((o) => o.channel);
+  return {
+    org: mockOrg.slug,
+    channels: (mockNoticeOrder ?? names).filter((c) => names.includes(c)),
+    offered,
+    is_default: mockNoticeOrder === null,
+  };
+}
 
 const mockLinkedAccounts: LinkedAccount[] = [
   {
@@ -4038,6 +4192,9 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     }) as T;
   }
   if (method === "DELETE" && /^\/orgs\/[^/]+\/connectors\/[^/]+\/member-secrets\/[^/]+\/[^/]+$/.test(bare)) return undefined as T;
+  if (bare === "/me/notice-channels") return myNoticeChannelsApi(method, body) as T;
+  const notices = /^\/orgs\/([^/]+)\/notice-connectors(?:\/([^/]+)\/test)?$/.exec(bare);
+  if (notices) return noticeConnectorsApi(method, notices[2], body) as T;
   if (method === "GET" && bare === "/me/linked-accounts") {
     return structuredClone({ items: mockLinkedAccounts.filter((a) => a.user_id === "u1"), instances: [...mockForgeInstances] }) as T;
   }

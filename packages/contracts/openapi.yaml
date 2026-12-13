@@ -5088,7 +5088,7 @@ paths:
     get:
       tags: [session]
       operationId: getMyNoticeChannels
-      description: "The caller's order of notice channels in an organisation (ADR 0246 §4): the channels a personal notice tries, first to last, and whether the order is the platform's default (`web_push`, `slack`, `email`) or the person's own. An empty order tells the person nothing outside the console. The person's own session only (403 for a token, a machine account or a run); 404 for an organisation the caller does not belong to."
+      description: "The caller's order of notice channels in an organisation (ADR 0246 §4): the channels a personal notice tries, first to last, and whether the order is the platform's default (`web_push`, `teams`, `slack`, `email`) or the person's own. Only the channels the organisation offers are listed (`offered`, with what each still needs from the person: a linked account, a device); an offer withdrawn leaves the order without it. An empty order tells the person nothing outside the console. The person's own session only (403 for a token, a machine account or a run); 404 for an organisation the caller does not belong to."
       parameters:
         - { name: org, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 120 } }
       responses:
@@ -5099,7 +5099,7 @@ paths:
     put:
       tags: [session]
       operationId: putMyNoticeChannels
-      description: "Writes the caller's order of notice channels in an organisation: a list of distinct channels, possibly empty. Audited as `notice.channels`. 422 for a repeated channel or one the platform does not offer (`teams` is not offered yet). The person's own session only (403 otherwise)."
+      description: "Writes the caller's order of notice channels in an organisation: a list of distinct channels, possibly empty. Audited as `notice.channels`. 422 for a repeated channel or one the organisation does not offer (`PUT /orgs/{org}/notice-connectors`). The person's own session only (403 otherwise)."
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/NoticeChannelsPut" } } }
@@ -7521,6 +7521,45 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AskKnowledge" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/notice-connectors:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      tags: [session]
+      operationId: getOrgNoticeConnectors
+      description: "Which of the organisation's connectors carries each personal notice channel (ADR 0246 §4): `teams` (a `chat/teams` bot), `slack` (a `chat/slack` connector with a bot token), `email` (a `notify/email` SMTP connector). For the organisation's administrator (`tools:grant`)."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NoticeConnectors" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [session]
+      operationId: putOrgNoticeConnectors
+      description: "Names the connector of each channel, whole: what is left out or null is no longer offered to the members, whose orders are kept and read without it. Audited as `org.notice_connectors`. 422 for a connector that does not exist, is of another type or lacks the secret it sends with. The organisation's administrator only."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/NoticeConnectorsPut" } } }
+      responses:
+        "200": { description: Written, content: { application/json: { schema: { $ref: "#/components/schemas/NoticeConnectors" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/notice-connectors/{channel}/test:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: channel, in: path, required: true, schema: { type: string, enum: [teams, slack, email] } }
+    post:
+      tags: [session]
+      operationId: testOrgNoticeConnector
+      description: "Sends the calling administrator, and nobody else, one test notice on a channel the organisation offers (422 otherwise). No destination is taken: it goes to their own address or their own verified account. The administrator's own session only (403 for a token)."
+      responses:
+        "200": { description: "What became of it", content: { application/json: { schema: { $ref: "#/components/schemas/NoticeConnectorTest" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /orgs/{org}/ask/connectors:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -9989,21 +10028,58 @@ components:
         auth: { type: string, minLength: 1, maxLength: 64 }
     NoticeChannel:
       type: string
-      enum: [web_push, slack, email]
+      enum: [web_push, teams, slack, email]
       description: "A channel a personal notice may go to (ADR 0246 §4)."
     NoticeChannels:
       type: object
-      required: [org, channels, is_default]
+      required: [org, channels, offered, is_default]
       properties:
         org: { type: string }
-        channels: { type: array, items: { $ref: "#/components/schemas/NoticeChannel" }, description: "First to try first; empty tells the person nothing outside the console." }
+        channels: { type: array, items: { $ref: "#/components/schemas/NoticeChannel" }, description: "First to try first, among the channels offered; empty tells the person nothing outside the console." }
+        offered: { type: array, items: { $ref: "#/components/schemas/NoticeChannelOffer" }, description: "Every channel the organisation offers its members, in the default order." }
         is_default: { type: boolean, description: "True while the person has written no order of their own." }
+    NoticeChannelOffer:
+      type: object
+      required: [channel, reach]
+      properties:
+        channel: { $ref: "#/components/schemas/NoticeChannel" }
+        reach: { type: string, enum: [ready, link_account, no_device], description: "What the channel still needs from the person: nothing, their account in the chat tool linked and verified, or a device registered for Web Push." }
+    NoticeConnectorSetting:
+      type: object
+      required: [channel, connector, state, connector_type, choices, members_can_link]
+      properties:
+        channel: { type: string, enum: [teams, slack, email] }
+        connector: { type: [string, "null"], description: "The organisation's connector that carries the channel; null when it is not offered." }
+        state: { type: string, enum: ["off", ready, missing, incomplete], description: "`missing`: the connector named no longer exists; `incomplete`: it lacks the secret it sends with. Only `ready` is offered to the members." }
+        connector_type: { type: string, description: "`<kind>/<type>` of a connector of this channel, for example `chat/teams`." }
+        choices: { type: array, items: { type: string }, description: "The organisation's connectors of that type." }
+        members_can_link: { type: [boolean, "null"], description: "Whether the organisation has the sign-in connector through which a member proves their account in the chat tool; null for a channel that needs none." }
+    NoticeConnectors:
+      type: object
+      required: [org, web_push, channels]
+      properties:
+        org: { type: string }
+        web_push: { type: boolean, description: "Whether the installation sends Web Push; the operator's setting, not the organisation's." }
+        channels: { type: array, items: { $ref: "#/components/schemas/NoticeConnectorSetting" } }
+    NoticeConnectorsPut:
+      type: object
+      description: "The connector of each channel, whole: a channel left out or null is no longer offered."
+      properties:
+        teams: { type: [string, "null"], minLength: 1, maxLength: 63 }
+        slack: { type: [string, "null"], minLength: 1, maxLength: 63 }
+        email: { type: [string, "null"], minLength: 1, maxLength: 63 }
+    NoticeConnectorTest:
+      type: object
+      required: [outcome]
+      properties:
+        outcome: { type: string, enum: [sent, link_account, not_installed, failed], description: "`link_account`: the caller has no verified account in the chat tool; `not_installed`: the Teams bot is not installed for them; `failed`: refused or unreachable, said in `detail`." }
+        detail: { type: [string, "null"] }
     NoticeChannelsPut:
       type: object
       required: [org, channels]
       properties:
         org: { type: string, minLength: 1, maxLength: 120 }
-        channels: { type: array, maxItems: 3, items: { $ref: "#/components/schemas/NoticeChannel" } }
+        channels: { type: array, maxItems: 4, items: { $ref: "#/components/schemas/NoticeChannel" } }
     PushSubscriptionCreate:
       type: object
       required: [endpoint, keys, device_name]

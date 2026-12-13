@@ -979,14 +979,56 @@ export type PushKeys = {
 };
 
 /** A channel a personal notice may go to (ADR 0246 §4). */
-export type NoticeChannel = "web_push" | "slack" | "email";
+export type NoticeChannel = "web_push" | "teams" | "slack" | "email";
 
 export type NoticeChannels = {
   org: string;
-  /** First to try first; empty tells the person nothing outside the console. */
+  /** First to try first, among the channels offered; empty tells the person nothing outside the console. */
   channels: Array<NoticeChannel>;
+  /** Every channel the organisation offers its members, in the default order. */
+  offered: Array<NoticeChannelOffer>;
   /** True while the person has written no order of their own. */
   is_default: boolean;
+};
+
+export type NoticeChannelOffer = {
+  channel: NoticeChannel;
+  /** What the channel still needs from the person: nothing, their account in the chat tool linked and verified, or a device registered for Web Push. */
+  reach: "ready" | "link_account" | "no_device";
+};
+
+export type NoticeConnectorSetting = {
+  channel: "teams" | "slack" | "email";
+  /** The organisation's connector that carries the channel; null when it is not offered. */
+  connector: string | null;
+  /** `missing`: the connector named no longer exists; `incomplete`: it lacks the secret it sends with. Only `ready` is offered to the members. */
+  state: "off" | "ready" | "missing" | "incomplete";
+  /** `<kind>/<type>` of a connector of this channel, for example `chat/teams`. */
+  connector_type: string;
+  /** The organisation's connectors of that type. */
+  choices: Array<string>;
+  /** Whether the organisation has the sign-in connector through which a member proves their account in the chat tool; null for a channel that needs none. */
+  members_can_link: boolean | null;
+};
+
+export type NoticeConnectors = {
+  org: string;
+  /** Whether the installation sends Web Push; the operator's setting, not the organisation's. */
+  web_push: boolean;
+  channels: Array<NoticeConnectorSetting>;
+};
+
+/** The connector of each channel, whole: a channel left out or null is no longer offered. */
+export type NoticeConnectorsPut = {
+  teams?: string | null;
+  slack?: string | null;
+  email?: string | null;
+};
+
+export type NoticeConnectorTest = {
+  /** `link_account`: the caller has no verified account in the chat tool; `not_installed`: the Teams bot is not installed for them; `failed`: refused or unreachable, said in `detail`. */
+  outcome: "sent" | "link_account" | "not_installed" | "failed";
+  detail?: string | null;
 };
 
 export type NoticeChannelsPut = {
@@ -9131,6 +9173,7 @@ export interface Operations {
   getOrgEgress: { method: "GET"; path: "/orgs/{org}/egress"; body: never; response: EgressOverview };
   getOrgGroup: { method: "GET"; path: "/orgs/{org}/groups/{slug}"; body: never; response: OrgGroup };
   getOrgModelProvider: { method: "GET"; path: "/orgs/{org}/providers/{name}"; body: never; response: ModelProvider };
+  getOrgNoticeConnectors: { method: "GET"; path: "/orgs/{org}/notice-connectors"; body: never; response: NoticeConnectors };
   getOrgSaml: { method: "GET"; path: "/orgs/{org}/saml"; body: never; response: SamlProvider };
   getOrgSecurity: { method: "GET"; path: "/orgs/{org}/security"; body: never; response: OrgSecurity };
   getOutboundProxy: { method: "GET"; path: "/orgs/{org}/outbound-proxy"; body: never; response: OutboundProxyState };
@@ -9450,6 +9493,7 @@ export interface Operations {
   putMyNoticeChannels: { method: "PUT"; path: "/me/notice-channels"; body: NoticeChannelsPut; response: NoticeChannels };
   putMyTaskSubscription: { method: "PUT"; path: "/me/assistants/{org}/{slug}/tasks/{task}"; body: TaskSubscriptionPut; response: TaskSubscription };
   putNamedWorkflow: { method: "PUT"; path: "/projects/{id}/workflows/{name}"; body: WorkflowPut; response: WorkflowDef };
+  putOrgNoticeConnectors: { method: "PUT"; path: "/orgs/{org}/notice-connectors"; body: NoticeConnectorsPut; response: NoticeConnectors };
   putOutboundProxy: { method: "PUT"; path: "/orgs/{org}/outbound-proxy"; body: OutboundProxyPut; response: OutboundProxyState };
   putPolicy: { method: "PUT"; path: "/projects/{id}/policy"; body: PolicyPut; response: PolicyDef };
   putPolicyCeiling: { method: "PUT"; path: "/orgs/{org}/policy-ceiling"; body: PolicyCeilingPut; response: PolicyCeilingState };
@@ -9575,6 +9619,7 @@ export interface Operations {
   testMcpGateway: { method: "POST"; path: "/orgs/{org}/mcp-gateway/test"; body: McpGatewayTestRequest; response: McpGatewayTest };
   testMyPushSubscription: { method: "POST"; path: "/me/push-subscriptions/{id}/test"; body: never; response: void };
   testOrgModelProvider: { method: "POST"; path: "/orgs/{org}/providers/{name}/test"; body: never; response: ModelProviderTest };
+  testOrgNoticeConnector: { method: "POST"; path: "/orgs/{org}/notice-connectors/{channel}/test"; body: never; response: NoticeConnectorTest };
   testOutboundProxy: { method: "POST"; path: "/orgs/{org}/outbound-proxy/test"; body: never; response: OutboundProxyTest };
   testPlatformModelProvider: { method: "POST"; path: "/platform/providers/{name}/test"; body: never; response: ModelProviderTest };
   theme: { method: "GET"; path: "/theme"; body: never; response: Theme };

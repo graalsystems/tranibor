@@ -889,6 +889,74 @@
     "origin": "shipped"
   },
   {
+    "id": "connector.chat.teams",
+    "title": "Tell members in Microsoft Teams what waits for them",
+    "version": 1,
+    "audience": "org_admin",
+    "applies_to": {
+      "connector": "chat/teams"
+    },
+    "link": null,
+    "reviewed": "2026-12-13",
+    "sections": [
+      {
+        "key": "before",
+        "title": "Before you start",
+        "markdown": "- A Microsoft Entra administrator who may register an application and an Azure Bot, and a Teams administrator\n  who may publish an application to your organisation.\n- What it is for: when something waits for a member, the platform sends them a message in Teams, to them alone, with\n  a link to the console. The message holds a project and a key, never the content, and no decision is taken in it.\n- A Teams webhook or Workflows URL is not enough: it posts to one channel, and a notice is for one person.\n- Each member links their Microsoft account once (**My account**, **Linked accounts**); the connector **Sign in with\n  Microsoft Entra ID** makes that possible. It may use the same Entra application as the bot.\n- A personal installation needs no public address for this: the platform only calls Microsoft."
+      },
+      {
+        "key": "at",
+        "title": "At Microsoft",
+        "markdown": "1. **Microsoft Entra admin center**, **App registrations**, **New registration**, for accounts of this directory\n   only. Copy the **Application (client) ID** and the **Directory (tenant) ID**.\n2. **Certificates & secrets**, **New client secret**: copy its **Value** now.\n3. **Azure portal**, **Create a resource**, **Azure Bot**: type **Single Tenant**, with the application of step 1.\n   Leave the messaging endpoint empty: the bot receives nothing.\n4. In the bot, **Channels**, add **Microsoft Teams**.\n5. In the **Developer Portal** of Teams, create an app. Under **App features**, **Bot**: the application id of\n   step 1, scope **Personal**, and tick that it only sends notifications.\n6. Publish it to your organisation, then allow it in the **Teams admin center**, **Manage apps**.\n7. **Teams admin center**, **Setup policies**, **Installed apps**: add it, so that it is installed for your members\n   without a gesture of theirs. Teams may take a day to apply a policy."
+      },
+      {
+        "key": "permissions",
+        "title": "Permissions",
+        "markdown": "The bot needs no Microsoft Graph permission and no admin consent: it writes to the people it is installed for and\nreads nothing. The client secret is sealed and never shown again."
+      },
+      {
+        "key": "in_choregos",
+        "title": "In Tranibor",
+        "markdown": "1. **Administration**, **Notifications**, **Microsoft Teams**, **Set up a new connection**.\n2. `app_id`: the Application (client) ID. `tenant_id`: the Directory (tenant) ID. `client_secret`: the secret's Value.\n3. **Save and offer**, and accept to open `login.microsoftonline.com` and `smba.trafficmanager.net`.\n4. If the page says your members cannot link their account yet, follow its link to add the sign-in connector."
+      },
+      {
+        "key": "test",
+        "title": "Test it",
+        "markdown": "Link your own Microsoft account in **My account**, then press **Send me a test** in **Administration**,\n**Notifications**. A card titled **Test notice** arrives in Teams, from the bot."
+      },
+      {
+        "key": "fails",
+        "title": "When it fails",
+        "markdown": "- `You have not linked your own account`: link it in **My account**, **Linked accounts**. An account of another\n  directory than `tenant_id` is not enough.\n- `The bot is not installed for you in Teams`: the setup policy has not reached you yet, or the app is not allowed.\n  A member in that case is told on their next channel.\n- `signing the bot in: 401 (invalid_client)`: the client secret is wrong or expired.\n- `signing the bot in: 400 (unauthorized_client)`: the application is not of the directory `tenant_id`.\n- `posting to Teams: 401`: the Azure Bot does not use this application, or Teams is not one of its channels.\n- The message names a host that is not open: open it in **Administration**, **Network**."
+      }
+    ],
+    "values": {},
+    "egress": [
+      "login.microsoftonline.com",
+      "smba.trafficmanager.net"
+    ],
+    "fields": {
+      "app_id": "the bot's Application (client) ID, a GUID",
+      "tenant_id": "your Directory (tenant) ID, a GUID",
+      "client_secret": "a client secret of that application, typed once"
+    },
+    "vendor_docs": [
+      {
+        "title": "Send proactive messages",
+        "url": "https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/send-proactive-messages"
+      },
+      {
+        "title": "Register a bot with Azure",
+        "url": "https://learn.microsoft.com/en-us/azure/bot-service/bot-service-quickstart-registration"
+      },
+      {
+        "title": "App setup policies in Teams",
+        "url": "https://learn.microsoft.com/en-us/microsoftteams/teams-app-setup-policies"
+      }
+    ],
+    "origin": "shipped"
+  },
+  {
     "id": "connector.chat_account.entra-oidc",
     "title": "Let members link their Microsoft Entra account",
     "version": 1,
@@ -2836,7 +2904,7 @@
       {
         "key": "in_choregos",
         "title": "In Tranibor",
-        "markdown": "1. Project settings, Connectors, **Notify**, type **E-mail (SMTP)**.\n2. `host`, `port` and the TLS mode: keep `starttls` on for port 587, or turn on `use_ssl` for port 465.\n3. `from_address`: the sending address.\n4. `username`, and the `password` in its password field (sealed, shown once).\n5. Recipients come from the project's e-mail addresses (Project settings, Notifications). `to` on the\n   connector is the fallback when the project sets none.\n6. Open the network policy: the platform reaches your SMTP host on the port you chose. SMTP does not go\n   through the HTTP egress guard, so the operator's network policy must allow that host and port."
+        "markdown": "1. Project settings, Connectors, **Notify**, type **E-mail (SMTP)**.\n2. `host`, `port` and the TLS mode: keep `starttls` on for port 587, or turn on `use_ssl` for port 465.\n3. `from_address`: the sending address.\n4. `username`, and the `password` in its password field (sealed, shown once).\n5. Recipients come from the project's e-mail addresses (Project settings, Notifications). `to` on the\n   connector is the fallback when the project sets none.\n6. To tell each member in person at their own address, an organisation administrator sets the relay up in\n   **Administration**, **Notifications**, **E-mail (SMTP)** instead: same fields, no recipient to type.\n7. Open the network policy: the platform reaches your SMTP host on the port you chose. SMTP does not go\n   through the HTTP egress guard, so the operator's network policy must allow that host and port."
       },
       {
         "key": "test",

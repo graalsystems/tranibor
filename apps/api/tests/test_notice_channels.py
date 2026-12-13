@@ -19,7 +19,18 @@ pytestmark = pytest.mark.asyncio
 
 LEA = "lea@northwind.dev"
 PATH = "/api/v1/me/notice-channels"
-DEFAULT = ["web_push", "slack", "email"]
+DEFAULT = ["web_push", "teams", "slack", "email"]
+
+
+@pytest.fixture(autouse=True)
+def every_channel_offered(monkeypatch: pytest.MonkeyPatch) -> None:
+    """What the organisation offers is `test_notice_connectors.py`'s; here it offers everything."""
+    from tranibor_api.services import personal_notices
+
+    async def everything(session: Any, organisation: Any) -> list[str]:
+        return list(DEFAULT)
+
+    monkeypatch.setattr(personal_notices, "offered", everything)
 
 
 class Recorder:
@@ -42,7 +53,14 @@ async def test_a_person_with_no_order_reads_the_default(client: AsyncClient, org
     lea = await _person(app, client)
     response = await lea.get(PATH, params={"org": "northwind"})
     assert response.status_code == 200, response.text
-    assert response.json() == {"org": "northwind", "channels": DEFAULT, "is_default": True}
+    read = response.json()
+    assert (read["org"], read["channels"], read["is_default"]) == ("northwind", DEFAULT, True)
+    assert read["offered"] == [
+        {"channel": "web_push", "reach": "no_device"},
+        {"channel": "teams", "reach": "link_account"},
+        {"channel": "slack", "reach": "link_account"},
+        {"channel": "email", "reach": "ready"},
+    ]
 
 
 async def test_the_order_written_is_the_order_read_and_may_be_empty(
@@ -51,20 +69,15 @@ async def test_the_order_written_is_the_order_read_and_may_be_empty(
     lea = await _person(app, client)
     put = await lea.put(PATH, json={"org": "northwind", "channels": ["email", "slack"]})
     assert put.status_code == 200, put.text
-    assert put.json() == {"org": "northwind", "channels": ["email", "slack"], "is_default": False}
+    assert put.json()["channels"] == ["email", "slack"] and put.json()["is_default"] is False
     assert (await lea.get(PATH, params={"org": "northwind"})).json()["channels"] == ["email", "slack"]
     again = await lea.put(PATH, json={"org": "northwind", "channels": []})
-    assert again.status_code == 200 and again.json() == {
-        "org": "northwind",
-        "channels": [],
-        "is_default": False,
-    }
+    assert again.status_code == 200
+    assert again.json()["channels"] == [] and again.json()["is_default"] is False
     assert (await lea.get(PATH, params={"org": "northwind"})).json()["channels"] == []
 
 
-@pytest.mark.parametrize(
-    "channels", [["slack", "slack"], ["teams"], ["sms"], ["web_push", "slack", "email", "email"]]
-)
+@pytest.mark.parametrize("channels", [["slack", "slack"], ["sms"], ["web_push", "slack", "email", "email"]])
 async def test_a_repeated_or_unoffered_channel_is_a_422(
     client: AsyncClient, org: str, app: Any, channels: list[str]
 ) -> None:

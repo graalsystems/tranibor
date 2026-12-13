@@ -133,6 +133,9 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // English and French messages: the build measures 3904 kB with main at 663bb861f. No new dependency.
 // 2026-12-13 (S63-136): 4000 -> 4025 kB. Main sits on the 4000 kB line; a connector's name and link (the link
 // component, the "Rename or link" form) and their messages bring the build to 4002 kB. No new dependency.
+// 2026-12-13 (org-notice-channels, ADR 0246's amendment): still 4025 kB. Administration > Notifications (one card
+// per channel, its set-up form, its test) and its English and French messages: the build measures 4008 kB. No new
+// dependency.
 const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4025);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 

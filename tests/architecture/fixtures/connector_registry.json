@@ -2927,6 +2927,41 @@
   },
   {
     "capabilities": [
+      "chat"
+    ],
+    "config_schema": {
+      "properties": {
+        "app_id": {
+          "description": "the bot's application (client) id, a GUID",
+          "type": "string"
+        },
+        "tenant_id": {
+          "description": "the directory (tenant) id of the organisation, a GUID",
+          "type": "string"
+        }
+      },
+      "required": [
+        "app_id",
+        "tenant_id"
+      ],
+      "type": "object"
+    },
+    "deprecated": false,
+    "dev_only": false,
+    "display": "Microsoft Teams bot (tells a member in person)",
+    "has_check_config": true,
+    "has_egress": true,
+    "has_factory": true,
+    "kind": "chat",
+    "operations": [],
+    "pooled_fields": [],
+    "secret_fields": [
+      "client_secret"
+    ],
+    "type": "teams"
+  },
+  {
+    "capabilities": [
       "notify"
     ],
     "config_schema": {

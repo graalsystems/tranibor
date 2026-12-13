@@ -130,7 +130,7 @@ is never a decision.
    read and write the person's order, a list of distinct channels; an empty list tells the person nothing
    outside the console. The routes take the person's own session only, as ADR 0194 §1's do (an API token, a
    machine account or a run token gets 403), and a change is audited (`notice.channels`). With no order written,
-   the order is `web_push`, `slack`, `email`: the channel whose copy no third party keeps readable first. A
+   the order is `web_push`, `teams`, `slack`, `email`: the channel whose copy no third party keeps readable first. A
    channel's destination is the person's own, proven or given by the platform, never an address anyone types:
    - `slack`: a direct message from the organisation's Slack app (its `chat` connector of type `slack`,
      ADR 0273) to the Slack user id of the person's linked account of provider `slack`, `verified` (ADR 0161 §1
@@ -145,9 +145,8 @@ is never a decision.
      id for a proposal, ADR 0273 §11, the responsibility history row's id for an offer, ADR 0247 §11), so a
      thing the read of `/me/pending` already pushed is not pushed again; the channel counts as taken once one
      subscription accepted the push. No subscription for the kind is `not_reachable`.
-   - `teams`, later: a 1:1 message from the organisation's Teams bot (ADR 0273) to the person's proven Microsoft
-     account, once the bot is installed for them, which needs a Teams administrator. Until its story lands the
-     channel is not offered (`PUT` answers 422) and e-mail or Web Push carries a Teams user's notices.
+   - `teams`: a 1:1 message from the organisation's Teams bot to the person's proven Microsoft account, once the
+     bot is installed for them, which needs a Teams administrator (first deferred; see "Amendment, 2026-12-13").
 
    `GET` and `PUT /orgs/{org}/notice-connectors` (the organisation's `org_admin`, audited `org.notice_connectors`)
    name which of the organisation's connectors carry notices, `slack` and `email`, each one or none: the
@@ -288,7 +287,7 @@ Recorded, and not prevented:
 | The step's question or the work item's title in the message | more useful at a glance | content leaves the platform's rights for a third party's store and outlives the person's access | **Refused** (ADR 0193 §4, ADR 0114 §6) |
 | An address the person types: any e-mail, any Slack channel | a shared mailbox, a team channel | a stolen session or a typo sends a member's notices to someone else, unproven | **Refused**: the proven Slack id and the platform's own address only |
 | A direct message through a project's `notify` connector | no new connector | an incoming webhook posts to one channel, not to a person, and a project's connector is not the organisation's to address members | **Refused**: the organisation's `chat` Slack connector |
-| Teams 1:1 now | an organisation on Teams alone | the bot must be installed for each person by a Teams administrator | **Deferred**; e-mail and Web Push first |
+| Teams 1:1 now | an organisation on Teams alone | the bot must be installed for each person by a Teams administrator | Deferred on 2026-11-29; **accepted** on 2026-12-13 (amendment) |
 | An act that fails when nobody could be told | the person is known to be told | the human gate found unreachable on 2026-09-27 on every installation without a notifier | **Refused**: `undelivered`, recorded and shown |
 
 ## Consequences
@@ -307,6 +306,32 @@ Recorded, and not prevented:
   S89-67 queues proposals; S89-66 queues event notices; S89-76 to S89-79, S89-82 and S89-87 queue offers, re-addressed
   steps and the waits of phase C; S89-71 gives the page. Teams 1:1 has no story in this plan. The record proves
   nothing; each guarantee above names the test that will hold it.
+
+## Amendment, 2026-12-13: the organisation offers the channels, and Teams is one
+
+The page of §4 listed Web Push, Slack and e-mail to everyone, and nothing wrote `notice_connectors`: an
+organisation without Slack read "Slack" first, and no Slack message or e-mail could leave at all. So:
+
+1. **`GET` and `PUT /orgs/{org}/notice-connectors` are served**, for who may administer the organisation's
+   connectors (`tools:grant`), with a page, **Administration**, **Notifications**. Each of `teams`, `slack` and
+   `email` is carried by one connector of the organisation, which holds the settings (the SMTP server and port, the
+   bot's ids) and the sealed secret; no second store of settings exists. A connector that does not exist, is of
+   another type or has no secret to send with is 422; one deleted later reads `missing`.
+2. **A member is offered what the organisation offers, and nothing else.** `GET /me/notice-channels` lists
+   `offered` with what each channel still needs from the person (`link_account`, `no_device`); `PUT` is 422 for the
+   rest. A stored order survives an offer withdrawn and is read without it. Web Push is the installation's and is
+   offered where it holds a VAPID key.
+3. **`teams` is a channel**, through a new connector type `chat/teams` (`notify/teams_bot.py`): the bot's application
+   signs in to its own directory, opens the 1:1 conversation with the Entra object id of the person's verified
+   `entra` account of that directory, and posts one card with the link. The connector only sends: the chat door of
+   ADR 0273 does not receive through it. Teams' 403, a person the bot is not installed for, is `not_reachable`: the
+   next channel takes the notice at once. The default order is `web_push`, `teams`, `slack`, `email`.
+4. **`POST /orgs/{org}/notice-connectors/{channel}/test`** sends one notice to the administrator who asks, from
+   their own session, and to nobody else: no route takes a destination, here either.
+
+Held by `apps/api/tests/test_notice_connectors.py`, `packages/adapters/tests/test_teams_bot.py` and
+`apps/web/tests/admin-notice-connectors.test.tsx`. Web Push stays `not_reachable` in the outbox (its own read pushes
+to the devices), so a person with a device is still also told on their next channel.
 
 ## Not proved
 

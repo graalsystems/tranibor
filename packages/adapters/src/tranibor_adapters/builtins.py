@@ -314,6 +314,26 @@ def _teams_notifier(cfg: dict[str, Any]) -> Any:
     return TeamsNotifier(webhook_url=url)
 
 
+def _teams_bot(cfg: dict[str, Any]) -> Any:
+    """The organisation's Teams bot. Under `TRANIBOR_FAKES=1` the real notifier runs over the process-wide
+    `FakeTeamsBot`, as the webhook notifier does."""
+    from .notify.teams_bot import TeamsBotNotifier
+
+    transport = None
+    if fakes_enabled():
+        from .fakes.teams import FakeTeamsBot
+
+        if _package.FAKE_TEAMS_BOT is None:
+            _package.FAKE_TEAMS_BOT = FakeTeamsBot()
+        transport = _package.FAKE_TEAMS_BOT.transport()
+    return TeamsBotNotifier(
+        app_id=str(cfg.get("app_id") or ""),
+        tenant_id=str(cfg.get("tenant_id") or ""),
+        client_secret=str(cfg.get("client_secret") or ""),
+        transport=transport,
+    )
+
+
 def _mcp_gateway_client(cfg: dict[str, Any]) -> Any:
     _gateway_server_check(cfg.get("server"))
     if cfg.get("route") != "gateway" or not cfg.get("gateway_url"):
@@ -854,6 +874,7 @@ def _register_mcp_and_notifiers() -> None:
         )
     )
     register("notify", "teams", _SHIPPED_SPECS[("notify", "teams")])(_teams_notifier)
+    register("chat", "teams", _SHIPPED_SPECS[("chat", "teams")])(_teams_bot)
     register("notify", "email", _SHIPPED_SPECS[("notify", "email")])(
         lambda cfg: EmailNotifier(
             host=str(cfg["host"]),

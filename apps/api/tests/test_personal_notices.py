@@ -136,7 +136,7 @@ async def test_the_next_channel_takes_a_notice_the_first_cannot(app: Any, org: s
     assert counts["sent"] == 1
     (row,) = await _rows()
     assert (row.status, row.channel) == ("sent", "slack")
-    assert [o["outcome"] for o in row.outcomes] == ["not_reachable", "sent"]
+    assert [o["outcome"] for o in row.outcomes] == ["not_reachable", "not_reachable", "sent"]
     assert slack.sent[0]["to"] == LEA and slack.sent[0]["line"] == "billing-api · K-1"
 
 
@@ -177,7 +177,7 @@ async def test_undelivered_is_recorded(app: Any, org: str) -> None:
     assert counts["undelivered"] == 1
     (row,) = await _rows()
     assert row.status == "undelivered" and row.closed_at is not None
-    assert [o["channel"] for o in row.outcomes] == ["web_push", "slack", "email"]
+    assert [o["channel"] for o in row.outcomes] == ["web_push", "teams", "slack", "email"]
 
 
 async def test_a_failing_channel_is_retried_then_the_next_takes_over(app: Any, org: str) -> None:

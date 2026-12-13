@@ -19,6 +19,11 @@ vi.mock("@/lib/api", async (importOriginal) => {
 const order = (channels: NoticeChannels["channels"], is_default = false): NoticeChannels => ({
   org: "acme",
   channels,
+  offered: [
+    { channel: "web_push", reach: "ready" },
+    { channel: "teams", reach: "link_account" },
+    { channel: "email", reach: "ready" },
+  ],
   is_default,
 });
 
@@ -35,7 +40,7 @@ const names = () => screen.getAllByTestId(/^notice-channel-/).map((row) => row.g
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(api.myNoticeChannels).mockResolvedValue(order(["web_push", "slack", "email"], true));
+  vi.mocked(api.myNoticeChannels).mockResolvedValue(order(["web_push", "teams", "email"], true));
   vi.mocked(api.putMyNoticeChannels).mockImplementation(async (body) => order(body.channels));
 });
 
@@ -44,7 +49,7 @@ describe("my notice channels (S89-71)", () => {
     show();
     await screen.findByTestId("notice-channel-web_push");
     expect(api.myNoticeChannels).toHaveBeenCalledWith("acme");
-    expect(names()).toEqual(["notice-channel-web_push", "notice-channel-slack", "notice-channel-email"]);
+    expect(names()).toEqual(["notice-channel-web_push", "notice-channel-teams", "notice-channel-email"]);
     expect(screen.getByTestId("notice-channels-default")).toBeTruthy();
   });
 
@@ -53,10 +58,10 @@ describe("my notice channels (S89-71)", () => {
     const email = await screen.findByTestId("notice-channel-email");
     fireEvent.click(within(email).getByRole("button", { name: "Move up" }));
     await waitFor(() =>
-      expect(api.putMyNoticeChannels).toHaveBeenCalledWith({ org: "acme", channels: ["web_push", "email", "slack"] }),
+      expect(api.putMyNoticeChannels).toHaveBeenCalledWith({ org: "acme", channels: ["web_push", "email", "teams"] }),
     );
     await waitFor(() =>
-      expect(names()).toEqual(["notice-channel-web_push", "notice-channel-email", "notice-channel-slack"]),
+      expect(names()).toEqual(["notice-channel-web_push", "notice-channel-email", "notice-channel-teams"]),
     );
     expect(screen.queryByTestId("notice-channels-default")).toBeNull();
   });
@@ -72,22 +77,39 @@ describe("my notice channels (S89-71)", () => {
   });
 
   it("removes a channel, then adds it back at the end; an empty order is written as it is", async () => {
-    vi.mocked(api.myNoticeChannels).mockResolvedValue(order(["slack"]));
+    vi.mocked(api.myNoticeChannels).mockResolvedValue(order(["teams"]));
     show();
-    fireEvent.click(within(await screen.findByTestId("notice-channel-slack")).getByRole("button", { name: "Remove" }));
+    fireEvent.click(within(await screen.findByTestId("notice-channel-teams")).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(api.putMyNoticeChannels).toHaveBeenLastCalledWith({ org: "acme", channels: [] }));
     expect(await screen.findByTestId("notice-channels-none")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Add E-mail (your address)" }));
     await waitFor(() => expect(api.putMyNoticeChannels).toHaveBeenLastCalledWith({ org: "acme", channels: ["email"] }));
   });
 
+  it("offers only what the organisation offers, and says which channel still needs my account", async () => {
+    vi.mocked(api.myNoticeChannels).mockResolvedValue(order(["teams"]));
+    show();
+    const teams = await screen.findByTestId("notice-channel-teams");
+    expect(within(teams).getByRole("link", { name: "Link your account to be reached here" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add Web Push (your devices)" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Slack/ })).toBeNull();
+  });
+
+  it("says so when the organisation offers nothing, and calls no empty list a default order", async () => {
+    vi.mocked(api.myNoticeChannels).mockResolvedValue({ org: "acme", channels: [], offered: [], is_default: true });
+    show();
+    expect(await screen.findByTestId("notice-channels-not-offered")).toBeTruthy();
+    expect(screen.queryByTestId("notice-channels-default")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("shows the API's refusal and keeps the order it had", async () => {
     vi.mocked(api.putMyNoticeChannels).mockRejectedValue(new Error("a channel may be listed once"));
     show();
     fireEvent.click(
-      within(await screen.findByTestId("notice-channel-slack")).getByRole("button", { name: "Move up" }),
+      within(await screen.findByTestId("notice-channel-teams")).getByRole("button", { name: "Move up" }),
     );
     expect(await screen.findByText("a channel may be listed once")).toBeTruthy();
-    expect(names()).toEqual(["notice-channel-web_push", "notice-channel-slack", "notice-channel-email"]);
+    expect(names()).toEqual(["notice-channel-web_push", "notice-channel-teams", "notice-channel-email"]);
   });
 });

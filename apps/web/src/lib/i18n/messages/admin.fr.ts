@@ -1385,6 +1385,38 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.outpost.personalTitle": "Le runner personnel d'une personne", // lang: fr-ok
   "admin.outpost.personal":
     "Son propriétaire enrôle et approuve ses machines. Un administrateur ne peut ni enrôler, ni approuver, ni lire les appels d'un runner : seulement le mettre en pause, le révoquer ou le supprimer.", // lang: fr-ok
+  "admin.notices.intro": "Quand quelque chose attend un membre, la plateforme le prévient sur le premier de ses canaux qui peut le joindre. Choisissez ici les canaux proposés à vos membres, et ce qui porte chacun. Chaque membre les range ensuite dans son ordre, dans Mon compte.", // lang: fr-ok
+  "admin.notices.webPush": "Web Push (appareils des membres)", // lang: fr-ok
+  "admin.notices.webPushOn": "Envoyé par cette installation : rien à régler ici. Chaque membre l'active sur ses propres appareils.", // lang: fr-ok
+  "admin.notices.webPushOff": "Non envoyé par cette installation : son opérateur n'a pas posé de clé Web Push.", // lang: fr-ok
+  "admin.notices.channel.teams": "Microsoft Teams", // lang: fr-ok
+  "admin.notices.channel.slack": "Slack", // lang: fr-ok
+  "admin.notices.channel.email": "E-mail (SMTP)", // lang: fr-ok
+  "admin.notices.about.teams": "Un message au membre seul, envoyé par le bot Teams de votre organisation. Un administrateur Teams doit installer le bot pour vos membres.", // lang: fr-ok
+  "admin.notices.about.slack": "Un message direct au membre, envoyé par l'application Slack de votre organisation.", // lang: fr-ok
+  "admin.notices.about.email": "Un message à l'adresse avec laquelle le membre se connecte, par votre serveur SMTP.", // lang: fr-ok
+  "admin.notices.state.off": "Non proposé", // lang: fr-ok
+  "admin.notices.state.ready": "Proposé", // lang: fr-ok
+  "admin.notices.state.missing": "Connecteur supprimé", // lang: fr-ok
+  "admin.notices.state.incomplete": "Secret manquant", // lang: fr-ok
+  "admin.notices.carriedBy": "Porté par", // lang: fr-ok
+  "admin.notices.none": "Non proposé aux membres", // lang: fr-ok
+  "admin.notices.gone": "{name} (supprimé)", // lang: fr-ok
+  "admin.notices.setUp": "Configurer une nouvelle connexion", // lang: fr-ok
+  "admin.notices.cancel": "Annuler", // lang: fr-ok
+  "admin.notices.name": "Nom de la connexion", // lang: fr-ok
+  "admin.notices.save": "Enregistrer et proposer", // lang: fr-ok
+  "admin.notices.settings": "Modifier ses réglages", // lang: fr-ok
+  "admin.notices.test": "M'envoyer un test", // lang: fr-ok
+  "admin.notices.test.sent": "Envoyé : vous devriez le recevoir dans un instant.", // lang: fr-ok
+  "admin.notices.test.link_account": "Vous n'y avez pas encore lié votre propre compte : faites-le dans Mon compte, Comptes liés, puis réessayez.", // lang: fr-ok
+  "admin.notices.test.not_installed": "Le bot n'est pas installé pour vous dans Teams : un administrateur Teams doit l'autoriser et l'installer.", // lang: fr-ok
+  "admin.notices.test.failed": "Non envoyé : {reason}", // lang: fr-ok
+  "admin.notices.cannotLink": "Vos membres ne peuvent pas encore y lier leur compte : personne n'est joint sur ce canal.", // lang: fr-ok
+  "admin.notices.addSignIn": "Ajouter le connecteur de connexion", // lang: fr-ok
+  "admin.notices.failed": "Le changement n'a pas pu être enregistré.", // lang: fr-ok
+  "admin.notices.read": "les canaux de notification", // lang: fr-ok
+  "admin.notices.gesture": "configurer les notifications par {name}", // lang: fr-ok
   "admin.askSources.title": "Serveurs MCP que Ask peut utiliser", // lang: fr-ok
   "admin.askSources.intro":
     "Ouvrez un serveur à Ask : la discussion de chaque membre se voit proposer toutes les opérations du serveur, chacun en son nom. Le service qui expose le serveur décide de ce qu'un membre peut y faire, et Ask fait ce qu'il lui permet. Une lecture est appelée ; une écriture est une proposition que le membre confirme. La politique par opération de la page du connecteur ne filtre plus Ask : pour tenir une opération hors d'Ask, fermez le serveur à Ask ou réservez-le à des groupes.", // lang: fr-ok

@@ -192,6 +192,9 @@ import type {
   EventRuleList,
   NoticeChannels,
   NoticeChannelsPut,
+  NoticeConnectors,
+  NoticeConnectorsPut,
+  NoticeConnectorTest,
   Avatar,
   MemberProfile,
   Org,
@@ -1561,6 +1564,19 @@ export const api = {
   /** Writes the whole order: distinct channels, first to try first, possibly none. */
   putMyNoticeChannels: (body: NoticeChannelsPut) =>
     request<NoticeChannels>("/me/notice-channels", { method: "PUT", body: JSON.stringify(body) }),
+  /** Which of the organisation's connectors carries each notice channel (ADR 0246 §4): its administrator's. */
+  noticeConnectors: (org: string) => request<NoticeConnectors>(`/orgs/${encodeURIComponent(org)}/notice-connectors`),
+  /** Names them, whole: a channel left out is no longer offered to the members. */
+  putNoticeConnectors: (org: string, body: NoticeConnectorsPut) =>
+    request<NoticeConnectors>(`/orgs/${encodeURIComponent(org)}/notice-connectors`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  /** Sends one test notice to the caller, and to nobody else. */
+  testNoticeConnector: (org: string, channel: string) =>
+    request<NoticeConnectorTest>(`/orgs/${encodeURIComponent(org)}/notice-connectors/${channel}/test`, {
+      method: "POST",
+    }),
   /** The caller's own runners, one per organisation at most (ADR 0262 §1, S89-54): names and counts, never a credential. */
   myRunners: () => request<PersonalRunnerList>("/me/runners"),
   /** The caller's event rules in an organisation, in the order they are tried (S89-66, ADR 0273 §9). */

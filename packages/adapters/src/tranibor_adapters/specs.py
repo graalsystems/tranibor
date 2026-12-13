@@ -34,6 +34,10 @@ from .identity.entra import OPERATIONS_ENTRA as _OPERATIONS_ENTRA
 from .netops.cilium import CiliumNetwork as _CiliumNetwork
 from .netops.nginx import NginxConfig as _NginxConfig
 from .netops.pfsense import PfSenseFirewall as _PfSenseFirewall
+from .notify.teams_bot import EGRESS as _TEAMS_BOT_EGRESS
+from .notify.teams_bot import KIND as _TEAMS_BOT_KIND
+from .notify.teams_bot import TYPE as _TEAMS_BOT_TYPE
+from .notify.teams_bot import check_config as _check_teams_bot
 from .registry import ConnectorTypeSpec, OperationSpec
 
 
@@ -952,6 +956,28 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
         )
         for source, display in (("slack", "Slack events (a member's mentions and messages reach them)"),)
     },
+    # The organisation's own Teams bot, which tells one member at a time (ADR 0246 §4). It sends only: no
+    # delivery from Teams is received through it, and an agent calls nothing.
+    (_TEAMS_BOT_KIND, _TEAMS_BOT_TYPE): ConnectorTypeSpec(
+        "Microsoft Teams bot (tells a member in person)",
+        (_TEAMS_BOT_KIND,),
+        _object_schema(
+            {
+                "app_id": {
+                    "type": "string",
+                    "description": "the bot's application (client) id, a GUID",
+                },
+                "tenant_id": {
+                    "type": "string",
+                    "description": "the directory (tenant) id of the organisation, a GUID",
+                },
+            },
+            ("app_id", "tenant_id"),
+        ),
+        ("client_secret",),
+        egress=lambda cfg: list(_TEAMS_BOT_EGRESS),
+        check_config=_check_teams_bot,
+    ),
     # The business families (S20-04) have no real type yet: `demo` holds them in memory, each
     # process for itself: a demonstration, refused in staging and prod.
     ("mdm", "demo"): ConnectorTypeSpec(

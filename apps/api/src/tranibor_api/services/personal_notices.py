@@ -13,11 +13,13 @@
   attempts, then the next channel). A row no channel took is closed `undelivered`: recorded, never silent.
   More than `SEVERAL_ABOVE` rows due for one person in one pass become one message of kind `several`.
 
-Channels, to destinations nobody types: `slack` (a direct message to the Slack user id of the person's
-verified linked account of the connector's team), `email` (the person's own address, through the
-organisation's named `notify` e-mail connector), `web_push` (ADR 0194's sender, not built yet: always
-`not_reachable`). The organisation names which of its connectors carry notices in
-`organizations.settings["notice_connectors"]` (`{"slack": <chat connector>, "email": <notify connector>}`).
+Channels, to destinations nobody types: `teams` (a 1:1 message from the organisation's bot to the Entra
+object id of the person's verified linked account of the bot's directory), `slack` (a direct message to the
+Slack user id of the person's verified linked account of the connector's team), `email` (the person's own
+address, through the organisation's named `notify` e-mail connector), `web_push` (ADR 0194's sender, not
+plugged in here: always `not_reachable`). The organisation names which of its connectors carry notices in
+`organizations.settings["notice_connectors"]` (`{"teams": <name>, "slack": <name>, "email": <name>}`), written
+by `PUT /orgs/{org}/notice-connectors`; `offered` is what its members may put in their order.
 """
 
 from __future__ import annotations
@@ -43,6 +45,7 @@ from ..db.models import (
     OrgConnector,
     PersonalNotice,
     Project,
+    PushSubscription,
     User,
     WorkItem,
 )
@@ -68,7 +71,14 @@ TITLES: Final = {
     SEVERAL: "Several things are waiting for you",
 }
 
-CHANNELS: Final = ("web_push", "slack", "email")
+CHANNELS: Final = ("web_push", "teams", "slack", "email")
+#: The channels an organisation's connector carries: its kind and type, and the secret it cannot send without.
+CONNECTOR_OF: Final[dict[str, tuple[str, str, str | None]]] = {
+    "teams": ("chat", "teams", "client_secret"),
+    "slack": ("chat", "slack", "bot_token"),
+    "email": ("notify", "email", None),
+}
+SETTING: Final = "notice_connectors"
 #: The channel whose copy no third party keeps readable first (ADR 0246 §4).
 DEFAULT_ORDER: Final = CHANNELS
 MAX_ATTEMPTS: Final = 5
@@ -108,6 +118,17 @@ def several_of(count: int, url: str) -> dict[str, Any]:
         "kind": SEVERAL,
         "title": TITLES[SEVERAL],
         "line": f"{count} things are waiting for you.",
+        "url": url,
+        "refs": {},
+    }
+
+
+def payload_of_test(url: str) -> dict[str, Any]:
+    """What an administrator sends themself to try a channel: no reference, nothing waits behind it."""
+    return {
+        "kind": "test",
+        "title": "Test notice",
+        "line": "Personal notices reach you on this channel.",
         "url": url,
         "refs": {},
     }
@@ -272,7 +293,8 @@ def _notifier(channel: str, configuration: dict[str, Any]) -> Notifier:
         return SlackNotifier(bot_token=str(configuration["bot_token"]))
     from tranibor_adapters import build
 
-    notifier: Notifier = build("notify", "email", configuration)
+    kind, type_name, _ = CONNECTOR_OF[channel]
+    notifier: Notifier = build(kind, type_name, configuration)
     return notifier
 
 
@@ -281,21 +303,106 @@ def _message(payload: dict[str, Any]) -> Message:
     return Message(title=str(payload["title"]), body=str(payload["line"]), url=str(payload["url"]))
 
 
-async def _connector(session: AsyncSession, organisation: Organization, channel: str) -> OrgConnector | None:
-    named = ((organisation.settings or {}).get("notice_connectors") or {}).get(channel)
-    if not isinstance(named, str) or not named:
-        return None
-    kind, type_name = ("chat", "slack") if channel == "slack" else ("notify", "email")
+def named_connector(organisation: Organization, channel: str) -> str | None:
+    """The name of the connector the organisation chose for a channel, whether or not it still exists."""
+    named = ((organisation.settings or {}).get(SETTING) or {}).get(channel)
+    return named if isinstance(named, str) and named else None
+
+
+async def connector_of(
+    session: AsyncSession, organisation: Organization, channel: str, name: str
+) -> OrgConnector | None:
+    """The organisation's connector `name`, when it is of the type the channel goes through."""
+    kind, type_name, _ = CONNECTOR_OF[channel]
     return (
         await session.execute(
             select(OrgConnector).where(
                 OrgConnector.org_id == organisation.id,
-                OrgConnector.name == named,
+                OrgConnector.name == name,
                 OrgConnector.kind == kind,
                 OrgConnector.type == type_name,
             )
         )
     ).scalar_one_or_none()
+
+
+def can_send(connector: OrgConnector, channel: str) -> bool:
+    """Whether the connector holds the secret the channel sends with (a Slack connector may only listen)."""
+    needed = CONNECTOR_OF[channel][2]
+    return needed is None or needed in (connector.secret_refs or {})
+
+
+async def _connector(session: AsyncSession, organisation: Organization, channel: str) -> OrgConnector | None:
+    named = named_connector(organisation, channel)
+    return await connector_of(session, organisation, channel, named) if named else None
+
+
+async def offered(session: AsyncSession, organisation: Organization) -> list[str]:
+    """The channels the organisation's members may be told on, in the default order: `web_push` where the
+    installation sends it, each other one where the organisation named a connector that exists and can
+    send."""
+    from .web_push import enabled as web_push_enabled
+
+    found = ["web_push"] if web_push_enabled() else []
+    for channel in CONNECTOR_OF:
+        connector = await _connector(session, organisation, channel)
+        if connector is not None and can_send(connector, channel):
+            found.append(channel)
+    return found
+
+
+def _instance(connector: OrgConnector, channel: str) -> str | None:
+    """The instance a person's linked account must belong to: the connector's own team or directory."""
+    if channel == "teams":
+        from tranibor_adapters.notify.teams_bot import instance_of_config
+
+        return (
+            instance_of_config(connector.config or {}) if (connector.config or {}).get("tenant_id") else None
+        )
+    team = str((connector.config or {}).get("team_id") or "")
+    return f"https://slack.com/{team}" if team else None
+
+
+#: The provider of the linked account (ADR 0273 §2) that proves who the person is in the chat tool.
+ACCOUNT_PROVIDER: Final = {"teams": "entra", "slack": "slack"}
+
+
+async def _proven_account(
+    session: AsyncSession, who: Recipient, connector: OrgConnector, channel: str
+) -> LinkedAccount | None:
+    """The person's VERIFIED linked account in the connector's own instance; a declared one, or another
+    team's or directory's, is none."""
+    instance = _instance(connector, channel)
+    if instance is None:
+        return None
+    return (
+        await session.execute(
+            select(LinkedAccount).where(
+                LinkedAccount.org_id == who.organisation.id,
+                LinkedAccount.user_id == who.user.id,
+                LinkedAccount.provider == ACCOUNT_PROVIDER[channel],
+                LinkedAccount.base_url == instance,
+                LinkedAccount.verified.is_(True),
+            )
+        )
+    ).scalar_one_or_none()
+
+
+Reach = Literal["ready", "link_account", "no_device"]
+
+
+async def reach_of(session: AsyncSession, who: Recipient, channel: str) -> Reach:
+    """What an offered channel still needs from the person: nothing, their linked account, or a device."""
+    if channel == "web_push":
+        device = await session.execute(
+            select(PushSubscription.id).where(PushSubscription.user_id == who.user.id).limit(1)
+        )
+        return "ready" if device.first() is not None else "no_device"
+    if channel == "email":
+        return "ready"
+    connector = await _connector(session, who.organisation, channel)
+    account = await _proven_account(session, who, connector, channel) if connector is not None else None
+    return "ready" if account is not None else "link_account"
 
 
 async def _resolved(session: AsyncSession, connector: OrgConnector) -> dict[str, Any] | None:
@@ -310,38 +417,36 @@ async def _resolved(session: AsyncSession, connector: OrgConnector) -> dict[str,
         return None
 
 
-class SlackChannel:
-    """A direct message from the organisation's Slack app to the Slack user id of the person's VERIFIED
-    linked account whose team is the connector's. A declared account, another team's, or a connector with no
-    bot token is `not_reachable`. Never through a project's `notify` connector."""
+class ChatChannel:
+    """A message to the person alone from the organisation's own application in a chat tool, to the id their
+    VERIFIED linked account holds in the connector's team or directory. No such account, or a connector
+    without its secret, is `not_reachable`. Never through a project's `notify` connector, which posts to a
+    channel several people read."""
+
+    def __init__(self, name: Literal["teams", "slack"]) -> None:
+        self._name = name
 
     async def send(self, session: AsyncSession, who: Recipient, payload: dict[str, Any]) -> Outcome:
-        connector = await _connector(session, who.organisation, "slack")
+        from tranibor_adapters.notify.teams_bot import TeamsBotNotInstalledError
+
+        connector = await _connector(session, who.organisation, self._name)
         if connector is None:
             return "not_reachable"
-        team = str((connector.config or {}).get("team_id") or "")
-        if not team:
-            return "not_reachable"
-        account = (
-            await session.execute(
-                select(LinkedAccount).where(
-                    LinkedAccount.org_id == who.organisation.id,
-                    LinkedAccount.user_id == who.user.id,
-                    LinkedAccount.provider == "slack",
-                    LinkedAccount.base_url == f"https://slack.com/{team}",
-                    LinkedAccount.verified.is_(True),
-                )
-            )
-        ).scalar_one_or_none()
+        account = await _proven_account(session, who, connector, self._name)
         if account is None:
             return "not_reachable"
         configuration = await _resolved(session, connector)
-        if not configuration or not configuration.get("bot_token"):
+        if not configuration or not configuration.get(str(CONNECTOR_OF[self._name][2])):
             return "not_reachable"
         from .egress import egress_scope
 
         async with egress_scope(session, who.organisation, "api", "personal.notice"):
-            await _notifier("slack", configuration).send(account.external_id, _message(payload))
+            try:
+                await _notifier(self._name, configuration).send(account.external_id, _message(payload))
+            except TeamsBotNotInstalledError:
+                # Teams will refuse this person until an administrator installs the bot for them: the next
+                # channel at once, not five attempts.
+                return "not_reachable"
         return "sent"
 
 
@@ -371,13 +476,14 @@ class WebPushChannel:
 
 
 _DEFAULT_CHANNELS: Final[dict[str, Channel]] = {
-    "slack": SlackChannel(),
+    "teams": ChatChannel("teams"),
+    "slack": ChatChannel("slack"),
     "email": EmailChannel(),
     "web_push": WebPushChannel(),
 }
 
 
-def _channel(name: str) -> Channel:
+def channel_named(name: str) -> Channel:
     return _CHANNELS.get(name) or _DEFAULT_CHANNELS[name]
 
 
@@ -445,7 +551,7 @@ async def _walk(
     while lead.channel_index < len(order):
         name = order[lead.channel_index]
         try:
-            outcome = await _channel(name).send(session, who, payload)
+            outcome = await channel_named(name).send(session, who, payload)
         except Exception as error:  # a channel's failure is retried, never lost, and never reaches an act
             reason = type(error).__name__
             for notice in unit:
