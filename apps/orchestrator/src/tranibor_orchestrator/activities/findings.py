@@ -13,16 +13,15 @@ from tranibor_api.db.models import Finding, WorkItem
 from tranibor_api.services import WorkItemBirth, new_work_item, persist_event
 from tranibor_api.services.initiator import initiator
 from tranibor_contracts import EventType
-from tranibor_core import Message, NewItem, utcnow
+from tranibor_core import NewItem, notice_events, utcnow
 from tranibor_core.restricted import RESTRICTED_TITLE, WITHHELD, is_marked, mark
 
 from .base import (
     console_base,
     db,
     internal_ticket_key,
-    notification_target,
     project_bundle,
-    send_courtesy,
+    tell_project,
     tracker_for,
     tracker_owns_items,
 )
@@ -163,6 +162,20 @@ async def triage_finding(payload: dict[str, Any]) -> dict[str, Any]:
             work_item_key=key,
             severity=row.severity,
         )
+        notified: bool | None = None
+        if bundle.engine.notify_finding(row.severity) and not restricted:
+            # The finding's title and its link: its evidence stays in the console (ADR 0294 §8).
+            notified = await tell_project(
+                session,
+                bundle,
+                notice_events.FINDING_RECORDED,
+                row.id,
+                title=f"Finding {row.severity} — {key}",
+                line=row.title,
+                path="findings",
+                severity="error" if row.severity == "critical" else "warning",
+                item=origin,
+            )
         # The ticket exists outside: the finding says so NOW (#744). Committed at the end, a failure
         # in any later step rolled it back to `pending`, and Temporal's retry filed the ticket again.
         # A retry now finds it `created` and answers with the ticket it already has.
@@ -183,19 +196,6 @@ async def triage_finding(payload: dict[str, Any]) -> dict[str, Any]:
             except Exception as exc:
                 activity.logger.warning("finding %s NOT linked to %s: %s", key, origin.tracker_key, exc)
                 linked = False
-        notified: bool | None = None
-        if bundle.engine.notify_finding(row.severity) and not restricted:
-            # A courtesy: raising here rolled back the finding after its ticket was created.
-            notified = await send_courtesy(
-                bundle.adapters.notify,
-                notification_target(bundle),
-                Message(
-                    title=f"Finding {row.severity} — {row.title}",
-                    body=row.evidence[:500],
-                    url=f"{console}/p/{bundle.slug}/findings",
-                    severity="error" if row.severity == "critical" else "warning",
-                ),
-            )
         remembered: bool | None = None
         if bundle.engine.memory_enabled() and not restricted:
             from tranibor_core import Fact, Provenance
@@ -300,14 +300,15 @@ async def finding_quality_ratio(payload: dict[str, Any]) -> dict[str, Any]:
         threshold = bundle.policy.findings.false_positive_alert_ratio
         notified: bool | None = None
         if ratio > threshold:
-            notified = await send_courtesy(
-                bundle.adapters.notify,
-                notification_target(bundle),
-                Message(
-                    title=f"Findings: {ratio:.0%} false positives over 30 days",
-                    body=f"Threshold {threshold:.0%} exceeded — review the rule "
-                    "“only report what can be acted on”.",
-                    severity="warning",
-                ),
+            notified = await tell_project(
+                session,
+                bundle,
+                notice_events.FINDING_FALSE_POSITIVES,
+                f"{utcnow():%Y-%m-%d}",
+                title=f"Findings: {ratio:.0%} false positives over 30 days",
+                line=f"Threshold {threshold:.0%} exceeded — review the rule "
+                "“only report what can be acted on”.",
+                path="findings",
+                severity="warning",
             )
         return {"ratio": ratio, "sample": len(judged), "alert": ratio > threshold, "notified": notified}

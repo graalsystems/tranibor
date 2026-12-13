@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 from tranibor_orchestrator.activities import memory as memory_activities
+from tranibor_testkit.orchestrator import project_notices
 
 from .conftest import Fixture
 
@@ -51,14 +52,14 @@ async def test_the_report_is_posted_on_the_project_channel(setup: Fixture) -> No
     assert report["verdict"] == "not enough data", "three tickets prove nothing"
     # Memory on, no run given a memory (#2776): measured, posted, and named as such.
     assert report["starved"] == ["billing-api"]
-    titles = [message.title for _, message in setup.adapters.notify.sent]
+    titles = [notice.payload["title"] for notice in await project_notices(setup.project_id)]
     assert any("A/B report" in title for title in titles), titles
 
 
 async def test_without_a_measurable_project_nothing_is_posted(setup: Fixture) -> None:
     report = await memory_activities.memory_ab_report({"org": "northwind", "weeks": 4, "notify": True})
     assert report["groups"]["with_memory"]["tickets"] == 0
-    assert setup.adapters.notify.sent == []
+    assert await project_notices(setup.project_id) == []
 
 
 async def _skip_to(temporal_env: Any, weekday: int, at: timedelta) -> None:
@@ -92,7 +93,8 @@ async def _ingest_three_cycles(setup: Fixture, temporal_env: Any, worker_factory
         )
         with pytest.raises(WorkflowContinuedAsNewError):
             await handle.result(follow_runs=False)
-        reports = [m.title for _, m in setup.adapters.notify.sent if "A/B report" in m.title]
+        notices = await project_notices(setup.project_id)
+        reports = [n.payload["title"] for n in notices if "A/B report" in n.payload["title"]]
         await temporal_env.client.get_workflow_handle(f"mem-{setup.project_slug}").terminate("test over")
     return reports
 
@@ -128,9 +130,6 @@ async def test_cycles_across_monday_midnight_report_once_per_week(
 async def test_the_report_without_a_notifier_is_still_returned(setup: Fixture) -> None:
     """#497: a notifier failure (no Slack on the tenant) never fails the report that notifies."""
     await _closed_tickets(setup.project_id, count=3, attempts=1, cost=1.0)
-    setup.adapters.notify.failure = (
-        "[slack] ni `bot_token` ni `webhook_url` configurés"  # lang: fr-ok (the verbatim upstream error)
-    )
 
     report = await memory_activities.memory_ab_report({"org": "northwind", "weeks": 4, "notify": True})
 

@@ -17,13 +17,11 @@ from temporalio import activity
 from tranibor_api.db.models import Deployment, Finding, Project, Release, WorkItem
 from tranibor_api.logging import get_logger
 from tranibor_api.services import persist_event
-from tranibor_core import Change, Message, PrRef, utcnow
+from tranibor_core import Change, PrRef, utcnow
 from tranibor_orchestrator.activities.base import (
-    console_base,
     db,
-    notification_target,
     project_bundle,
-    send_courtesy,
+    tell_project,
 )
 from tranibor_orchestrator.activities.schedules import cron_due
 from tranibor_orchestrator.config import get_settings
@@ -35,20 +33,16 @@ from ..names import ReleaseEvent
 logger = get_logger("choregos.train")
 
 
-async def _courtesy(bundle: Any, message: Message) -> bool:
-    """Notify the project's channel, never making the train step that notifies fail.
-
-    As for human requests (`tracker.py`, 2026-09-27): the notification is a courtesy, not the act.
-    On the dev tenant, on 10/10, without Slack, `finish_release` raised "[slack] neither
-    `bot_token` nor `webhook_url` configured" AFTER the promotion and the verification: the
-    transaction was rolled back (release never closed, work items never notified) and both trains
-    died with their delivery done (S22-26). The silence is said in the log and in the return value."""
-    return await _send(bundle.adapters.notify, notification_target(bundle), message)
+#: What the train announces to its project (ADR 0294 §3). Each is a row written beside the step: a notifier
+#: that fails never undoes a delivery (S22-26).
+APPROVAL_REQUESTED = "release.approval_requested"
+DEPLOYED = "release.deployed"
+ROLLED_BACK = "release.rolled_back"
+TERRAFORM_FAILED = "release.terraform_failed"
 
 
-async def _send(notify: Any, channel: str, message: Message) -> bool:
-    # The shared best-effort send (#497): no notifier failure may kill a train.
-    return await send_courtesy(notify, channel, message)
+def _batch(release: Release) -> str:
+    return f"Batch {release.batch_no}: {len(release.items)} work item(s)."
 
 
 WEEKDAYS = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6}
@@ -280,14 +274,15 @@ async def request_approval(payload: dict[str, Any]) -> dict[str, Any]:
         if release is None:
             return {"requested": False}
         release.status = "awaiting_approval"
-        notified = await _courtesy(
+        notified = await tell_project(
+            session,
             bundle,
-            Message(
-                title=f"Approval requested — {bundle.slug} → {payload['env']}",
-                body=f"Batch {release.batch_no}: {len(release.items)} work item(s).",
-                url=f"{await console_base(bundle)}/p/{bundle.slug}/trains",
-                severity="warning",
-            ),
+            APPROVAL_REQUESTED,
+            f"{release.id}:{payload.get('group') or ''}",
+            title=f"Approval requested — {bundle.slug} → {payload['env']}",
+            line=_batch(release),
+            path="trains",
+            severity="warning",
         )
         await persist_event(
             session,
@@ -375,13 +370,15 @@ async def finish_release(payload: dict[str, Any]) -> dict[str, Any]:
             env=release.env,
             items=len(release.items),
         )
-        notified = await _courtesy(
+        notified = await tell_project(
+            session,
             bundle,
-            Message(
-                title=f"Deployed — {bundle.slug} → {release.env} (batch {release.batch_no})",
-                body=notes,
-                severity="success",
-            ),
+            DEPLOYED,
+            release.id,
+            title=f"Deployed — {bundle.slug} → {release.env}",
+            line=_batch(release),
+            path="trains",
+            severity="success",
         )
         to_notify = _recipients(bundle.slug, tickets)
         env = release.env
@@ -533,13 +530,16 @@ async def rollback(payload: dict[str, Any]) -> dict[str, Any]:
                     provenance=Provenance(source="cd", ref=payload.get("release_id")),
                 ),
             )
-        notified = await _courtesy(
+        notified = await tell_project(
+            session,
             bundle,
-            Message(
-                title=f"Rollback — {bundle.slug} → {payload['env']}",
-                body=str(payload.get("reason", "")),
-                severity="error",
-            ),
+            ROLLED_BACK,
+            str(payload["release_id"]),
+            title=f"Rollback — {bundle.slug} → {payload['env']}",
+            # The reason is the tool's own text: it is on the release, behind the link.
+            line=_batch(release) if release is not None else "",
+            path="trains",
+            severity="error",
         )
     # The work item waited for its train until the timeout, then ended with a human not knowing why.
     await _notify_work_items(to_notify, "cd.rollout.aborted", payload["release_id"], payload["env"])
@@ -602,8 +602,6 @@ async def apply_terraform(payload: dict[str, Any]) -> dict[str, Any]:
         ]
         scm = scm_of(bundle.adapters)
         slug = bundle.slug
-        channel = notification_target(bundle)
-        notify = bundle.adapters.notify
 
     if not prs:
         return {"applied": [], "skipped": "no infrastructure pull request in this batch"}
@@ -616,15 +614,17 @@ async def apply_terraform(payload: dict[str, Any]) -> dict[str, Any]:
         await scm.comment_pr(ref, "atlantis apply")
         verdict = await _await_atlantis(scm, ref, int(payload.get("timeout_minutes", 30)))
         if verdict != "success":
-            await _send(
-                notify,
-                channel,
-                Message(
+            async with db() as session:
+                await tell_project(
+                    session,
+                    bundle,
+                    TERRAFORM_FAILED,
+                    f"{payload['release_id']}:{key}",
                     title=f"Terraform apply failed — {slug} → {payload['env']}",
-                    body=f"{key} · {url} : {verdict}",
+                    line=f"{key}: {verdict}",
+                    url=url,
                     severity="error",
-                ),
-            )
+                )
             return {"applied": applied, "ok": False, "reason": f"apply {verdict} on {url}"}
         applied.append(url)
     return {"applied": applied, "ok": True}

@@ -3,10 +3,9 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import pytest
 from temporalio.exceptions import ApplicationError
+from tranibor_testkit.orchestrator import project_notices, with_a_notifier
 
 from .conftest import Fixture
 from .kits.registry_agent import agent_stage_plan, install_agent
@@ -63,28 +62,29 @@ async def _spend_as_agent(setup: Fixture, usd: float, n: int) -> None:
 async def _tell(setup: Fixture) -> None:
     from tranibor_api.db.session import session_scope
     from tranibor_orchestrator.activities.base import project_bundle
-    from tranibor_orchestrator.activities.outcome import _tell_slack_of_agent_alerts
+    from tranibor_orchestrator.activities.outcome import _tell_of_agent_alerts
 
     async with session_scope() as session:
         bundle = await project_bundle(session, setup.project_id)
-        await _tell_slack_of_agent_alerts(session, bundle)
+        await _tell_of_agent_alerts(session, bundle)
 
 
-async def test_three_alerts_reach_slack_the_agent_is_suspended_and_its_runs_are_refused(
+async def test_three_alerts_are_queued_the_agent_is_suspended_and_its_runs_are_refused(
     setup: Fixture,
 ) -> None:
     from tranibor_orchestrator.activities.stage import prepare_stage
 
     await _with_cap(setup, 10.0)
-    notifier: Any = setup.adapters.notify
+    await with_a_notifier(setup.project_id)
     for n, amount in enumerate((5.5, 2.6, 2.0)):  # 5.5, 8.1, 10.1 of 10
         await _spend_as_agent(setup, amount, n)
         await _tell(setup)
     await _tell(setup)  # nothing new: nothing is sent again
-    titles = [message.title for _, message in notifier.sent]
+    notices = await project_notices(setup.project_id)
+    titles = [notice.payload["title"] for notice in notices]
     assert len(titles) == 3, titles
     assert ["50 %" in titles[0], "80 %" in titles[1], "100 %" in titles[2]] == [True] * 3
-    assert notifier.last().severity == "error"
+    assert notices[-1].payload["severity"] == "error"
 
     with pytest.raises(ApplicationError) as refused:
         await prepare_stage(agent_stage_plan(setup, agent="coordinateur"))
@@ -92,16 +92,22 @@ async def test_three_alerts_reach_slack_the_agent_is_suspended_and_its_runs_are_
     assert "suspended" in str(refused.value)
 
 
-async def test_a_notifier_that_is_down_leaves_the_alert_to_the_next_try(setup: Fixture) -> None:
+async def test_a_project_nobody_can_be_told_in_leaves_the_alert_to_the_next(setup: Fixture) -> None:
+    from sqlalchemy import select
+    from tranibor_api.db.models import BudgetAlert
+    from tranibor_api.db.session import session_scope
+
+    async def announced() -> list[bool]:
+        async with session_scope() as session:
+            return [
+                row.notified_at is not None for row in (await session.execute(select(BudgetAlert))).scalars()
+            ]
+
     await _with_cap(setup, 10.0)
-    notifier: Any = setup.adapters.notify
     await _spend_as_agent(setup, 6.0, 0)
-    notifier.failure = "slack is down"
     await _tell(setup)
-    assert notifier.sent == []
-    notifier.failure = None
-    await _tell(setup)
-    assert len(notifier.sent) == 1
+    assert await announced() == [False]
+    assert [n.status for n in await project_notices(setup.project_id)] == ["undelivered"]
 
 
 async def test_the_key_is_minted_at_what_is_left_of_the_monthly_cap(setup: Fixture) -> None:

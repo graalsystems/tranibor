@@ -36,7 +36,7 @@ from tranibor_api.services.tickets import outputs_to_store
 from tranibor_contracts import CHANGE_REQUEST, EventType, StageInput, StageResult, StageStatus
 from tranibor_contracts.enums import RunCredential
 from tranibor_contracts.open_lists import STORED
-from tranibor_core import Message, Spend, elapsed_seconds, utcnow
+from tranibor_core import Spend, elapsed_seconds, notice_events, utcnow
 from tranibor_core.decision_ledger import declared_confidences
 from tranibor_core.domain import REPOSITORIES_DOCUMENT, DiffSummary
 from tranibor_core.finding_types import refusal
@@ -47,7 +47,7 @@ from tranibor_core.unified_diff import unified_diff
 
 from ..config import get_settings
 from ..train_client import signal_findings
-from .base import db, load_work_item, notification_target, project_bundle, work_item_workflow
+from .base import db, load_work_item, project_bundle, tell_project, work_item_workflow
 from .placement import JOB_BACKEND
 from .remote import declared_cost_usd
 from .repositories import adopt
@@ -58,31 +58,28 @@ logger = structlog.get_logger("choregos.outcome")
 AGENT_SOURCE = "agent"
 
 
-async def _tell_slack_of_agent_alerts(session: Any, bundle: Any) -> None:
-    """The monthly alerts of the organisation's agents (50, 80, 100 %) that Slack has not heard yet.
-    One message each; `notified_at` is what makes it once. A notifier that is absent or down leaves
-    the alert unsent: the next stage end tries again, and the inbox has it meanwhile."""
+async def _tell_of_agent_alerts(session: Any, bundle: Any) -> None:
+    """The monthly alerts of the organisation's agents (50, 80, 100 %) that were not announced yet. One notice
+    each; `notified_at` says it was queued. A project nobody can be told in leaves the alert to the next
+    stage end, of this project or another; the inbox has it meanwhile."""
     for alert in await unsent_month_alerts(session, bundle.project.org_id):
         full = alert.threshold >= 100
-        try:
-            await bundle.adapters.notify.send(
-                notification_target(bundle),
-                Message(
-                    title=(
-                        f"Agent {alert.subject}: monthly budget {alert.threshold} % "
-                        f"({alert.spent_usd:.2f} / {alert.budget_usd:.2f} $)"
-                    ),
-                    body=(
-                        "The agent is suspended: its new runs are refused until it is resumed."
-                        if full
-                        else "Nothing is stopped yet."
-                    ),
-                    severity="error" if full else "warning",
-                    context={"agent": alert.subject, "month": alert.period_key},
-                ),
-            )
-        except Exception as error:
-            activity.logger.warning("agent budget alert not sent: %s", error)
+        if not await tell_project(
+            session,
+            bundle,
+            notice_events.AGENT_BUDGET,
+            alert.id,
+            title=(
+                f"Agent {alert.subject}: monthly budget {alert.threshold} % "
+                f"({alert.spent_usd:.2f} / {alert.budget_usd:.2f} $)"
+            ),
+            line=(
+                "The agent is suspended: its new runs are refused until it is resumed."
+                if full
+                else "Nothing is stopped yet."
+            ),
+            severity="error" if full else "warning",
+        ):
             return
         alert.notified_at = utcnow()
 
@@ -201,7 +198,7 @@ async def book_spend(session: Any, bundle: Any, run: Run, settings: Any) -> dict
     # The run is over: its key is revoked and no copy of it stays on the row (#519, #523).
     await release_run_key(session, bundle, run, spend_usd=spend.cost_usd)
     await session.flush()
-    await _tell_slack_of_agent_alerts(session, bundle)
+    await _tell_of_agent_alerts(session, bundle)
     # What the ticket has cost, read from the ledger — this run's line included, tool calls
     # too (S27-03): the interpreter's counter is this, not a sum it keeps in memory.
     return {**run.tokens, **await ticket_view(session, bundle, item.id)}

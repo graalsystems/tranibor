@@ -15,7 +15,6 @@ from typing import Any
 import structlog
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from temporalio import activity
 from tranibor_adapters import (
     AdapterSet,
     account_of,
@@ -27,7 +26,7 @@ from tranibor_adapters import (
 from tranibor_api.adapter_wiring import attach_lexical_memory, attach_outposts
 from tranibor_api.db.models import Connector, Organization, OrgConnector, PolicyDef, Project, WorkItem
 from tranibor_api.db.session import ALL_ORGS, session_scope, wait_for_a_connection_up_to
-from tranibor_api.services import default_workflow, org_base_url, policy_model, workflow_model
+from tranibor_api.services import default_workflow, org_base_url, place_notices, policy_model, workflow_model
 from tranibor_api.services import work_item_workflow as _workflow_du_ticket
 from tranibor_api.services.definitions import ceiling_of
 from tranibor_api.services.github_app import pin_for_runtime
@@ -40,7 +39,7 @@ from tranibor_contracts import (
     Workflow,
     resolve_display,
 )
-from tranibor_core import Message, PolicyEngine
+from tranibor_core import PolicyEngine
 from tranibor_core.memory_scope import memory_key
 from tranibor_core.policy_ceiling import PolicyCeiling, clamp
 from tranibor_core.project_subscriptions_switch import project_subscriptions_on
@@ -442,25 +441,46 @@ def as_dict(value: Any) -> dict[str, Any]:
     return dict(value or {})
 
 
-async def send_courtesy(notify: Any, channel: str, message: Message) -> bool:
-    """Send a notification that is a courtesy, not the act: never raise, say whether it went out.
+async def tell_project(  # noqa: PLR0913 - a notice, field by field, keyword-only
+    session: AsyncSession,
+    bundle: ProjectBundle,
+    event: str,
+    reference: str,
+    *,
+    title: str,
+    line: str = "",
+    path: str | None = None,
+    url: str | None = None,
+    severity: place_notices.Severity = "info",
+    item: WorkItem | None = None,
+    request_id: str | None = None,
+) -> bool:
+    """Queue a notice for the project (ADR 0294 §8), whether somebody can be told. `path` is under the
+    project's console page; `url` replaces it for a link elsewhere.
 
-    A deployment without a notifier (the dev tenant has no Slack) makes `notify.send` raise
-    the Slack "no `bot_token` nor `webhook_url`" error. Raised from an activity, that killed what
-    sent it: the human request (2026-09-27), the train (S22-26), then the 24 h reminder of a
-    pending human request, which failed the WorkItem interpreter (#497). Every notification an
-    activity sends goes through here, and the silence is logged and returned instead."""
-    try:
-        await notify.send(channel, message)
-    # Deliberately broad: no notifier failure may kill the work that notifies.
-    except Exception as exc:
-        activity.logger.warning("notification NOT sent on %s (%s): %s", channel, message.title, exc)
-        return False
-    return True
+    A notice is a courtesy, not the act. Sent from here, a deployment without a notifier raised "no
+    `bot_token` nor `webhook_url`" and killed what notified: the human request (2026-09-27), the train
+    (S22-26), the 24 h reminder, which failed the WorkItem interpreter (#497). Nothing is sent from an
+    activity any more: a row is written beside the act, and the API's loop delivers it and retries."""
+    link = (
+        url if url is not None else f"{await console_base(bundle)}/p/{bundle.slug}/{path or ''}".rstrip("/")
+    )
+    return await place_notices.tell_project(
+        session,
+        bundle.project,
+        event,
+        reference,
+        title=title,
+        line=line,
+        url=link,
+        severity=severity,
+        item=item,
+        request_id=request_id,
+    )
 
 
 def notification_target(bundle: Any) -> str:
-    """Where notifications go: the e-mail addresses for an e-mail notifier, else the Slack channel."""
+    """Where the provisioning's test message goes: the addresses for an e-mail notifier, else the channel."""
     emails = list(bundle.config.notify.emails)
     if emails and getattr(bundle.adapters.notify, "channel_kind", "") == "email":
         return ",".join(emails)

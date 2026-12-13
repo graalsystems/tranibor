@@ -23,7 +23,7 @@ from tranibor_testkit.delivery.train_and_work_item import (
     start_prod_train,
     wait_until_state,
 )
-from tranibor_testkit.orchestrator import Fixture, recording_history
+from tranibor_testkit.orchestrator import Fixture, project_notices, recording_history
 
 pytestmark = pytest.mark.asyncio
 
@@ -557,7 +557,6 @@ async def test_the_train_delivers_and_notifies_the_ticket_without_a_notifier(
     raised on the notification, and both trains died without notifying their tickets."""
     await set_prod_approval_policy(setup, approval=False)
     setup.adapters.cd.set_health("billing-api", "Healthy")
-    setup.adapters.notify.failure = "[slack] neither `bot_token` nor `webhook_url` configured"
     with temporal_env.auto_time_skipping_disabled():
         async with worker_factory():
             ticket, boarding = await run_work_item_to_train(setup, temporal_env)
@@ -571,4 +570,4 @@ async def test_the_train_delivers_and_notifies_the_ticket_without_a_notifier(
             await train.result()
     assert issue["state"] == "deployed_prod"
     assert [release.status for release in await _releases()] == ["done"]
-    assert setup.adapters.notify.sent == []
+    assert {n.status for n in await project_notices(setup.project_id)} == {"undelivered"}, "said, not guessed"

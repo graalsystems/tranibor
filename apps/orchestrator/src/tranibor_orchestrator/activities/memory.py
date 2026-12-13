@@ -17,11 +17,11 @@ from tranibor_api.db.models import (
     Run,
     WorkItem,
 )
-from tranibor_core import Fact, Message, Provenance, memory_namespace, utcnow
+from tranibor_core import Fact, Provenance, memory_namespace, notice_events, utcnow
 from tranibor_core.memory_scope import parse_namespace
 from tranibor_core.restricted import is_marked
 
-from .base import db, notification_target, org_memory, project_bundle, send_courtesy
+from .base import db, org_memory, project_bundle, tell_project
 
 
 def _write_target(project: str, run: Any) -> tuple[str | None, bool]:
@@ -479,15 +479,13 @@ async def memory_ab_report(payload: dict[str, Any]) -> dict[str, Any]:
     if payload.get("notify") and projects:
         async with db() as session:
             bundle = await project_bundle(session, projects[0])
-            report["notified"] = await send_courtesy(
-                bundle.adapters.notify,
-                notification_target(bundle),
-                Message(
-                    title=f"Memory: A/B report over {report['weeks']} weeks — {report['verdict']}",
-                    body=str(report["detail"]),
-                    severity="warning"
-                    if report["verdict"] == "memory does not pay off" or starved
-                    else "info",
-                ),
+            report["notified"] = await tell_project(
+                session,
+                bundle,
+                notice_events.MEMORY_REPORT,
+                str(payload.get("period") or f"{utcnow():%G-W%V}"),
+                title=f"Memory: A/B report over {report['weeks']} weeks — {report['verdict']}",
+                line=str(report["detail"]),
+                severity="warning" if report["verdict"] == "memory does not pay off" or starved else "info",
             )
     return report

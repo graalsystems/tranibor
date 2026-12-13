@@ -35,6 +35,28 @@ class Fixture:
     adapters: Any
 
 
+async def project_notices(project_id: str | None = None) -> list[Any]:
+    """The project notices queued (ADR 0294 §8), oldest first."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import PlaceNotice
+    from tranibor_api.db.session import session_scope
+
+    query = select(PlaceNotice).order_by(PlaceNotice.created_at, PlaceNotice.next_attempt_at)
+    if project_id is not None:
+        query = query.where(PlaceNotice.project_id == project_id)
+    async with session_scope(orgs="*") as session:
+        return list((await session.execute(query)).scalars())
+
+
+async def with_a_notifier(project_id: str) -> None:
+    """Give the scene's project a `notify` connector: without one, its notices are kept and reach nobody."""
+    from tranibor_api.db.models import Connector
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        session.add(Connector(project_id=project_id, kind="notify", type="fake", config={}))
+
+
 #: `TRANIBOR_TEST_ORCH_ON_POSTGRES=1` (with `TRANIBOR_TEST_DATABASE_URL`) runs the orchestrator
 #: suite's `setup` on a real PostgreSQL (S27-11: the reservation lock is an advisory lock there, which
 #: SQLite cannot exercise). The schema is migrated by Alembic and the suite connects as a non-superuser
