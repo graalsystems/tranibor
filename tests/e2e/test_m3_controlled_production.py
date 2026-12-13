@@ -6,7 +6,6 @@ import asyncio
 from typing import Any
 
 import pytest
-from tranibor_testkit.orchestrator import project_notices
 
 from .conftest import Platform, login
 
@@ -109,6 +108,8 @@ async def test_broken_canary_triggers_rollback_and_freeze(platform: Platform, wo
 
     findings = (await platform.client.get(f"/api/v1/projects/{platform.project_id}/findings")).json()
     assert any(item["severity"] == "critical" for item in findings["items"]), "the incident is tracked"
+    from tranibor_testkit.orchestrator import project_notices
+
     notices = await project_notices(platform.project_id)
     assert any("Rollback" in notice.payload["title"] for notice in notices)
 
