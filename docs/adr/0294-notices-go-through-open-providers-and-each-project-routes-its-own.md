@@ -1,6 +1,6 @@
 # 0294 — Notices go through open providers, and each project routes its own
 
-- **Status**: proposed, 2026-12-13; stream S94. The product owner decided on 2026-12-13 that the system is
+- **Status**: accepted, 2026-12-13; stream S94. The product owner decided the same day that the system is
   extensible to other providers (webhook, WhatsApp, custom), is configured per project, and that a project chooses
   among the organisation's connectors (§4)
 - **Concerns**: `ConnectorTypeSpec` (`packages/adapters/src/tranibor_adapters/registry.py`), the offer and the order of
