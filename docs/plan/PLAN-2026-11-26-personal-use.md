@@ -1355,3 +1355,20 @@ Where: `apps/desktop/src-tauri/src/runner_only.rs`, `packages/outpost/src/tranib
 The test that fails without it: `apps/desktop/src-tauri/tests/runner_only.rs` (a fake outpost sidecar records argv, environment and standard input: no tranibor sidecar and no docker or compose argv; an http URL refused except on the loopback; the policy pins the keys of the enrol output; a canary token on standard input only, absent from the log, the settings and the data directory).
 
 Scenario 3, decided by the product owner on 2026-11-30: a person of an organisation, the runner on their laptop. S89-86 is what lets that runner receive runs. Its row cannot claim a run executed on a hosted deployment, nor signed builds (S89-50).
+
+### S89-90 · feat(web): the console links to My runner where personal runners are served
+
+Phase C, wave 20, size S. Depends on: S89-54, S89-86.
+
+Acceptance:
+
+- The account menu, under the person's name in the header and at the bottom of the sidebar, links to My runner (/me/runners) with the page's own name, after the person's access tokens
+- The link is shown only where the deployment serves personal runners, which GET /me/runners alone says (a list, or 404): it is asked when the menu opens, a 404 is not asked again on its own, and a 404 or any other error shows no link and no message
+- Opened where the route answers 404, My runner says in one sentence that personal runners are not turned on for this deployment and who turns them on, not a failed read; any other failure stays a failed read with its retry
+- No API or contract change: the console reads the existing route only
+
+Where: `apps/web/src/components/account/account-menu.tsx`, `apps/web/src/lib/my-runners-query.ts`, `apps/web/src/components/runners/my-runners.tsx`.
+
+The test that fails without it: `apps/web/tests/account-menu.test.tsx` (the link on a list, no link on a 404 or on another error), `apps/web/tests/my-runners.test.tsx` (the sentence on a 404).
+
+S89-54's row named the gap: My runner was reached by typing its address or from a run stopped on subscription_login_required. Its row cannot claim a link in the navigation's sections, nor that the console knows of the setting before the menu is opened.

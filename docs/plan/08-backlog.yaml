@@ -8923,6 +8923,19 @@ stories:
       - "Windows has no native runner (ADR 0262 §10): the mode is refused there or uses the outpost image, and the status row says which"
       - "Invariants: enrolment by the owner only (device flow, fresh authentication, fingerprint compared by the person); no console IPC, since this mode opens no console WebView; no subscription credential on the platform side; the app runs no agent"
     notes: "PLAN-2026-11-26-personal-use, phase C. Scenario 3, decided by the product owner on 2026-11-30: a person of an organisation, the runner on their laptop. S89-86 is what lets that runner receive runs. Its row cannot claim a run executed on a hosted deployment, nor signed builds (S89-50)."
+  - id: S89-90
+    title: "feat(web): the console links to My runner where personal runners are served"
+    stream: S89
+    sprint: 20
+    priority: 6
+    size: S
+    depends_on: [S89-54, S89-86]
+    acceptance:
+      - "The account menu, under the person's name in the header and at the bottom of the sidebar, links to My runner (/me/runners) with the page's own name, after the person's access tokens"
+      - "The link is shown only where the deployment serves personal runners, which GET /me/runners alone says (a list, or 404): it is asked when the menu opens, a 404 is not asked again on its own, and a 404 or any other error shows no link and no message"
+      - "Opened where the route answers 404, My runner says in one sentence that personal runners are not turned on for this deployment and who turns them on, not a failed read; any other failure stays a failed read with its retry"
+      - "No API or contract change: the console reads the existing route only"
+    notes: "PLAN-2026-11-26-personal-use, phase C. S89-54's row named the gap: My runner was reached by typing its address or from a run stopped on subscription_login_required. Its row cannot claim a link in the navigation's sections, nor that the console knows of the setting before the menu is opened."
   - id: S92-00
     title: "docs(plan): a desk where a small team works with agents, stream S92 and its backlog stories"
     stream: S92

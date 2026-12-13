@@ -704,6 +704,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.myRunners.lead": "Vos propres machines, qui exécutent vos runs avec votre propre connexion. Chacune montre ce qu'elle a annoncé ; aucune page ici ne détient un jeton.", // lang: fr-ok
   "shell.myRunners.reading": "vos runners", // lang: fr-ok
   "shell.myRunners.empty": "Vous n'avez pas encore de runner. Enrôlez une machine avec `tranibor-outpost personal enrol`, puis revenez comparer son empreinte.", // lang: fr-ok
+  "shell.myRunners.notServed": "Les runners personnels ne sont pas activés sur ce déploiement ; un administrateur les active (`global.outposts.personalRunners` dans le chart).", // lang: fr-ok
   "shell.myRunners.org": "Organisation : {org}", // lang: fr-ok
   "shell.myRunners.owner": "Propriétaire {owner}", // lang: fr-ok
   "shell.myRunners.waiting": "{count} runs attendent qu'une instance interroge", // lang: fr-ok
