@@ -277,9 +277,6 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.noticeChannels.default": "C'est l'ordre par défaut de la plateforme. Changez-le et il devient le vôtre.", // lang: fr-ok
   "shell.noticeChannels.none": "Aucun canal : vous n'êtes prévenu que dans la console.", // lang: fr-ok
   "shell.noticeChannels.web_push": "Web Push (vos appareils)", // lang: fr-ok
-  "shell.noticeChannels.slack": "Slack (message direct)", // lang: fr-ok
-  "shell.noticeChannels.email": "E-mail (votre adresse)", // lang: fr-ok
-  "shell.noticeChannels.teams": "Microsoft Teams (message à vous seul)", // lang: fr-ok
   "shell.noticeChannels.notOffered": "Votre organisation ne propose encore aucun canal : vous n'êtes prévenu que dans la console. Un administrateur les règle dans Administration, Notifications.", // lang: fr-ok
   "shell.noticeChannels.linkAccount": "Liez votre compte pour être joint ici", // lang: fr-ok
   "shell.noticeChannels.noDevice": "Activez les notifications sur un appareil pour être joint ici", // lang: fr-ok

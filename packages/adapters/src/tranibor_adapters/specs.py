@@ -34,10 +34,15 @@ from .identity.entra import OPERATIONS_ENTRA as _OPERATIONS_ENTRA
 from .netops.cilium import CiliumNetwork as _CiliumNetwork
 from .netops.nginx import NginxConfig as _NginxConfig
 from .netops.pfsense import PfSenseFirewall as _PfSenseFirewall
+from .notices import EMAIL as _EMAIL
+from .notices import NoticeSpec
+from .notify.slack import direct_messages as _slack_sender
+from .notify.slack import instance_of_config as _slack_instance
 from .notify.teams_bot import EGRESS as _TEAMS_BOT_EGRESS
 from .notify.teams_bot import KIND as _TEAMS_BOT_KIND
 from .notify.teams_bot import TYPE as _TEAMS_BOT_TYPE
 from .notify.teams_bot import check_config as _check_teams_bot
+from .notify.teams_bot import instance_of_config as _teams_instance
 from .registry import ConnectorTypeSpec, OperationSpec
 
 
@@ -953,6 +958,14 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
             ("signing_secret", "bot_token", "app_token"),
             egress=_chat_door_egress_of(source),
             check_config=_chat_door_check_of(source),
+            notifies=NoticeSpec(
+                "Slack",
+                "account:slack",
+                instance=_slack_instance,
+                needs="bot_token",
+                elsewhere=("mode", "signing_secret", "app_token"),
+                sender=_slack_sender,
+            ),
         )
         for source, display in (("slack", "Slack events (a member's mentions and messages reach them)"),)
     },
@@ -977,6 +990,9 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
         ("client_secret",),
         egress=lambda cfg: list(_TEAMS_BOT_EGRESS),
         check_config=_check_teams_bot,
+        notifies=NoticeSpec(
+            "Microsoft Teams", "account:entra", instance=_teams_instance, needs="client_secret"
+        ),
     ),
     # The business families (S20-04) have no real type yet: `demo` holds them in memory, each
     # process for itself: a demonstration, refused in staging and prod.
@@ -1240,5 +1256,6 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
         ),
         ("password",),
         egress=lambda cfg: [(str(cfg["host"]), int(cfg.get("port", 587)))],
+        notifies=NoticeSpec("E-mail", _EMAIL, elsewhere=("to",)),
     ),
 }

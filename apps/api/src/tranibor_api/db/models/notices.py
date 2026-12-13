@@ -39,7 +39,7 @@ class PersonalNotice(Base, PkMixin, TimestampMixin):
     channel_index: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     #: The channel that took it, once `sent`.
-    channel: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    channel: Mapped[str | None] = mapped_column(String(64), nullable=True)
     next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     #: Each attempt's outcome: `{channel, outcome, at, error?}`; an error is a class name, never a body.
     outcomes: Mapped[list[dict[str, Any]]] = mapped_column(Json, default=list)
@@ -54,5 +54,6 @@ class NoticeChannel(Base, PkMixin, TimestampMixin):
 
     org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    #: Distinct channels, first to try first; empty tells the person nothing outside the console.
+    #: Distinct channels (`web_push` or a connector's name, ADR 0294 §2), first to try first; empty
+    #: tells the person nothing outside the console.
     channels: Mapped[list[str]] = mapped_column(Json, default=list)

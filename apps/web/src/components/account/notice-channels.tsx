@@ -6,18 +6,11 @@ import Link from "next/link";
 import { useState } from "react";
 import { Button, Card, ErrorNote, ReadState } from "@/components/ui";
 import { api } from "@/lib/api";
-import { useMessages, type MessageKey } from "@/lib/i18n";
+import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import type { NoticeChannels } from "@/lib/types";
 
 type Channel = NoticeChannels["channels"][number];
-
-const LABELS: Record<Channel, MessageKey> = {
-  web_push: "shell.noticeChannels.web_push",
-  teams: "shell.noticeChannels.teams",
-  slack: "shell.noticeChannels.slack",
-  email: "shell.noticeChannels.email",
-};
 
 /**
  * Where I am told (S89-71, ADR 0246 §4): the order in which the platform tries my channels for a notice about
@@ -54,6 +47,12 @@ export function NoticeChannelsCard({ className }: { className?: string }) {
   };
   const offered = order.data?.offered ?? [];
   const reach = (id: Channel) => offered.find((o) => o.channel === id)?.reach;
+  /** What the provider calls itself; two channels of one provider are told apart by their connector. */
+  const nameOf = (id: Channel) => {
+    const label = offered.find((o) => o.channel === id)?.label;
+    if (!label) return id === "web_push" ? t("shell.noticeChannels.web_push") : id;
+    return offered.filter((o) => o.label === label).length > 1 ? `${label} (${id})` : label;
+  };
 
   return (
     <Card title={t("shell.noticeChannels.title")} id="notice-channels" className={className}>
@@ -77,7 +76,7 @@ export function NoticeChannelsCard({ className }: { className?: string }) {
         {current.map((id, at) => (
           <li key={id} data-testid={`notice-channel-${id}`} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
             <span>
-              {at + 1}. {t(LABELS[id])}
+              {at + 1}. {nameOf(id)}
               {reach(id) === "link_account" && (
                 <Link href="#linked-accounts" className="ml-2 text-xs underline">
                   {t("shell.noticeChannels.linkAccount")}
@@ -109,7 +108,7 @@ export function NoticeChannelsCard({ className }: { className?: string }) {
             .filter((o) => !current.includes(o.channel))
             .map((o) => (
               <Button key={o.channel} size="sm" onClick={() => void write([...current, o.channel])}>
-                {t("shell.noticeChannels.add", { channel: t(LABELS[o.channel]) })}
+                {t("shell.noticeChannels.add", { channel: nameOf(o.channel) })}
               </Button>
             ))}
         </div>

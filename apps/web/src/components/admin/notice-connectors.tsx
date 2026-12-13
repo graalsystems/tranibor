@@ -13,25 +13,12 @@ import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
 import { installedConnectorHref } from "@/lib/installed-connectors";
 import { connectorTarget } from "@/lib/procedures";
-import type { NoticeConnectors, NoticeConnectorsPut, NoticeConnectorTest } from "@/lib/types";
+import type { NoticeConnectors, NoticeConnectorTest } from "@/lib/types";
 
-type Setting = NoticeConnectors["channels"][number];
-type Channel = Setting["channel"];
+type Setting = NoticeConnectors["offered"][number];
+type Provider = NoticeConnectors["providers"][number];
 
-/** The fields of the connector's type that carry no notice: they are set on the connector's own page. */
-const ELSEWHERE: Record<Channel, string[]> = {
-  teams: [],
-  slack: ["mode", "signing_secret", "app_token"],
-  email: ["to"],
-};
-/** The secret a channel cannot send without; an SMTP relay may need none. */
-const NEEDED_SECRET: Partial<Record<Channel, string>> = { teams: "client_secret", slack: "bot_token" };
-/** The connector type through which a member proves their account in the chat tool. */
-const SIGN_IN_TYPE: Partial<Record<Channel, string>> = {
-  teams: "chat_account/entra-oidc",
-  slack: "chat_account/slack-oidc",
-};
-const TONE = { off: "neutral", ready: "ok", missing: "danger", incomplete: "warn" } as const;
+const TONE = { ready: "ok", missing: "danger", incomplete: "warn" } as const;
 /** The API's rule for a connector's name (`OrgConnectorCreate.name`). */
 const CONNECTOR_NAME = /^[a-z][a-z0-9-]{1,62}$/;
 
@@ -39,36 +26,71 @@ const said = (cause: unknown, fallback: string) =>
   cause instanceof Error && cause.message ? cause.message : fallback;
 
 /**
- * The notice channels an organisation offers its members (ADR 0246 §4). Each channel is carried by one of the
- * organisation's connectors, chosen here or set up here with its settings and its sealed secret; the members then
- * order what is offered in My account. The administrator tries a channel on themself.
+ * The notice channels an organisation offers its members (ADR 0246 §4, ADR 0294 §2): an ordered list of its
+ * connectors, of any type the API says can tell a person. No provider is named here: a plugin's is listed, set up
+ * and tried like the platform's own. The administrator tries a channel on themself.
  */
 export function NoticeConnectorsAdmin({ org }: { org: string }) {
   const { t } = useMessages();
   const client = useQueryClient();
   const key = ["notice-connectors", org];
   const settings = useQuery({ queryKey: key, queryFn: () => api.noticeConnectors(org), retry: false });
-  const channels = settings.data?.channels ?? [];
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const offered = settings.data?.offered ?? [];
+  const names = offered.map((o) => o.connector);
 
-  async function name(channel: Channel, connector: string | null) {
-    const body: NoticeConnectorsPut = Object.fromEntries(
-      channels.map((c) => [c.channel, c.channel === channel ? connector : c.connector]),
-    );
-    client.setQueryData(key, await api.putNoticeConnectors(org, body));
+  async function offer(connectors: string[]) {
+    client.setQueryData(key, await api.putNoticeConnectors(org, { connectors }));
     await client.invalidateQueries({ queryKey: ["my-notice-channels", org] });
   }
+  async function change(connectors: string[]) {
+    setBusy(true);
+    setError(null);
+    try {
+      await offer(connectors);
+    } catch (cause) {
+      setError(said(cause, t("admin.notices.failed")));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const move = (at: number, by: -1 | 1) => {
+    const next = [...names];
+    next.splice(at + by, 0, ...next.splice(at, 1));
+    void change(next);
+  };
 
   return (
     <div className="space-y-4">
       <p className="max-w-3xl text-sm text-ink-muted">{t("admin.notices.intro")}</p>
-      {channels.map((setting) => (
-        <ChannelCard
-          key={setting.channel}
+      {settings.data && offered.length === 0 && (
+        <p className="text-sm" data-testid="notices-none">
+          {t("admin.notices.noneYet")}
+        </p>
+      )}
+      {offered.map((setting, at) => (
+        <OfferedCard
+          key={setting.connector}
           org={org}
           setting={setting}
-          onName={(connector) => name(setting.channel, connector)}
+          reaches={settings.data?.providers.find((p) => p.connector_type === setting.connector_type)?.reaches}
+          busy={busy}
+          onUp={at > 0 ? () => move(at, -1) : null}
+          onDown={at < offered.length - 1 ? () => move(at, 1) : null}
+          onWithdraw={() => void change(names.filter((n) => n !== setting.connector))}
         />
       ))}
+      {error && <ErrorNote>{error}</ErrorNote>}
+      {settings.data && (
+        <AddCard
+          org={org}
+          view={settings.data}
+          busy={busy}
+          onAdd={(name) => void change([...names, name])}
+          onCreated={(name) => offer([...names, name])}
+        />
+      )}
       {settings.data && (
         <Card title={t("admin.notices.webPush")}>
           <p className="text-sm text-ink-muted" data-testid="notices-web-push">
@@ -81,98 +103,153 @@ export function NoticeConnectorsAdmin({ org }: { org: string }) {
   );
 }
 
-function ChannelCard({
+function OfferedCard({
   org,
   setting,
-  onName,
+  reaches,
+  busy,
+  onUp,
+  onDown,
+  onWithdraw,
 }: {
   org: string;
   setting: Setting;
-  onName: (connector: string | null) => Promise<void>;
+  reaches: Provider["reaches"] | undefined;
+  busy: boolean;
+  onUp: (() => void) | null;
+  onDown: (() => void) | null;
+  onWithdraw: () => void;
 }) {
   const { t } = useMessages();
-  const { channel, connector, state, choices } = setting;
-  const title = t(`admin.notices.channel.${channel}`);
-  const [adding, setAdding] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const { connector, state } = setting;
+  const [trying, setTrying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tried, setTried] = useState<NoticeConnectorTest | null>(null);
 
-  async function run(gesture: () => Promise<unknown>) {
-    setBusy(true);
+  async function tryIt() {
+    setTrying(true);
     setError(null);
     setTried(null);
     try {
-      await gesture();
+      setTried(await api.testNoticeConnector(org, connector));
     } catch (cause) {
-      setError(said(cause, t("admin.notices.failed")));
+      setError(said(cause, t("admin.notices.testFailed")));
     } finally {
-      setBusy(false);
+      setTrying(false);
     }
   }
 
   return (
-    <Card title={title} action={<Badge tone={TONE[state]}>{t(`admin.notices.state.${state}`)}</Badge>}>
-      <div className="space-y-3 text-sm" data-testid={`notices-${channel}`}>
-        <p className="text-ink-muted">{t(`admin.notices.about.${channel}`)}</p>
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="space-y-1">
-            <span className="block text-xs text-ink-muted">{t("admin.notices.carriedBy")}</span>
-            <Select
-              value={connector ?? ""}
-              disabled={busy}
-              aria-label={`${title}: ${t("admin.notices.carriedBy")}`}
-              onChange={(event) => void run(() => onName(event.target.value || null))}
-            >
-              <option value="">{t("admin.notices.none")}</option>
-              {connector && !choices.includes(connector) && (
-                <option value={connector}>{t("admin.notices.gone", { name: connector })}</option>
-              )}
-              {choices.map((choice) => (
-                <option key={choice} value={choice}>
-                  {choice}
-                </option>
-              ))}
-            </Select>
-          </label>
+    <Card
+      title={setting.label ?? connector}
+      action={<Badge tone={TONE[state]}>{t(`admin.notices.state.${state}`)}</Badge>}
+    >
+      <div className="space-y-3 text-sm" data-testid={`notices-${connector}`}>
+        <p className="text-ink-muted">
+          <code>{connector}</code>
+          {reaches && <> · {t(`admin.notices.reaches.${reaches}`)}</>}
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
           {state === "ready" && (
-            <Button
-              disabled={busy}
-              onClick={() => void run(async () => setTried(await api.testNoticeConnector(org, channel)))}
-            >
+            <Button disabled={busy || trying} onClick={() => void tryIt()}>
               {t("admin.notices.test")}
             </Button>
           )}
-          <Button disabled={busy} onClick={() => setAdding(!adding)}>
-            {t(adding ? "admin.notices.cancel" : "admin.notices.setUp")}
+          <Button disabled={busy || !onUp} onClick={() => onUp?.()}>
+            {t("shell.noticeChannels.up")}
           </Button>
-          {connector && choices.includes(connector) && (
-            <Link href={installedConnectorHref(connector)} className="pb-1.5 underline">
+          <Button disabled={busy || !onDown} onClick={() => onDown?.()}>
+            {t("shell.noticeChannels.down")}
+          </Button>
+          <Button disabled={busy} onClick={onWithdraw}>
+            {t("admin.notices.withdraw")}
+          </Button>
+          {state !== "missing" && (
+            <Link href={installedConnectorHref(connector)} className="underline">
               {t("admin.notices.settings")}
             </Link>
           )}
         </div>
         {tried && (
-          <p role="status" data-testid={`notices-${channel}-tried`}>
+          <p role="status" data-testid={`notices-${connector}-tried`}>
             {t(`admin.notices.test.${tried.outcome}`, { reason: tried.detail ?? "" })}
           </p>
         )}
         {error && <ErrorNote>{error}</ErrorNote>}
-        {connector && setting.members_can_link === false && (
-          <p data-testid={`notices-${channel}-cannot-link`}>
+        {setting.members_can_link === false && (
+          <p data-testid={`notices-${connector}-cannot-link`}>
             {t("admin.notices.cannotLink")}{" "}
-            <Link href={`/connectors/installed/new?type=${SIGN_IN_TYPE[channel]}`} className="underline">
+            <Link href={`/connectors/installed/new?type=${setting.sign_in_type}`} className="underline">
               {t("admin.notices.addSignIn")}
             </Link>
           </p>
         )}
-        {adding && (
+      </div>
+    </Card>
+  );
+}
+
+/** One more channel: a connector the organisation already has, or a new one of any type that can tell a person. */
+function AddCard({
+  org,
+  view,
+  busy,
+  onAdd,
+  onCreated,
+}: {
+  org: string;
+  view: NoticeConnectors;
+  busy: boolean;
+  onAdd: (connector: string) => void;
+  onCreated: (connector: string) => Promise<void>;
+}) {
+  const { t } = useMessages();
+  const [type, setType] = useState("");
+  const provider = view.providers.find((p) => p.connector_type === type);
+  const taken = [...view.offered, ...view.available].map((s) => s.connector);
+  return (
+    <Card title={t("admin.notices.add")}>
+      <div className="space-y-3 text-sm" data-testid="notices-add">
+        {view.available.length > 0 && (
+          <ul className="space-y-2">
+            {view.available.map((c) => (
+              <li key={c.connector} className="flex flex-wrap items-center gap-2">
+                <span>
+                  {c.label} <code>{c.connector}</code>
+                </span>
+                {c.state === "ready" ? (
+                  <Button size="sm" disabled={busy} onClick={() => onAdd(c.connector)}>
+                    {t("admin.notices.offer", { name: c.connector })}
+                  </Button>
+                ) : (
+                  <Link href={installedConnectorHref(c.connector)} className="underline">
+                    {t("admin.notices.state.incomplete")}
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        <label className="block space-y-1">
+          <span className="block text-xs text-ink-muted">{t("admin.notices.setUp")}</span>
+          <Select value={type} onChange={(event) => setType(event.target.value)}>
+            <option value="">{t("admin.notices.choose")}</option>
+            {view.providers.map((p) => (
+              <option key={p.connector_type} value={p.connector_type}>
+                {p.label}
+              </option>
+            ))}
+          </Select>
+        </label>
+        {provider && (
           <NewConnection
+            key={provider.connector_type}
             org={org}
-            setting={setting}
+            provider={provider}
+            taken={taken}
             onDone={async (created) => {
-              await onName(created);
-              setAdding(false);
+              await onCreated(created);
+              setType("");
             }}
           />
         )}
@@ -181,40 +258,47 @@ function ChannelCard({
   );
 }
 
-/** The settings of a new connector of the channel's type, saved then named for the channel in one gesture. */
+/** `notices-email`, or the first free `notices-email-2`. */
+function freeName(type: string, taken: string[]): string {
+  const base = `notices-${type.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`.slice(0, 58);
+  let name = base;
+  for (let n = 2; taken.includes(name); n += 1) name = `${base}-${n}`;
+  return name;
+}
+
+/** The settings of a new connector of the provider's type, saved then offered in one gesture. */
 function NewConnection({
   org,
-  setting,
+  provider,
+  taken,
   onDone,
 }: {
   org: string;
-  setting: Setting;
+  provider: Provider;
+  taken: string[];
   onDone: (name: string) => Promise<void>;
 }) {
   const { t } = useMessages();
   const client = useQueryClient();
   const guard = useEgressGuard();
-  const { channel, choices } = setting;
-  const [kind = "", type = ""] = setting.connector_type.split("/");
+  const { needs: needed, elsewhere } = provider;
+  const [kind = "", type = ""] = provider.connector_type.split("/");
   const types = useQuery({ queryKey: ["connector-types"], queryFn: () => api.connectorTypes() });
   const declared = types.data?.find((ct) => ct.kind === kind && ct.type === type);
-  const [name, setName] = useState(
-    choices.includes(`notices-${channel}`) ? `notices-${channel}-${choices.length + 1}` : `notices-${channel}`,
-  );
+  const [name, setName] = useState(() => freeName(type, taken));
   const [typed, setTyped] = useState<Record<string, unknown> | null>(null);
   const [secrets, setSecrets] = useState<Record<string, SecretDraft>>({});
-  // Saved once: if naming it for the channel fails, the next press does not declare it a second time.
+  // Saved once: if offering it fails, the next press does not declare it a second time.
   const [created, setCreated] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   if (!declared) return <ReadState lecture={types} quoi={t("admin.notices.read")} />;
   const full = (declared.config_schema ?? { type: "object", properties: {} }) as JsonSchema;
-  const secretFields = (declared.secret_fields ?? []).filter((field) => !ELSEWHERE[channel].includes(field));
-  const schema = withoutFields(full, [...(declared.secret_fields ?? []), ...ELSEWHERE[channel]]);
+  const secretFields = (declared.secret_fields ?? []).filter((field) => !elsewhere.includes(field));
+  const schema = withoutFields(full, [...(declared.secret_fields ?? []), ...elsewhere]);
   // Until something is typed, the type's own defaults: the port and STARTTLS are shown as they will be used.
   const config = typed ?? defaultValues(schema);
-  const needed = NEEDED_SECRET[channel];
   const incomplete =
     !CONNECTOR_NAME.test(name) ||
     missingFields(schema, config).length > 0 ||
@@ -248,7 +332,7 @@ function NewConnection({
   return (
     <form
       className="max-w-2xl space-y-3 border-t border-line pt-3"
-      data-testid={`notices-${channel}-form`}
+      data-testid="notices-new"
       onSubmit={(event) => {
         event.preventDefault();
         void save();

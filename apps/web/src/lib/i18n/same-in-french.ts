@@ -7,9 +7,6 @@
  * chunk, about 5 kB that no reader uses (bundle budget, `scripts/bundle-budget.mjs`).
  */
 export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
-  "admin.notices.channel.teams",
-  "admin.notices.channel.slack",
-  "admin.notices.channel.email",
   "shell.nav.notifications",
   "partsA.knowledgeExternal.sources",
   "partsA.knowledgeExternal.documents",

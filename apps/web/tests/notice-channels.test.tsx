@@ -20,9 +20,9 @@ const order = (channels: NoticeChannels["channels"], is_default = false): Notice
   org: "acme",
   channels,
   offered: [
-    { channel: "web_push", reach: "ready" },
-    { channel: "teams", reach: "link_account" },
-    { channel: "email", reach: "ready" },
+    { channel: "web_push", label: null, reach: "ready" },
+    { channel: "teams", label: "Microsoft Teams", reach: "link_account" },
+    { channel: "email", label: "E-mail", reach: "ready" },
   ],
   is_default,
 });
@@ -82,7 +82,7 @@ describe("my notice channels (S89-71)", () => {
     fireEvent.click(within(await screen.findByTestId("notice-channel-teams")).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(api.putMyNoticeChannels).toHaveBeenLastCalledWith({ org: "acme", channels: [] }));
     expect(await screen.findByTestId("notice-channels-none")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Add E-mail (your address)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add E-mail" }));
     await waitFor(() => expect(api.putMyNoticeChannels).toHaveBeenLastCalledWith({ org: "acme", channels: ["email"] }));
   });
 
@@ -93,6 +93,21 @@ describe("my notice channels (S89-71)", () => {
     expect(within(teams).getByRole("link", { name: "Link your account to be reached here" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Add Web Push (your devices)" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Slack/ })).toBeNull();
+  });
+
+  it("names a provider by its own label, and two channels of one provider by their connector", async () => {
+    vi.mocked(api.myNoticeChannels).mockResolvedValue({
+      ...order(["pager"]),
+      offered: [
+        { channel: "pager", label: "Acme pager", reach: "ready" },
+        { channel: "relay", label: "E-mail", reach: "ready" },
+        { channel: "backup", label: "E-mail", reach: "ready" },
+      ],
+    });
+    show();
+    expect((await screen.findByTestId("notice-channel-pager")).textContent).toContain("1. Acme pager");
+    expect(screen.getByRole("button", { name: "Add E-mail (relay)" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add E-mail (backup)" })).toBeTruthy();
   });
 
   it("says so when the organisation offers nothing, and calls no empty list a default order", async () => {

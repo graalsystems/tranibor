@@ -20,7 +20,7 @@ from urllib.parse import quote
 import httpx
 from tranibor_core.domain import Message
 
-from ..errors import AdapterError, ConfigurationError, UpstreamError
+from ..errors import AdapterError, ConfigurationError, NotReachableError, UpstreamError
 from ..http.egress import guarded
 from .teams import card
 
@@ -36,7 +36,7 @@ _GUID: Final = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-
 _CODE: Final = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
 
 
-class TeamsBotNotInstalledError(UpstreamError):
+class TeamsBotNotInstalledError(NotReachableError):
     """Teams refuses the bot this person: it is not installed for them, or they blocked it."""
 
 
@@ -48,9 +48,10 @@ def check_config(config: Mapping[str, Any]) -> None:
             raise ConfigurationError(f"`{name}` is {what}, a GUID (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)")
 
 
-def instance_of_config(config: Mapping[str, Any]) -> str:
+def instance_of_config(config: Mapping[str, Any]) -> str | None:
     """The instance a person's linked account must belong to: the bot's own directory."""
-    return f"{LOGIN_URL}/{str(config.get('tenant_id') or '').lower()}"
+    tenant = str(config.get("tenant_id") or "").lower()
+    return f"{LOGIN_URL}/{tenant}" if tenant else None
 
 
 def _code_of(response: httpx.Response) -> str:
@@ -146,7 +147,9 @@ class TeamsBotNotifier:
             raise UpstreamError("teams", f"{doing}: unreachable ({type(failure).__name__})") from None
         if response.status_code == 403 and not signing_in:
             raise TeamsBotNotInstalledError(
-                "teams", f"the bot is not installed for this person ({_code_of(response)})"
+                "teams",
+                "the bot is not installed for this person: a Teams administrator installs it "
+                f"({_code_of(response)})",
             )
         if not 200 <= response.status_code < 300:
             raise UpstreamError("teams", f"{doing}: {response.status_code} ({_code_of(response)})")

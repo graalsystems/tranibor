@@ -917,7 +917,7 @@
       {
         "key": "in_choregos",
         "title": "In Tranibor",
-        "markdown": "1. **Administration**, **Notifications**, **Microsoft Teams**, **Set up a new connection**.\n2. `app_id`: the Application (client) ID. `tenant_id`: the Directory (tenant) ID. `client_secret`: the secret's Value.\n3. **Save and offer**, and accept to open `login.microsoftonline.com` and `smba.trafficmanager.net`.\n4. If the page says your members cannot link their account yet, follow its link to add the sign-in connector."
+        "markdown": "1. **Administration**, **Notifications**, **Add a channel**: choose **Microsoft Teams** under **Set up a new connection**.\n2. `app_id`: the Application (client) ID. `tenant_id`: the Directory (tenant) ID. `client_secret`: the secret's Value.\n3. **Save and offer**, and accept to open `login.microsoftonline.com` and `smba.trafficmanager.net`.\n4. If the page says your members cannot link their account yet, follow its link to add the sign-in connector."
       },
       {
         "key": "test",
@@ -2904,7 +2904,7 @@
       {
         "key": "in_choregos",
         "title": "In Tranibor",
-        "markdown": "1. Project settings, Connectors, **Notify**, type **E-mail (SMTP)**.\n2. `host`, `port` and the TLS mode: keep `starttls` on for port 587, or turn on `use_ssl` for port 465.\n3. `from_address`: the sending address.\n4. `username`, and the `password` in its password field (sealed, shown once).\n5. Recipients come from the project's e-mail addresses (Project settings, Notifications). `to` on the\n   connector is the fallback when the project sets none.\n6. To tell each member in person at their own address, an organisation administrator sets the relay up in\n   **Administration**, **Notifications**, **E-mail (SMTP)** instead: same fields, no recipient to type.\n7. Open the network policy: the platform reaches your SMTP host on the port you chose. SMTP does not go\n   through the HTTP egress guard, so the operator's network policy must allow that host and port."
+        "markdown": "1. Project settings, Connectors, **Notify**, type **E-mail (SMTP)**.\n2. `host`, `port` and the TLS mode: keep `starttls` on for port 587, or turn on `use_ssl` for port 465.\n3. `from_address`: the sending address.\n4. `username`, and the `password` in its password field (sealed, shown once).\n5. Recipients come from the project's e-mail addresses (Project settings, Notifications). `to` on the\n   connector is the fallback when the project sets none.\n6. To tell each member in person at their own address, an organisation administrator sets the relay up in\n   **Administration**, **Notifications**, **Add a channel** instead: same fields, no recipient to type.\n7. Open the network policy: the platform reaches your SMTP host on the port you chose. SMTP does not go\n   through the HTTP egress guard, so the operator's network policy must allow that host and port."
       },
       {
         "key": "test",

@@ -7,19 +7,20 @@ caller's own in the organisation (forced row-level security with an owner-only p
 anyway). With no row the order is the platform's default. Only what the organisation offers is read or may be
 written.
 
-The offer: the organisation's administrator names which of its connectors carries each channel; the connector
-holds the settings (the SMTP server and port, the bot's ids) and the sealed secret.
+The offer: the organisation's administrator lists which of its connectors tell its members, in order; the
+connector holds the settings (the SMTP server and port, the bot's ids) and the sealed secret. Any connector
+whose type declares `notifies.person` may be listed (ADR 0294); no provider is named here.
 """
 
 from __future__ import annotations
 
-from typing import Annotated, cast
+from typing import Annotated
 
 from fastapi import APIRouter, Query
 from sqlalchemy import select
 from tranibor_adapters.chat_accounts import KIND as CHAT_ACCOUNT
 from tranibor_adapters.chat_accounts import connector_type as account_type
-from tranibor_adapters.errors import AdapterError
+from tranibor_adapters.errors import AdapterError, NotReachableError
 from tranibor_core.egress import EgressRefusedError
 
 from ..audit import record
@@ -28,8 +29,6 @@ from ..decision_session import require_person_session
 from ..deps import Db, Me
 from ..errors import not_found, unprocessable
 from ..schemas.notice_channels import (
-    ConnectorChannelName,
-    NoticeChannelName,
     NoticeChannelOffer,
     NoticeChannels,
     NoticeChannelsPut,
@@ -37,6 +36,7 @@ from ..schemas.notice_channels import (
     NoticeConnectorSetting,
     NoticeConnectorsPut,
     NoticeConnectorTest,
+    NoticeProvider,
 )
 from ..services import personal_notices
 from ..services.org_connector_access import require_connector_admin
@@ -71,19 +71,27 @@ async def _recipient(session: Db, organisation: Organization, user_id: str) -> p
 
 async def _view(session: Db, organisation: Organization, user_id: str, *, is_default: bool) -> NoticeChannels:
     offered = await personal_notices.offered(session, organisation)
-    order = await personal_notices.order_of(session, organisation.id, user_id)
+    order = await personal_notices.order_of(session, organisation, user_id)
+    carriers = await personal_notices.carriers(session, organisation)
     who = await _recipient(session, organisation, user_id)
     return NoticeChannels(
         org=organisation.slug,
-        channels=cast("list[NoticeChannelName]", [c for c in order if c in offered]),
+        channels=[c for c in order if c in offered],
         offered=[
             NoticeChannelOffer(
-                channel=cast("NoticeChannelName", c), reach=await personal_notices.reach_of(session, who, c)
+                channel=c,
+                label=_label(carriers.get(c)),
+                reach=await personal_notices.reach_of(session, who, c),
             )
             for c in offered
         ],
         is_default=is_default,
     )
+
+
+def _label(connector: OrgConnector | None) -> str | None:
+    provider = personal_notices.provider_of(connector) if connector is not None else None
+    return provider.label if provider is not None else None
 
 
 @router.get("/me/notice-channels", response_model=NoticeChannels, operation_id="getMyNoticeChannels")
@@ -128,54 +136,56 @@ async def put_my_notice_channels(body: NoticeChannelsPut, session: Db, principal
 # ───────────────────────── what the organisation offers ─────────────────────────
 
 
-async def _names_of(session: Db, organisation: Organization, kind: str, type_name: str) -> list[str]:
-    return list(
-        (
-            await session.execute(
-                select(OrgConnector.name)
-                .where(
-                    OrgConnector.org_id == organisation.id,
-                    OrgConnector.kind == kind,
-                    OrgConnector.type == type_name,
-                )
-                .order_by(OrgConnector.name)
-            )
-        ).scalars()
-    )
-
-
-async def _setting(session: Db, organisation: Organization, channel: str) -> NoticeConnectorSetting:
-    kind, type_name, _ = personal_notices.CONNECTOR_OF[channel]
-    named = personal_notices.named_connector(organisation, channel)
-    state = "off"
-    if named:
-        connector = await personal_notices.connector_of(session, organisation, channel, named)
-        if connector is None:
-            state = "missing"
-        else:
-            state = "ready" if personal_notices.can_send(connector, channel) else "incomplete"
-    provider = personal_notices.ACCOUNT_PROVIDER.get(channel)
-    return NoticeConnectorSetting.model_validate(
-        {
-            "channel": channel,
-            "connector": named,
-            "state": state,
-            "connector_type": f"{kind}/{type_name}",
-            "choices": await _names_of(session, organisation, kind, type_name),
-            "members_can_link": bool(
-                await _names_of(session, organisation, CHAT_ACCOUNT, account_type(provider))
-            )
-            if provider
-            else None,
-        }
+def _setting(name: str, connector: OrgConnector | None, sign_ins: set[str]) -> NoticeConnectorSetting:
+    provider = personal_notices.provider_of(connector) if connector is not None else None
+    if connector is None or provider is None:
+        return NoticeConnectorSetting(
+            connector=name,
+            state="missing",
+            connector_type=None,
+            label=None,
+            sign_in_type=None,
+            members_can_link=None,
+        )
+    account = provider.account_provider
+    sign_in = account_type(account) if account else None
+    return NoticeConnectorSetting(
+        connector=name,
+        state="ready" if personal_notices.can_send(connector) else "incomplete",
+        connector_type=f"{connector.kind}/{connector.type}",
+        label=provider.label,
+        sign_in_type=f"{CHAT_ACCOUNT}/{sign_in}" if sign_in else None,
+        members_can_link=sign_in in sign_ins if sign_in else None,
     )
 
 
 async def _connectors_view(session: Db, organisation: Organization) -> NoticeConnectors:
+    carriers = await personal_notices.carriers(session, organisation)
+    named = personal_notices.named_connectors(organisation)
+    sign_ins = set(
+        (
+            await session.execute(
+                select(OrgConnector.type).where(
+                    OrgConnector.org_id == organisation.id, OrgConnector.kind == CHAT_ACCOUNT
+                )
+            )
+        ).scalars()
+    )
     return NoticeConnectors(
         org=organisation.slug,
         web_push=web_push_enabled(),
-        channels=[await _setting(session, organisation, c) for c in personal_notices.CONNECTOR_OF],
+        offered=[_setting(name, carriers.get(name), sign_ins) for name in named],
+        available=[_setting(name, c, sign_ins) for name, c in carriers.items() if name not in named],
+        providers=[
+            NoticeProvider(
+                connector_type=f"{kind}/{type_name}",
+                label=provider.label,
+                needs=provider.needs,
+                elsewhere=list(provider.elsewhere),
+                reaches="account" if provider.account_provider else "email",
+            )
+            for kind, type_name, _, provider in personal_notices.providers()
+        ],
     )
 
 
@@ -183,7 +193,7 @@ async def _connectors_view(session: Db, organisation: Organization) -> NoticeCon
     "/orgs/{org}/notice-connectors", response_model=NoticeConnectors, operation_id="getOrgNoticeConnectors"
 )
 async def get_org_notice_connectors(org: str, session: Db, principal: Me) -> NoticeConnectors:
-    """Which of the organisation's connectors carries each channel; its administrator's to read."""
+    """Which of the organisation's connectors tell its members; its administrator's to read."""
     require_connector_admin(principal, org)
     return await _connectors_view(session, await organisation_by_slug(session, org))
 
@@ -194,20 +204,19 @@ async def get_org_notice_connectors(org: str, session: Db, principal: Me) -> Not
 async def put_org_notice_connectors(
     org: str, body: NoticeConnectorsPut, session: Db, principal: Me
 ) -> NoticeConnectors:
-    """Names them, whole. 422 for a connector that does not exist, is of another type or lacks the secret it
-    sends with; one already named that has since gone may be written again unchanged."""
+    """Lists them, whole and in order. 422 for a connector that does not exist, whose type tells no person or
+    that lacks the secret it sends with; one already offered that has since gone may be written again."""
     require_connector_admin(principal, org)
     organisation = await organisation_by_slug(session, org)
-    wanted = {channel: name for channel, name in body.model_dump().items() if name}
-    for channel, name in wanted.items():
-        if name == personal_notices.named_connector(organisation, channel):
-            continue
-        connector = await personal_notices.connector_of(session, organisation, channel, name)
-        kind, type_name, secret = personal_notices.CONNECTOR_OF[channel]
+    wanted = list(body.connectors)
+    carriers = await personal_notices.carriers(session, organisation)
+    for name in set(wanted) - set(personal_notices.named_connectors(organisation)):
+        connector = carriers.get(name)
         if connector is None:
-            raise unprocessable(f"`{name}` is not a `{kind}/{type_name}` connector of {organisation.slug}")
-        if not personal_notices.can_send(connector, channel):
-            raise unprocessable(f"`{name}` has no `{secret}`: it cannot send a notice")
+            raise unprocessable(f"`{name}` is not a connector of {organisation.slug} that can tell a person")
+        provider = personal_notices.provider_of(connector)
+        if provider is not None and not personal_notices.can_send(connector):
+            raise unprocessable(f"`{name}` has no `{provider.needs}`: it cannot send a notice")
     settings = dict(organisation.settings or {})
     if wanted:
         settings[personal_notices.SETTING] = wanted
@@ -228,35 +237,37 @@ async def put_org_notice_connectors(
 
 
 @router.post(
-    "/orgs/{org}/notice-connectors/{channel}/test",
+    "/orgs/{org}/notice-connectors/{connector}/test",
     response_model=NoticeConnectorTest,
     operation_id="testOrgNoticeConnector",
 )
 async def test_org_notice_connector(
-    org: str, channel: ConnectorChannelName, session: Db, principal: Me
+    org: str, connector: str, session: Db, principal: Me
 ) -> NoticeConnectorTest:
-    """Sends the calling administrator one test notice on a channel, and to nobody else: no destination is
-    taken. 422 when the channel is not offered."""
+    """Sends the calling administrator one test notice through a connector, and to nobody else: no
+    destination is taken. 422 when the connector is not offered."""
     require_connector_admin(principal, org)
     require_person_session(principal, "trying a notice channel")
     organisation = await organisation_by_slug(session, org)
-    if channel not in await personal_notices.offered(session, organisation):
-        raise unprocessable(f"{organisation.slug} does not offer `{channel}`: name a working connector first")
+    if connector not in await personal_notices.offered(session, organisation) or connector == "web_push":
+        raise unprocessable(
+            f"{organisation.slug} does not offer `{connector}`: list a working connector first"
+        )
     who = await _recipient(session, organisation, principal.user_id)
-    if await personal_notices.reach_of(session, who, channel) == "link_account":
+    if await personal_notices.reach_of(session, who, connector) == "link_account":
         return NoticeConnectorTest(outcome="link_account")
     payload = personal_notices.payload_of_test(
         f"{await org_base_url(organisation.slug)}/account#notice-channels"
     )
     try:
-        outcome = await personal_notices.channel_named(channel).send(session, who, payload)
+        outcome = await personal_notices.channel_named(connector).send(session, who, payload)
+    except NotReachableError as refusal:
+        return NoticeConnectorTest(outcome="not_reachable", detail=str(refusal)[:500])
     except (AdapterError, EgressRefusedError) as failure:
         # The adapters' errors name the host, the port and the vendor's code, never a secret.
         return NoticeConnectorTest(outcome="failed", detail=str(failure)[:500])
     if outcome == "sent":
         return NoticeConnectorTest(outcome="sent")
-    if channel == "teams":
-        return NoticeConnectorTest(outcome="not_installed")
     return NoticeConnectorTest(
         outcome="failed", detail="the connector's secret cannot be read; type it again"
     )

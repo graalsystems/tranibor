@@ -3473,36 +3473,56 @@ const MOCK_MEMBER_SECRET_SPEC = { name: "user_token", title: "Your BoondManager 
 const MOCK_MEMBER_SECRET_FIELD = { ...MOCK_MEMBER_SECRET_SPEC };
 let mockMemberSecretSetAt: string | null = null;
 
-/** The notice channels the demo's organisation offers (ADR 0246 §4): Teams and e-mail, no Slack. */
-const mockNoticeConnectors: NoticeConnectorsPut = { teams: "teams-bot", email: "smtp-relay" };
-const MOCK_NOTICE_TYPES = { teams: "chat/teams", slack: "chat/slack", email: "notify/email" } as const;
-const MOCK_NOTICE_CHOICES = { teams: ["teams-bot"], slack: [], email: ["smtp-relay"] };
+/** The notice channels the demo's organisation offers (ADR 0294 §2): its Teams bot, then its mail relay. */
+const MOCK_NOTICE_PROVIDERS: NoticeConnectors["providers"] = [
+  { connector_type: "chat/slack", label: "Slack", needs: "bot_token", elsewhere: ["mode", "signing_secret", "app_token"], reaches: "account" },
+  { connector_type: "chat/teams", label: "Microsoft Teams", needs: "client_secret", elsewhere: [], reaches: "account" },
+  { connector_type: "notify/email", label: "E-mail", needs: null, elsewhere: ["to"], reaches: "email" },
+];
+const MOCK_NOTICE_TYPE: Record<string, string> = { "teams-bot": "chat/teams", "smtp-relay": "notify/email" };
+let mockNoticeConnectors: string[] = ["teams-bot", "smtp-relay"];
 let mockNoticeOrder: NoticeChannels["channels"] | null = null;
+
+function mockNoticeSetting(connector: string): NoticeConnectors["offered"][number] {
+  const type = MOCK_NOTICE_TYPE[connector] ?? mockOrgConnectorType(connector);
+  const provider = MOCK_NOTICE_PROVIDERS.find((p) => p.connector_type === type);
+  const account = provider?.reaches === "account";
+  return {
+    connector,
+    state: provider ? "ready" : "missing",
+    connector_type: provider?.connector_type ?? null,
+    label: provider?.label ?? null,
+    sign_in_type: account ? (type === "chat/teams" ? "chat_account/entra-oidc" : "chat_account/slack-oidc") : null,
+    members_can_link: account ? true : null,
+  };
+}
+
+/** The type of a connector a visitor of the demo has just set up. */
+function mockOrgConnectorType(name: string): string | undefined {
+  return MOCK_NOTICE_PROVIDERS.find((p) => name.startsWith(`notices-${p.connector_type.split("/")[1]}`))?.connector_type;
+}
 
 function noticeConnectorsApi(method: string, tried: string | undefined, body: unknown): NoticeConnectors | NoticeConnectorTest {
   if (tried) return { outcome: "sent", detail: null };
-  if (method === "PUT") Object.assign(mockNoticeConnectors, { teams: null, slack: null, email: null }, body);
+  if (method === "PUT") mockNoticeConnectors = [...(body as NoticeConnectorsPut).connectors];
   return {
     org: mockOrg.slug,
     web_push: true,
-    channels: (["teams", "slack", "email"] as const).map((channel) => ({
-      channel,
-      connector: mockNoticeConnectors[channel] ?? null,
-      state: mockNoticeConnectors[channel] ? "ready" : "off",
-      connector_type: MOCK_NOTICE_TYPES[channel],
-      choices: [...new Set([...MOCK_NOTICE_CHOICES[channel], ...(mockNoticeConnectors[channel] ? [mockNoticeConnectors[channel]] : [])])],
-      members_can_link: channel === "email" ? null : true,
-    })),
+    offered: mockNoticeConnectors.map(mockNoticeSetting),
+    available: Object.keys(MOCK_NOTICE_TYPE).filter((n) => !mockNoticeConnectors.includes(n)).map(mockNoticeSetting),
+    providers: MOCK_NOTICE_PROVIDERS,
   };
 }
 
 function myNoticeChannelsApi(method: string, body: unknown): NoticeChannels {
   if (method === "PUT") mockNoticeOrder = (body as NoticeChannelsPut).channels;
   const offered: NoticeChannels["offered"] = [
-    { channel: "web_push", reach: "no_device" },
-    ...(mockNoticeConnectors.teams ? [{ channel: "teams", reach: "link_account" } as const] : []),
-    ...(mockNoticeConnectors.slack ? [{ channel: "slack", reach: "link_account" } as const] : []),
-    ...(mockNoticeConnectors.email ? [{ channel: "email", reach: "ready" } as const] : []),
+    { channel: "web_push", label: null, reach: "no_device" },
+    ...mockNoticeConnectors.map(mockNoticeSetting).map(({ connector, label, sign_in_type }) => ({
+      channel: connector,
+      label,
+      reach: sign_in_type ? ("link_account" as const) : ("ready" as const),
+    })),
   ];
   const names = offered.map((o) => o.channel);
   return {

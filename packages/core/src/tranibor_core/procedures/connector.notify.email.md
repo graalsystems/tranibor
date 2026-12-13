@@ -46,7 +46,7 @@ fields:
 5. Recipients come from the project's e-mail addresses (Project settings, Notifications). `to` on the
    connector is the fallback when the project sets none.
 6. To tell each member in person at their own address, an organisation administrator sets the relay up in
-   **Administration**, **Notifications**, **E-mail (SMTP)** instead: same fields, no recipient to type.
+   **Administration**, **Notifications**, **Add a channel** instead: same fields, no recipient to type.
 7. Open the network policy: the platform reaches your SMTP host on the port you chose. SMTP does not go
    through the HTTP egress guard, so the operator's network policy must allow that host and port.
 

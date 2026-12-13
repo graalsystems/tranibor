@@ -19,18 +19,20 @@ pytestmark = pytest.mark.asyncio
 
 LEA = "lea@northwind.dev"
 PATH = "/api/v1/me/notice-channels"
-DEFAULT = ["web_push", "teams", "slack", "email"]
+NAMED = ["teams", "slack", "email"]
+DEFAULT = ["web_push", *NAMED]
 
 
 @pytest.fixture(autouse=True)
 def every_channel_offered(monkeypatch: pytest.MonkeyPatch) -> None:
-    """What the organisation offers is `test_notice_connectors.py`'s; here it offers everything."""
+    """What the organisation offers is `test_notice_connectors.py`'s; here it offers these names."""
     from tranibor_api.services import personal_notices
 
     async def everything(session: Any, organisation: Any) -> list[str]:
         return list(DEFAULT)
 
     monkeypatch.setattr(personal_notices, "offered", everything)
+    monkeypatch.setattr(personal_notices, "named_connectors", lambda organisation: list(NAMED))
 
 
 class Recorder:
@@ -56,10 +58,10 @@ async def test_a_person_with_no_order_reads_the_default(client: AsyncClient, org
     read = response.json()
     assert (read["org"], read["channels"], read["is_default"]) == ("northwind", DEFAULT, True)
     assert read["offered"] == [
-        {"channel": "web_push", "reach": "no_device"},
-        {"channel": "teams", "reach": "link_account"},
-        {"channel": "slack", "reach": "link_account"},
-        {"channel": "email", "reach": "ready"},
+        {"channel": "web_push", "label": None, "reach": "no_device"},
+        {"channel": "teams", "label": None, "reach": "link_account"},
+        {"channel": "slack", "label": None, "reach": "link_account"},
+        {"channel": "email", "label": None, "reach": "link_account"},
     ]
 
 

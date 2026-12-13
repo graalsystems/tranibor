@@ -29,17 +29,33 @@ vi.mock("@/lib/api", async (importOriginal) => {
   };
 });
 
-type Setting = NoticeConnectors["channels"][number];
-const setting = (channel: Setting["channel"], over: Partial<Setting> = {}): Setting => ({
-  channel,
-  connector: null,
-  state: "off",
-  connector_type: channel === "email" ? "notify/email" : `chat/${channel}`,
-  choices: [],
-  members_can_link: channel === "email" ? null : true,
+type Setting = NoticeConnectors["offered"][number];
+const setting = (connector: string, over: Partial<Setting> = {}): Setting => ({
+  connector,
+  state: "ready",
+  connector_type: "notify/email",
+  label: "E-mail",
+  sign_in_type: null,
+  members_can_link: null,
   ...over,
 });
-const view = (...channels: Setting[]): NoticeConnectors => ({ org: "acme", web_push: true, channels });
+const BOT = setting("teams-bot", {
+  connector_type: "chat/teams",
+  label: "Microsoft Teams",
+  sign_in_type: "chat_account/entra-oidc",
+  members_can_link: true,
+});
+const view = (offered: Setting[], available: Setting[] = []): NoticeConnectors => ({
+  org: "acme",
+  web_push: true,
+  offered,
+  available,
+  providers: [
+    { connector_type: "chat/teams", label: "Microsoft Teams", needs: "client_secret", elsewhere: [], reaches: "account" },
+    { connector_type: "notify/email", label: "E-mail", needs: null, elsewhere: ["to"], reaches: "email" },
+    { connector_type: "notify/acme-pager", label: "Acme pager", needs: "pager_key", elsewhere: [], reaches: "email" },
+  ],
+});
 
 const text = { type: "string" };
 const TYPES = [
@@ -60,6 +76,13 @@ const TYPES = [
       },
     },
   },
+  {
+    kind: "notify",
+    type: "acme-pager",
+    display: "Acme pager",
+    secret_fields: ["pager_key"],
+    config_schema: { type: "object", required: ["desk"], properties: { desk: text } },
+  },
 ] as unknown as ConnectorType[];
 
 function show() {
@@ -71,36 +94,52 @@ function show() {
   );
 }
 
+async function setUp(type: string) {
+  const add = await screen.findByTestId("notices-add");
+  fireEvent.change(within(add).getByLabelText("Set up a new connection"), { target: { value: type } });
+  return screen.findByTestId("notices-new");
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(api.noticeConnectors).mockResolvedValue(
-    view(setting("teams", { choices: ["teams-bot"] }), setting("slack"), setting("email")),
-  );
+  vi.mocked(api.noticeConnectors).mockResolvedValue(view([], [BOT]));
   vi.mocked(api.connectorTypes).mockResolvedValue(TYPES);
   vi.mocked(api.createOrgConnector).mockResolvedValue({} as OrgConnector);
 });
 
 describe("the notice channels an organisation offers", () => {
-  it("offers Teams through a connector it already has, and leaves the other channels as they were", async () => {
-    vi.mocked(api.putNoticeConnectors).mockResolvedValue(
-      view(setting("teams", { connector: "teams-bot", state: "ready", choices: ["teams-bot"] })),
+  it("offers a connector it already has, after those it offers", async () => {
+    vi.mocked(api.noticeConnectors).mockResolvedValue(view([setting("relay")], [BOT]));
+    vi.mocked(api.putNoticeConnectors).mockResolvedValue(view([setting("relay"), BOT]));
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Offer teams-bot" }));
+    await waitFor(() =>
+      expect(api.putNoticeConnectors).toHaveBeenCalledWith("acme", { connectors: ["relay", "teams-bot"] }),
+    );
+    expect(await screen.findByTestId("notices-teams-bot")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Offer teams-bot" })).toBeNull();
+  });
+
+  it("orders the channels and stops offering one", async () => {
+    vi.mocked(api.noticeConnectors).mockResolvedValue(view([BOT, setting("relay")]));
+    vi.mocked(api.putNoticeConnectors).mockImplementation(async (_, body) =>
+      view(body.connectors.map((name) => (name === "teams-bot" ? BOT : setting(name)))),
     );
     show();
-    fireEvent.change(await screen.findByLabelText("Microsoft Teams: Carried by"), { target: { value: "teams-bot" } });
+    fireEvent.click(within(await screen.findByTestId("notices-relay")).getByRole("button", { name: "Move up" }));
     await waitFor(() =>
-      expect(api.putNoticeConnectors).toHaveBeenCalledWith("acme", { teams: "teams-bot", slack: null, email: null }),
+      expect(api.putNoticeConnectors).toHaveBeenLastCalledWith("acme", { connectors: ["relay", "teams-bot"] }),
     );
-    expect(await screen.findByText("Offered")).toBeTruthy();
+    const bot = within(screen.getByTestId("notices-teams-bot"));
+    await waitFor(() => expect(bot.getByRole("button", { name: "Stop offering" })).toHaveProperty("disabled", false));
+    fireEvent.click(bot.getByRole("button", { name: "Stop offering" }));
+    await waitFor(() => expect(api.putNoticeConnectors).toHaveBeenLastCalledWith("acme", { connectors: ["relay"] }));
   });
 
   it("sets the SMTP server up and offers it in one gesture", async () => {
-    vi.mocked(api.putNoticeConnectors).mockResolvedValue(
-      view(setting("email", { connector: "notices-email", state: "ready", choices: ["notices-email"] })),
-    );
+    vi.mocked(api.putNoticeConnectors).mockResolvedValue(view([setting("notices-email")]));
     show();
-    const card = await screen.findByTestId("notices-email");
-    fireEvent.click(within(card).getByRole("button", { name: "Set up a new connection" }));
-    const form = await screen.findByTestId("notices-email-form");
+    const form = await setUp("notify/email");
     expect(within(form).queryByLabelText(/^to/)).toBeNull();
     const save = within(form).getByRole("button", { name: "Save and offer" });
     expect(save).toHaveProperty("disabled", true);
@@ -123,20 +162,30 @@ describe("the notice channels an organisation offers", () => {
         }),
       ),
     );
-    expect(api.putNoticeConnectors).toHaveBeenCalledWith("acme", {
-      teams: null,
-      slack: null,
-      email: "notices-email",
-    });
-    await waitFor(() => expect(screen.queryByTestId("notices-email-form")).toBeNull());
+    expect(api.putNoticeConnectors).toHaveBeenCalledWith("acme", { connectors: ["notices-email"] });
+    await waitFor(() => expect(screen.queryByTestId("notices-new")).toBeNull());
+  });
+
+  it("sets up a provider this console names nowhere, and waits for the secret it needs", async () => {
+    vi.mocked(api.putNoticeConnectors).mockResolvedValue(
+      view([setting("notices-acme-pager", { label: "Acme pager", connector_type: "notify/acme-pager" })]),
+    );
+    show();
+    const form = await setUp("notify/acme-pager");
+    fireEvent.change(within(form).getByLabelText(/desk/), { target: { value: "ops" } });
+    const save = within(form).getByRole("button", { name: "Save and offer" });
+    expect(save).toHaveProperty("disabled", true);
+    fireEvent.change(within(form).getByLabelText(/pager.key/), { target: { value: "made-up" } });
+    expect(save).toHaveProperty("disabled", false);
+    fireEvent.click(save);
+    expect(await screen.findByTestId("notices-notices-acme-pager")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Acme pager" })).toBeTruthy();
   });
 
   it("does not declare a connector twice when offering it failed", async () => {
-    vi.mocked(api.putNoticeConnectors).mockRejectedValueOnce(new Error("try again")).mockResolvedValue(view());
+    vi.mocked(api.putNoticeConnectors).mockRejectedValueOnce(new Error("try again")).mockResolvedValue(view([]));
     show();
-    const card = await screen.findByTestId("notices-email");
-    fireEvent.click(within(card).getByRole("button", { name: "Set up a new connection" }));
-    const form = await screen.findByTestId("notices-email-form");
+    const form = await setUp("notify/email");
     fireEvent.change(within(form).getByLabelText(/host/), { target: { value: "h" } });
     fireEvent.change(within(form).getByLabelText(/from address/), { target: { value: "f" } });
     fireEvent.click(within(form).getByRole("button", { name: "Save and offer" }));
@@ -147,32 +196,28 @@ describe("the notice channels an organisation offers", () => {
   });
 
   it("tries a channel on the administrator and says what is missing", async () => {
-    vi.mocked(api.noticeConnectors).mockResolvedValue(
-      view(
-        setting("teams", {
-          connector: "teams-bot",
-          state: "ready",
-          choices: ["teams-bot"],
-          members_can_link: false,
-        }),
-      ),
-    );
-    vi.mocked(api.testNoticeConnector).mockResolvedValue({ outcome: "failed", detail: "invalid_client" });
+    vi.mocked(api.noticeConnectors).mockResolvedValue(view([{ ...BOT, members_can_link: false }]));
+    vi.mocked(api.testNoticeConnector).mockResolvedValue({ outcome: "not_reachable", detail: "not installed" });
     show();
     fireEvent.click(await screen.findByRole("button", { name: "Send me a test" }));
-    expect((await screen.findByTestId("notices-teams-tried")).textContent).toBe("Not sent: invalid_client");
-    expect(api.testNoticeConnector).toHaveBeenCalledWith("acme", "teams");
-    const warning = screen.getByTestId("notices-teams-cannot-link");
+    expect((await screen.findByTestId("notices-teams-bot-tried")).textContent).toBe(
+      "The tool cannot reach you: not installed",
+    );
+    expect(api.testNoticeConnector).toHaveBeenCalledWith("acme", "teams-bot");
+    const warning = screen.getByTestId("notices-teams-bot-cannot-link");
     expect(within(warning).getByRole("link").getAttribute("href")).toBe(
       "/connectors/installed/new?type=chat_account/entra-oidc",
     );
   });
 
-  it("names a connector deleted since, and offers no test of it", async () => {
-    vi.mocked(api.noticeConnectors).mockResolvedValue(view(setting("email", { connector: "relay", state: "missing" })));
+  it("names a connector deleted since, offers no test of it and lets it go", async () => {
+    vi.mocked(api.noticeConnectors).mockResolvedValue(
+      view([setting("relay", { state: "missing", connector_type: null, label: null })]),
+    );
     show();
-    expect(await screen.findByText("Connector deleted")).toBeTruthy();
-    expect(screen.getByRole("option", { name: "relay (deleted)" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Send me a test" })).toBeNull();
+    const card = within(await screen.findByTestId("notices-relay"));
+    expect(screen.getByText("Connector deleted")).toBeTruthy();
+    expect(card.queryByRole("button", { name: "Send me a test" })).toBeNull();
+    expect(card.getByRole("button", { name: "Stop offering" })).toBeTruthy();
   });
 });

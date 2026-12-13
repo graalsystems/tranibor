@@ -978,14 +978,14 @@ export type PushKeys = {
   auth: string;
 };
 
-/** A channel a personal notice may go to (ADR 0246 §4). */
-export type NoticeChannel = "web_push" | "teams" | "slack" | "email";
+/** A channel a personal notice may go to: `web_push`, the installation's own, or the name of one of the organisation's connectors (ADR 0294 §2). */
+export type NoticeChannel = string;
 
 export type NoticeChannels = {
   org: string;
   /** First to try first, among the channels offered; empty tells the person nothing outside the console. */
   channels: Array<NoticeChannel>;
-  /** Every channel the organisation offers its members, in the default order. */
+  /** Every channel the organisation offers its members, in the organisation's order. */
   offered: Array<NoticeChannelOffer>;
   /** True while the person has written no order of their own. */
   is_default: boolean;
@@ -993,41 +993,58 @@ export type NoticeChannels = {
 
 export type NoticeChannelOffer = {
   channel: NoticeChannel;
+  /** What its type calls itself to a member, for example `Microsoft Teams`; null for Web Push. */
+  label: string | null;
   /** What the channel still needs from the person: nothing, their account in the chat tool linked and verified, or a device registered for Web Push. */
   reach: "ready" | "link_account" | "no_device";
 };
 
 export type NoticeConnectorSetting = {
-  channel: "teams" | "slack" | "email";
-  /** The organisation's connector that carries the channel; null when it is not offered. */
-  connector: string | null;
-  /** `missing`: the connector named no longer exists; `incomplete`: it lacks the secret it sends with. Only `ready` is offered to the members. */
-  state: "off" | "ready" | "missing" | "incomplete";
-  /** `<kind>/<type>` of a connector of this channel, for example `chat/teams`. */
-  connector_type: string;
-  /** The organisation's connectors of that type. */
-  choices: Array<string>;
-  /** Whether the organisation has the sign-in connector through which a member proves their account in the chat tool; null for a channel that needs none. */
+  /** The organisation's connector, by name. */
+  connector: string;
+  /** `missing`: it no longer exists; `incomplete`: it lacks the secret it sends with. Only a `ready` one is offered to the members. */
+  state: "ready" | "missing" | "incomplete";
+  /** `<kind>/<type>`, for example `chat/teams`; null when it no longer exists. */
+  connector_type: string | null;
+  /** What its type calls itself to a member. */
+  label: string | null;
+  /** The connector type through which a member proves their account in the tool; null for one that needs no account. */
+  sign_in_type: string | null;
+  /** Whether the organisation has such a sign-in connector; null where none is needed. */
   members_can_link: boolean | null;
+};
+
+/** A connector type of the installation that can tell a person (ADR 0294 §1). */
+export type NoticeProvider = {
+  connector_type: string;
+  label: string;
+  /** The secret it cannot send without; null when it may send without one. */
+  needs: string | null;
+  /** The fields of the type that play no part in a notice. */
+  elsewhere: Array<string>;
+  /** `email`: the address the member signs in with; `account`: their own verified linked account. */
+  reaches: "email" | "account";
 };
 
 export type NoticeConnectors = {
   org: string;
   /** Whether the installation sends Web Push; the operator's setting, not the organisation's. */
   web_push: boolean;
-  channels: Array<NoticeConnectorSetting>;
+  /** In the order a member with no order of their own is told. */
+  offered: Array<NoticeConnectorSetting>;
+  /** The organisation's other connectors that can tell a person. */
+  available: Array<NoticeConnectorSetting>;
+  providers: Array<NoticeProvider>;
 };
 
-/** The connector of each channel, whole: a channel left out or null is no longer offered. */
+/** The connectors offered, whole and in order, each once: one left out is no longer offered. */
 export type NoticeConnectorsPut = {
-  teams?: string | null;
-  slack?: string | null;
-  email?: string | null;
+  connectors: Array<string>;
 };
 
 export type NoticeConnectorTest = {
-  /** `link_account`: the caller has no verified account in the chat tool; `not_installed`: the Teams bot is not installed for them; `failed`: refused or unreachable, said in `detail`. */
-  outcome: "sent" | "link_account" | "not_installed" | "failed";
+  /** `link_account`: the caller has no verified account in the tool; `not_reachable`: the tool refuses them, for example a Teams bot not installed for them; `failed`: refused or unreachable. `detail` says why. */
+  outcome: "sent" | "link_account" | "not_reachable" | "failed";
   detail?: string | null;
 };
 
@@ -9619,7 +9636,7 @@ export interface Operations {
   testMcpGateway: { method: "POST"; path: "/orgs/{org}/mcp-gateway/test"; body: McpGatewayTestRequest; response: McpGatewayTest };
   testMyPushSubscription: { method: "POST"; path: "/me/push-subscriptions/{id}/test"; body: never; response: void };
   testOrgModelProvider: { method: "POST"; path: "/orgs/{org}/providers/{name}/test"; body: never; response: ModelProviderTest };
-  testOrgNoticeConnector: { method: "POST"; path: "/orgs/{org}/notice-connectors/{channel}/test"; body: never; response: NoticeConnectorTest };
+  testOrgNoticeConnector: { method: "POST"; path: "/orgs/{org}/notice-connectors/{connector}/test"; body: never; response: NoticeConnectorTest };
   testOutboundProxy: { method: "POST"; path: "/orgs/{org}/outbound-proxy/test"; body: never; response: OutboundProxyTest };
   testPlatformModelProvider: { method: "POST"; path: "/platform/providers/{name}/test"; body: never; response: ModelProviderTest };
   theme: { method: "GET"; path: "/theme"; body: never; response: Theme };

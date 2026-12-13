@@ -1,30 +1,38 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A person's order of notice channels, and the channels their organisation offers (ADR 0246 section 4)."""
+"""A person's order of notice channels, and the channels their organisation offers (ADR 0246 section 4, ADR
+0294 section 2): a channel is `web_push` or the name of one of the organisation's connectors."""
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, StringConstraints, field_validator
 
 from .base import Dto
 
-NoticeChannelName = Literal["web_push", "teams", "slack", "email"]
-ConnectorChannelName = Literal["teams", "slack", "email"]
+ChannelName = Annotated[str, StringConstraints(min_length=1, max_length=64)]
+
+
+def _distinct(value: list[str]) -> list[str]:
+    if len(set(value)) != len(value):
+        raise ValueError("a channel may be listed once")
+    return value
 
 
 class NoticeChannelOffer(Dto):
     """A channel the organisation offers, and what it still needs from the person."""
 
-    channel: NoticeChannelName
+    channel: str
+    #: What its type calls itself to a member ("Microsoft Teams"); `None` for Web Push.
+    label: str | None
     reach: Literal["ready", "link_account", "no_device"]
 
 
 class NoticeChannels(Dto):
     org: str
     #: First to try first, among the channels offered; empty tells the person nothing outside the console.
-    channels: list[NoticeChannelName]
-    #: Every channel the organisation offers its members, in the default order.
+    channels: list[str]
+    #: Every channel the organisation offers its members, in the organisation's order.
     offered: list[NoticeChannelOffer]
     #: True while the person has written no order of their own.
     is_default: bool
@@ -32,49 +40,61 @@ class NoticeChannels(Dto):
 
 class NoticeChannelsPut(Dto):
     org: str = Field(min_length=1, max_length=120)
-    channels: list[NoticeChannelName] = Field(max_length=4)
+    channels: list[ChannelName] = Field(max_length=21)
 
-    @field_validator("channels")
-    @classmethod
-    def _distinct(cls, value: list[NoticeChannelName]) -> list[NoticeChannelName]:
-        if len(set(value)) != len(value):
-            raise ValueError("a channel may be listed once")
-        return value
+    _once = field_validator("channels")(_distinct)
 
 
 class NoticeConnectorSetting(Dto):
-    """One channel as the organisation's administrator reads it."""
+    """A connector the organisation offers its members, or could, as its administrator reads it."""
 
-    channel: ConnectorChannelName
-    #: The connector that carries it; `None` when the channel is not offered.
-    connector: str | None
-    #: `off`: no connector named; `missing`: the one named no longer exists; `incomplete`: it lacks the secret
-    #: it sends with. Only `ready` is offered to the members.
-    state: Literal["off", "ready", "missing", "incomplete"]
-    #: The type a connector of this channel has (`chat/teams`), and the organisation's connectors of it.
-    connector_type: str
-    choices: list[str]
-    #: Whether a member can prove their account in the chat tool here; `None` for a channel that needs none.
+    connector: str
+    #: `missing`: it no longer exists; `incomplete`: it lacks the secret it sends with. Only a `ready` one is
+    #: offered to the members.
+    state: Literal["ready", "missing", "incomplete"]
+    #: `None` for a connector that no longer exists.
+    connector_type: str | None
+    label: str | None
+    #: The type of the connector through which a member proves their account in the tool, and whether the
+    #: organisation has one; `None` for a channel that needs no account.
+    sign_in_type: str | None
     members_can_link: bool | None
+
+
+class NoticeProvider(Dto):
+    """A connector type of this installation that can tell a person (ADR 0294 section 1)."""
+
+    connector_type: str
+    label: str
+    #: The secret it cannot send without; `None` when it may send without one.
+    needs: str | None
+    #: The fields of the type that play no part in a notice.
+    elsewhere: list[str]
+    #: `email`: to the address the member signs in with; `account`: to their own linked account.
+    reaches: Literal["email", "account"]
 
 
 class NoticeConnectors(Dto):
     org: str
     #: Web Push is the installation's: on where it holds a key, never the organisation's choice.
     web_push: bool
-    channels: list[NoticeConnectorSetting]
+    #: What the members are offered, in the order a member with no order of their own is told.
+    offered: list[NoticeConnectorSetting]
+    #: The organisation's other connectors that can tell a person.
+    available: list[NoticeConnectorSetting]
+    providers: list[NoticeProvider]
 
 
 class NoticeConnectorsPut(Dto):
-    """The connector of each channel, whole: a channel left out or `null` is no longer offered."""
+    """The connectors offered, whole and in order: one left out is no longer offered."""
 
-    teams: str | None = Field(default=None, min_length=1, max_length=63)
-    slack: str | None = Field(default=None, min_length=1, max_length=63)
-    email: str | None = Field(default=None, min_length=1, max_length=63)
+    connectors: list[ChannelName] = Field(max_length=20)
+
+    _once = field_validator("connectors")(_distinct)
 
 
 class NoticeConnectorTest(Dto):
-    #: `link_account`: the administrator has no proven account there; `not_installed`: Teams has not the bot
-    #: installed for them; `failed`: the tool refused or is unreachable, said in `detail`.
-    outcome: Literal["sent", "link_account", "not_installed", "failed"]
+    #: `link_account`: the administrator has no proven account there; `not_reachable`: the tool refuses them
+    #: (the Teams bot is not installed for them); `failed`: it refused or is unreachable. `detail` says why.
+    outcome: Literal["sent", "link_account", "not_reachable", "failed"]
     detail: str | None = None

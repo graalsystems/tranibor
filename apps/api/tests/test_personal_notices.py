@@ -16,6 +16,8 @@ pytestmark = pytest.mark.asyncio
 
 LEA = "lea@northwind.example"
 TEAM = "T0NORTH"
+#: The organisation's connectors of these tests, in its order; `set_channels` stands in for them by name.
+NAMED = ["teams", "slack", "email"]
 
 
 class Recorder:
@@ -40,14 +42,14 @@ def _reset() -> Any:
 
     yield
     personal_notices.set_channels(None)
-    personal_notices.set_notifier_factory(None)
+    personal_notices.set_sender(None)
 
 
 def _channels(**named: Recorder) -> None:
     from tranibor_api.services import personal_notices
 
     personal_notices.set_channels(
-        {name: named.get(name) or Recorder("not_reachable") for name in personal_notices.CHANNELS}
+        {name: named.get(name) or Recorder("not_reachable") for name in ("web_push", *NAMED)}
     )
 
 
@@ -58,6 +60,7 @@ async def _scene(app: Any, org: str) -> tuple[str, str]:
     async with session_scope(orgs="*") as session:
         organisation = (await session.execute(select(Organization))).scalars().first()
         assert organisation is not None
+        organisation.settings = {**(organisation.settings or {}), "notice_connectors": NAMED}
         user = User(email=LEA, display_name="Lea")
         session.add(user)
         await session.flush()
@@ -271,7 +274,7 @@ async def _connectors(org_id: str, user_id: str, *, verified: bool, team: str = 
     async with session_scope(orgs="*") as session:
         organisation = await session.get(Organization, org_id)
         assert organisation is not None
-        organisation.settings = {"notice_connectors": {"slack": "slack-app", "email": "mail"}}
+        organisation.settings = {"notice_connectors": ["slack-app", "mail"]}
         session.add(
             OrgConnector(
                 org_id=org_id,
@@ -297,7 +300,11 @@ async def _connectors(org_id: str, user_id: str, *, verified: bool, team: str = 
             )
         )
     notifier = Notifier()
-    personal_notices.set_notifier_factory(lambda channel, config: notifier)
+
+    async def sender(kind: str, type_: str, config: dict[str, Any], address: str, message: Any) -> None:
+        await notifier.send(address, message)
+
+    personal_notices.set_sender(sender)
     return notifier
 
 
@@ -315,8 +322,8 @@ def _only(name: str) -> None:
     from tranibor_api.db.models import NoticeChannel  # noqa: F401
     from tranibor_api.services import personal_notices
 
-    real = personal_notices._DEFAULT_CHANNELS
-    personal_notices.set_channels({n: real[n] if n == name else Recorder("not_reachable") for n in real})
+    others = {"web_push", "slack-app", "mail"} - {name}
+    personal_notices.set_channels({n: Recorder("not_reachable") for n in others})
 
 
 async def test_a_slack_direct_message_goes_to_the_proven_id_with_a_link_only(
@@ -325,7 +332,7 @@ async def test_a_slack_direct_message_goes_to_the_proven_id_with_a_link_only(
     org_id, user_id = await _scene(app, org)
     notifier = await _connectors(org_id, user_id, verified=True)
     await _queue(org_id, user_id)
-    _only("slack")
+    _only("slack-app")
     await _deliver()
     ((to, message),) = notifier.sent
     assert to == "U123" and message.url and not message.actions
@@ -335,7 +342,7 @@ async def test_an_unverified_slack_account_is_not_reachable(app: Any, org: str, 
     org_id, user_id = await _scene(app, org)
     notifier = await _connectors(org_id, user_id, verified=False)
     await _queue(org_id, user_id)
-    _only("slack")
+    _only("slack-app")
     await _deliver()
     assert notifier.sent == [] and (await _rows())[0].status == "undelivered"
 
@@ -344,7 +351,7 @@ async def test_a_slack_account_of_another_team_is_not_reachable(app: Any, org: s
     org_id, user_id = await _scene(app, org)
     notifier = await _connectors(org_id, user_id, verified=True, team="T0OTHER")
     await _queue(org_id, user_id)
-    _only("slack")
+    _only("slack-app")
     await _deliver()
     assert notifier.sent == []
 
@@ -360,7 +367,7 @@ async def test_email_goes_to_my_own_address_only(app: Any, org: str, _bot_token:
     org_id, user_id = await _scene(app, org)
     notifier = await _connectors(org_id, user_id, verified=False)
     await _queue(org_id, user_id)
-    _only("email")
+    _only("mail")
     await _deliver()
     ((to, message),) = notifier.sent
     assert to == LEA and "billing-api" in message.body
@@ -469,10 +476,10 @@ async def test_a_failing_person_does_not_lose_another_person_s_sent_mark(
     _channels(slack=slack)
     real = personal_notices.order_of
 
-    async def order(session: Any, org_id: str, who: str) -> list[str]:
+    async def order(session: Any, organisation: Any, who: str) -> list[str]:
         if who == other_id:
             raise RuntimeError("cannot read the order")
-        return await real(session, org_id, who)
+        return await real(session, organisation, who)
 
     monkeypatch.setattr(personal_notices, "order_of", order)
     await _deliver()
@@ -591,7 +598,14 @@ async def _tell(item_id: str, request_id: str) -> bool:
 
 
 async def _moved_scene(client: Any, project: dict[str, Any]) -> tuple[str, str, str]:
+    from tranibor_api.db.models import Organization
+    from tranibor_api.db.session import session_scope
+
     from .kits.human_actor import _member, _waiting_ticket, _workflow
+
+    async with session_scope(orgs="*") as session:
+        for organisation in (await session.execute(select(Organization))).scalars():
+            organisation.settings = {**(organisation.settings or {}), "notice_connectors": NAMED}
 
     await _member(client, "lea@northwind.dev", "contributor", [])
     await _member(client, "max@northwind.dev", "contributor", [])

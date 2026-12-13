@@ -36,7 +36,7 @@ reads nothing. The client secret is sealed and never shown again.
 
 ## In Tranibor
 
-1. **Administration**, **Notifications**, **Microsoft Teams**, **Set up a new connection**.
+1. **Administration**, **Notifications**, **Add a channel**: choose **Microsoft Teams** under **Set up a new connection**.
 2. `app_id`: the Application (client) ID. `tenant_id`: the Directory (tenant) ID. `client_secret`: the secret's Value.
 3. **Save and offer**, and accept to open `login.microsoftonline.com` and `smba.trafficmanager.net`.
 4. If the page says your members cannot link their account yet, follow its link to add the sign-in connector.

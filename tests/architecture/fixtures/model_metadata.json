@@ -18612,7 +18612,7 @@
    },
    {
     "name": "channel",
-    "type": "String(length=16)",
+    "type": "String(length=64)",
     "nullable": true,
     "default": null,
     "server_default": null

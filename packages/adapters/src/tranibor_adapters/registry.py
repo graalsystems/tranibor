@@ -25,6 +25,7 @@ from .base import (
     TrackerAdapter,
 )
 from .errors import ConfigurationError
+from .notices import NoticeSpec
 
 Factory = Callable[[dict[str, Any]], Any]
 
@@ -122,6 +123,8 @@ class ConnectorTypeSpec:
     #: deployment's GitHub App (ADR 0073): the API pins its connectors to the installation the
     #: organisation claimed on that owner. `None` for a type the App does not serve.
     github_repository: str | None = None
+    #: How its connectors carry a notice to people (ADR 0294 §1); `None` for a type that carries none.
+    notifies: NoticeSpec | None = None
 
 
 #: A slot of a pooled field: `api_key.2` … `api_key.10` (ADR 0089). The first slot is the field.

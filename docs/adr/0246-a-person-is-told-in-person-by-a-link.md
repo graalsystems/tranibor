@@ -329,6 +329,11 @@ organisation without Slack read "Slack" first, and no Slack message or e-mail co
 4. **`POST /orgs/{org}/notice-connectors/{channel}/test`** sends one notice to the administrator who asks, from
    their own session, and to nobody else: no route takes a destination, here either.
 
+Amended the same day by
+[ADR 0294](0294-notices-go-through-open-providers-and-each-project-routes-its-own.md) §1 and §2: `teams`, `slack` and
+`email` are no longer words of the core. A channel is the name of a connector, the organisation's order is the default
+one, and the test takes a connector.
+
 Held by `apps/api/tests/test_notice_connectors.py`, `packages/adapters/tests/test_teams_bot.py` and
 `apps/web/tests/admin-notice-connectors.test.tsx`. Web Push stays `not_reachable` in the outbox (its own read pushes
 to the devices), so a person with a device is still also told on their next channel.
