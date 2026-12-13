@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "description": "The contrast budget evaluated on the EFFECTIVE tokens of a resolved theme, per mode. Read by the JS implementation (@graal/theme) and by the Python one (tranibor_api.theme). See docs/contract.md section 9 for the semantics.",
+  "description": "The contrast budget evaluated on the EFFECTIVE tokens of a resolved theme, per mode. Read by the JS implementation (@graalsystems/theme) and by the Python one (tranibor_api.theme). See docs/contract.md section 9 for the semantics.",
   "decisions": {
     "D-1": "The ink ceiling is 18.5:1 (17 in the former tranibor budget) and the hairline floor is 1.2:1 (1.3 in the former tranibor budget): the Graphite palette measures 17.20 to 18.11 and 1.26 to 1.27.",
     "D-2": "The placeholder floor is 3:1 (4.5 in the former tranibor budget): lacydon reserves subtle-foreground to placeholders at 3:1."

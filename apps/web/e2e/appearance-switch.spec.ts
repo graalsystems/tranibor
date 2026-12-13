@@ -8,13 +8,13 @@ import { DEFAULT_PRIMARY, DEFAULTS, painted, rgb } from "./graal-colours";
  * (`src/mocks/theme-switch.ts`); the API side is proved in the edition's own tests.
  *
  * The organisation's theme is the sample `square-co`: radius 0, primary #1a1a1a. The default is the design
- * system's look (`@graal/tokens`): a 14 px sidebar panel and the primary of its dark mode.
+ * system's look (`@graalsystems/tokens`): a 14 px sidebar panel and the primary of its dark mode.
  */
 test.use({ viewport: { width: 1280, height: 900 } });
 
 const shell = async (page: Page) => ({
   panel: await page.evaluate(() => getComputedStyle(document.querySelector("[data-sidebar-panel]")!).borderTopLeftRadius),
-  // The former alias of the console's action colour, as the compat layer of `@graal/tailwind` serves it.
+  // The former alias of the console's action colour, as the compat layer of `@graalsystems/tailwind` serves it.
   accent: await painted(page, await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--tranibor-accent"))),
 });
 

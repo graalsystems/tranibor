@@ -34,7 +34,7 @@ own licence and its own notices:
 Embedded in the web console (apps/web):
 
   graal design system  Apache-2.0  the console's tokens, colour roles, typefaces and
-                                   theme contract (`@graal/*` packages). It carries
+                                   theme contract (`@graalsystems/*` packages). It carries
                                    its own notices, among them the Geist and Geist
                                    Mono typefaces (OFL-1.1, Copyright 2024 The Geist
                                    Project Authors) and colour scales derived from

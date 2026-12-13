@@ -9112,7 +9112,7 @@ components:
       description: >
         Sparse overrides of the console's colour roles. The property names are the 101 overridable
         roles of the graal design system (`--g-<role>`, without the prefix), generated from
-        `@graal/theme`. A role left out keeps the console default. The legacy `--tranibor-*` role
+        `@graalsystems/theme`. A role left out keeps the console default. The legacy `--tranibor-*` role
         names are accepted on input until 0.34.0 and normalised to these names by the API: this
         contract describes the new names only.
       additionalProperties: false
@@ -9243,7 +9243,7 @@ components:
       required: [id, product_name, default_mode, tokens]
       additionalProperties: false
       properties:
-        schema_version: { type: integer, const: 1, description: "Emitted by `@graal/theme`'s `resolve()`; absent in themes built before the graal design system" }
+        schema_version: { type: integer, const: 1, description: "Emitted by `@graalsystems/theme`'s `resolve()`; absent in themes built before the graal design system" }
         id: { type: string, pattern: "^[a-z0-9][a-z0-9_-]{0,63}$", description: "`default` in the community edition" }
         product_name: { type: string, minLength: 1, maxLength: 40, description: "The wordmark text and the document-title suffix" }
         default_mode: { type: string, enum: [dark, light], description: "The mode used when the person has no preference" }

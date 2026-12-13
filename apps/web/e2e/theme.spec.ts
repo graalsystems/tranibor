@@ -7,7 +7,7 @@ import { bodyBackground, DEFAULT_PRIMARY, DEFAULTS, painted, rgb } from "./graal
  * applies BEFORE the first paint — the head script sets it, not React.
  */
 
-// The design system's page colour, as painted: its dark and light `background` (`@graal/tokens`).
+// The design system's page colour, as painted: its dark and light `background` (`@graalsystems/tokens`).
 const background = bodyBackground;
 
 test("dark by default, in Geist, monospace kept for code", async ({ page }) => {
@@ -46,7 +46,7 @@ test("\"system\" follows the system's mode", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-mode", "light");
 });
 
-// A page whose stylesheet did not load or compile (an `@import` of `@graal/*` that Tailwind could not resolve,
+// A page whose stylesheet did not load or compile (an `@import` of `@graalsystems/*` that Tailwind could not resolve,
 // a CSS chunk that 404s) is white, with no layout. These assertions fail on it, whatever the cause: they read
 // what the browser computed, not the markup.
 test("the stylesheet applies: a laid-out sidebar, the design system's primary and its font", async ({ page }) => {

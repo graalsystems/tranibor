@@ -1,5 +1,5 @@
 /* Layout only: every colour, font and radius comes from graal.css (the design system's standalone
-   output, @graal/outputs standalone-auto.css, which follows the system's light/dark preference). */
+   output, @graalsystems/outputs standalone-auto.css, which follows the system's light/dark preference). */
 main { max-width: 460px; padding: 24px; }
 .g-label { margin: 16px 0 6px; }
 .g-btn { margin-top: 16px; padding: 8px 16px; }

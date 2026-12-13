@@ -4,16 +4,16 @@
  *
  * The API has already validated what it serves (schema and contrast budget). This module is the
  * second wall, and it is the design system's: `sanitizeTheme` keeps only what the console can prove
- * safe (colour roles from `@graal/tokens`' overridable list, a name, a mode, same-origin assets under
- * `/api/v1/`), and `themeCss` is `toCss` of `@graal/theme`, which re-applies the schema's regular
+ * safe (colour roles from `@graalsystems/tokens`' overridable list, a name, a mode, same-origin assets under
+ * `/api/v1/`), and `themeCss` is `toCss` of `@graalsystems/theme`, which re-applies the schema's regular
  * expressions to every value and drops the rest. A theme can never put anything but a colour, a name
  * or a same-origin file into the page, whatever the API says.
  *
  * A theme in the former vocabulary (`--tranibor-*` role names, no `schema_version`) is still
  * accepted: `sanitizeTheme` renames its roles to the graal ones (`normaliseLegacy`).
  */
-import { normaliseLegacy, toCss, toCssVariables, type ResolvedTheme } from "@graal/theme";
-import { OVERRIDABLE_ROLES } from "@graal/tokens";
+import { normaliseLegacy, toCss, toCssVariables, type ResolvedTheme } from "@graalsystems/theme";
+import { OVERRIDABLE_ROLES } from "@graalsystems/tokens";
 import type { Theme } from "@tranibor/contracts/api";
 
 export type ServedTheme = Theme;

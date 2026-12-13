@@ -1,18 +1,18 @@
 /**
  * Reads the console's colour tokens, for the tests that reason about colours (ADR 0043).
  *
- * The colours are the design system's now (`@graal/tokens`): the former `--tranibor-*` names are the
- * aliases `@graal/tailwind/compat/tranibor.css` declares (`--tranibor-ink-muted: var(--g-muted-foreground)`),
+ * The colours are the design system's now (`@graalsystems/tokens`): the former `--tranibor-*` names are the
+ * aliases `@graalsystems/tailwind/compat/tranibor.css` declares (`--tranibor-ink-muted: var(--g-muted-foreground)`),
  * and a role's value is what `effectiveTokens` evaluates for the default theme, mode by mode. A test that
  * asks for `--tranibor-accent-soft` therefore gets the colour the console really paints for it.
  */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { effectiveTokens, type ResolvedTheme } from "@graal/theme";
+import { effectiveTokens, type ResolvedTheme } from "@graalsystems/theme";
 import postcss from "postcss";
 
 /** The compat layer: the console's former token names, as aliases of the design system's roles. */
-export const THEME_SHEET = resolve(import.meta.dirname, "../node_modules/@graal/tailwind/compat/tranibor.css");
+export const THEME_SHEET = resolve(import.meta.dirname, "../node_modules/@graalsystems/tailwind/compat/tranibor.css");
 
 export type Mode = "dark" | "light";
 export type Declarations = Map<string, string>;

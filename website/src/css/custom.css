@@ -1,14 +1,14 @@
 /*
  * The documentation site on the graal design system: Infima's variables read the `--g-*` roles, so the
  * site holds no colour of its own (ADR 0046's language rule applies; the colour rule is the design
- * system's: values live in @graal/tokens, never here).
+ * system's: values live in @graalsystems/tokens, never here).
  *
  * Docusaurus marks the colour mode with `data-theme="light|dark"` on <html>; the design system marks it
  * with `data-mode` (and keeps `data-theme` for the brand). `docusaurus.config.ts` mirrors the first onto
  * the second, so the token variables below switch with the site's own toggle.
  */
-@import "@graal/fonts/fonts.css";
-@import "@graal/tokens/tokens.css";
+@import "@graalsystems/fonts/fonts.css";
+@import "@graalsystems/tokens/tokens.css";
 
 :root {
   --ifm-font-family-base: var(--g-font-sans);

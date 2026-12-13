@@ -9,13 +9,13 @@
  * below when the switch is off, as the real console does. The organisation's theme is the sample
  * `square-co` (radius 0), whatever the organisation the session names.
  */
-import defaults from "@graal/tokens/defaults.json";
+import defaults from "@graalsystems/tokens/defaults.json";
 import { SAMPLE_ORG_THEMES } from "./theme-sample";
 
 export const THEME_OFF_COOKIE = "tranibor_mock_theme_off";
 const ORGANISATION = SAMPLE_ORG_THEMES["square-co"]!;
 
-/** The roles the preview draws, with the design system's own default colours (`@graal/tokens`). */
+/** The roles the preview draws, with the design system's own default colours (`@graalsystems/tokens`). */
 const ROLES = ["background", "surface-1", "sidebar", "border", "foreground", "muted-foreground", "primary", "primary-foreground", "primary-subtle"] as const;
 const pick = (mode: Record<string, string>) => Object.fromEntries(ROLES.map((role) => [role, mode[role]!]));
 const COLOURS = { light: pick(defaults.light), dark: pick(defaults.dark) };

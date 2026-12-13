@@ -2,7 +2,7 @@
 /**
  * The API judges a served theme with the graal design system's data (schemas, budget, roles, defaults,
  * derivations, shipped themes, conformance cases), and the desktop app wears its stylesheet. Those are
- * COPIES, made by `pnpm theme:defaults`; if someone bumps `@graal/theme` or `@graal/outputs` and forgets to
+ * COPIES, made by `pnpm theme:defaults`; if someone bumps `@graalsystems/theme` or `@graalsystems/outputs` and forgets to
  * run it, the API would judge a theme against colours the console no longer has.
  */
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -35,6 +35,6 @@ it("the roles of the defaults are the 101 overridable ones, as #rrggbb in both m
 });
 
 it("the desktop stylesheet is the generated copy, with the stylesheet's own marker", () => {
-  expect(readFileSync(DESKTOP_CSS, "utf-8")).toContain("@graal/outputs standalone.css: generated, do not edit");
+  expect(readFileSync(DESKTOP_CSS, "utf-8")).toContain("@graalsystems/outputs standalone.css: generated, do not edit");
   expect(dirname(DESKTOP_CSS)).toMatch(/apps\/desktop\/ui$/);
 });

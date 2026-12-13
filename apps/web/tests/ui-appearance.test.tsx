@@ -42,9 +42,9 @@ describe("the console's primitives", () => {
       </Heading>,
     );
     const title = screen.getByRole("heading", { level: 1, name: "Projects" });
-    // The weight is the title role of the theme (ADR 0064), 600 (semibold) by default (`--g-font-title-weight` of `@graal/tokens`, which the compat layer aliases).
+    // The weight is the title role of the theme (ADR 0064), 600 (semibold) by default (`--g-font-title-weight` of `@graalsystems/tokens`, which the compat layer aliases).
     expect(title).toHaveClass("text-2xl", "font-(--tranibor-font-title-weight)");
-    const tokens = readFileSync(join(__dirname, "..", "node_modules", "@graal", "tokens", "dist", "tokens.css"), "utf8");
+    const tokens = readFileSync(join(__dirname, "..", "node_modules", "@graalsystems", "tokens", "dist", "tokens.css"), "utf8");
     expect(tokens).toMatch(/--g-font-title-weight:\s*600;/);
     expect(title.className).not.toMatch(/font-bold|font-mono|font-display|text-4xl|text-5xl/);
   });

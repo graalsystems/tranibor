@@ -106,7 +106,7 @@ describe("who wrote it", () => {
 
   it("names the bubble's tokens in the theme", () => {
     // The preset of the design system declares `primary-subtle` and `primary-line` (the former accent-soft and -line).
-    const css = readFileSync(join(__dirname, "..", "node_modules", "@graal", "tailwind", "preset.css"), "utf8");
+    const css = readFileSync(join(__dirname, "..", "node_modules", "@graalsystems", "tailwind", "preset.css"), "utf8");
     expect(css).toContain("--color-primary-subtle:");
     expect(css).toContain("--color-primary-line:");
   });

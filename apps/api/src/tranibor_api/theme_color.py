@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Colour arithmetic of the theme budget: OKLCH to sRGB, OKLab mixing, WCAG contrast, colour blindness.
 
-A port of `@graal/tokens/color` (the graal design system), line for line: the matrices are Bjorn Ottosson's
-OKLab (adopted by CSS Color 4) and Machado, Oliveira and Fernandes (2009) at severity 1, so both
-implementations reach the same digits and `tests/test_theme_conformance.py` can ask for the same verdicts.
-Pure functions, no dependency, no I/O.
+A port of `@graalsystems/tokens/color` (the graal design system), line for line: the matrices are
+Bjorn Ottosson's OKLab (adopted by CSS Color 4) and Machado, Oliveira and Fernandes (2009) at severity 1,
+so both implementations reach the same digits and `tests/test_theme_conformance.py` can ask for the
+same verdicts. Pure functions, no dependency, no I/O.
 
 Two places differ from the obvious Python spelling on purpose: rounding to a channel is "half up" like
 JavaScript's `Math.round` (Python's `round` is banker's rounding), and the regular expressions are ASCII.

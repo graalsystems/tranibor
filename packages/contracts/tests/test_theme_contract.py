@@ -1,6 +1,6 @@
 """The `Theme` schema of the OpenAPI speaks the graal design system's role names.
 
-A theme resolved by `@graal/theme` (`fixtures/theme/acme.resolved.json`: the design system's example,
+A theme resolved by `@graalsystems/theme` (`fixtures/theme/acme.resolved.json`: the design system's example,
 `acme.resolved.json`, with its files under `/api/v1/`, the prefix the console's CSP allows) must
 validate against the contract; an unknown role or a bad colour must not.
 """

@@ -1,8 +1,8 @@
 """The Python theme implementation gives the design system's verdict on every conformance case.
 
-`theme_conformance/` is copied from `@graal/theme` by `pnpm theme:defaults` (`apps/web`); the verdicts and the
-theme hashes were produced by the JavaScript implementation. Same case, same set of violation ids, same
-resolved theme (SHA-256 of its canonical JSON). A case that cannot be matched is reported, never skipped.
+`theme_conformance/` is copied from `@graalsystems/theme` by `pnpm theme:defaults` (`apps/web`); the verdicts
+and the theme hashes were produced by the JavaScript implementation. Same case, same set of violation ids,
+same resolved theme (SHA-256 of its canonical JSON). A case that cannot be matched is reported, never skipped.
 """
 
 from __future__ import annotations

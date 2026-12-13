@@ -1,14 +1,14 @@
 /*
- * The console's look is the graal design system's (`@graal/*`): the preset maps its roles
+ * The console's look is the graal design system's (`@graalsystems/*`): the preset maps its roles
  * (`--g-*`) to Tailwind, the compat layer keeps the console's former utility names and
  * `--tranibor-*` aliases working, and `styles/theme.css` holds what is the console's own.
  * Tailwind comes first, then the preset, then the compat layer (it reads the preset's variables).
  */
 @import "tailwindcss";
-@import "@graal/fonts/fonts.css";
-@import "@graal/tailwind/preset.css";
-@import "@graal/tailwind/compat/tranibor.css";
-@import "@graal/react/styles.css";
+@import "@graalsystems/fonts/fonts.css";
+@import "@graalsystems/tailwind/preset.css";
+@import "@graalsystems/tailwind/compat/tranibor.css";
+@import "@graalsystems/react/styles.css";
 @import "../styles/theme.css";
 
 /* `dark:` follows the chosen mode (`data-mode` on <html>), not the system alone. The preset declares it too. */

@@ -111,9 +111,10 @@ implementation generates and any other implementation must reproduce.
   of the validation, and sees its theme served in the new names.
 - In the API: no import crosses a boundary it did not, no router imports a private name, no organisation
   lookup and no API path is added.
-- The `@graalsystems/*` packages are consumed at the exact version 0.1.0, which is not on npm yet: the frozen
-  lockfiles of `apps/web` and `website` cannot be regenerated, and the CI jobs that install them stay red
-  until the packages are published. This is stated in the story's row of `docs/plan/status/outside-backlog.md`.
+- The `@graalsystems/*` packages are consumed from npm at the exact version 0.1.0, locked in `apps/web` and
+  `website`. Their scope is the name of the publisher's organisation, which ADR 0156 keeps in one definition:
+  `tools/publishing_identity.py` leaves these packages' full names alone (`DESIGN_SYSTEM_PACKAGES`), because a
+  dependency does not move when the publication does. Any other `@graalsystems/…` is still the identity's.
 - The one ceiling that moves is the console's bundle budget (point 9), and the one allowlist that moves is
   the licence guard's list of design system files (point 11); no other ratchet or allowlist of ADR 0099
   moves for the console, the desktop or the site.

@@ -3,7 +3,7 @@
   "description": "The example is a valid source theme",
   "op": "validate",
   "theme": {
-    "$schema": "https://unpkg.com/@graal/theme@0.1/theme.schema.json",
+    "$schema": "https://unpkg.com/@graalsystems/theme@0.1/theme.schema.json",
     "schema_version": 1,
     "id": "acme",
     "extends": "graal",

@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * Three names of the console's former palette mean something else in the design system's preset, so
- * `@graal/tailwind/compat/tranibor.css` deliberately does not alias them and the migration renamed them
+ * `@graalsystems/tailwind/compat/tranibor.css` deliberately does not alias them and the migration renamed them
  * in the code (a silent alias would have repainted the page wrongly):
  *
  * - `accent*`: the console's ACTION colour; in the preset `accent` is the neutral highlight of a menu row

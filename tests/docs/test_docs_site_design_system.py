@@ -40,9 +40,10 @@ def test_the_site_holds_no_colour_literal() -> None:
 
 def test_the_stylesheet_imports_the_tokens_and_the_fonts() -> None:
     css = CUSTOM_CSS.read_text("utf-8")
-    assert '@import "@graal/tokens/tokens.css"' in css and '@import "@graal/fonts/fonts.css"' in css
+    assert '@import "@graalsystems/tokens/tokens.css"' in css
+    assert '@import "@graalsystems/fonts/fonts.css"' in css
     dependencies = json.loads((WEBSITE / "package.json").read_text("utf-8"))["dependencies"]
-    assert dependencies["@graal/tokens"] == "0.1.0" == dependencies["@graal/fonts"]
+    assert dependencies["@graalsystems/tokens"] == "0.1.0" == dependencies["@graalsystems/fonts"]
 
 
 def test_the_config_loads_it_and_mirrors_the_colour_mode() -> None:

@@ -17,8 +17,8 @@ const WEB = join(import.meta.dirname, "..");
 const ROOT = join(WEB, "src");
 // The console's colours are the design system's: its preset (and the shadcn and animate sheets the preset
 // imports), then the compat layer that keeps the console's former utility names. The console's own
-// stylesheet declares none (ADR 0048, then the migration onto `@graal/*`).
-const GRAAL = join(WEB, "node_modules/@graal/tailwind");
+// stylesheet declares none (ADR 0048, then the migration onto `@graalsystems/*`).
+const GRAAL = join(WEB, "node_modules/@graalsystems/tailwind");
 const SHEETS = [
   join(ROOT, "app/globals.css"),
   join(GRAAL, "preset.css"),

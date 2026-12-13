@@ -125,7 +125,7 @@ describe("pills follow the theme, dots stay round (S39-03d)", () => {
   });
 
   it("takes the utility's variable from the design system, round by default", () => {
-    const graal = join(__dirname, "..", "node_modules", "@graal");
+    const graal = join(__dirname, "..", "node_modules", "@graalsystems");
     // `rounded-pill` reads `--g-radius-pill`, which a served theme sets (`radius.pill`) and which is round by default.
     expect(readFileSync(join(graal, "tailwind", "preset.css"), "utf8")).toMatch(/--radius-pill:\s*var\(--g-radius-pill\);/);
     expect(readFileSync(join(graal, "tokens", "dist", "tokens.css"), "utf8")).toMatch(/--g-radius-pill:\s*9999px;/);

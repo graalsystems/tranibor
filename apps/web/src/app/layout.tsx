@@ -60,7 +60,7 @@ export default async function RootLayout({
   const locale = localeFromCookie((await cookies()).get(LOCALE_KEY)?.value);
   await loadCatalogue(locale);
   return (
-    // The fonts are the design system's (`@graal/fonts`, imported by `globals.css`): self-hosted, `font-src 'self'`.
+    // The fonts are the design system's (`@graalsystems/fonts`, imported by `globals.css`): self-hosted, `font-src 'self'`.
     <html lang={locale} suppressHydrationWarning data-default-theme={theme.default_mode}>
       <head>
         {/* The served theme as CSS variables, in the page itself: styles may be inline (CSP), and the

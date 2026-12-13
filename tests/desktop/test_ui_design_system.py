@@ -1,6 +1,6 @@
 """The desktop windows are on the graal design system: they link its stylesheet and hold no colour.
 
-`graal.css` is a generated copy of `@graal/outputs/standalone-auto.css` (the export script writes it);
+`graal.css` is a generated copy of `@graalsystems/outputs/standalone-auto.css` (the export script writes it);
 the windows' own `style.css` keeps the layout, every colour comes from the system's `--g-*` variables.
 """
 

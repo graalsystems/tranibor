@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * The console's contrast budget (ADR 0043), mode by mode, now the design system's (`@graal/theme`).
+ * The console's contrast budget (ADR 0043), mode by mode, now the design system's (`@graalsystems/theme`).
  *
  * The colours are no longer the console's: the budget (`budget.json`, WCAG ratios on every text role over
  * every surface, borders at 3:1, focus, the categorical hues, colour-blind distances) is evaluated by
@@ -9,8 +9,8 @@
  * breaks the budget is refused, so the check cannot become a no-op without this test turning red.
  * Axe does not measure the contrast of borders or focus: the budget does.
  */
-import { effectiveTokens, hasErrors, validate, type ResolvedTheme } from "@graal/theme";
-import { contrastRatio, oklchToSrgb, parseColor } from "@graal/tokens/color";
+import { effectiveTokens, hasErrors, validate, type ResolvedTheme } from "@graalsystems/theme";
+import { contrastRatio, oklchToSrgb, parseColor } from "@graalsystems/tokens/color";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SERVED_THEME, type ServedTheme } from "@/lib/served-theme";
 import { SAMPLE_ORG_THEMES, SAMPLE_THEME } from "@/mocks/theme-sample";

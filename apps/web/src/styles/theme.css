@@ -1,7 +1,7 @@
 /*
  * What is the console's own in its look. The colours, the radii and the fonts are the graal design
- * system's (`@graal/tokens`, mapped to Tailwind by `@graal/tailwind/preset.css`): this file
- * declares no colour. `@graal/tailwind/compat/tranibor.css` keeps the former `--tranibor-*` names
+ * system's (`@graalsystems/tokens`, mapped to Tailwind by `@graalsystems/tailwind/preset.css`): this file
+ * declares no colour. `@graalsystems/tailwind/compat/tranibor.css` keeps the former `--tranibor-*` names
  * working as aliases of the `--g-*` roles.
  *
  * Dark is the default: it holds without JavaScript, and it is an operations console's choice.
