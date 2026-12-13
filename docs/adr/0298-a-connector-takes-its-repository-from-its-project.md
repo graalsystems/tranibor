@@ -41,6 +41,7 @@ A copy also goes stale: changing the project's primary left the connector testin
    the console, the API and Ask, creates and tests it when the organisation claimed an installation on the owner of
    the primary repository. Otherwise the project is created without it: the creation is never refused for this.
    The console's form picks the repositories among those the App sees and offers to install it on an account.
+   It holds and shows full URLs: a short `owner/repo` names no forge, so it is refused rather than read as GitHub's.
 
 ## Alternatives rejected
 

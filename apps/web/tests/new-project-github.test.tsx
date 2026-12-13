@@ -75,7 +75,7 @@ describe("repositories are picked while the project is created (ADR 0298)", () =
     open();
     await toProjectStep();
     await pick(/^acme\/platform ?private/);
-    expect(screen.getByTestId("repository-chosen")).toHaveTextContent("acme/platform");
+    expect(screen.getByTestId("repository-chosen")).toHaveTextContent("https://github.com/acme/platform.git");
     expect(screen.queryByRole("searchbox")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Add a repository" }));
@@ -99,15 +99,37 @@ describe("repositories are picked while the project is created (ADR 0298)", () =
   it("typing keeps the field open, and an account without the App is said, with the way to install it", async () => {
     open();
     await toProjectStep();
-    fireEvent.click(screen.getByRole("button", { name: "Type it instead" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Enter a URL/ }));
     const typed = screen.getByRole("textbox", { name: "Repository" });
-    fireEvent.change(typed, { target: { value: "globex/app" } });
-    expect(screen.getByRole("textbox", { name: "Repository" })).toHaveValue("globex/app");
+    fireEvent.change(typed, { target: { value: "https://github.com/globex/app" } });
+    expect(screen.getByRole("textbox", { name: "Repository" })).toHaveValue("https://github.com/globex/app");
     expect(screen.getByRole("status")).toHaveTextContent("not installed on globex");
     expect(within(screen.getByRole("status")).getByRole("button", { name: "Install on GitHub" })).toBeEnabled();
     next();
     next();
     expect(screen.getByTestId("summary")).toHaveTextContent("To connect in the project settings");
+  });
+
+  it("a short name is refused, since it names no forge; a GitLab URL is kept as it is", async () => {
+    open();
+    await toProjectStep();
+    fireEvent.click(screen.getByRole("button", { name: /^Enter a URL/ }));
+    const field = screen.getByRole("textbox", { name: "Repository" });
+    fireEvent.change(field, { target: { value: "acme/platform" } });
+    expect(screen.getByText(/^Expected: the full URL/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+    fireEvent.change(field, { target: { value: "https://gitlab.com/acme/platform.git" } });
+    expect(screen.queryByRole("status")).toBeNull();
+    next();
+    next();
+    expect(screen.getByTestId("summary")).toHaveTextContent("https://gitlab.com/acme/platform.git");
+    expect(screen.getByTestId("summary")).toHaveTextContent("To connect in the project settings");
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(api.createProject).toHaveBeenCalled());
+    const { config } = vi.mocked(api.createProject).mock.calls[0]![1] as {
+      config: { delivery: { repo: { url: string } } };
+    };
+    expect(config.delivery.repo.url).toBe("https://gitlab.com/acme/platform.git");
   });
 
   it("gives the form back after GitHub, and only then", async () => {

@@ -116,7 +116,7 @@ export function GitHubRepoField({
   disabled,
   describedBy,
   label,
-  onPicked,
+  onType,
 }: {
   id: string;
   value: string;
@@ -125,8 +125,8 @@ export function GitHubRepoField({
   describedBy?: string;
   /** The field's name, where no `<label>` points at `id`. */
   label?: string;
-  /** Called after `onChange` when the repository was picked in the list, not typed. */
-  onPicked?: () => void;
+  /** The caller types the repository its own way: "Type it instead" hands over to it. */
+  onType?: () => void;
 }) {
   const { org } = useSession();
   const { t } = useMessages();
@@ -248,10 +248,7 @@ export function GitHubRepoField({
                   disabled={disabled}
                   aria-pressed={repo.full_name === value}
                   className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-surface-sunken aria-pressed:bg-surface-sunken"
-                  onClick={() => {
-                    onChange(repo.full_name);
-                    onPicked?.();
-                  }}
+                  onClick={() => onChange(repo.full_name)}
                 >
                   <span className="font-mono break-all">{repo.full_name}</span>
                   <span className="shrink-0 text-xs text-ink-muted">
@@ -272,9 +269,13 @@ export function GitHubRepoField({
             <button
               type="button"
               className="underline"
-              onClick={() => setTyped(true)}
+              onClick={() => (onType ? onType() : setTyped(true))}
             >
-              {t("partsA.githubRepo.typeInstead")}
+              {t(
+                onType
+                  ? "partsA.githubRepo.typeUrl"
+                  : "partsA.githubRepo.typeInstead",
+              )}
             </button>
             <button
               type="button"

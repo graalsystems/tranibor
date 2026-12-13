@@ -37,7 +37,6 @@ import {
   looksLikeRepository,
   namedRepositories,
   otherRepositoriesProblem,
-  repositoryUrl,
   type RepositoryRow,
 } from "@/lib/repositories";
 import { useMessages, type MessageKey } from "@/lib/i18n";
@@ -60,10 +59,6 @@ const TRACKERS: { value: string; label: string; key?: MessageKey }[] = [
   { value: "gitlab-issues", label: "GitLab" },
   { value: "servicenow", label: "ServiceNow" },
 ];
-
-/** The GitOps repository's URL; like the others, `owner/repo` names one on GitHub. */
-const gitopsUrl = (input: string) =>
-  looksLikeRepository(input) ? repositoryUrl(input) : input;
 
 /**
  * Creating a project: template -> project -> connectors -> summary -> provisioning.
@@ -151,7 +146,7 @@ export default function NewProjectPage() {
   const primaryValid = looksLikeRepository(form.repo);
   const othersProblem = form.sansDepot
     ? null
-    : otherRepositoriesProblem({ url: repositoryUrl(form.repo) }, others);
+    : otherRepositoriesProblem({ url: form.repo.trim() }, others);
   const repoValid = form.sansDepot || (primaryValid && othersProblem === null);
   const withTemplate = !form.sansDepot && form.template !== "";
   // The workflow the platform gives a project without a template (ADR 0110): adopting it again is moot.
@@ -173,7 +168,7 @@ export default function NewProjectPage() {
   // What the API does with the project's repository: its connector is created with it, or waits for the App.
   const onGitHub =
     !form.sansDepot && primaryValid
-      ? githubName(repositoryUrl(form.repo))
+      ? githubName(form.repo)
       : null;
   const scmComes =
     onGitHub !== null &&
@@ -181,13 +176,13 @@ export default function NewProjectPage() {
     hasInstallationOn(github.data, ownerOf(onGitHub));
   const delivery = {
     repo: {
-      url: repositoryUrl(form.repo),
+      url: form.repo.trim(),
       default_branch: "main",
       language: form.language,
     },
     ...(others.length > 0 ? { repositories: namedRepositories(others) } : {}),
     ...(form.gitops
-      ? { gitops: { repo_url: gitopsUrl(form.gitops), apps: [form.slug] } }
+      ? { gitops: { repo_url: form.gitops, apps: [form.slug] } }
       : {}),
   };
 
@@ -300,7 +295,7 @@ export default function NewProjectPage() {
           [
             t("shell.newProject.otherRepositories"),
             namedRepositories(others)
-              .map((r) => r.name)
+              .map((r) => r.url)
               .join(", "),
           ],
         ] as [string, string][])),
@@ -499,7 +494,7 @@ export default function NewProjectPage() {
                     label={t("shell.newProject.sumRepository")}
                     value={form.repo}
                     onChange={(value) => set("repo", value)}
-                    placeholder="acme/billing-api"
+                    placeholder="https://github.com/acme/billing-api.git"
                   />
                 </div>
                 {!primaryValid && form.repo && (
@@ -539,7 +534,7 @@ export default function NewProjectPage() {
                             n: index + 2,
                           })}
                           value={row.url}
-                          placeholder="acme/billing-ui"
+                          placeholder="https://github.com/acme/billing-ui.git"
                           onChange={(url) =>
                             setOthers(
                               others.map((r, i) =>

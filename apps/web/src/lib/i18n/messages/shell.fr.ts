@@ -643,7 +643,8 @@ export const shell: Record<keyof typeof english, string> = {
     "Lettres minuscules, chiffres et tirets uniquement", // lang: fr-ok
   "shell.newProject.slugProcess": "arrivee-salarie", // lang: fr-ok
   "shell.newProject.nameProcess": "Arrivée d'un salarié", // lang: fr-ok
-  "shell.newProject.repoInvalid": "Attendu : `owner/repo` ou une URL https", // lang: fr-ok
+  "shell.newProject.repoInvalid": 
+    "Attendu : l'URL complète, comme https://github.com/acme/app ou https://gitlab.com/acme/app", // lang: fr-ok
   "shell.newProject.waitOtherRepos": "Corrigez les autres dépôts pour continuer", // lang: fr-ok
   "shell.newProject.otherRepositories": "Autres dépôts", // lang: fr-ok
   "shell.newProject.otherRepositoriesHint":
@@ -667,6 +668,7 @@ export const shell: Record<keyof typeof english, string> = {
     "D'autres connecteurs (un stockage de documents, un SIRH ou un outil de tickets, des notifications) s'ajoutent dans les paramètres du projet.", // lang: fr-ok
   "shell.newProject.otherSoftware":
     "Les autres connecteurs (SCM, CI, CD, passerelle) se règlent dans les paramètres du projet.", // lang: fr-ok
+  "shell.newProject.pickOnGitHub": "Choisir plutôt sur GitHub", // lang: fr-ok
   "shell.newProject.change": "Changer", // lang: fr-ok
   "shell.newProject.changeRepository": "Changer : {label}", // lang: fr-ok
   "shell.newProject.sumScm": "Code source", // lang: fr-ok
