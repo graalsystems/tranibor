@@ -740,6 +740,8 @@ export const en = {
   "ask.sourcesTitle": "Sources Ask can use",
   "ask.sourcesIntro": "Ask reads each source as you: only what your own account may see.",
   "ask.sourcesTools": "{n} tools",
+  "ask.sourcesOpen": "Open {name}",
+  "ask.sourcesNewTab": "(opens in a new tab)",
   "ask.sourcesState.ready": "Connected",
   "ask.sourcesState.connect": "Not connected",
   "ask.sourcesState.reconnect": "Connection lost",

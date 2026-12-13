@@ -49,7 +49,7 @@ export function EffortChip({
           title={t("ask.effortChip", { level })}
           data-testid="effort-chip"
           className={cn(
-            "inline-flex h-8 items-center gap-1.5 rounded-pill px-2.5 text-xs font-medium text-ink-muted transition-colors",
+            "inline-flex h-8 items-center gap-1.5 rounded px-2.5 text-xs font-medium text-ink-muted transition-colors",
             "hover:bg-surface-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:h-10",
           )}
         >
