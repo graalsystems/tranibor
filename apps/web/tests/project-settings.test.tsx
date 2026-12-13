@@ -231,7 +231,8 @@ describe("the project settings page (S40-03b)", () => {
     });
   });
 
-  it("the notifications form saves the Slack channel and the addresses", async () => {
+  it("the form of the project's own notify connector saves the Slack channel and the addresses", async () => {
+    vi.mocked(api.connectors).mockResolvedValue([...connectors, connector("notify", "slack", "ok")]);
     await renderPage("connections");
     const section = await screen.findByTestId("section-notifications");
     fireEvent.change(await within(section).findByLabelText("Slack channel"), { target: { value: "#tranibor-dev" } });
@@ -240,6 +241,7 @@ describe("the project settings page (S40-03b)", () => {
     await vi.waitFor(() => expect(vi.mocked(api.updateProject).mock.calls.some(([, b]) => b.config?.notify?.slack_channel === "#tranibor-dev")).toBe(true));
     const body = vi.mocked(api.updateProject).mock.calls.at(-1)![1];
     expect(body.config?.notify).toEqual({ slack_channel: "#tranibor-dev", emails: ["po@acme.dev", "lead@acme.dev"] });
+    vi.mocked(api.connectors).mockResolvedValue(connectors);
   });
 
   it("the A2A section saves the file limit in bytes, and the default is not written down", async () => {

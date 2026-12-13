@@ -32,13 +32,22 @@ def _object(properties: dict[str, Any], *required: str) -> dict[str, Any]:
 
 #: The targets of the core's own types. A webhook's target is in its secret: nothing to say.
 CHANNEL: Final = _object(
-    {"channel": {"type": "string", "pattern": r"^(#[^\s#@]{1,80}|[CG][A-Z0-9]{6,20})$", "maxLength": 81}},
+    {
+        "channel": {
+            "type": "string",
+            "title": "Channel",
+            "x-help": "#releases, or the channel's identifier",
+            "pattern": r"^(#[^\s#@]{1,80}|[CG][A-Z0-9]{6,20})$",
+            "maxLength": 81,
+        }
+    },
     "channel",
 )
 ADDRESSES: Final = _object(
     {
         "to": {
             "type": "array",
+            "title": "Addresses",
             "items": {"type": "string", "pattern": r"^[^@\s,]+@[^@\s,]+$", "maxLength": 254},
             "minItems": 1,
             "maxItems": 20,

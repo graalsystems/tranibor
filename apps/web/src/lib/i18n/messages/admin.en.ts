@@ -1385,6 +1385,9 @@ export const admin = {
   "admin.notices.failed": "The change could not be saved.",
   "admin.notices.read": "the notification channels",
   "admin.notices.gesture": "set up notifications through {name}",
+  "admin.notices.orgTitle": "The organisation's own events",
+  "admin.notices.orgLead": "An agent's monthly budget and the report on the memory belong to no project: choose who reads them.",
+  "admin.notices.orgNoConnector": "No connector of the organisation can post to a channel or a list of addresses yet. Add one in Connectors.",
   "admin.askSources.title": "MCP servers Ask can use",
   "admin.askSources.intro":
     "Open a server to Ask and every member's discussion is offered every operation the server has, each member as themselves: the service that exposes the server decides what a member may do there, and Ask does what it allows them. A read is called; a write is a proposal the member confirms. The per-operation policy of the connector page no longer filters Ask: to keep an operation from Ask, close the server to Ask or restrict it to groups.",

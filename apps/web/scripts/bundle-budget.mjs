@@ -136,7 +136,9 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // 2026-12-13 (org-notice-channels, ADR 0246's amendment): still 4025 kB. Administration > Notifications (one card
 // per channel, its set-up form, its test) and its English and French messages: the build measures 4008 kB. No new
 // dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4025);
+// 2026-12-13 (S94-05): 4025 -> 4040 kB. 4030 measured: the editor of a project's and an organisation's notices
+// (destinations, rules, a test) and their history, 21 kB for the two pages that share them.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4040);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

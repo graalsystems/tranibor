@@ -1414,6 +1414,9 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.notices.failed": "Le changement n'a pas pu être enregistré.", // lang: fr-ok
   "admin.notices.read": "les canaux de notification", // lang: fr-ok
   "admin.notices.gesture": "configurer les notifications par {name}", // lang: fr-ok
+  "admin.notices.orgTitle": "Les événements de l'organisation", // lang: fr-ok
+  "admin.notices.orgLead": "Le budget mensuel d'un agent et le rapport sur la mémoire ne relèvent d'aucun projet : choisissez qui les lit.", // lang: fr-ok
+  "admin.notices.orgNoConnector": "Aucun connecteur de l'organisation ne peut encore écrire dans un canal ou à une liste d'adresses. Ajoutez-en un dans Connecteurs.", // lang: fr-ok
   "admin.askSources.title": "Serveurs MCP que Ask peut utiliser", // lang: fr-ok
   "admin.askSources.intro":
     "Ouvrez un serveur à Ask : la discussion de chaque membre se voit proposer toutes les opérations du serveur, chacun en son nom. Le service qui expose le serveur décide de ce qu'un membre peut y faire, et Ask fait ce qu'il lui permet. Une lecture est appelée ; une écriture est une proposition que le membre confirme. La politique par opération de la page du connecteur ne filtre plus Ask : pour tenir une opération hors d'Ask, fermez le serveur à Ask ou réservez-le à des groupes.", // lang: fr-ok

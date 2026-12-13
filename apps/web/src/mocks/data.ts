@@ -45,6 +45,10 @@ import type {
   NoticeConnectors,
   NoticeConnectorsPut,
   NoticeConnectorTest,
+  NoticeOptions,
+  NoticeRecordList,
+  OrgNoticeRules,
+  OrgNoticeRulesPut,
   OrgConnector,
   SkillCatalogue,
   SkillCatalogueEntry,
@@ -174,7 +178,19 @@ export const projects: ProjectPage = {
       name: "Billing API",
       status: "active",
       template_ref: "github-tekton-argo-k8s@1.0.0",
-      config: projectConfig("billing-api"),
+      config: {
+        ...projectConfig("billing-api"),
+        notify: {
+          destinations: [
+            { name: "team", connector: "slack-acme", target: { channel: "#billing" } },
+            { name: "on-call", connector: "teams-release", target: {} },
+          ],
+          rules: [
+            { events: ["work_item.decision_needed", "work_item.decision_reminder"], to: ["team"] },
+            { events: ["finding.recorded"], min_severity: "critical", to: ["team", "on-call"] },
+          ],
+        },
+      },
       workflow_name: "default-simple",
       policy_name: "solo",
       // Its workflows ship through the train (S30-07): the trains tab and counters show.
@@ -3338,7 +3354,9 @@ const mockReadiness = (slug: string): ProjectReadiness => {
     { id: "backend", section: "agents", title: "Agent backend", state: "done", detail: `${config.agent?.default_backend ?? "claude-code"} is run by this deployment.`, fix: { by: "project_owner" } },
     { id: "budgets", section: "guardrails", title: "Budgets", state: "check", detail: "No daily project budget in the policy.", fix: { href: `${settings}#guardrails`, by: "project_owner" } },
     { id: "people-release-captain", section: "people", title: "A release captain", state: "todo", detail: "The release train has no approver member.", fix: { href: `/p/${bare}/members`, by: "project_owner" } },
-    config.notify?.slack_channel
+    config.notify?.destinations?.length
+      ? { id: "notifications", section: "notifications", title: "Notifications", state: "done", detail: `Announcements go to ${config.notify.destinations.map((d) => d.name).join(", ")}.`, fix: { by: "project_owner" } }
+      : config.notify?.slack_channel
       ? { id: "notifications", section: "notifications", title: "Notifications", state: "done", detail: `Announcements go to ${config.notify.slack_channel}.`, fix: { by: "project_owner" } }
       : { id: "notifications", section: "notifications", title: "Notifications", state: "todo", detail: "The release train announces itself, and no Slack channel is set.", fix: { href: `${settings}#notifications`, by: "project_owner" } },
     { id: "tools", section: "tools", title: "Tools", state: "done", detail: "No catalogue tool opened.", fix: { by: "project_owner" } },
@@ -3495,6 +3513,90 @@ function mockNoticeSetting(connector: string): NoticeConnectors["offered"][numbe
     sign_in_type: account ? (type === "chat/teams" ? "chat_account/entra-oidc" : "chat_account/slack-oidc") : null,
     members_can_link: account ? true : null,
   };
+}
+
+const MOCK_NOTICE_PLACES: NoticeOptions["connectors"] = [
+  {
+    connector: "slack-acme",
+    connector_type: "chat/slack",
+    label: "Slack",
+    target_schema: { type: "object", properties: { channel: { type: "string", title: "Channel" } }, required: ["channel"] },
+    ready: true,
+  },
+  {
+    connector: "smtp-relay",
+    connector_type: "notify/email",
+    label: "E-mail",
+    target_schema: { type: "object", properties: { to: { type: "array", title: "Addresses", items: { type: "string" } } }, required: ["to"] },
+    ready: true,
+  },
+  { connector: "teams-release", connector_type: "notify/teams", label: "Microsoft Teams", target_schema: { type: "object", properties: {} }, ready: true },
+];
+const MOCK_NOTICE_EVENTS: NoticeOptions["events"] = [
+  { name: "finding.false_positives", label: "Too many findings are judged irrelevant" },
+  { name: "finding.recorded", label: "An agent recorded a finding" },
+  { name: "release.approval_requested", label: "A release train asks for an approval" },
+  { name: "release.deployed", label: "A release train deployed" },
+  { name: "work_item.decision_needed", label: "A decision or a task is waiting for someone" },
+  { name: "work_item.decision_reminder", label: "A decision is still waiting" },
+];
+const MOCK_ORG_NOTICE_EVENTS: NoticeOptions["events"] = [
+  { name: "agent.budget", label: "An agent nears or reaches its monthly budget" },
+  { name: "memory.report", label: "The weekly report on the memory" },
+];
+let mockOrgNoticeRules: Pick<OrgNoticeRules, "destinations" | "rules"> = { destinations: [], rules: [] };
+
+const mockNotice = (
+  id: string,
+  event: string,
+  title: string,
+  line: string,
+  over: Partial<NoticeRecordList["items"][number]> = {},
+): NoticeRecordList["items"][number] => ({
+  id,
+  event,
+  title,
+  line,
+  url: "/p/billing-api/board",
+  destination: "team",
+  status: "sent",
+  attempts: 1,
+  outcome: "sent",
+  error: null,
+  created_at: "2026-12-12T09:20:00Z",
+  closed_at: "2026-12-12T09:20:04Z",
+  ...over,
+});
+
+function mockProjectNotices(slug: string): NoticeRecordList {
+  if (!mockProject(slug).config.notify?.destinations?.length) return { items: [] };
+  return {
+    items: [
+      mockNotice("n-4", "work_item.decision_needed", "BILL-142 waits for a review", "Retry a declined card once"),
+      mockNotice("n-3", "finding.recorded", "Critical finding recorded", "A token is written to the log", {
+        destination: "on-call",
+        status: "undelivered",
+        attempts: 5,
+        outcome: "failed",
+        error: "ConnectTimeout",
+      }),
+      mockNotice("n-2", "release.deployed", "Release 1.42 is in production", "", {
+        destination: "",
+        status: "unrouted",
+        attempts: 0,
+        outcome: null,
+      }),
+      mockNotice("n-1", "work_item.decision_reminder", "BILL-137 still waits for a review", "", { status: "moot", attempts: 0, outcome: null }),
+    ],
+  };
+}
+
+function orgNoticeRulesApi(method: string, body: unknown): OrgNoticeRules {
+  if (method === "PUT") {
+    const { destinations = [], rules = [] } = body as OrgNoticeRulesPut;
+    mockOrgNoticeRules = { destinations, rules };
+  }
+  return { ...mockOrgNoticeRules, events: MOCK_ORG_NOTICE_EVENTS, connectors: MOCK_NOTICE_PLACES };
 }
 
 /** The type of a connector a visitor of the demo has just set up. */
@@ -4213,6 +4315,12 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   }
   if (method === "DELETE" && /^\/orgs\/[^/]+\/connectors\/[^/]+\/member-secrets\/[^/]+\/[^/]+$/.test(bare)) return undefined as T;
   if (bare === "/me/notice-channels") return myNoticeChannelsApi(method, body) as T;
+  if (/^\/(projects|orgs)\/[^/]+\/notice-destinations\/[^/]+\/test$/.test(bare)) return { outcome: "sent", detail: null } as T;
+  const projectNotices = /^\/projects\/([^/]+)\/(notice-options|notices)$/.exec(bare);
+  if (projectNotices?.[2] === "notices") return mockProjectNotices(projectNotices[1]!) as T;
+  if (projectNotices) return { events: MOCK_NOTICE_EVENTS, connectors: MOCK_NOTICE_PLACES, own_connector: false } satisfies NoticeOptions as T;
+  if (/^\/orgs\/[^/]+\/notice-rules$/.test(bare)) return orgNoticeRulesApi(method, body) as T;
+  if (/^\/orgs\/[^/]+\/notices$/.test(bare)) return { items: [] } satisfies NoticeRecordList as T;
   const notices = /^\/orgs\/([^/]+)\/notice-connectors(?:\/([^/]+)\/test)?$/.exec(bare);
   if (notices) return noticeConnectorsApi(method, notices[2], body) as T;
   if (method === "GET" && bare === "/me/linked-accounts") {
