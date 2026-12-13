@@ -492,6 +492,27 @@ def with_custom_image_executor(executor: Any) -> Any:
     return RoutingExecutor(executor, build("runtime", secondary, {}), pool_image)
 
 
+def personal_runners_served() -> bool:
+    """True when the deployment says it serves personal runners (`TRANIBOR_PERSONAL_RUNNERS`, the chart's
+    `global.outposts.personalRunners.enabled`). Unset, a personal installation serves them too (ADR 0242),
+    but its executor is the outpost's alone and nothing stands beside it: only the written switch counts
+    here."""
+    return os.environ.get("TRANIBOR_PERSONAL_RUNNERS", "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def with_personal_runner_executor(executor: Any) -> Any:
+    """Puts the outpost executor beside the platform's on a deployment that serves personal runners
+    (ADR 0262 §6): a run placed on its work owner's runner is offered there, every other run starts where it
+    did. Off (`TRANIBOR_PERSONAL_RUNNERS` unset or false), or when the executor is the outpost's already (a
+    personal installation, a project's `runtime: outpost`), the executor is left as it is, and a run placed
+    on a runner is still refused at its start (`subscription_needs_personal_runner`)."""
+    if not personal_runners_served() or str(getattr(executor, "kind", "")) == "outpost":
+        return executor
+    from .executor.placed import PlacedRunExecutor
+
+    return PlacedRunExecutor(executor, build("runtime", "outpost", {}))
+
+
 def available(kind: ConnectorKind | str) -> list[str]:
     return sorted(type_name for (k, type_name) in _REGISTRY if k == str(kind))
 
@@ -628,7 +649,9 @@ class AdapterSet:
 
         return cls(
             tracker=get("tracker", DEFAULT_TYPES["tracker"]),
-            executor=with_custom_image_executor(get("runtime", default_executor_kind())),
+            executor=with_personal_runner_executor(
+                with_custom_image_executor(get("runtime", default_executor_kind()))
+            ),
             memory=get("memory", DEFAULT_TYPES["memory"]),
             gateway=get("gateway", default_gateway_type()),
             notify=get("notify", DEFAULT_TYPES["notify"]),

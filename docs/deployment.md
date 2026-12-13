@@ -1657,7 +1657,6 @@ A hosted deployment leaves it off: `tranibor-api` answers `/me/runners` and the 
 
 ```yaml
 global:
-  internalApiUrl: https://runs.example.com   # the run door, over TLS
   outposts:
     enabled: true
     door: { hostnames: [outposts.example.com] }
@@ -1668,18 +1667,27 @@ global:
 
 | Value (under `global.outposts.personalRunners`) | Default | What it renders |
 | :-- | :-- | :-- |
-| `enabled` | `false` | `TRANIBOR_PERSONAL_RUNNERS=true` for the API, the workers and the door; the run doors for the workers (`TRANIBOR_RUN_DOOR_HOSTS`); and, with `door.dedicated`, `TRANIBOR_RUN_TOKEN_PRIVATE_KEY` for the door's Deployment, which mints the token of each run a runner claims (ADR 0262 §4). Off, the door's Deployment holds no run-token key |
+| `enabled` | `false` | `TRANIBOR_PERSONAL_RUNNERS=true` for the API, the workers and the door; the run doors for the workers (`TRANIBOR_RUN_DOOR_HOSTS`); `TRANIBOR_RUNNER_API_URL` for the API and the workers (`https://` and the first run door: the address written in the offer of a run or a conversation turn placed on a runner); and, with `door.dedicated`, `TRANIBOR_RUN_TOKEN_PRIVATE_KEY` for the door's Deployment, which mints the token of each run a runner claims (ADR 0262 §4). Off, the door's Deployment holds no run-token key |
 | `runDoorHostnames` | `[]` | bare lower-case DNS names routed to the run's API alone (`tranibor-run-door`, as `tranibor-api.runDoor.hostnames`, which they add to) and written in `TRANIBOR_RUN_DOOR_HOSTS` of the API and the workers. A name the console, the API or the outposts' door has fails the render |
 
-Enabled, the render stops and names the value unless `global.outposts.enabled` is true, a run door hostname is
-given, and `global.internalApiUrl` is `https://` and one of those hostnames: it is the address the workers write
-in each offer, and `offer_run` refuses any other (`no_run_door`), the cluster's own address first, which a
-laptop's network may resolve to anyone. Every run, the in-cluster ones included, then calls that address.
-`global.extraEnv` may not set `TRANIBOR_PERSONAL_RUNNERS` or `TRANIBOR_RUN_DOOR_HOSTS`.
+Enabled, the render stops and names the value unless `global.outposts.enabled` is true and a run door hostname
+is given. The address written in each offer is the first run door over TLS (`TRANIBOR_RUNNER_API_URL`), and
+`offer_run` refuses any other (`no_run_door`), the cluster's own address first, which a laptop's network may
+resolve to anyone. `global.internalApiUrl` stays what the platform's own pods call, the in-cluster Service by
+default: it is never written in a runner's offer, and need not be a run door. (Up to 0.31.13 the chart asked for
+`global.internalApiUrl` to be the run door, which sent every in-cluster run through it; a deployment that set it
+so may set it back.) `global.extraEnv` may not set `TRANIBOR_PERSONAL_RUNNERS`, `TRANIBOR_RUN_DOOR_HOSTS` or
+`TRANIBOR_RUNNER_API_URL`.
 
-The chart does not prove the run door on a real ingress (S65-02), and does not route a hosted deployment's runs
-to a runner: its executor stays the platform's, and a run placed on a runner is refused at its start
-(`subscription_needs_personal_runner`).
+**Where a run goes.** With the switch on, the workers put the outpost executor beside the platform's
+(ADR 0262 §6, S89-89): a run placed on its work owner's runner, on their own subscription, is offered to that
+runner, minted no token and no gateway key, and never started on the platform; every other run starts on the
+platform's executor as before. Placement decides, per run, from the project's policy
+(`sandbox.personal_runner`: `placement` `preferred` or `required`, `credential` listing `subscription`): a
+project that says nothing keeps `never`, and nothing changes for it. With the switch off, a run a policy places
+on a runner is still refused at its start (`subscription_needs_personal_runner`).
+
+The chart does not prove the run door on a real ingress (S65-02).
 
 **The workers read the switch too.** A governed action's effect that calls a connector at an outpost
 is played by the orchestrator, which places the call itself: with the switch off there, such an effect
@@ -4309,6 +4317,7 @@ you changed it. The API therefore guards these routes by the name a request arri
 | `TRANIBOR_RUN_DOOR_HOSTS` | `tranibor-api.runDoor.hostnames` | `[]` | run doors: hostnames the run's API answers under although they are public. The chart renders their route, `tranibor-run-door` |
 | — | `tranibor-api.runDoor.annotations` | `{}` | the door Ingress's own annotations (`ingress.kind: ingress`) |
 | `TRANIBOR_INTERNAL_API_URL` | `global.internalApiUrl` | `http://tranibor-api:8000` | where runs call back: the workers hand it to each run, the per-run egress proxy uses it, and the API reads it so that the guard never refuses that address |
+| `TRANIBOR_RUNNER_API_URL` | `global.outposts.personalRunners` (`https://` and its first run door) | empty: `TRANIBOR_INTERNAL_API_URL` | where a run or a conversation turn placed on a person's own runner calls back: a run door, written in that offer only ([Personal runners on a hosted deployment](#personal-runners-on-a-hosted-deployment)) |
 
 A request *arrives under* the name in its `Host` header and under every name in `X-Forwarded-Host`
 (a reverse proxy that rewrites `Host`, as the console's relay of `/api/v1` does, writes where the

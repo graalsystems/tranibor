@@ -1355,3 +1355,22 @@ Where: `apps/desktop/src-tauri/src/runner_only.rs`, `packages/outpost/src/tranib
 The test that fails without it: `apps/desktop/src-tauri/tests/runner_only.rs` (a fake outpost sidecar records argv, environment and standard input: no tranibor sidecar and no docker or compose argv; an http URL refused except on the loopback; the policy pins the keys of the enrol output; a canary token on standard input only, absent from the log, the settings and the data directory).
 
 Scenario 3, decided by the product owner on 2026-11-30: a person of an organisation, the runner on their laptop. S89-86 is what lets that runner receive runs. Its row cannot claim a run executed on a hosted deployment, nor signed builds (S89-50).
+
+### S89-89 · feat(adapters,orchestrator,charts): a hosted deployment's runs reach their work owner's runner
+
+Phase C, wave 20, size M. Depends on: S89-17, S89-18, S89-86.
+
+Acceptance:
+
+- On a deployment that serves personal runners (TRANIBOR_PERSONAL_RUNNERS written true) the workers put the outpost executor beside the platform's: a run placed on its work owner's runner is offered there, minted no token and no gateway key, and never started on the platform; every other run starts on the platform's executor as before
+- Only the run's recorded placement sends it to a runner (StageJobSpec.placed_on_a_runner); what follows the start reaches the executor that took the run
+- A run or a conversation turn placed on a runner calls back at TRANIBOR_RUNNER_API_URL, a run door; every other run keeps the cluster's own address, which is never written in an offer
+- The chart renders TRANIBOR_RUNNER_API_URL from the first run door and no longer asks for global.internalApiUrl to be a run door
+- Off, nothing changes: a run a policy places on a runner is still refused at its start (subscription_needs_personal_runner)
+- Invariants: never downgraded to the platform, never another person's runner, no subscription credential on the platform side, no contract change
+
+Where: `packages/adapters/src/tranibor_adapters/executor/placed.py`, `packages/adapters/src/tranibor_adapters/registry.py`, `apps/orchestrator/src/tranibor_orchestrator/activities/{placement,stage}.py`, `apps/api/src/tranibor_api/services/runner_turns.py`, `charts/tranibor/templates/_helpers.tpl`.
+
+The test that fails without it: `apps/orchestrator/tests/test_hosted_personal_runner.py` (the real offers port beside a fake platform executor: a run placed on Ada's runner is offered to it at the run door and starts nothing on the platform, a run placed on the platform starts there and is offered to nobody), `packages/adapters/tests/test_placed_run_executor.py`, `tests/charts/test_personal_runners_chart.py`.
+
+Found on 2026-12-13 on a hosted deployment whose owner asked where to give their Claude sign-in: S89-85, S89-86 and S89-88 let a person enrol a machine there, and no run could reach it. Its row cannot claim a run executed on a real laptop against a real hosted deployment.

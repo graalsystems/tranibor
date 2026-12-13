@@ -396,18 +396,22 @@ global:
     # and left off by the staging and prod presets: a person may enrol a machine and receive runs only
     # where an operator turns it on, with a run door.
     #   enabled: true
-    #     `TRANIBOR_PERSONAL_RUNNERS=true` (`/me/runners` and the device flow answer, instead of 404),
-    #     the run doors below for the workers (`TRANIBOR_RUN_DOOR_HOSTS`: an offer goes to a run door
-    #     only), and, with `door.dedicated`, the run-token key for the door's own Deployment, which mints
-    #     the token of each run a runner claims. Off, none of that is rendered and the door's Deployment
-    #     holds no run-token key.
-    #   The render stops, naming the value, unless `global.outposts.enabled` is true, a run door hostname
-    #   is given and `global.internalApiUrl` is `https://` and one of those hostnames (the address the
-    #   workers write in each offer: never the cluster's own, which a laptop's network may resolve to
-    #   anyone). Every run then calls that address, the in-cluster ones included.
-    # What this does not do: prove the run door on a real ingress (S65-02), or route a hosted
-    # deployment's runs to a runner (the executor stays the platform's; a run placed on a runner is
-    # refused at its start, `subscription_needs_personal_runner`).
+    #     `TRANIBOR_PERSONAL_RUNNERS=true` (`/me/runners` and the device flow answer, instead of 404,
+    #     and the workers put the outpost executor beside the platform's: a run placed on its work
+    #     owner's runner is offered there, every other run starts where it did, S89-89), the run doors
+    #     below for the workers (`TRANIBOR_RUN_DOOR_HOSTS`: an offer goes to a run door only),
+    #     `TRANIBOR_RUNNER_API_URL` (`https://` and the first run door: the address written in the offer
+    #     of a run or a conversation turn placed on a runner) and, with `door.dedicated`, the run-token
+    #     key for the door's own Deployment, which mints the token of each run a runner claims. Off, none
+    #     of that is rendered and the door's Deployment holds no run-token key.
+    #   The render stops, naming the value, unless `global.outposts.enabled` is true and a run door
+    #   hostname is given. `global.internalApiUrl` stays what the platform's own pods call (the
+    #   cluster's address by default): it is never written in a runner's offer, and need not be a run
+    #   door (before S89-89 the chart asked for it, which sent every in-cluster run through that door).
+    # A run goes to a runner only where its project's policy says so (`sandbox.personal_runner`:
+    # `placement: preferred` or `required`, `credential` listing `subscription`); nothing changes for a
+    # project that says nothing.
+    # What this does not do: prove the run door on a real ingress (S65-02).
     personalRunners:
       enabled: false
       # Run doors: hostnames of their own, bare and lower-case, routed to the run's API alone

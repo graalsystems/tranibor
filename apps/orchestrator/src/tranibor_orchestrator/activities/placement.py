@@ -243,6 +243,9 @@ def start_facts(
         native = mode == NATIVE and policy.native == NATIVE_ACCEPTED
         facts["agent_isolation"] = ISOLATION_OF_MODE[NATIVE] if native else ISOLATION_OF_MODE["docker"]
         facts["native_accepted"] = native
+        # What sends the run to the outpost executor where the platform's stands beside it (a hosted
+        # deployment that serves personal runners, `PlacedRunExecutor`).
+        facts["placed_on_a_runner"] = True
         facts["subscription_provider"] = provider.value if provider is not None else None
         if policy.placement == PREFERRED:
             facts["queue_timeout_minutes"] = min(queue_minutes, policy.prefer_wait_minutes)
