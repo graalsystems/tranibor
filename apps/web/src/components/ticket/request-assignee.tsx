@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { GroupPicker, MemberPicker } from "@/components/pickers/directory";
 import { useQuery } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
-import { Input, Select } from "@/components/ui";
 import { api } from "@/lib/api";
 import { translate, useMessages } from "@/lib/i18n";
 import type { Translate } from "@/lib/next-step";
-import { useMemberPicker } from "@/lib/member-pages";
 import { canReassignRequests } from "@/lib/memberships";
 import type { HumanRequest, HumanRequestAssignee } from "@/lib/types";
 
@@ -46,7 +45,6 @@ export function RequestAssignee({
   onDone: () => unknown;
 }) {
   const { t } = useMessages();
-  const id = useId();
   const me = useQuery({
     queryKey: ["me"],
     queryFn: () => api.me(),
@@ -59,18 +57,10 @@ export function RequestAssignee({
   const org = project.data?.org ?? "";
   const admin =
     !!me.data && !!org && canReassignRequests(me.data.memberships ?? [], org);
-  // The person is searched on the server (`q`); the select shows its first page (ADR 0206).
-  const [search, setSearch] = useState("");
-  const members = useMemberPicker(org, search.trim(), admin);
   const [user, setUser] = useState("");
   const [group, setGroup] = useState("");
 
   const who = assigneeInWords(request.assignee, t);
-  const emails = [
-    ...new Set(
-      members.rows.map((m) => m.email).filter((e): e is string => !!e),
-    ),
-  ].sort();
 
   return (
     <div
@@ -92,42 +82,30 @@ export function RequestAssignee({
           ton="primary"
           question={
             <span className="flex flex-wrap items-end gap-2">
-              <Input
-                aria-label={t("workflow.assignee.search")}
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder={t("workflow.assignee.searchPlaceholder")}
-                className="w-auto"
-              />
               <label className="flex flex-col gap-1">
                 <span className="text-xs text-ink-muted">
                   {t("workflow.assignee.person")}
                 </span>
-                <Select
-                  id={`${id}-user`}
+                <MemberPicker
+                  org={org}
+                  by="email"
                   aria-label={t("workflow.assignee.person")}
+                  placeholder={t("workflow.assignee.searchPlaceholder")}
                   value={user}
-                  onChange={(event) => setUser(event.target.value)}
-                  className="w-auto"
-                >
-                  <option value="">{t("workflow.assignee.nobody")}</option>
-                  {emails.map((email) => (
-                    <option key={email} value={email}>
-                      {email}
-                    </option>
-                  ))}
-                </Select>
+                  onChange={setUser}
+                  className="w-64"
+                />
               </label>
               <label className="flex flex-col gap-1">
                 <span className="text-xs text-ink-muted">
                   {t("workflow.assignee.groupLabel")}
                 </span>
-                <Input
+                <GroupPicker
+                  org={org}
                   aria-label={t("workflow.assignee.groupLabel")}
                   value={group}
-                  onChange={(event) => setGroup(event.target.value)}
-                  placeholder="release-captains"
-                  className="w-auto"
+                  onChange={setGroup}
+                  className="w-56"
                 />
               </label>
               <span className="block basis-full text-ink-muted">

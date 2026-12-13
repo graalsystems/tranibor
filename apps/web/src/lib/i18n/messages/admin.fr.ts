@@ -316,12 +316,8 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.group.remove": "Retirer", // lang: fr-ok
   "admin.group.removeWho": "Retirer {email}", // lang: fr-ok
   "admin.group.addTitle": "Ajouter un membre", // lang: fr-ok
-  "admin.group.readingOrgMembers": "les membres de l'organisation", // lang: fr-ok
-  "admin.group.search": "Rechercher des personnes", // lang: fr-ok
   "admin.group.searchPlaceholder": "adresse e-mail", // lang: fr-ok
   "admin.group.memberOfOrg": "Membre de l'organisation", // lang: fr-ok
-  "admin.group.choose": "Choisissez une personne…", // lang: fr-ok
-  "admin.group.everyoneIn": "Tout le monde en fait déjà partie", // lang: fr-ok
   "admin.group.add": "Ajouter au groupe", // lang: fr-ok
   "admin.egressModal.honest":
     "Tranibor ne peut pas modifier la politique réseau du cluster : il ne détient aucun accès au dépôt de la plateforme et ne doit pas en détenir.", // lang: fr-ok
