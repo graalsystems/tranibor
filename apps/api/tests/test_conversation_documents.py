@@ -146,6 +146,7 @@ async def test_write_stores_markdown_as_version_one_and_an_edit_makes_version_tw
         "title": "Northwind intro",
         "version": 2,
         "layout": "slides",
+        "restricted": False,
     }
     assert [(s["label"], s["state"]) for s in answer["steps"]] == [
         ("Wrote Northwind: intro", "done"),
