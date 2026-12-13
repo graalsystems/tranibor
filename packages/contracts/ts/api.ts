@@ -778,6 +778,14 @@ export type OrgConnector = {
   description?: string | null;
   /** where `description` comes from; null when there is none */
   description_source?: "organisation" | "plugin" | "server" | null;
+  /** the name people read (ADR 0292): the organisation's own (`PATCH`), else the title its server announced at its last discovery, else `name`; never an identifier */
+  title?: string;
+  /** where `title` comes from */
+  title_source?: "organisation" | "server" | "name";
+  /** where people open the application behind the connector (ADR 0292): the organisation's own (`PATCH`), else its server's `websiteUrl` when it is `https` */
+  website_url?: string | null;
+  /** where `website_url` comes from; null when there is none */
+  website_url_source?: "organisation" | "server" | null;
   /** when it was declared or installed; `created_by` says by whom */
   created_at?: string | null;
   /** its operations (an MCP server's tools), counted even when `summary` leaves them out */
@@ -1253,6 +1261,10 @@ export type OrgConnectorCreate = {
   availability?: ConnectorAvailability;
   /** what it is for, in one sentence (OR-1204-22) */
   description?: string | null;
+  /** the name people read (ADR 0292); without it, its server's title or `name` shows */
+  title?: string | null;
+  /** where people open the application behind it, `http` or `https` (ADR 0292); without it, its server's `websiteUrl` */
+  website_url?: string | null;
   /** open the hosts this needs in the organisation's egress allowlist, in the same call (S39-22); needs `tools:grant`. Without it a missing host is a 409 `egress_required` */
   allow_egress?: boolean;
 };
@@ -1272,6 +1284,10 @@ export type OrgConnectorUpdate = {
   availability?: ConnectorAvailability | null;
   /** what it is for, in one sentence (OR-1204-22); an empty text clears it, and the plugin's or the server's description shows again. Alone, it changes nothing else: the configuration, the secrets and the state stay */
   description?: string | null;
+  /** the name people read (ADR 0292); an empty text clears it, and its server's title or `name` shows again. `name` never changes. Alone, it changes nothing else */
+  title?: string | null;
+  /** where people open the application behind it, `http` or `https` (ADR 0292); an empty text clears it, and its server's `websiteUrl` shows again */
+  website_url?: string | null;
   /** open the hosts this needs in the organisation's egress allowlist, in the same call (S39-22); needs `tools:grant`. Without it a missing host is a 409 `egress_required` */
   allow_egress?: boolean;
   /** the groups whose members may configure this connector (ADR 0279); the organisation's administrator only; `[]` clears them */
@@ -4156,6 +4172,10 @@ export type AskLeftOut = {
 /** One connector of the organisation as the "MCP servers Ask can use" table shows it (S63-118, ADR 0277). */
 export type AskConnector = {
   name: string;
+  /** the name people read (ADR 0292): the organisation's own, else its server's title, else `name` */
+  title: string;
+  /** where people open the application behind it (ADR 0292) */
+  website_url?: string | null;
   description?: string | null;
   /** how Ask would call it, always as the person; null when it cannot (see `not_offerable`) */
   identity?: "user_exchange" | "user_consent" | null;
@@ -5973,7 +5993,10 @@ export type ConversationModelList = {
 /** One MCP server Ask may use in a discussion, as the person's own (S63-118, ADR 0277). */
 export type ConversationSource = {
   connector: string;
+  /** the name people read (ADR 0292): the organisation's own, else its server's title, else `connector` */
   title: string;
+  /** where the person opens the application behind the source (ADR 0292) */
+  website_url?: string | null;
   /** how Ask calls it for this person */
   identity: "user_exchange" | "user_consent";
   /** `ready`; `connect` (no account yet, or the sign-in no longer reaches it); `reconnect` (an account whose source's settings changed or whose grant the source ended) */

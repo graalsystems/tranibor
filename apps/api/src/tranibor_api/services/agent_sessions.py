@@ -696,7 +696,9 @@ async def respond(  # noqa: PLR0913 - the turn's terms, one by one
         return parsed
 
     # S63-52: a conversation shows its work (steps, numbered sources, proposals) and journals it as labels.
-    observer = observing(record, session, extras, emit, wants, connector_tools=tools)
+    observer = observing(
+        record, session, extras, emit, wants, connector_tools=tools, connector_names=toolset.connector_names()
+    )
 
     dispatch = _dispatcher(session, record, project, toolset)
 

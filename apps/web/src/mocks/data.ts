@@ -3997,7 +3997,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   }
   if (method === "GET" && bare === "/me/conversations/sources") {
     return structuredClone({
-      items: [{ connector: "figures", title: "Group figures", identity: "user_exchange", state: "ready", connect_url: null, tools: 24 }],
+      items: [{ connector: "figures", title: "Group figures", identity: "user_exchange", state: "ready", connect_url: null, website_url: "https://figures.example.com", tools: 24 }],
     }) as T;
   }
   if (method === "GET" && bare === "/me/conversations") {
@@ -4850,6 +4850,8 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       secret_values?: Record<string, string>;
       availability?: "all_projects" | "selected_projects";
       description?: string | null;
+      title?: string | null;
+      website_url?: string | null;
     };
     const maintenant = new Date().toISOString();
     const secretState = (field: string, version = 1): NonNullable<OrgConnector["secrets"]>[number] => ({
@@ -4907,6 +4909,14 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       if ("description" in reqBody) {
         target.description = reqBody.description?.trim() || null;
         target.description_source = target.description ? "organisation" : null;
+      }
+      if ("title" in reqBody) {
+        target.title = reqBody.title?.trim() || target.name;
+        target.title_source = reqBody.title?.trim() ? "organisation" : "name";
+      }
+      if ("website_url" in reqBody) {
+        target.website_url = reqBody.website_url?.trim() || null;
+        target.website_url_source = target.website_url ? "organisation" : null;
       }
       target.config = reqBody.config ?? target.config;
       if (reqBody.availability && reqBody.availability !== target.availability) {

@@ -174,7 +174,7 @@ administer.
 | `admin_list_members`, `admin_get_policy_ceiling`, `admin_list_audit` | read | Members and roles, the ceiling, the organisation's recent audit entries |
 | `admin_install_plugin`, `admin_upgrade_plugin`, `admin_uninstall_plugin` | write | The REST routes' own operations |
 | `admin_create_server_instance`, `admin_delete_server_instance` | write | A named instance of a plugin's server |
-| `admin_update_connector` | write | `config`, `description`, `allow_egress` (no secret, no availability) |
+| `admin_update_connector` | write | `config`, `description`, `title`, `website_url`, `allow_egress` (no secret, no availability) |
 | `admin_set_policy_ceiling` | write | Sets the ceiling; removing it is the console's |
 | `admin_set_member_role` | write | The org-wide role of an existing member, other than `org_admin` |
 
