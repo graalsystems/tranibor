@@ -3,8 +3,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { Artifacts } from "@/components/artifacts";
 import { MarkdownView } from "@/components/markdown-view";
-import { api, ApiError } from "@/lib/api";
-import { filenameOf, firstToOpen, groupArtifacts, readersOf, viewerOf } from "@/lib/artifacts";
+import { api, ApiError, artifactExportUrl } from "@/lib/api";
+import { exportable, exportNameOf, filenameOf, firstToOpen, groupArtifacts, readersOf, viewerOf } from "@/lib/artifacts";
 import { sarifRows } from "@/lib/sarif";
 import type { Artifact, HandOff } from "@/lib/types";
 
@@ -135,6 +135,50 @@ describe("the artifacts of a work item (S31-04)", () => {
     expect(await screen.findByTestId("artifact-video")).toHaveAttribute("controls");
     fireEvent.click(screen.getByRole("tab", { name: "report" }));
     expect(await screen.findByTestId("artifact-pdf")).toHaveAttribute("src", "blob:artifact");
+  });
+
+  it("exports a Markdown output to Word, PowerPoint and Excel, the revision in view, beside its download (S95-13)", async () => {
+    vi.mocked(api.artifactContent).mockImplementation(async () => new Blob(["# Spec"], { type: "text/markdown" }));
+    renderArtifacts([artifact("spec_markdown", 1), artifact("spec_markdown", 2)]);
+    const panel = await screen.findByRole("tabpanel");
+    const links = within(await within(panel).findByTestId("export-links")).getAllByRole("link");
+    // The row of links the preview of an artifact Ask wrote offers, named for a ticket's reader.
+    expect(links.map((link) => [link.textContent, link.getAttribute("aria-label"), link.getAttribute("download")])).toEqual([
+      ["Word", "Export spec_markdown to Word", "spec_markdown.docx"],
+      ["PowerPoint", "Export spec_markdown to PowerPoint", "spec_markdown.pptx"],
+      ["Excel", "Export spec_markdown to Excel", "spec_markdown.xlsx"],
+    ]);
+    // Served by the work item's own route, for the revision in view: the latest, then the one chosen.
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(
+      ["docx", "pptx", "xlsx"].map((format) => `/api/v1/work-items/w1/artifacts/spec_markdown%402/export?format=${format}`),
+    );
+    expect(within(panel).getByTestId("artifact-download")).toHaveAttribute("download", "spec_markdown.md");
+    fireEvent.change(screen.getByLabelText("revision"), { target: { value: "1" } });
+    await waitFor(() =>
+      expect(within(screen.getByTestId("export-links")).getByRole("link", { name: "Export spec_markdown to Word" })).toHaveAttribute(
+        "href",
+        "/api/v1/work-items/w1/artifacts/spec_markdown%401/export?format=docx",
+      ),
+    );
+    expect(artifactExportUrl("BILLING-1", "notes.md@3", "xlsx")).toBe("/api/v1/work-items/BILLING-1/artifacts/notes.md%403/export?format=xlsx");
+  });
+
+  it("exports nothing that is not Markdown, nor a revision whose content is refused", async () => {
+    expect([exportable({ type: "markdown" }), exportable({ type: "json" }), exportable({ type: "pptx" })]).toEqual([true, false, false]);
+    // The file's own extension is not kept under the format's, as the API names the download.
+    expect([exportNameOf({ name: "notes.md", type: "markdown" }), exportNameOf({ name: "spec_markdown", type: "markdown" })]).toEqual([
+      "notes",
+      "spec_markdown",
+    ]);
+    vi.mocked(api.artifactContent).mockResolvedValue(new Blob(["{}"], { type: "application/json" }));
+    const first = renderArtifacts([artifact("facts", 1, { type: "json", kind: "json", media_type: "application/json", size: 900 })]);
+    expect(await screen.findByTestId("artifact-download")).toHaveAttribute("download", "facts.json");
+    expect(screen.queryByTestId("export-links")).toBeNull();
+    first.unmount();
+    vi.mocked(api.artifactContent).mockRejectedValue(new ApiError(409, { detail: "its content no longer matches its digest" }));
+    renderArtifacts([artifact("budget", 1)]);
+    expect(await screen.findByTestId("artifact-refused")).toBeInTheDocument();
+    expect(screen.queryByTestId("export-links")).toBeNull();
   });
 
   it("says a refused read instead of showing anything", async () => {

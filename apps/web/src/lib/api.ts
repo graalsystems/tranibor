@@ -5,6 +5,7 @@
  * Two modes: `live` (the real API, relayed by Next) and `mock` (local fixtures, so that the front
  * end moves on without the API: `NEXT_PUBLIC_API_MODE=mock`).
  */
+import type { ExportFormat } from "./artifacts";
 import { type CliManifest, MANIFEST_PATH } from "./cli-download";
 import { clearEmbedToken, embedHeaders, isFrameSession } from "./embed-token";
 import { asksForOwnerTicket } from "./owner-sign-in";
@@ -355,6 +356,14 @@ export const API_BASE = "/api/v1";
 /** Where the bytes of one revision (`name@version`) are downloaded: the content route, digest checked by the API. */
 export function artifactDownloadUrl(id: string, ref: string): string {
   return `${API_BASE}/work-items/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(ref)}/content?download=true`;
+}
+/**
+ * Where a Markdown revision (`name@version`) of a work item is exported to a file (S95-13, ADR 0295 §4): a docx,
+ * a pptx or an xlsx the API lays out on demand, under the rights of the revision's content. A plain link: the
+ * browser downloads the API's answer as served.
+ */
+export function artifactExportUrl(id: string, ref: string, format: ExportFormat): string {
+  return `${API_BASE}/work-items/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(ref)}/export?format=${format}`;
 }
 /**
  * Where an agent's definition is exported (ADR 0249, S90-22): the document (`json`, `yaml`) or the sheet

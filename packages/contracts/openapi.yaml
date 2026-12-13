@@ -2521,6 +2521,36 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /work-items/{id}/artifacts/{ref}/export:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: ref, in: path, required: true, description: "`name` for the latest revision, `name@version` for a given one", schema: { type: string } }
+    get:
+      tags: [work-items]
+      operationId: exportWorkItemArtifact
+      description: >-
+        A Markdown revision of the work item as a file (S95-13, ADR 0295 §4): a `docx`, a `pptx` or an `xlsx` laid
+        out from it (a child process, nothing fetched, never a formula), or `md`, the source itself. A work item's
+        output has no layout: without `format`, a docx. Read under the rights of the revision's content
+        (`getWorkItemArtifactContent`): the project's, and the mark of a restricted work item (404). The content's
+        sha256 is checked again before anything is laid out or served: content that no longer matches its digest
+        is refused (409). Always a download, served sandboxed (CSP). Rendered on demand and kept in the API's
+        memory for a short while, never stored: the same export as a person's artifact
+        (`exportArtifactVersion`), with no row, no version and no object. 422 for a revision that is not
+        `markdown`, and for a content the format cannot hold (a workbook needs a table).
+      parameters:
+        - { name: format, in: query, required: false, schema: { type: string, enum: [pptx, docx, xlsx, md], default: docx }, description: "The file to lay out; a docx by default." }
+      responses:
+        "200":
+          description: The file, as an attachment named after the artifact.
+          content:
+            application/octet-stream: { schema: { type: string, format: binary } }
+            text/markdown: { schema: { type: string } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /work-items/{id}/files:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     post:

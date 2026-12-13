@@ -2,8 +2,8 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Download } from "lucide-react";
 import { useState, type CSSProperties } from "react";
+import { ExportLinks } from "@/components/export-links";
 import { FileViewer, useObjectUrl } from "@/components/file-viewer";
 import { SidePanel } from "@/components/side-panel";
 import { Empty, ErrorNote, Select } from "@/components/ui";
@@ -78,20 +78,13 @@ export function ArtifactPanel({
               </option>
             ))}
           </Select>
-          <span className="ml-auto inline-flex flex-wrap items-center gap-x-3 gap-y-1">
-            <Download size={14} aria-hidden />
-            {formatsOf(artifact).map((f) => (
-              <a
-                key={f}
-                href={assistantsApi.artifactExportUrl(artifact.id, version, f)}
-                download={`${name}.${f}`}
-                aria-label={t("ask.artifactDownload", { name, format: f.toUpperCase() })}
-                className="text-accent-strong"
-              >
-                {f.toUpperCase()}
-              </a>
-            ))}
-          </span>
+          <ExportLinks
+            className="ml-auto"
+            name={name}
+            formats={formatsOf(artifact)}
+            href={(f) => assistantsApi.artifactExportUrl(artifact.id, version, f)}
+            label={(f) => t("ask.artifactDownload", { name, format: f.toUpperCase() })}
+          />
         </div>
         <div role="tablist" aria-label={t("ask.artifactTabs")} className="flex gap-1 border-b border-line">
           {tabs.map((each) => (
