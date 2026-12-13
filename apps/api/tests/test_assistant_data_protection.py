@@ -903,8 +903,9 @@ async def test_a_missing_object_does_not_fail_the_purge(
 # ───────────────────────── the artifacts a discussion wrote (S95-02, ADR 0295 §6) ─────────────────────────
 
 
-async def _discussion_artifact(store: Any, conversation: str, data: bytes) -> str:
-    """A file artifact the discussion's owner holds, as the assistant's tools write it; its head's id."""
+async def _discussion_artifact(store: Any, conversation: str, data: bytes | None, **what: Any) -> str:
+    """A file artifact the discussion's owner holds, as the assistant's tools write it; its head's id. With
+    `what`, another revision than the file `report` (a name, a type, a content)."""
     from tranibor_api.db.models import AgentSessionRecord
     from tranibor_api.db.session import session_scope
     from tranibor_api.services import person_artifacts
@@ -918,9 +919,7 @@ async def _discussion_artifact(store: Any, conversation: str, data: bytes) -> st
             org_id=record.org_id,
             owner_user_id=record.user_id,
             origin=conversation,
-            name="report",
-            type_="pdf",
-            data=data,
+            **{"name": "report", "type_": "pdf", "data": data, **what},
         )
         return head.id
 
@@ -959,3 +958,64 @@ async def test_the_erasures_by_user_and_by_subject_erase_the_artifacts_of_the_di
     )
     assert erased.json()["conversations_deleted"] == 1, erased.text
     assert await _heads() == [] and store.objects == {}, "a discussion deleted for its subject takes its own"
+
+
+async def test_the_erasures_by_user_and_by_subject_leave_a_kept_artifact_read_exported_and_listed(
+    client: AsyncClient, admin: str, upstream: Upstream, offline: Path, store: Any
+) -> None:
+    """S95-04, ADR 0295 §6: in one discussion, an artifact the person kept and one nobody kept. The discussion
+    is erased by its person's erasure, then a colleague's by the subject's: what nobody kept goes, bytes
+    first; what was kept is still read, exported and listed by its owner, with what it was made from."""
+    from tranibor_api.services import artifact_exports
+
+    artifact_exports.CACHE.clear()
+    made_from = {"sources": [], "truncated": False, "tainted": True}
+    plan = {"name": "plan", "type_": "markdown", "content": "# Plan\n\nKept.\n"}
+    mine, theirs, _ = await _two_people(client)
+    dropped = await _discussion_artifact(store, mine, b"%PDF-mine")
+    kept = await _discussion_artifact(store, mine, None, **plan, provenance=made_from, restricted=True)
+    kept_file = await _discussion_artifact(store, mine, b"%PDF-kept", name="annex")
+    their_dropped = await _discussion_artifact(store, theirs, b"%PDF-theirs")
+    their_kept = await _discussion_artifact(store, theirs, None, **plan)
+    for head in (kept, kept_file):
+        assert (await client.put(f"/api/v1/artifacts/{head}/keep")).status_code == 200
+    await as_user(client, "colleague@northwind.dev")
+    assert (await client.put(f"/api/v1/artifacts/{their_kept}/keep")).status_code == 200
+    await as_user(client, "admin@northwind.dev")
+
+    store.fail_next("store down")  # the file nobody kept: nothing goes
+    assert (await client.delete(ME)).status_code == 502
+    assert len(await _heads()) == 5 and await _conversation(mine) is not None
+
+    gone = await client.delete(ME)
+    assert gone.status_code == 200 and gone.json()["conversations"] == 2, gone.text
+    assert await _conversation(mine) is None
+    assert await _heads() == sorted([kept, kept_file, their_dropped, their_kept])
+    assert sorted(key.split("/")[5] for key in store.objects) == sorted([kept_file, their_dropped])
+    assert (await client.get(f"/api/v1/artifacts/{dropped}")).status_code == 404
+
+    head = (await client.get(f"/api/v1/artifacts/{kept}")).json()
+    assert (head["kept"], head["origin"], head["origin_exists"]) == (True, mine, False)
+    revision = (await client.get(f"/api/v1/artifacts/{kept}/versions/1")).json()
+    assert revision["provenance"] == made_from and revision["restricted"] is True
+    assert (await client.get(f"/api/v1/artifacts/{kept}/versions/1/content")).text == "# Plan\n\nKept.\n"
+    assert (await client.get(f"/api/v1/artifacts/{kept_file}/versions/1/content")).content == b"%PDF-kept"
+    exported = await client.get(f"/api/v1/artifacts/{kept}/versions/1/export", params={"format": "docx"})
+    assert exported.status_code == 200 and exported.content[:2] == b"PK", exported.text
+    listed = (await client.get("/api/v1/me/artifacts", params={"kept": "true"})).json()["items"]
+    assert sorted(item["id"] for item in listed) == sorted([kept, kept_file])
+
+    erased = await client.post(
+        f"{ORG}/assistants/investment-assistant/erasure",
+        json={**BY_SUBJECT, "mode": "erase", "conversations": "delete"},
+    )
+    assert erased.json()["conversations_deleted"] == 1, erased.text
+    assert await _conversation(theirs) is None
+    assert await _heads() == sorted([kept, kept_file, their_kept]), "the colleague's kept one stays too"
+    assert [key.split("/")[5] for key in store.objects] == [kept_file]
+    await as_user(client, "colleague@northwind.dev")
+    read = await client.get(f"/api/v1/artifacts/{their_kept}/versions/1/content")
+    assert read.status_code == 200 and read.text == "# Plan\n\nKept.\n"
+    listed = (await client.get("/api/v1/me/artifacts", params={"kept": "true"})).json()["items"]
+    assert [item["id"] for item in listed] == [their_kept]
+    artifact_exports.CACHE.clear()
