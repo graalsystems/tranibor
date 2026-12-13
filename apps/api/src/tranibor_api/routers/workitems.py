@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query, Request, Response, status
 from sqlalchemy import or_, select
@@ -42,6 +42,7 @@ from ..schemas import (
 )
 from ..services import (
     active_workflow_named,
+    artifact_exports,
     human_request_dto,
     persist_event,
     personal_notices,
@@ -345,6 +346,35 @@ async def get_artifact_content(
     row = await revision(session, item.id, ref)
     data = await content_or_conflict(object_store(), row)
     return Response(content=data, media_type=row.media_type, headers=content_headers(row, download=download))
+
+
+@router.get(
+    "/work-items/{id}/artifacts/{ref}/export",
+    operation_id="exportWorkItemArtifact",
+    response_class=Response,
+    responses={200: {"content": {"application/octet-stream": {}, "text/markdown": {}}}},
+)
+async def export_artifact(
+    id: str,
+    ref: str,
+    session: Db,
+    principal: Me,
+    format: Annotated[
+        Literal["pptx", "docx", "xlsx", "md"],
+        Query(description="the file to lay out; a work item's output has no layout: a docx by default"),
+    ] = "docx",
+) -> Response:
+    """A Markdown revision of the work item as a file (S95-13, ADR 0295 §4): a docx, a pptx or an xlsx laid
+    out from it, or `md`, the source itself. Read under the rights of the revision's content (the project,
+    and the mark of a restricted work item), decided here before the export is rendered or taken from
+    memory; the rest is a person's export (`artifact_exports.download`): the same check of the digest, the
+    same cache, nothing stored."""
+    item = await _readable(session, principal, id)
+    row = await revision(session, item.id, ref)
+    served = await artifact_exports.download(
+        session, object_store(), row, format, title=artifact_exports.title_of(row)
+    )
+    return Response(content=served.data, media_type=served.media_type, headers=served.headers)
 
 
 @router.get("/work-items/{id}/journey", response_model=WorkItemJourney, operation_id="getWorkItemJourney")
