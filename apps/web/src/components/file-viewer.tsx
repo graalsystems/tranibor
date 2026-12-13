@@ -3,7 +3,8 @@
 
 /**
  * One file shown in the page (S31-04, ADR 0049), whoever holds it: a ticket's artifact (`artifacts.tsx`) or a
- * file of a discussion (ADR 0293, `ask/file-panel.tsx`). The caller fetched the bytes; nothing here runs them.
+ * person's artifact exported for the Ask panel (ADR 0295 §4, `ask/artifact-panel.tsx`). The caller fetched the
+ * bytes; nothing here runs them.
  */
 import {
   Braces,

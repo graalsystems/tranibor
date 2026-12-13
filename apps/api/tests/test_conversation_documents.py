@@ -590,4 +590,4 @@ def test_the_two_definitions_stay_short() -> None:
         len(json.dumps({"name": tool.name, "description": tool.description, "parameters": tool.parameters}))
         for tool in TOOLS.values()
     )
-    assert characters // 4 <= 420, characters // 4
+    assert characters // 4 <= 380, characters // 4

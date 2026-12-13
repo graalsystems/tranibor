@@ -469,7 +469,7 @@ html[data-wall] body {
   }
 }
 
-/* The page makes room for a side panel (Ask's file preview, ADR 0293): the panel publishes its width on <html> while open. */
+/* The page makes room for a side panel (Ask's artifact preview, ADR 0295): the panel publishes its width on <html> while open. */
 .tranibor-pad-for-panel {
   padding-right: var(--tranibor-side-panel-width, 0px);
 }

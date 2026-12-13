@@ -136,14 +136,14 @@ NO_CLIENT_YET: dict[str, str] = {
     "/me/runners/{org}/pause": "My runner (S89-54) pauses it; S89-15 serves it",
     "/me/runners/{org}/resume": "My runner (S89-54) resumes it; S89-15 serves it",
     "/me/runners/{org}/revocation": "My runner (S89-54) revokes it; S89-15 serves it",
-    # S95-02: the artifacts a person holds (ADR 0295) are served before anything writes one; the Ask panel
-    # (S95-03) lists a discussion's and reads their versions, the Artifacts page (S95-04) lists and erases.
-    "/me/artifacts": "the Ask panel lists a discussion's artifacts (S95-03); S95-02 serves it",
-    "/artifacts/{id}": "the Ask panel reads an artifact's versions (S95-03) and the Artifacts page erases "
-    "it (S95-04); S95-02 serves it",
-    "/artifacts/{id}/versions/{version}": "the Ask panel reads one version (S95-03); S95-02 serves it",
-    "/artifacts/{id}/versions/{version}/content": "the Ask panel previews and downloads a version "
-    "(S95-03); S95-02 serves it",
+    # S95-02 and S95-03: the artifacts a person holds (ADR 0295). The Ask panel reads an artifact and its
+    # versions (`/artifacts/{id}`) and each version's export; these three wait for the Artifacts page.
+    "/me/artifacts": "the Artifacts page lists a person's (S95-04); the Ask panel reads its cards from "
+    "`messages[].artifacts`; S95-02 serves it",
+    "/artifacts/{id}/versions/{version}": "nothing reads one version alone yet: the Ask panel reads them all "
+    "from `/artifacts/{id}`; S95-02 serves it",
+    "/artifacts/{id}/versions/{version}/content": "the Ask panel reads the source through the export "
+    "(`format=md`, S95-03); a file revision's bytes are the Artifacts page's (S95-04); S95-02 serves it",
 }
 
 #: Paths the CLI calls and the console must not: an operator's command, not a screen.
