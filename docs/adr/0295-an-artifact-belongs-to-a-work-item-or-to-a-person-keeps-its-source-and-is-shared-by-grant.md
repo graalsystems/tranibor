@@ -57,8 +57,9 @@ Claude in its public documentation):
    `title`, `layout`, `origin`, `published_version`, `kept_at`) names the output; `origin` is the identifier of
    the discussion that first wrote it, kept as text so that it outlives the discussion, and a head is unique
    on owner, origin and name. Its revisions are rows of `artifacts` with `head_id` set and no work item (a
-   check holds exactly one of the two), unique on head and version. Their bytes go to the object store under
-   `orgs/<org>/people/<user>/artifacts/<head>/<sha256>`. Everything else of ADR 0049 holds unchanged: the
+   check holds exactly one of the two), unique on head and version. An inline value stays in the row and a
+   file's bytes go to the object store under `orgs/<org>/people/<user>/artifacts/<head>/<sha256>`, as ADR 0049
+   §3 says for a work item. Everything else of ADR 0049 holds unchanged: the
    plain sha256 recomputed on every read, a version is a distinct content, a row never changes, the type is a
    key of the contract's vocabulary, the producer is `assistant:<conversation>`. A work item's output has no
    head until it is shared (point 14).
@@ -160,7 +161,7 @@ Decided by the product owner on 2026-12-13, on the author's recommendations:
   are replaced by points 2 to 6. Nothing was released, so no data moves.
 - One migration adds the two tables, `artifacts.head_id`, the nullable work item with its check, and the
   policies; it is replayed down and up on PostgreSQL.
-- PostgreSQL holds no produced bytes. The object store now holds what people decided to keep: the chart's
+- PostgreSQL holds no rendered file. The object store now holds what people decided to keep: the chart's
   `backup.objectStore` is off by default ("backed up by whoever runs it"), and the upgrade notes say that a
   deployment which lets people keep artifacts turns it on, or backs the bucket up itself, and sizes it.
 - The command line, the mobile screens and the embedded component show an artifact's name and a link until
