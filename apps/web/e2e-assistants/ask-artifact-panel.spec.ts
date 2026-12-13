@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 
 /**
@@ -26,7 +26,7 @@ const DISCUSSION = {
 };
 const revision = (version: number) => ({ name: "northwind", type: "markdown", kind: "markdown", media_type: "text/markdown", version, digest: `sha256:${"0".repeat(64)}`, size: 42, produced_by: { run_id: "assistant:c1" }, created_at: "2026-12-13T10:00:00Z" });
 const HEAD = { ...ARTIFACT, origin: "c1", type: "markdown", media_type: "text/markdown", size: 42, created_at: "2026-12-13T10:00:00Z", updated_at: "2026-12-13T10:00:00Z", versions: { items: [revision(2), revision(1)], meta: { has_more: false } } };
-const MEMO = readFileSync(join(__dirname, "../tests/fixtures/office/memo.docx"));
+const MEMO = readFileSync(fileURLToPath(new URL("../tests/fixtures/office/memo.docx", import.meta.url)));
 const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 async function open(page: Page) {
