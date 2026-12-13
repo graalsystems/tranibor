@@ -131,7 +131,11 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // and a page per plugin, the Identity page's summaries, the audit log's entry page and its renderers by action
 // (#2951, #2953, #2954), and Ask's sources (the composer chip, the admin and member tables, #2959), with their
 // English and French messages: the build measures 3904 kB with main at 663bb861f. No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4000);
+// 2026-12-13 (S89-91, ADR 0297): 4000 -> 4025 kB. The branch's base (main with #3094) measures 3997 kB; My
+// account's My subscription card (the card, its read per organisation, three client operations, its English and
+// French messages) adds 4.6 kB: 4002 kB, 2 kB over the line. No new dependency. Loading the card on demand would not
+// lower a total that counts every chunk.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4025);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {
