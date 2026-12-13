@@ -312,6 +312,9 @@ class Settings(BaseSettings):
     #: crowd out the others. 200 (owner decision of 2026-12-10, ADR 0282: prod opens 161 operations across
     #: 3 connectors) lets every operation through. The ones left out are named on the administrator's page.
     ask_source_tool_cap: int = Field(default=200, ge=1)
+    #: Above this estimate of their definitions' tokens, or above the cap, those tools are named in an index
+    #: and loaded when the model asks for them, not sent whole with every call (S63-139, ADR 0296). 0: never.
+    ask_direct_tool_tokens: int = Field(default=30_000, ge=0)
     #: What one `tools/list` as a person may take before Ask offers the full set instead (S63-130, ADR 0285).
     ask_person_listing_timeout_s: float = Field(default=3.0, gt=0)
     #: How long what a server lists for a person is kept, in this process (S63-130, ADR 0285). A discovery or

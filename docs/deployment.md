@@ -1232,6 +1232,12 @@ opened to the house assistant offer to one discussion turn, over all of them, ta
 connectors (ADR 0282). The ones left out are named on *Administration ›
 Ask* ([plugins](plugins.md#the-house-assistant-and-the-organisations-mcp-servers), [ADR 0277](adr/0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md)).
 
+`TRANIBOR_ASK_DIRECT_TOOL_TOKENS` (30000 by default; 0 switches it off) is the estimated weight above which those
+tools are no longer sent whole with every model call: the turn is offered one tool, `load_tools`, that names each
+of them with one sentence, and the model loads the ones it needs. The same happens when there are more tools than
+the cap, so none is left out. It concerns the platform's own loop; a personal runner's turn keeps the list and the
+cap ([ADR 0296](adr/0296-past-a-size-ask-names-its-tools-in-an-index-and-loads-the-ones-it-needs.md)).
+
 `TRANIBOR_TURN_SPEND_READBACK_TIMEOUT_S` (30 by default; 0 books at once what the loop measured) and
 `TRANIBOR_TURN_SPEND_READBACK_STEP_S` (1.5 by default) bound how long a discussion turn's settlement waits for
 the gateway to have written the turn's spend (LiteLLM writes it in batches, after the call), and the pause
