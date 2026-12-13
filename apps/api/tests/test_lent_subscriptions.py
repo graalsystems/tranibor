@@ -129,6 +129,10 @@ async def test_a_deployment_that_did_not_turn_it_on_serves_none_of_the_three_rou
         assert answer.status_code == 404, answer.text
         assert "TRANIBOR_LENT_SUBSCRIPTIONS" in answer.json()["detail"], "the refusal names the switch"
         assert TOKEN not in answer.text
+    # Whatever is sent: a body that is not the contract's is not read, so no 422 says the route is there.
+    malformed = await client.put(f"{ME}/anthropic", params=NORTHWIND, json={"token": TOKEN})
+    assert malformed.status_code == 404, malformed.text
+    assert TOKEN not in malformed.text
     assert await _rows() == [], "nothing was sealed"
 
     _switch(monkeypatch, True)
