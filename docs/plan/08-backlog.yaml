@@ -9157,7 +9157,7 @@ stories:
     acceptance:
       - "write_artifact stores Markdown as version 1 and edit_artifact makes version 2 from one replaced passage, with no file kept as a discussion file"
       - "An edit whose passage is not found answers with the current text, bounded, and makes no version"
-      - "The export of one revision to pptx, docx and xlsx is rendered once, served from the cache the second time, and is never a row"
+      - "The export of one revision to pptx, docx and xlsx is rendered once, served from memory the second time, and is never a row nor a stored object"
       - "The panel lists the versions the server numbered and previews the export with the viewers a ticket uses"
       - "The row records tranibor_ask_tool_definition_tokens before and after the two definitions"
     notes: "The rework of S63-137 (pull request #3096): its renderer, child process, panel and shared viewer stay; its storage and its versions by file name go."
@@ -9169,7 +9169,7 @@ stories:
     size: M
     depends_on: [S95-03]
     acceptance:
-      - "An artifact nobody kept is erased with its discussion, bytes and exports first"
+      - "An artifact nobody kept is erased with its discussion, bytes first"
       - "A kept artifact is still read, exported and listed after its discussion is erased"
       - "The page lists the person's kept artifacts with their layout, version and date, and opens one in the viewer"
   - id: S95-05
@@ -9216,7 +9216,7 @@ stories:
     size: M
     depends_on: [S95-04]
     acceptance:
-      - "The erasure by user deletes the person's heads, revisions, exports and grants, bytes first, and their readers get 404"
+      - "The erasure by user deletes the person's heads, revisions and grants, bytes first, and their readers get 404"
       - "An erasure the object store refuses deletes nothing and can be asked again"
       - "The erasure by subject deletes the revisions whose provenance names the subject"
       - "The upgrade notes say that kept artifacts live in the object store and that its backup is the deployment's to turn on"
