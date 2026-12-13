@@ -1,6 +1,6 @@
 # 0291 — Knowledge at scale: an external index, and per-document permissions on that path only
 
-- **Status**: proposed, 2026-12-12; story S93-01
+- **Status**: accepted, 2026-12-12; story S93-01 (built by S93-02 to S93-10, see "As built")
 - **Concerns**: a knowledge base (`index_backend`, `index_connector`, `index_config`), a `KnowledgeIndexBackend`
   port in the API (a built-in and an external implementation), the `knowledge_search` and `knowledge_read` tools,
   a new organisation connector kind `knowledge-index` (type `ecphoria`), the adapter family
@@ -82,7 +82,7 @@ the assistant and for external clients.
   pipeline's work and the riskiest part.
 - **An approximate index (HNSW) in Postgres**: moves the ceiling without removing the permission problem.
 
-## As built (S93-03 to S93-06)
+## As built (S93-03 to S93-09)
 
 What was built differs from the text above in these points; where they disagree, this section and the code win.
 
@@ -123,3 +123,16 @@ What was built differs from the text above in these points; where they disagree,
   `index_config` of an external base needs the administrator too, whoever owns the base, so a project's
   owners curate the base an administrator declared in their project and do not choose what it reads. A
   built-in base with a search `language` stays open to whoever may create a project's base.
+- **PostgreSQL was replayed** (S93-09): the two migrations go down and up over data, the search language is proven
+  against the database (the stemmed column, the lexical query, the refill after a change of language, the GIN
+  index), and a person's principals are read under forced row-level security. Three facts of that run bind the
+  text above. (1) `connected_accounts` has an owner-only policy: the principals of a person are complete only in a
+  session that names that person or runs in the platform scope, which the console, the MCP door, a run and an Ask
+  conversation do; a session that names nobody computes the person's principals without `atlassian:<subject>`
+  (fewer documents, never more). A new caller of `principals_of` must name the person it computes for. (2) Under
+  forced row-level security the application role cannot use any GIN index of `knowledge_chunks` (`@@` is not
+  leakproof): the plan of the lexical arm is a scan of the table's chunks with the match evaluated row by row
+  (read from `EXPLAIN` on a table of one row, not measured on a corpus), so a built-in base's lexical cost is
+  expected to grow with the chunks it scans, which is one more reason for the external index at scale. (3) A search over a French base asks `search_tsv` (words as written) and `search_tsv_lang` (stemmed)
+  together; an identifier such as `ZX-4412` is found by its letters (`zx`), since PostgreSQL's parser reads
+  `-4412` as one signed number.

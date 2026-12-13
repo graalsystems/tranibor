@@ -9082,3 +9082,46 @@ stories:
     acceptance:
       - "A person creates an external base, sees who refreshes its permissions, and reads a citation with its source"
       - "The reference documentation describes the two regimes"
+  - id: S93-07
+    title: "contract(api,web): the index fields of an external base"
+    stream: S93
+    sprint: 3
+    priority: 5
+    size: S
+    depends_on: [S93-03, S93-06]
+    acceptance:
+      - "KnowledgeBase.index declares restricted_documents, last_ingest_at and error, all nullable, and the web reads them through the generated type"
+      - "Removing one of them from the contract breaks the typecheck of the console"
+    notes: "contract-change."
+  - id: S93-08
+    title: "feat(api,web): an external base from a project's page, an administrator only"
+    stream: S93
+    sprint: 3
+    priority: 5
+    size: M
+    depends_on: [S93-03, S93-06]
+    acceptance:
+      - "A project's page creates an external base through the same declaration and the same refusals as the organisation route, and only an organisation administrator may create one or re-point it (its connector, its index configuration)"
+      - "A project owner who is not an administrator is refused with a sentence naming the organisation's knowledge page, and nothing is stored"
+  - id: S93-09
+    title: "test(api): PostgreSQL replayed for the knowledge migrations, the search language and the principals"
+    stream: S93
+    sprint: 3
+    priority: 5
+    size: M
+    depends_on: [S93-03, S93-04]
+    acceptance:
+      - "The two migrations of the stream are replayed down and up over data on a real PostgreSQL, and the schema they leave is the models' schema"
+      - "The search language is proven against the database: the stemmed column is filled with the base's configuration, the lexical query finds the plural through a French base and not through a simple one, a change of language refills the chunks already indexed, the GIN index exists"
+      - "A person's principals are proven under forced row-level security, for the console, the MCP door, a run and an Ask conversation"
+      - "The CI's two PostgreSQL commands are run in full and each failure is classified"
+  - id: S93-10
+    title: "ci(live): the nightly's variables for the Ecphoria knowledge live test"
+    stream: S93
+    sprint: 3
+    priority: 5
+    size: S
+    depends_on: [S93-04]
+    acceptance:
+      - "The nightly live job passes the ten variables of the Ecphoria knowledge test from secrets, and a test fails if the job stops passing one"
+    notes: "The repository holds none of these secrets yet: the row says no night has run it."

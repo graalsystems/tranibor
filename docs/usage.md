@@ -2717,9 +2717,12 @@ the documents it has and says why it stopped. A Confluence source keeps at most
 Every refusal names the limit, the setting that moves it and, beyond it, the external index
 (`index_backend: external`, ADR 0291). A base has a search `language` (`simple` by default, or `french`,
 `english`, `german`, `spanish`, `italian`, `dutch`, `portuguese`; built-in bases only): a word is also
-found by its stem and without its accents, and still verbatim; changing it reindexes the base in the
-background. On PostgreSQL the stems come from a second column, `search_tsv_lang`; on SQLite, from a light
-per-language rule.
+found by its stem and still verbatim; changing it refills the stems of the documents already indexed, in the
+background, without cutting or embedding them again. On PostgreSQL the stems come from PostgreSQL's own
+text-search configuration of the language, kept in a second column, `search_tsv_lang`, and the text is
+matched with its accents as written (an accent-less spelling does not find an accented word there, and a
+`simple` base does not find one by either spelling); on SQLite, the stems come from a light per-language rule
+that also folds accents.
 
 An upload (Word, PowerPoint, Excel, PDF, HTML, markdown, text, and structured text: YAML (`.yaml`,
 `.yml`), JSON, TOML; 20 MiB by default,

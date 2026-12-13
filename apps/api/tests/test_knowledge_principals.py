@@ -7,31 +7,10 @@ from typing import Any
 
 from httpx import AsyncClient
 
+from .kits.knowledge_principals import connected as _connected
+from .kits.knowledge_principals import org_id as _org_id
+from .kits.knowledge_principals import user as _user
 from .test_knowledge_rights import _uid
-
-
-async def _org_id() -> str:
-    from sqlalchemy import select
-    from tranibor_api.db.models import Organization
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs="*") as session:
-        return str(
-            (
-                await session.execute(select(Organization.id).where(Organization.slug == "northwind"))
-            ).scalar_one()
-        )
-
-
-async def _user(email: str) -> Any:
-    from sqlalchemy import select
-    from tranibor_api.db.models import User
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs="*") as session:
-        user = (await session.execute(select(User).where(User.email == email))).scalar_one()
-        session.expunge(user)
-        return user
 
 
 async def _principals(email: str | None, **base: Any) -> tuple[str, ...]:
@@ -63,33 +42,6 @@ async def _group(slug: str, external_id: str | None, members: list[str]) -> None
         await session.flush()
         for user_id in members:
             session.add(OrgGroupMember(org_id=org_id, group_id=group.id, user_id=user_id))
-
-
-async def _connected(
-    email: str, connector: str, subject: str | None, *, url: str, name: str | None = None
-) -> None:
-    from tranibor_api.db.models import ConnectedAccount, OrgConnector
-    from tranibor_api.db.session import session_scope
-
-    org_id = await _org_id()
-    user = await _user(email)
-    async with session_scope(orgs="*") as session:
-        session.add(
-            OrgConnector(
-                org_id=org_id, name=connector, kind="mcp", type="mcp", config={"url": url}, status="ok"
-            )
-        )
-        await session.flush()
-        session.add(
-            ConnectedAccount(
-                org_id=org_id,
-                user_id=user.id,
-                connector=connector,
-                # gitleaks:allow
-                secret_ref="store:x",
-                subject=subject,
-            )
-        )
 
 
 async def test_a_person_holds_their_lowercased_email(client: AsyncClient, admin: str) -> None:

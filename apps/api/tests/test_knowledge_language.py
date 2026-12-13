@@ -1,10 +1,21 @@
 """A built-in knowledge base has a search language (S93-04).
 
-Proven here, on SQLite: the language reaches the in-process ranking through light explicit rules (a plural
-finds its singular), a word as written stays findable in every language, a switch of language takes effect
-without re-indexing, the contract refuses an unknown language, and the migration goes up and down. NOT proven
-here: PostgreSQL's real stemming, the `search_tsv_lang` column and its GIN index (no PostgreSQL with
-pgvector on the machine that wrote this): only the SHAPE of the SQL is asserted, with a recording session."""
+Proven on SQLite (every run): the language reaches the in-process ranking through light explicit rules (a
+plural finds its singular), a word as written stays findable in every language, a switch of language takes
+effect without re-indexing, the contract refuses an unknown language, and the migration goes up and down.
+The SHAPE of the PostgreSQL statement is asserted with a recording session.
+
+Proven on a real PostgreSQL (the last section, `without_postgres`: it runs when `TRANIBOR_TEST_DATABASE_URL`
+names one, as the CI's `python` and `python-postgres` jobs do): `search_tsv_lang` is filled with the base's
+text-search configuration (a French base stems `factures` and `facture` to one lexeme, a `simple` base keeps
+them apart and leaves the column empty), the lexical query the index runs finds the plural through a French
+base and not through a simple one and still finds a word as written, a change of language re-fills the
+chunks already indexed (and empties them again), and the column's GIN index exists and is usable. The
+through-the-API tests below hold on both backends: on PostgreSQL with pgvector the search is `hybrid` and
+its vector arm answers every query with the nearest chunks, so an answer without a hit can never be asserted
+there; `_matched` reads the lexical arm instead, from the score (see it). NOT proven: the stemming of a
+language other than French, a corpus larger than a few chunks (the GIN index is checked to exist and to be
+usable by the planner, not for its speed), pgvector's index."""
 
 from __future__ import annotations
 
@@ -20,8 +31,10 @@ from tranibor_api.config import get_settings
 from tranibor_api.knowledge import index
 from tranibor_api.knowledge.language import LANGUAGES, config_of, query_terms, stem, tokens
 
+from .conftest import without_postgres
 from .kits.knowledge_external import alembic_config as _config
 from .kits.knowledge_external import insert_base as _insert
+from .kits.on_postgres import on_postgres  # noqa: F401 - a fixture, used by name
 
 BASE = "/api/v1/orgs/northwind/knowledge"
 INVOICES = (
@@ -41,10 +54,20 @@ async def _base(client: AsyncClient, slug: str, **fields: Any) -> None:
     await conversions.drain()
 
 
-async def _found(client: AsyncClient, slug: str, query: str) -> bool:
+async def _matched(client: AsyncClient, slug: str, query: str) -> bool:
+    """Whether the WORDS of the query match the base's text.
+
+    `in-process` and `full-text` rank by words only (the fake embedder's vectors share no word of three
+    letters with an unrelated query), so a hit is a match. `hybrid` (PostgreSQL with pgvector) fuses the
+    words with the nearest chunks, which the vector arm gives for ANY query: there a chunk carried by
+    the vector arm alone scores at most `1 / (RRF_K + 1)`, so only a chunk the words found too scores
+    more."""
     answer = await client.post(f"{BASE}/{slug}/search", json={"query": query})
     assert answer.status_code == 200, answer.text
-    return bool(answer.json()["hits"])
+    found = answer.json()
+    if found["mode"] != index.HYBRID:
+        return bool(found["hits"])
+    return any(hit["score"] > round(1 / (index.RRF_K + 1), 6) for hit in found["hits"])
 
 
 # ───────────────────────────── units ─────────────────────────────
@@ -107,16 +130,16 @@ async def test_a_french_base_finds_the_plural_of_a_word_a_simple_base_does_not(
     await _base(client, "french-base", language="french")
     assert (await client.get(f"{BASE}/simple-base")).json()["language"] == "simple"
     assert (await client.get(f"{BASE}/french-base")).json()["language"] == "french"
-    assert await _found(client, "simple-base", "dossier"), "a word as written is found"
-    assert not await _found(client, "french-base", "banque"), "an unrelated word stays unmatched"
-    assert await _found(client, "french-base", "dossiers"), "the plural of a word of the text"
-    assert not await _found(client, "simple-base", "dossiers"), "no stemming in a simple base"
+    assert await _matched(client, "simple-base", "dossier"), "a word as written is found"
+    assert not await _matched(client, "french-base", "banque"), "an unrelated word stays unmatched"
+    assert await _matched(client, "french-base", "dossiers"), "the plural of a word of the text"
+    assert not await _matched(client, "simple-base", "dossiers"), "no stemming in a simple base"
 
 
 async def test_a_word_as_written_is_found_in_every_language(client: AsyncClient, admin: str) -> None:
     await _base(client, "french-base", language="french")
-    assert await _found(client, "french-base", "ZX-4412")
-    assert await _found(client, "french-base", "facture")
+    assert await _matched(client, "french-base", "ZX-4412")
+    assert await _matched(client, "french-base", "facture")
 
 
 async def test_changing_the_language_takes_effect_on_the_documents_already_indexed(
@@ -125,15 +148,15 @@ async def test_changing_the_language_takes_effect_on_the_documents_already_index
     from tranibor_api.knowledge.conversion import conversions
 
     await _base(client, "wiki")
-    assert not await _found(client, "wiki", "dossiers")
+    assert not await _matched(client, "wiki", "dossiers")
     patched = await client.patch(f"{BASE}/wiki", json={"language": "french"})
     assert patched.status_code == 200 and patched.json()["language"] == "french", patched.text
     await conversions.drain()
-    assert await _found(client, "wiki", "dossiers")
+    assert await _matched(client, "wiki", "dossiers")
     back = await client.patch(f"{BASE}/wiki", json={"language": "simple"})
     assert back.status_code == 200
     await conversions.drain()
-    assert not await _found(client, "wiki", "dossiers")
+    assert not await _matched(client, "wiki", "dossiers")
 
 
 async def test_an_unknown_language_is_refused_and_an_external_base_takes_none(
@@ -235,3 +258,188 @@ def test_the_language_migration_goes_up_and_down_on_sqlite(
     finally:
         engine.dispose()
         get_settings.cache_clear()
+
+
+# ───────────────────────────── on a real PostgreSQL ─────────────────────────────
+
+
+#: Every test below runs on a PostgreSQL (migrated schema, non-superuser role, forced RLS): the lexical arm is
+#: asked directly, the column and its index are read from the database.
+def on_a_postgres(test: Callable[..., Any]) -> Callable[..., Any]:
+    return without_postgres(pytest.mark.usefixtures("on_postgres")(test))
+
+
+async def _base_id(slug: str) -> str:
+    from sqlalchemy import select
+    from tranibor_api.db.models import KnowledgeBase
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        return str(
+            (await session.execute(select(KnowledgeBase.id).where(KnowledgeBase.slug == slug))).scalar_one()
+        )
+
+
+async def _lexemes(slug: str) -> tuple[set[str], set[str], int]:
+    """The lexemes of `search_tsv_lang` and of `search_tsv` over a base's chunks, and how many chunks
+    hold NO `search_tsv_lang` (a `NULL` is not an empty vector)."""
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        rows = (
+            await session.execute(
+                text(
+                    "SELECT coalesce(tsvector_to_array(c.search_tsv_lang), ARRAY[]::text[]), "
+                    "tsvector_to_array(c.search_tsv), c.search_tsv_lang IS NULL "
+                    "FROM knowledge_chunks c JOIN knowledge_bases b ON b.id = c.knowledge_base_id "
+                    "WHERE b.slug = :slug"
+                ),
+                {"slug": slug},
+            )
+        ).all()
+    assert rows, f"the base `{slug}` has no chunk"
+    return (
+        {lexeme for row in rows for lexeme in row[0]},
+        {lexeme for row in rows for lexeme in row[1]},
+        sum(bool(row[2]) for row in rows),
+    )
+
+
+async def _lexical(slug: str, query: str) -> list[str]:
+    """What the index's lexical arm answers for a base, as the search runs it (`index._full_text`)."""
+    from tranibor_api.db.session import session_scope
+
+    base_id = await _base_id(slug)
+    async with session_scope(orgs="*") as session:
+        language = (
+            await session.execute(text("SELECT language FROM knowledge_bases WHERE id = :b"), {"b": base_id})
+        ).scalar_one()
+        return await index._full_text(session, [base_id], query, None, {base_id: str(language)})
+
+
+@on_a_postgres
+async def test_search_tsv_lang_is_filled_with_the_text_search_configuration_of_the_base(
+    client: AsyncClient, admin: str
+) -> None:
+    await _base(client, "simple-base")
+    await _base(client, "french-base", language="french")
+    stemmed, written, empty = await _lexemes("french-base")
+    assert {"factur", "dossi"} <= stemmed, (
+        "the French configuration stems `factures` and `facture` to one lexeme"
+    )
+    assert not {"factures", "dossiers"} & stemmed and empty == 0
+    assert {"factures", "facture", "dossier"} <= written, "`search_tsv` keeps the words as written, as before"
+    stemmed, written, empty = await _lexemes("simple-base")
+    assert stemmed == set() and empty > 0, "a `simple` base leaves the column empty: nothing changes for it"
+    assert {"factures", "facture"} <= written, "and `factures` and `facture` stay two words"
+
+
+@on_a_postgres
+async def test_the_lexical_query_finds_the_plural_through_a_french_base_and_not_a_simple_one(
+    client: AsyncClient, admin: str
+) -> None:
+    await _base(client, "simple-base")
+    await _base(client, "french-base", language="french")
+    assert await _lexical("french-base", "dossiers"), "the plural of a word of the text, through French"
+    assert await _lexical("french-base", "facture") == await _lexical("french-base", "factures") != []
+    assert await _lexical("simple-base", "dossiers") == [], "no stemming in a simple base"
+    assert await _lexical("simple-base", "dossier"), "a word as written is found by a simple base"
+    assert await _lexical("french-base", "banque") == [], (
+        "an unrelated word is not found, whatever the language"
+    )
+    for slug in ("simple-base", "french-base"):
+        assert await _lexical(slug, "ZX-4412"), f"an identifier as written is found through `{slug}`"
+        assert await _lexical(slug, "zx-4412"), "whatever the case of the query"
+
+
+@on_a_postgres
+async def test_a_base_of_another_language_does_not_lend_its_forms_to_a_simple_one(
+    client: AsyncClient, admin: str
+) -> None:
+    """Both asked together, as a search over several bases does: the French chunk is found by the
+    language's match too, the simple base's chunk only by the words as written."""
+    from tranibor_api.db.session import session_scope
+
+    await _base(client, "simple-base")
+    await _base(client, "french-base", language="french")
+    simple, french = await _base_id("simple-base"), await _base_id("french-base")
+    async with session_scope(orgs="*") as session:
+        both = await index._full_text(
+            session, [simple, french], "dossiers", None, {simple: "simple", french: "french"}
+        )
+        verbatim = await index._full_text(
+            session, [simple, french], "dossier", None, {simple: "simple", french: "french"}
+        )
+        owners = {
+            str(i): str(b)
+            for i, b in (
+                await session.execute(text("SELECT id, knowledge_base_id FROM knowledge_chunks"))
+            ).all()
+        }
+    assert {owners[key] for key in both} == {french}
+    assert {owners[key] for key in verbatim} == {simple, french}
+
+
+@on_a_postgres
+async def test_changing_the_language_refills_the_chunks_already_indexed_and_back(
+    client: AsyncClient, admin: str
+) -> None:
+    from tranibor_api.knowledge.conversion import conversions
+
+    await _base(client, "wiki")
+    assert (await _lexemes("wiki"))[0] == set(), "a simple base: no stemmed text"
+    assert await _lexical("wiki", "dossiers") == []
+
+    patched = await client.patch(f"{BASE}/wiki", json={"language": "french"})
+    assert patched.status_code == 200, patched.text
+    await conversions.drain()
+    stemmed, written, empty = await _lexemes("wiki")
+    assert {"factur", "dossi"} <= stemmed and empty == 0, "the same chunks, refilled in place"
+    assert {"factures", "dossier"} <= written, "`search_tsv`, the words as written, is not touched"
+    assert await _lexical("wiki", "dossiers"), "the plural now finds the documents indexed before the switch"
+
+    back = await client.patch(f"{BASE}/wiki", json={"language": "simple"})
+    assert back.status_code == 200, back.text
+    await conversions.drain()
+    stemmed, _, empty = await _lexemes("wiki")
+    assert stemmed == set() and empty > 0, "and empty again"
+    assert await _lexical("wiki", "dossiers") == []
+
+    again = await client.patch(f"{BASE}/wiki", json={"language": "french"})
+    assert again.status_code == 200, again.text
+    await conversions.drain()
+    assert await _lexical("wiki", "dossiers"), "and filled again"
+
+
+@on_a_postgres
+async def test_the_gin_index_of_the_stemmed_text_exists_and_the_planner_can_use_it(
+    client: AsyncClient, admin: str
+) -> None:
+    """Read as the database's superuser: the index is checked for what it is. NOT as the application
+    role. There, forced row-level security puts its policy first and `@@` is not a leakproof operator,
+    so PostgreSQL does not use ANY GIN index of the table (this one, nor `search_tsv`'s of S33-03): the
+    lexical arm reads the rows of the bases asked, through `knowledge_base_id`'s B-tree (a finding for
+    ADR 0291's scale limits, S93-09)."""
+    import asyncpg
+
+    from .conftest import PG_URL
+
+    await _base(client, "french-base", language="french")
+    connection = await asyncpg.connect(PG_URL.replace("postgresql+asyncpg://", "postgresql://"))
+    try:
+        definition = await connection.fetchval(
+            "SELECT indexdef FROM pg_indexes WHERE indexname = 'ix_knowledge_chunks_search_tsv_lang'"
+        )
+        async with connection.transaction():
+            await connection.execute("SET LOCAL enable_seqscan = off")
+            plan = "\n".join(
+                row[0]
+                for row in await connection.fetch(
+                    "EXPLAIN SELECT id FROM knowledge_chunks "
+                    "WHERE search_tsv_lang @@ to_tsquery(CAST('french' AS regconfig), 'dossiers')"
+                )
+            )
+    finally:
+        await connection.close()
+    assert definition is not None and "USING gin (search_tsv_lang)" in definition, definition
+    assert "Bitmap Index Scan on ix_knowledge_chunks_search_tsv_lang" in plan, plan
