@@ -22,7 +22,16 @@ import pytest
 from temporalio.exceptions import ApplicationError
 
 from .conftest import Fixture
-from .test_placement import GATEWAY_ONLY, PREFERRED, _prepared, _run, _scene, _start
+from .test_placement import (
+    GATEWAY_ONLY,
+    PREFERRED,
+    PROVIDER_HOST,
+    _prepared,
+    _reset,
+    _run,
+    _scene,
+    _start,
+)
 
 pytestmark = pytest.mark.asyncio
 
@@ -138,6 +147,31 @@ async def test_a_lent_run_starts_on_the_platform_s_executor_on_its_work_owner_s_
     assert stored.status == "running" and stored.executor_kind == "fake"
     row = {column.name: getattr(stored, column.name) for column in stored.__table__.columns}
     assert ADA_TOKEN not in json.dumps(row, default=str) and BOB_TOKEN not in json.dumps(row, default=str)
+
+
+async def test_a_lent_run_s_permissions_and_egress_name_its_provider_s_host(
+    setup: Fixture, lending: None
+) -> None:
+    """ADR 0264 §9 holds on the platform too: the vendor's CLI reaches its provider itself, from the
+    platform's pod, so the run's `Permissions` (the runner's CONNECT listener) and what the API derives
+    for the run's egress both name the provider's host. Without it the tunnel is refused and the run fails
+    after it started; the same policy with nothing lent stays on the gateway and gets no such host."""
+    from tranibor_api.services.network import run_provider_hosts
+
+    ids = await _scene(setup, ada_runner=None, personal_runner=SUBSCRIPTION_FIRST)
+    run = await _prepared(setup)
+    assert (run.executed_at, run.credential) == ("platform", "gateway")
+    assert PROVIDER_HOST not in run.stage_input["permissions"]["allow_domains"]
+    assert run_provider_hosts(await _run(run.id)) == ()
+
+    await _reset(setup)
+    await _lend(setup, ids["ada"], ADA_TOKEN)
+    run = await _prepared(setup)
+    assert (run.executed_at, run.credential) == ("platform", "subscription")
+    permissions = run.stage_input["permissions"]
+    assert PROVIDER_HOST in permissions["allow_domains"], permissions
+    assert PROVIDER_HOST not in permissions["deny_domains"]
+    assert run_provider_hosts(await _run(run.id)) == (PROVIDER_HOST,)
 
 
 async def test_what_the_initiator_lent_is_never_read_for_another_person_s_run(
