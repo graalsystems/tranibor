@@ -122,8 +122,7 @@ describe("the messages", () => {
 
   it("put every action of an answer in one row of small buttons, always shown under the last answer only", () => {
     wrap(<AskThread id="c1" conversation={two as never} />);
-    const rows = screen.getAllByTestId("message-actions");
-    const [first, , last] = rows;
+    const [first, last] = screen.getAllByTestId("answer").map((answer) => within(answer).getByTestId("message-actions"));
     for (const name of ["Copy", "Good answer", "Bad answer"]) {
       expect(within(first!).getByRole("button", { name })).toBeInTheDocument();
       expect(within(last!).getByRole("button", { name })).toBeInTheDocument();
@@ -134,13 +133,17 @@ describe("the messages", () => {
     expect(first).toHaveClass("focus-within:opacity-100");
     expect(last).toHaveAttribute("data-always");
     expect(last).not.toHaveClass("opacity-0");
-    // the person's last message: Edit, in its own row under the bubble
-    expect(within(rows[1]!).getByRole("button", { name: "Edit" })).toBeInTheDocument();
+    // the person's messages: Copy under each, Edit under the last only, in a row of their own under the bubble
+    const [earlier, latest] = screen.getAllByTestId("question").map((question) => within(question).getByTestId("message-actions"));
+    expect(within(earlier!).getByRole("button", { name: "Copy" })).toBeInTheDocument();
+    expect(within(earlier!).queryByRole("button", { name: "Edit" })).toBeNull();
+    expect(within(latest!).getByRole("button", { name: "Copy" })).toBeInTheDocument();
+    expect(within(latest!).getByRole("button", { name: "Edit" })).toBeInTheDocument();
   });
 
   it("shows the chosen thumb pressed and keeps the row in view while it is commented", () => {
     wrap(<AskThread id="c1" conversation={two as never} />);
-    const first = screen.getAllByTestId("message-actions")[0]!;
+    const first = within(screen.getAllByTestId("answer")[0]!).getByTestId("message-actions");
     fireEvent.click(within(first).getByRole("button", { name: "Bad answer" }));
     expect(within(first).getByRole("button", { name: "Bad answer" })).toHaveAttribute("aria-pressed", "true");
     expect(within(first).getByRole("button", { name: "Good answer" })).toHaveAttribute("aria-pressed", "false");

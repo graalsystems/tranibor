@@ -96,6 +96,7 @@ export const fr: Messages = {
   "ask.stopped": "Arrêté.", // lang: fr-ok
   "ask.copy": "Copier", // lang: fr-ok
   "ask.copied": "Copié", // lang: fr-ok
+  "ask.copyFailed": "Copie impossible : sélectionnez le texte", // lang: fr-ok
   "ask.details": "Détails de cette réponse", // lang: fr-ok
   "ask.detailsModel": "Modèle", // lang: fr-ok
   "ask.detailsTokensIn": "Jetons en entrée", // lang: fr-ok

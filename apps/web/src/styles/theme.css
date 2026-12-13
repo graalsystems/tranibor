@@ -129,9 +129,11 @@
     font-family: var(--g-font-mono);
   }
 
+  /* The full primary with its own ink: `primary-subtle` is also the ground of the person's bubble in a discussion,
+     where a selection drawn with it cannot be seen. */
   ::selection {
-    background: var(--g-primary-subtle);
-    color: var(--g-foreground);
+    background: var(--g-primary);
+    color: var(--g-primary-foreground);
   }
 
   /* The keyboard focus: the accent, 2 px. */

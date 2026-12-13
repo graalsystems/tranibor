@@ -190,8 +190,8 @@ export function spoken(content: string): string {
 }
 
 /**
- * What the person said: a soft bubble on the right, the images it attaches above it (S63-93), with Edit and Try
- * again under the last one.
+ * What the person said: a soft bubble on the right, the images it attaches above it (S63-93), with Copy under
+ * each (S63-135), and Edit and Try again under the last one.
  */
 function Question({
   content,
@@ -226,7 +226,7 @@ function Question({
           <Stamp at={at} />
         </div>
       )}
-      {(onEdit || onRetry) && <MessageActions onEdit={onEdit} onRetry={onRetry} align="end" />}
+      <MessageActions copy={spoken(content)} onEdit={onEdit} onRetry={onRetry} align="end" />
     </article>
   );
 }
