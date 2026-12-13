@@ -466,6 +466,13 @@ def test_the_mark_remembers_a_restricted_read_whichever_reason_came_first() -> N
             "tainted_by": "discussion_file",
             "restricted_read": True,
         }
+    # A mark older than its reason (`tainted_by` came after the mark): the only reason then was a restricted
+    # read, and an unknown one is read the same way. No mark, no restricted read.
+    unnamed: Any = SimpleNamespace(context={"tainted_restricted": True})
+    unknown: Any = SimpleNamespace(context={"tainted_restricted": True, "tainted_by": "later"})
+    unmarked: Any = SimpleNamespace(context={"tainted_by": "restricted_passage"})
+    assert read_restricted(unnamed) and read_restricted(unknown)
+    assert not read_restricted(unmarked) and not read_restricted(SimpleNamespace(context=None))
 
 
 # ───────────────────────── the web, an image, the platform ─────────────────────────

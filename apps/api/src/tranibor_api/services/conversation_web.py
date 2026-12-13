@@ -61,9 +61,11 @@ if TYPE_CHECKING:
 
 #: What first tainted the conversation: `restricted_passage`, `marked_work_item` or `discussion_file`.
 TAINTED_BY = "tainted_by"
-#: The reasons that are a restricted read (ADR 0114), and the key that remembers one made after a file had
-#: already marked the discussion (S95-05): `tainted_by` names the first reason only.
+#: The reasons that are a restricted read (ADR 0114), the one that is not, and the key that remembers a
+#: restricted read made after a file had already marked the discussion (S95-05): `tainted_by` names the first
+#: reason only.
 RESTRICTED_REASONS = frozenset({"restricted_passage", "marked_work_item"})
+FILE_REASON = "discussion_file"
 RESTRICTED_READ = "restricted_read"
 #: The slug prefix of a person's discussion-files base (ADR 0237).
 DISCUSSION_FILES_PREFIX = "discussion-files-"
@@ -114,9 +116,13 @@ def carry_mark(record: AgentSessionRecord, action: Any) -> dict[str, bool]:
 
 def read_restricted(record: AgentSessionRecord) -> bool:
     """Whether the discussion made a restricted read in the sense of ADR 0114: a passage of a restricted
-    base, or a work item marked by one. A file of the person's taints the discussion without being one."""
+    base, or a work item marked by one. A file of the person's taints the discussion without being one. A
+    mark that names no reason is a restricted read: it was the only reason there was before a mark named
+    one, and the doubt goes to the restriction."""
     context = record.context or {}
-    return bool(context.get(RESTRICTED_READ)) or context.get(TAINTED_BY) in RESTRICTED_REASONS
+    if context.get(RESTRICTED_READ):
+        return True
+    return is_tainted(record) and context.get(TAINTED_BY) != FILE_REASON
 
 
 def taint(record: AgentSessionRecord, reason: str) -> bool:
@@ -140,7 +146,7 @@ def taint_from_reads(
     for item in cited:
         slug = item.get("base") or ""
         if slug.startswith(DISCUSSION_FILES_PREFIX):
-            taint(record, "discussion_file")
+            taint(record, FILE_REASON)
         elif getattr(by_slug.get(slug), "restricted", False):
             taint(record, "restricted_passage")
 
