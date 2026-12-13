@@ -751,7 +751,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.artifacts.col.layout": "Mise en page", // lang: fr-ok
   "shell.artifacts.col.version": "Dernière version", // lang: fr-ok
   "shell.artifacts.col.written": "Dernière écriture", // lang: fr-ok
-  "shell.artifacts.col.discussion": "Discussion", // lang: fr-ok
+  "shell.artifacts.col.discussion": "Sa discussion", // lang: fr-ok
   "shell.artifacts.open": "Ouvrir {name}", // lang: fr-ok
   "shell.artifacts.openDiscussion": "Ouvrir la discussion", // lang: fr-ok
   "shell.artifacts.discussionErased": "Effacée", // lang: fr-ok

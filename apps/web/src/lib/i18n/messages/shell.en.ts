@@ -733,7 +733,7 @@ export const shell = {
   "shell.artifacts.col.layout": "Layout",
   "shell.artifacts.col.version": "Latest version",
   "shell.artifacts.col.written": "Last written",
-  "shell.artifacts.col.discussion": "Discussion",
+  "shell.artifacts.col.discussion": "Its discussion",
   "shell.artifacts.open": "Open {name}",
   "shell.artifacts.openDiscussion": "Open the discussion",
   "shell.artifacts.discussionErased": "Erased",

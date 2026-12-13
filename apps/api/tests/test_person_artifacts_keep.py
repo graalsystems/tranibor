@@ -365,7 +365,13 @@ async def _a_discussion_with_kept_and_not_kept(
     for kept in ("plan", "report"):
         assert (await client.put(f"{API}/artifacts/{ids[kept]}/keep")).status_code == 200
     assert len(store.objects) == 2
+    # An export of the one nobody kept was asked for: this process holds its rendered bytes for a while.
+    assert (await _exported(client, ids["notes"])).status_code == 200
     return ids
+
+
+async def _exported(client: AsyncClient, head: str) -> Any:
+    return await client.get(f"{API}/artifacts/{head}/versions/1/export", params={"format": "docx"})
 
 
 async def _nothing_went(client: AsyncClient, store: FakeObjectStore, ids: dict[str, str]) -> None:
@@ -395,6 +401,7 @@ async def _only_the_kept_are_left(
     for gone in (notes, deck):
         assert (await client.get(f"{API}/artifacts/{gone}")).status_code == 404
         assert (await client.get(f"{API}/artifacts/{gone}/versions/1/content")).status_code == 404
+    assert (await _exported(client, notes)).status_code == 404, "its export is served to no one any more"
 
     # Read: the head, the revision with its provenance, its content checked against its digest.
     head = (await client.get(f"{API}/artifacts/{plan}")).json()

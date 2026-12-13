@@ -176,6 +176,21 @@ describe("the Artifacts page", () => {
     expect(mocks.deleteArtifact).not.toHaveBeenCalled();
   });
 
+  it("lets one go from its preview: it leaves the list, and the preview stays open with the toggle released", async () => {
+    mocks.unkeepArtifact.mockResolvedValue({ ...PLAN, kept: false, kept_at: null });
+    view();
+    fireEvent.click(within(await row("a1")).getByRole("button", { name: "Open Plan" }));
+    const opened = await screen.findByRole("complementary", { name: "Preview of Plan" });
+    const toggle = within(opened).getByRole("button", { name: "Keep" });
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-pressed", "true"));
+    mocks.myArtifacts.mockResolvedValue(page(DECK));
+    fireEvent.click(toggle);
+    await waitFor(() => expect(mocks.unkeepArtifact).toHaveBeenCalledWith("a1"));
+    await waitFor(() => expect(within(screen.getByRole("table", { name: "Artifacts you kept" })).queryByTestId("artifact-a1")).not.toBeInTheDocument());
+    expect(screen.getByRole("complementary", { name: "Preview of Plan" })).toBeInTheDocument();
+    expect(within(opened).getByRole("button", { name: "Keep" })).toHaveAttribute("aria-pressed", "false");
+  });
+
   it("erases one after a confirmation that names it, and closes its preview", async () => {
     mocks.deleteArtifact.mockResolvedValue(undefined);
     view();
