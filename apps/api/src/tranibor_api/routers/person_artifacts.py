@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """The artifacts a person holds (S95-02, ADR 0295): `GET /me/artifacts`, `GET|DELETE /artifacts/{id}`,
-`GET /artifacts/{id}/versions/{version}`, its `/content` and its `/export` (S95-03).
+`PUT|DELETE /artifacts/{id}/keep` (S95-04), `GET /artifacts/{id}/versions/{version}`, its `/content` and its
+`/export` (S95-03).
 
 A person's artifact is its owner's alone: another member, and an administrator whatever their role, is
 answered 404 on every one of these, as if it did not exist. No route here selects a head or a revision: each
 gets its head from `person_artifacts.readable_head` or `list_heads`, which ask `artifact_access.readable`
-(ADR 0295 §8). Nothing is written here: a revision is written by the assistant's tools (S95-03,
+(ADR 0295 §8). No revision is written here: one is written by the assistant's tools (S95-03,
 `services.conversation_documents`), and an export is rendered, never stored (`services.artifact_exports`).
+Keeping is the one gesture a person makes on a head here, besides erasing it.
 """
 
 from __future__ import annotations
@@ -37,6 +39,9 @@ def _dto(listed: person_artifacts.Listed) -> ArtifactHeadDto:
         title=head.title,
         layout=head.layout if head.layout in person_artifacts.LAYOUTS else None,
         origin=head.origin,
+        origin_exists=listed.origin_exists,
+        kept=head.kept_at is not None,
+        kept_at=head.kept_at,
         version=listed.version,
         type=listed.type,
         media_type=listed.media_type,
@@ -55,9 +60,14 @@ async def list_my_artifacts(
     conversation: Annotated[
         str | None, Query(max_length=64, description="only those this discussion wrote")
     ] = None,
+    kept: Annotated[
+        bool | None, Query(description="only those the caller kept (true) or did not (false)")
+    ] = None,
 ) -> ArtifactHeadPage:
     """The caller's own artifacts, the last written first, one page at a time (ADR 0206)."""
-    listed, meta = await person_artifacts.list_heads(session, principal, page, conversation=conversation)
+    listed, meta = await person_artifacts.list_heads(
+        session, principal, page, conversation=conversation, kept=kept
+    )
     return ArtifactHeadPage(items=[_dto(item) for item in listed], meta=meta)
 
 
@@ -79,6 +89,24 @@ async def delete_artifact(id: str, session: Db, principal: Me) -> Response:
     head = await person_artifacts.readable_head(session, principal, id)
     await person_artifacts.erase_head(session, object_store(), head, principal)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.put("/artifacts/{id}/keep", response_model=ArtifactHeadDto, operation_id="keepArtifact")
+async def keep_artifact(id: str, session: Db, principal: Me) -> ArtifactHeadDto:
+    """The owner keeps the artifact (ADR 0295 §6): it outlives its discussion. Asked again, nothing changes:
+    the first date stays, and no second audit row is written."""
+    head = await person_artifacts.readable_head(session, principal, id)
+    await person_artifacts.keep_head(session, head, principal)
+    return _dto(await person_artifacts.shown(session, head))
+
+
+@router.delete("/artifacts/{id}/keep", response_model=ArtifactHeadDto, operation_id="unkeepArtifact")
+async def unkeep_artifact(id: str, session: Db, principal: Me) -> ArtifactHeadDto:
+    """The owner stops keeping the artifact: it is erased with its discussion again. 409 once that discussion
+    no longer exists: the artifact would belong to nothing, so it is erased instead."""
+    head = await person_artifacts.readable_head(session, principal, id)
+    await person_artifacts.unkeep_head(session, head, principal)
+    return _dto(await person_artifacts.shown(session, head))
 
 
 @router.get("/artifacts/{id}/versions/{version}", response_model=Artifact, operation_id="getArtifactVersion")

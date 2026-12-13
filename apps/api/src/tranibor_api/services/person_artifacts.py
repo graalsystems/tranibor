@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The artifacts a person holds (S95-02, ADR 0295 §2, §3, §6 and §8): heads, their revisions, their erasure.
+"""The artifacts a person holds (S95-02, ADR 0295 §2, §3, §6 and §8): heads, their revisions, their keeping
+(S95-04) and their erasure.
 
 A person's output has a head (`ArtifactHead`: its name, its layout, the discussion that first wrote it) and
 revisions, which are rows of `artifacts` recorded by the rules of any revision (`services.artifacts`, ADR
@@ -17,7 +18,9 @@ platform's.
 
 It lives as long as the discussion that wrote it: `erase_of_conversation` is called where a discussion is
 erased (a person's deletion, the retention loop, the erasures by user and by subject), bytes first and rows
-after. A head whose `kept_at` is set is left: keeping is a later story's gesture (S95-04).
+after. A head whose `kept_at` is set is left. Keeping is its owner's gesture (S95-04, §6): `keep_head` sets
+`kept_at`, `unkeep_head` clears it while the discussion still exists, and refuses once it is gone, since the
+artifact would then belong to nothing and never be erased.
 """
 
 from __future__ import annotations
@@ -27,7 +30,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
@@ -45,7 +48,7 @@ from tranibor_core import utcnow
 
 from ..audit import record as audit
 from ..db.models import AgentSessionRecord, ArtifactHead, ArtifactRecord, Organization
-from ..errors import ApiError, not_found, upstream
+from ..errors import ApiError, conflict, not_found, upstream
 from ..keyset import keyset_page
 from ..logging import get_logger
 from ..rbac import Principal
@@ -100,6 +103,8 @@ class Listed:
     written_at: datetime | None = None
     #: Whether that latest revision is restricted (ADR 0295 §10); an earlier one may not be.
     restricted: bool = False
+    #: Whether the discussion that first wrote it still exists (`origin` outlives it, ADR 0295 §2).
+    origin_exists: bool = False
 
 
 def storage_key(org_id: str, user_id: str, head_id: str, digest: str) -> str:
@@ -298,16 +303,24 @@ async def readable_head(session: AsyncSession, principal: Principal, head_id: st
 
 
 async def list_heads(
-    session: AsyncSession, principal: Principal, page: Page, *, conversation: str | None = None
+    session: AsyncSession,
+    principal: Principal,
+    page: Page,
+    *,
+    conversation: str | None = None,
+    kept: bool | None = None,
 ) -> tuple[list[Listed], PageMeta]:
     """One page of the heads `principal` reads, the last written first (ADR 0206); `conversation` keeps those
-    one discussion wrote. Each comes with what its latest revision is."""
+    one discussion wrote, `kept` those the person kept (`True`) or did not (`False`). Each comes with what its
+    latest revision is."""
     organisations = select(Organization.id).where(Organization.slug.in_(sorted(principal.org_roles)))
     query = select(ArtifactHead).where(
         ArtifactHead.owner_user_id == principal.user_id, ArtifactHead.org_id.in_(organisations)
     )
     if conversation is not None:
         query = query.where(ArtifactHead.origin == conversation)
+    if kept is not None:
+        query = query.where(ArtifactHead.kept_at.is_not(None) if kept else ArtifactHead.kept_at.is_(None))
 
     async def keep(heads: list[ArtifactHead]) -> list[ArtifactHead]:
         return [head for head in heads if artifact_access.readable(principal, head)]
@@ -359,17 +372,40 @@ async def _listed(session: AsyncSession, heads: list[ArtifactHead]) -> list[List
         )
     )
     latest = {row.head_id: row for row in rows}
+    alive = await _discussions_that_exist(session, heads)
     listed: list[Listed] = []
     for head in heads:
         row = latest.get(head.id)
+        exists = (head.origin, head.owner_user_id) in alive
         listed.append(
-            Listed(head)
+            Listed(head, origin_exists=exists)
             if row is None
             else Listed(
-                head, row.version, row.type, row.media_type, row.size, row.created_at, bool(row.restricted)
+                head,
+                row.version,
+                row.type,
+                row.media_type,
+                row.size,
+                row.created_at,
+                bool(row.restricted),
+                origin_exists=exists,
             )
         )
     return listed
+
+
+async def _discussions_that_exist(session: AsyncSession, heads: list[ArtifactHead]) -> set[tuple[str, str]]:
+    """The (discussion, person) pairs among the heads' origins that are still a discussion of that person:
+    `origin` is text with no foreign key, and names nothing once its discussion is erased (ADR 0295 §6)."""
+    origins = sorted({head.origin for head in heads})
+    if not origins:
+        return set()
+    rows = await session.execute(
+        select(AgentSessionRecord.id, AgentSessionRecord.user_id).where(
+            AgentSessionRecord.id.in_(origins), AgentSessionRecord.kind == "conversation"
+        )
+    )
+    return {(row.id, row.user_id) for row in rows}
 
 
 async def shown(session: AsyncSession, head: ArtifactHead) -> Listed:
@@ -414,6 +450,81 @@ async def revision_of(session: AsyncSession, head: ArtifactHead, version: int) -
     if row is None:
         raise not_found("Artifact", f"{head.id}@{version}")
     return row
+
+
+# -- keeping ------------------------------------------------------------------------------------------------
+
+
+async def _set_kept(session: AsyncSession, head: ArtifactHead, *, kept: bool) -> bool:
+    """Sets or clears `kept_at` in one statement that names the state it leaves, so that two calls at once
+    make one change; whether this call made it. `updated_at` is when the artifact was last WRITTEN (what the
+    listing sorts on): it is handed back as it was, or the column's `onupdate` would move it."""
+    changed = await session.execute(
+        update(ArtifactHead)
+        .where(
+            ArtifactHead.id == head.id,
+            ArtifactHead.kept_at.is_(None) if kept else ArtifactHead.kept_at.is_not(None),
+        )
+        .values(kept_at=utcnow() if kept else None, updated_at=ArtifactHead.updated_at)
+        .execution_options(synchronize_session=False)
+    )
+    await session.refresh(head)
+    return bool(changed.rowcount)  # type: ignore[attr-defined]
+
+
+def _the_owners(principal: Principal, head: ArtifactHead) -> None:
+    """Keeping is the owner's gesture, not a reader's: 404 for anyone else, as if it did not exist."""
+    if not artifact_access.owns(principal, head):
+        raise not_found("Artifact", head.id)
+
+
+async def keep_head(session: AsyncSession, head: ArtifactHead, principal: Principal) -> bool:
+    """The owner keeps the artifact (ADR 0295 §6): it then outlives its discussion, until its owner erases
+    it. Whether this call kept it: a second call changes nothing, keeps the first date and leaves no audit
+    row. One audit row for a real change: who, which head and name, never the content."""
+    _the_owners(principal, head)
+    if not await _set_kept(session, head, kept=True):
+        return False
+    await audit(
+        session,
+        principal,
+        "artifact.keep",
+        org_id=head.org_id,
+        target_type="artifact",
+        target_id=head.id,
+        name=head.name,
+        origin=head.origin,
+    )
+    return True
+
+
+async def unkeep_head(session: AsyncSession, head: ArtifactHead, principal: Principal) -> bool:
+    """The owner stops keeping the artifact: it lives as long as its discussion again. Whether this call
+    changed it (one audit row then; none for an artifact that was not kept).
+
+    Refused (409) once the discussion is gone: the artifact would belong to nothing, and nothing would ever
+    erase it. Its owner erases it instead."""
+    _the_owners(principal, head)
+    if head.kept_at is None:
+        return False
+    if (head.origin, head.owner_user_id) not in await _discussions_that_exist(session, [head]):
+        raise conflict(
+            "the discussion that wrote this artifact no longer exists: it stays kept until you erase it "
+            f"(`DELETE /artifacts/{head.id}`)"
+        )
+    if not await _set_kept(session, head, kept=False):
+        return False
+    await audit(
+        session,
+        principal,
+        "artifact.unkeep",
+        org_id=head.org_id,
+        target_type="artifact",
+        target_id=head.id,
+        name=head.name,
+        origin=head.origin,
+    )
+    return True
 
 
 # -- erasing ------------------------------------------------------------------------------------------------

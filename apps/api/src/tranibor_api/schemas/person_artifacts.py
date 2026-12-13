@@ -23,6 +23,13 @@ class ArtifactHeadDto(Dto):
     layout: Literal["document", "slides", "sheet"] | None = None
     #: The id of the discussion that first wrote it; it may name a discussion that no longer exists.
     origin: str
+    #: Whether that discussion still exists (S95-04): false once it was erased, which only a kept artifact
+    #: outlives. Nothing opens the discussion then.
+    origin_exists: bool = False
+    #: Whether its owner kept it (S95-04, ADR 0295 §6), and since when: a kept artifact outlives its
+    #: discussion; one that is not is erased with it.
+    kept: bool = False
+    kept_at: datetime | None = None
     #: The latest revision: its number, its type, its media type and its size in bytes.
     version: int | None = None
     type: str | None = None
