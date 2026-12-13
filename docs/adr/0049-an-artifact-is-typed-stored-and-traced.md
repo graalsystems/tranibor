@@ -1,5 +1,7 @@
 # 0049 — An artifact is typed, stored and traced
 
+> **Amended by [ADR 0293](0293-ask-writes-files-the-core-renders-from-markdown.md)** (2026-12-13): §8: the core lays out simple Office files from Markdown for Ask; templates, charts and media stay out.
+
 - **Status**: accepted, 2026-10-12
 - **Concerns**: the artifact contract (`packages/contracts`, `artifact.schema.json`), the API and its
   object store, the runner's workspace, the work item page; builds on

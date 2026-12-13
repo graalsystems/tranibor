@@ -50,6 +50,7 @@ from ..schemas.agent_sessions import (
     AgentStep,
     AgentTurnUsage,
     Conversation,
+    ConversationFile,
     SourceKind,
     StepKind,
 )
@@ -65,6 +66,8 @@ STEP, SOURCE, PROPOSAL = "step", "source", "proposal"
 JOURNAL_STEP, JOURNAL_SOURCE, JOURNAL_REACH = "turn.step", "turn.source", "turn.reach"
 #: A draft left for the person (S63-64, `conversation_decision_drafts`): ids only.
 JOURNAL_DRAFT = "turn.draft"
+#: A file the turn left in the discussion (ADR 0293, `conversation_documents`): its id only.
+JOURNAL_FILE = "turn.file"
 #: What the turn cost (S63-87): model, tokens, tool calls, money, time; written when the turn settles.
 JOURNAL_USAGE = "turn.usage"
 #: The `events` a client may ask for, by the event each one switches on.
@@ -104,6 +107,7 @@ _KNOWN: dict[str, tuple[StepKind, str, str]] = {
     "list_pending_decisions": ("read", "Looking at the decisions waiting", "Looked at the decisions waiting"),
     "get_pending_decision": ("read", "Reading the decision", "Read the decision"),
     "draft_decision": ("propose", "Preparing your answer", "Prepared your answer"),
+    "create_file": ("file", "Writing {what}", "Wrote {what}"),
     "run_task": ("research", "Starting the task", "Started the task"),
     "launch_status": ("read", "Checking what was started", "Checked what was started"),
 }
@@ -212,6 +216,9 @@ def _what(
         return _generic("project")
     if name == "read_artifact":
         found = str(arguments.get("name") or arguments.get("artifact") or "")
+        return _What(found) if found else _generic("file")
+    if name == "create_file":
+        found = str(arguments.get("filename") or "").strip()[:120]
         return _What(found) if found else _generic("file")
     return _What(title) if title else _generic("something")
 
@@ -474,7 +481,9 @@ class TurnObserver:
             name, arguments, result, title=title, family=family, bases=self.bases, named=self.named
         )
         await self._flush()
-        step = _step(step_id, done, "done")
+        # "Wrote the deck" over a file that does not exist would be a lie (ADR 0293).
+        refused = name == "create_file" and "not created:" in result
+        step = _step(step_id, started, "failed") if refused else _step(step_id, done, "done")
         await self._journal_step(step)
         await self._send(STEP, _live(step, name, arguments))
         return result
@@ -728,6 +737,39 @@ def _date_questions(
             message.at = _aware(when)
 
 
+#: The journal rows a turn collects: where each goes, and how it is read.
+_COLLECTED: dict[str, tuple[str, Callable[[Any], Any]]] = {
+    JOURNAL_STEP: ("steps", AgentStep.model_validate),
+    JOURNAL_SOURCE: ("sources", AgentSource.model_validate),
+    JOURNAL_DRAFT: ("decisions", AgentDecision.model_validate),
+    JOURNAL_FILE: ("files", lambda payload: str((payload or {}).get("file") or "")),
+}
+
+
+async def _give_files(
+    session: AsyncSession, conversation: Conversation, matched: dict[int, dict[str, Any]]
+) -> None:
+    """`messages[].files` (ADR 0293): one erased since is not shown, and one written twice with the same
+    content is one file."""
+    from .discussion_files import produced_files
+
+    if not any(turn["files"] for turn in matched.values()):
+        return
+    held = await produced_files(session, conversation.id)
+    for index, turn in matched.items():
+        conversation.messages[index].files = [
+            ConversationFile(
+                id=f.id,
+                filename=f.filename,
+                size=f.size,
+                created_at=f.created_at,
+                state="ready",
+                title=f.title,
+            )
+            for f in (held[i] for i in dict.fromkeys(turn["files"]) if i in held)
+        ]
+
+
 async def attach_to_messages(session: AsyncSession, conversation: Conversation) -> Conversation:
     """`messages[].steps[]`, `messages[].sources[]`, `messages[].response` and `messages[].usage`: each
     completed turn's steps, sources, answer number and cost go to the answer that turn gave (matched by its
@@ -747,6 +789,7 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
                             JOURNAL_SOURCE,
                             JOURNAL_REACH,
                             JOURNAL_DRAFT,
+                            JOURNAL_FILE,
                             JOURNAL_USAGE,
                         ]
                     ),
@@ -773,17 +816,15 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
                 "sources": [],
                 "reach": None,
                 "decisions": [],
+                "files": [],
                 "text": None,
                 "response": None,
                 "usage": None,
             }
             turns.append(current_turn)
-        elif type_ == JOURNAL_STEP and current_turn is not None:
-            current_turn["steps"].append(AgentStep.model_validate(payload))
-        elif type_ == JOURNAL_SOURCE and current_turn is not None:
-            current_turn["sources"].append(AgentSource.model_validate(payload))
-        elif type_ == JOURNAL_DRAFT and current_turn is not None:
-            current_turn["decisions"].append(AgentDecision.model_validate(payload))
+        elif type_ in _COLLECTED and current_turn is not None:
+            name, read = _COLLECTED[type_]
+            current_turn[name].append(read(payload))
         elif type_ == JOURNAL_REACH and current_turn is not None:
             current_turn["reach"] = AgentReach.model_validate(payload)
         elif type_ == JOURNAL_USAGE and current_turn is not None:
@@ -820,4 +861,5 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
             position = found + 1
             matched[index] = turn
     _date_questions(conversation, matched, asked)
+    await _give_files(session, conversation, matched)
     return conversation

@@ -7,7 +7,7 @@ import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type React
 import { MarkdownView } from "@/components/markdown-view";
 import { Badge, ErrorNote } from "@/components/ui";
 import { citationsOf, connectLinksOf, connectLinksOfSteps } from "@/lib/assistants";
-import { assistantsApi, type Conversation, type ConversationMessage } from "@/lib/assistants-api";
+import { assistantsApi, type Conversation, type ConversationFile, type ConversationMessage } from "@/lib/assistants-api";
 import { cn } from "@/lib/cn";
 import { effortOf } from "@/lib/effort";
 import { clockOrDate, fullDate } from "@/lib/format";
@@ -25,6 +25,7 @@ import { PrepareAnswer } from "./prepare-answer";
 import { DecisionInline } from "./decision-inline";
 import { MessageImages } from "./discussion-images";
 import { ConnectCards, withoutLinks } from "./connect-card";
+import { FileCards } from "./file-cards";
 import { AnswerDetails } from "./answer-details";
 import { MessageActions } from "./message-actions";
 import { ResearchCards, ReportSummary, SuggestedResearch, jobsKey } from "./research-card";
@@ -122,6 +123,8 @@ function Answer({
   last,
   decisions,
   onRunner,
+  onOpenFile,
+  openFile,
 }: {
   message: ConversationMessage;
   index: number;
@@ -133,6 +136,8 @@ function Answer({
   decisions: ReadonlySet<string>;
   /** The conversation runs on the person's runner: its answers show no cost. */
   onRunner: boolean;
+  onOpenFile?: (file: ConversationFile) => void;
+  openFile?: string | null;
 }) {
   const { t } = useMessages();
   const sources = message.sources ?? [];
@@ -150,6 +155,7 @@ function Answer({
         </h2>
         <StepList steps={message.steps ?? []} settled />
         <MarkdownView prose text={text} sources={sources} idPrefix={prefix} sourceLabel={(n) => t("ask.sourceN", { n })} links="safe" />
+        <FileCards conversation={conversation} files={message.files ?? []} onOpen={onOpenFile} open={openFile} />
         <SourceList sources={sources} idPrefix={prefix} />
         <ReachLine reach={message.reach} />
         {(message.decisions ?? []).filter((d) => decisions.has(d.request)).map((d) => (
@@ -245,12 +251,18 @@ export function AskThread({
   conversation,
   detach = false,
   after,
+  onOpenFile,
+  openFile,
 }: {
   id: string;
   conversation: Conversation | undefined;
   /** The turn survives the client (the side panel closes, the person navigates): ADR 0154 §4. */
   detach?: boolean;
   after?: ReactNode;
+  /** Previews a file an answer wrote (ADR 0293); without it, the card only downloads. */
+  onOpenFile?: (file: ConversationFile) => void;
+  /** The id of the file previewed now. */
+  openFile?: string | null;
 }) {
   const { t } = useMessages();
   const turn = useTurn(id, { detach });
@@ -468,6 +480,8 @@ export function AskThread({
               message={m}
               index={index}
               conversation={id}
+              onOpenFile={onOpenFile}
+              openFile={openFile}
               onRunner={conversation?.placement === "personal_runner"}
               last={index === lastAnswer && idle}
               prepare={idle ? prepare : undefined}

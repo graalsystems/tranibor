@@ -233,6 +233,8 @@ export const fr: Messages = {
   "ask.step.get_pending_decision.done": "Décision lue", // lang: fr-ok
   "ask.step.draft_decision.doing": "Préparation de votre réponse", // lang: fr-ok
   "ask.step.draft_decision.done": "Votre réponse est préparée", // lang: fr-ok
+  "ask.step.create_file.doing": "Rédaction de {what}", // lang: fr-ok
+  "ask.step.create_file.done": "{what} : rédigé", // lang: fr-ok
   "ask.step.run_task.doing": "Démarrage de la tâche", // lang: fr-ok
   "ask.step.run_task.done": "Tâche lancée", // lang: fr-ok
   "ask.step.launch_status.doing": "Vérification de ce qui a été lancé", // lang: fr-ok
@@ -339,6 +341,16 @@ export const fr: Messages = {
   "ask.imageClose": "Fermer l'image", // lang: fr-ok
   "ask.imagesOfMessage": "{n} images jointes", // lang: fr-ok
   "ask.imageUnnamed": "Image",
+  "ask.files": "Fichiers rédigés", // lang: fr-ok
+  "ask.filePreview": "Aperçu de {name}", // lang: fr-ok
+  "ask.filePreviewed": "{name}, affiché dans l’aperçu", // lang: fr-ok
+  "ask.fileDownload": "Télécharger {name}", // lang: fr-ok
+  "ask.download": "Télécharger", // lang: fr-ok
+  "ask.filePanel": "Aperçu de {name}", // lang: fr-ok
+  "ask.fileVersion": "Version", // lang: fr-ok
+  "ask.fileVersionN": "Version {n} sur {total}", // lang: fr-ok
+  "ask.fileLoading": "Chargement du fichier…", // lang: fr-ok
+  "ask.fileUnavailable": "Le fichier n’a pas pu être lu : {reason}", // lang: fr-ok
   "next.dead.title": "Arrêté par une erreur", // lang: fr-ok
   "next.dead.detail": "Il ne bougera plus tant qu'il n'est pas relancé.", // lang: fr-ok
   "next.dead.detailIn":

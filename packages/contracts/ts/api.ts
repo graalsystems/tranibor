@@ -2288,6 +2288,8 @@ export type ConversationMessage = {
   reach?: AgentReach | null;
   /** S63-64: the requests this answer left a draft for; the console shows each under the decision bar. */
   decisions?: Array<AgentDecision>;
+  /** ADR 0293: the files the turn of this answer wrote, those the discussion still holds; `GET .../files` lists the person's own only. `.../files/{id}/content` serves each. */
+  files?: Array<ConversationFile>;
   /** S63-78: on the notice a finished task posted, its report (summary, numbered sources, link), read from the quoted message the transcript leaves out; null elsewhere. */
   report?: ConversationReport | null;
   /** S63-93: the discussion's images this message of the person attached (ids of `GET .../files`; `.../files/{id}/content` serves each). */

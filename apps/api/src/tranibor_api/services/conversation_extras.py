@@ -40,6 +40,8 @@ class ConversationExtras:
     #: `web_search` (S63-72), when the version names it, the space's policy lets it through and the
     #: discussion has read nothing restricted.
     web: dict[str, LoopTool] = field(default_factory=dict)
+    #: `create_file` (ADR 0293): a file the house assistant leaves in the discussion.
+    files: dict[str, LoopTool] = field(default_factory=dict)
 
     @property
     def loop_tools(self) -> list[LoopTool]:
@@ -54,6 +56,7 @@ class ConversationExtras:
             + list(self.platform.values())
             + list(self.reads.values())
             + list(self.web.values())
+            + list(self.files.values())
         )
 
     def serves(self, name: str) -> bool:
@@ -68,6 +71,7 @@ class ConversationExtras:
             or name in self.platform
             or name in self.reads
             or name in self.web
+            or name in self.files
         )
 
     async def call(self, session: AsyncSession, name: str, arguments: dict[str, Any]) -> str:
@@ -83,6 +87,10 @@ class ConversationExtras:
             from .conversation_platform import call as platform_call
 
             return await platform_call(session, self.record, name, arguments)
+        if name in self.files:
+            from .conversation_documents import call as write_file
+
+            return await write_file(session, self.record, arguments)
         if name in self.tasks:
             from .conversation_tasks import call as run_task
 
@@ -130,6 +138,7 @@ async def conversation_extras(
 
     extras.launches = await offered_launches(session, record)
     from .conversation_decision_drafts import offered as offered_drafts
+    from .conversation_documents import offered as offered_files
     from .conversation_platform import offered as offered_platform
     from .conversation_project_proposals import offered as offered_project_proposals
     from .conversation_work_items import offered as offered_work_item
@@ -140,6 +149,7 @@ async def conversation_extras(
         **await offered_project_proposals(session, record),
         **await offered_drafts(session, record),
     }
+    extras.files = await offered_files(session, record)
     from .conversation_origin import bound_project_id, writes_allowed
 
     if not writes_allowed(record) or bound_project_id(record) is not None:

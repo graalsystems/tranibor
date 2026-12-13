@@ -6014,7 +6014,7 @@ paths:
     get:
       tags: [agents]
       operationId: listMyConversationFiles
-      description: The files of the discussion, oldest first (the owner's alone).
+      description: "The files the person gave to the discussion, oldest first (the owner's alone). What the assistant wrote is on the answer that wrote it, `messages[].files` (ADR 0293)."
       responses:
         "200": { description: The files, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationFileList" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -6038,13 +6038,14 @@ paths:
     get:
       tags: [agents]
       operationId: getMyConversationImage
-      description: An image of the discussion as it was kept (S63-93), for its thumbnail and its enlargement; a document has no such view (404). Only the conversation's owner (404 otherwise).
+      description: "A file of the discussion as it is kept: an image re-encoded (S63-93), served inline, for its thumbnail and its enlargement; a document, given by the person or written by the assistant (ADR 0293, `messages[].files`), always as a download under its own media type. Only the conversation's owner (404 otherwise)."
       responses:
         "200":
-          description: The image
+          description: The file
           content:
             image/png: { schema: { type: string, format: binary } }
             image/jpeg: { schema: { type: string, format: binary } }
+            application/octet-stream: { schema: { type: string, format: binary } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
   /me/conversations/{conversation_id}/jobs:
@@ -11246,6 +11247,7 @@ components:
         response: { type: [integer, "null"], description: "S63-54: the 1-based position of this answer among all the answers of the conversation, the `response` a thumb names (a replaced turn keeps its number)." }
         reach: { oneOf: [{ $ref: "#/components/schemas/AgentReach" }, { type: "null" }], description: "S63-54: what that turn read, counted by the server, for the line `Searched: 3 projects, 5 bases`; null when unknown." }
         decisions: { type: array, items: { $ref: "#/components/schemas/AgentDecision" }, description: "S63-64: the requests this answer left a draft for; the console shows each under the decision bar." }
+        files: { type: array, items: { $ref: "#/components/schemas/ConversationFile" }, description: "ADR 0293: the files the turn of this answer wrote, those the discussion still holds; `GET .../files` lists the person's own only. `.../files/{id}/content` serves each." }
         report: { oneOf: [{ $ref: "#/components/schemas/ConversationReport" }, { type: "null" }], description: "S63-78: on the notice a finished task posted, its report (summary, numbered sources, link), read from the quoted message the transcript leaves out; null elsewhere." }
         images: { type: array, items: { type: string }, description: "S63-93: the discussion's images this message of the person attached (ids of `GET .../files`; `.../files/{id}/content` serves each)." }
         usage: { oneOf: [{ $ref: "#/components/schemas/AgentTurnUsage" }, { type: "null" }], description: "S63-87: what the turn that gave this answer cost (model, tokens, tool calls, money, time), from its `turn.usage` row; null on a question, or when the turn did not settle." }

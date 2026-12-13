@@ -53,6 +53,22 @@ Some of an assistant's knowledge may be your organisation's own knowledge bases,
 it at. The assistant answers you from such a base only if you may read that base yourself: a colleague with
 access to it may get a fuller answer than you. Ask the base's owners for access, not the assistant's.
 
+### Files Ask writes for you
+
+**Ask**, the house assistant, can write a file when you ask for one: a presentation (PowerPoint), a document
+(Word), a workbook (Excel) or a Markdown file. For example: "Write a three-slide presentation of our billing
+process".
+
+1. The file appears as a card under the answer. On a wide screen its preview opens on the right, beside the
+   discussion.
+2. Press the card to open the preview, or the arrow to download the file. **Close** or Escape closes the preview.
+3. To change it, say so: "make slide 2 shorter". Ask writes the file again, and **Version** in the preview goes
+   back to an earlier one.
+
+The preview is approximate: download the file for the exact layout. The file is yours alone and goes with the
+discussion when you delete it. The layout is a plain one in your organisation's colour: Ask does not use a company
+template, and writes no chart, image, PDF or spreadsheet formula.
+
 ### Thumbs and feedback
 
 Under the last answer, press the thumb up (**Good answer**) or the thumb down (**Bad answer**). A text

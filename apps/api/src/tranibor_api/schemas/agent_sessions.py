@@ -324,6 +324,9 @@ class ConversationMessage(Dto):
     reach: AgentReach | None = None
     #: The requests this answer left a draft for (S63-64): the console shows each under the decision bar.
     decisions: list[AgentDecision] = Field(default_factory=list)
+    #: The files this answer's turn wrote (ADR 0293), those the discussion still holds; `GET …/files` lists
+    #: person's own only. `…/files/{id}/content` serves each.
+    files: list[ConversationFile] = Field(default_factory=list)
     #: On the notice a finished task posted (S63-78): its report, read from the quoted message the transcript
     #: itself leaves out. Null on every other message.
     report: ConversationReport | None = None

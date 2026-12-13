@@ -71,7 +71,7 @@ import type {
   UserErasure,
   WebhookSecret,
 } from "@tranibor/contracts/api";
-import { API_BASE, ApiError, IS_MOCK, problemOf, request } from "./api";
+import { API_BASE, ApiError, fileAt, IS_MOCK, problemOf, request } from "./api";
 import { embedHeaders } from "./embed-token";
 
 export type {
@@ -365,9 +365,11 @@ export const assistantsApi = {
       : sendFile(`/me/conversations/${enc(id)}/files`, file, onSent),
   /**
    * Where an image of the discussion is served (S63-93), for an `<img src>`: same-origin, the owner's alone, as the
-   * API re-encoded it (no metadata). A document has no such address (404).
+   * API re-encoded it (no metadata). A document there is always a download: see `conversationFileContent`.
    */
   conversationImageUrl: (id: string, file: string) => `${API_BASE}/me/conversations/${enc(id)}/files/${enc(file)}/content`,
+  /** The bytes of a file of the discussion (ADR 0293), for the preview panel and its download. */
+  conversationFileContent: (id: string, file: string) => fileAt(`/me/conversations/${enc(id)}/files/${enc(file)}/content`),
   deleteConversationFile: (id: string, file: string) =>
     request<void>(`/me/conversations/${enc(id)}/files/${enc(file)}`, { method: "DELETE" }),
   /** The Research switch (S63-77, ADR 0239): starts the research run, the person's own session only. */

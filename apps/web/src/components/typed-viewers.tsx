@@ -2,16 +2,15 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArtifactValue, metricText } from "@/components/artifact-value";
+import { ArtifactValue, metricText, type Valued } from "@/components/artifact-value";
 import { Empty, ErrorNote } from "@/components/ui";
 import { parseCsv } from "@/lib/csv-parse";
 import { useMessages } from "@/lib/i18n";
-import type { Artifact } from "@/lib/types";
 
 const MAX_ROWS = 500;
 
 /** A bounded metric's position, when it has both bounds and is not a model's opinion of itself. */
-function Meter({ artifact }: { artifact: Artifact }) {
+function Meter({ artifact }: { artifact: Valued }) {
   const { display, value, name } = artifact;
   if (
     typeof value !== "number" ||
@@ -42,7 +41,7 @@ function Meter({ artifact }: { artifact: Artifact }) {
 }
 
 /** A level or a metric on its own tab. */
-export function ValueViewer({ artifact }: { artifact: Artifact }) {
+export function ValueViewer({ artifact }: { artifact: Valued }) {
   return (
     <div
       className="flex flex-wrap items-center gap-3 text-sm"
