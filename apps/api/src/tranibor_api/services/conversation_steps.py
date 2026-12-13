@@ -555,17 +555,18 @@ def note_proposal(action_id: str, summary: str, phrase: Phrase | None = None) ->
         observer.proposed(action_id, summary, phrase)
 
 
-def connector_titles(names: Iterable[str]) -> dict[str, str]:
+def connector_titles(names: Iterable[str], shown: Mapping[str, str] | None = None) -> dict[str, str]:
     """`<need or connector> · <operation>` for each connector tool the turn offers (S63-87): the step of a
     call to `finance__get_unpaid_invoices` reads "Read finance · get_unpaid_invoices", not "Looking
-    something up". A name without the separator is not a connector's and gets no title here."""
+    something up". A name without the separator is not a connector's and gets no title here. `shown` is the
+    name people read of each connector (ADR 0292): "Read Keystone · whoami" for `ophelie__whoami`."""
     from .broker import SEPARATOR
 
     titles: dict[str, str] = {}
     for name in names:
         prefix, separator, operation = name.partition(SEPARATOR)
         if separator and prefix and operation:
-            titles[name] = f"{prefix} · {operation}"
+            titles[name] = f"{(shown or {}).get(prefix, prefix)} · {operation}"
     return titles
 
 
@@ -576,12 +577,14 @@ def observing(
     emit: Emit | None,
     wants: frozenset[str],
     connector_tools: Iterable[str] = (),
+    connector_names: Mapping[str, str] | None = None,
 ) -> TurnObserver | None:
     """The observer of a conversation's turn (any other session shows no work). `connector_tools` are the
-    names of the connector tools the turn offers (its `mcp_servers` and its needs)."""
+    names of the connector tools the turn offers (its `mcp_servers` and its needs), `connector_names` the
+    name people read of each connector they come from."""
     if record.kind != "conversation":
         return None
-    by_connector = connector_titles(connector_tools)
+    by_connector = connector_titles(connector_tools, connector_names)
     families = {
         **dict.fromkeys(by_connector, "connector"),
         **dict.fromkeys(extras.memory, "memory"),

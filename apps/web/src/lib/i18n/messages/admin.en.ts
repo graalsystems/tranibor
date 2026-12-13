@@ -1340,6 +1340,13 @@ export const admin = {
   "admin.connectors.detail.fromServer":
     "As its server describes itself. Write your own to replace it.",
   "admin.connectors.detail.editDescription": "Edit description",
+  "admin.connectors.detail.name": "Name",
+  "admin.connectors.detail.rename": "Rename or link",
+  "admin.connectors.detail.displayName": "Name people read",
+  "admin.connectors.detail.link": "Link to the application",
+  "admin.connectors.detail.namingHelp":
+    "Leave a field empty to use what its server announces. The technical name, {name}, does not change: tools and addresses use it.",
+  "admin.connectors.detail.saveNaming": "Save the name and link",
   "admin.connectors.detail.uninstallWithPlugin": "Uninstalled with its plugin",
   "admin.connectors.detail.tools": "Tools ({count})",
   "admin.connectors.detail.operations": "Operations ({count})",

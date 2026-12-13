@@ -8,6 +8,7 @@ import {
   useConversationSources,
 } from "@/components/ask/sources-chip";
 import { DataTable, type DataColumn } from "@/components/data-table";
+import { SourceName } from "@/components/source-name";
 import { Badge, Button, Card, ErrorNote } from "@/components/ui";
 import type { ConversationSource } from "@/lib/assistants-api";
 import { useMessages } from "@/lib/i18n";
@@ -43,7 +44,7 @@ export function MySources() {
     {
       key: "source",
       header: t("ask.sourcesColSource"),
-      cell: (s) => <span data-verbatim>{s.title}</span>,
+      cell: (s) => <SourceName title={s.title} url={s.website_url} />,
       sortValue: (s) => s.title,
     },
     {

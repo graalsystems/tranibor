@@ -4,7 +4,7 @@
 import { Check, Loader2, X } from "lucide-react";
 import type { AgentStep } from "@/lib/assistants-api";
 import { askErrorKey } from "@/lib/ask-errors";
-import { serviceName } from "@/lib/assistants";
+import { useSourceTitle } from "@/components/source-name";
 import { CATALOGUES, useMessages, type MessageKey } from "@/lib/i18n";
 
 /**
@@ -29,6 +29,7 @@ export function StepList({ steps, settled = false }: { steps: readonly AgentStep
 
 function Lines({ steps }: { steps: readonly AgentStep[] }) {
   const { t } = useMessages();
+  const titleOf = useSourceTitle();
   return (
     <ul className="space-y-0.5 text-xs text-ink-muted" aria-label={t("ask.steps")}>
       {steps.map((step) => (
@@ -40,7 +41,7 @@ function Lines({ steps }: { steps: readonly AgentStep[] }) {
           ) : (
             <Loader2 size={12} className="motion-safe:animate-spin" aria-label={t("ask.stepRunning")} />
           )}
-          <span>{step.connector ? t("ask.stepNotConnected", { name: serviceName(step.connector) }) : stepLabel(step, t)}</span>
+          <span>{step.connector ? t("ask.stepNotConnected", { name: titleOf(step.connector) }) : stepLabel(step, t)}</span>
           {step.state === "failed" && !step.connector && <span>{t(askErrorKey("tool_failed"))}</span>}
         </li>
       ))}

@@ -9820,6 +9820,10 @@ components:
             - { type: "null" }
         description: { type: [string, "null"], description: "what it is for, in one sentence: the organisation's own (`PATCH`), else its plugin's manifest's, else what its MCP server said of itself at its last discovery (contract-change OR-1204-22)" }
         description_source: { type: [string, "null"], enum: [organisation, plugin, server, null], description: "where `description` comes from; null when there is none" }
+        title: { type: string, description: "the name people read (ADR 0292): the organisation's own (`PATCH`), else the title its server announced at its last discovery, else `name`; never an identifier" }
+        title_source: { type: string, enum: [organisation, server, name], description: "where `title` comes from" }
+        website_url: { type: [string, "null"], description: "where people open the application behind the connector (ADR 0292): the organisation's own (`PATCH`), else its server's `websiteUrl` when it is `https`" }
+        website_url_source: { type: [string, "null"], enum: [organisation, server, null], description: "where `website_url` comes from; null when there is none" }
         created_at: { type: [string, "null"], format: date-time, description: "when it was declared or installed; `created_by` says by whom" }
         operation_count: { type: integer, minimum: 0, description: "its operations (an MCP server's tools), counted even when `summary` leaves them out" }
         version: { type: [string, "null"], description: "the version its server announced (`serverInfo.version`) at its last discovery, else its plugin's version" }
@@ -10247,6 +10251,8 @@ components:
         secret_values: { type: object, additionalProperties: { type: string }, writeOnly: true, description: "secret values typed in the console, field -> value: sealed, never returned (ADR 0058). A key may be a slot of a pooled field (`api_key.2`, ADR 0089)." }
         availability: { $ref: "#/components/schemas/ConnectorAvailability" }
         description: { type: [string, "null"], maxLength: 500, description: "what it is for, in one sentence (OR-1204-22)" }
+        title: { type: [string, "null"], maxLength: 80, description: "the name people read (ADR 0292); without it, its server's title or `name` shows" }
+        website_url: { type: [string, "null"], maxLength: 500, description: "where people open the application behind it, `http` or `https` (ADR 0292); without it, its server's `websiteUrl`" }
         allow_egress: { type: boolean, default: false, description: "open the hosts this needs in the organisation's egress allowlist, in the same call (S39-22); needs `tools:grant`. Without it a missing host is a 409 `egress_required`" }
     OrgConnectorUpdate:
       type: object
@@ -10257,6 +10263,8 @@ components:
         secret_values: { type: [object, "null"], additionalProperties: { type: string }, writeOnly: true }
         availability: { oneOf: [{ $ref: "#/components/schemas/ConnectorAvailability" }, { type: "null" }], description: "the organisation's administrator only; switching to selected_projects turns it on for no project (ADR 0074)" }
         description: { type: [string, "null"], maxLength: 500, description: "what it is for, in one sentence (OR-1204-22); an empty text clears it, and the plugin's or the server's description shows again. Alone, it changes nothing else: the configuration, the secrets and the state stay" }
+        title: { type: [string, "null"], maxLength: 80, description: "the name people read (ADR 0292); an empty text clears it, and its server's title or `name` shows again. `name` never changes. Alone, it changes nothing else" }
+        website_url: { type: [string, "null"], maxLength: 500, description: "where people open the application behind it, `http` or `https` (ADR 0292); an empty text clears it, and its server's `websiteUrl` shows again" }
         allow_egress: { type: boolean, default: false, description: "open the hosts this needs in the organisation's egress allowlist, in the same call (S39-22); needs `tools:grant`. Without it a missing host is a 409 `egress_required`" }
         manager_groups: { type: [array, "null"], items: { type: string, pattern: "^[a-z][a-z0-9-]{1,62}$" }, description: "the groups whose members may configure this connector (ADR 0279); the organisation's administrator only; `[]` clears them" }
         user_groups: { type: [array, "null"], items: { type: string, pattern: "^[a-z][a-z0-9-]{1,62}$" }, description: "the groups whose members may use its tools (ADR 0279); the organisation's administrator only; `[]` is every member. A group is the organisation's own (ADR 0160) or the identity provider's" }
@@ -13023,11 +13031,13 @@ components:
         reason: { type: string, enum: [over_cap, bad_name, reserved], description: "past the cap (`over_cap`), a tool name the model APIs refuse (`bad_name`), or a connector whose name a turn's own tools use (`reserved`)" }
     AskConnector:
       type: object
-      required: [name, availability, offered, read_operations, offered_operations]
+      required: [name, title, availability, offered, read_operations, offered_operations]
       additionalProperties: false
       description: One connector of the organisation as the "MCP servers Ask can use" table shows it (S63-118, ADR 0277).
       properties:
         name: { type: string }
+        title: { type: string, description: "the name people read (ADR 0292): the organisation's own, else its server's title, else `name`" }
+        website_url: { type: [string, "null"], description: "where people open the application behind it (ADR 0292)" }
         description: { type: [string, "null"] }
         identity: { type: [string, "null"], enum: [user_exchange, user_consent, null], description: "how Ask would call it, always as the person; null when it cannot (see `not_offerable`)" }
         not_offerable: { type: [string, "null"], enum: [own_identity_only, outpost, gateway, not_mcp, null], description: "why it cannot be opened to Ask: it answers under its own identity only, it is reached through an outpost or the MCP gateway, or it is not an MCP server" }
@@ -14894,7 +14904,8 @@ components:
       description: One MCP server Ask may use in a discussion, as the person's own (S63-118, ADR 0277).
       properties:
         connector: { type: string }
-        title: { type: string }
+        title: { type: string, description: "the name people read (ADR 0292): the organisation's own, else its server's title, else `connector`" }
+        website_url: { type: [string, "null"], description: "where the person opens the application behind the source (ADR 0292)" }
         identity: { type: string, enum: [user_exchange, user_consent], description: "how Ask calls it for this person" }
         state: { type: string, enum: [ready, connect, reconnect], description: "`ready`; `connect` (no account yet, or the sign-in no longer reaches it); `reconnect` (an account whose source's settings changed or whose grant the source ended)" }
         connect_url: { type: [string, "null"], description: "where the person goes to connect, when `state` is not `ready`" }
