@@ -132,13 +132,15 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // (#2951, #2953, #2954), and Ask's sources (the composer chip, the admin and member tables, #2959), with their
 // English and French messages: the build measures 3904 kB with main at 663bb861f. No new dependency.
 // 2026-12-12 (T-1, the console on the graal design system): 4000 -> 4050 kB. Main measures 3904 kB; the build on
-// `@graal/*` measures 4018 kB, 114 kB more. All of it is `toCss` and `normaliseLegacy` of `@graal/theme`, which
+// `@graalsystems/*` measures 4018 kB, 114 kB more. All of it is `toCss` and `normaliseLegacy` of `@graalsystems/theme`, which
 // the browser runs when an organisation's theme replaces the instance's (`lib/served-theme.ts`): they pull in the
-// colour science of `@graal/tokens` (the oklch conversions, the derivation formulas and the default colours) in
-// one 96 kB chunk. The stylesheet is not counted here, and `geist` (CSS and fonts) left the JS for `@graal/fonts`.
+// colour science of `@graalsystems/tokens` (the oklch conversions, the derivation formulas and the default colours) in
+// one 96 kB chunk. The stylesheet is not counted here, and `geist` (CSS and fonts) left the JS for `@graalsystems/fonts`.
 // 2026-12-13 (T-1 merged with main at 9cf0639f1): 4050 -> 4075 kB. Main went from 3904 to 3997 kB (S93's external
 // index screens, #3085, among others), 3 kB under its own budget; with the design system the build measures
 // 4053 kB. No new dependency in this merge.
+// 2026-12-13 (S63-136): 4000 -> 4025 kB. Main sits on the 4000 kB line; a connector's name and link (the link
+// component, the "Rename or link" form) and their messages bring the build to 4002 kB. No new dependency.
 const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4075);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 

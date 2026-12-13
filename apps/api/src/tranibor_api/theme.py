@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The look of the console, as data (S39-03, ADR 0064; its vocabulary is the graal design system's, ADR 0292).
+"""The look of the console, as data (S39-03, ADR 0064; its vocabulary is the graal design system's, ADR 0297).
 
 The community edition serves ONE theme: its default. A plugin may provide another through
 `extensions.declare_theme_provider`; whatever it provides is validated here, then served. An invalid theme
 is never served: the route answers the default theme instead, so a theme can never break the console.
 
-This module is the Python half of `@graal/theme`. It is driven by the files `graal-theme data` writes
+This module is the Python half of `@graalsystems/theme`. It is driven by the files `graal-theme data` writes
 (`theme_data/`, copied by `apps/web/scripts/export-theme-defaults.mts`): the two JSON Schemas, the budget,
 the roles with their legacy names, the defaults, the derivation formulas and the shipped themes. A theme is
 judged in this order, which is the design system's:
@@ -682,7 +682,7 @@ def resolve(
     asset_prefix: str | None = ASSET_PREFIX,
     check: bool = True,
 ) -> tuple[dict[str, Any], list[Violation]]:
-    """`resolve(layers)` of `@graal/theme`: layers lowest to highest priority; `(theme, violations)`.
+    """`resolve(layers)` of `@graalsystems/theme`: layers lowest to highest priority; `(theme, violations)`.
 
     Each layer is `{"theme": ..., "enabled"?: bool, "id"?: str}`. A bare file name becomes `/<name>`.
     """

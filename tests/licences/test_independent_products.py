@@ -13,7 +13,7 @@ code, charts, templates, demo and deployment trees for the name itself, and allo
   * the publisher's name (GRAAL.SYSTEMS SAS publishes the core and the enterprise edition, ADR 0024 and
     ADR 0186): a name, not a runtime;
   * the `graalpy` wheel tags of third-party packages;
-  * the publisher's design system (ADR 0292): the `@graal/*` npm packages, their `--g-*` roles and the
+  * the publisher's design system (ADR 0297): the `@graalsystems/*` npm packages, their `--g-*` roles and the
     theme ids `graal` and `graal-night` are a build-time library of styles, not the data platform. The
     files that consume it are listed one by one in `DESIGN_SYSTEM_FILES`; they may say the name, they
     still may not hold it in the shape of a dependency (`COUPLING`), and an entry that no longer says
@@ -58,7 +58,7 @@ TREES = (
 #: Optional data: a catalogue entry for a data platform does not make Tranibor need it.
 ALLOWED_FILES = frozenset({"packages/core/src/tranibor_core/mcp_catalogue/catalogue.yaml"})
 
-#: The files that consume the publisher's design system (ADR 0292, amending ADR 0079 §5): the console's
+#: The files that consume the publisher's design system (ADR 0297, amending ADR 0079 §5): the console's
 #: styles and theme code, the theme API and its contract, the desktop pages. Listed one by one.
 DESIGN_SYSTEM_FILES = frozenset(
     {
@@ -105,7 +105,7 @@ DESIGN_SYSTEM_FILES = frozenset(
     }
 )
 
-#: The data copied from `@graal/theme` (`pnpm theme:defaults`): generated, many files, one origin.
+#: The data copied from `@graalsystems/theme` (`pnpm theme:defaults`): generated, many files, one origin.
 DESIGN_SYSTEM_TREES = (
     "apps/api/src/tranibor_api/theme_data/",
     "apps/api/tests/theme_conformance/",
@@ -202,11 +202,11 @@ def test_the_coupling_pattern_catches_a_dependency_and_spares_the_design_system(
         "graal-mcp:8080",
     )
     spared = (
-        'import { toCss } from "@graal/theme";',
-        '"$schema": "https://unpkg.com/@graal/theme@0.1/theme.schema.json"',
+        'import { toCss } from "@graalsystems/theme";',
+        '"$schema": "https://unpkg.com/@graalsystems/theme@0.1/theme.schema.json"',
         '"extends": "graal-night"',
         "graal_only = {}",
-        'const GRAAL = join(WEB, "node_modules/@graal/tailwind");',
+        'const GRAAL = join(WEB, "node_modules/@graalsystems/tailwind");',
         "the graal design system: 101 roles",
         "homepage = https://www.graalsystems.example/handbook",
     )
@@ -220,7 +220,7 @@ def test_the_design_system_files_hold_no_dependency_on_graal() -> None:
     assert not offenders, (
         "A file of the design system holds graal in the shape of a dependency:\n  "
         + "\n  ".join(offenders)
-        + "\nThese files may name the design system (ADR 0292), not reach a graal runtime (ADR 0079)."
+        + "\nThese files may name the design system (ADR 0297), not reach a graal runtime (ADR 0079)."
     )
 
 

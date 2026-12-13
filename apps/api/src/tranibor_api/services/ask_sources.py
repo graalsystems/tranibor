@@ -60,6 +60,7 @@ from .catalogue_rights import CatalogueAction, decide
 from .connected_accounts import CONNECTED, RECONNECT, connect_url, consent_settings
 from .connected_accounts import account_state as consent_account_state
 from .connector_persons import groups_of_user
+from .connector_view import title_of, website_of
 from .connectors import held_back
 from .egress import egress_scope
 from .identity_exchange import USER_CONSENT, USER_EXCHANGE, refresh_secret_name, supports_identity
@@ -388,11 +389,6 @@ async def reached_write(
     return tool, mode
 
 
-def _title(connector: OrgConnector) -> str:
-    title = (connector.server_info or {}).get("title")
-    return str(title) if isinstance(title, str) and title else connector.name
-
-
 def _description(connector: OrgConnector) -> str | None:
     if connector.description:
         return connector.description
@@ -446,6 +442,8 @@ async def admin_view(
         items.append(
             AskConnector(
                 name=connector.name,
+                title=title_of(connector)[0],
+                website_url=website_of(connector)[0],
                 description=_description(connector),
                 identity=None if reason else _identity_of(connector),
                 not_offerable=cast(NotOfferable | None, reason),
@@ -659,7 +657,8 @@ async def person_sources(
         items.append(
             ConversationSource(
                 connector=connector.name,
-                title=_title(connector),
+                title=title_of(connector)[0],
+                website_url=website_of(connector)[0],
                 identity=cast(ReachIdentity, mode),
                 state=cast(Literal["ready", "connect", "reconnect"], state),
                 connect_url=None if state == "ready" else url,

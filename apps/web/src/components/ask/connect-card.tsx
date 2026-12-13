@@ -4,7 +4,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Alert, buttonClasses } from "@/components/ui";
-import { serviceName, type ConnectLink } from "@/lib/assistants";
+import { useSourceTitle } from "@/components/source-name";
+import type { ConnectLink } from "@/lib/assistants";
 import { connectHref } from "@/lib/connect-return";
 import { useMessages } from "@/lib/i18n";
 
@@ -16,12 +17,13 @@ import { useMessages } from "@/lib/i18n";
 export function ConnectCards({ links }: { links: readonly ConnectLink[] }) {
   const { t } = useMessages();
   const pathname = usePathname();
+  const titleOf = useSourceTitle();
   if (links.length === 0) return null;
   const here = pathname ? `${pathname}${typeof window === "undefined" ? "" : window.location.search}` : null;
   return (
     <div className="space-y-2" data-testid="connect-cards">
       {links.map((link) => {
-        const name = serviceName(link.connector);
+        const name = titleOf(link.connector);
         return (
           <Alert key={link.href} tone="warn" title={t("ask.connectTitle", { name })}>
             <div className="flex flex-wrap items-center justify-between gap-2">

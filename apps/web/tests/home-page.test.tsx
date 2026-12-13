@@ -234,6 +234,13 @@ describe("asking from the home", () => {
     expect(opening.openDiscussion).toHaveBeenCalledWith({ kind: "project", ref: "alpha" }, { org: "northwind" });
   });
 
+  it("gives the project selector a control's corners, so a square theme squares it (ADR 0210)", () => {
+    wrap(<HomePage />);
+    const chip = within(screen.getByTestId("scope-chip")).getByRole("combobox");
+    expect(chip.className).not.toContain("rounded-pill");
+    expect(chip.className).toMatch(/(^|\s)rounded(\s|$)/);
+  });
+
   it("sends a chosen suggestion at once", async () => {
     wrap(<HomePage />);
     fireEvent.click(await screen.findByRole("button", { name: en["ask.suggest.decisions_waiting"].replace("{count}", "3") }));
