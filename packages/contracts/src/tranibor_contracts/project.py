@@ -66,13 +66,24 @@ class ModelsConfig(Strict):
 
 
 class NoticeDestination(Strict):
-    """A place several people read, reached through one of the organisation's connectors (ADR 0294 §3)."""
+    """A place several people read (ADR 0294 §3): one of the organisation's connectors and where it posts, or
+    a project's own webhook, whose host the organisation already allows (§4)."""
 
     name: Slug
     #: The name of an organisation connector available to the project.
-    connector: str = Field(min_length=1, max_length=64)
+    connector: str | None = Field(default=None, min_length=1, max_length=64)
+    #: A URL that takes the signed document of `notice-webhook.schema.json`, in place of a connector.
+    webhook: str | None = Field(default=None, pattern=r"^https://[^\s]+$", max_length=500)
     #: What the connector's type asks to know where to post: `{channel}`, `{to}`, or nothing.
     target: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _one_carrier(self) -> Self:
+        if (self.connector is None) == (self.webhook is None):
+            raise ValueError(f"destination {self.name}: give a connector or a webhook, one of the two")
+        if self.webhook is not None and self.target:
+            raise ValueError(f"destination {self.name}: a webhook takes no target")
+        return self
 
 
 #: An event (`finding.recorded`), all of a family (`finding.*`), or every event (`*`).

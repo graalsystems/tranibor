@@ -2933,6 +2933,21 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /projects/{id}/notice-destinations/{destination}/signing-key:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: destination, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    post:
+      tags: [session]
+      operationId: mintNoticeSigningKey
+      description: "Mints the key the project's webhook is signed with, and shows it this once. Asked again, it makes a new one and the one before stops signing. 422 when the destination is not a saved webhook; 409 when the installation cannot seal a secret. Whoever may edit the project's settings. Audited as `project.notice_key_minted`, without the key."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NoticeSigningKey" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /projects/{id}/findings:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -10174,11 +10189,12 @@ components:
         connectors: { type: array, maxItems: 20, items: { type: string, minLength: 1, maxLength: 64 } }
     NoticeDestination:
       type: object
-      description: "A place several people read, reached through one of the organisation's connectors."
-      required: [name, connector]
+      description: "A place several people read: one of the organisation's connectors, or a project's own webhook. One of the two."
+      required: [name]
       properties:
         name: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$" }
-        connector: { type: string, minLength: 1, maxLength: 64 }
+        connector: { type: [string, "null"], minLength: 1, maxLength: 64 }
+        webhook: { type: [string, "null"], pattern: "^https://[^\\s]+$", maxLength: 500, description: "A URL that takes the signed document of `notice-webhook.schema.json`, in place of a connector. A project only, and only to a host the organisation's egress list opens." }
         target: { type: object, additionalProperties: true, description: "what the connector's type asks to know where to post (`target_schema`)" }
     NoticeRule:
       type: object
@@ -10210,6 +10226,14 @@ components:
         events: { type: array, items: { $ref: "#/components/schemas/NoticeEventView" } }
         connectors: { type: array, items: { $ref: "#/components/schemas/NoticePlaceConnector" } }
         own_connector: { type: boolean }
+        signed_webhooks: { type: array, items: { type: string }, description: "the project's webhooks that have their signing key; nothing leaves for another" }
+    NoticeSigningKey:
+      type: object
+      description: "Shown once, by the call that minted it."
+      required: [key, version]
+      properties:
+        key: { type: string }
+        version: { type: integer }
     OrgNoticeRules:
       type: object
       required: [destinations, rules, events, connectors]

@@ -1042,10 +1042,12 @@ export type NoticeConnectorsPut = {
   connectors: Array<string>;
 };
 
-/** A place several people read, reached through one of the organisation's connectors. */
+/** A place several people read: one of the organisation's connectors, or a project's own webhook. One of the two. */
 export type NoticeDestination = {
   name: string;
-  connector: string;
+  connector?: string | null;
+  /** A URL that takes the signed document of `notice-webhook.schema.json`, in place of a connector. A project only, and only to a host the organisation's egress list opens. */
+  webhook?: string | null;
   /** what the connector's type asks to know where to post (`target_schema`) */
   target?: {
     [key: string]: unknown;
@@ -1082,6 +1084,14 @@ export type NoticeOptions = {
   events: Array<NoticeEventView>;
   connectors: Array<NoticePlaceConnector>;
   own_connector: boolean;
+  /** the project's webhooks that have their signing key; nothing leaves for another */
+  signed_webhooks?: Array<string>;
+};
+
+/** Shown once, by the call that minted it. */
+export type NoticeSigningKey = {
+  key: string;
+  version: number;
 };
 
 export type OrgNoticeRules = {
@@ -9534,6 +9544,7 @@ export interface Operations {
   listWorkflowVersions: { method: "GET"; path: "/projects/{id}/workflows/{name}/versions"; body: never; response: WorkflowDefPage };
   listWorkflows: { method: "GET"; path: "/projects/{id}/workflows"; body: never; response: WorkflowSummaryPage };
   mintMyEmbedToken: { method: "POST"; path: "/me/assistants/{org}/{slug}/embed-token"; body: never; response: EmbedToken };
+  mintNoticeSigningKey: { method: "POST"; path: "/projects/{id}/notice-destinations/{destination}/signing-key"; body: never; response: NoticeSigningKey };
   nextAgentSessionSocketFrames: { method: "GET"; path: "/internal/agent-sessions/{id}/socket/next"; body: never; response: AgentSessionSocketNext };
   nextAgentSessionTurn: { method: "GET"; path: "/internal/agent-sessions/{id}/turns/next"; body: never; response: AgentSessionTurn };
   offerAskConnector: { method: "PUT"; path: "/orgs/{org}/ask/connectors/{name}"; body: AskConnectorOffer; response: AskConnector };

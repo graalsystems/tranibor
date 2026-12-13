@@ -13,12 +13,14 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 from sqlalchemy import select
 from tranibor_adapters.errors import AdapterError, NotReachableError
-from tranibor_core import Message
+from tranibor_core import Message, utcnow
+from tranibor_core.domain import NoticeReference
 from tranibor_core.egress import EgressRefusedError
 from tranibor_core.notice_events import Scope, notice_events
 from tranibor_core.restricted import WITHHELD, is_marked
 
 from ..audit import record
+from ..db.base import uuid7
 from ..db.models import Organization, PlaceNotice, Project, WorkItem
 from ..deps import Db, Me, ProjectCtx
 from ..errors import unprocessable
@@ -30,6 +32,7 @@ from ..schemas.notice_rules import (
     NoticePlaceConnector,
     NoticeRecord,
     NoticeRecordList,
+    NoticeSigningKey,
     OrgNoticeRules,
     OrgNoticeRulesPut,
 )
@@ -106,7 +109,18 @@ async def _try(
     route = await notice_routes.route_of(session, organisation, project, destination)
     if route is None:
         raise unprocessable(f"`{destination}` is not a destination that can be told: save it first")
-    message = Message(title="Test notice", body="Notices of Tranibor reach this destination.", url=url)
+    message = Message(
+        title="Test notice",
+        body="Notices of Tranibor reach this destination.",
+        url=url,
+        notice=NoticeReference(
+            id=uuid7(),
+            event="notice.test",
+            organisation=organisation.slug,
+            project=project.slug if project is not None else None,
+            created_at=utcnow(),
+        ),
+    )
     try:
         await place_notices.send(session, organisation, route, message)
     except NotReachableError as refusal:
@@ -131,6 +145,7 @@ async def get_project_notice_options(ctx: ProjectCtx, session: Db) -> NoticeOpti
     return NoticeOptions(
         events=_events("project"),
         connectors=await _connectors(session, ctx.project.org_id, ctx.project),
+        signed_webhooks=await notice_routes.signed_webhooks(session, ctx.project),
         own_connector=not notify.destinations and await notice_routes.has_own_route(session, ctx.project),
     )
 
@@ -167,6 +182,32 @@ async def test_project_notice_destination(
         outcome=outcome.outcome,
     )
     return outcome
+
+
+@router.post(
+    "/projects/{id}/notice-destinations/{destination}/signing-key",
+    response_model=NoticeSigningKey,
+    operation_id="mintNoticeSigningKey",
+)
+async def mint_notice_signing_key(destination: str, ctx: ProjectCtx, session: Db) -> NoticeSigningKey:
+    """Mints the key the project's webhook is signed with, and shows it this once. Asked again, it makes a
+    new one, and the one before stops signing."""
+    ctx.require(Permission.PROJECT_WRITE)
+    organisation = await organisation_by_slug(session, ctx.org_slug)
+    key, version = await notice_routes.mint_key(
+        session, organisation, ctx.project, destination, ctx.principal.email
+    )
+    await record(
+        session,
+        ctx.principal,
+        "project.notice_key_minted",
+        org_id=ctx.project.org_id,
+        target_type="project",
+        target_id=ctx.id,
+        destination=destination,
+        version=version,
+    )
+    return NoticeSigningKey(key=key, version=version)
 
 
 # ───────────────────────────────── the organisation ─────────────────────────────

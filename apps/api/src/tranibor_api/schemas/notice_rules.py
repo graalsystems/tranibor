@@ -38,6 +38,8 @@ class NoticeOptions(Dto):
     connectors: list[NoticePlaceConnector]
     #: The project declares no destination, and its own `notify` connector takes every event.
     own_connector: bool
+    #: The project's webhooks that have their signing key: nothing leaves for another.
+    signed_webhooks: list[str] = Field(default_factory=list)
 
 
 class OrgNoticeRules(Dto):
@@ -75,6 +77,13 @@ class NoticeRecord(Dto):
 
 class NoticeRecordList(Dto):
     items: list[NoticeRecord]
+
+
+class NoticeSigningKey(Dto):
+    """Shown once, by the call that minted it."""
+
+    key: str
+    version: int
 
 
 class NoticeDestinationTest(Dto):

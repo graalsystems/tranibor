@@ -196,6 +196,7 @@ import type {
   NoticeDestinationTest,
   NoticeOptions,
   NoticeRecordList,
+  NoticeSigningKey,
   OrgNoticeRules,
   OrgNoticeRulesPut,
   NoticeConnectorsPut,
@@ -1590,6 +1591,12 @@ export const api = {
   testNoticeDestination: (project: string, destination: string) =>
     request<NoticeDestinationTest>(
       `/projects/${qualify(project)}/notice-destinations/${encodeURIComponent(destination)}/test`,
+      { method: "POST" },
+    ),
+  /** A new key for a project's own webhook, shown by this answer alone. */
+  mintNoticeSigningKey: (project: string, destination: string) =>
+    request<NoticeSigningKey>(
+      `/projects/${qualify(project)}/notice-destinations/${encodeURIComponent(destination)}/signing-key`,
       { method: "POST" },
     ),
   /** Where the organisation's own events go: its administrator's. */

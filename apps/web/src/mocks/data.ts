@@ -4315,6 +4315,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   }
   if (method === "DELETE" && /^\/orgs\/[^/]+\/connectors\/[^/]+\/member-secrets\/[^/]+\/[^/]+$/.test(bare)) return undefined as T;
   if (bare === "/me/notice-channels") return myNoticeChannelsApi(method, body) as T;
+  if (/\/notice-destinations\/[^/]+\/signing-key$/.test(bare)) return { key: "trnotice_demo", version: 1 } as T;
   if (/^\/(projects|orgs)\/[^/]+\/notice-destinations\/[^/]+\/test$/.test(bare)) return { outcome: "sent", detail: null } as T;
   const projectNotices = /^\/projects\/([^/]+)\/(notice-options|notices)$/.exec(bare);
   if (projectNotices?.[2] === "notices") return mockProjectNotices(projectNotices[1]!) as T;

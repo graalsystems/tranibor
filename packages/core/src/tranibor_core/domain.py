@@ -562,6 +562,18 @@ class MessageAction(Model):
     value: str = ""
 
 
+class NoticeReference(Model):
+    """What a machine reads of a notice (ADR 0294 §5): its identity and references, never an evidence."""
+
+    id: str
+    event: str
+    organisation: str
+    project: str | None = None
+    finding_severity: Literal["low", "medium", "high", "critical"] | None = None
+    refs: dict[str, str] = Field(default_factory=dict)
+    created_at: datetime
+
+
 class Message(Model):
     title: str
     body: str = ""
@@ -569,6 +581,8 @@ class Message(Model):
     severity: Literal["info", "warning", "error", "success"] = "info"
     actions: list[MessageAction] = Field(default_factory=list)
     context: dict[str, Any] = Field(default_factory=dict)
+    #: Set for a notice; a notifier that writes for people leaves it out.
+    notice: NoticeReference | None = None
 
 
 # ───────────────────────────── enregistrements ─────────────────────────────

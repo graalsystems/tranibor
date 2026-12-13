@@ -648,7 +648,7 @@ export const project: Record<keyof typeof english, string> = {
   "project.notifications.notAddress": "Adresse invalide : {list}", // lang: fr-ok
   "project.notifications.save": "Enregistrer les paramètres de notification", // lang: fr-ok
   "project.notices.destinations": "Où l'on prévient", // lang: fr-ok
-  "project.notices.noConnector": "Aucun connecteur de votre organisation ne peut porter les notifications de ce projet. Un administrateur en ajoute un dans Administration, Connecteurs.", // lang: fr-ok
+  "project.notices.noConnector": "Aucun connecteur de votre organisation ne peut porter les notifications de ce projet : un administrateur en ajoute un dans Administration, Connecteurs. Vous pouvez tout de même donner un webhook à vous.", // lang: fr-ok
   "project.notices.noDestination": "Aucune destination pour l'instant. Ajoutez-en une pour choisir où prévenir : un canal, ou une liste d'adresses.", // lang: fr-ok
   "project.notices.addDestination": "Ajouter une destination", // lang: fr-ok
   "project.notices.destinationNamed": "Destination « {name} »", // lang: fr-ok
@@ -660,6 +660,16 @@ export const project: Record<keyof typeof english, string> = {
   "project.notices.withdrawn": "{name} : plus disponible", // lang: fr-ok
   "project.notices.withdrawnWhy": "Ce connecteur a été supprimé, ou n'est plus ouvert à votre projet : rien n'y est envoyé.", // lang: fr-ok
   "project.notices.noTargetNeeded": "Elle publie là où son connecteur l'indique : rien d'autre à régler.", // lang: fr-ok
+  "project.notices.ownWebhook": "Un webhook de ce projet", // lang: fr-ok
+  "project.notices.webhookUrl": "URL du webhook", // lang: fr-ok
+  "project.notices.webhookHint": "Une adresse https qui reçoit un document JSON signé. Son hôte doit être ouvert dans la liste de sortie de l'organisation. L'URL est lisible par quiconque lit ces paramètres : n'y mettez aucun secret.", // lang: fr-ok
+  "project.notices.webhookUrlMissing": "Donnez une URL https.", // lang: fr-ok
+  "project.notices.key": "la clé de signature", // lang: fr-ok
+  "project.notices.keyMissing": "Rien ne part vers ce webhook tant qu'il n'a pas sa clé de signature.", // lang: fr-ok
+  "project.notices.keyCreate": "Créer la clé de signature", // lang: fr-ok
+  "project.notices.keyReplace": "Remplacer la clé de signature", // lang: fr-ok
+  "project.notices.keyReplaceWhy": "La clé actuelle cesse de signer aussitôt : mettez la nouvelle chez le destinataire.", // lang: fr-ok
+  "project.notices.keyOnce": "Copiez cette clé maintenant, elle ne sera plus affichée :", // lang: fr-ok
   "project.notices.badName": "Le nom se compose de minuscules, de chiffres et de tirets.", // lang: fr-ok
   "project.notices.nameTwice": "Une autre destination porte déjà ce nom.", // lang: fr-ok
   "project.notices.chooseConnector": "Choisissez le connecteur qui la porte.", // lang: fr-ok

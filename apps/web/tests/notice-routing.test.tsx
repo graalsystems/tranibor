@@ -17,6 +17,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     "noticeOptions",
     "projectNotices",
     "testNoticeDestination",
+    "mintNoticeSigningKey",
     "orgNoticeRules",
     "putOrgNoticeRules",
     "orgNotices",
@@ -155,6 +156,27 @@ describe("a project's notices", () => {
     fireEvent.click(save());
     expect(await screen.findByText("`gone` is not available to this project")).toBeInTheDocument();
     expect(screen.queryByText("Destinations and rules saved")).not.toBeInTheDocument();
+  });
+
+  it("declares a webhook of its own, whose key is created once it is saved and shown once", async () => {
+    vi.mocked(api.noticeOptions).mockResolvedValue({ events: EVENTS, connectors: [], own_connector: false });
+    vi.mocked(api.mintNoticeSigningKey).mockResolvedValue({ key: "trnotice_abc", version: 1 });
+    project({});
+    show(<NotificationsSection slug="dev" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Add a destination" }));
+    const row = screen.getByTestId("notice-destination-team");
+    fireEvent.change(within(row).getByLabelText("Connector"), { target: { value: "@webhook" } });
+    const url = within(row).getByLabelText(/Webhook URL/);
+    fireEvent.change(url, { target: { value: "http://hooks.x.dev/in" } });
+    expect(save()).toBeDisabled();
+    fireEvent.change(url, { target: { value: "https://hooks.x.dev/in" } });
+    expect(within(row).queryByRole("button", { name: "Create the signing key" })).not.toBeInTheDocument();
+    fireEvent.click(save());
+    fireEvent.click(await within(row).findByRole("button", { name: "Create the signing key" }));
+    expect(savedNotify()?.destinations).toEqual([{ name: "team", webhook: "https://hooks.x.dev/in" }]);
+    expect(await within(row).findByText("trnotice_abc")).toBeInTheDocument();
+    expect(api.mintNoticeSigningKey).toHaveBeenCalledWith("dev", "team");
+    expect(within(row).getByRole("button", { name: "Replace the signing key" })).toBeEnabled();
   });
 
   it("keeps the form of the project's own connector until a destination is declared", async () => {

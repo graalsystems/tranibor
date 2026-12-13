@@ -164,6 +164,10 @@
   "type": "teams"
  },
  {
+  "kind": "notify",
+  "type": "webhook"
+ },
+ {
   "kind": "runtime",
   "type": "aca"
  },
