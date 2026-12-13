@@ -53,19 +53,22 @@ Some of an assistant's knowledge may be your organisation's own knowledge bases,
 it at. The assistant answers you from such a base only if you may read that base yourself: a colleague with
 access to it may get a fuller answer than you. Ask the base's owners for access, not the assistant's.
 
-### Files Ask writes for you
+### Documents Ask writes for you
 
-**Ask**, the house assistant, can write a file when you ask for one: a presentation (PowerPoint), a document
-(Word), a workbook (Excel) or a Markdown file. For example: "Write a three-slide presentation of our billing
-process".
+**Ask**, the house assistant, can write a document when you ask for one: slides, a text document or a sheet of
+tables. For example: "Write a three-slide presentation of our billing process". What it writes is an
+**artifact** of yours: its text, kept version by version.
 
-1. The file appears as a card under the answer. On a wide screen its preview opens on the right, beside the
+1. The artifact appears as a card under the answer. On a wide screen its preview opens on the right, beside the
    discussion.
 2. Press the card to open the preview, or the arrow to download the file. **Close** or Escape closes the preview.
-3. To change it, say so: "make slide 2 shorter". Ask writes the file again, and **Version** in the preview goes
-   back to an earlier one.
+3. In the preview, **Preview** shows the file as it will open in PowerPoint, Word or Excel, and **Source** shows
+   the text Ask wrote. The links at the top download the version in view as a PowerPoint, Word or Excel file, or
+   as Markdown.
+4. To change it, say so: "make slide 2 shorter". Ask changes that passage and the artifact gets its next version;
+   **Version** in the preview goes back to an earlier one.
 
-The preview is approximate: download the file for the exact layout. The file is yours alone and goes with the
+The preview is approximate: download the file for the exact layout. The artifact is yours alone and goes with the
 discussion when you delete it. The layout is a plain one in your organisation's colour: Ask does not use a company
 template, and writes no chart, image, PDF or spreadsheet formula.
 
