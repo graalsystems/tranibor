@@ -5260,7 +5260,7 @@ stories:
     size: M
     depends_on: [S63-118]
     notes: "The allowed write operations of a reached connector as proposals the person confirms, run as the person."
-  - id: S63-135
+  - id: S63-136
     title: "contract(api), feat(api,web): an answer's details show the cache, the calls and the context, and models read by their provider's name"
     stream: S63
     sprint: 8

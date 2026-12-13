@@ -2316,11 +2316,11 @@ export type AgentTurnUsage = {
   provider_model?: string | null;
   /** The prompt tokens of every model call of the turn, added up: each call sends the whole context again. */
   input_tokens?: number;
-  /** S63-135: of `input_tokens`, those the provider read from its prompt cache; null on a turn that predates it. */
+  /** S63-136: of `input_tokens`, those the provider read from its prompt cache; null on a turn that predates it. */
   cache_read_tokens?: number | null;
-  /** S63-135: of `input_tokens`, those the provider wrote to its prompt cache; null on a turn that predates it. */
+  /** S63-136: of `input_tokens`, those the provider wrote to its prompt cache; null on a turn that predates it. */
   cache_write_tokens?: number | null;
-  /** S63-135: how many times the turn called its model; null on a turn that predates it. */
+  /** S63-136: how many times the turn called its model; null on a turn that predates it. */
   model_calls?: number | null;
   output_tokens?: number;
   tool_calls?: number;
@@ -2328,7 +2328,7 @@ export type AgentTurnUsage = {
   cost_usd?: number | null;
   /** From the turn's start to its settlement, in seconds. */
   duration_s?: number | null;
-  /** S63-135: what filled the model's context at the last call of the turn that was measured (ADR 0141); null when none was. */
+  /** S63-136: what filled the model's context at the last call of the turn that was measured (ADR 0141); null when none was. */
   context?: ContextBreakdown | null;
 };
 

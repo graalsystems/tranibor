@@ -24,7 +24,7 @@ interface Row {
 
 /**
  * What an answer cost (S63-87), behind a small icon button in the answer's row of actions (S63-91): the model that answered, the tokens in
- * (with what the provider's cache served, S63-135) and out, the calls, the money and the time of its turn, then what filled the model's
+ * (with what the provider's cache served, S63-136) and out, the calls, the money and the time of its turn, then what filled the model's
  * context at its last call, section by section. Nothing when the turn left no record.
  */
 export function AnswerDetails({ usage, onRunner = false }: { usage: Usage | null | undefined; onRunner?: boolean }) {

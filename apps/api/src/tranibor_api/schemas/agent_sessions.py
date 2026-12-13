@@ -67,7 +67,7 @@ class AgentTurnUsage(Dto):
     model: str | None = None
     #: The provider's model behind it: the catalogue's `provider_model`, else what the gateway reported.
     provider_model: str | None = None
-    #: The prompt tokens of every call of the turn, added up; of them, the cache's reads and writes (S63-135,
+    #: The prompt tokens of every call of the turn, added up; of them, the cache's reads and writes (S63-136,
     #: null on a turn that predates them).
     input_tokens: int = 0
     cache_read_tokens: int | None = None

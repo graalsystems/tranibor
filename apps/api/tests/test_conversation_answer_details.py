@@ -106,7 +106,7 @@ async def test_an_answer_shows_the_last_context_of_its_turn_and_the_providers_mo
     upstream: Upstream,  # noqa: F811
     ledger: Any,
 ) -> None:
-    """S63-135: the turn's last `context.breakdown` row reaches the answer, and the model is the one the
+    """S63-136: the turn's last `context.breakdown` row reaches the answer, and the model is the one the
     operator states behind the gateway's alias, not the alias another gateway gave it."""
     from sqlalchemy import select
     from tranibor_api.db.models import AgentSessionRecord, ModelCatalogueRow
