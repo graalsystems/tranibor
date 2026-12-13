@@ -20,7 +20,7 @@ from openpyxl import load_workbook
 from pptx import Presentation
 from tranibor_adapters.fakes import FakeObjectStore
 
-from .test_artifacts_api import _run, _store_deck, _work_item
+from .kits.artifacts import _run, _work_item
 from .test_knowledge_rights import _as, _checkout
 from .test_restricted_outputs import MEMBER, READER, STRANGER, _marked
 
@@ -223,11 +223,36 @@ async def test_an_export_is_read_under_the_rights_of_the_content_even_from_memor
     assert children == started, "refused before anything is rendered or read from memory"
 
 
+async def _stored_deck(
+    item: dict[str, Any], project: dict[str, Any], store: FakeObjectStore, run_id: str
+) -> None:
+    """A file the run wrote beside its Markdown: a deck, which has no source to lay out."""
+    from tranibor_api.db.models import Project, Run, WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.artifacts import store_file
+
+    async with session_scope() as session:
+        work_item = await session.get(WorkItem, item["id"])
+        run = await session.get(Run, run_id)
+        owner = await session.get(Project, project["id"])
+        assert work_item is not None and run is not None and owner is not None
+        await store_file(
+            session,
+            store,
+            org_id=owner.org_id,
+            item=work_item,
+            run=run,
+            name="deck",
+            type_="pptx",
+            data=b"PK\x03\x04" + b"slides" * 50,
+        )
+
+
 async def test_only_a_markdown_output_is_exported_and_a_refusal_is_a_sentence(
     client: AsyncClient, project: dict[str, Any], store: FakeObjectStore, children: list[str]
 ) -> None:
     item, artifacts = await _reported(client, project, {"words": WORDS, "facts": {"total": 3}})
-    await _store_deck(item, project, store, "run-write")
+    await _stored_deck(item, project, store, "run-write")
 
     # A file the agent wrote and a JSON value are downloaded as they are: they have no source to lay out.
     for name, type_ in (("deck", "pptx"), ("facts", "json")):
