@@ -167,7 +167,8 @@ function KeepToggle({ id, latest, head }: { id: string; latest: number; head: Ar
   const change = useMutation({
     mutationFn: (keep: boolean): Promise<ArtifactHead> => (keep ? assistantsApi.keepArtifact(id) : assistantsApi.unkeepArtifact(id)),
     onSuccess: (now) => {
-      client.setQueryData<ArtifactHeadDetail>(artifactKey(id, latest), (before) => (before ? { ...before, ...now } : before));
+      // The answer is the head: what it says of the keeping joins the versions already read.
+      client.setQueryData<ArtifactHeadDetail>(artifactKey(id, latest), (before) => (before ? { ...before, kept: now.kept, kept_at: now.kept_at } : before));
       return client.invalidateQueries({ queryKey: MY_ARTIFACTS_KEY });
     },
   });

@@ -136,14 +136,10 @@ NO_CLIENT_YET: dict[str, str] = {
     "/me/runners/{org}/pause": "My runner (S89-54) pauses it; S89-15 serves it",
     "/me/runners/{org}/resume": "My runner (S89-54) resumes it; S89-15 serves it",
     "/me/runners/{org}/revocation": "My runner (S89-54) revokes it; S89-15 serves it",
-    # S95-02 and S95-03: the artifacts a person holds (ADR 0295). The Ask panel reads an artifact and its
-    # versions (`/artifacts/{id}`) and each version's export; these three wait for the Artifacts page.
-    "/me/artifacts": "the Artifacts page lists a person's (S95-04); the Ask panel reads its cards from "
-    "`messages[].artifacts`; S95-02 serves it",
-    "/artifacts/{id}/versions/{version}": "nothing reads one version alone yet: the Ask panel reads them all "
+    # S95-02: the artifacts a person holds (ADR 0295). The Artifacts page lists them and the viewer reads an
+    # artifact, its versions (`/artifacts/{id}`), each version's export and a file revision's bytes (S95-04).
+    "/artifacts/{id}/versions/{version}": "nothing reads one version alone yet: the viewer reads them all "
     "from `/artifacts/{id}`; S95-02 serves it",
-    "/artifacts/{id}/versions/{version}/content": "the Ask panel reads the source through the export "
-    "(`format=md`, S95-03); a file revision's bytes are the Artifacts page's (S95-04); S95-02 serves it",
 }
 
 #: Paths the CLI calls and the console must not: an operator's command, not a screen.

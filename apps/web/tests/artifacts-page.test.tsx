@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * The Artifacts page (S95-04, ADR 0295 §6): the artifacts the person kept, each with its layout, its latest version
+ * and when it was last written, opened in the viewer the Ask panel uses; stopping to keep and erasing.
+ */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import ArtifactsPage from "@/app/artifacts/page";
+import { GROUPS, NAV, orgSection } from "@/components/shell/navigation";
+import { ApiError } from "@/lib/api";
+import { shortDate } from "@/lib/format";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/artifacts" }));
+vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind", me: { memberships: [] } }) }));
+
+const mocks = vi.hoisted(() => ({
+  myArtifacts: vi.fn(),
+  artifact: vi.fn(),
+  artifactExport: vi.fn(),
+  artifactContent: vi.fn(),
+  keepArtifact: vi.fn(),
+  unkeepArtifact: vi.fn(),
+  deleteArtifact: vi.fn(),
+}));
+vi.mock("@/lib/assistants-api", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/assistants-api")>();
+  return { ...real, assistantsApi: { ...real.assistantsApi, ...mocks } };
+});
+
+const kept = (id: string, title: string, more: Record<string, unknown> = {}) => ({
+  id,
+  name: title.toLowerCase(),
+  title,
+  layout: "document",
+  origin: `c-${id}`,
+  origin_exists: true,
+  kept: true,
+  kept_at: "2026-12-12T08:00:00Z",
+  version: 2,
+  type: "markdown",
+  media_type: "text/markdown",
+  size: 42,
+  restricted: false,
+  created_at: "2026-12-10T08:00:00Z",
+  updated_at: "2026-12-11T09:30:00Z",
+  ...more,
+});
+const PLAN = kept("a1", "Plan");
+/** Slides whose discussion was erased since, and whose latest version is restricted. */
+const DECK = kept("a2", "Deck", { layout: "slides", version: 1, origin_exists: false, restricted: true, updated_at: "2026-12-09T10:00:00Z" });
+const page = (...items: unknown[]) => ({ items, meta: { has_more: false, next_cursor: null } });
+const detail = (head: ReturnType<typeof kept>) => ({
+  ...head,
+  versions: {
+    items: Array.from({ length: head.version as number }, (_, index) => ({ name: head.name, type: "markdown", kind: "markdown", media_type: "text/markdown", version: (head.version as number) - index })),
+    meta: { has_more: false },
+  },
+});
+const fixture = (name: string): ArrayBuffer => {
+  const data = readFileSync(join(__dirname, "fixtures/office", name));
+  return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
+};
+
+function view() {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ArtifactsPage />
+    </QueryClientProvider>,
+  );
+}
+const table = () => screen.findByRole("table", { name: "Artifacts you kept" });
+const row = async (id: string) => within(await table()).getByTestId(`artifact-${id}`);
+const tick = async (id: string) => fireEvent.click(within(await row(id)).getByRole("checkbox", { name: "Select this row" }));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.myArtifacts.mockResolvedValue(page(PLAN, DECK));
+  mocks.artifact.mockImplementation(async (id: string) => detail(id === "a1" ? PLAN : DECK));
+  mocks.artifactExport.mockImplementation(async (_id: string, _version: number, format: string) =>
+    format === "md" ? new Blob(["# The source"], { type: "text/markdown" }) : new Blob([fixture(format === "pptx" ? "deck.pptx" : "memo.docx")]),
+  );
+  URL.createObjectURL = vi.fn(() => "blob:local/1");
+  URL.revokeObjectURL = vi.fn();
+});
+
+describe("the Artifacts page", () => {
+  it("has its entry in the navigation, with the work, beside Ask", () => {
+    const entry = NAV.find((each) => each.href === "/artifacts")!;
+    expect(entry.label).toBe("Artifacts");
+    const work = GROUPS.find((group) => group.titre === "Work")!.entrees;
+    expect(work.indexOf("/artifacts")).toBe(work.indexOf("/ask") + 1);
+    expect(orgSection("/artifacts")?.entry.label).toBe("Artifacts");
+  });
+
+  it("lists what the person kept, with its layout, its latest version, its date and its discussion while it exists", async () => {
+    view();
+    expect(await screen.findByRole("heading", { level: 1, name: "Artifacts" })).toBeInTheDocument();
+    // Only what was kept is asked of the server, a page at a time.
+    expect(mocks.myArtifacts).toHaveBeenCalledWith({ kept: true, cursor: undefined, limit: 50 });
+    const plan = await row("a1");
+    expect(within(plan).getByRole("button", { name: "Open Plan" })).toHaveTextContent("Plan");
+    expect(plan).toHaveTextContent("Document");
+    expect(plan).toHaveTextContent("Version 2");
+    expect(plan).toHaveTextContent(shortDate(PLAN.updated_at as string));
+    expect(within(plan).getByRole("link", { name: "Open the discussion" })).toHaveAttribute("href", "/ask/c-a1");
+    expect(within(plan).queryByText("Restricted")).not.toBeInTheDocument();
+
+    const deck = await row("a2");
+    expect(deck).toHaveTextContent("Slides");
+    expect(deck).toHaveTextContent("Version 1");
+    expect(within(deck).getByText("Restricted")).toBeInTheDocument();
+    // Its discussion was erased: nothing opens it.
+    expect(within(deck).queryByRole("link")).not.toBeInTheDocument();
+    expect(deck).toHaveTextContent("Erased");
+  });
+
+  it("says how an artifact gets here when nothing is kept", async () => {
+    mocks.myArtifacts.mockResolvedValue(page());
+    view();
+    expect(await screen.findByText("Nothing kept yet")).toBeInTheDocument();
+    expect(screen.getByText(/Open one from an answer and choose Keep: it stays here after the discussion is erased\./)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Go to Ask" })).toHaveAttribute("href", "/ask");
+  });
+
+  it("opens one in the viewer of the Ask panel: its versions, its preview and its downloads", async () => {
+    view();
+    fireEvent.click(within(await row("a1")).getByRole("button", { name: "Open Plan" }));
+    const opened = await screen.findByRole("complementary", { name: "Preview of Plan" });
+    expect(await within(opened).findByTestId("office-docx")).toBeInTheDocument();
+    expect(mocks.artifactExport).toHaveBeenCalledWith("a1", 2, "docx");
+    const versions = within(opened).getByLabelText("Version");
+    await waitFor(() => expect(within(versions).getAllByRole("option").map((o) => o.textContent)).toEqual(["Version 2 (latest)", "Version 1"]));
+    expect(within(opened).getByRole("link", { name: "Download Plan as DOCX" })).toHaveAttribute("href", expect.stringMatching(/\/artifacts\/a1\/versions\/2\/export\?format=docx$/));
+    await waitFor(() => expect(within(opened).getByRole("button", { name: "Keep" })).toHaveAttribute("aria-pressed", "true"));
+    fireEvent.change(versions, { target: { value: "1" } });
+    await waitFor(() => expect(mocks.artifactExport).toHaveBeenLastCalledWith("a1", 1, "docx"));
+    fireEvent.click(within(opened).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("complementary", { name: /Preview/ })).not.toBeInTheDocument();
+  });
+
+  it("shows a revision that is a file as it was written, without an export", async () => {
+    const REPORT = kept("a3", "Report", { type: "docx", layout: null, version: 1 });
+    mocks.myArtifacts.mockResolvedValue(page(REPORT));
+    mocks.artifact.mockResolvedValue({ ...REPORT, versions: { items: [{ name: "report", type: "docx", kind: "file", media_type: "application/octet-stream", version: 1 }], meta: { has_more: false } } });
+    mocks.artifactContent.mockResolvedValue(new Blob([fixture("memo.docx")]));
+    view();
+    fireEvent.click(within(await row("a3")).getByRole("button", { name: "Open Report" }));
+    const opened = await screen.findByRole("complementary", { name: "Preview of Report" });
+    expect(await within(opened).findByTestId("office-docx")).toBeInTheDocument();
+    expect(mocks.artifactContent).toHaveBeenCalledWith("a3", 1);
+    expect(mocks.artifactExport).not.toHaveBeenCalled();
+    expect(within(opened).getByRole("link", { name: "Download Report" })).toHaveAttribute("href", expect.stringMatching(/\/artifacts\/a3\/versions\/1\/content\?download=true$/));
+    expect(within(opened).queryByRole("tab")).not.toBeInTheDocument();
+  });
+
+  it("stops keeping the ticked ones, and says which the server refused because its discussion is gone", async () => {
+    mocks.unkeepArtifact.mockImplementation(async (id: string) => {
+      if (id === "a2") throw new ApiError(409, { title: "State conflict", detail: "the discussion that wrote this artifact no longer exists" });
+      return { ...PLAN, kept: false, kept_at: null };
+    });
+    view();
+    await tick("a1");
+    await tick("a2");
+    // The server lists what is still kept: the refused one.
+    mocks.myArtifacts.mockResolvedValue(page(DECK));
+    fireEvent.click(screen.getByRole("button", { name: "Stop keeping" }));
+    const outcome = await screen.findByTestId("artifacts-outcome");
+    expect(outcome).toHaveTextContent("Done for 1.");
+    expect(outcome).toHaveTextContent("Deck: its discussion no longer exists, so it cannot stop being kept: erase it instead");
+    expect(mocks.unkeepArtifact.mock.calls.map(([id]) => id)).toEqual(["a1", "a2"]);
+    await waitFor(() => expect(within(screen.getByRole("table", { name: "Artifacts you kept" })).queryByTestId("artifact-a1")).not.toBeInTheDocument());
+    expect(await row("a2")).toBeInTheDocument();
+    expect(mocks.deleteArtifact).not.toHaveBeenCalled();
+  });
+
+  it("erases one after a confirmation that names it, and closes its preview", async () => {
+    mocks.deleteArtifact.mockResolvedValue(undefined);
+    view();
+    fireEvent.click(within(await row("a2")).getByRole("button", { name: "Open Deck" }));
+    await screen.findByRole("complementary", { name: "Preview of Deck" });
+    await tick("a2");
+    fireEvent.click(screen.getByRole("button", { name: "Erase" }));
+    expect(await screen.findByText("Erase Deck? Every version of it is erased, and this cannot be undone.")).toBeInTheDocument();
+    expect(mocks.deleteArtifact).not.toHaveBeenCalled();
+    mocks.myArtifacts.mockResolvedValue(page(PLAN));
+    fireEvent.click(screen.getByRole("button", { name: "Erase Deck" }));
+    await waitFor(() => expect(mocks.deleteArtifact).toHaveBeenCalledWith("a2"));
+    await waitFor(() => expect(within(screen.getByRole("table", { name: "Artifacts you kept" })).queryByTestId("artifact-a2")).not.toBeInTheDocument());
+    expect(screen.queryByRole("complementary", { name: /Preview/ })).not.toBeInTheDocument();
+    expect(mocks.unkeepArtifact).not.toHaveBeenCalled();
+  });
+});

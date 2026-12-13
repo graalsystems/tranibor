@@ -21,6 +21,8 @@ const mocks = vi.hoisted(() => ({
   conversationActions: vi.fn(),
   artifact: vi.fn(),
   artifactExport: vi.fn(),
+  keepArtifact: vi.fn(),
+  unkeepArtifact: vi.fn(),
   myAssistants: vi.fn(),
   streamTurn: vi.fn(),
 }));
@@ -205,6 +207,51 @@ describe("the artifacts an answer wrote", () => {
     expect(within(opened).queryByTestId("office-pptx")).not.toBeInTheDocument();
     expect(mocks.artifactExport).toHaveBeenLastCalledWith("a1", 2, "md");
     expect(within(opened).getByRole("tab", { name: "Source" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("are kept by a toggle that says what keeping means, once the server answered", async () => {
+    mocks.conversation.mockResolvedValue(discussion(answer(written("a1"))));
+    mocks.artifact.mockImplementation(async (id: string) => head(id, 1));
+    let answerIt: (kept: unknown) => void = () => {};
+    mocks.keepArtifact.mockReturnValue(new Promise((resolve) => (answerIt = resolve)));
+    view();
+    fireEvent.click(await screen.findByRole("button", { name: "Preview Plan, version 1" }));
+    const opened = await panel();
+    const keep = within(opened).getByRole("button", { name: "Keep" });
+    // Not kept, and it says what that means: it goes with its discussion.
+    await waitFor(() => expect(keep).toBeEnabled());
+    expect(keep).toHaveAttribute("aria-pressed", "false");
+    expect(keep).toHaveAccessibleDescription("Keep it and it stays after its discussion is erased; otherwise it is erased with it.");
+    fireEvent.click(keep);
+    await waitFor(() => expect(mocks.keepArtifact).toHaveBeenCalledWith("a1"));
+    // Nothing is shown as kept before the server said so.
+    await waitFor(() => expect(keep).toBeDisabled());
+    expect(keep).toHaveAttribute("aria-pressed", "false");
+    answerIt({ ...head("a1", 1), kept: true, kept_at: "2026-12-13T09:00:00Z", versions: undefined });
+    await waitFor(() => expect(keep).toHaveAttribute("aria-pressed", "true"));
+    expect(keep).toHaveAccessibleDescription("Kept: it stays on your Artifacts page after its discussion is erased.");
+    // The versions the panel had read are still there: the answer is a head, not its revisions.
+    expect(within(opened).getByLabelText("Version")).toHaveDisplayValue("Version 1 (latest)");
+
+    mocks.unkeepArtifact.mockResolvedValue({ ...head("a1", 1), kept: false, kept_at: null });
+    fireEvent.click(keep);
+    await waitFor(() => expect(keep).toHaveAttribute("aria-pressed", "false"));
+    expect(mocks.unkeepArtifact).toHaveBeenCalledWith("a1");
+  });
+
+  it("say that one whose discussion is gone cannot stop being kept, and leave it kept", async () => {
+    mocks.conversation.mockResolvedValue(discussion(answer(written("a1"))));
+    mocks.artifact.mockImplementation(async (id: string) => ({ ...head(id, 1), kept: true, kept_at: "2026-12-13T09:00:00Z" }));
+    mocks.unkeepArtifact.mockRejectedValue(new ApiError(409, { title: "State conflict", detail: "the discussion that wrote this artifact no longer exists" }));
+    view();
+    fireEvent.click(await screen.findByRole("button", { name: "Preview Plan, version 1" }));
+    const opened = await panel();
+    const keep = within(opened).getByRole("button", { name: "Keep" });
+    await waitFor(() => expect(keep).toHaveAttribute("aria-pressed", "true"));
+    fireEvent.click(keep);
+    expect(await within(opened).findByText("Its discussion no longer exists, so it cannot stop being kept: erase it instead.")).toBeInTheDocument();
+    expect(keep).toHaveAttribute("aria-pressed", "true");
+    expect(mocks.keepArtifact).not.toHaveBeenCalled();
   });
 
   it("say why one cannot be read, and close when it is erased", async () => {
