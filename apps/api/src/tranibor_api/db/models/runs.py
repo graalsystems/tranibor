@@ -332,3 +332,10 @@ class ArtifactRecord(Base, PkMixin, TimestampMixin):
     agent_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     #: How the console shows it (ADR 0129), snapshotted when recorded; outside the digest.
     display: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
+    #: What a person's revision was made from (ADR 0295 §10, `services.artifact_provenance`): the references
+    #: of what its discussion had read when it was written, never their content; snapshotted when recorded,
+    #: outside the digest. Null for a work item's revision, and for one written outside a discussion.
+    provenance: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
+    #: Whether the discussion had made a restricted read (ADR 0114) when this revision was written. Always
+    #: false for a work item's revision: its restriction is its work item's mark.
+    restricted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())

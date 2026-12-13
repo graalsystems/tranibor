@@ -98,6 +98,8 @@ class Listed:
     media_type: str | None = None
     size: int | None = None
     written_at: datetime | None = None
+    #: Whether that latest revision is restricted (ADR 0295 §10); an earlier one may not be.
+    restricted: bool = False
 
 
 def storage_key(org_id: str, user_id: str, head_id: str, digest: str) -> str:
@@ -216,12 +218,18 @@ async def write_revision(  # noqa: PLR0913 - what a revision is, keyword-only
     data: bytes | None = None,
     layout: str | None = None,
     title: str | None = None,
+    provenance: dict[str, Any] | None = None,
+    restricted: bool = False,
 ) -> tuple[ArtifactHead, ArtifactRecord]:
     """Writes one revision of the output `name` of the discussion `origin`, for its owner; the head is created
     on the first write. An inline type (`markdown`, `json`) takes `content`, a file type takes `data`.
 
     The same content as the head's latest revision makes no new version and answers that revision; a
     different one makes the next. `layout` and `title` are the head's: given, they replace what it had.
+    `provenance` and `restricted` are what the new revision records of where it comes from (S95-05, ADR 0295
+    §10; `artifact_provenance.snapshot` for a discussion's): data the caller gives, none for a write outside
+    a discussion. They are kept on a new row only: a content written again answers the revision it already
+    is, with the snapshot taken when that one was written.
     Refused (`ArtifactRefusedError`, nothing written): a name, a type or a layout that is not one, a content
     that is not its type, more than `MAX_REVISION_BYTES`, or a 51st output in the discussion. A store that
     refuses the bytes raises `ObjectStoreError` and leaves no head behind.
@@ -260,6 +268,8 @@ async def write_revision(  # noqa: PLR0913 - what a revision is, keyword-only
             content=content if entry.inline else None,
             key=key,
             url=url,
+            provenance=provenance,
+            restricted=restricted,
         )
         head.updated_at = utcnow()  # what the listing sorts on: the last write
         await session.flush()
@@ -342,6 +352,7 @@ async def _listed(session: AsyncSession, heads: list[ArtifactHead]) -> list[List
             ArtifactRecord.media_type,
             ArtifactRecord.size,
             ArtifactRecord.created_at,
+            ArtifactRecord.restricted,
         ).join(
             newest,
             (newest.c.head_id == ArtifactRecord.head_id) & (newest.c.version == ArtifactRecord.version),
@@ -354,7 +365,9 @@ async def _listed(session: AsyncSession, heads: list[ArtifactHead]) -> list[List
         listed.append(
             Listed(head)
             if row is None
-            else Listed(head, row.version, row.type, row.media_type, row.size, row.created_at)
+            else Listed(
+                head, row.version, row.type, row.media_type, row.size, row.created_at, bool(row.restricted)
+            )
         )
     return listed
 

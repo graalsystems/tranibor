@@ -28,6 +28,9 @@ class ArtifactHeadDto(Dto):
     type: str | None = None
     media_type: str | None = None
     size: int | None = None
+    #: Whether that latest revision is restricted (S95-05, ADR 0295 §10): its discussion had made a
+    #: restricted read when it was written. An earlier revision says its own.
+    restricted: bool = False
     created_at: datetime
     #: When it was last written.
     updated_at: datetime

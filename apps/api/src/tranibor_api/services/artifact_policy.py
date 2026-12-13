@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+"""What an organisation lets its members share of their artifacts (S95-05, ADR 0295 §10).
+
+The pure reading of the setting `artifacts.sharing` is `tranibor_core.artifact_sharing`; this is its read for
+a caller that holds an organisation id, and the one place that says what the setting means for a revision.
+
+Nothing enforces it yet: no route shares an artifact before story S95-06, which asks `sharing` for the
+organisation's choice and `may_share` for the revision it is about to publish.
+"""
+
+from __future__ import annotations
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_core.artifact_sharing import ArtifactSharing, artifact_sharing_of
+
+from ..db.models import ArtifactRecord, Organization
+
+
+async def sharing(session: AsyncSession, org_id: str) -> ArtifactSharing:
+    """The choice of the organisation `org_id`; `all` for one that made none (or is not visible)."""
+    settings = (
+        await session.execute(select(Organization.settings).where(Organization.id == org_id))
+    ).scalar_one_or_none()
+    return artifact_sharing_of(settings)
+
+
+def may_share(setting: ArtifactSharing, revision: ArtifactRecord) -> bool:
+    """Whether the organisation's choice lets this revision be shared: never under `off`, and under
+    `not_restricted` only a revision that is not restricted (`ArtifactRecord.restricted`, ADR 0114). Who may
+    read the artifact, and the second confirmation a restricted revision takes, are decided elsewhere
+    (S95-06)."""
+    if setting == "off":
+        return False
+    return setting == "all" or not revision.restricted

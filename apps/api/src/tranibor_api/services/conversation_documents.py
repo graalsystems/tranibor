@@ -164,9 +164,12 @@ async def _recorded(
     """Writes the revision, leaves the journal row the answer is shown with and one audit row; the title and
     the version to tell the model. `ArtifactRefusedError` and `ObjectStoreError` are the caller's to say."""
     from ..object_store import object_store
+    from . import artifact_provenance
     from .agent_sessions import journal
     from .conversation_steps import JOURNAL_ARTIFACT
 
+    # What the discussion had read by now (ADR 0295 §10): references from its journal, never content.
+    made_from = await artifact_provenance.snapshot(session, record)
     head, row = await person_artifacts.write_revision(
         session,
         object_store(),
@@ -178,12 +181,21 @@ async def _recorded(
         content=content,
         layout=layout,
         title=title,
+        provenance=made_from.provenance,
+        restricted=made_from.restricted,
     )
     await journal(
         session,
         record,
         JOURNAL_ARTIFACT,
-        {"artifact": head.id, "name": head.name, "version": row.version, "layout": head.layout},
+        {
+            "artifact": head.id,
+            "name": head.name,
+            "version": row.version,
+            "layout": head.layout,
+            # The revision's own: a content written again is the version it already was, with its snapshot.
+            "restricted": bool(row.restricted),
+        },
     )
     await audit(
         session,
@@ -197,6 +209,8 @@ async def _recorded(
         layout=head.layout,
         size=row.size,
         conversation=record.id,
+        restricted=bool(row.restricted),
+        sources=len((row.provenance or {}).get("sources") or []),
     )
     return head.title or head.name, row.version
 

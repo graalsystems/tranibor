@@ -41,6 +41,7 @@ def _dto(listed: person_artifacts.Listed) -> ArtifactHeadDto:
         type=listed.type,
         media_type=listed.media_type,
         size=listed.size,
+        restricted=listed.restricted,
         created_at=head.created_at,
         updated_at=head.updated_at,
     )
@@ -82,7 +83,8 @@ async def delete_artifact(id: str, session: Db, principal: Me) -> Response:
 
 @router.get("/artifacts/{id}/versions/{version}", response_model=Artifact, operation_id="getArtifactVersion")
 async def get_artifact_version(id: str, version: int, session: Db, principal: Me) -> Artifact:
-    """One revision, without its content."""
+    """One revision, without its content: what it is, who produced it, what it was made from and whether it
+    is restricted (ADR 0295 §10)."""
     head = await person_artifacts.readable_head(session, principal, id)
     return to_contract(await person_artifacts.revision_of(session, head, version))
 

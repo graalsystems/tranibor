@@ -143,6 +143,8 @@ async def _record(  # noqa: PLR0913 - one row, field by field, keyword-only
     producer: str | None = None,
     display: ArtifactDisplay | None = None,
     head_id: str | None = None,
+    provenance: dict[str, Any] | None = None,
+    restricted: bool = False,
 ) -> ArtifactRecord:
     entry = artifact_type(type_)
     produced_by = run.id if run is not None else producer
@@ -174,6 +176,8 @@ async def _record(  # noqa: PLR0913 - one row, field by field, keyword-only
             agent_slug=run.agent_slug if run is not None else None,
             agent_version=run.agent_version if run is not None else None,
             display=display.model_dump(mode="json", exclude_none=True) if display is not None else None,
+            provenance=provenance,
+            restricted=restricted,
         )
         try:
             async with session.begin_nested():
@@ -533,10 +537,14 @@ async def record_for_head(  # noqa: PLR0913 - one row, field by field, keyword-o
     content: Any = None,
     key: str | None = None,
     url: str | None = None,
+    provenance: dict[str, Any] | None = None,
+    restricted: bool = False,
 ) -> ArtifactRecord:
     """A revision of a person's output (ADR 0295 §2), by the rules of any revision: the same content as the
     head's latest makes no new version, a different one makes the next, and the row never changes. A file's
-    bytes are already in the object store under `key`; an inline value is `content`.
+    bytes are already in the object store under `key`; an inline value is `content`. `provenance` and
+    `restricted` are what the revision records of where it comes from (ADR 0295 §10): kept on a new row,
+    ignored when the content is the latest revision's, whose own are the ones taken when it was written.
 
     Called by `services.person_artifacts` only, which checks the name, the type and the bounds first. The
     revision snapshots that it is shown as its type: what a well-known name means on a ticket (ADR 0129 §9)
@@ -556,6 +564,8 @@ async def record_for_head(  # noqa: PLR0913 - one row, field by field, keyword-o
         key=key,
         url=url,
         display=ArtifactDisplay(type=type_),
+        provenance=provenance,
+        restricted=restricted,
     )
 
 
@@ -644,6 +654,8 @@ def to_contract(row: ArtifactRecord) -> Artifact:
             "display": display,
             "value": value,
             "handed_by": handed(row),
+            "provenance": row.provenance,
+            "restricted": bool(row.restricted),
         }
     )
 
