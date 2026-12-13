@@ -39,7 +39,6 @@ from .kits.web_in_conversation import (  # noqa: F401
     pages,
 )
 from .test_agent_sessions import Upstream, _policy, upstream  # noqa: F401
-from .test_knowledge_reach import _base
 
 API = "/api/v1"
 #: One word per source, found nowhere in what a revision records.
@@ -76,6 +75,30 @@ def store() -> Iterator[FakeObjectStore]:
     yield fake
     use_object_store(None)
     artifact_exports.CACHE.clear()
+
+
+async def _base(session: Any, org_id: str, slug: str, text: str, **fields: Any) -> dict[str, str]:
+    """A base of the organisation with one ready document, its title the slug in capitals."""
+    from tranibor_api.db.models import KnowledgeBase, KnowledgeDocument
+
+    base = KnowledgeBase(org_id=org_id, slug=slug, name=slug, scope="org", serving_mode="index", **fields)
+    session.add(base)
+    await session.flush()
+    document = KnowledgeDocument(
+        org_id=org_id,
+        knowledge_base_id=base.id,
+        filename=f"{slug}.md",
+        title=slug.upper(),
+        mime="text/markdown",
+        size_bytes=1,
+        digest=f"sha256:{slug}",
+        markdown=text,
+        status="ready",
+        source_version="v1",
+    )
+    session.add(document)
+    await session.flush()
+    return {"base": base.id, "document": document.id}
 
 
 async def _bases(*only: str) -> dict[str, str]:
