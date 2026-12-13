@@ -22,7 +22,9 @@ import type {
   AssistantReadiness,
   AssistantStopResult,
   AssistantUpdate,
+  ArtifactHead,
   ArtifactHeadDetail,
+  ArtifactHeadPage,
   ConnectedAccountConnect,
   ConnectedAccountList,
   Conversation,
@@ -78,7 +80,7 @@ import { embedHeaders } from "./embed-token";
 /** The formats a version of an artifact is exported to (S95-03, `GET /artifacts/{id}/versions/{version}/export`). */
 export type ExportFormat = "pptx" | "docx" | "xlsx" | "md";
 
-export type { ArtifactHeadDetail, MessageArtifact } from "@tranibor/contracts/api";
+export type { ArtifactHead, ArtifactHeadDetail, ArtifactHeadPage, MessageArtifact } from "@tranibor/contracts/api";
 
 export type {
   AgentReach,
@@ -387,6 +389,29 @@ export const assistantsApi = {
     if (IS_MOCK) return (await import("@/mocks/data")).mockArtifactExport(id, version, format);
     return fileAt(`/artifacts/${enc(id)}/versions/${version}/export${format ? `?format=${format}` : ""}`);
   },
+  /**
+   * The bytes of a version as it was written (S95-04), for a revision that is a file and not Markdown: an export
+   * lays Markdown out, a file is served as it is, once its digest is checked again.
+   */
+  artifactContentUrl: (id: string, version: number) => `${API_BASE}/artifacts/${enc(id)}/versions/${version}/content?download=true`,
+  artifactContent: async (id: string, version: number): Promise<Blob> => {
+    if (IS_MOCK) return (await import("@/mocks/data")).mockArtifactExport(id, version, "md");
+    return fileAt(`/artifacts/${enc(id)}/versions/${version}/content`);
+  },
+  /**
+   * The person's own artifacts, the last written first (S95-04, ADR 0295 §6): `kept` narrows to those they kept
+   * (or did not), `cursor` asks for the next page.
+   */
+  myArtifacts: (filter: { kept?: boolean; cursor?: string; limit?: number } = {}) =>
+    request<ArtifactHeadPage>(
+      `/me/artifacts${query({ kept: filter.kept === undefined ? undefined : String(filter.kept), cursor: filter.cursor, limit: filter.limit?.toString() })}`,
+    ),
+  /** Keeps the artifact: it stays after its discussion is erased. Asked again, nothing changes. */
+  keepArtifact: (id: string) => request<ArtifactHead>(`/artifacts/${enc(id)}/keep`, { method: "PUT" }),
+  /** Stops keeping it: it goes with its discussion again. 409 once that discussion no longer exists. */
+  unkeepArtifact: (id: string) => request<ArtifactHead>(`/artifacts/${enc(id)}/keep`, { method: "DELETE" }),
+  /** Erases the artifact, every version of it. */
+  deleteArtifact: (id: string) => request<void>(`/artifacts/${enc(id)}`, { method: "DELETE" }),
   deleteConversationFile: (id: string, file: string) =>
     request<void>(`/me/conversations/${enc(id)}/files/${enc(file)}`, { method: "DELETE" }),
   /** The Research switch (S63-77, ADR 0239): starts the research run, the person's own session only. */

@@ -362,6 +362,12 @@ export const fr: Messages = {
   "ask.artifactTab.source": "Source", // lang: fr-ok
   "ask.artifactLoading": "Chargement…", // lang: fr-ok
   "ask.artifactUnavailable": "Lecture impossible : {reason}", // lang: fr-ok
+  "ask.artifactDownloadFile": "Télécharger {name}", // lang: fr-ok
+  "ask.artifactKeep": "Conserver", // lang: fr-ok
+  "ask.artifactKeepHint": "Conservé, il reste après l’effacement de sa discussion ; sinon il est effacé avec elle.", // lang: fr-ok
+  "ask.artifactKeptHint": "Conservé : il reste sur votre page Artefacts après l’effacement de sa discussion.", // lang: fr-ok
+  "ask.artifactUnkeepRefused": "Sa discussion n’existe plus : il ne peut pas cesser d’être conservé. Effacez-le plutôt.", // lang: fr-ok
+  "ask.artifactKeepFailed": "Modification impossible : {reason}", // lang: fr-ok
   "next.dead.title": "Arrêté par une erreur", // lang: fr-ok
   "next.dead.detail": "Il ne bougera plus tant qu'il n'est pas relancé.", // lang: fr-ok
   "next.dead.detailIn":

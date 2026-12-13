@@ -7,6 +7,7 @@ import type { shell as english } from "./shell.en";
 export const shell: Record<keyof typeof english, string> = {
   "shell.nav.home": "Accueil", // lang: fr-ok
   "shell.nav.ask": "Ask", // lang: fr-ok
+  "shell.nav.artifacts": "Artefacts", // lang: fr-ok
   "shell.nav.projects": "Projets", // lang: fr-ok
   "shell.nav.agents": "Agents", // lang: fr-ok
   "shell.nav.skills": "Compétences", // lang: fr-ok
@@ -740,6 +741,34 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.run.signInTitle": "Ce run s'est arrêté : Claude n'est pas connecté sur votre runner", // lang: fr-ok
   "shell.run.signIn": "Il n'a pas été rejoué et n'est pas passé sur la passerelle de l'organisation. Connectez Claude sur votre runner, puis rejouez l'étape.", // lang: fr-ok
   "shell.run.signInLink": "Ouvrir Mon runner", // lang: fr-ok
+  "shell.artifacts.title": "Artefacts", // lang: fr-ok
+  "shell.artifacts.description":
+    "Les artefacts que vous avez conservés. Un artefact écrit par Ask vit aussi longtemps que sa discussion ; conservé, il reste ici jusqu’à ce que vous l’effaciez.", // lang: fr-ok
+  "shell.artifacts.kept": "Artefacts que vous avez conservés", // lang: fr-ok
+  "shell.artifacts.read": "vos artefacts", // lang: fr-ok
+  "shell.artifacts.search": "Rechercher dans vos artefacts", // lang: fr-ok
+  "shell.artifacts.col.title": "Titre", // lang: fr-ok
+  "shell.artifacts.col.layout": "Mise en page", // lang: fr-ok
+  "shell.artifacts.col.version": "Dernière version", // lang: fr-ok
+  "shell.artifacts.col.written": "Dernière écriture", // lang: fr-ok
+  "shell.artifacts.col.discussion": "Discussion", // lang: fr-ok
+  "shell.artifacts.open": "Ouvrir {name}", // lang: fr-ok
+  "shell.artifacts.openDiscussion": "Ouvrir la discussion", // lang: fr-ok
+  "shell.artifacts.discussionErased": "Effacée", // lang: fr-ok
+  "shell.artifacts.none": "Rien de conservé pour l’instant", // lang: fr-ok
+  "shell.artifacts.noneHint":
+    "Un artefact écrit par Ask est effacé avec sa discussion. Ouvrez-en un depuis une réponse et choisissez Conserver : il reste ici après l’effacement de la discussion.", // lang: fr-ok
+  "shell.artifacts.goToAsk": "Aller à Ask", // lang: fr-ok
+  "shell.artifacts.unkeep": "Ne plus conserver", // lang: fr-ok
+  "shell.artifacts.unkeepRefused":
+    "sa discussion n’existe plus, il ne peut donc pas cesser d’être conservé : effacez-le plutôt", // lang: fr-ok
+  "shell.artifacts.erase": "Effacer", // lang: fr-ok
+  "shell.artifacts.eraseQuestion":
+    "Effacer {name} ? Toutes ses versions sont effacées, sans retour possible.", // lang: fr-ok
+  "shell.artifacts.eraseManyQuestion":
+    "Effacer ces {n} artefacts ? Toutes les versions de chacun sont effacées, sans retour possible.", // lang: fr-ok
+  "shell.artifacts.eraseConfirm": "Effacer {name}", // lang: fr-ok
+  "shell.artifacts.eraseMany": "Effacer {n} artefacts", // lang: fr-ok
   "shell.eventRules.title": "Règles d'événements", // lang: fr-ok
   "shell.eventRules.lead": "Ce que fait un événement qui vous est adressé dans Slack, Teams ou Notion, essayé dans cet ordre : la première règle qui correspond agit, et ne fait qu'une chose. Seuls vos propres gestes peuvent lancer une tâche ou créer un élément ; ce qu'un autre a écrit ne peut que vous prévenir ou proposer.", // lang: fr-ok
   "shell.eventRules.reading": "vos règles d'événements", // lang: fr-ok

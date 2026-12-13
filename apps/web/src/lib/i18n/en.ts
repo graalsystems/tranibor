@@ -392,6 +392,12 @@ export const en = {
   "ask.artifactTab.source": "Source",
   "ask.artifactLoading": "Loading…",
   "ask.artifactUnavailable": "It could not be read: {reason}",
+  "ask.artifactDownloadFile": "Download {name}",
+  "ask.artifactKeep": "Keep",
+  "ask.artifactKeepHint": "Keep it and it stays after its discussion is erased; otherwise it is erased with it.",
+  "ask.artifactKeptHint": "Kept: it stays on your Artifacts page after its discussion is erased.",
+  "ask.artifactUnkeepRefused": "Its discussion no longer exists, so it cannot stop being kept: erase it instead.",
+  "ask.artifactKeepFailed": "It could not be changed: {reason}",
   "next.dead.title": "Stopped by an error",
   "next.dead.detail": "It will not move again until it is restarted.",
   "next.dead.detailIn":

@@ -3,6 +3,7 @@
 export const shell = {
   "shell.nav.home": "Home",
   "shell.nav.ask": "Ask",
+  "shell.nav.artifacts": "Artifacts",
   "shell.nav.projects": "Projects",
   "shell.nav.agents": "Agents",
   "shell.nav.skills": "Skills",
@@ -722,6 +723,34 @@ export const shell = {
   "shell.run.signInTitle": "This run stopped: Claude is not signed in on your runner",
   "shell.run.signIn": "It was not retried and it did not move to the organisation's gateway. Connect Claude on your runner, then replay the stage.",
   "shell.run.signInLink": "Open My runner",
+  "shell.artifacts.title": "Artifacts",
+  "shell.artifacts.description":
+    "The artifacts you kept. An artifact Ask writes lives as long as its discussion; a kept one stays here until you erase it.",
+  "shell.artifacts.kept": "Artifacts you kept",
+  "shell.artifacts.read": "your artifacts",
+  "shell.artifacts.search": "Search your artifacts",
+  "shell.artifacts.col.title": "Title",
+  "shell.artifacts.col.layout": "Layout",
+  "shell.artifacts.col.version": "Latest version",
+  "shell.artifacts.col.written": "Last written",
+  "shell.artifacts.col.discussion": "Discussion",
+  "shell.artifacts.open": "Open {name}",
+  "shell.artifacts.openDiscussion": "Open the discussion",
+  "shell.artifacts.discussionErased": "Erased",
+  "shell.artifacts.none": "Nothing kept yet",
+  "shell.artifacts.noneHint":
+    "An artifact Ask writes is erased with its discussion. Open one from an answer and choose Keep: it stays here after the discussion is erased.",
+  "shell.artifacts.goToAsk": "Go to Ask",
+  "shell.artifacts.unkeep": "Stop keeping",
+  "shell.artifacts.unkeepRefused":
+    "its discussion no longer exists, so it cannot stop being kept: erase it instead",
+  "shell.artifacts.erase": "Erase",
+  "shell.artifacts.eraseQuestion":
+    "Erase {name}? Every version of it is erased, and this cannot be undone.",
+  "shell.artifacts.eraseManyQuestion":
+    "Erase these {n} artifacts? Every version of each is erased, and this cannot be undone.",
+  "shell.artifacts.eraseConfirm": "Erase {name}",
+  "shell.artifacts.eraseMany": "Erase {n} artifacts",
   "shell.eventRules.title": "Event rules",
   "shell.eventRules.lead": "What an event addressed to you in Slack, Teams or Notion does, tried in this order: the first rule that matches acts, and does one thing. Only your own gestures can start a task or a work item; what someone else wrote can only notify you or propose.",
   "shell.eventRules.reading": "your event rules",

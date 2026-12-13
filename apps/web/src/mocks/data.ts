@@ -3888,16 +3888,45 @@ const mockNotes = {
   id: MOCK_NOTES_ID,
   name: "release-notes-0-31",
   title: "Release notes 0.31",
-  layout: "document" as const,
+  layout: "document" as "document" | "slides" | "sheet",
   origin: "c-release-notes",
+  origin_exists: true,
+  kept: true,
+  kept_at: iso(60 * 48) as string | null,
   version: 2,
   type: "markdown",
   media_type: "text/markdown",
   size: MOCK_NOTES_V2.length,
+  restricted: false,
   created_at: iso(60 * 50),
   updated_at: iso(60 * 49),
   versions: { items: [mockNotesVersion(2, 60 * 49), mockNotesVersion(1, 60 * 50)], meta: { has_more: false } },
 };
+/** A second kept artifact (S95-04): slides whose discussion was erased since, which only a kept one outlives. */
+const MOCK_REVIEW_SOURCE = "# Quarterly review\n\nWhat shipped\n\n# Next quarter\n\n- Sharing an artifact with a colleague\n";
+const mockReview: typeof mockNotes = {
+  ...mockNotes,
+  id: "a-quarterly-review",
+  name: "quarterly-review",
+  title: "Quarterly review",
+  layout: "slides",
+  origin: "c-erased",
+  origin_exists: false,
+  kept_at: iso(60 * 24 * 20),
+  version: 1,
+  size: MOCK_REVIEW_SOURCE.length,
+  created_at: iso(60 * 24 * 21),
+  updated_at: iso(60 * 24 * 21),
+  versions: {
+    items: [{ ...mockNotesVersion(1, 60 * 24 * 21), name: "quarterly-review", size: MOCK_REVIEW_SOURCE.length, produced_by: { run_id: "assistant:c-erased", stage: null, attempt: null, agent: null, agent_version: null } }],
+    meta: { has_more: false },
+  },
+};
+/** The demo person's artifacts, and the Markdown of each version. */
+let mockArtifacts = [mockNotes, mockReview];
+/** A head as a listing gives it: without its versions. */
+const mockHeadOf = (artifact: typeof mockNotes) => Object.fromEntries(Object.entries(artifact).filter(([key]) => key !== "versions"));
+const MOCK_ARTIFACT_SOURCE: Record<string, Record<number, string>> = { [MOCK_NOTES_ID]: MOCK_NOTES_SOURCE, [mockReview.id]: { 1: MOCK_REVIEW_SOURCE } };
 const mockNotesMessages = [
   { role: "user", content: "Draft the release notes for 0.31 as a document." },
   { role: "assistant", content: "The notes are written: what is new, and how to upgrade.", response: 1, artifacts: [{ id: MOCK_NOTES_ID, name: mockNotes.name, title: mockNotes.title, version: 1, layout: mockNotes.layout }] },
@@ -3908,7 +3937,7 @@ const mockNotesMessages = [
 /** A version of the demo's artifact as a file: its Markdown for `md`, a sample Office file otherwise. */
 export async function mockArtifactExport(id: string, version: number, format?: string): Promise<Blob> {
   await new Promise((resolve) => setTimeout(resolve, 40));
-  const source = id === MOCK_NOTES_ID ? MOCK_NOTES_SOURCE[version] : undefined;
+  const source = MOCK_ARTIFACT_SOURCE[id]?.[version];
   if (source === undefined) {
     const { ApiError } = await import("@/lib/api");
     throw new ApiError(404, { title: "Not found", detail: `Artifact ${id}@${version}` });
@@ -4055,8 +4084,29 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     const found = mockDiscussions.find((d) => d.id === myDiscussion[1]);
     if (found) return structuredClone({ ...found, messages: found.id === mockNotes.origin ? mockNotesMessages : [] }) as T;
   }
-  // The artifact a discussion's answers wrote (S95-03): its head and the versions the server numbered.
-  if (method === "GET" && bare === `/artifacts/${MOCK_NOTES_ID}`) return structuredClone(mockNotes) as T;
+  // The artifacts the person holds (S95-03, S95-04): the list of those kept, a head with the versions the server
+  // numbered, keeping and erasing. Stopping to keep one whose discussion is gone is refused, as the API does.
+  if (method === "GET" && bare === "/me/artifacts") {
+    const kept = new URLSearchParams(path.split("?")[1] ?? "").get("kept");
+    const items = mockArtifacts.filter((a) => kept === null || String(a.kept) === kept).map(mockHeadOf);
+    return structuredClone({ items, meta: { has_more: false } }) as T;
+  }
+  const myArtifact = /^\/artifacts\/([^/]+)(\/keep)?$/.exec(bare);
+  const heldArtifact = myArtifact && mockArtifacts.find((a) => a.id === myArtifact[1]);
+  if (heldArtifact && myArtifact) {
+    if (method === "GET" && !myArtifact[2]) return structuredClone(heldArtifact) as T;
+    if (method === "DELETE" && !myArtifact[2]) {
+      mockArtifacts = mockArtifacts.filter((a) => a !== heldArtifact);
+      return undefined as T;
+    }
+    if (method === "DELETE" && heldArtifact.kept && !heldArtifact.origin_exists) {
+      throw new ApiError(409, { title: "State conflict", detail: "the discussion that wrote this artifact no longer exists: it stays kept until you erase it" });
+    }
+    if (method === "PUT" && !heldArtifact.kept) heldArtifact.kept_at = iso(0);
+    if (method === "DELETE") heldArtifact.kept_at = null;
+    heldArtifact.kept = method === "PUT";
+    return structuredClone(mockHeadOf(heldArtifact)) as T;
+  }
   // The secrets a plugin's server asks of each member (ADR 0278): the demo's server asks one, never shows it.
   if (method === "GET" && bare === "/me/connector-secrets") {
     return structuredClone({
