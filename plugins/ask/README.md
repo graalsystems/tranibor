@@ -17,8 +17,10 @@ ceiling, and `web_fetch` reads only a link that a search of that discussion retu
 The organisation's sources: the plugin declares none. The MCP servers an administrator opens to Ask reach every
 discussion by a platform rule, each read as the person (ADR 0277); the agent's instructions say how to use them.
 
-Files: the platform offers this assistant `create_file` (ADR 0293), which leaves a presentation, a document, a
-workbook or a Markdown file in the discussion; the instructions say when to use it.
+Documents: the platform offers this assistant `write_artifact` and `edit_artifact` (ADR 0295 §5). The first
+writes Markdown as an artifact of the person, laid out as slides, a document or a sheet; the second replaces one
+passage and makes the next version. A PowerPoint, Word or Excel file is an export of a version (ADR 0293's
+renderer). The instructions say when to use them and what they cannot do.
 
 ## The archive
 

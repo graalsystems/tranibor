@@ -1,7 +1,5 @@
 # 0237 — A file dropped into a discussion is that discussion's private source, invisible to administrators
 
-> **Amended by [ADR 0293](0293-ask-writes-files-the-core-renders-from-markdown.md)** (2026-12-13): a file Ask writes is kept with the discussion but is never a source, and the content route serves documents as downloads.
-
 - **Status**: accepted, 2026-11-30 (product owner's decisions of 2026-11-30, after the chat redesign
   review; story S63-68, built by S63-69 onwards)
 - **Concerns**: `POST/GET/DELETE /me/conversations/{id}/files` (additive, ADR 0168), `knowledge/formats.py`,

@@ -18,7 +18,6 @@ from tranibor_core import utcnow
 
 from .egress_support import as_person
 from .kits.conversations import ME, _open, _record, _say
-from .kits.discussion_files import file_audit as _file_audit
 from .test_agent_sessions import Upstream, _agent, upstream  # noqa: F401
 
 ORG = "/api/v1/orgs/northwind"
@@ -39,6 +38,19 @@ async def _rows(model: Any, **where: Any) -> list[Any]:
         for key, value in where.items():
             query = query.where(getattr(model, key) == value)
         return list((await session.execute(query)).scalars())
+
+
+async def _file_audit() -> list[tuple[str, str | None]]:
+    from tranibor_api.db.models import AuditLog
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        rows = await session.execute(
+            select(AuditLog.action, AuditLog.target_id)
+            .where(AuditLog.action.like("conversation.file.%"))
+            .order_by(AuditLog.ts, AuditLog.action)
+        )
+        return [(a, t) for a, t in rows.tuples()]
 
 
 async def _count(model: Any) -> int:

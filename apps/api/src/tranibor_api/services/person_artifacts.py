@@ -7,9 +7,9 @@ revisions, which are rows of `artifacts` recorded by the rules of any revision (
 `orgs/<org>/people/<user>/artifacts/<head>/<sha256>`, the plain sha256 recomputed on every read, a version
 per distinct content, a row that never changes.
 
-It is its owner's alone. A head is only ever handed to a caller by `readable_head` and `list_heads`, which
-ask `artifact_access.readable`; the other reads take the head they returned. No route and no other service
-selects a head or a head's revisions (`tests/architecture/
+It is its owner's alone. A head is only ever handed to a caller by `readable_head`, `list_heads` and
+`heads_of_conversation`, which ask `artifact_access.readable`; the other reads take the head they returned.
+No route and no other service selects a head or a head's revisions (`tests/architecture/
 test_person_artifacts_are_read_through_one_function.py`). On PostgreSQL the database says the same: a
 restrictive policy shows a head and its revisions to their owner's session and to the platform scope. The
 session that writes or reads therefore names the owner (`name_the_user`, as a request's does) or is the
@@ -306,6 +306,21 @@ async def list_heads(
         session, query, sort=ArtifactHead.updated_at, tiebreak=ArtifactHead.id, page=page, keep=keep
     )
     return await _listed(session, heads), meta
+
+
+async def heads_of_conversation(
+    session: AsyncSession, principal: Principal, conversation_id: str
+) -> list[ArtifactHead]:
+    """Every head the discussion wrote that `principal` reads, the first written first: at most `MAX_HEADS`.
+    What the discussion's own tools edit by name (S95-03) and what its answers still show."""
+    heads = (
+        await session.execute(
+            select(ArtifactHead)
+            .where(ArtifactHead.origin == conversation_id, ArtifactHead.owner_user_id == principal.user_id)
+            .order_by(ArtifactHead.created_at, ArtifactHead.id)
+        )
+    ).scalars()
+    return [head for head in heads if artifact_access.readable(principal, head)]
 
 
 async def _listed(session: AsyncSession, heads: list[ArtifactHead]) -> list[Listed]:

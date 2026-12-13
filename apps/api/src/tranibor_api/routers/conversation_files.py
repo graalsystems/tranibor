@@ -11,8 +11,6 @@ answer (see `services.discussion_files`).
 
 from __future__ import annotations
 
-from urllib.parse import quote
-
 from fastapi import APIRouter, Request, Response, status
 from starlette.datastructures import UploadFile
 
@@ -92,24 +90,20 @@ async def delete_conversation_file(
     "/me/conversations/{conversation_id}/files/{file_id}/content",
     operation_id="getMyConversationImage",
     response_class=Response,
-    responses={200: {"content": {"image/png": {}, "image/jpeg": {}, "application/octet-stream": {}}}},
+    responses={200: {"content": {"image/png": {}, "image/jpeg": {}}}},
 )
 async def get_conversation_image(conversation_id: str, file_id: str, session: Db, principal: Me) -> Response:
-    """A file of the discussion as it is kept: an image re-encoded (S63-93), inline, for its thumbnail; a
-    document, given by the person or written by the assistant (ADR 0293), always as a download. Only the
-    conversation's owner (404 otherwise)."""
+    """An image of the discussion, as it was re-encoded (S63-93): for its thumbnail and its enlargement. A
+    document has no such view (404). Only the conversation's owner (404 otherwise)."""
     await mine(session, principal, conversation_id)
-    file = await files.content_of(session, conversation_id, file_id)
+    image = await files.image_of(session, conversation_id, file_id)
     return Response(
-        content=file.data,
-        media_type=file.mime,
+        content=image.data,
+        media_type=image.mime,
         headers={
             "Cache-Control": "private, max-age=3600",
             "X-Content-Type-Options": "nosniff",
             "Content-Security-Policy": "default-src 'none'; sandbox",
-            # Never a page of this origin: an HTML document is saved, not opened.
-            "Content-Disposition": (
-                "inline" if file.is_image else f"attachment; filename*=UTF-8''{quote(file.filename, safe='')}"
-            ),
+            "Content-Disposition": "inline",
         },
     )

@@ -10,8 +10,9 @@ story that widens the rule (grants, S95-06) would not reach it. So:
    models and the migrations;
 2. `head_id`, the column that ties a revision to a head, is named only there and in the three functions of
    `services/artifacts.py` that record a revision, which select the head's latest to number the next;
-3. the two functions of `services/person_artifacts.py` that hand a head to a caller ask
-   `artifact_access.readable` first, and no other function there looks one up for a principal.
+3. the three functions of `services/person_artifacts.py` that hand a head to a caller ask
+   `artifact_access.readable` first, and no other function there looks one up for a principal
+   (`heads_of_conversation`, S95-03: what a discussion's tools edit by name and what its answers show).
 
 `apps/api/tests/test_person_artifacts.py::test_every_route_asks_the_one_function` is the other half: with the
 function answering no, every route under `/artifacts/` answers 404 to the owner.
@@ -46,7 +47,7 @@ NAMES_THE_COLUMN: dict[str, frozenset[str] | None] = {
 #: Never read: history, not code that serves a request.
 SKIPPED = ("migrations/",)
 #: The functions of `services/person_artifacts.py` that hand a head to a caller who holds a principal.
-DOORS = frozenset({"readable_head", "list_heads"})
+DOORS = frozenset({"readable_head", "list_heads", "heads_of_conversation"})
 
 
 def _functions_naming(tree: ast.Module, name: str) -> set[str]:

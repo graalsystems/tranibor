@@ -229,7 +229,7 @@ async def get_my_conversation(conversation_id: str, session: Db, principal: Me) 
     record = await mine(session, principal, conversation_id)
     await append_notes(session, principal, record)
     conversation = conversation_of(record)
-    await attach_to_messages(session, conversation)
+    await attach_to_messages(session, conversation, principal)
     return (await with_assistant(session, principal, [record], [conversation]))[0]
 
 
@@ -255,7 +255,7 @@ async def update_my_conversation(
         await choose(session, record, body.model)
     await session.flush()
     conversation = conversation_of(record)
-    await attach_to_messages(session, conversation)
+    await attach_to_messages(session, conversation, principal)
     return (await with_assistant(session, principal, [record], [conversation]))[0]
 
 
