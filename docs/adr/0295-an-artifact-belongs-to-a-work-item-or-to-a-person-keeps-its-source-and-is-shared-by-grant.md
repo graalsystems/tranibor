@@ -93,14 +93,37 @@ Claude in its public documentation):
    `role`) has the shape of `knowledge_grants` (ADR 0081): the subject is a person, a group (ADR 0160), a
    project or the organisation; the only role of this record is `viewer`. A reader is a signed-in member:
    there is no address that works without a session, and nothing is served to anyone outside the organisation.
+   As built (S95-06): a grant also carries `owner_user_id`, the head's owner, so that the policy of the grants
+   names the owner without reading `artifact_heads`, whose policy reads the grants; a person is named by their
+   id (an address given to the route is resolved to a member, and never stored), the organisation by its id,
+   and an artifact has at most 100 grants. A machine account is neither a subject nor a reader. Deleting one
+   of the organisation's own groups removes the grants that name it; a group that comes from the identity
+   provider's claim is a name the platform does not own.
 8. **One function decides.** `artifact_access.readable(principal, head)` is the owner, or a grant that names
    the person, one of their groups, a project they read or the organisation. Every route, MCP tool, listing
    and search result goes through it. Removing a grant answers 404 at the next request: nothing is cached
-   between the grant and the read.
+   between the grant and the read. As built (S95-06): the function answers what the caller is, `owner` or
+   `reader`, because a reader sees less, and `artifact_access.owns` stays the question for every gesture that
+   decides something. A project grant covers the **members of the project**, as a knowledge grant does (ADR
+   0081), not everyone whose organisation-wide role reads every project: sharing with a project names a
+   team, and sharing with everyone is the organisation's grant. A reader is a member of the organisation
+   now, at any level, and the organisation's setting (point 10) is read at every read as well: turning it
+   down stops what was shared before. On PostgreSQL the policies of point 3 widen to match: a session whose
+   stated subjects (`app.current_subjects`, set by the reader's doors as `app.current_user` is) name a grant
+   selects that grant, its head while a version is published, and the one revision that is published. The
+   database trusts the stated subjects as it trusts the stated user; the setting and which columns of the
+   head a reader is answered are the application's.
 9. **A reader sees the published version.** Sharing publishes one version (`published_version`). The versions
    the owner writes afterwards are theirs alone until they publish again. A reader gets that revision (its
    content, its exports, its digest), its producer and its provenance, and nothing else: not the discussion,
-   not the other versions, not the sources.
+   not the other versions, not the sources. As built (S95-06): `published_at` says when `published_version`
+   last moved, and is what the listing of what is shared with a person sorts on, since the date of the last
+   write would tell a reader that a later version exists. The producer a reader is told is `assistant`,
+   without the discussion's id, with the owner's name. A reader who asks for another version is answered as
+   for an artifact that does not exist, whether the artifact has that version or not. The first share
+   publishes the latest version unless it names one; a later share adds a reader and never moves the
+   published version (409 `already_published`); removing the last grant clears it, and the artifact stays
+   kept. No tool publishes: `write_artifact` and `edit_artifact` make versions only.
 10. **What it was made from is recorded, and shown before it is shared.** Each revision snapshots its
     `provenance`: the references, never the content, of what the discussion had read when it was written
     (knowledge bases, connectors called as the person, dropped files, the web), taken from the journal ADR
@@ -114,12 +137,21 @@ Claude in its public documentation):
     search, and asks that journal only whether a web search was booked; `restricted` is a restricted read in
     the sense of ADR 0114, not the discussion's mark, which a file of the person's sets too (ADR 0238 §5):
     the mark names its first reason only, so it now also remembers a restricted read made after a file, and
-    it is itself kept in the provenance as `tainted`.
+    it is itself kept in the provenance as `tainted`. As built (S95-06): the setting and the confirmation
+    apply to a share and to a publish alike, and the confirmation is asked for every share of a restricted
+    version, not once per artifact: it is given for a reader. The refusals carry a `code` (`sharing_off`,
+    `restricted_not_shared`, `restricted_confirmation_required` with the restricted sources' labels). A
+    reader is shown the provenance of the published version: labels and references, which are identifiers
+    and open nothing, but do say that a source exists.
 11. **Told by a link, and audited.** Sharing with a person queues a personal notice of a new kind,
     `artifact_shared` (ADR 0246: a reference and a link, never the content). A group, a project or the
     organisation is not notified member by member. `artifact.keep`, `artifact.share`, `artifact.unshare`,
     `artifact.publish` and `artifact.erase` each leave one audit row, and so does the first read of a version
-    by each reader (`artifact.read`): who, which head and version, never the content.
+    by each reader (`artifact.read`): who, which head and version, never the content. As built (S95-06):
+    the notice's reference is the grant's id, so a share asked again queues nothing, and its line is one
+    fixed sentence: the title and the owner's name are not in it either. A share undone before its notice
+    left is told to nobody. A first read is one row of `artifact_reads` per head, version and reader, which
+    is what makes the audit row a first read's only; the owner's own reads are not audited.
 12. **Erased with its owner.** The erasure by user (ADR 0133 §6) deletes the person's heads, revisions
     and grants (an export is never stored, point 4), bytes first and rows after, as task artifacts are; their readers then get 404. Grants
     that name an erased person go with them. The erasure by subject deletes the revisions whose provenance

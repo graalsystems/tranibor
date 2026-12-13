@@ -305,6 +305,9 @@ async def test_a_grant_lets_the_members_of_its_subject_read_and_nobody_else(
     assert (await covered.get(f"{API}/me/artifacts")).json()["items"] == [], "shared is not owned"
     # ... and decides nothing: sharing, publishing, keeping and erasing are the owner's.
     await _decides_nothing(covered, head, grant["id"])
+    assert (await owner.get(f"{API}/me/artifacts/shared")).json()["items"] == [], (
+        "its owner's own is not shared WITH them"
+    )
 
     for index, shape in enumerate(case["uncovered"]):
         uncovered = await enter(f"uncovered{index}@northwind.dev", **shape)
@@ -388,6 +391,67 @@ async def test_a_machine_account_named_like_a_reader_reads_nothing() -> None:
     assert readable(bob, head, Shared("northwind", "not_restricted", grants, restricted)) is None
     assert readable(bob, head, Shared("northwind", "all", grants, restricted)) is Access.READER
     assert readable(bob, head) is None, "without what the door read, only the owner reads"
+
+
+async def test_a_reader_handed_the_head_still_decides_nothing(
+    client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore
+) -> None:
+    """Below the routes: the door that hands a head to decide on refuses a reader, and each gesture asks who
+    owns again, so a caller that got the head another way shares, unshares, publishes and keeps nothing."""
+    from tranibor_api.db.models import ArtifactGrant, ArtifactHead
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.errors import ApiError
+    from tranibor_api.rbac import Principal
+    from tranibor_api.services import artifact_grants, person_artifacts
+    from tranibor_contracts import Role
+
+    owner = await enter(OWNER, org_role="contributor")
+    await enter(READER)
+    head_id = await _plan(store)
+    grant = await _shared_with(owner, head_id, READER)
+    await _plan(store, content=V2)
+    reader = Principal(user_id=await _user_id(READER), email=READER, org_roles={"northwind": Role.VIEWER})
+    administrator = Principal(user_id="someone", email="a@t.test", org_roles={"northwind": Role.ORG_ADMIN})
+
+    gestures = {
+        "the door": lambda session, head, who: person_artifacts.owned_head(session, who, head.id),
+        "grants": artifact_grants.grants_of,
+        "share": lambda session, head, who: artifact_grants.share(session, head, who, subject_type="org"),
+        "unshare": lambda session, head, who: artifact_grants.unshare(session, head, who, grant),
+        "publish": lambda session, head, who: artifact_grants.publish(session, head, who, version=2),
+        "keep": person_artifacts.keep_head,
+        "unkeep": person_artifacts.unkeep_head,
+    }
+    for who in (reader, administrator):
+        for name, gesture in gestures.items():
+            async with session_scope(orgs="*") as session:
+                head = await session.get(ArtifactHead, head_id)
+                assert head is not None
+                with pytest.raises(ApiError) as refused:
+                    await gesture(session, head, who)
+                assert refused.value.status_code == 404, (who.user_id, name)
+    after = (await owner.get(f"{API}/artifacts/{head_id}")).json()
+    assert (after["published_version"], after["kept"], after["shared"]) == (1, True, True)
+    assert [row.id for row in await _rows(ArtifactGrant)] == [grant]
+    assert sorted(row.action for row in await _audited()) == ["artifact.keep", "artifact.share"]
+
+
+async def test_the_owners_gestures_ask_who_owns_whatever_the_one_function_says(
+    client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With `artifact_access.readable` answering OWNER to everyone, a reader still erases nothing, keeps
+    nothing and shares nothing: `owns` is asked beside it, and a wider rule for reading never widens these."""
+    from tranibor_api.services import artifact_access
+
+    owner = await enter(OWNER, org_role="contributor")
+    reader = await enter(READER)
+    head = await _plan(store)
+    grant = await _shared_with(owner, head, READER)
+    monkeypatch.setattr(artifact_access, "readable", lambda *_: artifact_access.Access.OWNER)
+    await _decides_nothing(reader, head, grant)
+    monkeypatch.undo()
+    assert (await owner.get(f"{API}/artifacts/{head}/grants")).json()["published_version"] == 1
+    assert [row.version for row in await _revisions(head)] == [1]
 
 
 # ───────────────────────── the reader's view: the published version, nothing else ─────────────────────────
@@ -680,7 +744,7 @@ async def test_a_deleted_group_takes_its_grants_so_a_namesake_inherits_nothing(
 async def test_a_subject_that_does_not_exist_and_one_the_owner_may_not_see_are_answered_alike(
     client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore
 ) -> None:
-    from tranibor_api.db.models import ArtifactGrant, PersonalNotice, User
+    from tranibor_api.db.models import ArtifactGrant, Organization, OrgGroup, PersonalNotice, Project, User
     from tranibor_api.db.session import session_scope
 
     await _checkout(client)
@@ -698,9 +762,17 @@ async def test_a_subject_that_does_not_exist_and_one_the_owner_may_not_see_are_a
         robot_id = robot.id
     await _shape("robot@northwind.dev", "viewer", {}, [])
     head = await _plan(store)
+    async with session_scope(orgs="*") as session:
+        acme = (await session.execute(select(Organization).where(Organization.slug == "acme"))).scalar_one()
+        session.add(
+            Project(org_id=acme.id, slug="vault", name="Vault", status="active", config={"org": "acme"})
+        )
+        session.add(OrgGroup(org_id=acme.id, slug="spies", name="Spies"))
 
     refused = {
         "a member of another organisation": ("user", await _user_id(STRANGER)),
+        "a project of another organisation": ("project", "vault"),
+        "a group of another organisation": ("group", "spies"),
         "their address": ("user", STRANGER),
         "nobody's id": ("user", "0f0f0f0f-0000-4000-8000-000000000000"),
         "nobody's address": ("user", "ghost@northwind.dev"),
@@ -728,6 +800,12 @@ async def test_a_subject_that_does_not_exist_and_one_the_owner_may_not_see_are_a
     assert said["a machine account"].replace(robot_id, "X") == said["nobody's id"].replace(
         "0f0f0f0f-0000-4000-8000-000000000000", "X"
     )
+    assert said["a group of another organisation"].replace("spies", "X") == said[
+        "a group nobody has"
+    ].replace("ghosts", "X")
+    assert said["a project of another organisation"].replace("vault", "X") == said[
+        "a project that does not exist"
+    ].replace("nowhere", "X")
     assert await _rows(ArtifactGrant) == [] and await _rows(PersonalNotice) == []
     mine = (await owner.get(f"{API}/artifacts/{head}")).json()
     assert (mine["shared"], mine["published_version"], mine["kept"]) == (False, None, False)
