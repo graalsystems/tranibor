@@ -31,6 +31,7 @@ from typing import Literal, cast
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core.secrets import SecretNotFound
+from tranibor_core.tool_schemas import concise
 
 from ..audit import record as audit
 from ..config import get_settings
@@ -239,7 +240,7 @@ async def shared_definition_tokens(session: AsyncSession, org_id: str) -> int:
                 {
                     "name": f"{connector.name}{SEPARATOR}{operation.name}",
                     "description": operation.description or operation.name,
-                    "parameters": operation.input_schema or {"type": "object"},
+                    "parameters": concise(operation.input_schema) or {"type": "object"},
                 }
             )
         )

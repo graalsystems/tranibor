@@ -36,6 +36,7 @@ from tranibor_core import telemetry
 from tranibor_core.argument_grants import conditional_policy, interpolate, narrowed, violation
 from tranibor_core.mcp import data_once, serializes
 from tranibor_core.temporal_connection import organisation_scope
+from tranibor_core.tool_schemas import concise
 
 if TYPE_CHECKING:
     from ..schemas.actions import ApprovalSpec
@@ -189,7 +190,8 @@ class BrokerTool:
             )
         elif self.is_write:
             description += " — runs as a governed action: journaled, done once, undone if a later step fails"
-        schema = narrowed(self.operation.input_schema, [c.schema for c in self.constraints])
+        # Shown shorter than it is stored; a call is checked against the stored one (`check_arguments`).
+        schema = narrowed(concise(self.operation.input_schema), [c.schema for c in self.constraints])
         if not keep_confirm and (confirms := two_step_argument(self)) is not None:
             # ADR 0290: the confirm argument is the platform's, never the model's: it is not offered.
             schema = without_property(schema, confirms)
