@@ -31,7 +31,10 @@ SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
                 "repo": {
                     "type": "string",
                     "format": "github-repo",
-                    "description": "owner/repo, picked among the repositories the App can see",
+                    "description": "owner/repo, picked among the repositories the App can see; blank: the "
+                    "project's",
+                    "x-from-project": "delivery.repo.url",
+                    "x-covers": "delivery.repositories",
                 },
                 "merge_queue": {"type": "boolean", "default": True},
                 "merge_method": {
@@ -40,7 +43,6 @@ SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
                     "default": "SQUASH",
                 },
             },
-            ("repo",),
         ),
         github_repository="repo",
     ),
@@ -178,7 +180,9 @@ SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
                 "repo": {
                     "type": "string",
                     "format": "github-repo",
-                    "description": "owner/repo, picked among the repositories the App can see",
+                    "description": "owner/repo, picked among the repositories the App can see; blank: the "
+                    "project's",
+                    "x-from-project": "delivery.repo.url",
                 },
                 "workflow": {
                     "type": "string",
@@ -191,7 +195,6 @@ SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
                 },
                 "api_url": {"type": "string", "default": "https://api.github.com"},
             },
-            ("repo",),
         ),
         github_repository="repo",
     ),
@@ -200,12 +203,15 @@ SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
         ("cd",),
         _object_schema(
             {
-                "gitops_repo": _TEXT,
+                "gitops_repo": {
+                    "type": "string",
+                    "description": "owner/repo of the GitOps repository; blank: the project's",
+                    "x-from-project": "delivery.gitops.repo_url",
+                },
                 "base_url": _TEXT,
                 "app_pattern": {"type": "string", "default": "{app}-{env}"},
                 "path_prefix": {"type": "string", "default": "apps"},
             },
-            ("gitops_repo",),
         ),
         ("token",),
         # Argo CD writes its promotions to the GitOps repository through the App (`cd/argocd.py`).

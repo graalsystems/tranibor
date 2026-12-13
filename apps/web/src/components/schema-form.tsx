@@ -35,6 +35,9 @@ export type JsonSchema = {
   "x-upload"?: string;
   "x-accept"?: string[];
   "x-max-bytes"?: number;
+  /** Where the project's configuration declares this repository, and the others it also covers (ADR 0298). */
+  "x-from-project"?: string;
+  "x-covers"?: string;
   /** One line under the field (S86-05): what to put there, in a word the person who fills it knows. */
   "x-help"?: string;
   /** A documentation link under the field: an `https:` URL, or `{ href, label }`; any other scheme is not drawn. */

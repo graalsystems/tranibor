@@ -158,6 +158,8 @@ async def put_connector(
             "the `direct` gateway is refused in this environment: it measures no cost and "
             "enforces no cap. Use `litellm`."
         )
+    from tranibor_adapters.project_repository import needs_a_repository, with_project_repository
+
     from ..services.connectors import (
         a_field_of,
         check_runtime_allowed,
@@ -166,7 +168,7 @@ async def put_connector(
         type_spec,
         verify_secrets,
     )
-    from ..services.github_app import checked_config
+    from ..services.github_app import checked_config, without_installation
     from ..services.platform_network import check_connector_declaration
 
     check_type_config(kind, body.type, body.config)
@@ -181,9 +183,16 @@ async def put_connector(
         )
         if problem is not None:
             raise unprocessable(problem)
-    body = body.model_copy(
-        update={"config": await checked_config(session, ctx.project.org_id, kind, body.type, body.config)}
-    )
+    # The repository the connector names, else its project's (ADR 0298): checked as it is used, stored as
+    # it was sent, so that a connector that names none follows its project.
+    used = with_project_repository(kind, body.type, body.config, ctx.project.config)
+    if needs_a_repository(kind, body.type, used):
+        raise unprocessable(
+            f"the `{body.type}` connector names no repository, and the project declares no GitHub one it "
+            "could take: set the project's repository (Settings, General), or name one here."
+        )
+    await checked_config(session, ctx.project.org_id, kind, body.type, used)
+    body = body.model_copy(update={"config": without_installation(body.config)})
     prefix = _prefix(ctx, kind)
     verify_secrets(
         spec_to_declare(kind, body.type),

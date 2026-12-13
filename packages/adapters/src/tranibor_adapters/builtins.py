@@ -589,15 +589,18 @@ def _register_forges() -> None:
     from .tracker.gitlab_instance import build_client as build_gitlab_client
     from .tracker.internal import InternalTracker
 
-    register("tracker", "github-issues", _SHIPPED_SPECS[("tracker", "github-issues")])(
-        lambda cfg: GitHubTracker(
+    def github_issues(cfg: dict[str, Any]) -> GitHubTracker:
+        if not cfg.get("repo"):
+            raise ConfigurationError("tracker `github-issues`: neither it nor its project names a repository")
+        return GitHubTracker(
             _github_client(cfg),
             cfg["repo"],
             project_number=cfg.get("project_number"),
             org=cfg.get("org"),
             webhook_secret=cfg.get("webhook_secret", ""),
         )
-    )
+
+    register("tracker", "github-issues", _SHIPPED_SPECS[("tracker", "github-issues")])(github_issues)
     register("tracker", "internal", _SHIPPED_SPECS[("tracker", "internal")])(lambda cfg: InternalTracker())
     register("tracker", "jira", _SHIPPED_SPECS[("tracker", "jira")])(_jira_tracker)
     register("tracker", "azure-boards", _SHIPPED_SPECS[("tracker", "azure-boards")])(_azure_boards_tracker)

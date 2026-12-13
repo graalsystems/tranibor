@@ -18,6 +18,7 @@ import type { SecretDraft } from "@/components/secret-field";
 import { Badge, Button, Drawer } from "@/components/ui";
 import { WritesAs } from "@/components/who-writes";
 import { connectorState } from "@/lib/connector-state";
+import { usedConfig, type ProjectConfigLike } from "@/lib/connector-repository";
 import { kindTitle } from "@/lib/connector-kinds";
 import type {
   ConnectorDto,
@@ -99,6 +100,7 @@ export function ConnectorCard({
   exigence,
   actuel,
   types,
+  project,
   onSave,
   onSecret,
   onClearSecret,
@@ -108,6 +110,7 @@ export function ConnectorCard({
   exigence?: ProjectRequirement;
   actuel?: ConnectorDto;
   types: ConnectorType[];
+  project?: { slug?: string; config: ProjectConfigLike };
   onSave: (body: ConnectorBody) => Promise<void>;
   onSecret: (field: string, draft: SecretDraft) => Promise<void>;
   onClearSecret: (field: string) => Promise<void>;
@@ -125,7 +128,15 @@ export function ConnectorCard({
     ? (types.find((candidate) => candidate.type === shownType)?.display ??
       shownType)
     : undefined;
-  const reglage = configurationEnClair(actuel?.config);
+  // As the connector uses it: the repository it does not name is the project's (ADR 0298).
+  const config = actuel
+    ? usedConfig(
+        types.find((candidate) => candidate.type === actuel.type),
+        actuel.config,
+        project?.config,
+      )
+    : undefined;
+  const reglage = configurationEnClair(config);
   const raisons = exigence?.reasons ?? [];
   const workflows = workflowsQuiExigent(raisons);
   const title = kindTitle(kind);
@@ -159,10 +170,8 @@ export function ConnectorCard({
               {reglage}
             </p>
           )}
-          {actuel && githubRepoOf(actuel.type, actuel.config) && (
-            <GitHubVia
-              repo={githubRepoOf(actuel.type, actuel.config) as string}
-            />
+          {actuel && githubRepoOf(actuel.type, config) && (
+            <GitHubVia repo={githubRepoOf(actuel.type, config) as string} />
           )}
           {/* Who the bookkeeping's writes act as (ADR 0107 point 4). */}
           {actuel && kind === "tracker" && (
@@ -234,6 +243,7 @@ export function ConnectorCard({
           <ConnectorForm
             types={types}
             actuel={actuel}
+            project={project}
             onSecret={onSecret}
             onClearSecret={onClearSecret}
             onSave={async (body) => {
