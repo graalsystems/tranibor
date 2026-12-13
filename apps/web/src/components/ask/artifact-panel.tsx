@@ -6,7 +6,7 @@ import { Download } from "lucide-react";
 import { useState, type CSSProperties } from "react";
 import { FileViewer, useObjectUrl } from "@/components/file-viewer";
 import { SidePanel } from "@/components/side-panel";
-import { Empty, ErrorNote, Select } from "@/components/ui";
+import { Badge, Empty, ErrorNote, Select } from "@/components/ui";
 import { assistantsApi, type ExportFormat, type MessageArtifact } from "@/lib/assistants-api";
 import { useMessages } from "@/lib/i18n";
 import { formatOf, formatsOf, shownOf, titleOf } from "./artifact-cards";
@@ -61,6 +61,8 @@ export function ArtifactPanel({
   const url = useObjectUrl(content.data);
   // Newest first, as the server lists them; until it answers, the version in view is the one known.
   const versions = head.data?.versions.items.map((v) => v.version) ?? [version];
+  // Said of the version in view, by the server (S95-05, ADR 0295 §10): an earlier version may not be.
+  const restricted = head.data?.versions.items.some((v) => v.version === version && v.restricted === true) ?? false;
   const tabs: readonly Tab[] = ["preview", "source"];
   return (
     <SidePanel open onClose={onClose} label={t("ask.artifactPanel", { name })} defaultWidth={WIDTH} takeFocus={asked}>
@@ -78,6 +80,11 @@ export function ArtifactPanel({
               </option>
             ))}
           </Select>
+          {restricted && (
+            <Badge tone="warn" title={t("ask.artifactRestrictedWhy")}>
+              {t("ask.artifactRestricted")}
+            </Badge>
+          )}
           <span className="ml-auto inline-flex flex-wrap items-center gap-x-3 gap-y-1">
             <Download size={14} aria-hidden />
             {formatsOf(artifact).map((f) => (

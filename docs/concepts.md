@@ -55,6 +55,21 @@ session that does not name the owner, and every route asks one function
 most 10 MiB. Deleting the discussion, by hand, by retention or by an erasure, erases its artifacts
 and their bytes; when the object store refuses, nothing is erased and the discussion stays.
 
+A revision an assistant writes in a discussion records what it was made from (ADR 0295 §10): its
+`provenance` lists, once each and in the order first read, the references of what the discussion had
+read by then — a knowledge document (its base, its id, its version), a connector's operation, a file
+or an image of the discussion (its id), a web page (its host) or a web search, a work item, run or
+work item's artifact the platform showed — with the name a person reads, and never a passage, an
+argument or a result. It names at most 100 sources (`truncated` says the list was cut) and `tainted`
+says whether the discussion was marked (ADR 0238). The revision is `restricted` when the discussion
+had read a passage of a restricted base or a work item marked by one (ADR 0114); a file of the
+person's marks the discussion without restricting what it writes. Both are taken once, when the
+revision is written: an earlier revision of the same artifact keeps what it had, and the same content
+written again changes nothing. An organisation's administrator chooses what its members may share of
+their artifacts with `artifacts_sharing` on `PATCH /orgs/{org}`: `all` (the default), `not_restricted`
+or `off`; `null` returns to the default, anyone else gets `403`, and the change is audited as
+`org.update`. The setting is stored and read; no route shares an artifact yet.
+
 A workflow also says, from its YAML alone, how documents travel between its steps (the artifact
 flow, `graph.artifacts`): for each name, the transitions that output it, the ones that list it in
 `inputs`, and where it comes from. `step`: some transition outputs it; `feedback`: `human_feedback`,

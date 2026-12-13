@@ -108,7 +108,13 @@ Claude in its public documentation):
     share dialog names them and says the plain fact: a reader gets what the artifact says, whatever their own
     rights at the source. A restricted revision is shared only after a second confirmation that names the
     restricted sources. An organisation setting `artifacts.sharing` (`all`, the default; `not_restricted`;
-    `off`) lets an administrator refuse more.
+    `off`) lets an administrator refuse more. As built (S95-05): the snapshot reads the rows the
+    discussion keeps of its own calls (`knowledge.cited`, `turn.source`, `turn.step`, `input.images`; ADR
+    0235 §5 and §6), because the reads journal of §4 names neither the base nor the document of a knowledge
+    search, and asks that journal only whether a web search was booked; `restricted` is a restricted read in
+    the sense of ADR 0114, not the discussion's mark, which a file of the person's sets too (ADR 0238 §5):
+    the mark names its first reason only, so it now also remembers a restricted read made after a file, and
+    it is itself kept in the provenance as `tainted`.
 11. **Told by a link, and audited.** Sharing with a person queues a personal notice of a new kind,
     `artifact_shared` (ADR 0246: a reference and a link, never the content). A group, a project or the
     organisation is not notified member by member. `artifact.keep`, `artifact.share`, `artifact.unshare`,

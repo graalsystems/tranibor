@@ -385,6 +385,8 @@ export const en = {
   "ask.artifactVersion": "Version",
   "ask.artifactVersionN": "Version {n}",
   "ask.artifactVersionLatest": "Version {n} (latest)",
+  "ask.artifactRestricted": "Restricted",
+  "ask.artifactRestrictedWhy": "This version was written after the discussion read restricted content.",
   "ask.artifactTabs": "What is shown",
   "ask.artifactTab.preview": "Preview",
   "ask.artifactTab.source": "Source",

@@ -355,6 +355,8 @@ export const fr: Messages = {
   "ask.artifactVersion": "Version", // lang: fr-ok
   "ask.artifactVersionN": "Version {n}", // lang: fr-ok
   "ask.artifactVersionLatest": "Version {n} (la dernière)", // lang: fr-ok
+  "ask.artifactRestricted": "Restreint", // lang: fr-ok
+  "ask.artifactRestrictedWhy": "Cette version a été écrite après la lecture de contenu restreint par la discussion.", // lang: fr-ok
   "ask.artifactTabs": "Ce qui est affiché", // lang: fr-ok
   "ask.artifactTab.preview": "Aperçu", // lang: fr-ok
   "ask.artifactTab.source": "Source", // lang: fr-ok

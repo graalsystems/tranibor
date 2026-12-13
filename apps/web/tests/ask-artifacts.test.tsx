@@ -169,6 +169,22 @@ describe("the artifacts an answer wrote", () => {
     expect(await memo(opened)).toBeInTheDocument();
   });
 
+  it("say that the version in view is restricted, and not of an earlier one that is not", async () => {
+    // Version 2 was written after a restricted read (S95-05); version 1, before it.
+    mocks.conversation.mockResolvedValue(discussion(answer(written("a1", 2))));
+    mocks.artifact.mockImplementation(async (id: string) => {
+      const held = head(id, 2, 1);
+      return { ...held, versions: { ...held.versions, items: held.versions.items.map((v) => ({ ...v, restricted: v.version === 2 })) } };
+    });
+    view();
+    fireEvent.click(await screen.findByRole("button", { name: "Preview Plan, version 2" }));
+    const opened = await panel();
+    const mark = await within(opened).findByText("Restricted");
+    expect(mark).toHaveAttribute("title", "This version was written after the discussion read restricted content.");
+    fireEvent.change(within(opened).getByLabelText("Version"), { target: { value: "1" } });
+    await waitFor(() => expect(within(opened).queryByText("Restricted")).not.toBeInTheDocument());
+  });
+
   it("show the source in a second tab and offer the downloads of the version in view", async () => {
     mocks.conversation.mockResolvedValue(discussion(answer(written("a1", 2, "Deck", "slides"))));
     view();
