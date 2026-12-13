@@ -282,50 +282,73 @@ async def test_every_route_asks_the_one_function(
     app: Any, client: AsyncClient, admin: str, store: FakeObjectStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """ADR 0295 §8: with `artifact_access.readable` answering no, the OWNER is answered 404 on every route
-    under `/artifacts/` and reads an empty listing. The routes are read from the application, so one added
-    tomorrow that serves a head without asking fails here."""
+    under `/artifacts/` and reads empty listings, their own and what is shared with them. The routes are
+    read from the application, so one added tomorrow that serves a head without asking fails here; the
+    sharing routes (S95-06) are among them. `test_person_artifacts_sharing.py` holds the reader's half."""
     from tranibor_api.services import artifact_access
 
     head, _ = await _write(store, admin, "conv-1", "deck", type_="pptx", data=DECK)
     # A Markdown revision is what the export route lays out (S95-03): it gets a head of its own.
     plan, _ = await _write(store, admin, "conv-1", "plan", content=PLAN, layout="document")
+    # Something another person shared with the caller: what the shared listing has to ask about.
+    async with as_person(client, DEV, "contributor") as other:
+        theirs, _ = await _write(store, DEV, "conv-dev", "notes", content=PLAN_2)
+        shared = await other.post(f"{API}/artifacts/{theirs}/grants", json={"subject_type": "org"})
+        assert shared.status_code == 201, shared.text
+    listings = {f"{API}/me/artifacts": 2, f"{API}/me/artifacts/shared": 1}
+    bodies = {"/grants": {"subject_type": "org"}, "/publish": {"version": 1}}
 
-    def url_of(path: str) -> str:
+    async def grant_of(artifact: str) -> str:
+        """A grant of the caller's artifact, made when it has none: what a route about one grant names,
+        and what publishing needs."""
+        url = f"{API}/artifacts/{artifact}/grants"
+        held = (await client.get(url)).json()["grants"]
+        if not held:
+            held = (await client.post(url, json={"subject_type": "org"})).json()["grants"]
+        return str(held[0]["id"])
+
+    def url_of(path: str, grant: str) -> str:
         served = plan if path.endswith("/export") else head
-        return path.replace("{id}", served).replace("{version}", "1")
+        return path.replace("{id}", served).replace("{version}", "1").replace("{grant_id}", grant)
+
+    def body_of(path: str, method: str) -> dict[str, Any] | None:
+        return next((body for end, body in bodies.items() if method == "POST" and path.endswith(end)), None)
 
     routes = sorted(
         (path, method.upper())
         for path, operations in app.openapi()["paths"].items()
         for method in operations
         if method in ("get", "post", "put", "patch", "delete")
-        and (path == f"{API}/me/artifacts" or path.startswith(f"{API}/artifacts/"))
+        and (path in listings or path.startswith(f"{API}/artifacts/"))
     )
-    assert len(routes) >= 6, routes
+    assert len(routes) >= 13, routes
     asked: list[str] = []
 
-    def refuses(principal: Any, asked_head: Any) -> bool:
+    def refuses(principal: Any, asked_head: Any, shared: Any = None) -> None:
         asked.append(asked_head.id)
-        return False
 
     for path, method in routes:
-        url = url_of(path)
+        url = url_of(path, await grant_of(head))
         assert "{" not in url, f"a path parameter this test does not know: {path}"
-        allowed = await client.request(method, url)
-        assert allowed.status_code in (200, 204) or method == "DELETE", (method, path, allowed.text)
+        allowed = await client.request(method, url, json=body_of(path, method))
+        assert allowed.status_code in (200, 201, 204) or method == "DELETE", (method, path, allowed.text)
+        if path in listings:
+            assert len(allowed.json()["items"]) == listings[path], (path, allowed.text)
         if method == "DELETE":  # erased by the control request: written again for the next route
             head, _ = await _write(store, admin, "conv-1", "deck", type_="pptx", data=DECK)
+    grant = await grant_of(head)
     monkeypatch.setattr(artifact_access, "readable", refuses)
     for path, method in routes:
-        url = url_of(path)
         before = len(asked)
-        refused = await client.request(method, url)
+        refused = await client.request(method, url_of(path, grant), json=body_of(path, method))
         assert len(asked) > before, f"{method} {path} did not ask artifact_access.readable"
-        if path == f"{API}/me/artifacts":
+        if path in listings:
             assert refused.status_code == 200 and refused.json()["items"] == []
         else:
             assert refused.status_code == 404, (method, path, refused.status_code)
+    monkeypatch.undo()
     assert len(await _revisions(head)) == 1 and len(store.objects) == 1, "and nothing was erased"
+    assert [g["id"] for g in (await client.get(f"{API}/artifacts/{head}/grants")).json()["grants"]] == [grant]
 
 
 def test_only_the_owner_reads_whatever_the_role() -> None:

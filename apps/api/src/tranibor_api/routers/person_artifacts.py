@@ -83,11 +83,11 @@ def _as_read(row: ArtifactRecord) -> Artifact:
     )
 
 
-def _shared_dto(head_id: str, shown: person_artifacts.SharedListed) -> SharedArtifactDto:
+def _shared_dto(shown: person_artifacts.SharedListed) -> SharedArtifactDto:
     """The reader's view of a head (ADR 0295 §9): built from named fields, never from the owner's DTO."""
     head, published = shown.head, shown.published
     return SharedArtifactDto(
-        id=head_id,
+        id=head.id,
         title=head.title or head.name,
         layout=head.layout if head.layout in person_artifacts.LAYOUTS else None,
         owner=ArtifactOwner(id=head.owner_user_id, display_name=shown.owner_name),
@@ -126,7 +126,7 @@ async def list_artifacts_shared_with_me(session: Db, principal: Me, page: Pagina
     """The artifacts shared with the caller (ADR 0295 §7 to §9), the last published first, one page at a
     time: each in the reader's view."""
     listed, meta = await person_artifacts.list_shared(session, principal, page)
-    return SharedArtifactPage(items=[_shared_dto(item.head.id, item) for item in listed], meta=meta)
+    return SharedArtifactPage(items=[_shared_dto(item) for item in listed], meta=meta)
 
 
 @router.get(
@@ -144,9 +144,7 @@ async def get_artifact(
         if opened.published is None:  # `readable` said yes only with a published revision
             raise not_found("Artifact", id)
         shown = person_artifacts.SharedListed(opened.head, opened.published, opened.owner_name)
-        return SharedArtifactDetail(
-            **_shared_dto(opened.head.id, shown).model_dump(), revision=_as_read(opened.published)
-        )
+        return SharedArtifactDetail(**_shared_dto(shown).model_dump(), revision=_as_read(opened.published))
     head = opened.head
     rows, meta = await person_artifacts.versions_of(session, head, page)
     listed = await person_artifacts.shown(session, head)
@@ -183,8 +181,8 @@ async def unkeep_artifact(id: str, session: Db, principal: Me) -> ArtifactHeadDt
     return _dto(await person_artifacts.shown(session, head))
 
 
-async def _grants_dto(session: Db, principal: Me, head_id: str) -> ArtifactGrants:
-    head = await person_artifacts.owned_head(session, principal, head_id)
+async def _grants_dto(session: Db, principal: Me, artifact_id: str) -> ArtifactGrants:
+    head = await person_artifacts.owned_head(session, principal, artifact_id)
     sharing, shown = await artifact_grants.grants_of(session, head, principal)
     return ArtifactGrants(
         sharing=sharing,

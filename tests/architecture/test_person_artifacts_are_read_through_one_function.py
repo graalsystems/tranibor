@@ -10,9 +10,13 @@ story that widens the rule (grants, S95-06) would not reach it. So:
    models and the migrations;
 2. `head_id`, the column that ties a revision to a head, is named only there and in the three functions of
    `services/artifacts.py` that record a revision, which select the head's latest to number the next;
-3. the three functions of `services/person_artifacts.py` that hand a head to a caller ask
+3. the functions of `services/person_artifacts.py` that hand a head to a caller ask
    `artifact_access.readable` first, and no other function there looks one up for a principal
-   (`heads_of_conversation`, S95-03: what a discussion's tools edit by name and what its answers show).
+   (`heads_of_conversation`, S95-03: what a discussion's tools edit by name and what its answers show;
+   `owned_head` and `list_shared`, S95-06: what its owner decides, and what is shared with the caller);
+4. sharing (S95-06, `services/artifact_grants.py`) names the head it is handed and the grants' `head_id`,
+   and never looks a head up: every one of its gestures that takes a principal takes a head a door returned
+   and asks `artifact_access.owns` again, so a reader shares, unshares and publishes nothing.
 
 `apps/api/tests/test_person_artifacts.py::test_every_route_asks_the_one_function` is the other half: with the
 function answering no, every route under `/artifacts/` answers 404 to the owner.
@@ -33,21 +37,32 @@ NAMES_THE_MODEL = frozenset(
     {
         "db/models/__init__.py",
         "db/models/runs.py",
+        # S95-06: a grant and a first-read mark point at their head (foreign keys)
+        "db/models/artifact_sharing.py",
         "services/artifact_access.py",
+        # S95-06: sharing takes the head a door of `person_artifacts` returned; it selects none (see GESTURES)
+        "services/artifact_grants.py",
         "services/person_artifacts.py",
     }
 )
 #: Where `head_id` may be named: `None` for a whole module, else the functions that may.
 NAMES_THE_COLUMN: dict[str, frozenset[str] | None] = {
     "db/models/runs.py": None,
+    "db/models/artifact_sharing.py": None,
     "services/person_artifacts.py": None,
+    # the rule itself: a grant and a published revision count only for the head they belong to
+    "services/artifact_access.py": frozenset({"readable"}),
+    # the grants of the head it was handed: read, and written by a share
+    "services/artifact_grants.py": frozenset({"_grants", "share"}),
     # recording a revision numbers it after the head's latest: a write, called by `person_artifacts` only
     "services/artifacts.py": frozenset({"_latest_held", "_record", "record_for_head"}),
 }
 #: Never read: history, not code that serves a request.
 SKIPPED = ("migrations/",)
 #: The functions of `services/person_artifacts.py` that hand a head to a caller who holds a principal.
-DOORS = frozenset({"readable_head", "list_heads", "heads_of_conversation"})
+DOORS = frozenset({"readable_head", "owned_head", "list_heads", "list_shared", "heads_of_conversation"})
+#: The gestures of `services/artifact_grants.py` on who reads a head: each asks `artifact_access.owns`.
+GESTURES = frozenset({"grants_of", "share", "unshare", "publish"})
 
 
 def _functions_naming(tree: ast.Module, name: str) -> set[str]:
@@ -152,6 +167,53 @@ def _is_erasure(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
     return node.name.startswith("erase_")
 
 
+def _asks_the_owner(function: ast.AST, helpers: frozenset[str]) -> bool:
+    """Whether `function` calls `artifact_access.owns`, or one of `helpers` (local functions that do)."""
+    for node in ast.walk(function):
+        if not isinstance(node, ast.Call):
+            continue
+        called = node.func
+        if isinstance(called, ast.Name) and called.id in helpers:
+            return True
+        if (
+            isinstance(called, ast.Attribute)
+            and called.attr == "owns"
+            and isinstance(called.value, ast.Name)
+            and called.value.id == "artifact_access"
+        ):
+            return True
+    return False
+
+
+def gestures_that_do_not_ask(source: str) -> list[str]:
+    """What is wrong with the sharing module `source`: a gesture that does not ask `artifact_access.owns`, a
+    public function that takes a principal and is not a known gesture, one that takes a principal without
+    the head a door returned, and any lookup of a head by the session."""
+    tree = ast.parse(source)
+    functions = [node for node in tree.body if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)]
+    helpers = frozenset(
+        node.name for node in functions if node.name.startswith("_") and _asks_the_owner(node, frozenset())
+    )
+    wrong: list[str] = []
+    for node in functions:
+        names = {arg.arg for arg in [*node.args.args, *node.args.kwonlyargs]}
+        if node.name.startswith("_") or "principal" not in names:
+            continue
+        if node.name not in GESTURES:
+            wrong.append(f"{node.name} (a new gesture: add it to GESTURES and make it ask)")
+        elif "head" not in names:
+            wrong.append(f"{node.name} (takes no head: a gesture is handed the head a door returned)")
+        elif not _asks_the_owner(node, helpers):
+            wrong.append(node.name)
+    for node in ast.walk(tree):
+        # `session.get(ArtifactHead, ...)` or `select(ArtifactHead)`: a head looked up here is a second door
+        if isinstance(node, ast.Call) and any(
+            isinstance(arg, ast.Name) and arg.id == MODEL for arg in node.args
+        ):
+            wrong.append(f"looks a head up (line {node.lineno}): take the one a door returned")
+    return wrong
+
+
 def test_a_persons_artifact_is_named_only_where_it_may_be() -> None:
     found = violations(API)
     assert not found, (
@@ -177,6 +239,33 @@ def test_each_door_asks_the_one_function() -> None:
     defined = {node.name for node in ast.parse(source).body if isinstance(node, functions)}
     assert defined >= DOORS, f"doors that are gone: {sorted(DOORS - defined)}"
     assert not doors_that_do_not_ask(source)
+
+
+def test_each_sharing_gesture_asks_who_owns() -> None:
+    source = (API / "services" / "artifact_grants.py").read_text(encoding="utf-8")
+    functions = ast.FunctionDef | ast.AsyncFunctionDef
+    defined = {node.name for node in ast.parse(source).body if isinstance(node, functions)}
+    assert defined >= GESTURES, f"gestures that are gone: {sorted(GESTURES - defined)}"
+    assert not gestures_that_do_not_ask(source)
+
+
+def test_the_detector_sees_a_gesture_that_does_not_ask() -> None:
+    silent = (
+        "def _the_owners(principal, head):\n"
+        "    if not artifact_access.owns(principal, head):\n        raise not_found()\n\n"
+        "async def share(session, head, principal):\n    _the_owners(principal, head)\n\n"
+        "async def unshare(session, head, principal, grant_id):\n    return None\n\n"
+        "async def publish(session, principal, head_id):\n"
+        "    head = await session.get(ArtifactHead, head_id)\n    _the_owners(principal, head)\n\n"
+        "async def transfer(session, head, principal):\n    _the_owners(principal, head)\n\n"
+        "async def forget_group(session, org_id, group):\n    return 0\n"
+    )
+    assert gestures_that_do_not_ask(silent) == [
+        "unshare",
+        "publish (takes no head: a gesture is handed the head a door returned)",
+        "transfer (a new gesture: add it to GESTURES and make it ask)",
+        "looks a head up (line 12): take the one a door returned",
+    ]
 
 
 def test_the_detector_sees_a_second_door(tmp_path: Path) -> None:

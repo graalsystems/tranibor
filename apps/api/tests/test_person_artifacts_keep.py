@@ -20,7 +20,6 @@ from sqlalchemy import select
 from tranibor_adapters.fakes import FakeObjectStore
 from tranibor_core import utcnow
 
-from .conftest import SUITE_ON_POSTGRES
 from .egress_support import as_person
 from .kits.conversations import ME, _open
 from .test_agent_sessions import _agent
@@ -208,27 +207,23 @@ async def test_another_member_and_an_administrator_get_404_and_change_nothing(
     assert [row.target_id for row in await _audited("artifact.keep", "artifact.unkeep")] == [kept]
 
 
-async def test_a_reader_would_not_keep_it_either(
-    client: AsyncClient, admin: str, store: FakeObjectStore, monkeypatch: pytest.MonkeyPatch
+async def test_a_reader_does_not_keep_it_either(
+    client: AsyncClient, admin: str, store: FakeObjectStore
 ) -> None:
-    """Sharing (S95-06) widens who READS a head. With the one function answering yes to everyone, another
-    member reads it and still does not keep it nor stop keeping it: that is its owner's."""
-    from tranibor_api.services import artifact_access
-
+    """Sharing (S95-06) widens who READS a head: a member it is shared with reads its published version, and
+    still does not keep it nor stop keeping it. That is its owner's (`artifact_access.owns`)."""
     async with as_person(client, DEV, "contributor") as owner:
         head = await _write(store, DEV, "conv-dev", content=PLAN)
-        kept = await _write(store, DEV, "conv-dev", "kept", content=NOTES)
-        assert (await owner.put(f"{API}/artifacts/{kept}/keep")).status_code == 200
-        monkeypatch.setattr(artifact_access, "readable", lambda principal, head: True)
-        # On PostgreSQL the policy of `artifact_heads` hides it from them before the function is asked.
+        shared = await owner.post(f"{API}/artifacts/{head}/grants", json={"subject_type": "org"})
+        assert shared.status_code == 201, shared.text
         read = await client.get(f"{API}/artifacts/{head}")
-        assert read.status_code == (404 if SUITE_ON_POSTGRES else 200), "a reader, by hypothesis"
+        assert read.status_code == 200 and read.json()["access"] == "reader", "a reader"
         assert (await client.put(f"{API}/artifacts/{head}/keep")).status_code == 404
-        assert (await client.delete(f"{API}/artifacts/{kept}/keep")).status_code == 404
-        monkeypatch.undo()
+        assert (await client.delete(f"{API}/artifacts/{head}/keep")).status_code == 404
         mine = {item["id"]: item["kept"] for item in await _listed(owner)}
-        assert mine == {head: False, kept: True}
-    assert len(await _audited("artifact.keep", "artifact.unkeep")) == 1
+        assert mine == {head: True}, "kept by the share, and still kept after the reader's refusals"
+    kept = await _audited("artifact.keep", "artifact.unkeep")
+    assert [(row.action, row.payload.get("why")) for row in kept] == [("artifact.keep", "shared")]
 
 
 def test_only_the_owner_owns_whatever_the_role() -> None:

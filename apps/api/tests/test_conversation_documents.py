@@ -592,3 +592,35 @@ def test_the_two_definitions_stay_short() -> None:
         for tool in TOOLS.values()
     )
     assert characters // 4 <= 380, characters // 4
+
+
+async def test_the_tools_write_a_shared_artifact_and_publish_nothing(
+    client: AsyncClient, org: str, plugins: Path, upstream: Upstream, store: FakeObjectStore
+) -> None:
+    """S95-06 (ADR 0295 §9): `edit_artifact` and `write_artifact` make versions of an artifact that is
+    shared, and its readers go on reading the version its owner published. Publishing is a person's
+    gesture: no tool moves `published_version`."""
+    await _house(client)
+    conversation, _ = await _ask_turn(client, upstream, ("write_artifact", ASKED))
+    (artifact,) = (await _answer(client, conversation))["artifacts"]
+    grants = f"{API}/artifacts/{artifact['id']}/grants"
+    shared = await client.post(grants, json={"subject_type": "org"})
+    assert shared.status_code == 201 and shared.json()["published_version"] == 1, shared.text
+
+    rewritten = {**ASKED, "content": DECK + "\n# More\n\nNARWHALIBIS\n"}
+    await _again(client, upstream, conversation, ("edit_artifact", PASSAGE), ("write_artifact", rewritten))
+    assert await _versions(client, artifact["id"]) == [3, 2, 1]
+    mine = (await client.get(f"{API}/artifacts/{artifact['id']}")).json()
+    assert (mine["version"], mine["published_version"], mine["shared"]) == (3, 1, True)
+    assert (await client.get(grants)).json()["published_version"] == 1
+
+    await as_user(client, MEMBER)
+    read = await client.get(f"{API}/artifacts/{artifact['id']}")
+    assert read.status_code == 200, read.text
+    assert (read.json()["access"], read.json()["published_version"]) == ("reader", 1)
+    assert await _text(client, artifact["id"], 1) == DECK
+    for version in (2, 3):
+        later = await client.get(f"{API}/artifacts/{artifact['id']}/versions/{version}/content")
+        assert later.status_code == 404, version
+        assert "PELICANWALRUS" not in later.text and "NARWHALIBIS" not in later.text
+    await as_user(client, ADMIN)

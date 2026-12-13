@@ -140,6 +140,12 @@ NO_CLIENT_YET: dict[str, str] = {
     # artifact, its versions (`/artifacts/{id}`), each version's export and a file revision's bytes (S95-04).
     "/artifacts/{id}/versions/{version}": "nothing reads one version alone yet: the viewer reads them all "
     "from `/artifacts/{id}`; S95-02 serves it",
+    # S95-06: sharing by grant (ADR 0295 §7 to §10). The share dialog, the artifact's own page and "Shared
+    # with me" are S95-07, which removes these four.
+    "/me/artifacts/shared": "Shared with me (S95-07) lists them; S95-06 serves it",
+    "/artifacts/{id}/grants": "the share dialog (S95-07) lists and adds the grants; S95-06 serves it",
+    "/artifacts/{id}/grants/{grant_id}": "the share dialog (S95-07) removes a grant; S95-06 serves it",
+    "/artifacts/{id}/publish": "the artifact's page (S95-07) publishes a version; S95-06 serves it",
 }
 
 #: Paths the CLI calls and the console must not: an operator's command, not a screen.
