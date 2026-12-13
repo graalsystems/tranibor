@@ -17,9 +17,9 @@ from pptx import Presentation
 from .agent_scopes_kit import as_user
 from .kits.ask_sources import _ask_turn, _told
 from .kits.conversations import ME, _events, _record
+from .kits.discussion_files import file_audit, rows, upload
 from .kits.discussion_offers import ADMIN, MEMBER, _house, _offered, plugins  # noqa: F401
 from .test_agent_sessions import Upstream, _agent, upstream  # noqa: F401
-from .test_discussion_files import _file_audit, _rows, _upload
 
 DECK = "# Northwind\n\nWho we are\n\n# What we do\n\n- Trade the ZEBRAQUOKKA spice\n"
 ASKED = {"filename": "Northwind: intro", "format": "pptx", "content": DECK}
@@ -61,7 +61,7 @@ async def test_the_file_is_under_the_answer_and_downloads(
     assert served.headers["content-type"].endswith("presentationml.presentation")
     assert len(Presentation(io.BytesIO(served.content)).slides) == 2
 
-    assert ("conversation.file.produce", file["id"]) in await _file_audit()
+    assert ("conversation.file.produce", file["id"]) in await file_audit()
     assert (await _events(conversation)).count("turn.file") == 1
 
 
@@ -84,7 +84,7 @@ async def test_it_is_the_persons_alone_and_goes_with_the_discussion(
     assert (await _answer(client, conversation))["files"] == [], "erased: no longer shown"
     await _again(client, upstream, conversation, ASKED)
     assert (await client.delete(f"{ME}/{conversation}")).status_code == 204
-    assert await _rows(ConversationSource) == [] and await _rows(KnowledgeDocument) == []
+    assert await rows(ConversationSource) == [] and await rows(KnowledgeDocument) == []
 
 
 async def test_what_ask_wrote_is_never_a_source_nor_one_of_the_persons_files(
@@ -96,14 +96,14 @@ async def test_what_ask_wrote_is_never_a_source_nor_one_of_the_persons_files(
     await _house(client)
     conversation, _ = await _ask_turn(client, upstream, ("create_file", ASKED))
     (file,) = (await _answer(client, conversation))["files"]
-    assert await _rows(KnowledgeChunk) == [], "not indexed"
+    assert await rows(KnowledgeChunk) == [], "not indexed"
     assert (await client.get(f"{ME}/{conversation}/files")).json()["items"] == []
     named = await client.post(f"{ME}/{conversation}/messages", json={"input": "x", "files": [file["id"]]})
     assert named.status_code == 422, named.text
 
     # The person's own file opens the discussion's knowledge tools; the assistant's stays out of them.
     monkeypatch.setattr(discussion_files, "MAX_FILES", 1)
-    assert (await _upload(client, conversation, "plan.md", b"# Plan\n\nPELICANWALRUS\n")).status_code == 201
+    assert (await upload(client, conversation, "plan.md", b"# Plan\n\nPELICANWALRUS\n")).status_code == 201
     upstream.model.call("knowledge_search", {"query": "ZEBRAQUOKKA PELICANWALRUS"}).say("Found.")
     said = await client.post(f"{ME}/{conversation}/messages", json={"input": "Search"})
     assert said.status_code == 200, said.text
