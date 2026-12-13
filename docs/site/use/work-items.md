@@ -106,6 +106,12 @@ Open a work item. From top to bottom:
 | **Artifacts** | What the steps produced: a specification, a plan, a test report, a deck |
 | **Hand-offs** | What one step passed to the next |
 
+In **Artifacts**, each output has its tab: its revisions, who produced and read each one, a viewer and a
+download. An output written in Markdown (a specification, a plan, a report) can also be exported from its tab
+to **Word**, **PowerPoint** or **Excel**: the file is laid out from the revision in view when you ask for it,
+and it is not kept on the platform. An Excel workbook holds tables only, so the text needs at least one. Anyone
+who reads the output can export it; nobody else can.
+
 On the **Journey**, click a step to open its panel: one tab per attempt, the gates, what the agent read
 and wrote, and its log, live while it runs. **Replay this ticket** plays the work item's life back,
 event by event.
