@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """The outbox of a project's notices: `place_notices` (S94-03, ADR 0294 §8)
 
-One row per destination, unique on (project, event, reference, destination). Forced RLS through the project.
+One row per destination, unique on (project, event, reference, destination). Forced RLS through the
+project, or through the organisation for its own events, which have none.
 The downgrade drops the table: the notices not yet delivered are lost.
 
 Revision ID: d2f7a9c40b18
@@ -33,7 +34,7 @@ def upgrade() -> None:
     op.create_table(
         TABLE,
         sa.Column("org_id", sa.String(length=36), nullable=False),
-        sa.Column("project_id", sa.String(length=36), nullable=False),
+        sa.Column("project_id", sa.String(length=36), nullable=True),
         sa.Column("event", sa.String(length=64), nullable=False),
         sa.Column("reference", sa.String(length=200), nullable=False),
         sa.Column("destination", sa.String(length=64), nullable=False),
@@ -65,6 +66,15 @@ def upgrade() -> None:
     )
     op.create_index(op.f("ix_place_notices_org_id"), TABLE, ["org_id"], unique=False)
     op.create_index(op.f("ix_place_notices_project_id"), TABLE, ["project_id"], unique=False)
+    # The organisation's own events have no project: a UNIQUE constraint holds nothing on a NULL.
+    op.create_index(
+        "uq_place_notices_once_per_org_destination",
+        TABLE,
+        ["org_id", "event", "reference", "destination"],
+        unique=True,
+        sqlite_where=sa.text("project_id IS NULL"),
+        postgresql_where=sa.text("project_id IS NULL"),
+    )
     op.create_index("ix_place_notices_due", TABLE, ["status", "next_attempt_at"])
     if _postgres():
         op.execute(f"ALTER TABLE {TABLE} ENABLE ROW LEVEL SECURITY")
@@ -75,6 +85,7 @@ def upgrade() -> None:
             USING (
               '*' = ANY(choregos_current_orgs())
               OR choregos_project_org(project_id) = ANY(choregos_current_orgs())
+              OR (project_id IS NULL AND choregos_org_slug(org_id) = ANY(choregos_current_orgs()))
             )
             """
         )

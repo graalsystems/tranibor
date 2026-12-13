@@ -37,10 +37,21 @@ async def test_another_organisation_reads_no_notice(pg_app: Any) -> None:
                 )
             )
 
+            session.add(
+                PlaceNotice(
+                    org_id=org.id,
+                    event="agent.budget",
+                    reference=f"o-{slug}",
+                    destination="ops",
+                    payload={},
+                    next_attempt_at=datetime.now(UTC),
+                )
+            )
+
     async def seen(scope: Any) -> set[str]:
         async with session_scope(orgs=scope) as session:
             return {row.reference for row in (await session.execute(select(PlaceNotice))).scalars()}
 
-    assert await seen("*") == {"r-a", "r-b"}
-    assert await seen(["a"]) == {"r-a"}
-    assert await seen(["b"]) == {"r-b"}
+    assert await seen("*") == {"r-a", "r-b", "o-a", "o-b"}
+    assert await seen(["a"]) == {"r-a", "o-a"}
+    assert await seen(["b"]) == {"r-b", "o-b"}

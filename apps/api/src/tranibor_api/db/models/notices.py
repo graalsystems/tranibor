@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, UniqueConstraint
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..base import Base, Json, PkMixin, TimestampMixin
@@ -63,18 +63,31 @@ class PlaceNotice(Base, PkMixin, TimestampMixin):
     """One notice for one destination of a project (ADR 0294 §8): a place several people read, where
     `PersonalNotice` is one person's. Unique on (`project_id`, `event`, `reference`, `destination`), so an
     activity replayed queues it once. Its state is the members', who read the project: isolated by the
-    organisation through the project, as `work_items`."""
+    organisation through the project, as `work_items`. A row without a project is the organisation's own
+    event (ADR 0294 §3), unique within it."""
 
     __tablename__ = "place_notices"
     __table_args__ = (
         UniqueConstraint(
             "project_id", "event", "reference", "destination", name="uq_place_notices_once_per_destination"
         ),
+        Index(
+            "uq_place_notices_once_per_org_destination",
+            "org_id",
+            "event",
+            "reference",
+            "destination",
+            unique=True,
+            sqlite_where=text("project_id IS NULL"),
+            postgresql_where=text("project_id IS NULL"),
+        ),
         Index("ix_place_notices_due", "status", "next_attempt_at"),
     )
 
     org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
-    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[str | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True, nullable=True
+    )
     #: What happened: `finding.recorded`, `work_item.decision_needed`. An open list (ADR 0294 §3).
     event: Mapped[str] = mapped_column(String(64))
     reference: Mapped[str] = mapped_column(String(200))

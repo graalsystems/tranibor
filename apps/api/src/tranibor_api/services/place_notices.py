@@ -196,9 +196,9 @@ async def _deliver(session: AsyncSession, notice: PlaceNotice, now: datetime) ->
     message = await _words(session, notice)
     if message is None:
         return MOOT
-    project = await session.get(Project, notice.project_id)
+    project = await session.get(Project, notice.project_id) if notice.project_id else None
     organisation = await session.get(Organization, notice.org_id)
-    connector = await _connector(session, notice.project_id)
+    connector = await _connector(session, project.id) if project is not None else None
     if project is None or organisation is None or connector is None:
         _outcome(notice, "no_connector", now)
         return UNDELIVERED
