@@ -13,7 +13,7 @@ code, charts, templates, demo and deployment trees for the name itself, and allo
   * the publisher's name (GRAAL.SYSTEMS SAS publishes the core and the enterprise edition, ADR 0024 and
     ADR 0186): a name, not a runtime;
   * the `graalpy` wheel tags of third-party packages;
-  * the publisher's design system (ADR 0291): the `@graal/*` npm packages, their `--g-*` roles and the
+  * the publisher's design system (ADR 0292): the `@graal/*` npm packages, their `--g-*` roles and the
     theme ids `graal` and `graal-night` are a build-time library of styles, not the data platform. The
     files that consume it are listed one by one in `DESIGN_SYSTEM_FILES`; they may say the name, they
     still may not hold it in the shape of a dependency (`COUPLING`), and an entry that no longer says
@@ -58,7 +58,7 @@ TREES = (
 #: Optional data: a catalogue entry for a data platform does not make Tranibor need it.
 ALLOWED_FILES = frozenset({"packages/core/src/tranibor_core/mcp_catalogue/catalogue.yaml"})
 
-#: The files that consume the publisher's design system (ADR 0291, amending ADR 0079 §5): the console's
+#: The files that consume the publisher's design system (ADR 0292, amending ADR 0079 §5): the console's
 #: styles and theme code, the theme API and its contract, the desktop pages. Listed one by one.
 DESIGN_SYSTEM_FILES = frozenset(
     {
@@ -220,7 +220,7 @@ def test_the_design_system_files_hold_no_dependency_on_graal() -> None:
     assert not offenders, (
         "A file of the design system holds graal in the shape of a dependency:\n  "
         + "\n  ".join(offenders)
-        + "\nThese files may name the design system (ADR 0291), not reach a graal runtime (ADR 0079)."
+        + "\nThese files may name the design system (ADR 0292), not reach a graal runtime (ADR 0079)."
     )
 
 

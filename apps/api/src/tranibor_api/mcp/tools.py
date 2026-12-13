@@ -72,6 +72,7 @@ from ..services.project_notes import notes_block
 from ..services.project_sources import sources_of
 from . import docs
 from .caller import Caller
+from .knowledge_tools import knowledge_tools
 
 if TYPE_CHECKING:
     from .assistants import Door
@@ -2024,6 +2025,7 @@ def core_tools(ctx: Context) -> list[Tool]:
             needs=Permission.ITEM_DECIDE,
         ),
         *docs_tools(),
+        *knowledge_tools(ctx),
     ]
 
 

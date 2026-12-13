@@ -1,6 +1,6 @@
 [project]
 name = "tranibor-api"
-version = "0.31.12"
+version = "0.32.0"
 description = "API Choregos (FastAPI)"
 requires-python = ">=3.12,<3.13"
 license = { text = "Apache-2.0" }
@@ -22,7 +22,7 @@ dependencies = [
     "sse-starlette>=2.1",
     "websockets>=13",
     "structlog>=24.4",
-    # The theme's JSON Schemas (`tranibor_api.theme`, ADR 0291); already locked, through the core.
+    # The theme's JSON Schemas (`tranibor_api.theme`, ADR 0292); already locked, through the core.
     "jsonschema>=4.23",
     "PyJWT[crypto]>=2.9",
     "python-multipart>=0.0.12",

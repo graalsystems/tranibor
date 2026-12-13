@@ -113,7 +113,7 @@ agent pod is scheduled beside it. The `cluster-proof` CI job runs both, on kind 
 
 ```bash
 helm upgrade --install tranibor oci://ghcr.io/graalsystems/charts/tranibor \
-  --version 0.31.12 --namespace tranibor --create-namespace \
+  --version 0.32.0 --namespace tranibor --create-namespace \
   -f my-values.yaml
 ```
 
@@ -1144,7 +1144,7 @@ console's contrast budget on the effective colours). The colours are the graal d
 (`primary`, `primary-text`, `surface-1`, `foreground`…, as `#rrggbb` or `oklch(L C H)`), the theme carries
 `schema_version: 1`, and it may `extends` a shipped theme (`graal`, `graal-night`); a theme written with the
 former `--tranibor-*` role names (no `schema_version`) is still read, renamed and served in the new names
-until 0.34.0 ([ADR 0291](adr/0291-the-console-s-look-comes-from-the-graal-design-system.md)). An invalid theme is replaced by the default
+until 0.34.0 ([ADR 0292](adr/0292-the-console-s-look-comes-from-the-graal-design-system.md)). An invalid theme is replaced by the default
 (`X-Tranibor-Theme: fallback`, with the violations in the API log); an extension can check a theme
 itself with `tranibor_api.theme.validate_theme`. The radii a theme may set are `radius.control` (0 to 8 px),
 `radius.surface` (0 to 12 px) and `radius.pill` (0 to 999 px, on badges, chips, counters and bars; absent
@@ -1368,6 +1368,70 @@ and `demo/tools/catalogue.yaml` for a working example that needs no key at all.
 
 The catalogue's top-level key is `tools:`. The former key was removed in 0.24.0: a catalogue that
 still uses it is refused (see "Upgrading to 0.24").
+
+## Connecting an external knowledge index
+
+A corpus too large for a built-in knowledge base (tens of thousands of pages, permissions that differ page by
+page) lives in an index another system fills, and a base becomes a window on it
+([ADR 0291](adr/0291-knowledge-at-scale-an-external-index-and-per-document-permissions.md)). The platform only
+queries the index, through an **Ecphoria** index's documents API, and never writes to it; a document pipeline
+you run extracts, cleans, resolves each document's permissions and loads it. This page is what the operator
+sets up; the administrator's and the user's side is in [Usage](usage.md#a-knowledge-base-that-is-an-external-index).
+
+**1. The connector.** An organisation administrator declares one connector per index: kind `knowledge-index`,
+type `ecphoria` (**Connectors → Add**, family *Knowledge indexes*; `/connectors/installed/new?type=knowledge-index/ecphoria`):
+
+| Field | What it is |
+|:--|:--|
+| `base_url` | The address of the index's HTTP API, reachable from the API pods (`http://index.<namespace>.svc:8432`, or an `https://` address) |
+| `tenant` | The index's tenant that holds the documents (sent as `X-Ecphoria-Tenant`); empty: the key's own |
+| `token` (secret) | A key of role **`service`**, typed once in the console (write-only, sealed: [ADR 0058](adr/0058-connector-secrets-are-write-only-values.md)) or given as a reference by an operator |
+
+**2. The key, and why that role.** Only a key of role `service` may *assert the principals* of the person a
+request is made for: that is how the index answers "what may this person read" with one key, instead of one key
+per person. It follows that this key **can read as anyone**, so it is a high-value secret: give it to this
+connector alone, rotate it as you rotate any service credential, and do not reuse a key that can also write. The index refuses a search or a read made with a key of another role (`403`); the
+base's page then shows the index's refusal.
+
+**3. Reachability.** The API pods open the connection (a search, a read, the page's counts), so the index's
+address must resolve and be allowed from the API's namespace (the chart's network policies and the cluster's
+DNS). No check of the organisation's egress allowlist
+([ADR 0066](adr/0066-the-organisation-egress-allowlist.md)) was found on this path: the cluster's network policy is the gate. With an
+`https://` index behind a **private CA**, the CA must be in the API's trust store. This deployment has no
+setting of its own for that: the adapter uses the process's default trust (the image's system roots, or the
+bundle `SSL_CERT_FILE` names). Mount your CA bundle into the API pod with `tranibor-api.extraVolumes` and
+`extraVolumeMounts` (see "Extra volumes for the API") and point `SSL_CERT_FILE` at it with `global.extraEnv`;
+that variable then applies to every outgoing HTTPS call of the API and the workers, not to this connector
+alone. (`global.egress` and the audit export's `caFile` are other settings and do not apply here.)
+
+**4. What the platform sends.** For each read it makes for a person, the platform sends their **principals**,
+asserted in the request body (the vocabulary of ADR 0291); the index compares them exactly with each document's ACL:
+
+| Principal | Where it comes from |
+|:--|:--|
+| `user:<e-mail, lower case>` | The e-mail the identity provider asserted at the person's sign-in, lower-cased by the platform |
+| `group:<directory group id>` | Each organisation group of the person that a directory pushed with an external id (SCIM `externalId`); a group made in the console has none and is no principal |
+| `atlassian:<account id>` | The person's linked Atlassian account, for a connector whose `url` is on `atlassian.com`; none when they linked none |
+| the base's everyone principal (`org:all`) | `index_config.everyone_principal`, when the base names one: the principal every member holds in the index |
+
+A read made for nobody (a schedule, a webhook) sends **no principal** and gets only the documents that carry no
+restriction; the same holds when a person's sign-in gave no e-mail.
+
+**5. What that trust rests on.** Per-document permissions are **as good as two things you operate**: (a) the
+identity provider's e-mail, because `user:<e-mail>` is whatever it asserted at sign-in, so an IdP that lets a
+person choose or change their address, or that does not verify it, lets that person hold another's principal; and
+(b) the pipeline that wrote the ACLs, because the index enforces exactly what it was loaded with, and a
+principal the pipeline could not resolve matches nobody (a document whose only principals are unresolved is
+hidden from everyone). The platform adds no check of its
+own on either, and a right withdrawn at the source reaches the index only when the pipeline refreshes it.
+
+**6. When the index is down, or refuses the key.** A search over several bases still answers: the base whose
+index did not answer is named in `unavailable` and the console, a conversation and the MCP door say the result
+is incomplete; the other bases answer. A connector that is missing or whose key the index refused is a
+configuration error: the base's page shows the reason in an error banner (instead of zeros), the console's
+search of that base answers `502` with the reason to administrators, and a run or a conversation is only told
+the index is not answering. Nothing is lost: the base is a pointer, so fixing the connector or the index is
+enough.
 
 ## Network access: the egress allowlist and its ceiling
 
@@ -2469,7 +2533,7 @@ and Ecphoria the chart already carried, the two pieces a bare cluster lacked:
 | The egress proxy and NetworkPolicies | **On**, with the egress gate; the object store and Keycloak are walled like the PostgreSQL (the store admits only the API, the backup and its bucket Job; a runner reaches neither) |
 
 ```bash
-helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.31.12 \
+helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.32.0 \
   -n tranibor --create-namespace \
   -f values/all-in-one.yaml -f my-site.yaml     # all-in-one.yaml is in charts/tranibor/values/ of the chart
 ```
@@ -3003,7 +3067,7 @@ being killed by its liveness probe (#2139) can return to the defaults.
 
 ```bash
 curl -s https://<api-host>/edition
-{"edition":"community","features":[],"version":"0.31.12","publisher":null,"edition_version":null}
+{"edition":"community","features":[],"version":"0.32.0","publisher":null,"edition_version":null}
 ```
 
 `version` is the core's. `publisher` and `edition_version` are announced by the edition's plugin:

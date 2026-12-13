@@ -9018,3 +9018,110 @@ stories:
     depends_on: [S92-01, S92-02, S92-03]
     acceptance:
       - "the release notes name the three stories."
+  - id: S93-01
+    title: "docs(adr): 0291 knowledge at scale, an external index and per-document permissions"
+    stream: S93
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "ADR 0291 is proposed and indexed (tests/docs/test_adr_index.py)"
+      - "Stream S93 and its stories are in the backlog and have a status row"
+    notes: "Stream S93, Knowledge at scale. The OpenAPI contract change of the base's new fields lands with S93-03, with the API code."
+  - id: S93-02
+    title: "feat(adapters): the external knowledge index adapter and its fake"
+    stream: S93
+    sprint: 1
+    priority: 2
+    size: M
+    depends_on: [S93-01]
+    acceptance:
+      - "A knowledge-index adapter of type ecphoria speaks the documents API (search, read, stats, health) with a bearer token, a tenant header, bounded timeouts and a circuit breaker"
+      - "A fake applies the permission rule exactly (no ACL visible to everyone, a list on intersection, an empty list to nobody) and is registered under TRANIBOR_FAKES=1"
+    notes: "No call to a real Ecphoria."
+  - id: S93-03
+    title: "feat(contracts,api): the index port, the external base and the principals of a person (ADR 0291)"
+    stream: S93
+    sprint: 2
+    priority: 1
+    size: L
+    depends_on: [S93-02]
+    acceptance:
+      - "A base with index_backend external is searched through the connector, with the person's principals; no person means unrestricted documents only"
+      - "knowledge_search and knowledge_read are unchanged for the agent; a search over several bases fuses by reciprocal rank"
+      - "contract-change: the base's index_backend, index_connector and index_config"
+    notes: "contract-change."
+  - id: S93-04
+    title: "feat(api): small-corpus hardening, language per base, ceilings as settings, live tests"
+    stream: S93
+    sprint: 2
+    priority: 2
+    size: M
+    depends_on: [S93-01]
+    acceptance:
+      - "The per-base document ceiling is a setting (default 5 000) and the refusal names the external index"
+      - "The full-text language is chosen per base"
+      - "A live test runs against a real service, or the row says it did not"
+  - id: S93-05
+    title: "feat(api): the knowledge tools on the MCP endpoint"
+    stream: S93
+    sprint: 3
+    priority: 3
+    size: M
+    depends_on: [S93-03]
+    acceptance:
+      - "An external client reaches knowledge_search and knowledge_read through the MCP endpoint, as the person, with the same permissions as an agent"
+  - id: S93-06
+    title: "feat(web,docs): the external base in the console and its documentation"
+    stream: S93
+    sprint: 3
+    priority: 4
+    size: M
+    depends_on: [S93-03]
+    acceptance:
+      - "A person creates an external base, sees who refreshes its permissions, and reads a citation with its source"
+      - "The reference documentation describes the two regimes"
+  - id: S93-07
+    title: "contract(api,web): the index fields of an external base"
+    stream: S93
+    sprint: 3
+    priority: 5
+    size: S
+    depends_on: [S93-03, S93-06]
+    acceptance:
+      - "KnowledgeBase.index declares restricted_documents, last_ingest_at and error, all nullable, and the web reads them through the generated type"
+      - "Removing one of them from the contract breaks the typecheck of the console"
+    notes: "contract-change."
+  - id: S93-08
+    title: "feat(api,web): an external base from a project's page, an administrator only"
+    stream: S93
+    sprint: 3
+    priority: 5
+    size: M
+    depends_on: [S93-03, S93-06]
+    acceptance:
+      - "A project's page creates an external base through the same declaration and the same refusals as the organisation route, and only an organisation administrator may create one or re-point it (its connector, its index configuration)"
+      - "A project owner who is not an administrator is refused with a sentence naming the organisation's knowledge page, and nothing is stored"
+  - id: S93-09
+    title: "test(api): PostgreSQL replayed for the knowledge migrations, the search language and the principals"
+    stream: S93
+    sprint: 3
+    priority: 5
+    size: M
+    depends_on: [S93-03, S93-04]
+    acceptance:
+      - "The two migrations of the stream are replayed down and up over data on a real PostgreSQL, and the schema they leave is the models' schema"
+      - "The search language is proven against the database: the stemmed column is filled with the base's configuration, the lexical query finds the plural through a French base and not through a simple one, a change of language refills the chunks already indexed, the GIN index exists"
+      - "A person's principals are proven under forced row-level security, for the console, the MCP door, a run and an Ask conversation"
+      - "The CI's two PostgreSQL commands are run in full and each failure is classified"
+  - id: S93-10
+    title: "ci(live): the nightly's variables for the Ecphoria knowledge live test"
+    stream: S93
+    sprint: 3
+    priority: 5
+    size: S
+    depends_on: [S93-04]
+    acceptance:
+      - "The nightly live job passes the ten variables of the Ecphoria knowledge test from secrets, and a test fails if the job stops passing one"
+    notes: "The repository holds none of these secrets yet: the row says no night has run it."

@@ -16,6 +16,7 @@ import { ProcedurePanel } from "@/components/procedures/procedure-panel";
 import {
   SchemaForm,
   missingFields,
+  withoutFields,
   type JsonSchema,
 } from "@/components/schema-form";
 import {
@@ -259,7 +260,7 @@ export function DeclareInstance({ org }: { org: string }) {
               />
             ) : (
               <SchemaForm
-                schema={schema}
+                schema={withoutFields(schema, type.secret_fields ?? [])}
                 value={config}
                 onChange={setConfig}
                 connectorType={webSearchType(type.kind, type.type)}
@@ -271,6 +272,7 @@ export function DeclareInstance({ org }: { org: string }) {
               key={field}
               field={field}
               draft={secrets[field] ?? EMPTY_DRAFT}
+              hint={schema.properties?.[field]}
               onChange={(draft) => setSecrets({ ...secrets, [field]: draft })}
             />
           ))}

@@ -387,6 +387,7 @@ export type {
   KnowledgeBasePage,
   KnowledgeBaseCreate,
   KnowledgeBaseUser,
+  KnowledgeCitation,
   KnowledgeDistillEstimate,
   KnowledgeDistillRequest,
   KnowledgeDistillRun,

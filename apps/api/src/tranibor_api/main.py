@@ -310,6 +310,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await stop_inline_worker(inline_worker)
     # A conversion cut here stays `converting`; the next start-up takes it back once stale.
     await conversions.stop()
+    # The external knowledge indexes' adapters (ADR 0291): their connections end with the API.
+    from .knowledge.backends.connectors import close_adapters
+
+    await close_adapters()
     if relay is not None:
         await relay.stop()
     for task in (

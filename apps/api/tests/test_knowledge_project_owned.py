@@ -14,6 +14,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from .conftest import login
+from .kits.knowledge_external import connector as _connector
 
 ORG = "/api/v1/orgs/northwind/knowledge"
 
@@ -246,3 +247,119 @@ async def test_the_owning_project_and_its_curators(client: AsyncClient, admin: s
     assert not can_curate(owner, "northwind", unowned)
     assert not can_curate(developer, "northwind", mine)
     assert not can_curate(owner, "northwind", SimpleNamespace(owner_project="checkout-web"))
+
+
+# ───────────── an external base from a project's page (S93-08, ADR 0291) ─────────────
+
+_EXTERNAL = {
+    "slug": "wiki",
+    "name": "Wiki",
+    "serving_mode": "index",
+    "index_backend": "external",
+    "index_connector": "idx",
+    "index_config": {"project": "kb"},
+}
+
+
+async def test_a_project_owner_who_is_not_an_administrator_cannot_create_an_external_base(
+    client: AsyncClient, project: dict[str, Any], owners: dict[str, Any]
+) -> None:
+    await _connector()
+    async with _as(client, "owner@northwind.dev") as owner:
+        refused = await owner.post(f"/api/v1/projects/{project['id']}/knowledge", json=_EXTERNAL)
+        assert refused.status_code == 403, refused.text
+        assert "org_admin" in refused.text and "/knowledge/new" in refused.text
+        assert (await client.get(f"{ORG}/wiki")).status_code == 404
+
+
+async def test_a_project_owner_creates_a_builtin_base_with_a_search_language(
+    client: AsyncClient, project: dict[str, Any], owners: dict[str, Any]
+) -> None:
+    async with _as(client, "owner@northwind.dev") as owner:
+        created = await owner.post(
+            f"/api/v1/projects/{project['id']}/knowledge",
+            json={"slug": "runbooks", "name": "Runbooks", "serving_mode": "index", "language": "french"},
+        )
+        assert created.status_code == 201, created.text
+        assert (created.json()["language"], created.json()["index_backend"]) == ("french", "builtin")
+
+
+async def test_an_administrator_creates_an_external_base_through_a_project(
+    client: AsyncClient, project: dict[str, Any], owners: dict[str, Any]
+) -> None:
+    await _connector()
+    created = await client.post(f"/api/v1/projects/{project['id']}/knowledge", json=_EXTERNAL)
+    assert created.status_code == 201, created.text
+    body = created.json()
+    assert (body["index_backend"], body["index_connector"], body["index_config"]["project"]) == (
+        "external",
+        "idx",
+        "kb",
+    )
+    assert (body["scope"], body["projects"], body["owner_project"]) == (
+        "projects",
+        ["billing-api"],
+        "billing-api",
+    )
+    stored = await client.get(f"{ORG}/wiki")
+    assert stored.status_code == 200 and stored.json()["index_backend"] == "external"
+
+
+async def test_a_project_owner_cannot_point_an_external_base_of_its_project_elsewhere(
+    client: AsyncClient, project: dict[str, Any], owners: dict[str, Any]
+) -> None:
+    """The administrator declared it; the project's owners curate it, and do not choose what it reads."""
+    await _connector()
+    created = await client.post(f"/api/v1/projects/{project['id']}/knowledge", json=_EXTERNAL)
+    assert created.status_code == 201, created.text
+    async with _as(client, "owner@northwind.dev") as owner:
+        renamed = await owner.patch(f"{ORG}/wiki", json={"name": "The wiki"})
+        assert renamed.status_code == 200, renamed.text
+        for change in ({"index_config": {"project": "payroll"}}, {"index_connector": "idx"}):
+            refused = await owner.patch(f"{ORG}/wiki", json=change)
+            assert refused.status_code == 403, refused.text
+            assert "org_admin" in refused.text
+    assert (await client.get(f"{ORG}/wiki")).json()["index_config"]["project"] == "kb"
+    moved = await client.patch(f"{ORG}/wiki", json={"index_config": {"project": "kb2"}})
+    assert moved.status_code == 200 and moved.json()["index_config"]["project"] == "kb2", moved.text
+
+
+@pytest.mark.parametrize(
+    ("fields", "reason"),
+    [
+        ({"index_connector": "nope"}, "unknown `knowledge-index` connector `nope`"),
+        ({"serving_mode": "files"}, "served as `index`"),
+        ({"index_connector": None}, "names the `knowledge-index` connector"),
+        ({"index_config": None}, "`index_config.project`"),
+        ({"language": "french"}, "belongs to a built-in knowledge base"),
+    ],
+)
+async def test_the_refusals_of_an_external_base_are_the_organisation_routes_through_a_project(
+    client: AsyncClient, project: dict[str, Any], owners: dict[str, Any], fields: dict[str, Any], reason: str
+) -> None:
+    await _connector()
+    refused = await client.post(f"/api/v1/projects/{project['id']}/knowledge", json={**_EXTERNAL, **fields})
+    assert refused.status_code == 422, refused.text
+    assert reason in refused.text
+
+
+async def test_a_connector_of_another_kind_is_refused_through_a_project(
+    client: AsyncClient, project: dict[str, Any], owners: dict[str, Any]
+) -> None:
+    from sqlalchemy import select
+    from tranibor_api.db.models import Organization, OrgConnector
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        org = (
+            await session.execute(select(Organization).where(Organization.slug == "northwind"))
+        ).scalar_one()
+        session.add(
+            OrgConnector(
+                org_id=org.id, name="docs", kind="documents", type="sharepoint", config={}, status="ok"
+            )
+        )
+    refused = await client.post(
+        f"/api/v1/projects/{project['id']}/knowledge", json={**_EXTERNAL, "index_connector": "docs"}
+    )
+    assert refused.status_code == 422 and "unknown `knowledge-index` connector `docs`" in refused.text

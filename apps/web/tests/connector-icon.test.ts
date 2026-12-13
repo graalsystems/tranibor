@@ -37,6 +37,14 @@ describe("the icon of a connector (S40-03b)", () => {
     expect(brand("web_server", "nginx")).toBe("nginx");
   });
 
+  it("an external knowledge index takes a generic database glyph, not a brand (ADR 0291)", () => {
+    const choice = connectorIconOf("knowledge-index", "ecphoria");
+    expect(choice.kind).toBe("lucide");
+    // Not the plug of an unknown kind, and not the memory connector of the same type name.
+    expect(choice).not.toEqual(connectorIconOf("brand-new-kind", "x"));
+    expect(choice).not.toEqual(connectorIconOf("memory", "ecphoria"));
+  });
+
   it("demo and fake types are the demo icon", () => {
     for (const [kind, type] of [["cd", "demo"], ["mdm", "demo"], ["tracker", "fake"]]) {
       expect(connectorIconOf(kind!, type!)).toMatchObject({ kind: "lucide", demo: true });

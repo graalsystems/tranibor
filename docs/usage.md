@@ -2709,6 +2709,21 @@ curl -X POST $API/orgs/acme/knowledge/architecture/documents -F file=@zoning-pri
 50 by default), `?cursor=` (the `meta.next_cursor` of the page before), `?q=` (a part of the slug or the name) and
 `?scope=org|projects|groups`. `GET /orgs/{org}/skills` pages the same way (`?q=` on the slug or the description).
 
+**Ceilings, language and the way out** (S93-04). A base holds at most `TRANIBOR_KNOWLEDGE_MAX_DOCUMENTS`
+documents (5000 by default; it was 500): the upload that would pass it is a 409 and a source's sync keeps
+the documents it has and says why it stopped. A Confluence source keeps at most
+`TRANIBOR_KNOWLEDGE_CONFLUENCE_MAX_PAGES` pages per sync (5000) and a Microsoft Graph drive follows at most
+`TRANIBOR_KNOWLEDGE_GRAPH_MAX_DELTA_PAGES` delta pages per sync (200, then resumes where it stopped).
+Every refusal names the limit, the setting that moves it and, beyond it, the external index
+(`index_backend: external`, ADR 0291). A base has a search `language` (`simple` by default, or `french`,
+`english`, `german`, `spanish`, `italian`, `dutch`, `portuguese`; built-in bases only): a word is also
+found by its stem and still verbatim; changing it refills the stems of the documents already indexed, in the
+background, without cutting or embedding them again. On PostgreSQL the stems come from PostgreSQL's own
+text-search configuration of the language, kept in a second column, `search_tsv_lang`, and the text is
+matched with its accents as written (an accent-less spelling does not find an accented word there, and a
+`simple` base does not find one by either spelling); on SQLite, the stems come from a light per-language rule
+that also folds accents.
+
 An upload (Word, PowerPoint, Excel, PDF, HTML, markdown, text, and structured text: YAML (`.yaml`,
 `.yml`), JSON, TOML; 20 MiB by default,
 `TRANIBOR_KNOWLEDGE_MAX_UPLOAD_MIB`) is answered `202 pending` and converted to markdown **in the
@@ -3095,6 +3110,70 @@ inputs:
   source reading an undeclared input, a base twice, a cron under five minutes) creates no project (`422`).
   A network refusal or a missing connector shows on the source at its first sync; it does not refuse the
   project.
+
+#### A knowledge base that is an external index
+
+A corpus too large to hold in the platform (a Confluence of tens of thousands of pages, a SharePoint) lives in
+an index the organisation runs, and a base can be a window on it ([ADR 0291](adr/0291-knowledge-at-scale-an-external-index-and-per-document-permissions.md)).
+Declare the index once as an organisation connector of kind `knowledge-index` (type `ecphoria`: `base_url`,
+`tenant` and a `token` secret holding a `service` key), then create the base with
+`"index_backend": "external"`, `"serving_mode": "index"`, `"index_connector": "<connector name>"` and
+`"index_config": {"project": "kb", "sources": ["confluence"], "containers": ["ENG"], "everyone_principal": "org:all"}`
+(`project` is required; `sources` and `containers` narrow what the base shows; `everyone_principal` is optional).
+Agents search and read it through the same `knowledge_search` and `knowledge_read` tools; a citation carries
+`source_url`, the page's address at its source, and a search over built-in and external bases together fuses
+their rankings (its `mode` is `external` when only external bases answered, otherwise the built-in mode).
+
+**Which regime for which corpus.** Two ways to hold knowledge, and a third that holds none:
+
+| | Built-in base | External index | Live search (`documents` plugins) |
+|:--|:--|:--|:--|
+| Corpus size | up to `TRANIBOR_KNOWLEDGE_MAX_DOCUMENTS` documents per base (5 000 by default), a few hundred is comfortable | tens of thousands of documents and more: the index's own limits | no corpus: the source answers each question |
+| Who cleans the data | the platform: it converts uploads and synced sources to markdown | another system, a document pipeline you run, which extracts, cleans and loads the index | nobody: the source's pages are read as they are |
+| Permissions | **per base**: scope, grants and `restricted` decide who reads every document of it | **per document**: the index keeps each document's ACL and the platform sends the principals of the person; the base's own scope and grants decide only who may open the base | the person's **own rights** at the source, through their connected account |
+| Freshness | as of the last sync of each source | as of the last load of the index, **including permissions**: a right withdrawn at the source disappears once the pipeline has refreshed the index | live |
+| What the platform holds | the documents, their markdown and their index (Postgres) | the base's pointer (connector, project, filters) and nothing of the corpus; it never writes to the index | nothing |
+| Search | hybrid: exact (brute-force) vector search plus full text, in the base's `language` | the index's own ranking; the platform fuses several bases by reciprocal rank | the source's own search |
+| Uploads, sources, sync, reindex, eval set, distillation | yes | **no**: each is refused (409) with the reason | not applicable |
+
+The limits, plainly. The built-in path holds at most `TRANIBOR_KNOWLEDGE_MAX_DOCUMENTS` documents per base
+(raise it between 500 and 5 000, or move the corpus out); its vector search is **exact, with no approximate
+(ANN) index**, which is right at that size and is not meant to grow past it. **Per-document permissions exist
+only on the external path**: a built-in base never knows which of its documents a person may see, so one broad
+site indexed in one built-in base is shown to every reader of that base (ADR 0238 §3). The third way, live
+search through a `documents` plugin (Confluence, SharePoint), needs no index and shows exactly what the person
+may read, one question at a time; it has no ranking across sources and no citations kept.
+
+**In the console.** *Knowledge → Create a knowledge base* asks **Where is the index?**: *Built in* (today's
+form, plus the base's search language) or *External index*, which asks for the `knowledge-index` connector, the
+index's project, the optional sources and containers, and the optional everyone principal. A project's own
+creation page asks the same question; the *External index* choice is shown to an organisation administrator
+only (`org_admin`), because the connector holds a key that may read as any person, and the API refuses a
+project owner who is not one (403, naming the organisation's knowledge page). A project owner still creates a
+built-in base there, with its search language. The page of an external base shows where it points, what the index holds (documents, sections, restricted
+documents, last load) or the index's own error, a search whose citations link to their source, and, for someone
+who may widen the base's reach, the connector and its configuration to change. It offers no upload, source,
+reindex, distillation or eval set. A search that could not ask an index says which base did not answer and that
+the result is incomplete.
+
+**What it cannot do.** The platform holds none of its documents, so an external base takes no upload, no source,
+no reindex, no eval set and no distillation: each is refused (409) with the reason. Its page shows what the index
+says it holds (`index`), and the reason when the connector is missing or the index refused its key.
+
+**Who sees which document.** The index keeps each document's permissions and the platform sends the principals of
+the person it reads for: `user:<e-mail, lower case>`; `group:<external_id>` for each organisation group of the
+person that a directory pushed (SCIM, `external_id` set; an internal group has none); `atlassian:<account id>`
+when the person has a connected account on a connector whose `url` is on `atlassian.com`; and the base's
+`everyone_principal`. A document the person may not see is answered as one that does not exist. A run reads
+for the person it acts for (for an external base always, restricted or not); **a run with nobody behind it
+(a schedule, a webhook) is sent no principal and gets only the documents that carry no restriction**. The same
+holds for a conversation and Ask. The platform's own rules (grants, `restricted`, scope) still decide who is
+served the base at all; the index decides which of its documents.
+
+**When the index is down** a search still answers: the base is named in `unavailable` (and a conversation tells
+the person the search was incomplete), the other bases answer. A refused credential or a missing connector is a
+configuration error shown to administrators (the console's search answers 502 with the reason; a run is only told
+the index is not answering).
 
 ## 4. Write the policy
 

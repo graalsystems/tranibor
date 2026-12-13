@@ -4076,6 +4076,18 @@ export type Skill = {
   review_status?: "approved" | "pending_review";
 };
 
+/** an `external` base (ADR 0291): where its documents live in the index and how a person's permissions are derived */
+export type KnowledgeIndexConfig = {
+  /** the index's project (its own namespace) that holds the documents */
+  project: string;
+  /** only documents of these sources (`confluence`, `sharepoint`...); empty: all */
+  sources?: Array<string>;
+  /** only documents of these containers (a space key, a site or drive id); empty: all */
+  containers?: Array<string>;
+  /** the principal every person of the organisation holds in the index (`org:all`), when its documents use one */
+  everyone_principal?: string | null;
+} | null;
+
 export type KnowledgeBaseCreate = {
   slug: string;
   name: string;
@@ -4088,6 +4100,13 @@ export type KnowledgeBaseCreate = {
   serving_mode?: "files" | "index";
   /** people read it only through a grant (or as an administrator or owning-project owner); a run attached to it is served it only on behalf of a person who may read it: the person who started its work item, or of a fan-out child its parent's (S42-11, ADR 0081, ADR 0097) */
   restricted?: boolean;
+  /** `builtin`: the platform indexes the documents it holds; `external`: the base is a window on an index the organisation runs (ADR 0291): it has no sources or uploads, requires `serving_mode: index` and an `index_connector` */
+  index_backend?: "builtin" | "external";
+  /** an `external` base: the name of the organisation's `knowledge-index` connector */
+  index_connector?: string | null;
+  index_config?: KnowledgeIndexConfig;
+  /** a built-in base's search language (S93-04): `simple` finds words as written; another also finds the forms of a word in that language (PostgreSQL text-search configuration). Not for an `external` base */
+  language?: "simple" | "french" | "english" | "german" | "spanish" | "italian" | "dutch" | "portuguese";
 };
 
 export type ProjectKnowledgeBaseCreate = {
@@ -4095,6 +4114,13 @@ export type ProjectKnowledgeBaseCreate = {
   name: string;
   description?: string | null;
   serving_mode?: "files" | "index";
+  /** `builtin`: the platform indexes the documents it holds; `external`: the base is a window on an index the organisation runs (ADR 0291): it has no sources or uploads, requires `serving_mode: index` and an `index_connector`, and only an organisation administrator may create it from a project (403 otherwise) */
+  index_backend?: "builtin" | "external";
+  /** an `external` base: the name of the organisation's `knowledge-index` connector */
+  index_connector?: string | null;
+  index_config?: KnowledgeIndexConfig;
+  /** a built-in base's search language (S93-04): `simple` finds words as written; another also finds the forms of a word in that language (PostgreSQL text-search configuration). Not for an `external` base */
+  language?: "simple" | "french" | "english" | "german" | "spanish" | "italian" | "dutch" | "portuguese";
 };
 
 export type KnowledgeBasePatch = {
@@ -4109,6 +4135,11 @@ export type KnowledgeBasePatch = {
   restricted?: boolean | null;
   /** `agent:manage` only: when true no Ask conversation is ever served the base (S63-71) */
   hidden_from_ask?: boolean | null;
+  /** an `external` base: the name of the organisation's `knowledge-index` connector */
+  index_connector?: string | null;
+  index_config?: KnowledgeIndexConfig;
+  /** a built-in base's search language (S93-04); a change re-tokenises its indexed chunks in place */
+  language?: "simple" | "french" | "english" | "german" | "spanish" | "italian" | "dutch" | "portuguese" | null;
 };
 
 export type AskKnowledgeBase = {
@@ -4332,6 +4363,12 @@ export type KnowledgeBase = {
   projects?: Array<string>;
   groups?: Array<string>;
   serving_mode: "files" | "index";
+  /** `external`: a window on an index the organisation runs (ADR 0291) */
+  index_backend?: "builtin" | "external";
+  index_connector?: string | null;
+  index_config?: KnowledgeIndexConfig;
+  /** a built-in base's search language (S93-04) */
+  language?: "simple" | "french" | "english" | "german" | "spanish" | "italian" | "dutch" | "portuguese";
   status: string;
   document_count?: number;
   documents_by_status?: {
@@ -4341,11 +4378,17 @@ export type KnowledgeBase = {
   created_at?: string | null;
   updated_at?: string | null;
   documents?: Array<KnowledgeDocument> | null;
-  /** `index` mode: chunks, documents indexed, and the search mode (`hybrid`, `full-text` without pgvector or embedder, `in-process` on SQLite) */
+  /** `index` mode: chunks, documents indexed, and the search mode (`hybrid`, `full-text` without pgvector or embedder, `in-process` on SQLite, `external` for a window on an index the organisation runs) */
   index?: {
     chunks?: number;
     documents?: number;
     mode?: string;
+    /** an `external` base: how many of its documents carry a permission list, as the index counts them; absent when the index does not answer */
+    restricted_documents?: number | null;
+    /** an `external` base: when the index last ingested a document, as it says; absent when the index does not answer */
+    last_ingest_at?: string | null;
+    /** an `external` base: why the index does not answer (misconfigured connector, refusal, outage), told to the administrators who read the page; absent when it answers */
+    error?: string | null;
   } | null;
   eval_set?: Array<KnowledgeEvalCase>;
   /** returned by the reading of one base */
@@ -4546,11 +4589,15 @@ export type KnowledgeCitation = {
   excerpt: string;
   /** reciprocal rank fusion score */
   score: number;
+  /** an `external` base: where the document lives at its source, to link the citation to */
+  source_url?: string | null;
 };
 
 export type KnowledgeSearchResult = {
-  mode: "hybrid" | "full-text" | "in-process";
+  mode: "hybrid" | "full-text" | "in-process" | "external";
   hits: Array<KnowledgeCitation>;
+  /** slugs of the `external` bases whose index did not answer: their passages are missing from `hits`, which is not proof the knowledge is silent */
+  unavailable?: Array<string>;
 };
 
 export type WorkflowIssue = {

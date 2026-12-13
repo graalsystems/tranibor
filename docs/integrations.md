@@ -39,6 +39,8 @@ and `2025-03-26`.
 | `admin_*` (16 tools) | Administration for an organisation's administrator: reads of plugins, connectors, members, policy ceiling and audit; plugin install/upgrade/uninstall, server instances, a connector's non-secret configuration, the policy ceiling and a member's role (see below, ADR 0271) | `mcp:admin` and `org_admin` of the organisation |
 | `docs_search` | Searches this platform's user documentation: ranked pages with title, slug, public URL and a snippet | `mcp:read` |
 | `docs_read` | One documentation page as Markdown, by slug, or one of its sections by heading anchor; a long page comes in parts (`offset`) | `mcp:read` |
+| `knowledge_search` | Searches the organisation's knowledge bases **with your rights**: numbered passages with their base, document title, heading path, link at the source when there is one and the ids `knowledge_read` takes; `knowledge_bases` narrows to some bases, `organisation` names one when you belong to several. An index that did not answer is named | `mcp:read` |
+| `knowledge_read` | One document of a knowledge base you may read, or one section of it (`section`: its number or heading path); a document you may not see answers as one that does not exist | `mcp:read` |
 
 A tool you are not allowed to use is not announced, and calling it answers like an unknown tool.
 
@@ -51,6 +53,16 @@ without internet. The links they give point to the public site, `TRANIBOR_DOCS_U
 project or not; they are audited (`mcp.call`) and rate limited like the other reads. A build without
 documentation answers so, with the public URL. Ask *"how do gates work in Tranibor?"*: the client
 should call `docs_search`, then `docs_read`.
+
+**The organisation's knowledge, with your rights** ([ADR 0291](adr/0291-knowledge-at-scale-an-external-index-and-per-document-permissions.md)).
+`knowledge_search` and `knowledge_read` let your own Claude read what you may read in the console's
+*Knowledge*: the bases you see there (a restricted base needs your grant), searched by the same index,
+cited with where each passage lives. A base that is a window on an external index is asked **as you**: the
+platform sends the principals it knows you by (your address, your directory groups, your linked Atlassian
+account) and the index shows only the documents your permissions allow; a document restricted to others is
+neither found nor readable, and answers like one that does not exist. A machine account's token is nobody
+there: it reaches the unrestricted documents only. A base an administrator hid from Ask is not hidden from
+these tools (the flag opts a base out of the house assistant). The tools read, they write nothing.
 
 ### Your client prepares your decision (ADR 0163)
 

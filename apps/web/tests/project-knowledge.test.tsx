@@ -16,7 +16,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: ()
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme", me: session.me }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
-  return { ...real, api: { ...real.api, knowledgeBases: vi.fn(), createProjectKnowledgeBase: vi.fn(), project: vi.fn(), updateKnowledgeBase: vi.fn() } };
+  return { ...real, api: { ...real.api, orgConnectors: vi.fn(), knowledgeBases: vi.fn(), createProjectKnowledgeBase: vi.fn(), project: vi.fn(), updateKnowledgeBase: vi.fn() } };
 });
 
 const make = (slug: string, scope: KnowledgeBase["scope"], projects: string[] = [], owner?: string): KnowledgeBase => ({
@@ -148,6 +148,43 @@ describe("the project's Knowledge page (S39-14)", () => {
     expect(body).toMatchObject({ slug: "handbook" });
     expect(body).not.toHaveProperty("scope");
     await waitFor(() => expect(push).toHaveBeenCalledWith("/p/billing-api/knowledge/handbook"));
+  });
+
+  it("offers an organisation administrator where the index is, and sends a built-in base's search language", async () => {
+    vi.mocked(api.orgConnectors).mockResolvedValue({ items: [] } as never);
+    await newPage();
+    const form = await screen.findByRole("form", { name: "New knowledge base" });
+    expect(within(form).getByTestId("knowledge-where")).toBeInTheDocument();
+    expect(within(form).queryByTestId("knowledge-external-admin-only")).toBeNull();
+    expect(within(form).getByRole("radio", { name: /Built in/ })).toBeChecked();
+    fireEvent.change(within(form).getByPlaceholderText("runbooks"), { target: { value: "handbook" } });
+    fireEvent.change(within(form).getByLabelText(/Search language/), { target: { value: "french" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(api.createProjectKnowledgeBase).toHaveBeenCalled());
+    expect(vi.mocked(api.createProjectKnowledgeBase).mock.calls[0]![1]).toEqual({
+      slug: "handbook",
+      name: "handbook",
+      description: undefined,
+      serving_mode: "files",
+      language: "french",
+    });
+  });
+
+  it("offers the owner of the project the built-in choices only, and says who may create an external base", async () => {
+    session.me = { memberships: [{ org: "acme", role: "project_owner", project_slug: "billing-api" }] };
+    await newPage();
+    const form = await screen.findByRole("form", { name: "New knowledge base" });
+    expect(within(form).queryByTestId("knowledge-where")).toBeNull();
+    expect(within(form).queryByRole("radio")).toBeNull();
+    expect(within(form).getByTestId("knowledge-external-admin-only")).toHaveTextContent(
+      "needs an organisation administrator",
+    );
+    expect(within(form).getByLabelText(/Search language/)).toBeInTheDocument();
+    expect(screen.queryByTestId("knowledge-external-elsewhere")).toBeNull();
+    fireEvent.change(within(form).getByPlaceholderText("runbooks"), { target: { value: "handbook" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(api.createProjectKnowledgeBase).toHaveBeenCalled());
+    expect(vi.mocked(api.createProjectKnowledgeBase).mock.calls[0]![1]).not.toHaveProperty("index_backend");
   });
 
   it("offers the creation to an owner of this project, not to a developer or to another project's owner", async () => {

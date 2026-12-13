@@ -1136,4 +1136,5 @@ export const project = {
   "project.guardrails.noRule": "no rule written",
   "project.guardrails.rulesSummary": "{deny} never · {ask} a person decides · {allow} allowed",
   "project.guardrails.tryLead": "Ask what the rules say of one call, before an agent makes it. Nothing is run.",
+  "project.knowledgePage.externalAdminOnly": "Creating a knowledge base that is a window on an external index needs an organisation administrator: its connector holds a key that may read as any person. Ask one, or use the organisation's knowledge page.",
 } as const;

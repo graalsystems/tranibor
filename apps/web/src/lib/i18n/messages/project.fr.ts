@@ -1161,4 +1161,5 @@ export const project: Record<keyof typeof english, string> = {
   "project.guardrails.noRule": "aucune règle écrite", // lang: fr-ok
   "project.guardrails.rulesSummary": "{deny} jamais · {ask} sur décision d'une personne · {allow} autorisées", // lang: fr-ok
   "project.guardrails.tryLead": "Demandez ce que les règles disent d'un appel, avant qu'un agent ne le fasse. Rien n'est exécuté.", // lang: fr-ok
+  "project.knowledgePage.externalAdminOnly": "Créer une base de connaissances qui est une fenêtre sur un index externe demande un administrateur de l'organisation : son connecteur détient une clé qui peut lire comme n'importe quelle personne. Demandez-en un, ou passez par la page des connaissances de l'organisation.", // lang: fr-ok
 };

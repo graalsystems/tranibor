@@ -95,11 +95,18 @@ class ConversationExtras:
             from .assistant_memory import call_tool as call_memory_tool
 
             return await call_memory_tool(session, self.record, name, arguments)
+        from ..knowledge.backends.base import is_external
         from .conversation_knowledge import serve
         from .conversation_signals import note_citations
 
         cited: list[dict[str, str]] = []
-        text = await serve(session, self.knowledge, name, arguments, cited, self.restrict)
+        reader = None
+        if any(is_external(b) for b in self.knowledge):
+            from ..knowledge.principals import reader_of_user
+
+            # An external index shows a person the documents their permissions allow (ADR 0291).
+            reader = await reader_of_user(session, self.record.org_id, self.record.user_id)
+        text = await serve(session, self.knowledge, name, arguments, cited, self.restrict, reader)
         await note_citations(session, self.record, cited)
         from .conversation_web import taint_from_reads
 

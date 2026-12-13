@@ -1,4 +1,4 @@
-# 0291 — The console's look comes from the graal design system
+# 0292 — The console's look comes from the graal design system
 
 - **Status**: accepted, 2026-12-12
 - **Concerns**: the console's colour roles, fonts and theme contract (`apps/web`, `GET /api/v1/theme`,

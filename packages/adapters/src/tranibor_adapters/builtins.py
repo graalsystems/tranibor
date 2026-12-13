@@ -542,6 +542,9 @@ def _register_fakes() -> None:
     from .fakes.documents import FakeDocumentsConnector
 
     register("documents", "fake")(FakeDocumentsConnector)
+    from .fakes.knowledge_index import fake_knowledge_index
+
+    register("knowledge-index", "fake")(lambda cfg: fake_knowledge_index())
     for family in _FAMILIES:
         register(family, "fake")(_demo_desk(family, refuse_in_production=False))
     register("firewall", "fake")(_fake_pfsense)
@@ -704,6 +707,14 @@ def _outpost_run_executor(cfg: dict[str, Any]) -> Any:
     return OutpostRunExecutor(offers)
 
 
+def _ecphoria_knowledge_index(cfg: dict[str, Any]) -> Any:
+    from .knowledge_index.ecphoria import EcphoriaKnowledgeIndex
+
+    if not cfg.get("base_url"):
+        raise ConfigurationError("the `knowledge-index` connector needs a `base_url`")
+    return EcphoriaKnowledgeIndex(str(cfg["base_url"]), token=cfg.get("token", ""), tenant=cfg.get("tenant"))
+
+
 def _register_memory_and_gateways() -> None:
     """The memory and the model gateways."""
     from .gateway.litellm import LiteLlmGateway
@@ -724,6 +735,9 @@ def _register_memory_and_gateways() -> None:
             # (`tranibor_contracts.env`, ADR 0226).
             scoped_by_id=_truthy(cfg.get("scoped_by_id", _env("TRANIBOR_MEMORY_SCOPED_BY_ID", ""))),
         )
+    )
+    register("knowledge-index", "ecphoria", _SHIPPED_SPECS[("knowledge-index", "ecphoria")])(
+        _ecphoria_knowledge_index
     )
     # `pgvector`: a deprecated alias of `lexical`: the name promised vectors, the code does a
     # lexical similarity. Kept for the projects already configured.

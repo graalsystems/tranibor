@@ -791,7 +791,7 @@ async def search_knowledge(
     from dataclasses import asdict
 
     from ..db.models import KnowledgeBase
-    from ..knowledge.index import search
+    from ..knowledge.backends.router import search
     from ..knowledge.on_behalf import OnBehalf
 
     run, item, project = await _run_and_item(session, id)
@@ -812,7 +812,8 @@ async def search_knowledge(
         ).scalars()
         if await on_behalf.refusal(base, project.slug) is None
     ]
-    result = await search(session, bases, body.query, k=body.k)
+    # An external base answers for the person the run acts for (ADR 0291): nobody, when none is resolvable.
+    result = await search(session, bases, body.query, k=body.k, reader=await on_behalf.reader())
     # What the run was shown, for the grounding guard (ADR 0257 §7): excerpts only, no broadcast.
     if result.hits:
         session.add(
@@ -826,7 +827,7 @@ async def search_knowledge(
             )
         )
     return KnowledgeSearchResult.model_validate(
-        {"mode": result.mode, "hits": [asdict(h) for h in result.hits]}
+        {"mode": result.mode, "hits": [asdict(h) for h in result.hits], "unavailable": result.unavailable}
     )
 
 
@@ -842,12 +843,10 @@ async def read_knowledge(
     `StageInput` names, whole or one section, under the same reach as `knowledge_search` — served to the
     run's project and, when restricted, readable by the person the run acts for (ADR 0097). Anything else
     is 404, the same answer as a document that does not exist."""
-    from sqlalchemy.orm import undefer
-
-    from ..db.models import KnowledgeBase, KnowledgeDocument
-    from ..knowledge import okf
+    from ..db.models import KnowledgeBase
+    from ..knowledge.backends import router as backends
+    from ..knowledge.backends.base import IndexMisconfiguredError, IndexUnavailableForReadError
     from ..knowledge.on_behalf import OnBehalf
-    from ..knowledge.reading import read
 
     run, item, project = await _run_and_item(session, id)
     named = {
@@ -869,29 +868,24 @@ async def read_knowledge(
     on_behalf = OnBehalf.for_run(session, project.org_id, run, item)
     if base is None or await on_behalf.refusal(base, project.slug) is not None:
         raise not_found("Knowledge base of the run", body.knowledge_base)
-    document = (
-        await session.execute(
-            select(KnowledgeDocument)
-            .options(undefer(KnowledgeDocument.markdown))
-            .where(
-                KnowledgeDocument.id == body.document_id,
-                KnowledgeDocument.knowledge_base_id == base.id,
-                KnowledgeDocument.status == "ready",
-            )
+    try:
+        found = await backends.read(
+            session, base, body.document_id, body.section, reader=await on_behalf.reader()
         )
-    ).scalar_one_or_none()
-    # A document that declares itself withdrawn is neither indexed nor served (ADR 0174): not read either.
-    if document is None or okf.deprecated(document.markdown or ""):
+    except (IndexUnavailableForReadError, IndexMisconfiguredError) as error:
+        # The agent is told the index does not answer, never why: a configuration error is for administrators.
+        raise backends.unavailable_error(error) from error
+    # Absent, withdrawn or (an external index) not visible to the person the run acts for: one answer.
+    if found is None:
         raise not_found("Knowledge document", body.document_id)
-    # Read as it is laid down for a run: with its OKF header (ADR 0174).
-    reading = read(okf.served_document(document), document.filename, body.section)
+    reading = found.reading
     return KnowledgeReading(
         found=reading.found,
-        knowledge_base=base.slug,
-        document_id=document.id,
-        document=document.title,
-        filename=document.filename,
-        version=document.source_version or document.digest,
+        knowledge_base=found.knowledge_base,
+        document_id=found.document_id,
+        document=found.document,
+        filename=found.filename,
+        version=found.version,
         section=reading.section,
         heading_path=reading.heading_path,
         text=reading.text,

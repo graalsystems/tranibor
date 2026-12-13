@@ -333,3 +333,28 @@ def test_a_slug_is_a_safe_file_name() -> None:
     assert slug("Caf\u00e9 men\u00fc: na\u00efve / 2026!") == "cafe-menu-naive-2026"
     assert slug("???") == "page"
     assert len(slug("a" * 200)) <= 60
+
+
+async def test_a_space_over_the_ceiling_is_refused_with_the_limit_and_the_way_out() -> None:
+    """S93-04: the ceiling is an argument (the deployment's setting); the refusal says what raises it."""
+    site = _site()
+    with pytest.raises(SourceRefusedError) as refused:
+        await _source(
+            site, max_pages=3, ceiling_advice="raise `THE_SETTING`, or use an external index"
+        ).changes(None)
+    message = str(refused.value)
+    assert "4 pages, more than the 3 one sync keeps" in message
+    assert "name a `page_id`" in message and "raise `THE_SETTING`, or use an external index" in message
+    assert len((await _source(site, max_pages=4).changes(None)).items) == 4, "at the ceiling: kept"
+
+
+def test_the_connector_passes_the_deployments_ceiling_to_its_source() -> None:
+    connector = ConfluenceDocumentsConnector(
+        {"base_url": SITE, "email": "a@b.c", "api_token": "t", "max_pages": 7, "ceiling_advice": "advice"}
+    )
+    source = connector.source({"space_key": "ENG"}, key="k")
+    assert (source.max_pages, source.ceiling_advice) == (7, "advice")
+    default = ConfluenceDocumentsConnector({"base_url": SITE, "email": "a@b.c", "api_token": "t"}).source(
+        {"space_key": "ENG"}, key="k"
+    )
+    assert default.max_pages == 5000

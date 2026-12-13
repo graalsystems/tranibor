@@ -230,7 +230,6 @@
 10	apps/api/tests/test_idp_membership_revocation.py
 1	apps/api/tests/test_in_process_plugin_servers.py
 9	apps/api/tests/test_internal_api_guard.py
-1	apps/api/tests/test_knowledge_sources.py
 4	apps/api/tests/test_live_pages.py
 1	apps/api/tests/test_llm_routing.py
 2	apps/api/tests/test_local_demo.py
@@ -413,7 +412,7 @@
 2	apps/web/src/lib/remembered-org.ts
 3	apps/web/src/lib/served-theme-server.ts
 3	apps/web/src/lib/stored-names.ts
-91	apps/web/src/mocks/procedures.json
+92	apps/web/src/mocks/procedures.json
 1	apps/web/src/mocks/procedures.ts
 1	apps/web/tests/draft-storage-key.test.ts
 3	apps/web/tests/embed-lib.test.ts

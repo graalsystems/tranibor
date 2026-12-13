@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The look of the console, as data (S39-03, ADR 0064; its vocabulary is the graal design system's, ADR 0291).
+"""The look of the console, as data (S39-03, ADR 0064; its vocabulary is the graal design system's, ADR 0292).
 
 The community edition serves ONE theme: its default. A plugin may provide another through
 `extensions.declare_theme_provider`; whatever it provides is validated here, then served. An invalid theme

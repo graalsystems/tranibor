@@ -136,7 +136,10 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // the browser runs when an organisation's theme replaces the instance's (`lib/served-theme.ts`): they pull in the
 // colour science of `@graal/tokens` (the oklch conversions, the derivation formulas and the default colours) in
 // one 96 kB chunk. The stylesheet is not counted here, and `geist` (CSS and fonts) left the JS for `@graal/fonts`.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4050);
+// 2026-12-13 (T-1 merged with main at 9cf0639f1): 4050 -> 4075 kB. Main went from 3904 to 3997 kB (S93's external
+// index screens, #3085, among others), 3 kB under its own budget; with the design system the build measures
+// 4053 kB. No new dependency in this merge.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4075);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

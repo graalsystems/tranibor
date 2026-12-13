@@ -77,7 +77,10 @@ class GraphDriveSource:
         graph_url: str = GRAPH,
         login_url: str = LOGIN,
         transport: httpx.AsyncBaseTransport | None = None,
+        max_pages: int = MAX_PAGES,
     ) -> None:
+        #: Delta pages one sync follows (the deployment's setting); a larger drive resumes at the next sync.
+        self.max_pages = max(1, max_pages)
         if not site_id and not drive_id:
             raise ValueError("a SharePoint or OneDrive source names a `site_id` or a `drive_id`")
         if bool(username) != bool(password):
@@ -159,7 +162,7 @@ class GraphDriveSource:
         drive = await self._drive()
         url = (cursor or {}).get("delta_link") or f"{self.graph_url}/drives/{drive}/root/delta"
         changes = Changes()
-        for _ in range(MAX_PAGES):
+        for _ in range(self.max_pages):
             page = await self._get(str(url))
             for item in page.get("value", []):
                 ref = str(item["id"])
@@ -222,4 +225,5 @@ class GraphDocumentsConnector:
             exclude=config.get("exclude"),
             graph_url=self.config.get("graph_url", GRAPH),
             login_url=self.config.get("login_url", LOGIN),
+            max_pages=int(self.config.get("max_delta_pages") or MAX_PAGES),
         )

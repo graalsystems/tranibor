@@ -10,6 +10,7 @@ operation that does not exist there): nothing ran one before this test. It runs 
 from __future__ import annotations
 
 import asyncio
+import itertools
 from datetime import UTC, datetime
 from typing import Any
 
@@ -33,7 +34,16 @@ DIALECT_NOISE = ("modify_type", "modify_default", "modify_nullable", "modify_com
 #: Likewise the GIN index of the conversation search (S63-55): a function index the ORM cannot spell
 #: on SQLite, checked present below.
 SEARCH_INDEX = "ix_agent_sessions_search_text"
-POSTGRES_ONLY = {"search_tsv", "ix_knowledge_chunks_search_tsv", "embedding_vec", SEARCH_INDEX}
+#: And the per-language `search_tsv_lang` with its GIN index (S93-04): filled at indexing with the base's
+#: text-search configuration, so no generated expression the ORM could spell.
+POSTGRES_ONLY = {
+    "search_tsv",
+    "ix_knowledge_chunks_search_tsv",
+    "search_tsv_lang",
+    "ix_knowledge_chunks_search_tsv_lang",
+    "embedding_vec",
+    SEARCH_INDEX,
+}
 
 
 def _postgres_only(difference: Any) -> bool:
@@ -306,8 +316,48 @@ async def _dropped(what: str) -> bool:
     return table not in await _tables()
 
 
-async def test_the_latest_migrations_go_down_and_up_again_over_data(monkeypatch: pytest.MonkeyPatch) -> None:
+async def _walk(
+    config: Any, window: tuple[tuple[str, tuple[str, ...]], ...], queries: tuple[str, ...]
+) -> list[Any]:
+    """Walks `window` down one revision at a time over the rows the caller seeded at its newest revision,
+    each step checking what its downgrade drops and that `queries` read the same; returns what they read."""
     from alembic.script import ScriptDirectory
+
+    scripts = ScriptDirectory.from_config(config)
+    kept = await _fetch(*queries)
+    assert all(kept), "every seeded row reads back, the chunk found by its generated `search_tsv`"
+    for revision, drops in window:
+        script = scripts.get_revision(revision)
+        assert script is not None and "downgrade" in (script.module.__doc__ or "").lower(), (
+            f"{revision} drops {', '.join(drops)} on the way down: its docstring says so"
+        )
+        assert isinstance(script.down_revision, str), (
+            f"{revision} must follow one revision: the window is a chain"
+        )
+        await asyncio.to_thread(command.downgrade, config, script.down_revision)
+        for what in drops:
+            assert await _dropped(what), f"{what} outlived the downgrade of {revision}"
+        assert await _fetch(*queries) == kept, (
+            f"the downgrade of {revision} lost or changed a row it did not create"
+        )
+    return kept
+
+
+def test_every_window_is_a_chain() -> None:
+    """A window is one revision after the other, newest first: a gap would make one step downgrade several
+    migrations at once and check none of them (S93-09)."""
+    from alembic.script import ScriptDirectory
+    from tranibor_api.migrate import configuration
+
+    scripts = ScriptDirectory.from_config(configuration())
+    for window in (WINDOW, KNOWLEDGE_WINDOW):
+        revisions = [revision for revision, _ in window]
+        for newer, older in itertools.pairwise(revisions):
+            script = scripts.get_revision(newer)
+            assert script is not None and script.down_revision == older, f"{newer} does not follow {older}"
+
+
+async def test_the_latest_migrations_go_down_and_up_again_over_data(monkeypatch: pytest.MonkeyPatch) -> None:
     from tranibor_api.config import reset_settings_cache
     from tranibor_api.db import session as db_session
     from tranibor_api.migrate import configuration
@@ -317,7 +367,6 @@ async def test_the_latest_migrations_go_down_and_up_again_over_data(monkeypatch:
     reset_settings_cache()
     await db_session.dispose_engine()
     config = configuration()
-    scripts = ScriptDirectory.from_config(config)
     try:
         await asyncio.to_thread(command.upgrade, config, WINDOW[0][0])
         await _seed()
@@ -327,20 +376,7 @@ async def test_the_latest_migrations_go_down_and_up_again_over_data(monkeypatch:
                 PG_URL, "UPDATE knowledge_chunks SET embedding_vec = '[0.25,0.5,1]' WHERE id = 'k1'"
             )
         queries = (*KEPT, EMBEDDING) if vector else KEPT
-        kept = await _fetch(*queries)
-        assert all(kept), "every seeded row reads back, the chunk found by its generated `search_tsv`"
-
-        for revision, drops in WINDOW:
-            script = scripts.get_revision(revision)
-            assert script is not None and "downgrade" in (script.module.__doc__ or "").lower(), (
-                f"{revision} drops {', '.join(drops)} on the way down: its docstring says so"
-            )
-            await asyncio.to_thread(command.downgrade, config, str(script.down_revision))
-            for what in drops:
-                assert await _dropped(what), f"{what} outlived the downgrade of {revision}"
-            assert await _fetch(*queries) == kept, (
-                f"the downgrade of {revision} lost or changed a row it did not create"
-            )
+        kept = await _walk(config, WINDOW, queries)
 
         await asyncio.to_thread(command.upgrade, config, "heads")
         assert await _fetch(*queries) == kept, "the upgrade back to the heads lost or changed a row"
@@ -358,9 +394,65 @@ async def test_the_latest_migrations_go_down_and_up_again_over_data(monkeypatch:
         assert restricted == [(False,)], "an unrestricted base, as before the grants existed"
         assert created == [(0,)], "what a downgrade dropped does not come back"
     finally:
-        await db_session.dispose_engine()
-        await _administer(PG_URL, "DROP SCHEMA public CASCADE", "CREATE SCHEMA public")
-        reset_settings_cache()
+        await _clean()
+
+
+#: The newest migrations (S93-03, S93-04, ADR 0291), the same walk over their own rows: a base that has a
+#: language, an external index and chunks with a `search_tsv_lang`.
+KNOWLEDGE_WINDOW: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("a4c8e2f61b57", ("knowledge_bases.language", "knowledge_chunks.search_tsv_lang")),
+    (
+        "9d2f6b8a4c13",
+        ("knowledge_bases.index_backend", "knowledge_bases.index_connector", "knowledge_bases.index_config"),
+    ),
+    ("8c3e5a7d1f92", ("assistant_tool_bindings.disabled_operations",)),
+)
+
+
+async def test_the_knowledge_migrations_go_down_and_up_again_over_data(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """S93-09: the language and the external-index columns, with the rows that carry them: a base that
+    names a language and chunks with a `search_tsv_lang` at the newest revision, then one step at a time
+    down to the revision before them, then up again."""
+    config = await _migrate_as_the_job(monkeypatch)
+    try:
+        await asyncio.to_thread(command.upgrade, config, KNOWLEDGE_WINDOW[0][0])
+        await _seed()
+        await _administer(
+            PG_URL,
+            "UPDATE knowledge_bases SET language = 'french', index_backend = 'builtin' WHERE id = 'kb1'",
+            "UPDATE knowledge_chunks SET text = 'les factures du dossier' WHERE id = 'k1'",  # lang: fr-ok
+            "UPDATE knowledge_chunks SET search_tsv_lang = to_tsvector('french', text) WHERE id = 'k1'",
+        )
+        stemmed_before = await _fetch(
+            "SELECT b.language, c.search_tsv_lang::text FROM knowledge_bases b JOIN knowledge_chunks c"
+            " ON c.knowledge_base_id = b.id WHERE b.id = 'kb1'"
+        )
+        assert stemmed_before == [[("french", "'dossi':4 'factur':2 'le':1")]], (
+            "a French base, its chunk stemmed"
+        )
+        queries = tuple(q for q in KEPT if "to_tsquery('simple', 'ledger')" not in q)
+        queries += (
+            "SELECT id FROM knowledge_chunks WHERE id = 'k1'"
+            " AND search_tsv @@ to_tsquery('simple', 'factures')",
+        )
+        kept = await _walk(config, KNOWLEDGE_WINDOW, queries)
+
+        await asyncio.to_thread(command.upgrade, config, "heads")
+        assert await _fetch(*queries) == kept, "the upgrade back to the heads lost or changed a row"
+        assert not await _compare(), "the schema after the round trip over data is not the models' schema"
+        assert not await _postgres_only_missing(), "the language column and its index are back"
+        language, stemmed, external = await _fetch(
+            "SELECT language FROM knowledge_bases WHERE id = 'kb1'",
+            "SELECT search_tsv_lang::text FROM knowledge_chunks WHERE id = 'k1'",
+            "SELECT index_backend, index_connector, index_config::text FROM knowledge_bases WHERE id = 'kb1'",
+        )
+        assert language == [("simple",)], "a base searches as `simple` again: its language was not kept"
+        assert stemmed == [(None,)], "the chunk's stemmed text is empty again, as for a `simple` base"
+        assert external == [("builtin", None, None)], "no external index: the base is a built-in one"
+    finally:
+        await _clean()
 
 
 # ───────────────────────────── as the migration job (S40-22e) ─────────────────────────────
