@@ -375,6 +375,18 @@ export const shell = {
   "shell.accountPage.tokens": "Access tokens",
   "shell.accountPage.connectorSecrets": "Connector secrets",
   "shell.accountPage.linkedAccounts": "Linked accounts",
+  "shell.lentSubscription.title": "My subscription",
+  "shell.lentSubscription.intro":
+    "Runs you are responsible for may run on the platform's own runners with your Claude subscription. Run `claude setup-token` on your machine and paste what it prints. The token is sealed, never shown again, used only for your own runs, and you can withdraw it here.",
+  "shell.lentSubscription.lentSince": "Lent since {when}",
+  "shell.lentSubscription.notLent": "Not lent",
+  "shell.lentSubscription.tokenFor": "Token of your {subscription} subscription",
+  "shell.lentSubscription.lend": "Lend",
+  "shell.lentSubscription.replace": "Replace",
+  "shell.lentSubscription.withdraw": "Withdraw",
+  "shell.lentSubscription.sealed": "Sealed. It is not shown again.",
+  "shell.lentSubscription.withdrawQuestion":
+    "Withdraw the {subscription} subscription you lent? No later run of yours starts on it.",
   "shell.accountPage.roles": "Roles",
   "shell.accountPage.preferences": "Preferences",
   "shell.accountPage.title": "My account",
