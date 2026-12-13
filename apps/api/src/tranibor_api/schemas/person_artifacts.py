@@ -1,13 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 """The artifacts a person holds (S95-02, ADR 0295): the DTOs of `openapi.yaml`.
 
-A revision is the contract's `Artifact`, as a work item's is (ADR 0049); these describe its head.
+A revision is the contract's `Artifact`, as a work item's is (ADR 0049); these describe its head, as its
+owner reads it (`ArtifactHeadDto`) and as a reader of its published version does (`SharedArtifactDto`,
+S95-06): two shapes, told apart by `access`, because a reader is shown less.
 """
 
 from __future__ import annotations
 
 from datetime import datetime
 from typing import Literal
+
+from pydantic import Field
+from tranibor_contracts import Artifact
 
 from .base import Dto, PageMeta
 from .tickets import ArtifactPage
@@ -17,6 +22,8 @@ class ArtifactHeadDto(Dto):
     """A named output a person holds, with what its latest revision is; never a content."""
 
     id: str
+    #: What the caller is to it: these are the owner's fields (S95-06).
+    access: Literal["owner"] = "owner"
     name: str
     title: str | None = None
     #: How the content is laid out: a fact of display, not a type (ADR 0295 §4).
@@ -38,6 +45,11 @@ class ArtifactHeadDto(Dto):
     #: Whether that latest revision is restricted (S95-05, ADR 0295 §10): its discussion had made a
     #: restricted read when it was written. An earlier revision says its own.
     restricted: bool = False
+    #: Whether a grant names anyone (S95-06, ADR 0295 §7), and the one version its readers read, with when
+    #: it was published: `version` may be later, and is its owner's alone until it is published.
+    shared: bool = False
+    published_version: int | None = None
+    published_at: datetime | None = None
     created_at: datetime
     #: When it was last written.
     updated_at: datetime
@@ -54,3 +66,89 @@ class ArtifactHeadDetail(ArtifactHeadDto):
     """A head and one page of its revisions, the newest first."""
 
     versions: ArtifactPage
+
+
+class ArtifactOwner(Dto):
+    """Who holds a shared artifact, as its reader is told: a name, never an address."""
+
+    id: str
+    display_name: str
+
+
+class SharedArtifactDto(Dto):
+    """An artifact shared with the caller (S95-06, ADR 0295 §9): its published version and who holds it.
+    Nothing else of the head: not its discussion, not its other versions, not whether it has any, not who
+    else reads it, not whether it is kept."""
+
+    id: str
+    access: Literal["reader"] = "reader"
+    #: The title its owner gave it, or its name.
+    title: str
+    layout: Literal["document", "slides", "sheet"] | None = None
+    owner: ArtifactOwner
+    #: The one version the caller reads, and when it was published.
+    published_version: int
+    published_at: datetime | None = None
+    type: str
+    media_type: str
+    size: int
+    restricted: bool = False
+
+
+class SharedArtifactPage(Dto):
+    """One page of the artifacts shared with the caller, the last published first (ADR 0206)."""
+
+    items: list[SharedArtifactDto]
+    meta: PageMeta
+
+
+class SharedArtifactDetail(SharedArtifactDto):
+    """A shared artifact and its published revision, as a reader reads it: what it is, its digest, what it
+    was made from (`provenance`), and no producer but `assistant`."""
+
+    revision: Artifact
+
+
+SubjectType = Literal["user", "group", "project", "org"]
+Sharing = Literal["all", "not_restricted", "off"]
+
+
+class ArtifactGrantDto(Dto):
+    """One subject an artifact is shared with (ADR 0295 §7), as its owner reads it."""
+
+    id: str
+    subject_type: SubjectType
+    #: A member's id, a group's name, a project's slug, or the organisation's id.
+    subject: str
+    #: The name a person reads for it.
+    display: str
+    role: Literal["viewer"] = "viewer"
+    created_by: str | None = None
+    created_at: datetime
+
+
+class ArtifactGrants(Dto):
+    """Who an artifact is shared with, the version they read and what the organisation lets be shared."""
+
+    sharing: Sharing
+    published_version: int | None = None
+    published_at: datetime | None = None
+    grants: list[ArtifactGrantDto] = Field(default_factory=list)
+
+
+class ArtifactGrantCreate(Dto):
+    """One share: a subject, and for a restricted version the second confirmation."""
+
+    subject_type: SubjectType
+    #: A member's id or address, a group's name, a project's slug; not needed for `org`.
+    subject: str | None = Field(default=None, max_length=320)
+    #: The version a first share publishes; the latest when absent.
+    version: int | None = Field(default=None, ge=1)
+    confirm_restricted: bool = False
+
+
+class ArtifactPublish(Dto):
+    """The version the readers read from now on."""
+
+    version: int = Field(ge=1)
+    confirm_restricted: bool = False

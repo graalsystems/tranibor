@@ -8,13 +8,20 @@ revisions, which are rows of `artifacts` recorded by the rules of any revision (
 `orgs/<org>/people/<user>/artifacts/<head>/<sha256>`, the plain sha256 recomputed on every read, a version
 per distinct content, a row that never changes.
 
-It is its owner's alone. A head is only ever handed to a caller by `readable_head`, `list_heads` and
-`heads_of_conversation`, which ask `artifact_access.readable`; the other reads take the head they returned.
-No route and no other service selects a head or a head's revisions (`tests/architecture/
-test_person_artifacts_are_read_through_one_function.py`). On PostgreSQL the database says the same: a
-restrictive policy shows a head and its revisions to their owner's session and to the platform scope. The
-session that writes or reads therefore names the owner (`name_the_user`, as a request's does) or is the
-platform's.
+It is its owner's, and once shared (S95-06, §7 to §9) its readers' for the one version that is published.
+A head is only ever handed to a caller by the doors (`readable_head`, `owned_head`, `list_heads`,
+`list_shared`, `heads_of_conversation`), which ask `artifact_access.readable`; the other reads take the head
+they returned. No route and no other service selects a head or a head's revisions (`tests/architecture/
+test_person_artifacts_are_read_through_one_function.py`). On PostgreSQL the database says most of it too: a
+head and its revisions are shown to their owner's session and to the platform scope, and to a reader's
+session the head and the ONE revision that is published, once that session has said who it is
+(`_say_who_reads`, `app.current_subjects`). The session that writes or reads therefore names the owner
+(`name_the_user`, as a request's does) or is the platform's. What only the application decides is said in
+`docs/security.md`: that the subjects are the caller's, the organisation's setting, and what of a row a
+reader is shown.
+
+A reader's door (`readable_head`) notes the FIRST read of a version by a reader (`artifact_reads`, one audit
+row `artifact.read`); the owner's own reads are not noted.
 
 It lives as long as the discussion that wrote it: `erase_of_conversation` is called where a discussion is
 erased (a person's deletion, the retention loop, the erasures by user and by subject), bytes first and rows
@@ -30,7 +37,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import and_, delete, func, or_, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
@@ -45,15 +52,27 @@ from tranibor_contracts import (
     inline_bytes,
 )
 from tranibor_core import utcnow
+from tranibor_core.artifact_sharing import artifact_sharing_of
 
 from ..audit import record as audit
-from ..db.models import AgentSessionRecord, ArtifactHead, ArtifactRecord, Organization
+from ..config import get_settings
+from ..db.models import (
+    AgentSessionRecord,
+    ArtifactGrant,
+    ArtifactHead,
+    ArtifactRead,
+    ArtifactRecord,
+    Organization,
+    User,
+)
+from ..db.session import name_the_subjects
 from ..errors import ApiError, conflict, not_found, upstream
 from ..keyset import keyset_page
 from ..logging import get_logger
 from ..rbac import Principal
 from ..schemas import PageMeta
 from . import artifact_access
+from .artifact_access import Access, Shared
 from .artifacts import SAVED_BY_ASSISTANT, record_for_head
 
 if TYPE_CHECKING:  # `deps` imports the services
@@ -105,6 +124,32 @@ class Listed:
     restricted: bool = False
     #: Whether the discussion that first wrote it still exists (`origin` outlives it, ADR 0295 §2).
     origin_exists: bool = False
+    #: Whether a grant names anyone (S95-06): its published version is then read by others.
+    shared: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class Opened:
+    """A head a door handed to a caller, and what the caller is to it. A reader is handed `published`, the
+    one revision they read (without its inline content), and the owner's name."""
+
+    head: ArtifactHead
+    access: Access
+    published: ArtifactRecord | None = None
+    owner_name: str = ""
+
+    @property
+    def is_owner(self) -> bool:
+        return self.access is Access.OWNER
+
+
+@dataclass(frozen=True, slots=True)
+class SharedListed:
+    """A head shared with the caller, as its listing shows it: its published revision, never a content."""
+
+    head: ArtifactHead
+    published: ArtifactRecord
+    owner_name: str = ""
 
 
 def storage_key(org_id: str, user_id: str, head_id: str, digest: str) -> str:
@@ -289,13 +334,167 @@ async def _still_a_member(session: AsyncSession, principal: Principal, head: Art
     return organisation is not None and organisation.slug in principal.org_roles
 
 
-async def readable_head(session: AsyncSession, principal: Principal, head_id: str) -> ArtifactHead:
-    """The head `principal` may read, in an organisation they still belong to; 404 otherwise, as if it did
-    not exist. The only way a route gets a head by its id."""
+async def _organisations_of(session: AsyncSession, principal: Principal) -> dict[str, str]:
+    """`{slug: id}` of the organisations `principal` is a member of, at any level."""
+    slugs = set(principal.org_roles) | {key.split("/", 1)[0] for key in principal.project_roles}
+    if not slugs:
+        return {}
+    rows = await session.execute(
+        select(Organization.slug, Organization.id).where(Organization.slug.in_(sorted(slugs)))
+    )
+    # Not `dict(rows.tuples())`: a result has `keys()`, and `dict` would read it as a mapping.
+    return {slug: org_id for slug, org_id in rows.tuples()}  # noqa: C416
+
+
+async def _say_who_reads(session: AsyncSession, principal: Principal) -> dict[str, str]:
+    """Tells the database which subjects a grant may name that the caller holds (`app.current_subjects`),
+    so that its policies show a reader the heads shared with them and the one revision each publishes.
+    Answers the caller's organisations. SQLite has no policy to tell."""
+    organisations = await _organisations_of(session, principal)
+    if not get_settings().is_sqlite:
+        await name_the_subjects(session, artifact_access.subject_keys(principal, organisations))
+    return organisations
+
+
+def _naming(principal: Principal, organisations: dict[str, str]) -> Any:
+    """The grants that name `principal`, in SQL: per organisation, the subjects they hold there. `None`
+    when they hold none anywhere."""
+    by_org = [
+        and_(
+            ArtifactGrant.org_id == org_id,
+            tuple_(ArtifactGrant.subject_type, ArtifactGrant.subject).in_(sorted(held)),
+        )
+        for org, org_id in sorted(organisations.items())
+        if (held := artifact_access.subjects(principal, org, org_id))
+    ]
+    return or_(*by_org) if by_org else None
+
+
+async def _shared(
+    session: AsyncSession, principal: Principal, heads: list[ArtifactHead], organisations: dict[str, str]
+) -> dict[str, Shared]:
+    """What `artifact_access.readable` is told of each head that is not the caller's own: its
+    organisation's slug and setting, the grants that name the caller, and its published revision (columns
+    only, never its inline content). Three queries, however many heads."""
+    naming = _naming(principal, organisations)
+    if not heads or naming is None:
+        return {}
+    ids = [head.id for head in heads]
+    slugs = {org_id: slug for slug, org_id in organisations.items()}
+    found = await session.execute(
+        select(Organization.id, Organization.settings).where(
+            Organization.id.in_(sorted({head.org_id for head in heads}))
+        )
+    )
+    settings: dict[str, Any] = {org_id: chosen or {} for org_id, chosen in found.tuples()}
+    grants: dict[str, list[ArtifactGrant]] = {}
+    for grant in (
+        await session.execute(select(ArtifactGrant).where(ArtifactGrant.head_id.in_(ids), naming))
+    ).scalars():
+        grants.setdefault(grant.head_id, []).append(grant)
+    versions = [
+        and_(ArtifactRecord.head_id == head.id, ArtifactRecord.version == head.published_version)
+        for head in heads
+        if head.published_version is not None
+    ]
+    published: dict[str | None, ArtifactRecord] = {}
+    if versions:
+        rows = await session.execute(
+            select(ArtifactRecord).options(defer(ArtifactRecord.content)).where(or_(*versions))
+        )
+        published = {row.head_id: row for row in rows.scalars()}
+    return {
+        head.id: Shared(
+            org=slugs[head.org_id],
+            sharing=artifact_sharing_of(settings.get(head.org_id)),
+            grants=grants.get(head.id, ()),
+            published=published.get(head.id),
+        )
+        for head in heads
+        if head.org_id in slugs and head.org_id in settings
+    }
+
+
+async def _names(session: AsyncSession, heads: list[ArtifactHead]) -> dict[str, str]:
+    """The name each head's owner is shown by: what a reader is told of who produced it."""
+    owners = sorted({head.owner_user_id for head in heads})
+    if not owners:
+        return {}
+    rows = await session.execute(select(User.id, User.display_name, User.email).where(User.id.in_(owners)))
+    return {user_id: (name or email or "") for user_id, name, email in rows.tuples()}
+
+
+async def _note_the_read(session: AsyncSession, principal: Principal, head: ArtifactHead) -> None:
+    """The FIRST read of this version by this reader leaves one audit row (`artifact.read`: who, which head
+    and version, never a content; ADR 0295 §11); a later read finds its mark and writes nothing. Two first
+    reads at once keep one mark, and so one row: the unique constraint decides."""
+    version = head.published_version
+    if version is None:
+        return
+    mark = (
+        ArtifactRead.head_id == head.id,
+        ArtifactRead.version == version,
+        ArtifactRead.reader_user_id == principal.user_id,
+    )
+    if (await session.execute(select(ArtifactRead.id).where(*mark))).first() is not None:
+        return
+    try:
+        async with session.begin_nested():
+            session.add(
+                ArtifactRead(
+                    org_id=head.org_id, head_id=head.id, version=version, reader_user_id=principal.user_id
+                )
+            )
+            await session.flush()
+    except IntegrityError:
+        return
+    await audit(
+        session,
+        principal,
+        "artifact.read",
+        org_id=head.org_id,
+        target_type="artifact",
+        target_id=head.id,
+        version=version,
+    )
+
+
+async def readable_head(session: AsyncSession, principal: Principal, head_id: str) -> Opened:
+    """The head `principal` may read, and what they are to it (ADR 0295 §8); 404 otherwise, as if it did
+    not exist. The only way a route gets a head to READ by its id.
+
+    Its owner, in an organisation they still belong to. Or a reader (§9): a grant names them now, a version
+    is published, and the organisation still lets it be shared; they are handed that revision and the
+    owner's name, and their first read of the version is noted."""
+    head = await session.get(ArtifactHead, head_id)
+    shared: Shared | None = None
+    if head is None or not artifact_access.owns(principal, head):
+        # Not the caller's own: a reader's session says who it is before the database shows it the head.
+        organisations = await _say_who_reads(session, principal)
+        head = head or await session.get(ArtifactHead, head_id)
+        if head is not None:
+            shared = (await _shared(session, principal, [head], organisations)).get(head.id)
+    access = artifact_access.readable(principal, head, shared) if head is not None else None
+    if head is None or access is None:
+        raise not_found("Artifact", head_id)
+    if access is Access.OWNER:
+        if not await _still_a_member(session, principal, head):
+            raise not_found("Artifact", head_id)
+        return Opened(head, access)
+    await _note_the_read(session, principal, head)
+    names = await _names(session, [head])
+    return Opened(head, access, shared.published if shared else None, names.get(head.owner_user_id, ""))
+
+
+async def owned_head(session: AsyncSession, principal: Principal, head_id: str) -> ArtifactHead:
+    """The head `principal` OWNS, in an organisation they still belong to; 404 for anyone else, a reader
+    included, as if it did not exist. The only way a route gets a head to keep, erase, share or publish:
+    a grant never widens these (`artifact_access.owns`)."""
     head = await session.get(ArtifactHead, head_id)
     if (
         head is None
-        or not artifact_access.readable(principal, head)
+        or artifact_access.readable(principal, head) is not Access.OWNER
+        or not artifact_access.owns(principal, head)
         or not await _still_a_member(session, principal, head)
     ):
         raise not_found("Artifact", head_id)
@@ -329,6 +528,46 @@ async def list_heads(
         session, query, sort=ArtifactHead.updated_at, tiebreak=ArtifactHead.id, page=page, keep=keep
     )
     return await _listed(session, heads), meta
+
+
+async def list_shared(
+    session: AsyncSession, principal: Principal, page: Page
+) -> tuple[list[SharedListed], PageMeta]:
+    """One page of the heads shared with `principal` (ADR 0295 §7 to §9), the last published first: those a
+    grant names them for, in person, through a group, a project or the organisation, never their own. Found
+    from the grants that name the caller's subjects, not by reading every head of the organisation; each is
+    then asked of `artifact_access.readable`, like a head read by its id. Listing is not reading: no read is
+    noted here."""
+    organisations = await _say_who_reads(session, principal)
+    naming = _naming(principal, organisations)
+    if naming is None:
+        return [], PageMeta(next_cursor=None, has_more=False)
+    query = select(ArtifactHead).where(
+        ArtifactHead.id.in_(select(ArtifactGrant.head_id).where(naming)),
+        ArtifactHead.owner_user_id != principal.user_id,
+        ArtifactHead.published_version.is_not(None),
+        ArtifactHead.published_at.is_not(None),
+    )
+    told: dict[str, Shared] = {}
+
+    async def keep(heads: list[ArtifactHead]) -> list[ArtifactHead]:
+        told.update(await _shared(session, principal, heads, organisations))
+        return [
+            head
+            for head in heads
+            if artifact_access.readable(principal, head, told.get(head.id)) is Access.READER
+        ]
+
+    heads, meta = await keyset_page(
+        session, query, sort=ArtifactHead.published_at, tiebreak=ArtifactHead.id, page=page, keep=keep
+    )
+    names = await _names(session, heads)
+    listed = [
+        SharedListed(head, published, names.get(head.owner_user_id, ""))
+        for head in heads
+        if (published := told[head.id].published) is not None
+    ]
+    return listed, meta
 
 
 async def heads_of_conversation(
@@ -373,12 +612,19 @@ async def _listed(session: AsyncSession, heads: list[ArtifactHead]) -> list[List
     )
     latest = {row.head_id: row for row in rows}
     alive = await _discussions_that_exist(session, heads)
+    granted = set(
+        (
+            await session.execute(
+                select(ArtifactGrant.head_id).where(ArtifactGrant.head_id.in_(ids)).distinct()
+            )
+        ).scalars()
+    )
     listed: list[Listed] = []
     for head in heads:
         row = latest.get(head.id)
         exists = (head.origin, head.owner_user_id) in alive
         listed.append(
-            Listed(head, origin_exists=exists)
+            Listed(head, origin_exists=exists, shared=head.id in granted)
             if row is None
             else Listed(
                 head,
@@ -389,6 +635,7 @@ async def _listed(session: AsyncSession, heads: list[ArtifactHead]) -> list[List
                 row.created_at,
                 bool(row.restricted),
                 origin_exists=exists,
+                shared=head.id in granted,
             )
         )
     return listed
@@ -440,6 +687,15 @@ async def versions_of(
     )
 
 
+async def revision_for(session: AsyncSession, opened: Opened, version: int) -> ArtifactRecord:
+    """The revision `version` of a head a door opened, with its content. A reader reads the published
+    version and no other (ADR 0295 §9): any other number is answered as an artifact that does not exist,
+    whether the head has that version or not."""
+    if not opened.is_owner and version != opened.head.published_version:
+        raise not_found("Artifact", opened.head.id)
+    return await revision_of(session, opened.head, version)
+
+
 async def revision_of(session: AsyncSession, head: ArtifactHead, version: int) -> ArtifactRecord:
     """One revision of the head, with its content; 404 for a version it does not have."""
     row = (
@@ -478,13 +734,17 @@ def _the_owners(principal: Principal, head: ArtifactHead) -> None:
         raise not_found("Artifact", head.id)
 
 
-async def keep_head(session: AsyncSession, head: ArtifactHead, principal: Principal) -> bool:
+async def keep_head(
+    session: AsyncSession, head: ArtifactHead, principal: Principal, *, why: str | None = None
+) -> bool:
     """The owner keeps the artifact (ADR 0295 §6): it then outlives its discussion, until its owner erases
     it. Whether this call kept it: a second call changes nothing, keeps the first date and leaves no audit
-    row. One audit row for a real change: who, which head and name, never the content."""
+    row. One audit row for a real change: who, which head and name, never the content; `why` says when the
+    keeping was not the person's own gesture (`shared`: sharing keeps)."""
     _the_owners(principal, head)
     if not await _set_kept(session, head, kept=True):
         return False
+    more = {"why": why} if why else {}
     await audit(
         session,
         principal,
@@ -494,8 +754,38 @@ async def keep_head(session: AsyncSession, head: ArtifactHead, principal: Princi
         target_id=head.id,
         name=head.name,
         origin=head.origin,
+        **more,
     )
     return True
+
+
+# -- publishing ---------------------------------------------------------------------------------------------
+
+
+async def lock_head(session: AsyncSession, head: ArtifactHead) -> None:
+    """Holds the head until the transaction ends, and reads it again: sharing, unsharing and publishing one
+    artifact happen one after the other, so that a share and the removal of the last grant cannot leave a
+    grant with nothing published. SQLite has one writer already."""
+    await session.execute(select(ArtifactHead.id).where(ArtifactHead.id == head.id).with_for_update())
+    await session.refresh(head)
+
+
+async def set_published(session: AsyncSession, head: ArtifactHead, version: int | None) -> None:
+    """Moves `published_version`, the one revision the readers read (ADR 0295 §9), or clears it (`None`).
+    `updated_at` is when the artifact was last WRITTEN: it is handed back as it was, as keeping does. The
+    caller has decided that the owner asks and that the organisation lets this version be shared
+    (`services.artifact_grants`)."""
+    await session.execute(
+        update(ArtifactHead)
+        .where(ArtifactHead.id == head.id)
+        .values(
+            published_version=version,
+            published_at=utcnow() if version is not None else None,
+            updated_at=ArtifactHead.updated_at,
+        )
+        .execution_options(synchronize_session=False)
+    )
+    await session.refresh(head)
 
 
 async def unkeep_head(session: AsyncSession, head: ArtifactHead, principal: Principal) -> bool:

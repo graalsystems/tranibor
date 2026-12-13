@@ -1,28 +1,110 @@
 # SPDX-License-Identifier: Apache-2.0
 """Who reads a person's artifact: the one function every door goes through (S95-02, ADR 0295 §8).
 
-A person's output (`ArtifactHead`) is its owner's alone: not another member's, and not an administrator's,
-whatever their role (§3). Every route and every listing that serves a head, its revisions or their bytes
-asks `readable` first, through `services.person_artifacts`; `tests/architecture/
+A person's output (`ArtifactHead`) is its owner's, and, once shared (S95-06, §7 and §9), its readers': the
+people a grant names, in person, through one of their groups, through a project they are a member of, or
+as members of the organisation. Not another member's, and not an administrator's, whatever their role (§3).
+Every route and every listing that serves a head, its revisions or their bytes asks `readable` first,
+through `services.person_artifacts`; `tests/architecture/
 test_person_artifacts_are_read_through_one_function.py` fails for a module that reads them another way.
 
-Sharing by grant (§7, story S95-06) widens `readable` and nothing else: a route never decides alone.
+`readable` answers WHO the caller is to the artifact, because a reader sees less than the owner: the
+published version (its content, its exports, its digest, its provenance), the owner's name, and nothing else
+(§9). It says no (`None`) to everyone else, and a door answers 404 then, never 403: nothing tells an
+artifact that exists from one that does not.
 
-`owns` is the other question (S95-04, §6): who keeps an artifact and stops keeping it. Its owner, and a
-grant will never widen it: a reader reads, and decides nothing about how long the artifact lives.
+A reader is a person (not a machine account), a member of the artifact's organisation now, named by a grant
+now, of an artifact that has a published version, in an organisation whose setting still lets that version
+be shared (`artifact_policy.may_share`: an administrator who turns sharing off, or restricted sharing off,
+stops the reads, not only the next share). Nothing is cached between the grant and the read.
+
+Who holds a grant is the rule of knowledge grants (`knowledge.access.subjects_of`, ADR 0081 and 0160), with
+two differences: a person is named by their id only (an artifact is never shared with an address), and the
+organisation is a subject (`org`, named by its id).
+
+`owns` is the other question (S95-04, §6): who keeps an artifact, erases it, shares it and publishes it. Its
+owner, and a grant never widens it: a reader reads, and decides nothing.
 """
 
 from __future__ import annotations
 
-from ..db.models import ArtifactHead
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from enum import StrEnum
+
+from tranibor_core.artifact_sharing import ArtifactSharing
+
+from ..db.models import ArtifactGrant, ArtifactHead, ArtifactRecord
+from ..knowledge.access import subjects_of
 from ..rbac import Principal
+from . import artifact_policy
 
 
-def readable(principal: Principal, head: ArtifactHead) -> bool:
-    """Whether `principal` reads `head`: today its owner, and no one else."""
-    return bool(principal.user_id) and head.owner_user_id == principal.user_id
+class Access(StrEnum):
+    """What the caller is to the artifact."""
+
+    OWNER = "owner"
+    READER = "reader"
+
+
+@dataclass(frozen=True, slots=True)
+class Shared:
+    """What `readable` is told of a head that is not the caller's own, read now, in the request."""
+
+    #: The slug of the head's organisation, as the principal's roles are keyed.
+    org: str
+    #: The organisation's setting `artifacts.sharing`.
+    sharing: ArtifactSharing
+    #: The head's grants; those that name the caller are enough.
+    grants: Sequence[ArtifactGrant] = ()
+    #: The revision `published_version` names, or `None` when there is none.
+    published: ArtifactRecord | None = None
+
+
+def _a_member(principal: Principal, org: str) -> bool:
+    return org in principal.org_roles or any(key.startswith(f"{org}/") for key in principal.project_roles)
+
+
+def subjects(principal: Principal, org: str, org_id: str) -> frozenset[tuple[str, str]]:
+    """Every (subject type, subject) a grant on an artifact of the organisation `org` may name that
+    `principal` holds: none for anyone who is not a person, or not a member of it."""
+    if not principal.user_id or principal.kind != "user" or not _a_member(principal, org):
+        return frozenset()
+    held = {(kind, subject) for kind, subject in subjects_of(principal, org) if kind != "user"}
+    return frozenset(held | {("user", principal.user_id), ("org", org_id)})
+
+
+def subject_keys(principal: Principal, organisations: Mapping[str, str]) -> list[str]:
+    """`subjects` for each organisation (`{slug: id}`), as the database reads them (`app.current_subjects`,
+    `db.session.name_the_subjects`): `<org id>:<type>:<subject>`."""
+    return sorted(
+        f"{org_id}:{kind}:{subject}"
+        for org, org_id in organisations.items()
+        for kind, subject in subjects(principal, org, org_id)
+    )
+
+
+def readable(principal: Principal, head: ArtifactHead, shared: Shared | None = None) -> Access | None:
+    """What `principal` is to `head`: its owner, a reader of its published version, or nobody (`None`).
+
+    `shared` is what the door read for a head that is not the caller's own; without it only the owner
+    reads."""
+    if owns(principal, head):
+        return Access.OWNER
+    if shared is None or head.published_version is None or shared.published is None:
+        return None
+    if shared.published.head_id != head.id or shared.published.version != head.published_version:
+        return None
+    if not artifact_policy.may_share(shared.sharing, shared.published):
+        return None
+    held = subjects(principal, shared.org, head.org_id)
+    named = any(
+        grant.head_id == head.id and (grant.subject_type, grant.subject) in held for grant in shared.grants
+    )
+    return Access.READER if named else None
 
 
 def owns(principal: Principal, head: ArtifactHead) -> bool:
-    """Whether the artifact is `principal`'s own: the only person who keeps it or stops keeping it."""
+    """Whether the artifact is `principal`'s own: the only person who keeps it, erases it, shares it and
+    publishes it."""
     return bool(principal.user_id) and head.owner_user_id == principal.user_id

@@ -256,7 +256,12 @@ async def update_group(session: AsyncSession, group: OrgGroup, body: OrgGroupUpd
 
 
 async def delete_group(session: AsyncSession, group: OrgGroup) -> None:
+    """Deletes an `internal` group, and the artifact grants that name it (ADR 0295 §7): a group created
+    later under the same name must not inherit what was shared with this one."""
+    from .artifact_grants import forget_group  # it reads `human_groups`, which reads this module
+
     _writable(group)
+    await forget_group(session, group.org_id, group.slug)
     await session.delete(group)
     await session.flush()
 

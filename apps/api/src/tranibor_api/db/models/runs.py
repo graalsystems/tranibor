@@ -269,8 +269,9 @@ class ArtifactHead(Base, PkMixin, TimestampMixin):
     it and its revisions (§3), and the application reads it through `artifact_access.readable` only (§8).
     `origin` is the discussion that first wrote it, kept as text with no foreign key so that it outlives the
     discussion. `layout` says how the content is laid out (`document`, `slides`, `sheet`): a fact of display,
-    not a type. `published_version` (S95-06) and `kept_at` (S95-04) are written by later stories; until then
-    a head is erased with its discussion unless `kept_at` is set."""
+    not a type. A head is erased with its discussion unless `kept_at` is set (S95-04). `published_version`
+    is the one revision its readers read (S95-06, §9), set when it is first shared and moved by its owner;
+    `published_at` is when it last moved. Both are null while nobody but the owner reads it."""
 
     __tablename__ = "artifact_heads"
     __table_args__ = (
@@ -284,6 +285,7 @@ class ArtifactHead(Base, PkMixin, TimestampMixin):
     layout: Mapped[str | None] = mapped_column(String(16), nullable=True)
     origin: Mapped[str] = mapped_column(String(64))
     published_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     kept_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
