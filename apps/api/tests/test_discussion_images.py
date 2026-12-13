@@ -113,7 +113,10 @@ async def test_an_image_is_kept_re_encoded_and_listed_as_one(
         if f["filename"] == "plan.md"
     ]
     assert document["kind"] == "document"
-    assert (await client.get(f"{ME}/{conversation}/files/{document['id']}/content")).status_code == 404
+    # A document is served too, as a download only (ADR 0293): the API's own origin never renders it.
+    kept = await client.get(f"{ME}/{conversation}/files/{document['id']}/content")
+    assert kept.status_code == 200 and kept.content == PLAN
+    assert kept.headers["content-disposition"].startswith("attachment;"), kept.headers
     assert all(chunk.document_id == document["id"] for chunk in await _rows(KnowledgeChunk)), (
         "no image indexed"
     )

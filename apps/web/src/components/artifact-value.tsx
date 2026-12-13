@@ -8,6 +8,10 @@ import { useMessages } from "@/lib/i18n";
 import type { Level } from "@/lib/levels";
 import type { Artifact } from "@/lib/types";
 
+/** What a typed value needs to be read; who produced it, when something says so. */
+export type Valued = Pick<Artifact, "name" | "value" | "display"> &
+  Partial<Pick<Artifact, "produced_by">>;
+
 const UNIT_SIGN: Record<string, string> = { percent: "%", ratio: "" };
 
 /** A metric's number and its unit, as a person writes them. */
@@ -22,8 +26,8 @@ export function metricText(
 }
 
 /** A number an agent reports is its own account, and the screen says so (ADR 0129). */
-function isDeclared(artifact: Artifact): boolean {
-  return Boolean(artifact.produced_by.agent);
+function isDeclared(artifact: Valued): boolean {
+  return Boolean(artifact.produced_by?.agent);
 }
 
 /** One artifact that fits on a line: a level, a metric, or what a diff changes. */
@@ -31,7 +35,7 @@ export function ArtifactValue({
   artifact,
   onOpen,
 }: {
-  artifact: Artifact;
+  artifact: Valued;
   onOpen?: () => void;
 }) {
   const display = artifact.display;

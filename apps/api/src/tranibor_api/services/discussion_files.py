@@ -74,6 +74,10 @@ logger = get_logger("tranibor.discussion_files")
 MAX_FILE_BYTES = 10 * 1024 * 1024
 MAX_FILES = 20
 BASE_NAME = "Discussion files"
+#: `KnowledgeDocument.source` of a file the assistant wrote (ADR 0293); a person's own is `discussion`.
+PRODUCED = "assistant"
+#: How many files the assistant leaves in one discussion, apart from the person's own.
+MAX_PRODUCED = 50
 SLUG_PREFIX = "discussion-files-"
 #: The passage a file result is replaced by when the injection guard flags it (block mode).
 WITHHELD = (
@@ -205,10 +209,12 @@ def _shown(source: ConversationSource, document: KnowledgeDocument) -> Discussio
 
 
 async def list_files(session: AsyncSession, conversation_id: str) -> list[DiscussionFile]:
+    """The files the PERSON gave. What the assistant wrote is under the answer that wrote it
+    (`produced_files`): it is not an input, of a research run or of the person's 20 files."""
     rows = await session.execute(
         select(ConversationSource, KnowledgeDocument)
         .join(KnowledgeDocument, KnowledgeDocument.id == ConversationSource.document_id)
-        .where(ConversationSource.conversation_id == conversation_id)
+        .where(ConversationSource.conversation_id == conversation_id, KnowledgeDocument.source != PRODUCED)
         .order_by(ConversationSource.created_at, ConversationSource.id)
     )
     return [_shown(source, document) for source, document in rows.all()]
@@ -280,11 +286,7 @@ async def add_file(
             retry=True,
         )
         return _shown(source, document)
-    held = (
-        await session.execute(
-            select(func.count()).where(ConversationSource.conversation_id == conversation.id)
-        )
-    ).scalar_one()
+    held = await _held(session, conversation.id, produced=False)
     if held >= MAX_FILES:
         raise conflict(f"this discussion already holds {held} files, its maximum")
     document = KnowledgeDocument(
@@ -329,6 +331,101 @@ async def add_file(
         kind="image" if image else "document",
     )
     return _shown(source, document)
+
+
+async def _held(session: AsyncSession, conversation_id: str, *, produced: bool) -> int:
+    """How many files the discussion holds: the assistant's, or the person's."""
+    by = KnowledgeDocument.source == PRODUCED if produced else KnowledgeDocument.source != PRODUCED
+    return (
+        await session.execute(
+            select(func.count())
+            .select_from(ConversationSource)
+            .join(KnowledgeDocument, KnowledgeDocument.id == ConversationSource.document_id)
+            .where(ConversationSource.conversation_id == conversation_id, by)
+        )
+    ).scalar_one()
+
+
+class ProducedLimitError(ValueError):
+    """The discussion holds as many of the assistant's files as it may, or this one is too large."""
+
+
+async def keep_produced(
+    session: AsyncSession,
+    principal: Principal,
+    conversation: AgentSessionRecord,
+    filename: str,
+    data: bytes,
+    markdown: str,
+) -> KnowledgeDocument:
+    """A file the assistant wrote (ADR 0293), kept as the person's own are: in their private base, audited,
+    erased with the discussion. It is NOT indexed and the knowledge tools never serve it (`restriction`): the
+    assistant would cite its own words as a source. The same content under the same name is the same file."""
+    if len(data) > MAX_FILE_BYTES:
+        raise ProducedLimitError(f"the file is over {MAX_FILE_BYTES // 1048576} MiB")
+    digest = _salted_digest(conversation.id, f"{PRODUCED}:{filename}:{markdown}".encode())
+    base = await files_base(session, conversation.org_id, principal.user_id)
+    existing = (
+        await session.execute(
+            select(KnowledgeDocument).where(
+                KnowledgeDocument.knowledge_base_id == base.id, KnowledgeDocument.digest == digest
+            )
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        return existing
+    if await _held(session, conversation.id, produced=True) >= MAX_PRODUCED:
+        raise ProducedLimitError(f"this discussion already holds {MAX_PRODUCED} files you wrote, its maximum")
+    accepted = accept(filename, data)
+    document = KnowledgeDocument(
+        org_id=conversation.org_id,
+        knowledge_base_id=base.id,
+        source=PRODUCED,
+        filename=accepted.filename,
+        title=PurePosixPath(accepted.filename).stem,
+        mime=accepted.mime,
+        size_bytes=len(data),
+        digest=digest,
+        content=data,
+        markdown=markdown,
+        status=READY,
+        converted_at=utcnow(),
+        created_by=principal.email,
+    )
+    session.add(document)
+    await session.flush()
+    session.add(
+        ConversationSource(
+            org_id=conversation.org_id,
+            conversation_id=conversation.id,
+            document_id=document.id,
+            filename=accepted.filename,
+            size=len(data),
+        )
+    )
+    await session.flush()
+    await audit(
+        session,
+        principal,
+        "conversation.file.produce",
+        org_id=conversation.org_id,
+        target_type="conversation_file",
+        target_id=document.id,
+        conversation=conversation.id,
+        filename=accepted.filename,
+        size=len(data),
+    )
+    return document
+
+
+async def produced_files(session: AsyncSession, conversation_id: str) -> dict[str, DiscussionFile]:
+    """The files the assistant wrote that the discussion still holds, by id."""
+    rows = await session.execute(
+        select(ConversationSource, KnowledgeDocument)
+        .join(KnowledgeDocument, KnowledgeDocument.id == ConversationSource.document_id)
+        .where(ConversationSource.conversation_id == conversation_id, KnowledgeDocument.source == PRODUCED)
+    )
+    return {document.id: _shown(source, document) for source, document in rows.all()}
 
 
 async def _reprocess(
@@ -441,29 +538,35 @@ async def erase_all(
 
 
 @dataclass(frozen=True)
-class ServedImage:
+class ServedFile:
+    filename: str
     mime: str
     data: bytes
 
+    @property
+    def is_image(self) -> bool:
+        return discussion_images.is_image_mime(self.mime)
 
-async def image_of(session: AsyncSession, conversation_id: str, file_id: str) -> ServedImage:
-    """One image of the discussion, as kept (S63-93); a document, or another discussion's file, is a 404."""
+
+async def content_of(session: AsyncSession, conversation_id: str, file_id: str) -> ServedFile:
+    """One file of the discussion as kept: an image re-encoded (S63-93), a document as it was given or written
+    (ADR 0293). Another discussion's file is a 404."""
     row = (
         await session.execute(
-            select(KnowledgeDocument.mime, KnowledgeDocument.content)
+            select(ConversationSource.filename, KnowledgeDocument.mime, KnowledgeDocument.content)
             .join(ConversationSource, ConversationSource.document_id == KnowledgeDocument.id)
             .where(ConversationSource.conversation_id == conversation_id, KnowledgeDocument.id == file_id)
         )
     ).first()
-    if row is None or not discussion_images.is_image_mime(row[0]) or not row[1]:
-        raise not_found("Image", file_id)
-    return ServedImage(mime=str(row[0]), data=bytes(row[1]))
+    if row is None or not row[2]:
+        raise not_found("File", file_id)
+    return ServedFile(filename=str(row[0]), mime=str(row[1]), data=bytes(row[2]))
 
 
 async def own_ready_ids(session: AsyncSession, conversation_id: str, ids: list[str]) -> list[str]:
     """The ids the message names, checked against the discussion's own files; one that is not is a 422."""
     wanted = list(dict.fromkeys(ids))
-    known = {s.document_id for s in await sources_of(session, conversation_id)}
+    known = {f.id for f in await list_files(session, conversation_id)}
     missing = [i for i in wanted if i not in known]
     if missing:
         raise unprocessable(f"not files of this discussion: {', '.join(missing)}")
@@ -538,6 +641,7 @@ async def restriction(
         .where(
             ConversationSource.conversation_id == record.id,
             KnowledgeDocument.status == READY,
+            KnowledgeDocument.source != PRODUCED,  # ADR 0293: never its own source
             ~KnowledgeDocument.mime.like("image/%"),  # S63-93: an image has no passage to search
         )
     )

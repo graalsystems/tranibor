@@ -1,5 +1,7 @@
 # 0049 — An artifact is typed, stored and traced
 
+> **Amended by [ADR 0293](0293-ask-writes-files-the-core-renders-from-markdown.md)** (2026-12-13): §8: the core lays out simple Office files from Markdown for Ask; templates, charts and media stay out.
+>
 > **Amended by [ADR 0295](0295-an-artifact-belongs-to-a-work-item-or-to-a-person-keeps-its-source-and-is-shared-by-grant.md)** (2026-12-13, proposed): §1 and §3, a named output is held by a work item or by a person; a person's output has a head, is its owner's alone and is shared by grant. The digest, the versions and the object store are unchanged.
 
 - **Status**: accepted, 2026-10-12
