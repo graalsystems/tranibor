@@ -21,13 +21,13 @@ from ..deps import Config, Db, Me, Pagination, ProjectCtx, resolve_project
 from ..errors import ApiError, conflict, forbidden, not_found, unprocessable
 from ..extensions import GestureRequest, check_gesture
 from ..keyset import keyset_page
-from ..knowledge.marked import listed_only, readable_ids, require_readable
+from ..knowledge.marked import listed_only, readable_ids
 from ..logging import get_logger
 from ..object_store import object_store
+from ..origin_guard import console_of
 from ..personal_installation import decided_alone, decides_alone, require_fresh_alone
 from ..rbac import Permission
 from ..schemas import (
-    ArtifactPage,
     AssigneeChange,
     DecisionRequest,
     HandOffPage,
@@ -40,9 +40,11 @@ from ..schemas import (
     WorkItemPage,
     WorkItemUpdate,
 )
+from ..schemas.person_artifacts import MyArtifactShare, PageAddress, WorkItemArtifactPage
 from ..services import (
     active_workflow_named,
     artifact_exports,
+    artifact_pages,
     human_request_dto,
     persist_event,
     personal_notices,
@@ -82,8 +84,12 @@ from ..services.human_assignee import (
 )
 from ..services.receipts import work_item_handoffs
 from ..services.routing import refuse_reserved_fields, validate_fields
+from ..services.shared_outputs import shares_of
+from ..services.work_item_access import load as _load
+from ..services.work_item_access import readable_item as _readable
 from ..services.work_item_controls import apply_control, grant_top_up
 from ..services.work_item_repository import apply_repository_change
+from ..services.workflow_publications import approved_versions
 from ..temporal import (
     InterpreterNotRunningError,
     deliver_control,
@@ -108,23 +114,6 @@ async def stream_work_item_events(id: str, session: Db, principal: Me) -> Any:
 
     item, _ = await _load(session, id, principal)
     return live_signals(f"work-item:{item.id}")
-
-
-async def _load(session: Any, item_id: str, principal: Any) -> tuple[WorkItem, Project]:
-    """The work item and its project; a work item whose content the caller may not read (ADR 0114)
-    does not exist for them, whatever they then ask of it."""
-    item = await session.get(WorkItem, item_id)
-    if item is None:
-        item = (
-            await session.execute(select(WorkItem).where(WorkItem.tracker_key == item_id).limit(1))
-        ).scalar_one_or_none()
-    if item is None:
-        raise not_found("Work item", item_id)
-    project = await session.get(Project, item.project_id)
-    if project is None:
-        raise not_found("Project", item.project_id)
-    await require_readable(session, principal, item, project.org_id)
-    return item, project
 
 
 @router.get("/projects/{id}/work-items", response_model=WorkItemPage, operation_id="listWorkItems")
@@ -267,19 +256,14 @@ async def hand_offs(id: str, session: Db, principal: Me, page: Pagination) -> Ha
     return await work_item_handoffs(session, item, page)
 
 
-async def _readable(session: Any, principal: Any, id: str) -> WorkItem:
-    item, project = await _load(session, id, principal)
-    _, org_slug = await resolve_project(session, project.id)
-    if not principal.can(Permission.PROJECT_READ, org_slug, project.slug):
-        raise forbidden()
-    return item
-
-
-@router.get("/work-items/{id}/artifacts", response_model=ArtifactPage, operation_id="listWorkItemArtifacts")
-async def list_artifacts(id: str, session: Db, principal: Me, page: Pagination) -> ArtifactPage:
+@router.get(
+    "/work-items/{id}/artifacts", response_model=WorkItemArtifactPage, operation_id="listWorkItemArtifacts"
+)
+async def list_artifacts(id: str, session: Db, principal: Me, page: Pagination) -> WorkItemArtifactPage:
     """The revisions of the work item's artifacts, by name then version (ADR 0049), one page at a time
     (ADR 0206): the cursor is the `(name, version)` of the last one, so a revision written meanwhile
-    shifts nothing."""
+    shifts nothing. `my_shares` says which outputs of the page the CALLER shares (S95-11), never that someone
+    else does."""
     item = await _readable(session, principal, id)
     rows, meta = await keyset_page(
         session,
@@ -290,7 +274,23 @@ async def list_artifacts(id: str, session: Db, principal: Me, page: Pagination) 
         page=page,
         descending=False,
     )
-    return ArtifactPage(items=[to_contract(row) for row in rows], meta=meta)
+    mine = await shares_of(session, principal, item.id)
+    _, organisation = await resolve_project(session, item.project_id)
+    return WorkItemArtifactPage(
+        items=[to_contract(row) for row in rows],
+        my_shares=[
+            MyArtifactShare(
+                output=name,
+                artifact_id=held.artifact_id,
+                published_version=held.published_version,
+                suspended=held.suspended,
+            )
+            for name, held in mine.items()
+            if name in {row.name for row in rows}
+        ],
+        org=organisation,
+        meta=meta,
+    )
 
 
 @router.post(
@@ -375,6 +375,30 @@ async def export_artifact(
         session, object_store(), row, format, title=artifact_exports.title_of(row)
     )
     return Response(content=served.data, media_type=served.media_type, headers=served.headers)
+
+
+@router.post(
+    "/work-items/{id}/artifacts/{ref}/page",
+    response_model=PageAddress,
+    operation_id="openWorkItemArtifactPage",
+)
+async def open_artifact_page(
+    id: str, ref: str, request: Request, session: Db, principal: Me, settings: Config
+) -> PageAddress:
+    """The address the console frames this output at, for five minutes and this browser session (ADR 0301
+    point 6), or why it does not run (`code`)."""
+    item = await _readable(session, principal, id)
+    project = await session.get_one(Project, item.project_id)
+    address = await artifact_pages.ask(
+        session,
+        principal,
+        await revision(session, item.id, ref),
+        org_id=project.org_id,
+        holder_id=item.id,
+        console=await console_of(request, settings),
+        item=item,
+    )
+    return PageAddress(url=address.url, expires_at=address.expires_at)
 
 
 @router.get("/work-items/{id}/journey", response_model=WorkItemJourney, operation_id="getWorkItemJourney")
@@ -531,6 +555,9 @@ async def post_decision(
         decided_by=principal.email,
         channel="web",
     )
+    if decision.approved:
+        # What they approve, before anything else is written: the step publishes these versions (S95-12).
+        decision.outputs = await approved_versions(session, item, request_row.transition_id)
     request_row.decided_at = utcnow()
     request_row.decided_by = principal.email
     # The interpreter receives the decision as the contract writes it; the row keeps the mark beside it.

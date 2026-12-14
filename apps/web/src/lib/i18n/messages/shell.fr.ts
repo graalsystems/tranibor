@@ -7,6 +7,7 @@ import type { shell as english } from "./shell.en";
 export const shell: Record<keyof typeof english, string> = {
   "shell.nav.home": "Accueil", // lang: fr-ok
   "shell.nav.ask": "Ask", // lang: fr-ok
+  "shell.nav.artifacts": "Artefacts", // lang: fr-ok
   "shell.nav.projects": "Projets", // lang: fr-ok
   "shell.nav.agents": "Agents", // lang: fr-ok
   "shell.nav.skills": "Compétences", // lang: fr-ok
@@ -718,6 +719,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.search.keysClose": "Échap pour fermer", // lang: fr-ok
   "shell.search.kindProject": "Projets", // lang: fr-ok
   "shell.search.kindWorkItem": "Tickets", // lang: fr-ok
+  "shell.search.kindArtifact": "Artefacts", // lang: fr-ok
   "shell.search.kindAgent": "Agents", // lang: fr-ok
   "shell.search.kindAssistant": "Assistants", // lang: fr-ok
   "shell.search.kindWorkflow": "Workflows", // lang: fr-ok
@@ -766,6 +768,116 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.run.signInTitle": "Ce run s'est arrêté : Claude n'est pas connecté sur votre runner", // lang: fr-ok
   "shell.run.signIn": "Il n'a pas été rejoué et n'est pas passé sur la passerelle de l'organisation. Connectez Claude sur votre runner, puis rejouez l'étape.", // lang: fr-ok
   "shell.run.signInLink": "Ouvrir Mon runner", // lang: fr-ok
+  "shell.artifacts.title": "Artefacts", // lang: fr-ok
+  "shell.artifacts.description":
+    "Les artefacts que vous avez conservés, et ceux que d’autres ont partagés avec vous. Un artefact écrit par Ask vit aussi longtemps que sa discussion ; conservé, il reste ici jusqu’à ce que vous l’effaciez.", // lang: fr-ok
+  "shell.artifacts.kept": "Artefacts que vous avez conservés", // lang: fr-ok
+  "shell.artifacts.read": "vos artefacts", // lang: fr-ok
+  "shell.artifacts.search": "Rechercher dans vos artefacts", // lang: fr-ok
+  "shell.artifacts.col.title": "Titre", // lang: fr-ok
+  "shell.artifacts.col.layout": "Mise en page", // lang: fr-ok
+  "shell.artifacts.col.version": "Dernière version", // lang: fr-ok
+  "shell.artifacts.col.written": "Dernière écriture", // lang: fr-ok
+  "shell.artifacts.col.discussion": "Vient de", // lang: fr-ok
+  "shell.artifacts.open": "Ouvrir {name}", // lang: fr-ok
+  "shell.artifacts.openDiscussion": "Ouvrir la discussion", // lang: fr-ok
+  "shell.artifacts.discussionErased": "Effacée", // lang: fr-ok
+  "shell.artifacts.none": "Rien de conservé pour l’instant", // lang: fr-ok
+  "shell.artifacts.noneHint":
+    "Un artefact écrit par Ask est effacé avec sa discussion. Ouvrez-en un depuis une réponse et choisissez Conserver : il reste ici après l’effacement de la discussion.", // lang: fr-ok
+  "shell.artifacts.goToAsk": "Aller à Ask", // lang: fr-ok
+  "shell.artifacts.unkeep": "Ne plus conserver", // lang: fr-ok
+  "shell.artifacts.unkeepRefused":
+    "sa discussion n’existe plus, il ne peut donc pas cesser d’être conservé : effacez-le plutôt", // lang: fr-ok
+  "shell.artifacts.unkeepShared": "d’autres le lisent, il reste donc conservé : cessez d’abord de le partager", // lang: fr-ok
+  "shell.artifacts.erase": "Effacer", // lang: fr-ok
+  "shell.artifacts.eraseQuestion":
+    "Effacer {name} ? Toutes ses versions sont effacées, sans retour possible.", // lang: fr-ok
+  "shell.artifacts.eraseManyQuestion":
+    "Effacer ces {n} artefacts ? Toutes les versions de chacun sont effacées, sans retour possible.", // lang: fr-ok
+  "shell.artifacts.eraseConfirm": "Effacer {name}", // lang: fr-ok
+  "shell.artifacts.eraseMany": "Effacer {n} artefacts", // lang: fr-ok
+  "shell.artifacts.tabs": "À qui sont les artefacts", // lang: fr-ok
+  "shell.artifacts.tab.mine": "Les miens", // lang: fr-ok
+  "shell.artifacts.tab.shared": "Partagés avec moi", // lang: fr-ok
+  "shell.artifacts.shared": "Artefacts partagés avec vous", // lang: fr-ok
+  "shell.artifacts.sharedRead": "ce qui est partagé avec vous", // lang: fr-ok
+  "shell.artifacts.sharedSearch": "Rechercher dans ce qui est partagé avec vous", // lang: fr-ok
+  "shell.artifacts.col.owner": "Partagé par", // lang: fr-ok
+  "shell.artifacts.col.published": "Publié le", // lang: fr-ok
+  "shell.artifacts.sharedNone": "Rien n’est partagé avec vous pour l’instant", // lang: fr-ok
+  "shell.artifacts.sharedNoneHint": "Un artefact qu’un collègue partage avec vous, avec l’un de vos groupes, avec l’un de vos projets ou avec toute l’organisation apparaît ici.", // lang: fr-ok
+  "shell.artifacts.page.read": "cet artefact", // lang: fr-ok
+  "shell.artifacts.page.missing": "Cet artefact n’existe pas ou n’est pas partagé avec vous.", // lang: fr-ok
+  "shell.artifacts.page.back": "Retour aux artefacts", // lang: fr-ok
+  "shell.artifacts.page.empty": "Il n’a pas encore de version.", // lang: fr-ok
+  "shell.artifacts.page.sharedBy": "Partagé par {name}", // lang: fr-ok
+  "shell.artifacts.page.sharedBySomeone": "Partagé par un membre de votre organisation", // lang: fr-ok
+  "shell.artifacts.someone": "Un membre de votre organisation", // lang: fr-ok
+  "shell.artifacts.page.published": "Version {n}, publiée le {date}", // lang: fr-ok
+  "shell.artifacts.page.reader": "Vous lisez la version publiée par son propriétaire. Ses autres versions et la discussion qui l’a écrit ne sont qu’à lui.", // lang: fr-ok
+  "shell.artifacts.from.title": "Écrit à partir de", // lang: fr-ok
+  "shell.artifacts.from.titleOf": "La version {n} a été écrite à partir de", // lang: fr-ok
+  "shell.artifacts.from.nothing": "Rien de ce que sa discussion a lu n’a été noté pour cette version.", // lang: fr-ok
+  "shell.artifacts.from.kind.knowledge": "Bases de connaissances", // lang: fr-ok
+  "shell.artifacts.from.kind.connector": "Connecteurs", // lang: fr-ok
+  "shell.artifacts.from.kind.file": "Fichiers", // lang: fr-ok
+  "shell.artifacts.from.kind.web": "Le Web", // lang: fr-ok
+  "shell.artifacts.from.kind.platform": "Projets et tickets", // lang: fr-ok
+  "shell.artifacts.from.more": "et {n} de plus", // lang: fr-ok
+  "shell.artifacts.from.truncated": "La discussion avait lu plus de sources qu’il n’en est listé ici.", // lang: fr-ok
+  "shell.artifacts.share.title": "Partager {name}", // lang: fr-ok
+  "shell.artifacts.share.willRead": "Les personnes avec qui vous le partagez liront la version {n}.", // lang: fr-ok
+  "shell.artifacts.share.read": "Ses lecteurs lisent la version {n}.", // lang: fr-ok
+  "shell.artifacts.share.readSince": "Ses lecteurs lisent la version {n}, publiée le {date}.", // lang: fr-ok
+  "shell.artifacts.share.fact": "Un lecteur obtient ce que dit l’artefact, quels que soient ses propres droits sur les sources dont il est tiré.", // lang: fr-ok
+  "shell.artifacts.share.behind": "Les lecteurs voient la version {published} : vous êtes sur la version {n}.", // lang: fr-ok
+  "shell.artifacts.share.publish": "Publier la version {n}", // lang: fr-ok
+  "shell.artifacts.share.who": "Qui le lit", // lang: fr-ok
+  "shell.artifacts.share.nobody": "Personne d’autre ne le lit pour l’instant.", // lang: fr-ok
+  "shell.artifacts.share.with": "Partager avec", // lang: fr-ok
+  "shell.artifacts.share.kindOrg": "l’organisation", // lang: fr-ok
+  "shell.artifacts.share.everyMember": "Tous les membres de l’organisation.", // lang: fr-ok
+  "shell.artifacts.share.action": "Partager", // lang: fr-ok
+  "shell.artifacts.share.subject.user": "personne", // lang: fr-ok
+  "shell.artifacts.share.subject.group": "groupe", // lang: fr-ok
+  "shell.artifacts.share.subject.project": "projet", // lang: fr-ok
+  "shell.artifacts.share.subject.org": "toute l’organisation", // lang: fr-ok
+  "shell.artifacts.share.confirm.title": "La version {n} est restreinte", // lang: fr-ok
+  "shell.artifacts.share.confirm.sources": "Elle a été écrite après la lecture, par sa discussion, de contenu restreint venant de :", // lang: fr-ok
+  "shell.artifacts.share.confirm.noSource": "Elle a été écrite après la lecture de contenu restreint par sa discussion.", // lang: fr-ok
+  "shell.artifacts.share.confirm.fact": "Ses lecteurs obtiendront ce qu’elle dit, même ceux qui ne peuvent pas lire ce contenu eux-mêmes.", // lang: fr-ok
+  "shell.artifacts.share.confirm.share": "Partager quand même", // lang: fr-ok
+  "shell.artifacts.share.confirm.publish": "Publier quand même", // lang: fr-ok
+  "shell.artifacts.share.refused.sharing_off": "Votre organisation ne laisse pas ses membres partager des artefacts : personne d’autre ne lit celui-ci.", // lang: fr-ok
+  "shell.artifacts.share.refused.restricted_not_shared": "La version {n} est restreinte, et votre organisation ne laisse pas partager une version restreinte.", // lang: fr-ok
+  "shell.artifacts.share.refused.already_published": "La version {n} est celle que voient ses lecteurs : publiez d’abord cette version, puis partagez.", // lang: fr-ok
+  "shell.artifacts.share.refused.too_many_grants": "Il est déjà partagé avec autant de personnes, de groupes et de projets qu’un artefact en accepte : partagez-le plutôt avec un groupe, un projet ou l’organisation.", // lang: fr-ok
+  "shell.artifacts.share.refused.nothing_to_share": "Il n’a pas encore de version à partager.", // lang: fr-ok
+  "shell.artifacts.share.refused.not_shared": "Il n’est partagé avec personne : partagez-le, et cette version est publiée.", // lang: fr-ok
+  "shell.artifacts.share.refused.subject_is_owner": "Il est à vous : vous le lisez déjà, il ne se partage pas avec vous.", // lang: fr-ok
+  "shell.artifacts.share.refused.unknown_subject": "Il ne peut pas être partagé avec ce nom : cette personne, ce groupe ou ce projet n’existe pas dans cette organisation, ou vous ne pouvez pas le nommer.", // lang: fr-ok
+  "shell.artifacts.openTicket": "Ouvrir le ticket {key}", // lang: fr-ok
+  "shell.artifacts.ticketClosed": "Un ticket que vous ne lisez plus", // lang: fr-ok
+  "shell.artifacts.unkeepTicket": "c’est une copie d’une sortie de ticket, qu’aucune discussion n’a écrite : effacez-la plutôt", // lang: fr-ok
+  "shell.artifacts.from.ticketOutput": "Une sortie de ticket : {name}", // lang: fr-ok
+  "shell.artifacts.output.notShared": "Seules les personnes qui lisent le ticket la lisent.", // lang: fr-ok
+  "shell.artifacts.output.shared": "Vous la partagez : ses lecteurs voient la version {n}.", // lang: fr-ok
+  "shell.artifacts.output.behind": "Vous la partagez : ses lecteurs voient la version {published}, le ticket en est à la version {n}.", // lang: fr-ok
+  "shell.artifacts.output.unpublished": "Personne ne lit votre copie.", // lang: fr-ok
+  "shell.artifacts.output.suspended": "Vous la partagez, mais ses lecteurs ne lisent rien : le ticket a lu un contenu restreint depuis. Confirmez-la à nouveau.", // lang: fr-ok
+  "shell.artifacts.output.copyOf": "Copié de {output}, version {n}, d’un ticket.", // lang: fr-ok
+  "shell.artifacts.share.ticket.fact": "Un lecteur obtient une copie de ce que dit cette sortie, et apprend qu’elle vient d’un ticket : ni lequel, ni son projet.", // lang: fr-ok
+  "shell.artifacts.share.ticket.behind": "Les lecteurs voient la version {published}, le ticket en est à la version {n}.", // lang: fr-ok
+  "shell.artifacts.share.ticket.suspended": "Le ticket a lu un contenu restreint après la publication de la version {n} : ses lecteurs ne lisent rien tant que vous ne la confirmez pas.", // lang: fr-ok
+  "shell.artifacts.share.ticket.confirm": "Confirmer la version {n}", // lang: fr-ok
+  "shell.artifacts.share.ticket.sources": "Le ticket a lu un contenu restreint de :", // lang: fr-ok
+  "shell.artifacts.share.ticket.noSource": "Le ticket a lu un contenu restreint.", // lang: fr-ok
+  "shell.artifacts.share.refused.source_not_readable": "Vous ne lisez plus le ticket dont il vient : rien de plus n’en est partagé ni publié. Vous pouvez encore retirer ses lecteurs, ou l’effacer.", // lang: fr-ok
+  "shell.artifacts.share.refused.organisation_role_required": "Vous n’avez un rôle que dans ce projet : demandez à un administrateur un rôle dans l’organisation pour partager ce qu’un ticket a produit.", // lang: fr-ok
+  "shell.artifacts.share.refused.too_large": "C’est trop volumineux pour être partagé : 10 Mo au plus.", // lang: fr-ok
+  "shell.artifacts.share.refused.too_many": "Vous avez déjà une copie d’autant de sorties de ce ticket qu’une personne peut en avoir : effacez-en d’abord une depuis votre page Artefacts.", // lang: fr-ok
+  "shell.artifacts.share.failed": "Action impossible : {reason}", // lang: fr-ok
   "shell.eventRules.title": "Règles d'événements", // lang: fr-ok
   "shell.eventRules.lead": "Ce que fait un événement qui vous est adressé dans Slack, Teams ou Notion, essayé dans cet ordre : la première règle qui correspond agit, et ne fait qu'une chose. Seuls vos propres gestes peuvent lancer une tâche ou créer un élément ; ce qu'un autre a écrit ne peut que vous prévenir ou proposer.", // lang: fr-ok
   "shell.eventRules.reading": "vos règles d'événements", // lang: fr-ok

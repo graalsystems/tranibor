@@ -133,6 +133,12 @@ When a workflow is refused, `errors` lists each problem with its `code`, `line` 
 | `gate.scope_over_unknown` | `over` on `scope_respected` takes one value, `work_item` |
 | `action.not_system`, `action.on_fail_missing`, `action.effect_unknown`, `action.date_field_unknown`, `action.date_field_not_date` | a governed action declared on the wrong actor, without a way out, or with an unknown effect or date field |
 | `decision.output_collision`, `decision.threshold_without_human`, `decision.gateway_unsupported`, `decision.model_usage` | a decision step whose outputs collide, without a person behind a threshold, or a gateway or model that cannot decide |
+| `publish.undeclared`, `publish.type`, `publish.group` | `publish` names an output the step does not produce, one whose type is not shared (a level, a metric, a key-value, a diff), or a group without a name |
+| `publish.before_approval` | an output is published before a person decides on it: to publish what they approved, write `publish` on their step (a warning) |
+| `publish.sharing_off` | the organisation does not let artifacts be shared |
+| `publish.personal_space` | a personal space has no member to share with |
+| `publish.author` | only a person with a role in the organisation names a group or the organisation: a machine account and a template name `project` alone |
+| `publish.unknown_group` | the group does not exist, or you could not share with it yourself |
 | `policy.*` | a policy setting the platform does not enforce (a warning) |
 
 Other codes you may meet: `skill.slug_reserved` (a reserved skill name), `agent_incomplete` (an agent

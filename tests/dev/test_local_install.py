@@ -7,6 +7,7 @@ a change that would break a laptop install fails here first, in a second.
 from __future__ import annotations
 
 import pathlib
+import re
 from typing import Any
 
 import pytest
@@ -66,6 +67,38 @@ def test_published_ports_listen_on_localhost_only() -> None:
 
 def test_the_console_is_on_3000_by_default() -> None:
     assert "127.0.0.1:${TRANIBOR_PORT_WEB:-3000}:3000" in _services()["web"]["ports"]
+
+
+def test_pages_are_served_by_the_apis_other_name() -> None:
+    """S95-14, ADR 0301 point 3: the console is `localhost`, the pages a model writes are `127.0.0.1` on the
+    API's own port. Two hosts of one listener: a browser keeps the session of the first from the second."""
+    services = _services()
+    api, web = _env(services["api"]), _env(services["web"])
+    origin = api["TRANIBOR_CONTENT_ORIGIN"]
+    assert origin == web["TRANIBOR_CONTENT_ORIGIN"] == "http://127.0.0.1:${TRANIBOR_PORT_API:-8000}"
+    assert "127.0.0.1:${TRANIBOR_PORT_API:-8000}:8000" in services["api"]["ports"], "the port it names"
+    for name in ("TRANIBOR_PUBLIC_URL", "TRANIBOR_API_URL", "TRANIBOR_CORS_ORIGINS"):
+        assert api[name].startswith("http://localhost:"), f"{name} would give a page the console's host"
+
+
+def test_the_local_install_is_one_the_api_starts_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tranibor_api.config import Settings
+
+    for name, value in _env(_services()["api"]).items():
+        if name.endswith(("_URL", "_ORIGINS", "_ORIGIN")) and "DATABASE" not in name:
+            monkeypatch.setenv(name, re.sub(r"\$\{\w+:-([^}]*)\}", r"\1", value))
+    declared = Settings().content_origin_declared
+    assert declared is not None
+    assert (declared.value, declared.host) == ("http://127.0.0.1:8000", "127.0.0.1")
+
+
+def test_no_health_check_of_the_api_uses_the_content_hosts_name() -> None:
+    """Under `127.0.0.1` the API answers three paths: a health check sent there is a 404, for ever."""
+    check = " ".join(_services()["api"]["healthcheck"]["test"])
+    assert "http://localhost:8000/healthz" in check
+    dockerfile = (ROOT / "docker/api.Dockerfile").read_text(encoding="utf-8")
+    assert "http://localhost:8000/healthz" in dockerfile
+    assert "127.0.0.1:8000/healthz" not in dockerfile
 
 
 def test_every_image_is_built_here_or_pinned() -> None:

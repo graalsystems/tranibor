@@ -8,10 +8,14 @@ import { exportable, exportNameOf, filenameOf, firstToOpen, groupArtifacts, read
 import { sarifRows } from "@/lib/sarif";
 import type { Artifact, HandOff } from "@/lib/types";
 
+vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind", orgs: [{ slug: "northwind", name: "Northwind" }] }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
-  return { ...real, api: { ...real.api, artifactContent: vi.fn() } };
+  const shares = { artifactShares: vi.fn().mockResolvedValue({ org: "northwind", shares: [] }) };
+  return { ...real, api: { ...real.api, ...shares, artifactContent: vi.fn(), openArtifactPage: vi.fn() } };
 });
+// Sharing an output (S95-11) reads the person's organisations; its own tests are `share-output.test.tsx`.
+vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind", orgs: [{ slug: "northwind", name: "Northwind" }] }) }));
 
 beforeAll(() => {
   // jsdom has no object URLs.
@@ -181,6 +185,25 @@ describe("the artifacts of a work item (S31-04)", () => {
     expect(screen.queryByTestId("export-links")).toBeNull();
   });
 
+  it("runs a step's page in the frame on a click, and shows why one does not run (S95-15)", async () => {
+    vi.mocked(api.artifactContent).mockResolvedValue(new Blob(["<h1>Coverage</h1>"], { type: "text/html" }));
+    vi.mocked(api.openArtifactPage).mockResolvedValue({ url: "https://pages.example.net/s/t", expires_at: "2026-12-14T09:05:00Z" });
+    const page = { type: "html", kind: "file", media_type: "text/html" } as Partial<Artifact>;
+    const { unmount } = renderArtifacts([artifact("coverage", 1, page)]);
+    const before = await screen.findByTestId("page-before");
+    expect(before).toHaveTextContent("A step of this ticket’s workflow wrote this page.");
+    expect(api.openArtifactPage).not.toHaveBeenCalled();
+    fireEvent.click(within(before).getByRole("button", { name: "Run the page" }));
+    expect(await screen.findByTitle("coverage, generated content")).toHaveAttribute("src", "https://pages.example.net/s/t");
+    expect(api.openArtifactPage).toHaveBeenCalledWith("w1", "coverage@1");
+    unmount();
+
+    vi.mocked(api.openArtifactPage).mockRejectedValue(new ApiError(409, { title: "The page does not run", detail: "handed", code: "handed_file" } as never));
+    renderArtifacts([artifact("flow", 1, { ...page, type: "mermaid" })]);
+    expect(await screen.findByText(/A file was handed to this ticket/)).toBeInTheDocument();
+    expect(screen.getByText("<h1>Coverage</h1>")).toBeInTheDocument();
+  });
+
   it("says a refused read instead of showing anything", async () => {
     vi.mocked(api.artifactContent).mockRejectedValue(new ApiError(409, { detail: "its content no longer matches its digest" }));
     renderArtifacts([artifact("budget", 1)]);
@@ -218,6 +241,15 @@ describe("the artifacts of a work item (S31-04)", () => {
     renderArtifacts([artifact("severity", 1, { value: "S", display: facts }), artifact("notes", 1, { size: 900, display: hidden })]);
     expect(screen.queryByTestId("artifact-values")).toBeNull();
     expect(screen.queryByRole("tab")).toBeNull();
+  });
+
+  it("offers to share an output from its tab, and not the diff, which is read on the ticket (S95-11)", async () => {
+    vi.mocked(api.artifactContent).mockResolvedValue(new Blob(["x"], { type: "text/plain" }));
+    renderArtifacts([artifact("spec_markdown", 1), artifact("diff", 1, { type: "diff", kind: "diff", media_type: "text/x-diff" })]);
+    fireEvent.click(screen.getByRole("tab", { name: "spec_markdown" }));
+    await waitFor(() => expect(within(screen.getByTestId("share-output")).getByRole("button", { name: "Share" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("tab", { name: "diff" }));
+    expect(screen.queryByTestId("share-output")).toBeNull();
   });
 
   it("opens the tab a fact of the ticket asked for", async () => {

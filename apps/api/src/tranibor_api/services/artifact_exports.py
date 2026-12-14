@@ -43,8 +43,14 @@ from .artifacts import content_headers, content_or_conflict
 #: The formats a Markdown revision is exported to.
 FORMATS: Final = ("pptx", "docx", "xlsx", "md")
 #: The format a layout is previewed and downloaded as when none is named; a revision without a layout is a
-#: document.
-DEFAULT_FORMAT: Final = {"slides": "pptx", "document": "docx", "sheet": "xlsx"}
+#: document. A page or a diagram has no Office file: its export is its source (ADR 0301 point 12).
+DEFAULT_FORMAT: Final = {
+    "slides": "pptx",
+    "document": "docx",
+    "sheet": "xlsx",
+    "page": "md",
+    "diagram": "md",
+}
 #: Part of the cache's key: raised when `documents/` lays the same Markdown out differently, so that a
 #: replica never serves what its previous code rendered.
 RENDERER_VERSION: Final = 1

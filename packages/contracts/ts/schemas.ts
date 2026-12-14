@@ -199,6 +199,33 @@ export type ArtifactDisplay = {
   better?: "higher" | "lower" | null;
 };
 
+export type ArtifactProvenance = {
+  /** Each source once, in the order first read. */
+  sources?: Array<ArtifactSource>;
+  /** The discussion had read more sources than are listed. */
+  truncated?: boolean;
+  /** The discussion was marked when the revision was written (ADR 0238): it had made a restricted read, or read a file of the person's. */
+  tainted?: boolean;
+};
+
+/** One thing a discussion had read when it wrote a revision: a reference, never the content. */
+export type ArtifactSource = {
+  kind: "knowledge" | "connector" | "file" | "web" | "platform";
+  /** What names the source, by kind: `base`, `document` and `version` (knowledge); `connector` and `operation`; `file`; `host`, or `operation` for a search (web); `type` with `url` or `name` (platform). */
+  ref: {
+    [key: string]: string;
+  };
+  /** The name a person reads; in English when the server worded it. */
+  label: string;
+  /** The console's catalogue key that says `label` in the person's language, when the server worded it. */
+  label_key?: string | null;
+  label_params?: {
+    [key: string]: string;
+  } | null;
+  /** Whether the source is restricted (ADR 0114): a knowledge base that is, when the revision was written. */
+  restricted?: boolean;
+};
+
 export type ArtifactDiffStat = {
   files: number;
   additions: number;
@@ -209,7 +236,7 @@ export type ArtifactDiffStat = {
   withheld?: Array<string>;
 };
 
-/** One revision of a named output of a work item: typed, stored and traced (ADR 0049). */
+/** One revision of a named output of a work item (ADR 0049) or of a person (ADR 0295): typed, stored and traced. */
 export type Artifact = {
   /** The output's name, as the transition declares it. */
   name: string;
@@ -243,6 +270,10 @@ export type Artifact = {
   handed_by?: "person" | "a2a" | null;
   /** A `level` or a `metric`, once its digest checked (ADR 0129); anything else is read from its content. */
   value?: string | number | null;
+  /** What a person's revision was made from (ADR 0295): references, never content, snapshotted when it was written. Null for a work item's revision and for one written outside a discussion. */
+  provenance?: null | ArtifactProvenance;
+  /** Whether the discussion had made a restricted read (ADR 0114) when a person's revision was written. Always false for a work item's revision: its restriction is its work item's mark. */
+  restricted?: boolean;
 };
 
 /** English snake_case: lower-case letters and digits, single underscores (a double underscore separates a need from its operation) */
@@ -689,7 +720,7 @@ export type Event = {
   id: string;
   /** /tranibor/orchestrator, /tranibor/api, /tranibor/runner/<run_id>… */
   source: string;
-  /** An open list (ADR 0181): the core's types, tranibor.workitem.created, tranibor.workitem.state_changed, tranibor.workitem.closed, tranibor.workitem.human_requested, tranibor.workitem.human_decided, tranibor.workitem.workflow_failed, tranibor.workitem.migrated, tranibor.workitem.migration_refused, tranibor.workitem.status_comment_missed, tranibor.workitem.responsible_changed, tranibor.run.queued, tranibor.run.started, tranibor.run.progress, tranibor.run.finished, tranibor.finding.reported, tranibor.finding.created, tranibor.finding.duplicate, tranibor.finding.dismissed, tranibor.cost.recorded, tranibor.cost.alert, tranibor.project.provisioning.step, tranibor.project.provisioning.completed, tranibor.project.provisioning.failed, tranibor.security.injection_suspected, tranibor.security.content_checked, tranibor.tool.called, tranibor.network.denied, tranibor.action.proposed, tranibor.action.decided, tranibor.action.effect_done, tranibor.action.effect_compensated, tranibor.action.succeeded, tranibor.action.failed, tranibor.action.settled, and the types an installed extension declares (the release train's `tranibor.release.*` are the software-delivery plugin's since round D). A type under the former `choregos.` prefix is accepted and read as its `tranibor.` twin until 0.32.0 (ADR 0226). The platform refuses any other. */
+  /** An open list (ADR 0181): the core's types, tranibor.workitem.created, tranibor.workitem.state_changed, tranibor.workitem.closed, tranibor.workitem.human_requested, tranibor.workitem.human_decided, tranibor.workitem.workflow_failed, tranibor.workitem.migrated, tranibor.workitem.migration_refused, tranibor.workitem.status_comment_missed, tranibor.workitem.responsible_changed, tranibor.workitem.output_published, tranibor.workitem.output_not_published, tranibor.run.queued, tranibor.run.started, tranibor.run.progress, tranibor.run.finished, tranibor.finding.reported, tranibor.finding.created, tranibor.finding.duplicate, tranibor.finding.dismissed, tranibor.cost.recorded, tranibor.cost.alert, tranibor.project.provisioning.step, tranibor.project.provisioning.completed, tranibor.project.provisioning.failed, tranibor.security.injection_suspected, tranibor.security.content_checked, tranibor.tool.called, tranibor.network.denied, tranibor.action.proposed, tranibor.action.decided, tranibor.action.effect_done, tranibor.action.effect_compensated, tranibor.action.succeeded, tranibor.action.failed, tranibor.action.settled, and the types an installed extension declares (the release train's `tranibor.release.*` are the software-delivery plugin's since round D). A type under the former `choregos.` prefix is accepted and read as its `tranibor.` twin until 0.32.0 (ADR 0226). The platform refuses any other. */
   type: string;
   subject?: string | null;
   time: string;
@@ -727,6 +758,10 @@ export type HumanDecision = {
   };
   /** A task: the attested sentence, as it was shown. */
   attestation?: string | null;
+  /** An approval on a transition that declares `publish`: by output it publishes, the version the work item held when the person approved, which is the one published. */
+  outputs?: {
+    [key: string]: number;
+  };
   decided_by: string;
   decided_at: string;
   channel?: "web" | "tracker" | "slack" | "cli" | "api" | "board";
@@ -2745,6 +2780,16 @@ export type WorkflowState = {
 };
 
 export type WorkflowTransition = unknown | unknown;
+
+/** The audience of a published output: the workflow's project, a group of the organisation, the organisation. Never a person, never anyone outside the organisation. */
+export type WorkflowPublication = {
+  to: Array<"project" | "organisation" | WorkflowPublicationGroup>;
+};
+
+export type WorkflowPublicationGroup = {
+  /** A group of the organisation; `{project}` is the project's slug, as in a human actor's group. */
+  group: string;
+};
 
 export type WorkflowRetry = {
   to: WorkflowIdentifier;

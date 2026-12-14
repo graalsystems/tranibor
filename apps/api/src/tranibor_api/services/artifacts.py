@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.storage import ObjectStore, ObjectStoreError
@@ -127,6 +127,21 @@ async def _latest_held(
     ).scalar_one_or_none()
 
 
+def is_same_revision(
+    previous: ArtifactRecord, digest: str, source_version: int | None, restricted: bool
+) -> bool:
+    """Whether writing `digest` after `previous` makes no new version: the same content (ADR 0049 §6). A copy
+    of a work item's output (`source_version`, S95-11) also says which version it copies and whether the work
+    item was marked: the same bytes copied from another version, or copied again once the work item is
+    marked, are another revision, since a row never changes."""
+    if previous.digest != digest:
+        return False
+    return source_version is None or (previous.source_version, previous.restricted) == (
+        source_version,
+        restricted,
+    )
+
+
 async def _record(  # noqa: PLR0913 - one row, field by field, keyword-only
     session: AsyncSession,
     *,
@@ -143,6 +158,9 @@ async def _record(  # noqa: PLR0913 - one row, field by field, keyword-only
     producer: str | None = None,
     display: ArtifactDisplay | None = None,
     head_id: str | None = None,
+    provenance: dict[str, Any] | None = None,
+    restricted: bool = False,
+    source_version: int | None = None,
 ) -> ArtifactRecord:
     entry = artifact_type(type_)
     produced_by = run.id if run is not None else producer
@@ -152,7 +170,9 @@ async def _record(  # noqa: PLR0913 - one row, field by field, keyword-only
         raise ValueError(f"artifact `{name}`: held by a work item or by a person's head, one of the two")
     for _ in range(_ROUNDS):
         previous = await _latest_held(session, item=item, head_id=head_id, name=name)
-        if previous is not None and previous.digest == digest:
+        # A person's text written as a document, then as a diagram, is two versions (S95-15): one is drawn.
+        typed = item is not None or (previous is not None and previous.type == type_)
+        if previous is not None and typed and is_same_revision(previous, digest, source_version, restricted):
             return previous
         row = ArtifactRecord(
             org_id=org_id,
@@ -174,6 +194,9 @@ async def _record(  # noqa: PLR0913 - one row, field by field, keyword-only
             agent_slug=run.agent_slug if run is not None else None,
             agent_version=run.agent_version if run is not None else None,
             display=display.model_dump(mode="json", exclude_none=True) if display is not None else None,
+            provenance=provenance,
+            restricted=restricted,
+            source_version=source_version,
         )
         try:
             async with session.begin_nested():
@@ -533,10 +556,16 @@ async def record_for_head(  # noqa: PLR0913 - one row, field by field, keyword-o
     content: Any = None,
     key: str | None = None,
     url: str | None = None,
+    provenance: dict[str, Any] | None = None,
+    restricted: bool = False,
+    source_version: int | None = None,
 ) -> ArtifactRecord:
     """A revision of a person's output (ADR 0295 §2), by the rules of any revision: the same content as the
     head's latest makes no new version, a different one makes the next, and the row never changes. A file's
-    bytes are already in the object store under `key`; an inline value is `content`.
+    bytes are already in the object store under `key`; an inline value is `content`. `provenance` and
+    `restricted` are what the revision records of where it comes from (ADR 0295 §10): kept on a new row,
+    ignored when the content is the latest revision's, whose own are the ones taken when it was written.
+    `source_version` is the version of a work item's output the revision copies (S95-11).
 
     Called by `services.person_artifacts` only, which checks the name, the type and the bounds first. The
     revision snapshots that it is shown as its type: what a well-known name means on a ticket (ADR 0129 §9)
@@ -556,6 +585,9 @@ async def record_for_head(  # noqa: PLR0913 - one row, field by field, keyword-o
         key=key,
         url=url,
         display=ArtifactDisplay(type=type_),
+        provenance=provenance,
+        restricted=restricted,
+        source_version=source_version,
     )
 
 
@@ -644,6 +676,8 @@ def to_contract(row: ArtifactRecord) -> Artifact:
             "display": display,
             "value": value,
             "handed_by": handed(row),
+            "provenance": row.provenance,
+            "restricted": bool(row.restricted),
         }
     )
 
@@ -661,6 +695,13 @@ async def artifacts_of(session: AsyncSession, work_item_id: str) -> list[Artifac
         .scalars()
         .all()
     )
+
+
+async def holds_handed(session: AsyncSession, work_item_id: str) -> bool:
+    """Whether a person or an application handed the work item any file, in any version still kept."""
+    sent = (ArtifactRecord.run_id.startswith(by, autoescape=True) for by in (SENT_BY_PERSON, SENT_BY_A2A))
+    held = select(ArtifactRecord.id).where(ArtifactRecord.work_item_id == work_item_id, or_(*sent)).limit(1)
+    return (await session.execute(held)).first() is not None
 
 
 async def handed_artifacts(session: AsyncSession, work_item_id: str) -> list[ArtifactRecord]:

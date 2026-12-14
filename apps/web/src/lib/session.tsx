@@ -23,6 +23,7 @@ import {
   rememberedOrg,
 } from "./remembered-org";
 import type { MeDto, Org } from "./types";
+import { forgetUnsent } from "./unsent";
 
 type Session = {
   me: MeDto | null;
@@ -139,6 +140,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   async function deconnecter() {
     if (!IS_MOCK) await api.logout();
     queryClient.clear();
+    forgetUnsent();
     window.location.assign(
       new URL("/login", window.location.origin).toString(),
     );

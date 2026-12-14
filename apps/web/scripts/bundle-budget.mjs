@@ -157,7 +157,10 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // dependency in this merge.
 // 2026-12-14 (S95-03, ADR 0293 and 0295): 4130 -> 4150 kB. 4129 measured on the merge with main: the artifact cards
 // and the preview panel of Ask, on the viewers already shipped, with their messages. No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4150);
+// 2026-12-14 (S95-07, ADR 0295 §7 to §11): 4150 -> 4195 kB. 4173 measured on the merge with main: the share dialog (on
+// the pickers every form uses), the artifact's own page, what is shared with the person, the organisation's sharing
+// card and their English and French messages, 32 kB when they were written. No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4195);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {
@@ -176,7 +179,14 @@ for (const path of files(CHUNKS)) {
   if (kb > biggest.kb) biggest = { path, kb };
 }
 console.log(`JS chunks: ${total.toFixed(0)} kB in total (budget ${TOTAL_MAX_KB}), the biggest ${biggest.kb.toFixed(0)} kB (budget ${CHUNK_MAX_KB}) — ${biggest.path.replace(process.cwd() + "/", "")}`);
+// S95-15 (ADR 0301 points 8 and 10): the drawing libraries of a page are not the console's JavaScript. The content
+// host serves them, on another site, to the page that names one and to a diagram; they are counted apart, as they
+// are committed (`manifest.json`, whose digests the API's tests hold), and none of them may be in a chunk above.
+const LIBS = join(process.cwd(), "../api/src/tranibor_api/content/libs");
+const libraries = readdirSync(LIBS).filter((name) => name.endsWith(".js"));
+for (const name of libraries) console.log(`Library of a page, counted apart: ${(statSync(join(LIBS, name)).size / 1024).toFixed(0)} kB — ${name}`);
 let failed = false;
+if (libraries.length === 0) { console.error(`no library found in ${LIBS}`); failed = true; }
 if (total > TOTAL_MAX_KB) { console.error(`budget exceeded: ${total.toFixed(0)} kB > ${TOTAL_MAX_KB} kB`); failed = true; }
 if (biggest.kb > CHUNK_MAX_KB) { console.error(`chunk too big: ${biggest.kb.toFixed(0)} kB > ${CHUNK_MAX_KB} kB`); failed = true; }
 process.exit(failed ? 1 : 0);

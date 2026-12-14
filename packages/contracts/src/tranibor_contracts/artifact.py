@@ -318,8 +318,42 @@ def coerce_value(display: ArtifactDisplay, raw: Any) -> Any:
     return raw
 
 
+#: What a source a revision was made from is (ADR 0295 §10): a knowledge document, a connector's operation, a
+#: file of the discussion, the web, or the platform's own data (a work item, a run, a work item's artifact).
+ArtifactSourceKind = Literal["knowledge", "connector", "file", "web", "platform"]
+
+
+class ArtifactSource(Strict):
+    """One thing a discussion had read when it wrote a revision: a reference, never the content."""
+
+    kind: ArtifactSourceKind
+    #: What names the source, by kind: `base`, `document` and `version` (knowledge); `connector` and
+    #: `operation`; `file`; `host`, or `operation` for a search (web); `type` with `url` or `name` (platform).
+    ref: dict[str, str]
+    #: The name a person reads; in English when the server worded it.
+    label: str
+    #: The console's catalogue key that says `label` in the person's language, and what fills its
+    #: placeholders, when the server worded the label itself.
+    label_key: str | None = None
+    label_params: dict[str, str] | None = None
+    #: Whether the source is restricted (ADR 0114): a knowledge base that is, when the revision was written.
+    restricted: bool = False
+
+
+class ArtifactProvenance(Strict):
+    """What a person's revision was made from (ADR 0295 §10), snapshotted when it was written."""
+
+    #: Each source once, in the order first read; at most 100.
+    sources: list[ArtifactSource] = Field(default_factory=list)
+    #: The discussion had read more sources than are listed.
+    truncated: bool = False
+    #: The discussion was marked when the revision was written (ADR 0238 §5): it had made a restricted
+    #: read, or read a file of the person's.
+    tainted: bool = False
+
+
 class Artifact(Strict):
-    """One revision of a named output of a work item (ADR 0049)."""
+    """One revision of a named output of a work item (ADR 0049) or of a person (ADR 0295)."""
 
     name: str = Field(pattern=ARTIFACT_NAME_PATTERN)
     #: A key of `ARTIFACT_TYPES`: what the transition declared, or what the value or file was.
@@ -341,3 +375,9 @@ class Artifact(Strict):
     value: str | int | float | None = None
     #: Who handed the file (ADR 0201 §2): a `person` or an `a2a` task; `null` for a step's output.
     handed_by: Literal["person", "a2a"] | None = None
+    #: What a person's revision was made from (ADR 0295 §10); `null` for a work item's revision and for one
+    #: written outside a discussion.
+    provenance: ArtifactProvenance | None = None
+    #: Whether the discussion had made a restricted read (ADR 0114) when a person's revision was written.
+    #: Always false for a work item's revision: its restriction is its work item's mark.
+    restricted: bool = False

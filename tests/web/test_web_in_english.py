@@ -24,7 +24,7 @@ WEB = ROOT / "apps" / "web"
 #: Written by S45-35, the last story of the track.
 STILL_FRENCH = {"apps/web/README.md"}
 SOURCE_SUFFIXES = {".ts", ".tsx", ".mts", ".css"}
-SCANNED_FOLDERS = ("src", "tests", "e2e", "e2e-live")
+SCANNED_FOLDERS = ("src", "tests", "e2e", "e2e-live", "e2e-pages")
 
 TESTID_LITERAL = re.compile(r"""data-testid=(?:"([^"]*)"|\{`([^`]*)`\})""")
 

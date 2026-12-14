@@ -202,6 +202,11 @@ FAILED_STEP_HOLDS = "failed-step-holds-where-it-started"
 #: A work item of one repository never meets either, and asks nothing: its history is the one it was.
 CHANGE_SET_MERGE = "change-set-merge"
 
+#: A transition that declares `publish:` publishes its outputs once its result is accepted, or once its
+#: person approved (S95-12, ADR 0295 §14): one `publish_step_output` each, after the state is written. Asked
+#: only where the transition declares it: the history of a workflow that does not is the one it was.
+PUBLISH_OUTPUTS = "publish-outputs"
+
 
 def _attempts_ceiling(context: dict[str, Any], actor: Any) -> int | None:
     """The policy's ceiling on this transition's attempts (`attempts.by_role`, S27-08); `None`
@@ -297,6 +302,9 @@ class WorkflowInterpreter(
         self.last_outcome: str | None = None
         #: The outputs of the work item's last stage: a transition's `when` chooses on them (S48-01).
         self.last_outputs: dict[str, Any] | None = None
+        #: The work item's version of each output that the step being played was accepted with, or will be:
+        #: what its run produced, or what its person approved. `publish:` publishes these (S95-12).
+        self.accepted_versions: dict[str, int] = {}
         self.workflow_override: dict[str, Any] | None = None
         self.state_mapping: dict[str, str] = {}
         #: The whole `migrate` signal: the definition, its identifier, the mapping.
@@ -520,6 +528,7 @@ class WorkflowInterpreter(
             self.ledger_run = self._recorded_run(kind, transition, decision)
             self.state = decision.next_state
             await self._mirror(params, decision.reason)
+            await self._publish_outputs(params, engine, transition, decision)
             await self._hold_where_it_started(params, kind, transition, decision)
 
             if workflow.info().get_current_history_length() > params.history_threshold:

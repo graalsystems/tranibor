@@ -86,21 +86,63 @@ Claude in its public documentation):
 6. **It lives as long as its discussion, unless it is kept.** An output nobody kept is erased with its
    discussion and by its retention, as a dropped file is (ADR 0237 §6). **Keep** is the person's gesture, and
    sharing keeps: `kept_at` is set, and the output then lives until its owner erases it or is erased (point
-   12). Erasing the discussion leaves what was kept; `origin` then names nothing a route can read. A
-   discussion holds at most 50 outputs, a revision at most 10 MiB (ADR 0293's bounds). The console lists a
-   person's kept artifacts, and those shared with them, on one page.
+   12). As built (S95-06): a shared artifact stays kept while a grant exists (409 `shared`). Erasing
+   the discussion leaves what was kept; `origin` then names nothing a route can read. A discussion holds at
+   most 50 outputs, a revision at most 10 MiB (ADR 0293's bounds). The console lists a person's kept
+   artifacts, and those shared with them, on one page.
 7. **Shared by grant, inside the organisation.** `artifact_grants` (`head_id`, `subject_type`, `subject`,
    `role`) has the shape of `knowledge_grants` (ADR 0081): the subject is a person, a group (ADR 0160), a
    project or the organisation; the only role of this record is `viewer`. A reader is a signed-in member:
    there is no address that works without a session, and nothing is served to anyone outside the organisation.
+   As built (S95-06): a grant also carries `owner_user_id`, the head's owner, so that the policy of the grants
+   names the owner without reading `artifact_heads`, whose policy reads the grants; a person is named by their
+   id (an address given to the route is resolved to a member, and never stored), the organisation by its id,
+   and an artifact has at most 100 grants. A machine account is neither a subject nor a reader. Deleting one
+   of the organisation's own groups removes the grants that name it; a group that comes from the identity
+   provider's claim is a name the platform does not own. A group is stored under one spelling, its bare name,
+   so that deleting it, or renaming it from the identity provider, removes every grant of it. A membership
+   that ends removes the grants on what the person shared there, which nobody else could unshare, and those
+   that name them; an artifact left with no grant publishes nothing. The artifacts themselves wait for point
+   12.
 8. **One function decides.** `artifact_access.readable(principal, head)` is the owner, or a grant that names
    the person, one of their groups, a project they read or the organisation. Every route, MCP tool, listing
    and search result goes through it. Removing a grant answers 404 at the next request: nothing is cached
-   between the grant and the read.
+   between the grant and the read. As built (S95-06): the function answers what the caller is, `owner` or
+   `reader`, because a reader sees less, and `artifact_access.owns` stays the question for every gesture that
+   decides something. A project grant covers the **members of the project**, as a knowledge grant does (ADR
+   0081), not everyone whose organisation-wide role reads every project: sharing with a project names a team,
+   and sharing with everyone is the organisation's grant. A reader is a member of the organisation now, at any
+   level, and so is the owner: an artifact whose owner holds no role in the organisation has no reader. The
+   organisation's setting (point 10) is read at every read as well: turning it down stops what was shared
+   before. On PostgreSQL the policies of point 3 widen to match: a session whose stated subjects
+   (`app.current_subjects`, set by the reader's doors as `app.current_user` is) name a grant selects that
+   grant, its head while a version is published, and the one revision that is published. The database trusts
+   the stated subjects as it trusts the stated user; the setting and which columns of the head a reader is
+   answered are the application's. As built (S95-09): the MCP door lists and reads through the same functions,
+   with two tools of their own, `list_my_artifacts` and `read_my_artifact` (the door's `read_artifact` stays
+   the work item's), on the root door and for a token that is not bound to a project. They need the door's
+   read scope and no scope of their own, answer everyone who may not read with the words they have for an id
+   that does not exist, and write nothing. An external agent (ADR 0033) has them only when its version names
+   each in full: its patterns were written for the organisation's work, not for its person's documents. What
+   others wrote is handed over inside a fence whose tags carry a marker drawn for the answer, so that a
+   shared document cannot close it and speak for the platform to its reader's agent.
+   As built (S95-16): the organisation's search (ADR 0266) finds a reader's
+   artifacts by `published_title`, never by the title the head has now.
 9. **A reader sees the published version.** Sharing publishes one version (`published_version`). The versions
    the owner writes afterwards are theirs alone until they publish again. A reader gets that revision (its
    content, its exports, its digest), its producer and its provenance, and nothing else: not the discussion,
-   not the other versions, not the sources.
+   not the other versions, not the sources. As built (S95-06): `published_at` says when `published_version`
+   last moved, and is what the listing of what is shared with a person sorts on, since the date of the last
+   write would tell a reader that a later version exists. The title and the layout belong to the artifact and
+   move with every write, so `published_title` and `published_layout` keep what they were when the version was
+   published: a reader is shown those, and their exports are named and laid out by them. They are the
+   artifact's at that moment, not the version's: an owner who shares an older version shares it under the
+   title the artifact has now. The producer a reader is told is `assistant`, without the discussion's id, with
+   the owner's name. A reader who asks for another version is answered as for an artifact that does not exist,
+   whether the artifact has that version or not. The first share publishes the latest version unless it names
+   one; a later share adds a reader and never moves the published version (409 `already_published`); removing
+   the last grant clears it, and the artifact stays kept. No tool publishes: `write_artifact` and
+   `edit_artifact` make versions only.
 10. **What it was made from is recorded, and shown before it is shared.** Each revision snapshots its
     `provenance`: the references, never the content, of what the discussion had read when it was written
     (knowledge bases, connectors called as the person, dropped files, the web), taken from the journal ADR
@@ -108,22 +150,139 @@ Claude in its public documentation):
     share dialog names them and says the plain fact: a reader gets what the artifact says, whatever their own
     rights at the source. A restricted revision is shared only after a second confirmation that names the
     restricted sources. An organisation setting `artifacts.sharing` (`all`, the default; `not_restricted`;
-    `off`) lets an administrator refuse more.
+    `off`) lets an administrator refuse more. As built (S95-05): the snapshot reads the rows the discussion
+    keeps of its own calls (`knowledge.cited`, `turn.source`, `turn.step`, `input.images`; ADR 0235 §5 and
+    §6), because the reads journal of §4 names neither the base nor the document of a knowledge search, and
+    asks that journal only whether a web search was booked; `restricted` is a restricted read in the sense of
+    ADR 0114, not the discussion's mark, which a file of the person's sets too (ADR 0238 §5): the mark names
+    its first reason only, so it now also remembers a restricted read made after a file, and it is itself kept
+    in the provenance as `tainted`. As built (S95-06): the setting and the confirmation apply to a share and
+    to a publish alike, and the confirmation is asked for every share of a restricted version, not once per
+    artifact: it is given for a reader, and for a version the owner names (422 for a confirmation without
+    `version`), never for whatever happens to be the latest. A stored setting that is not one of the three,
+    and an organisation that cannot be read, count as `off`. The refusals carry a `code` (`sharing_off`,
+    `restricted_not_shared`, `restricted_confirmation_required` with the restricted sources' labels). A reader
+    is shown the provenance of the published version: labels and references, which are identifiers and open
+    nothing, but do say that a source exists.
 11. **Told by a link, and audited.** Sharing with a person queues a personal notice of a new kind,
     `artifact_shared` (ADR 0246: a reference and a link, never the content). A group, a project or the
     organisation is not notified member by member. `artifact.keep`, `artifact.share`, `artifact.unshare`,
     `artifact.publish` and `artifact.erase` each leave one audit row, and so does the first read of a version
-    by each reader (`artifact.read`): who, which head and version, never the content.
+    by each reader (`artifact.read`): who, which head and version, never the content. As built (S95-06): the
+    notice's reference is the artifact's id, so a share asked again queues nothing and sharing, unsharing and
+    sharing again tells a person once, and its line is one fixed sentence: the title and the owner's name are
+    not in it either. The delivery asks the reader's door: a person who would not be handed the artifact at
+    that moment is told nothing. A first read is one row of `artifact_reads` per head, version and reader,
+    which is what makes the audit row a first read's only; the owner's own reads are not audited.
 12. **Erased with its owner.** The erasure by user (ADR 0133 §6) deletes the person's heads, revisions
     and grants (an export is never stored, point 4), bytes first and rows after, as task artifacts are; their readers then get 404. Grants
     that name an erased person go with them. The erasure by subject deletes the revisions whose provenance
-    names the subject.
+    names the subject. As built (S95-08): the erasures of ADR 0133 §6 are an installation's, so a head
+    remembers the installation whose discussion wrote it (`artifact_heads.installation_id`), and each erasure
+    reaches that installation's artifacts and no other installation's. A copy of a work item's output (point 14)
+    belongs to no installation: what the erasures do with it is said there, and what the retention does once its
+    owner left. A person removed from the
+    organisation still asks theirs. The snapshot of §10 holds references and never a subject, so a revision names the subject when its
+    discussion had read about it by the time it was written, which the reads journal says. A head left with no
+    revision goes; one whose published revision went is published to nobody, and no other version is published
+    in its place. A head that stays loses its title and its layout, the published ones too: a revision records
+    neither, so nothing says what an earlier one was called, and what a later write said must not stay. It is
+    then called by its name, which its first version gave it, before the read. The retention erases a head nobody kept whose discussion is gone, thirty days after its last
+    write.
 13. **Ask still runs no code.** A deliverable that needs data crunched, a chart computed or an existing file
     edited is the work of a run (`run_task`, ADR 0239's pattern): the run writes its files in
     `.tranibor/outputs/`, they are artifacts of its work item, and the same panel shows them.
 14. **A work item's output is shared the same way, later.** It gets a head when a person who reads the work
     item shares it (story S95-11); until then the project's rights are the only door. A workflow may then
-    declare that an output is published to an audience when its step ends (S95-12, a contract change).
+    declare that an output is published to an audience when its step ends (S95-12, a contract change). As
+    built (S95-11): the head is the **sharer's own**, and its revision is a **copy** of the work item's at the
+    version they chose, with the same content, type and digest, its bytes under the head's own key. The work
+    item's artifact does not move: its project goes on reading it under the project's rights, and nothing of
+    the work item is reachable from the copy, so points 3, 8 and 9 hold unchanged. The head remembers where it
+    came from (`source_work_item_id`, and `source_version` on each revision): one head per person, work item
+    and output, and publishing a later version of the work item copies it as the head's next revision.
+    - **Who shares**: a person, never a machine account, who reads the work item **now**, by the function that
+      serves its content (its project's rights and the mark of ADR 0114), asked at every share and at every
+      publication, not only at the first; whoever may not gets that route's own answer. They also hold a role in
+      the organisation, as every owner of a head does. An owner who no longer reads the work item keeps the copy,
+      and it stays shared: its readers got what the owner could give, and the owner's right to withdraw it does
+      not depend on the work item. Nothing more is shared or published from it.
+    - **What a reader is told**: what point 9 says, and "an output of a ticket" with the output's name as the
+      provenance: never the work item's id, key, title, project or run. The owner is told which work item, with
+      a link, while they read it.
+    - **Restricted**: the copy is restricted when a restricted base marks the work item at that moment, and
+      point 10 applies. The mark of ADR 0114 covers what was written before it and is read as it is now, so a
+      work item marked **after** the share stops the reads at the next request, until its owner confirms again:
+      what they confirm is published as a restricted revision of the same content.
+    - **What is not shared**: a file a caller handed to the work item, which is no output of it; a level, a
+      metric, a key-value and a diff, which are read on the work item; more than 10 MiB; more than 50 outputs of
+      one work item per person.
+    - **Erased with its work item**: deleting the work item or its project takes the copies with it, by foreign
+      key; the erasures that start from a work item call `person_artifacts.erase_copies`, which deletes the
+      copies' bytes first. A share and an erasure of the same work item happen one after the other: each
+      holds the work item's row before anything else of it, so the erasure sees the copy or the share finds
+      nothing to copy. The order is one everywhere: the work items, then every head, at once and by id, then
+      what hangs from them. A retention that clears a work item's old artifacts does not: a shared copy is kept
+      (point 6).
+    - **Erased with its owner, whichever assistant is asked.** The erasure by user is an installation's, and a
+      copy is nobody's but the person's: no discussion wrote it. So the erasure by user of **any** assistant of
+      the organisation also takes **every** copy the person holds there, and what names them on other people's
+      copies; what another assistant's discussions wrote waits for that assistant's own erasure. Left to "the
+      right one", a copy would be left by all, and a person who has several assistants would be told that
+      everything went while what they shared went on being read. It is the larger of the two readings, and loses
+      nothing: the work item keeps the original. The question says it before, and the answer counts the copies
+      apart (`artifact_copies`, beside `artifacts`).
+    - **Once the owner left the organisation**, their copies are read by nobody (point 8) and they are answered
+      404 on them. They erase them like the rest, through an assistant; the retention erases them in any case
+      **thirty days after** the owner lost their role, since an organisation may have no assistant, and nobody
+      could then ever do it. What a discussion wrote may be the only one, and waits for its owner; a copy is not.
+      The thirty days are for a membership that ended by mistake (a wrong click, an identity provider that for a
+      day maps nobody): back within them, the owner finds their copies, published to nobody, and shares again.
+      The day is written on the copy by the end of the organisation's role (`artifact_heads.owner_left_at`),
+      each time it ends; a role in a project that ends later does not move it, and neither does anything else.
+      `updated_at` could not be that day: it says when the artifact was last written, and an old copy would go at
+      once. A copy whose owner is gone and that holds no day is given the day of the first pass that sees it.
+    - **Erased with a subject**: the copies of the outputs of the task runs whose reads were about the subject,
+      whoever holds them, before those outputs. The export counts them with the other revisions
+      (`person_artifact_revisions`). A copy has no title and no layout of its own, so none is left to say what
+      an erased version said.
+    - **Never an orphan**: the retention of a head nobody kept whose discussion is gone (point 12) leaves copies
+      alone. The audit rows of an erasure name a copy by its id, with its work item's id and the output's name
+      (no name for an erasure by subject), never the work item's key or title.
+
+    As built (S95-12): a transition declares `publish: { report: { to: [project, organisation, { group: <name> }] } }`,
+    an optional key of the workflow contract. It is the share above, made by the workflow in a person's name.
+    - **When**: once the step's result is accepted and its gates pass, or, on a person's transition, once they
+      approved. The interpreter alone knows that, so it calls, behind the marker `publish-outputs` asked only where
+      a transition declares the key, one activity per output after the state is written. A failure is recorded on
+      the ticket and never fails the step.
+    - **Who is acting**: the copy's owner is a person, with a role in the organisation, who reads the ticket now. In
+      order: the owner the workflow already publishes this output through; the responsible person once they
+      **accepted** (ADR 0247: an offer is no consent); the person who started the work item, as ADR 0097's rule
+      names them (a child's is its parent's); nobody, and then nothing is published. Never a machine account, the
+      workflow's author or the platform. So a responsible person who changes moves nothing while the first owner
+      qualifies: the readers keep one address. Once the owner no longer does (they left, or no longer read the
+      work item), the next person gets a copy of their own, **at a new address**; the former copy stays as its
+      owner left it and no longer moves. Publishing through somebody else's head was refused: the new person
+      would share what they do not own, or the former owner would answer for what they no longer read.
+    - **Whom**: the project, a group, or the organisation; the contract has no word for a person. Whoever saves the
+      workflow names a group or the organisation only as they could share with it by hand, so a machine account and
+      a template name the project alone; `artifacts.sharing: off` refuses them all. Every step asks again, of the
+      person it acts for.
+    - **Which version**: the one that was accepted, named at the acceptance and kept in the interpreter's
+      history, never read when the activity runs: what the step's run produced (`record_run_outcome` returns it),
+      or what the work item held when the person approved (the API reads it with the decision and sends it in
+      `HumanDecision.outputs`). So neither a later version nor a retry publishes content nobody accepted. Gone or
+      restricted, it is not replaced by another, and the timeline says why. Readers keep a newer accepted
+      version; a version the owner chose by hand, which no step published, is given to no other audience.
+    - **What waits for a person**: restricted content. Nothing confirms it for them.
+    - **The owner's gesture wins**: `output_publications`, one row per work item, output and owner, remembers the
+      subjects they stopped sharing with, or that they stopped altogether (the last reader removed, or the copy
+      erased), even before the workflow ever published. The workflow does not share with those again, nor go
+      round them through another person while they qualify, until they share again by hand; nor does it publish
+      again a version they went back from. A group that ends is not their gesture.
+    - **Once**: the row of the work item is locked, and an output already copied, published and granted is left as
+      it is, with no second event, audit row or notice.
 15. **Editions.** Everything above is in the core, for its one organisation. The enterprise layer may add,
     through the existing seams and with no licence check: a retention for kept artifacts, who may share with
     the whole organisation, corporate templates for exports, and any door that reaches outside the

@@ -110,6 +110,7 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
 const KIND_LABELS: Record<SearchKind, MessageKey> = {
   project: "shell.search.kindProject",
   work_item: "shell.search.kindWorkItem",
+  artifact: "shell.search.kindArtifact",
   agent: "shell.search.kindAgent",
   assistant: "shell.search.kindAssistant",
   workflow: "shell.search.kindWorkflow",
@@ -213,7 +214,8 @@ export function GlobalSearchDialog({ onClose }: { onClose: () => void }) {
           type: "link",
           href: hitHref(hit, org),
           title: hit.title,
-          detail: hit.detail,
+          // A layout has its name in the person's language; a sharer's name is shown as it is, "document" included.
+          detail: hit.layout ? t(`ask.artifactLayout.${hit.layout}`) : hit.detail,
         })),
       });
     }

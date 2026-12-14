@@ -8,6 +8,8 @@ import { courte } from "@/components/passages";
 import { ArtifactValue } from "@/components/artifact-value";
 import { ExportLinks } from "@/components/export-links";
 import { FileViewer, iconOf, useObjectUrl } from "@/components/file-viewer";
+import { isSharedOutput, ShareOutput } from "@/components/person-artifacts/share-output";
+import { TicketPage } from "@/components/ticket-page";
 import { Badge, Empty, ErrorNote, Select } from "@/components/ui";
 import { api, artifactExportUrl } from "@/lib/api";
 import {
@@ -25,6 +27,7 @@ import {
 } from "@/lib/artifacts";
 import { shortDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
+import { isPage } from "@/lib/pages";
 import type { Artifact, HandOff } from "@/lib/types";
 
 /**
@@ -245,6 +248,13 @@ function ArtifactPanel({
           </>
         )}
       </p>
+      {isSharedOutput(artifact) && (
+        <ShareOutput
+          itemId={itemId}
+          artifact={artifact}
+          latest={group.latest.version}
+        />
+      )}
       {content.error ? (
         <ErrorNote>
           <span data-testid="artifact-refused">
@@ -255,6 +265,8 @@ function ArtifactPanel({
         </ErrorNote>
       ) : !content.data ? (
         <Empty>{t("partsA.artifacts.loading")}</Empty>
+      ) : isPage(artifact.type) ? (
+        <TicketPage key={ref} itemId={itemId} artifact={artifact} blob={content.data} />
       ) : (
         <FileViewer file={artifact} blob={content.data} url={url} />
       )}

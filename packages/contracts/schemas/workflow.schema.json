@@ -576,6 +576,15 @@
             ]
           }
         },
+        "publish": {
+          "type": "object",
+          "description": "Which outputs the platform shares with an audience once this step is accepted (S95-12, ADR 0295 section 14): output name to its audience. An agent's or a job's step names its own outputs, shared when its result is accepted; a person's step names outputs the workflow produced before it, shared once the person approved. Absent, nothing is shared.",
+          "minProperties": 1,
+          "maxProperties": 10,
+          "additionalProperties": {
+            "$ref": "#/$defs/publication"
+          }
+        },
         "on_fail": {
           "$ref": "#/$defs/retry"
         },
@@ -680,6 +689,50 @@
           }
         }
       ]
+    },
+    "publication": {
+      "type": "object",
+      "description": "The audience of a published output: the workflow's project, a group of the organisation, the organisation. Never a person, never anyone outside the organisation.",
+      "required": [
+        "to"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "to": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "organisation"
+                ]
+              },
+              {
+                "$ref": "#/$defs/publicationGroup"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "publicationGroup": {
+      "type": "object",
+      "required": [
+        "group"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "group": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "A group of the organisation; `{project}` is the project's slug, as in a human actor's group."
+        }
+      }
     },
     "retry": {
       "type": "object",

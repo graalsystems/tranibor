@@ -143,6 +143,11 @@ UNKNOWN_DOING = "ask.step.lookingUp"
 UNKNOWN_TITLED = "ask.step.titled"
 UNKNOWN_USED = "ask.step.used"
 NOT_CONNECTED = "ask.stepNotConnected"
+#: The label key of a connector's call that ended, and what joins the two names its label says
+#: (`connector_titles`, `connector_read_of`).
+CONNECTOR_READ = "ask.step.family.connector.done"
+WEB_SEARCHED = "ask.step.web_search.done"
+_BETWEEN = " · "
 
 
 def _phrases() -> dict[str, str]:
@@ -583,8 +588,19 @@ def connector_titles(names: Iterable[str], shown: Mapping[str, str] | None = Non
     for name in names:
         prefix, separator, operation = name.partition(SEPARATOR)
         if separator and prefix and operation:
-            titles[name] = f"{(shown or {}).get(prefix, prefix)} · {operation}"
+            titles[name] = f"{(shown or {}).get(prefix, prefix)}{_BETWEEN}{operation}"
     return titles
+
+
+def connector_read_of(step: Mapping[str, Any]) -> tuple[str, str] | None:
+    """The need or connector, by the name people read, and the operation, a journaled `turn.step` row says
+    were read: what `connector_titles` joined, taken apart at its last joint, since a name an organisation
+    gave its connector may hold one and an operation does not. `None` for a step that is not a connector's,
+    and for one that did not end (`failed`: the person's account was not connected, nothing was read)."""
+    if step.get("label_key") != CONNECTOR_READ or step.get("state") != "done":
+        return None
+    prefix, separator, operation = str((step.get("params") or {}).get("what") or "").rpartition(_BETWEEN)
+    return (prefix, operation) if separator and prefix and operation else None
 
 
 def observing(
@@ -813,6 +829,7 @@ async def _give_artifacts(
                 title=head.title,
                 version=version,
                 layout=head.layout if head.layout in person_artifacts.LAYOUTS else None,
+                restricted=row.get("restricted") is True,
             )
         conversation.messages[index].artifacts = list(written.values())
 

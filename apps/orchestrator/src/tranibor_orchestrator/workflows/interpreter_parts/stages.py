@@ -233,12 +233,13 @@ class StagesMixin(InterpreterBase):
             self.cost_usd = float(spend["ticket_cost_usd"])  # the ledger: models AND tools
         else:
             self.cost_usd += float(spend.get("cost_usd", 0.0))
-        await execute_on_its_queue(
+        recorded = await execute_on_its_queue(
             stage_activities.record_run_outcome,
             {"project_id": params.project_id, "run_id": run_id, "result": result},
             start_to_close_timeout=timedelta(minutes=1),
             retry_policy=DEFAULT_RETRY,
         )
+        self.accepted_versions = dict((recorded or {}).get("outputs") or {})  # if its result is (S95-12)
         return spend
 
     async def _run_stopped(

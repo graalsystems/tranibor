@@ -9420,7 +9420,7 @@ stories:
     size: S
     depends_on: [S95-06]
     acceptance:
-      - "list_artifacts and read_artifact answer for the caller's own artifacts and for the published version of those shared with them, through the same function as the console"
+      - "list_my_artifacts and read_my_artifact answer for the caller's own artifacts and for the published version of those shared with them, through the same function as the console"
       - "A token without the read scope, and a caller with no grant, are refused as for an artifact that does not exist"
   - id: S95-10
     title: "docs(adr): a page that runs, HTML, Mermaid and charts in a frame that cannot reach the network"
@@ -9462,3 +9462,40 @@ stories:
     depends_on: [S95-03]
     acceptance:
       - "A Markdown artifact of a work item is exported to docx, pptx and xlsx by the same route and cache as a person's, under the project's rights"
+  - id: S95-14
+    title: "feat(charts,api): a deployment declares its content origin"
+    stream: S95
+    sprint: 4
+    priority: 3
+    size: S
+    depends_on: [S95-10]
+    acceptance:
+      - "The chart renders an ingress rule for the content host and refuses one equal to the console's or the API's host"
+      - "The content host answers the shell, the page and the libraries only, never reads or sets a cookie and never redirects"
+      - "A local install reached as localhost declares 127.0.0.1, and a deployment that declares nothing runs no page and says why"
+      - "The session cookie has no Domain, and a test fails if one is added"
+  - id: S95-15
+    title: "feat(api,web,plugin): a page and a diagram run in the frame"
+    stream: S95
+    sprint: 5
+    priority: 3
+    size: L
+    depends_on: [S95-14, S95-05, S95-03]
+    acceptance:
+      - "A hostile page tries each line of ADR 0301's table on Chromium, Firefox and WebKit against listeners: lines 1 to 4 and 9 hold, and line 5 is recorded as failing"
+      - "The routes refuse a request that is not a frame's, an expired or foreign token, a revision whose bytes changed, and a restricted or tainted revision"
+      - "A page loads on a click and a diagram at once; the console's JavaScript budget is unchanged and the libraries are counted apart"
+      - "write_artifact takes the layouts page and diagram, and an html or mermaid output of a run is shown by the same frame"
+      - "The organisation setting artifacts.pages says which pages run: none, those made from no outside source (the default), or also those made from sources"
+  - id: S95-16
+    title: "contract(api), feat(api,web): the search finds a person's artifacts and those shared with them"
+    stream: S95
+    sprint: 4
+    priority: 3
+    size: S
+    depends_on: [S95-07]
+    acceptance:
+      - "The search finds the caller's own artifacts by their title, and those shared with them by the title they were published under"
+      - "The caller's own are those the Artifacts page lists: one they did not keep is in its discussion, and not found here"
+      - "A title the owner wrote after publishing is not found by a reader, and an artifact with no grant is absent for everyone else, an administrator included"
+      - "A result opens the artifact's page"

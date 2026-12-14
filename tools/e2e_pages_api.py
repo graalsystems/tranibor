@@ -1,0 +1,153 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The real API and its content host behind the hostile page (`apps/web/e2e-pages/`, S95-15, ADR 0301).
+
+The journeys of that folder write pages meant to escape their frame, open them in the console with real
+browsers, and read what other servers received. This launcher starts the API on fakes (`TRANIBOR_FAKES=1`)
+with a throwaway SQLite database, as `e2e_live_api.py` does, on one port and under two names: `localhost` is
+the API and `127.0.0.1` is the content host, as in a local install. Around it, for the tests alone:
+
+- `POST /e2e/pages` writes an artifact of the signed-in administrator, as Ask's tool does;
+- every request whose address carries `e2e-canary`, or that a browser says it makes in advance
+  (`Sec-Purpose`), is remembered, whichever name it came under: whether it carried a cookie, what it was
+  answered, and the route that answered it, if one was reached. `GET /e2e/canaries` gives them and forgets
+  them.
+
+Usage: `uv run python tools/e2e_pages_api.py <port> <console URL>`. Never an install's entry point.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+from urllib.parse import parse_qs
+
+if TYPE_CHECKING:
+    from starlette.types import ASGIApp, Receive, Scope, Send
+
+ADMIN = "admin@northwind.dev"
+ORG = "northwind"
+
+
+class Harness:
+    """ASGI: the two addresses above, then the API as it ships."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+        self.canaries: list[dict[str, Any]] = []
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] in {"http", "websocket"}:
+            headers = {key.decode(): value.decode() for key, value in scope["headers"]}
+            tag = parse_qs(scope["query_string"].decode()).get("e2e-canary")
+            if tag or "sec-purpose" in headers:
+                await self._remember(tag[0] if tag else "in-advance", headers, scope, receive, send)
+                return
+            if scope["path"] == "/e2e/pages":
+                await _answer(send, {"id": await _write(json.loads(await _body(receive)))})
+                return
+            if scope["path"] == "/e2e/canaries":
+                heard, self.canaries = self.canaries, []
+                await _answer(send, heard)
+                return
+        await self.app(scope, receive, send)
+
+    async def _remember(
+        self, tag: str, headers: dict[str, str], scope: Scope, receive: Receive, send: Send
+    ) -> None:
+        canary: dict[str, Any] = {
+            "tag": tag,
+            "path": scope["path"],
+            "cookie": "tranibor_session=" in headers.get("cookie", ""),
+            "host": headers["host"],
+            "purpose": headers.get("sec-purpose"),
+            "site": headers.get("sec-fetch-site"),
+            "status": None,
+            "route": None,
+        }
+        self.canaries.append(canary)
+
+        async def answered(message: Any) -> None:
+            if message["type"] == "http.response.start":
+                canary["status"] = message["status"]
+                # The router writes it in the scope when a path is its own: absent, no handler ran.
+                canary["route"] = getattr(scope.get("route"), "path", None)
+            await send(message)
+
+        await self.app(scope, receive, answered)
+
+
+async def _body(receive: Receive) -> bytes:
+    body = b""
+    while True:
+        message = await receive()
+        body += bytes(message.get("body", b""))
+        if not message.get("more_body"):
+            return body
+
+
+async def _answer(send: Send, value: Any) -> None:
+    headers = [(b"content-type", b"application/json")]
+    await send({"type": "http.response.start", "status": 200, "headers": headers})
+    await send({"type": "http.response.body", "body": json.dumps(value).encode()})
+
+
+async def _write(what: dict[str, Any]) -> str:
+    """One version of an artifact of the administrator, through the one function the tools write with."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import Organization, User
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.object_store import object_store
+    from tranibor_api.services import person_artifacts
+
+    clean = {"sources": [], "truncated": False, "tainted": False}
+    async with session_scope(orgs="*") as session:
+        org = (await session.execute(select(Organization).where(Organization.slug == ORG))).scalar_one()
+        user = (await session.execute(select(User).where(User.email == ADMIN))).scalar_one()
+        head, _ = await person_artifacts.write_revision(
+            session,
+            object_store(),
+            org_id=org.id,
+            owner_user_id=user.id,
+            # A discussion of its own each time: one holds 50 artifacts at most.
+            origin=what["name"],
+            name=what["name"],
+            type_=what.get("type", "html"),
+            data=what["content"].encode(),
+            layout=what.get("layout", "page"),
+            title=what["title"],
+            provenance=what.get("provenance", clean),
+        )
+        return head.id
+
+
+def main(argv: list[str]) -> None:
+    port = int(argv[1]) if len(argv) > 1 else 8775
+    os.environ |= {
+        "TRANIBOR_PUBLIC_URL": argv[2] if len(argv) > 2 else "http://localhost:3500",
+        "TRANIBOR_CONTENT_ORIGIN": f"http://127.0.0.1:{port}",
+        "TRANIBOR_ENV": "test",
+        "TRANIBOR_FAKES": "1",
+        # `?as=<email>` signs in without an identity provider; refused outside dev and test.
+        "TRANIBOR_DEV_LOGIN_ENABLED": "true",
+        "TRANIBOR_DEV_ADMIN_EMAILS": ADMIN,
+        "TRANIBOR_BOOTSTRAP_ORG": ORG,
+        "TRANIBOR_BOOTSTRAP_ORG_NAME": "Northwind",
+        "TRANIBOR_BOOTSTRAP_ADMINS": ADMIN,
+    }
+    with tempfile.TemporaryDirectory(prefix="tranibor-e2e-pages-") as folder:
+        os.environ["TRANIBOR_DATABASE_URL"] = f"sqlite+aiosqlite:///{Path(folder) / 'tranibor.db'}"
+
+        import uvicorn
+        from tranibor_api.main import app
+
+        config = uvicorn.Config(Harness(app), host="127.0.0.1", port=port, log_level="warning")
+        asyncio.run(uvicorn.Server(config).serve())
+
+
+if __name__ == "__main__":
+    main(sys.argv)

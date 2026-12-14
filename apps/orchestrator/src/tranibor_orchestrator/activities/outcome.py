@@ -22,6 +22,7 @@ from tranibor_api.db.models import Finding as FindingRow
 from tranibor_api.services import (
     DecidedBy,
     expire_pending,
+    outputs_to_store,
     persist_event,
     record_cost,
     record_decisions,
@@ -32,7 +33,7 @@ from tranibor_api.services.budget_alerts import unsent_month_alerts
 from tranibor_api.services.budgets import ticket_budget, ticket_spent
 from tranibor_api.services.finding_types import workflow_of
 from tranibor_api.services.model_catalogue import priced_spend
-from tranibor_api.services.tickets import outputs_to_store
+from tranibor_api.services.receipts import produced_files
 from tranibor_contracts import CHANGE_REQUEST, EventType, StageInput, StageResult, StageStatus
 from tranibor_contracts.enums import RunCredential
 from tranibor_contracts.open_lists import STORED
@@ -373,16 +374,24 @@ async def record_run_outcome(payload: dict[str, Any]) -> dict[str, Any]:
         # After `documents` is final: recording flushes, and a later in-place change of the same
         # dict would no longer be seen.
         project = await session.get(Project, run.project_id)
+        versions: dict[str, int] = {}
         if project is not None:
             await expire_pending(session, run, project)  # a request nobody answered ends with its run
-            await record_inline_outputs(
+            types = dict(((run.stage_input or {}).get("transition") or {}).get("output_types") or {})
+            rows = await record_inline_outputs(
                 session,
                 org_id=project.org_id,
                 item=item,
                 run=run,
                 outputs=outputs_to_store(outputs, declared_outputs),
-                types=dict(((run.stage_input or {}).get("transition") or {}).get("output_types") or {}),
+                types=types,
             )
+            # The versions this run produced, kept in the workflow's history: accepting its result accepts
+            # these, and a publication publishes them whatever is written afterwards (S95-12). None for an
+            # answer the content guard held back, whose files are written already.
+            if result.status == StageStatus.DONE:
+                files = [name for name in declared_outputs if name in types]
+                versions = await produced_files(session, run, files) | {r.name: r.version for r in rows}
         # The change the step proposes: its `change_request` link (ADR 0181 C1).
         change_request = result.artifacts.link(CHANGE_REQUEST)
         if change_request:
@@ -390,7 +399,7 @@ async def record_run_outcome(payload: dict[str, Any]) -> dict[str, Any]:
         if result.status == StageStatus.DONE and project is not None and run.backend != JOB_BACKEND:
             await _record_declared_confidences(session, project, item, run, result, declared_outputs)
         recorded = await _persist_findings(session, run, item, result)
-        outcome = {"recorded": True, "status": run.status, "findings": recorded}
+        outcome = {"recorded": True, "status": run.status, "findings": recorded, "outputs": versions}
     if outcome["status"] == "failed":
         await _keep_the_lesson(payload["run_id"])
     return outcome

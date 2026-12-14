@@ -256,6 +256,8 @@ is the second wall, on the store itself. The gateway and the memory are not wall
 call them by design (the model, the memory's MCP), with a per-run key.
 */}}
 {{- $stores := list }}
+{{- /* The API and the orchestrator, under either value of their name (ADR 0226, R9b). */}}
+{{- $platform := list "tranibor-api" "choregos-api" "tranibor-orchestrator" "choregos-orchestrator" }}
 {{- if .Values.global.database.embedded }}
 {{- /* The platform's own clients under either value of their name (ADR 0226, R9b; former name, read until 0.32.0 (ADR 0226)); the release's
        (`-litellm`, `-temporal`) keep theirs. */}}
@@ -276,12 +278,13 @@ call them by design (the model, the memory's MCP), with a per-run key.
 {{- $stores = append $stores (dict "pod" "choregos-postgresql" "port" 5432 "clients" $pgClients) }}
 {{- end }}
 {{- if .Values.global.temporal.embedded }}
-{{- $stores = append $stores (dict "pod" "choregos-temporal" "port" 7233 "clients" (list "tranibor-api" "choregos-api" "tranibor-orchestrator" "choregos-orchestrator")) }}
+{{- $stores = append $stores (dict "pod" "choregos-temporal" "port" 7233 "clients" $platform) }}
 {{- end }}
-{{- /* ADR 0208: the embedded object store takes the API (it is the only reader and writer), the backup
-       and the Job that makes its bucket. A runner never receives its keys, and the policy keeps it away. */}}
+{{- /* ADR 0208: the embedded object store takes the API, the orchestrator (it copies the file a workflow
+       publishes, S95-12), the backup and the Job that makes its bucket. A runner never receives its keys,
+       and the policy keeps it away. */}}
 {{- if (.Values.global.objectStore).embedded }}
-{{- $stores = append $stores (dict "pod" "choregos-objectstore" "port" 9000 "clients" (list "tranibor-api" "choregos-api" "tranibor-backup" "choregos-backup" "tranibor-restore" "choregos-restore" "choregos-objectstore-bucket")) }}
+{{- $stores = append $stores (dict "pod" "choregos-objectstore" "port" 9000 "clients" (concat $platform (list "tranibor-backup" "choregos-backup" "tranibor-restore" "choregos-restore" "choregos-objectstore-bucket"))) }}
 {{- end }}
 {{- range $stores }}
 ---

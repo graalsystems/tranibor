@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { OrgArtifactsPagesCard } from "@/components/admin/artifacts-pages";
+import { OrgArtifactsSharingCard } from "@/components/admin/artifacts-sharing";
 import { OrgLanguageCard } from "@/components/admin/org-language";
 import { OrganisationCard } from "@/components/admin/organisation-card";
 import { PolicyCeilingCard } from "@/components/admin/policy-ceiling";
@@ -25,6 +27,8 @@ export default function AdminPage() {
       <PolicyCeilingCard org={org} canEdit={orgAdmin} />
       <OrgToolScriptsCard org={org} canEdit={orgAdmin} />
       <OrgStartWorkflowsCard org={org} canEdit={orgAdmin} />
+      <OrgArtifactsSharingCard org={org} canEdit={orgAdmin} />
+      <OrgArtifactsPagesCard org={org} canEdit={orgAdmin} />
       <OrgLanguageCard org={org} canEdit={orgAdmin} />
     </div>
   );

@@ -32,7 +32,10 @@ the per-project kinds unsearchable for an organisation with many projects.
    `visible_to` the caller (a personal base to its holder alone), members for who reads them
    organisation-wide (`member:read` at the organisation, never a machine account). A kind the caller may
    not read is absent, not refused; a stranger to the organisation gets 403 before the lookup. The rows are
-   read under the session's row-level security like every route.
+   read under the session's row-level security like every route. Amended by S95-16: a tenth kind, the artifacts
+   of a person (ADR 0295), comes after the work items, and finds what the console's Artifacts page lists, the
+   caller's own that they kept by their title and those shared with them by the title they were published
+   under, through a door of `services/person_artifacts.py`.
 3. **The console's pages are found by the console.** Its navigation entries, and the administration's for
    an organisation administrator, are matched in the browser: they are the console's, not data.
 4. **A dialog over the page.** The top bar's field, Ctrl+K (Cmd+K) and "/" outside a field open a large
