@@ -1345,8 +1345,11 @@ The runner keeps it on its side (`packages/runner/src/tranibor_runner/subscripti
 personal outpost's daemon started with `TRANIBOR_RUN_CREDENTIAL=subscription`, the provider in
 `TRANIBOR_RUN_PROVIDER` and the token in the runner's environment (`CLAUDE_CODE_OAUTH_TOKEN`):
 
-- **Only at an outpost.** Without `TRANIBOR_RUN_PLACE=outpost:<id>` the run stops before anything of it starts,
-  with exit code 75 (`SUBSCRIPTION_OFF_RUNNER`) and `run.failed` at the phase `credential`.
+- **Only at an outpost, or on the platform when lent to it.** Without `TRANIBOR_RUN_PLACE=outpost:<id>`, or
+  `platform` (exactly), which the platform's executor says for a run whose work owner lent their subscription
+  ([ADR 0297](adr/0297-a-person-may-lend-their-own-subscription-to-the-platform-s-executors-for-their-own-runs.md) §7), the run stops before anything of it starts, with exit code 75
+  (`SUBSCRIPTION_OFF_RUNNER`) and `run.failed` at the phase `credential`. Everything below holds at either
+  place.
 - **No gateway.** The agent gets no model listener, and none of `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`,
   `ANTHROPIC_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `GEMINI_API_KEY` and `GOOGLE_GEMINI_BASE_URL`,
   even when the runner's own environment has them: an API key would silently outrank the subscription. A gateway
@@ -1492,12 +1495,37 @@ start of a run of that person's, the executors. What holds the token, and what d
   user's, and answers nothing while the switch is off, for another user, for another provider and for another
   organisation; `lent_providers` reads the store's metadata, never a value.
 - **Withdrawn at once.** `DELETE` removes the sealed row; a second one is a 404.
+- **Placed by the policy's order, for the work owner alone** (S89-92, `tranibor_core.placement.decide`). A
+  run that stays on the platform goes on its work owner's lent subscription only where
+  `sandbox.personal_runner.credential` lists `subscription` before `gateway`, or alone; placement is told
+  which providers that person lent (the store's metadata), never the initiator's or a teammate's. A project
+  that is not a personal space also needs the organisation's `project_subscriptions`. Where the switch is
+  off placement reads nothing of it.
+- **Opened by the activity that starts the run, for its executor only.** `start_run` reads the token by the
+  run's recorded work owner and puts it in `StageJobSpec.subscription_token`, a field left out of every dump
+  and print of the specification: it is in no workflow or activity payload, not in `StageInput`, not on the
+  `runs` row, not in the specification's variables. No gateway key is minted beside it. Withdrawn, or the
+  switch turned off, since the run was placed, the start is refused (`lent_subscription_withdrawn`,
+  `lent_subscriptions_off`) and the run is not moved to the organisation's gateway.
+- **In the run's own Secret, for that run's runner.** Each executor writes it where it writes the run token
+  (`lent-subscription` in the run's Kubernetes Secret for `k8s_job`, `tekton` and `agent_sandbox`, which seals
+  it to the pod's key; a job secret for `aca`; docker's own environment for `local_docker`) and names
+  `CLAUDE_CODE_OAUTH_TOKEN` for that run's runner container, by reference: the value is in no pod, Job,
+  PipelineRun or claim, and on no command line. A run without a lent subscription names no such variable.
+  The Secret goes with the run.
+- **Then the runner's own rules.** With `TRANIBOR_RUN_PLACE=platform` the runner does what it does at an
+  outpost (the bullets of the section above): no gateway variable, the token by name to the vendor's CLI and
+  to nothing else, everything it sends scrubbed by the exact value.
 
 Test: `apps/api/tests/test_lent_subscriptions.py`; the page's card,
-`apps/web/tests/my-lent-subscription.test.tsx`.
+`apps/web/tests/my-lent-subscription.test.tsx`; the run's side,
+`packages/core/tests/test_placement_lent.py`, `apps/orchestrator/tests/test_lent_subscription_runs.py`,
+`packages/adapters/tests/test_lent_subscription_executors.py`,
+`packages/runner/tests/test_subscription_run.py::test_a_lent_run_runs_at_the_platform_s_executor_on_its_person_s_token`.
 
 Not covered: whoever holds `TRANIBOR_SECRETS_KEKS` and the database opens a lent token, as every sealed
-secret. Nothing checks that the token is of an account of the person who pasted it, nor that it is still
+secret, and whoever reads the Secrets of the runners' namespace reads it while a run of its owner lives, as
+they read that run's token and gateway key. No run on a real cluster, and no real token, proved the path. Nothing checks that the token is of an account of the person who pasted it, nor that it is still
 valid: the vendor is never called. A switch turned off again leaves the sealed rows in `org_secrets`, unread
 (`token_for` answers nothing) and out of their owners' reach (the routes are 404) until it is turned on again
 or an operator deletes the rows named `user/%/subscription/%`. The vendor's terms are read, not proven

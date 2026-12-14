@@ -1,0 +1,21 @@
+{
+  "name": "legacy-mixed-resolve",
+  "description": "resolve reads a mixed document as legacy (danger becomes danger-text)",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "id": "mixed",
+        "product_name": "Mixed",
+        "default_mode": "dark",
+        "tokens": {
+          "dark": {
+            "danger": "#ff6363",
+            "ok": "#35d399"
+          },
+          "light": {}
+        }
+      }
+    }
+  ]
+}

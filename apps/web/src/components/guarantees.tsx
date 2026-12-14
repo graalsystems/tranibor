@@ -87,7 +87,7 @@ export function Guarantees({ events }: { events: RunEventDto[] }) {
                       ? "text-warn"
                       : verdict.passed
                         ? "text-ok"
-                        : "text-danger"
+                        : "text-danger-text"
                   }
                 >
                   {verdict.pending ? "…" : verdict.passed ? "✓" : "✗"}

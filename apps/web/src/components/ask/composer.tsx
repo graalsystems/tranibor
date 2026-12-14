@@ -179,7 +179,7 @@ export function Composer({
       <div
         className={cn(
           "rounded-panel border bg-raised shadow-raised transition-colors duration-150",
-          dragging ? "border-dashed border-accent bg-accent-soft" : "border-line-strong focus-within:border-ink-subtle",
+          dragging ? "border-dashed border-primary bg-primary-subtle" : "border-line-strong focus-within:border-ink-subtle",
         )}
       >
         {files && <FileChips chips={attached.chips} onRemove={attached.remove} />}
@@ -257,7 +257,7 @@ export function Composer({
                 data-testid="research-switch"
                 className={cn(
                   "h-8 rounded border px-3 text-xs font-medium transition-colors pointer-coarse:h-10",
-                  research.on ? "border-accent-line bg-accent-soft text-accent-strong" : "border-transparent text-ink-muted hover:bg-surface-muted hover:text-ink",
+                  research.on ? "border-primary-line bg-primary-subtle text-primary-text" : "border-transparent text-ink-muted hover:bg-surface-muted hover:text-ink",
                 )}
               >
                 {t("ask.research.switch")}
@@ -265,7 +265,7 @@ export function Composer({
             )}
             {tools}
             {dragging && files && (
-              <span className="truncate px-1 text-xs text-accent-strong" role="status">
+              <span className="truncate px-1 text-xs text-primary-text" role="status">
                 {t("ask.dropHere")}
               </span>
             )}
@@ -309,7 +309,7 @@ export function Composer({
         </div>
       </div>
       {attached.notes.map((note) => (
-        <p key={note} className="px-3 text-xs text-danger" role="alert">
+        <p key={note} className="px-3 text-xs text-danger-text" role="alert">
           {note}
         </p>
       ))}

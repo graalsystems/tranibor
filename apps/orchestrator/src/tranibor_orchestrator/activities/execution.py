@@ -24,15 +24,27 @@ from tranibor_adapters.executor.log_archive import archive_run_logs
 from tranibor_api.db.models import Run, RunEvent, WorkItem
 from tranibor_api.db.session import limit_to_organisations, release_connection
 from tranibor_api.security import mint_run_token
-from tranibor_api.services import persist_event
+from tranibor_api.services import lent_subscriptions, persist_event
 from tranibor_contracts import EventType, StageInput, StageResult, StageStatus, wire
 from tranibor_contracts.enums import RunCredential
 from tranibor_contracts.open_lists import STORED
 from tranibor_core import ExecRef, ExecStatus, StageJobSpec, telemetry, utcnow
 from tranibor_core.agent_isolation import AGENT_ISOLATION_ACCEPT_ENV, NONE_ACCEPTED
-from tranibor_core.domain import QUEUE_TIMEOUT
+from tranibor_core.domain import (
+    LENT_SUBSCRIPTION_ENV,
+    QUEUE_TIMEOUT,
+    RUN_CREDENTIAL_ENV,
+    RUN_PLACE_ENV,
+    RUN_PROVIDER_ENV,
+)
 from tranibor_core.hosted import agent_container
-from tranibor_core.placement import refusal_at_start
+from tranibor_core.placement import (
+    LENT_SUBSCRIPTION_WITHDRAWN,
+    LENT_SUBSCRIPTIONS_OFF,
+    PLATFORM,
+    provider_of,
+    refusal_at_start,
+)
 from tranibor_core.production import ENVIRONMENT_VARIABLE
 from tranibor_core.redaction import REDACTED
 from tranibor_core.run_closure import close_run, status_of
@@ -43,7 +55,7 @@ from ..config import get_settings
 from ..gitops import PRIVATE_RANGES
 from .base import db, project_bundle, without_secrets
 from .outcome import close_run_spend
-from .placement import JOB_BACKEND, placed_mode, placed_on_a_runner, start_facts
+from .placement import JOB_BACKEND, on_a_lent_subscription, placed_mode, placed_on_a_runner, start_facts
 from .remote import mint_remote_token
 from .run_key import mint_run_key
 
@@ -236,6 +248,52 @@ def _refuse_another_place(executor: Any, spec: StageJobSpec, run: Run | None) ->
         raise _PlacedElsewhereError(*refusal)
 
 
+class _LentSubscriptionGoneError(ConfigurationError):
+    """A run placed on its work owner's lent subscription has none to start on (ADR 0297 §5)."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+async def _lent_subscription(
+    session: Any, bundle: Any, run: Run | None, spec: StageJobSpec
+) -> dict[str, Any]:
+    """What a run on a lent subscription starts with, and nothing for every other run (ADR 0297 §5): the
+    token its work owner lent, opened here and now, for the run's Secret only, and what tells the runner
+    where it is and on which credential. The work owner's as the run's row records them, never the
+    initiator's. Refused, never moved to the organisation's gateway (which would change who pays), when the
+    deployment stopped serving it or the person withdrew it since the run was placed."""
+    if not on_a_lent_subscription(run) or run is None:
+        return {}
+    provider = provider_of(run.backend)
+    if not lent_subscriptions.served():
+        raise _LentSubscriptionGoneError(
+            LENT_SUBSCRIPTIONS_OFF,
+            "the run was placed on a subscription its work owner lent to the platform, and this deployment "
+            "does not serve lent subscriptions (`TRANIBOR_LENT_SUBSCRIPTIONS`): it is not started on the "
+            "organisation's gateway instead",
+        )
+    name = provider.value if provider is not None else None
+    token = await lent_subscriptions.token_for(session, bundle.project.org_id, run.work_owner_user_id, name)
+    if token is None or name not in LENT_SUBSCRIPTION_ENV:
+        raise _LentSubscriptionGoneError(
+            LENT_SUBSCRIPTION_WITHDRAWN,
+            "the run was placed on a subscription its work owner lent to the platform, and none is lent any "
+            "more: they lend it again from their account, then the stage is replayed; it is not started on "
+            "the organisation's gateway instead",
+        )
+    return {
+        "subscription_token": token,
+        "env": {
+            **spec.env,
+            RUN_PLACE_ENV: PLATFORM,
+            RUN_CREDENTIAL_ENV: RunCredential.SUBSCRIPTION.value,
+            RUN_PROVIDER_ENV: name,
+        },
+    }
+
+
 def _capabilities_to_start(executor: Any, spec: StageJobSpec) -> frozenset[str]:
     """What the executor that will take THIS run can do, before it is started: a routing executor asks the one
     it would choose (which may refuse, as its `start` would)."""
@@ -360,6 +418,9 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             _refuse_another_place(bundle.adapters.executor, spec, run)
             # The executor that takes THIS run claims it at a person's runner (ADR 0262 §4): no token, no key.
             claims = CLAIM in _capabilities_to_start(bundle.adapters.executor, spec)
+            # Its work owner's lent subscription, or no start at all (ADR 0297 §5): read last, once the
+            # run is known to start here, and kept out of everything but the specification handed over.
+            spec = spec.model_copy(update=await _lent_subscription(session, bundle, run, spec))
         except ConfigurationError as refusal:
             await _fail_run_on_configuration(session, bundle, run, payload, stage_input.run_id, refusal)
             raise ApplicationError(
@@ -470,9 +531,15 @@ async def _gateway_key(session: Any, bundle: Any, run: Run | None, stage_input: 
     A job (ADR 0056) calls no model: it gets no key, minted or legacy. Nor does a remote agent
     (ADR 0062): it brings its own model. Nor does a run placed on a person's runner: it runs on that
     person's own subscription, through the vendor's CLI, and no key of the organisation's gateway is minted
-    for it, not even one the offer would then drop (ADR 0264 §3).
+    for it, not even one the offer would then drop (ADR 0264 §3). Nor does a run on a subscription its work
+    owner lent to the platform (ADR 0297 §5), for the same reason: a key beside the token would outrank it.
     """
-    if stage_input.job is not None or stage_input.remote is not None or placed_on_a_runner(run):
+    if (
+        stage_input.job is not None
+        or stage_input.remote is not None
+        or placed_on_a_runner(run)
+        or on_a_lent_subscription(run)
+    ):
         return None
     if run is None:
         return stage_input.gateway_key

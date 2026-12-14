@@ -1,0 +1,41 @@
+{
+  "name": "extends-chain-too-deep",
+  "description": "A chain of more than four parents is refused",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "deep",
+        "extends": "long-1"
+      }
+    }
+  ],
+  "shipped": {
+    "long-1": {
+      "schema_version": 1,
+      "id": "long-1",
+      "extends": "long-2"
+    },
+    "long-2": {
+      "schema_version": 1,
+      "id": "long-2",
+      "extends": "long-3"
+    },
+    "long-3": {
+      "schema_version": 1,
+      "id": "long-3",
+      "extends": "long-4"
+    },
+    "long-4": {
+      "schema_version": 1,
+      "id": "long-4",
+      "extends": "long-5"
+    },
+    "long-5": {
+      "schema_version": 1,
+      "id": "long-5",
+      "extends": "graal"
+    }
+  }
+}

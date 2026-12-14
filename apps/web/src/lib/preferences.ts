@@ -4,10 +4,10 @@
  *
  * The theme is chosen (dark, light, or the system's) and applies BEFORE the first paint: a script
  * at the top of the page (`SCRIPT_DES_PREFERENCES`, set with the CSP nonce by `app/layout.tsx`)
- * reads the preference and sets `data-theme` on <html>. Without this script, the page would first
+ * reads the preference and sets `data-mode` on <html>. Without this script, the page would first
  * show dark then switch to light: a flash on every navigation.
  *
- * React never renders `data-theme`: only this script and `appliquerLeTheme` write it, otherwise
+ * React never renders `data-mode`: only this script and `appliquerLeTheme` write it, otherwise
  * hydration would put back the server's value, which does not know the preference.
  *
  * The sidebar folds into a rail (S24-03): same storage, same script, same rule:
@@ -65,9 +65,9 @@ export type Barre = "full" | "rail";
  */
 export const SCRIPT_DES_PREFERENCES = `${MIGRATION_SCRIPT}(function(){var d=document.documentElement;var f=d.dataset.defaultTheme==="light"?"light":"dark";try{var p=localStorage.getItem(${JSON.stringify(
   THEME_KEY,
-)});var t=p==="light"||p==="dark"?p:p==="system"?window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches?"light":"dark":f;d.dataset.theme=t;if(localStorage.getItem(${JSON.stringify(
+)});var t=p==="light"||p==="dark"?p:p==="system"?window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches?"light":"dark":f;d.dataset.mode=t;if(localStorage.getItem(${JSON.stringify(
   SIDEBAR_KEY,
-)})==="rail")d.dataset.sidebar="rail";}catch(e){d.dataset.theme=f;}})();`;
+)})==="rail")d.dataset.sidebar="rail";}catch(e){d.dataset.mode=f;}})();`;
 
 function systemeEnClair(): boolean {
   return typeof window !== "undefined" && typeof window.matchMedia === "function"
@@ -88,7 +88,7 @@ export function readPreference(): PreferenceDeTheme | null {
 /** Sets on <html> the theme a preference gives, and returns it. */
 export function appliquerLeTheme(preference: PreferenceDeTheme | null): Theme {
   const theme = themeResolu(preference, systemeEnClair(), defaultTheme());
-  document.documentElement.dataset.theme = theme;
+  document.documentElement.dataset.mode = theme;
   return theme;
 }
 

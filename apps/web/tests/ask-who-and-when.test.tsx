@@ -74,7 +74,7 @@ describe("who wrote it", () => {
       expect(question).toHaveAttribute("data-role", "user");
       expect(question, "named for a screen reader").toHaveAccessibleName("You");
       const bubble = question.querySelector("div.ml-auto")!;
-      expect(bubble).toHaveClass("ml-auto", "max-w-[85%]", "bg-accent-soft", "border-accent-line", "rounded-xl");
+      expect(bubble).toHaveClass("ml-auto", "max-w-[85%]", "bg-primary-subtle", "border-primary-line", "rounded-xl");
       expect(bubble.className, "the neutral fill is too close to the page").not.toMatch(/bg-surface-muted/);
       expect(question.querySelector("time")!.parentElement).toHaveClass("justify-end");
     }
@@ -105,9 +105,10 @@ describe("who wrote it", () => {
   });
 
   it("names the bubble's tokens in the theme", () => {
-    const css = readFileSync(join(__dirname, "..", "src", "app", "globals.css"), "utf8");
-    expect(css).toContain("--color-accent-soft:");
-    expect(css).toContain("--color-accent-line:");
+    // The preset of the design system declares `primary-subtle` and `primary-line` (the former accent-soft and -line).
+    const css = readFileSync(join(__dirname, "..", "node_modules", "@graalsystems", "tailwind", "preset.css"), "utf8");
+    expect(css).toContain("--color-primary-subtle:");
+    expect(css).toContain("--color-primary-line:");
   });
 });
 
