@@ -19,6 +19,7 @@ person's, so the grants that name them go at the platform scope, and that is pro
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import AsyncExitStack
@@ -59,10 +60,16 @@ class Refusing(FakeObjectStore):
     """An object store that will not delete the objects whose key holds `refused`: the bytes of one head."""
 
     refused: str | None = None
+    #: Set, a deletion says it started (`deleting`) and waits for this before it goes on.
+    hold: asyncio.Event | None = None
+    deleting: asyncio.Event
 
     async def delete(self, key: str) -> None:
         if self.refused and self.refused in key:
             raise ObjectStoreError("delete refused")
+        if self.hold is not None:
+            self.deleting.set()
+            await self.hold.wait()
         await super().delete(key)
 
 
@@ -585,7 +592,137 @@ async def test_the_erasure_by_subject_erases_the_revisions_under_row_level_secur
     await _erased_with_a_subject(client, enter, store)
 
 
+async def test_a_subject_a_resolver_answered_among_others_is_erased_from_that_read_on(
+    client: AsyncClient, admin: str, upstream: Upstream, offline: Path, store: Refusing
+) -> None:
+    """A line of the journal names one subject, the first its result carried; a resolver may answer several.
+    The discussion resolved two subjects in one read an hour ago, journaled under the OTHER one, and the
+    journal names this one half an hour later: what was written in between goes too."""
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.db.session import session_scope
+
+    installation = await _assistant(client)
+    discussion = await _open(installation)
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, discussion)
+        assert record is not None
+        record.resolved_subjects = [
+            {"type": SUBJECT["type"], "key": key, "need": "market_data"} for key in ("ISIN-OTHER", ISIN)
+        ]
+    now = utcnow()
+    await _journaled(installation, ADMIN, discussion, "ISIN-OTHER", now - timedelta(minutes=60))
+    await _journaled(installation, ADMIN, discussion, ISIN, now - timedelta(minutes=30))
+    before = await _discussion_artifact(store, discussion, b"%PDF-before", name="before")
+    between = await _discussion_artifact(store, discussion, b"%PDF-between", name="between")
+    after = await _discussion_artifact(store, discussion, b"%PDF-after", name="after")
+    await _written_at(before, now - timedelta(minutes=90))
+    await _written_at(between, now - timedelta(minutes=45))
+    await _kept(client, before, between, after)
+
+    erased = await client.post(ERASURE, json={"subject": SUBJECT, "mode": "erase"})
+    assert erased.status_code == 200, erased.text
+    assert erased.json()["person_artifact_revisions_erased"] == 2
+    assert await _heads() == [before] and _files(store) == [before]
+
+
+# ───────────────────────── an erasure while somebody writes ─────────────────────────
+
+
+async def _soon(task: asyncio.Task[Any]) -> bool:
+    """Whether the task ends within a moment; it goes on either way."""
+    done, _ = await asyncio.wait({task}, timeout=1.0)
+    return bool(done)
+
+
+@without_postgres
+@pytest.mark.usefixtures("on_postgres")
+@pytest.mark.parametrize("by", ["user", "subject"])
+async def test_an_erasure_waits_for_a_revision_being_written_and_takes_its_bytes(
+    client: AsyncClient, admin: str, upstream: Upstream, offline: Path, store: Refusing, by: str
+) -> None:
+    """Otherwise the revision's row would go with its head and its bytes would stay, under a key nothing
+    lists any more."""
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import person_artifacts
+
+    installation = await _assistant(client)
+    discussion = await _open(installation)
+    await _resolved(discussion)
+    deck = await _discussion_artifact(store, discussion, b"%PDF-1", name="deck")
+    await _kept(client, deck)
+    org_id, me = await _ids(ADMIN)
+    async with session_scope(orgs="*") as session:
+        await person_artifacts.write_revision(
+            session, store, org_id=org_id, owner_user_id=me, origin=discussion, name="deck", type_="pdf",
+            data=b"%PDF-2",
+        )  # fmt: skip
+        erasure = asyncio.create_task(
+            client.delete(ME)
+            if by == "user"
+            else client.post(ERASURE, json={"subject": SUBJECT, "mode": "erase"})
+        )
+        assert not await _soon(erasure), "the erasure waits for the write"
+    gone = await asyncio.wait_for(erasure, 30)
+    assert gone.status_code == 200, gone.text
+    assert await _heads() == [] and store.objects == {}
+
+
+@without_postgres
+@pytest.mark.usefixtures("on_postgres")
+async def test_a_write_waits_for_an_erasure_under_way_and_leaves_no_bytes_without_a_row(
+    client: AsyncClient, admin: str, upstream: Upstream, offline: Path, store: Refusing
+) -> None:
+    """The bytes of a revision are put before its row: put under a head that is going, they would stay
+    behind it. The write waits, finds no head, and makes one of its own."""
+    installation = await _assistant(client)
+    discussion = await _open(installation)
+    deck = await _discussion_artifact(store, discussion, b"%PDF-1", name="deck")
+    store.hold, store.deleting = asyncio.Event(), asyncio.Event()
+    erasure = asyncio.create_task(client.delete(f"{API}/artifacts/{deck}"))
+    await asyncio.wait_for(store.deleting.wait(), 30)
+    write = asyncio.create_task(_discussion_artifact(store, discussion, b"%PDF-2", name="deck"))
+    waited = not await _soon(write)
+    store.hold.set()
+    assert (await asyncio.wait_for(erasure, 30)).status_code == 204
+    fresh = await asyncio.wait_for(write, 30)
+    assert waited and fresh != deck
+    assert await _heads() == [fresh] and _files(store) == [fresh]
+
+
 # ───────────────────────── the retention: what belongs to nothing ─────────────────────────
+
+
+@without_postgres
+@pytest.mark.usefixtures("on_postgres")
+async def test_the_retention_leaves_an_artifact_its_owner_is_keeping(
+    client: AsyncClient, admin: str, upstream: Upstream, offline: Path, store: Refusing
+) -> None:
+    from tranibor_api.db.models import ArtifactHead
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+    from tranibor_api.services.assistant_retention import purge_once
+    from tranibor_api.services.person_artifacts import ORPHAN_AFTER_DAYS
+
+    installation = await _assistant(client)
+    deleted = await _open(installation)
+    head = await _discussion_artifact(store, deleted, b"%PDF-orphan", name="orphan")
+    await _kept(client, head)
+    assert (await client.delete(f"{conversations.ME}/{deleted}")).status_code == 204
+    long_ago = utcnow() - timedelta(days=ORPHAN_AFTER_DAYS + 1)
+
+    def kept_at(moment: datetime | None) -> Any:
+        return update(ArtifactHead).where(ArtifactHead.id == head).values(kept_at=moment, updated_at=long_ago)
+
+    async def one_pass() -> int:
+        async with session_scope(orgs=ALL_ORGS) as session:
+            return (await purge_once(session))["orphan_artifacts"]
+
+    async with session_scope(orgs="*") as session:
+        await session.execute(kept_at(None))
+    async with session_scope(orgs="*") as session:
+        await session.execute(kept_at(utcnow()))  # not committed yet: the pass runs meanwhile
+        assert await asyncio.wait_for(one_pass(), 10) == 0
+    assert await one_pass() == 0
+    assert await _heads() == [head] and _files(store) == [head]
 
 
 async def test_the_retention_erases_an_artifact_nobody_kept_whose_discussion_is_gone(

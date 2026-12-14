@@ -310,9 +310,13 @@ async def discussions_about(
     A revision's provenance holds references (a base, a document, a connector's operation, a host), never
     a subject: the subject of a read is in the reads journal alone, which names the discussion and the
     moment and outlives the discussion. So a revision "names the subject" when its discussion had read
-    about it by the time it was written. A discussion that resolved the subject (`resolved`, what this
-    erasure redacts or deletes) and has no line of it in the journal has no moment (`None`): every revision
-    it wrote goes."""
+    about it by the time it was written.
+
+    A line of the journal names ONE subject, the first its result carried, while a resolver may answer
+    several. So for a discussion that resolved the subject (`resolved`, what this erasure redacts or
+    deletes) the moment is the earlier of its first line about the subject and its first line under the need
+    that resolved it, whatever subject that line names. Without any line of that need there is no moment
+    (`None`): every revision the discussion wrote goes."""
     rows = await session.execute(
         select(AssistantRead.conversation_id, func.min(AssistantRead.at))
         .where(
@@ -324,8 +328,27 @@ async def discussions_about(
         .group_by(AssistantRead.conversation_id)
     )
     since: dict[str, datetime | None] = {str(conversation): first for conversation, first in rows.tuples()}
+    if not resolved:
+        return since
+    under = await session.execute(
+        select(AssistantRead.conversation_id, AssistantRead.need, func.min(AssistantRead.at))
+        .where(
+            AssistantRead.installation_id == installation.id,
+            AssistantRead.conversation_id.in_([conversation.id for conversation in resolved]),
+        )
+        .group_by(AssistantRead.conversation_id, AssistantRead.need)
+    )
+    first_under = {(str(conversation), need): first for conversation, need, first in under.tuples()}
     for conversation in resolved:
-        since.setdefault(conversation.id, None)
+        moments = [
+            first_under.get((conversation.id, str(entry.get("need"))))
+            for entry in conversation.resolved_subjects or []
+            if _is_subject(entry, subject)
+        ]
+        if conversation.id in since:
+            moments.append(since[conversation.id])
+        known = [moment for moment in moments if moment is not None]
+        since[conversation.id] = min(known) if len(known) == len(moments) else None
     return since
 
 

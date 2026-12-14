@@ -31,8 +31,8 @@ from tranibor_core.domain import aware
 from ..db.models import AgentSessionRecord, AssistantInstallation, MemoryFact, MemoryProfile, MemoryStore
 from ..db.session import ALL_ORGS, session_scope
 from ..logging import get_logger
-from .conversation_turns import retention_until
 from . import person_artifacts
+from .conversation_turns import retention_until
 from .conversations import delete_conversation
 from .person_artifacts import BytesNotErasedError
 

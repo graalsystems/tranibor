@@ -223,13 +223,18 @@ def _checked_bytes(name: str, type_: str, layout: str | None, content: Any, data
 
 
 async def _named(session: AsyncSession, owner_user_id: str, origin: str, name: str) -> ArtifactHead | None:
+    """The head a write adds a revision to, held against an erasure until the write commits: an erasure
+    under way is waited for, and then there is no such head any more (the write makes a new one), so that no
+    bytes are put under a head that is going (S95-08)."""
     return (
         await session.execute(
-            select(ArtifactHead).where(
+            select(ArtifactHead)
+            .where(
                 ArtifactHead.owner_user_id == owner_user_id,
                 ArtifactHead.origin == origin,
                 ArtifactHead.name == name,
             )
+            .with_for_update(read=True, key_share=True)
         )
     ).scalar_one_or_none()
 
@@ -888,10 +893,19 @@ async def _erase(
     """The bytes first, then the rows, all or nothing: one object the store will not delete fails the call
     before any row goes (bytes already gone are not an error: the caller asks again). The grants go with
     their head, and so do the first-read marks (the foreign key's cascade: a mark is its reader's own row).
-    One audit row per head: who, which head and name, never the content. What went, in numbers."""
+    One audit row per head: who, which head and name, never the content. What went, in numbers.
+
+    The heads are held before their revisions are read: a revision being written is waited for and its bytes
+    go with the others; a write that comes later waits in its turn and finds no head (`_named`)."""
     if not heads:
         return Erased()
     ids = [head.id for head in heads]
+    await session.execute(
+        select(ArtifactHead.id)
+        .where(ArtifactHead.id.in_(ids))
+        .order_by(ArtifactHead.created_at, ArtifactHead.id)
+        .with_for_update()
+    )
     revisions = (
         await session.execute(
             select(ArtifactRecord.head_id, ArtifactRecord.storage_key).where(ArtifactRecord.head_id.in_(ids))
@@ -1085,22 +1099,27 @@ async def erase_of_person(
 
 
 async def _written_since(
-    session: AsyncSession, installation: AssistantInstallation, since: dict[str, datetime | None]
+    session: AsyncSession,
+    installation: AssistantInstallation,
+    since: dict[str, datetime | None],
+    *,
+    lock: bool = False,
 ) -> list[tuple[ArtifactHead, list[ArtifactRecord], list[ArtifactRecord]]]:
     """For each head a discussion of `since` wrote in the installation: the head, its revisions written
     at or after that discussion's moment (every one of them when the moment is `None`), and those written
-    before, which stay. Heads with nothing to erase are left out. Columns only, never a content."""
+    before, which stay. Heads with nothing to erase are left out. Columns only, never a content. `lock` is
+    an erasure's: the heads are held first, so that a revision being written, or a version being published,
+    is waited for and seen."""
     if not since:
         return []
-    heads = list(
-        (
-            await session.execute(
-                select(ArtifactHead)
-                .where(_written_by(installation), ArtifactHead.origin.in_(sorted(since)))
-                .order_by(ArtifactHead.created_at, ArtifactHead.id)
-            )
-        ).scalars()
+    query = (
+        select(ArtifactHead)
+        .where(_written_by(installation), ArtifactHead.origin.in_(sorted(since)))
+        .order_by(ArtifactHead.created_at, ArtifactHead.id)
     )
+    if lock:
+        query = query.with_for_update().execution_options(populate_existing=True)
+    heads = list((await session.execute(query)).scalars())
     if not heads:
         return []
     held: dict[str | None, list[ArtifactRecord]] = {}
@@ -1161,7 +1180,7 @@ async def erase_of_subject(
     then no row was deleted. An object a revision that stays still names is kept (the same content under
     two versions). One audit row per head: which head, how many versions, never the subject, never a
     content. The caller is at the platform scope: these are other people's rows."""
-    found = await _written_since(session, installation, since)
+    found = await _written_since(session, installation, since, lock=True)
     if not found:
         return Erased()
     keys = {row.storage_key for _, doomed, _ in found for row in doomed if row.storage_key}
@@ -1214,7 +1233,8 @@ async def purge_orphans(
     is left when its owner stops keeping it at the very moment the discussion is deleted (no row is
     locked between the two, S95-04), or when it was written outside a discussion. Its owner still lists
     and erases it meanwhile. A head whose bytes the store will not delete stays whole for the next pass,
-    and the others still go."""
+    and the others still go. A head somebody is changing (its owner keeps it, another replica's pass erases
+    it) is left for the next pass, which sees what it became."""
     alive = exists().where(
         AgentSessionRecord.id == ArtifactHead.origin,
         AgentSessionRecord.user_id == ArtifactHead.owner_user_id,
@@ -1231,6 +1251,7 @@ async def purge_orphans(
                 )
                 .order_by(ArtifactHead.updated_at, ArtifactHead.id)
                 .limit(batch)
+                .with_for_update(skip_locked=True)
             )
         ).scalars()
     )
