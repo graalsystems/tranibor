@@ -152,6 +152,8 @@ import type {
   VapidPublicKey,
   Artifact,
   ArtifactRef,
+  MyArtifactShare,
+  WorkItemArtifactPage,
   AdminSection,
   AuditEntryDetail,
   AuditPage,
@@ -253,7 +255,6 @@ import type {
   WorkflowAgentPage,
   WorkflowDefPage,
   WorkflowSummaryPage,
-  ArtifactPage,
   HandOffPage,
   RunEventPage,
   RunPage,
@@ -2014,8 +2015,18 @@ export const api = {
     everyRow((cursor) => request<HandOffPage>(`/work-items/${id}/hand-offs${pageQuery({ cursor, limit: 200 })}`)),
   /** Every revision of every artifact of a work item (ADR 0049), every page: they are grouped by name. */
   artifacts: (id: string): Promise<Artifact[]> =>
-    everyRow((cursor) => request<ArtifactPage>(`/work-items/${id}/artifacts${pageQuery({ cursor, limit: 200 })}`)),
+    everyRow((cursor) => request<WorkItemArtifactPage>(`/work-items/${id}/artifacts${pageQuery({ cursor, limit: 200 })}`)),
   /** The bytes of one revision (`name@version`), digest checked by the API; a refusal is an `ApiError`. */
+  /**
+   * The outputs of a work item the caller shares (S95-11), one each: never that someone else shares one. It is read
+   * from the same pages as the revisions, and an output whose revisions span two pages is on both.
+   */
+  artifactShares: async (id: string): Promise<MyArtifactShare[]> => {
+    const shares = await everyRow((cursor) =>
+      request<WorkItemArtifactPage>(`/work-items/${id}/artifacts${pageQuery({ cursor, limit: 200 })}`).then((page) => ({ items: page.my_shares ?? [], meta: page.meta })),
+    );
+    return [...new Map(shares.map((share) => [share.artifact_id, share])).values()];
+  },
   artifactContent: (id: string, ref: string) => artifactContent(id, ref),
   /** The ticket's journey in ITS workflow, in one read: what the animated map draws (S22-01). */
   journey: (id: string) => request<WorkItemJourney>(`/work-items/${id}/journey`),

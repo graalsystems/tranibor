@@ -67,6 +67,7 @@ import type {
   PluginAssistantList,
   SharedArtifactDetail,
   SharedArtifactPage,
+  SharedOutput,
   SubjectErasure,
   StopRequest,
   SubjectErasureRequest,
@@ -94,6 +95,7 @@ export type {
   ArtifactHeadDetail,
   ArtifactHeadPage,
   ArtifactSharingRefused,
+  ArtifactTicketSource,
   MessageArtifact,
   SharedArtifact,
   SharedArtifactDetail,
@@ -452,6 +454,12 @@ export const assistantsApi = {
    * refused (409 `restricted_confirmation_required`) until `confirm_restricted` is given.
    */
   shareArtifact: (id: string, body: ArtifactGrantCreate) => request<ArtifactGrants>(`/artifacts/${enc(id)}/grants`, post(body)),
+  /**
+   * Shares one output of a ticket the caller reads (S95-11, ADR 0295 §14): the version named, the TICKET's, is copied to
+   * an artifact of the caller's, which everything after goes through. Asked again, it adds a reader of the same one.
+   */
+  shareOutput: (item: string, output: string, body: ArtifactGrantCreate) =>
+    request<SharedOutput>(`/work-items/${enc(item)}/artifacts/${enc(output)}/share`, post(body)),
   /** Removes one grant: its subject is answered 404 at the next request. */
   unshareArtifact: (id: string, grant: string) => request<void>(`/artifacts/${enc(id)}/grants/${enc(grant)}`, { method: "DELETE" }),
   /** The version its readers read from now on; the same confirmation as a share for a restricted one. */

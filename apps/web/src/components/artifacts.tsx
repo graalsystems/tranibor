@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { courte } from "@/components/passages";
 import { ArtifactValue } from "@/components/artifact-value";
 import { FileViewer, iconOf, useObjectUrl } from "@/components/file-viewer";
+import { isSharedOutput, ShareOutput } from "@/components/person-artifacts/share-output";
 import { Badge, Empty, ErrorNote, Select } from "@/components/ui";
 import { api } from "@/lib/api";
 import {
@@ -224,6 +225,14 @@ function ArtifactPanel({
           </>
         )}
       </p>
+      {isSharedOutput(artifact) && (
+        <ShareOutput
+          itemId={itemId}
+          slug={slug}
+          artifact={artifact}
+          latest={group.latest.version}
+        />
+      )}
       {content.error ? (
         <ErrorNote>
           <span data-testid="artifact-refused">

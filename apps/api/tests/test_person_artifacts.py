@@ -25,6 +25,7 @@ from tranibor_core import utcnow
 from .egress_support import as_person
 from .kits.conversations import ME, _open
 from .kits.person_artifacts import DECK, _digest, _ids, _revisions, _rows, _write
+from .kits.shared_outputs import a_ticket, output
 from .test_agent_sessions import _agent
 
 API = "/api/v1"
@@ -294,7 +295,12 @@ def _routes_of_a_persons_artifact(app: Any) -> list[tuple[str, str]]:
 
 
 async def test_every_route_asks_the_one_function(
-    app: Any, client: AsyncClient, admin: str, store: FakeObjectStore, monkeypatch: pytest.MonkeyPatch
+    app: Any,
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    store: FakeObjectStore,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """ADR 0295 §8: with `artifact_access.readable` answering no, the OWNER is answered 404 on every route
     that serves a person's artifact and reads empty listings, their own and what is shared with them. The
@@ -312,7 +318,11 @@ async def test_every_route_asks_the_one_function(
         shared = await other.post(f"{API}/artifacts/{theirs}/grants", json={"subject_type": "org"})
         assert shared.status_code == 201, shared.text
     listings = {f"{API}/me/artifacts": 2, f"{API}/me/artifacts/shared": 1}
-    bodies = {"/grants": {"subject_type": "org"}, "/publish": {"version": 1}}
+    # An output of a work item the caller reads: what is shared from one is an artifact of theirs (S95-11).
+    ticket = await a_ticket(project)
+    await output(ticket)
+    share = {"subject_type": "org"}
+    bodies = {"/grants": share, "/publish": {"version": 1}, "/share": share}
 
     async def grant_of(artifact: str) -> str:
         """A grant of the caller's artifact, made when it has none: what a route about one grant names,
@@ -325,7 +335,14 @@ async def test_every_route_asks_the_one_function(
 
     def url_of(path: str, grant: str) -> str:
         served = plan if path.endswith("/export") else head
-        return path.replace("{id}", served).replace("{version}", "1").replace("{grant_id}", grant)
+        if path.startswith(f"{API}/work-items/"):
+            served = ticket.id
+        return (
+            path.replace("{id}", served)
+            .replace("{ref}", "report")
+            .replace("{version}", "1")
+            .replace("{grant_id}", grant)
+        )
 
     def body_of(path: str, method: str) -> dict[str, Any] | None:
         return next((body for end, body in bodies.items() if method == "POST" and path.endswith(end)), None)

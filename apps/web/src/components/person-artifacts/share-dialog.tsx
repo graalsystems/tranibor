@@ -10,12 +10,13 @@ import { ApiError } from "@/lib/api";
 import { assistantsApi, type ArtifactGrant, type ArtifactGrantCreate, type ArtifactSharingRefused } from "@/lib/assistants-api";
 import { shortDate } from "@/lib/format";
 import { useMessages, type MessageKey } from "@/lib/i18n";
+import { artifactSharesKey, type CopiedOutput } from "./copied-from";
 import { MadeFrom } from "./made-from";
 
 /** Who an artifact may be shared with (ADR 0295 §7): the kinds of a knowledge base's grant, and the organisation. */
 const KINDS: readonly SubjectKind[] = ["user", "email", "group", "project", "org"];
 /** The refusals the server names (`code`), each said in the person's language: what may be shared, then who may be named. */
-const REFUSALS = ["unknown_subject", "subject_is_owner", "sharing_off", "restricted_not_shared", "already_published", "too_many_grants", "nothing_to_share", "not_shared"] as const;
+const REFUSALS = ["unknown_subject", "subject_is_owner", "sharing_off", "restricted_not_shared", "already_published", "too_many_grants", "nothing_to_share", "not_shared", "source_not_readable", "organisation_role_required", "too_large", "too_many"] as const;
 
 /** What the person asked for: it is asked again, confirmed, when the server wants the second confirmation. */
 type Gesture = { what: "share"; body: ArtifactGrantCreate } | { what: "publish"; version: number };
@@ -39,20 +40,28 @@ function refusalOf(cause: unknown, t: Translate): string {
  * the first request and names the restricted sources, the dialog shows them, and the confirmed request follows.
  * The same holds for publishing a later version. What the organisation forbids is said before a click when the
  * server's own answer already says so, and after one otherwise: the server decides, the dialog never guesses.
+ *
+ * With `ticket` it shares an output of a ticket (S95-11, ADR 0295 §14): from the ticket, where the first share has no
+ * artifact yet (`id` is null) and makes it, and from the copy's own viewer. Every version it names is then the
+ * ticket's, a share goes through the ticket's route, and "Publish" copies a later version of the ticket first.
  */
 export function ShareDialog({
   id,
   org,
   name,
   version,
+  ticket,
   onClose,
 }: {
-  id: string;
+  /** The artifact; null for an output of a ticket the person does not share yet. */
+  id: string | null;
   /** The slug of the organisation the artifact belongs to, which may not be the one in view: its members, its projects. */
   org: string;
   name: string;
   /** The version in view: the one a first share publishes, and the one "Publish" offers. Every request names its version. */
   version: number;
+  /** The ticket's output this is, or is a copy of: `version` is then the ticket's. */
+  ticket?: CopiedOutput;
   onClose: () => void;
 }) {
   const { t } = useMessages();
@@ -66,15 +75,16 @@ export function ShareDialog({
   // The second step: the gesture the server wants confirmed, and the restricted sources it named.
   const [asked, setAsked] = useState<{ gesture: Gesture; version: number; sources: readonly string[] } | null>(null);
 
-  const grants = useQuery({ queryKey: artifactGrantsKey(id), queryFn: () => assistantsApi.artifactGrants(id), retry: false });
+  const grants = useQuery({ queryKey: artifactGrantsKey(id ?? ""), queryFn: () => assistantsApi.artifactGrants(id!), enabled: id !== null, retry: false });
   const held = grants.data?.grants ?? [];
-  const published = held.length > 0 ? (grants.data?.published_version ?? null) : null;
+  const published = held.length > 0 ? ((ticket ? ticket.published : grants.data?.published_version) ?? null) : null;
   // The version others read: the published one, or the one the first share is about to publish.
   const read = published ?? version;
   const revision = useQuery({
     queryKey: ["artifact-version", id, read],
-    queryFn: () => assistantsApi.artifactVersion(id, read),
-    enabled: grants.data !== undefined,
+    queryFn: () => assistantsApi.artifactVersion(id!, read),
+    // What a ticket's output was made from is the ticket: its readers are told that, and nothing else is recorded.
+    enabled: grants.data !== undefined && !ticket,
     // A version never changes: another content is another version.
     staleTime: Infinity,
     retry: false,
@@ -83,15 +93,15 @@ export function ShareDialog({
   const behind = published !== null && published !== version;
   const next = useQuery({
     queryKey: ["artifact-version", id, version],
-    queryFn: () => assistantsApi.artifactVersion(id, version),
-    enabled: behind,
+    queryFn: () => assistantsApi.artifactVersion(id!, version),
+    enabled: behind && !ticket,
     staleTime: Infinity,
     retry: false,
   });
   const sharing = grants.data?.sharing ?? "all";
   // What the server already said it will refuse: the person is not offered a click that can only fail.
   const forbids = (restricted: boolean | undefined): MessageKey | null =>
-    sharing === "off" ? "shell.artifacts.share.refused.sharing_off" : sharing === "not_restricted" && restricted ? "shell.artifacts.share.refused.restricted_not_shared" : null;
+    ticket?.item === null ? "shell.artifacts.share.refused.source_not_readable" : sharing === "off" ? "shell.artifacts.share.refused.sharing_off" : sharing === "not_restricted" && restricted ? "shell.artifacts.share.refused.restricted_not_shared" : null;
   const forbidden = forbids(revision.data?.restricted);
   const unpublishable = behind ? forbids(next.data?.restricted) : null;
 
@@ -120,8 +130,14 @@ export function ShareDialog({
     setBusy(true);
     setError(null);
     try {
-      if (gesture.what === "publish") await assistantsApi.publishArtifact(id, { version: gesture.version, confirm_restricted: confirmed });
-      else await assistantsApi.shareArtifact(id, { ...gesture.body, confirm_restricted: confirmed });
+      if (gesture.what === "publish") {
+        const named = ticket ? { source_version: gesture.version } : { version: gesture.version };
+        await assistantsApi.publishArtifact(id!, { ...named, confirm_restricted: confirmed });
+      } else {
+        const body = { ...gesture.body, confirm_restricted: confirmed };
+        if (ticket?.item) await assistantsApi.shareOutput(ticket.item, ticket.output, body);
+        else await assistantsApi.shareArtifact(id!, body);
+      }
       setAsked(null);
       if (gesture.what === "share") setSubject("");
       await changed();
@@ -133,7 +149,7 @@ export function ShareDialog({
         setAsked(null);
         setError(refusalOf(cause, t));
         // What was refused may say that the artifact changed under the dialog (published elsewhere, unshared).
-        void client.invalidateQueries({ queryKey: artifactGrantsKey(id) });
+        void changed();
       }
     } finally {
       setBusy(false);
@@ -143,8 +159,8 @@ export function ShareDialog({
   /** Sharing keeps the artifact and moves what its head says: every read of it is asked again. */
   const changed = () =>
     Promise.all([
-      client.invalidateQueries({ queryKey: artifactGrantsKey(id) }),
-      client.invalidateQueries({ queryKey: artifactHeadKey(id) }),
+      ...(id === null ? [] : [client.invalidateQueries({ queryKey: artifactGrantsKey(id) }), client.invalidateQueries({ queryKey: artifactHeadKey(id) })]),
+      ...(ticket?.item ? [client.invalidateQueries({ queryKey: artifactSharesKey(ticket.item) })] : []),
       client.invalidateQueries({ queryKey: MY_ARTIFACTS_KEY }),
     ]);
 
@@ -152,7 +168,7 @@ export function ShareDialog({
     setBusy(true);
     setError(null);
     try {
-      await assistantsApi.unshareArtifact(id, grant.id);
+      await assistantsApi.unshareArtifact(id!, grant.id);
       await changed();
     } catch (cause) {
       setError(refusalOf(cause, t));
@@ -193,7 +209,7 @@ export function ShareDialog({
         </div>
         {grants.error ? (
           <ErrorNote>{t("shell.artifacts.share.failed", { reason: grants.error.message })}</ErrorNote>
-        ) : !grants.data ? (
+        ) : id !== null && !grants.data ? (
           <Empty>{t("ask.artifactLoading")}</Empty>
         ) : (
           <>
@@ -201,17 +217,27 @@ export function ShareDialog({
               <p data-testid="share-reads" className="font-medium">
                 {published === null
                   ? t("shell.artifacts.share.willRead", { n: read })
-                  : grants.data.published_at
+                  : grants.data?.published_at
                     ? t("shell.artifacts.share.readSince", { n: read, date: shortDate(grants.data.published_at) })
                     : t("shell.artifacts.share.read", { n: read })}
               </p>
-              <p className="text-ink-muted">{t("shell.artifacts.share.fact")}</p>
+              <p className="text-ink-muted">{t(ticket ? "shell.artifacts.share.ticket.fact" : "shell.artifacts.share.fact")}</p>
             </div>
+            {ticket?.suspended && published !== null && (
+              <div role="status" data-testid="share-suspended" className="flex flex-wrap items-center gap-3 rounded border border-waiting-line bg-waiting-soft p-3">
+                <p className="min-w-0 flex-1 basis-56">{t("shell.artifacts.share.ticket.suspended", { n: published })}</p>
+                <Button size="sm" disabled={busy || asked !== null || forbidden !== null} onClick={() => void run({ what: "publish", version: published }, false)}>
+                  {t("shell.artifacts.share.ticket.confirm", { n: published })}
+                </Button>
+              </div>
+            )}
             {behind && (
               <div data-testid="share-publish" className="space-y-3 rounded border border-line bg-surface-muted p-3">
                 <div className="flex flex-wrap items-center gap-3">
-                  <p className="min-w-0 flex-1 basis-56">{t("shell.artifacts.share.behind", { published, n: version })}</p>
-                  <Button size="sm" disabled={busy || asked !== null || !next.data || unpublishable !== null} onClick={() => void run({ what: "publish", version }, false)}>
+                  <p className="min-w-0 flex-1 basis-56">
+                    {t(ticket && ticket.latest === version ? "shell.artifacts.share.ticket.behind" : "shell.artifacts.share.behind", { published, n: version })}
+                  </p>
+                  <Button size="sm" disabled={busy || asked !== null || (!ticket && !next.data) || unpublishable !== null} onClick={() => void run({ what: "publish", version }, false)}>
                     {t("shell.artifacts.share.publish", { n: version })}
                   </Button>
                 </div>
@@ -227,7 +253,7 @@ export function ShareDialog({
                 )}
               </div>
             )}
-            {revision.error ? (
+            {ticket ? null : revision.error ? (
               <ErrorNote>{t("ask.artifactUnavailable", { reason: revision.error.message })}</ErrorNote>
             ) : revision.data ? (
               <MadeFrom provenance={revision.data.provenance} restricted={revision.data.restricted === true} />
@@ -269,7 +295,7 @@ export function ShareDialog({
                 <p className="font-medium">{t("shell.artifacts.share.confirm.title", { n: asked.version })}</p>
                 {asked.sources.length > 0 ? (
                   <>
-                    <p>{t("shell.artifacts.share.confirm.sources")}</p>
+                    <p>{t(ticket ? "shell.artifacts.share.ticket.sources" : "shell.artifacts.share.confirm.sources")}</p>
                     <ul className="list-disc pl-5" data-verbatim>
                       {asked.sources.map((label, index) => (
                         <li key={index}>{label}</li>
@@ -277,7 +303,7 @@ export function ShareDialog({
                     </ul>
                   </>
                 ) : (
-                  <p>{t("shell.artifacts.share.confirm.noSource")}</p>
+                  <p>{t(ticket ? "shell.artifacts.share.ticket.noSource" : "shell.artifacts.share.confirm.noSource")}</p>
                 )}
                 <p>{t("shell.artifacts.share.confirm.fact")}</p>
                 <div className="flex flex-wrap justify-end gap-2 pt-1">
@@ -304,7 +330,7 @@ export function ShareDialog({
                   }}
                   onSubject={setSubject}
                 />
-                <Button size="sm" tone="primary" type="submit" disabled={busy || !revision.data || forbidden !== null || (kind !== "org" && !subject.trim())}>
+                <Button size="sm" tone="primary" type="submit" disabled={busy || (!ticket && !revision.data) || forbidden !== null || (kind !== "org" && !subject.trim())}>
                   {t("shell.artifacts.share.action")}
                 </Button>
               </form>

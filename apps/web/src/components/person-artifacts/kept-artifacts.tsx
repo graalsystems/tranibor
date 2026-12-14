@@ -17,6 +17,7 @@ import { onEach, type BulkOutcome } from "@/lib/bulk";
 import { shortDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { nextCursor } from "@/lib/paging";
+import { TicketLink } from "./copied-from";
 
 /** The page of the list the server gives at a time (ADR 0206): Next on the last one loaded asks for the following. */
 const PAGE = 50;
@@ -97,7 +98,9 @@ export function KeptArtifacts() {
       header: t("shell.artifacts.col.discussion"),
       className: "text-xs",
       cell: (head) =>
-        head.origin_exists ? (
+        head.source ? (
+          <TicketLink source={head.source} />
+        ) : head.origin_exists ? (
           <Link href={`/ask/${encodeURIComponent(head.origin)}`}>{t("shell.artifacts.openDiscussion")}</Link>
         ) : (
           <span className="text-ink-muted">{t("shell.artifacts.discussionErased")}</span>
@@ -130,6 +133,7 @@ export function KeptArtifacts() {
                     const code = error instanceof ApiError ? error.problem.code : undefined;
                     if (code === "shared") throw new Error(t("shell.artifacts.unkeepShared"));
                     if (code === "discussion_gone") throw new Error(t("shell.artifacts.unkeepRefused"));
+                    if (code === "from_a_work_item") throw new Error(t("shell.artifacts.unkeepTicket"));
                     throw error;
                   }),
                 );

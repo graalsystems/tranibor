@@ -8717,7 +8717,7 @@ export type MyArtifactShare = {
 };
 
 /** The work item's output an artifact was copied from (S95-11, ADR 0295 §14), told to its OWNER only: a reader is told "an output of a ticket". The five fields that name the work item are null once its owner no longer reads it: what is published stays shared, and nothing more is shared or published from it. The versions are the work item's, which the artifact's do not follow. */
-export type ArtifactSource = {
+export type ArtifactTicketSource = {
   output: string;
   /** Whether its owner reads the work item now. */
   readable: boolean;
@@ -8757,7 +8757,7 @@ export type ArtifactHead = {
   /** The id of the discussion that first wrote it; it may name a discussion that no longer exists. For a copy of a work item's output (S95-11), `work-item:<id>`. */
   origin: string;
   /** S95-11 (ADR 0295 §14): the ticket's output it was copied from; null for what an assistant wrote. A reader is not told it. */
-  source?: ArtifactSource | null;
+  source?: ArtifactTicketSource | null;
   /** S95-04: whether the discussion `origin` names still exists; false once it was erased, which only a kept artifact outlives. */
   origin_exists?: boolean;
   /** S95-04 (ADR 0295 §6): whether its owner kept it. A kept artifact outlives its discussion; one that is not is erased with it. */
@@ -8817,7 +8817,7 @@ export type ArtifactHeadDetail = {
   layout?: "document" | "slides" | "sheet" | null;
   origin: string;
   /** S95-11 (ADR 0295 §14): the ticket's output it was copied from; null for what an assistant wrote. A reader is not told it. */
-  source?: ArtifactSource | null;
+  source?: ArtifactTicketSource | null;
   /** S95-04: whether the discussion `origin` names still exists; false once it was erased, which only a kept artifact outlives. */
   origin_exists?: boolean;
   /** S95-04 (ADR 0295 §6): whether its owner kept it. A kept artifact outlives its discussion; one that is not is erased with it. */

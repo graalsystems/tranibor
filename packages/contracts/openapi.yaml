@@ -18095,7 +18095,7 @@ components:
         artifact_id: { type: string, description: "The caller's artifact: `GET /artifacts/{id}`, its grants, its erasure." }
         published_version: { type: [integer, "null"], description: "The work item's version its readers read; null when none is published." }
         suspended: { type: boolean, default: false, description: "Its readers read nothing: a restricted base marked the work item since it was published (ADR 0114). Its owner confirms the version, or publishes another." }
-    ArtifactSource:
+    ArtifactTicketSource:
       type: object
       description: "The work item's output an artifact was copied from (S95-11, ADR 0295 §14), told to its OWNER only: a reader is told \"an output of a ticket\". The five fields that name the work item are null once its owner no longer reads it: what is published stays shared, and nothing more is shared or published from it. The versions are the work item's, which the artifact's do not follow."
       required: [output, readable]
@@ -18129,7 +18129,7 @@ components:
         title: { type: [string, "null"] }
         layout: { type: [string, "null"], enum: [document, slides, sheet, null], description: "How the content is laid out: a fact of display, not a type." }
         origin: { type: string, description: "The id of the discussion that first wrote it; it may name a discussion that no longer exists. For a copy of a work item's output (S95-11), `work-item:<id>`." }
-        source: { anyOf: [{ $ref: "#/components/schemas/ArtifactSource" }, { type: "null" }], description: "S95-11 (ADR 0295 §14): the ticket's output it was copied from; null for what an assistant wrote. A reader is not told it." }
+        source: { anyOf: [{ $ref: "#/components/schemas/ArtifactTicketSource" }, { type: "null" }], description: "S95-11 (ADR 0295 §14): the ticket's output it was copied from; null for what an assistant wrote. A reader is not told it." }
         origin_exists: { type: boolean, default: false, description: "S95-04: whether the discussion `origin` names still exists; false once it was erased, which only a kept artifact outlives." }
         kept: { type: boolean, default: false, description: "S95-04 (ADR 0295 §6): whether its owner kept it. A kept artifact outlives its discussion; one that is not is erased with it." }
         kept_at: { type: [string, "null"], format: date-time, description: "Since when it is kept; null when it is not." }
@@ -18173,7 +18173,7 @@ components:
         title: { type: [string, "null"] }
         layout: { type: [string, "null"], enum: [document, slides, sheet, null] }
         origin: { type: string }
-        source: { anyOf: [{ $ref: "#/components/schemas/ArtifactSource" }, { type: "null" }], description: "S95-11 (ADR 0295 §14): the ticket's output it was copied from; null for what an assistant wrote. A reader is not told it." }
+        source: { anyOf: [{ $ref: "#/components/schemas/ArtifactTicketSource" }, { type: "null" }], description: "S95-11 (ADR 0295 §14): the ticket's output it was copied from; null for what an assistant wrote. A reader is not told it." }
         origin_exists: { type: boolean, default: false, description: "S95-04: whether the discussion `origin` names still exists; false once it was erased, which only a kept artifact outlives." }
         kept: { type: boolean, default: false, description: "S95-04 (ADR 0295 §6): whether its owner kept it. A kept artifact outlives its discussion; one that is not is erased with it." }
         kept_at: { type: [string, "null"], format: date-time, description: "Since when it is kept; null when it is not." }

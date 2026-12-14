@@ -201,18 +201,21 @@ async def share_output(
         names_a_version=names_a_version,
         confirm_restricted=share.confirm_restricted,
     )
-    fresh = None if held and published is not None else await _copy(session, store, principal, item, asked)
-    head = fresh.head if fresh else held[0].head
+    fresh: person_artifacts.Copied | None = None
     try:
-        _, made = await artifact_grants.share(
-            session,
-            head,
-            principal,
-            subject_type=share.subject_type,
-            subject=share.subject,
-            version=fresh.revision.version if fresh else head.published_version,
-            confirm_restricted=share.confirm_restricted,
-        )
+        async with session.begin_nested():  # the copy and its share, or neither
+            if not (held and published is not None):
+                fresh = await _copy(session, store, principal, item, asked)
+            head = fresh.head if fresh else held[0].head
+            _, made = await artifact_grants.share(
+                session,
+                head,
+                principal,
+                subject_type=share.subject_type,
+                subject=share.subject,
+                version=fresh.revision.version if fresh else head.published_version,
+                confirm_restricted=share.confirm_restricted,
+            )
     except Exception:
         if fresh is not None:
             await person_artifacts.forget_bytes(store, fresh)
@@ -284,17 +287,20 @@ async def publish_version(
         subject=None,
         confirm_restricted=confirm_restricted,
     )
-    copied = await _copy(session, store, principal, item, row)
+    copied: person_artifacts.Copied | None = None
     try:
-        await artifact_grants.publish(
-            session,
-            copied.head,
-            principal,
-            version=copied.revision.version,
-            confirm_restricted=confirm_restricted,
-        )
+        async with session.begin_nested():  # the copy and its publication, or neither
+            copied = await _copy(session, store, principal, item, row)
+            await artifact_grants.publish(
+                session,
+                copied.head,
+                principal,
+                version=copied.revision.version,
+                confirm_restricted=confirm_restricted,
+            )
     except Exception:
-        await person_artifacts.forget_bytes(store, copied)
+        if copied is not None:
+            await person_artifacts.forget_bytes(store, copied)
         raise
     return copied.head.id
 

@@ -751,7 +751,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.artifacts.col.layout": "Mise en page", // lang: fr-ok
   "shell.artifacts.col.version": "Dernière version", // lang: fr-ok
   "shell.artifacts.col.written": "Dernière écriture", // lang: fr-ok
-  "shell.artifacts.col.discussion": "Sa discussion", // lang: fr-ok
+  "shell.artifacts.col.discussion": "Vient de", // lang: fr-ok
   "shell.artifacts.open": "Ouvrir {name}", // lang: fr-ok
   "shell.artifacts.openDiscussion": "Ouvrir la discussion", // lang: fr-ok
   "shell.artifacts.discussionErased": "Effacée", // lang: fr-ok
@@ -828,6 +828,26 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.artifacts.share.refused.not_shared": "Il n’est partagé avec personne : partagez-le, et cette version est publiée.", // lang: fr-ok
   "shell.artifacts.share.refused.subject_is_owner": "Il est à vous : vous le lisez déjà, il ne se partage pas avec vous.", // lang: fr-ok
   "shell.artifacts.share.refused.unknown_subject": "Il ne peut pas être partagé avec ce nom : cette personne, ce groupe ou ce projet n’existe pas dans cette organisation, ou vous ne pouvez pas le nommer.", // lang: fr-ok
+  "shell.artifacts.openTicket": "Ouvrir le ticket {key}", // lang: fr-ok
+  "shell.artifacts.ticketClosed": "Un ticket que vous ne lisez plus", // lang: fr-ok
+  "shell.artifacts.unkeepTicket": "c’est une copie d’une sortie de ticket, qu’aucune discussion n’a écrite : effacez-la plutôt", // lang: fr-ok
+  "shell.artifacts.from.ticketOutput": "Une sortie de ticket : {name}", // lang: fr-ok
+  "shell.artifacts.output.notShared": "Seules les personnes qui lisent le ticket la lisent.", // lang: fr-ok
+  "shell.artifacts.output.shared": "Vous la partagez : ses lecteurs voient la version {n}.", // lang: fr-ok
+  "shell.artifacts.output.behind": "Vous la partagez : ses lecteurs voient la version {published}, le ticket en est à la version {n}.", // lang: fr-ok
+  "shell.artifacts.output.unpublished": "Vous la partagez, et aucune version n’est publiée : ses lecteurs ne lisent rien.", // lang: fr-ok
+  "shell.artifacts.output.suspended": "Vous la partagez, mais ses lecteurs ne lisent rien : le ticket a lu un contenu restreint depuis. Confirmez-la à nouveau.", // lang: fr-ok
+  "shell.artifacts.output.copyOf": "Copié de {output}, version {n}, d’un ticket.", // lang: fr-ok
+  "shell.artifacts.share.ticket.fact": "Un lecteur obtient une copie de ce que dit cette sortie, et apprend qu’elle vient d’un ticket : ni lequel, ni son projet.", // lang: fr-ok
+  "shell.artifacts.share.ticket.behind": "Les lecteurs voient la version {published}, le ticket en est à la version {n}.", // lang: fr-ok
+  "shell.artifacts.share.ticket.suspended": "Le ticket a lu un contenu restreint après la publication de la version {n} : ses lecteurs ne lisent rien tant que vous ne la confirmez pas.", // lang: fr-ok
+  "shell.artifacts.share.ticket.confirm": "Confirmer la version {n}", // lang: fr-ok
+  "shell.artifacts.share.ticket.sources": "Le ticket a lu un contenu restreint de :", // lang: fr-ok
+  "shell.artifacts.share.ticket.noSource": "Le ticket a lu un contenu restreint.", // lang: fr-ok
+  "shell.artifacts.share.refused.source_not_readable": "Vous ne lisez plus le ticket dont il vient : rien de plus n’en est partagé ni publié. Vous pouvez encore retirer ses lecteurs, ou l’effacer.", // lang: fr-ok
+  "shell.artifacts.share.refused.organisation_role_required": "Vous n’avez un rôle que dans ce projet : demandez à un administrateur un rôle dans l’organisation pour partager ce qu’un ticket a produit.", // lang: fr-ok
+  "shell.artifacts.share.refused.too_large": "C’est trop volumineux pour être partagé : 10 Mo au plus.", // lang: fr-ok
+  "shell.artifacts.share.refused.too_many": "Vous avez déjà une copie d’autant de sorties de ce ticket qu’une personne peut en avoir : effacez-en d’abord une depuis votre page Artefacts.", // lang: fr-ok
   "shell.artifacts.share.failed": "Action impossible : {reason}", // lang: fr-ok
   "shell.eventRules.title": "Règles d'événements", // lang: fr-ok
   "shell.eventRules.lead": "Ce que fait un événement qui vous est adressé dans Slack, Teams ou Notion, essayé dans cet ordre : la première règle qui correspond agit, et ne fait qu'une chose. Seuls vos propres gestes peuvent lancer une tâche ou créer un élément ; ce qu'un autre a écrit ne peut que vous prévenir ou proposer.", // lang: fr-ok

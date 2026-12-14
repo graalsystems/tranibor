@@ -19,7 +19,7 @@ from .base import Dto, PageMeta
 from .tickets import ArtifactPage
 
 
-class ArtifactSource(Dto):
+class ArtifactTicketSource(Dto):
     """The ticket's output an artifact was copied from (S95-11, ADR 0295 §14), as its OWNER is told: a
     reader is told "an output of a ticket" and nothing of this. The ticket is named while the owner reads
     it, asked at every answer; its versions are the ticket's, which the artifact's do not follow."""
@@ -61,7 +61,7 @@ class ArtifactHeadDto(Dto):
     #: copy of a ticket's output, `work-item:<id>`: `source` says which.
     origin: str
     #: The ticket's output it was copied from; null for what an assistant wrote (S95-11).
-    source: ArtifactSource | None = None
+    source: ArtifactTicketSource | None = None
     #: Whether that discussion still exists (S95-04): false once it was erased, which only a kept artifact
     #: outlives. Nothing opens the discussion then.
     origin_exists: bool = False
