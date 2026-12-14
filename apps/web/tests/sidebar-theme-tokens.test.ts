@@ -23,11 +23,16 @@ describe("the tiles menu follows the theme", () => {
     expect(read("components/shell/navigation.tsx")).toContain("rounded-tile");
   });
 
-  it("derives the tokens from the scale, keeping today's look as the default and the ceiling", () => {
+  it("derives the tokens from the design system's scale, keeping today's look as the default and the ceiling", () => {
+    // The compat layer of `@graalsystems/tailwind` declares them: the surface radius (`--g-radius-surface`) drives them.
+    const compat = readFileSync(join(__dirname, "..", "node_modules/@graalsystems/tailwind/compat/tranibor.css"), "utf8");
+    expect(compat).toContain("--radius-panel: min(14px, calc(var(--g-radius-surface) * 7 / 3))");
+    expect(compat).toContain("--radius-nav-item: min(9px, calc(var(--g-radius-surface) * 3 / 2))");
+    expect(compat).toContain("--radius-tile: min(7px, calc(var(--g-radius-surface) * 7 / 6))");
+    // And the console's stylesheet imports that layer (and declares no scale of its own to drift from it).
     const css = read("app/globals.css");
-    expect(css).toContain("--radius-panel: min(14px, calc(var(--radius-xl) * 7 / 3))");
-    expect(css).toContain("--radius-nav-item: min(9px, calc(var(--radius-lg) * 3 / 2))");
-    expect(css).toContain("--radius-tile: min(7px, calc(var(--radius-md) * 7 / 6))");
+    expect(css).toContain('@import "@graalsystems/tailwind/compat/tranibor.css";');
+    expect(css).not.toMatch(/--radius-(panel|nav-item|tile)\s*:/);
   });
 
   it("a theme that squares the surfaces sets the scale the tokens derive from", () => {
@@ -35,6 +40,7 @@ describe("the tiles menu follows the theme", () => {
       id: "x", product_name: "X", default_mode: "light", tokens: { dark: {}, light: {} },
       radius: { control: 0, surface: 0, pill: 0 },
     });
-    for (const name of ["md", "lg", "xl"]) expect(css).toContain(`--radius-${name}:0px`);
+    expect(css).toContain("--g-radius-surface:0px");
+    expect(css).toContain("--g-radius-control:0px");
   });
 });

@@ -258,7 +258,7 @@ function ProxyForm({
           );
         })}
         {kinds.length === 0 && (
-          <p className="text-xs text-danger">{t("admin.proxy.chooseKind")}</p>
+          <p className="text-xs text-danger-text">{t("admin.proxy.chooseKind")}</p>
         )}
       </fieldset>
       <div className="flex flex-wrap items-center gap-2">

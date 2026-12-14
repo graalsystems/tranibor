@@ -5,7 +5,8 @@
  * (S24-04) — the solid tones are spelt `waiting`, `failed`… —: a wait's border was grey, and so was a
  * refusal's. The appearance tests checked the class's NAME, not that it exists. This one reads the
  * theme's colours (`--color-*` in `globals.css`) and refuses, in the console's code, any colour class
- * of one of their families that names none of them. Tailwind's colours (`red-500`…), sizes and widths
+ * of one of their families that names none of them. A name the compat layer deliberately does not
+ * provide (`accent-soft`, a bare `danger` as text…) is one of those: the codemod renamed them. Tailwind's colours (`red-500`…), sizes and widths
  * are none of its business.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -14,8 +15,16 @@ import { describe, expect, it } from "vitest";
 
 const WEB = join(import.meta.dirname, "..");
 const ROOT = join(WEB, "src");
-// The console's colours are declared in its own stylesheet only (ADR 0048).
-const SHEETS = [join(ROOT, "app/globals.css")];
+// The console's colours are the design system's: its preset (and the shadcn and animate sheets the preset
+// imports), then the compat layer that keeps the console's former utility names. The console's own
+// stylesheet declares none (ADR 0048, then the migration onto `@graalsystems/*`).
+const GRAAL = join(WEB, "node_modules/@graalsystems/tailwind");
+const SHEETS = [
+  join(ROOT, "app/globals.css"),
+  join(GRAAL, "preset.css"),
+  join(GRAAL, "shadcn.css"),
+  join(GRAAL, "compat/tranibor.css"),
+];
 
 function files(directory: string): string[] {
   return readdirSync(directory).flatMap((name) => {
@@ -57,7 +66,11 @@ describe("the console's colour classes", () => {
 
   it("every colour class of the console names a theme colour", () => {
     const names = themeColours();
+    // From the compat layer, and from the preset: both sheets are read.
     expect(names.has("waiting")).toBe(true);
+    expect(names.has("primary-subtle")).toBe(true);
+    // The names that mean something else in the preset are not aliased by the compat layer.
+    expect(names.has("accent-soft")).toBe(false);
     const faults = files(ROOT).flatMap((path) =>
       unknownColours(readFileSync(path, "utf8"), names).map((cls) => `${relative(ROOT, path)}: ${cls}`),
     );

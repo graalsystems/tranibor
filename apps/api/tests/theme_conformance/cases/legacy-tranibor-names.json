@@ -1,0 +1,22 @@
+{
+  "name": "legacy-tranibor-names",
+  "description": "A theme without schema_version is read with the tranibor names (colours lower-cased)",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "id": "old-tranibor",
+        "product_name": "Old product",
+        "default_mode": "dark",
+        "tokens": {
+          "dark": {
+            "surface": "#0C0D10",
+            "ink": "#EDEEF1",
+            "line": "#25282D"
+          },
+          "light": {}
+        }
+      }
+    }
+  ]
+}

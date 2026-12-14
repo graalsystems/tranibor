@@ -52,7 +52,9 @@ import httpx
 from tranibor_contracts import ExecutorKind, wire
 from tranibor_core.agent_isolation import SEPARATE_AGENT
 from tranibor_core.domain import (
+    LENT_SUBSCRIPTION_ENV,
     RUN_GATEWAY_KEY_ENV,
+    RUN_PROVIDER_ENV,
     RUN_REMOTE_TOKEN_ENV,
     ExecRef,
     ExecStatus,
@@ -68,6 +70,7 @@ from .isolation import refuse_unless_separate
 from .tekton import (
     CORE_API,
     GATEWAY_KEY_FIELD,
+    LENT_SUBSCRIPTION_FIELD,
     REMOTE_TOKEN_FIELD,
     KubernetesClient,
     _parse_time,
@@ -441,6 +444,12 @@ class AgentSandboxExecutor:
         remote_token = (secret.get("data") or {}).get(REMOTE_TOKEN_FIELD)
         if remote_token:
             env[RUN_REMOTE_TOKEN_ENV] = base64.b64decode(remote_token).decode()
+        # The subscription its work owner lent to the platform (ADR 0297 §5), sealed the same way, under the
+        # name the vendor's CLI of the run's provider reads; a Secret without one names no such variable.
+        lent = (secret.get("data") or {}).get(LENT_SUBSCRIPTION_FIELD)
+        lent_variable = LENT_SUBSCRIPTION_ENV.get(env.get(RUN_PROVIDER_ENV, ""))
+        if lent and lent_variable:
+            env[lent_variable] = base64.b64decode(lent).decode()
         run_id = str(assignment.get("run_id") or ref.run_id)
         payload = {
             "run_id": run_id,

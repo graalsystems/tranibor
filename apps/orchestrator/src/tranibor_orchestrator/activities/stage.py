@@ -580,8 +580,9 @@ def _stage_budget(engine: Any, plan: StagePlan, item: Any, resolved: Any) -> Bud
 
 def _callback_url(settings: Any, placement: Placement) -> str:
     """Where the run calls back, without the internal API suffix: the runner's run door for a run placed on a
-    person's runner (`TRANIBOR_RUNNER_API_URL`), the address the platform's pods call for every other."""
-    return str(settings.runner_callback_url if placement.subscription else settings.callback_url)
+    person's runner (`TRANIBOR_RUNNER_API_URL`), the address the platform's pods call for every other: a run
+    on a lent subscription runs in one of them (ADR 0297)."""
+    return str(settings.runner_callback_url if placement.outpost_id else settings.callback_url)
 
 
 async def _model_resolver(session: Any, bundle: Any, settings: Any, placement: Placement) -> ModelResolver:

@@ -112,13 +112,13 @@ export function ArtifactViewer({
                 href={assistantsApi.artifactExportUrl(artifact.id, version, f)}
                 download={`${name}.${f}`}
                 aria-label={t("ask.artifactDownload", { name, format: f.toUpperCase() })}
-                className="text-accent-strong"
+                className="text-primary-text"
               >
                 {f.toUpperCase()}
               </a>
             ))
           ) : (
-            <a href={assistantsApi.artifactContentUrl(artifact.id, version)} download className="text-accent-strong">
+            <a href={assistantsApi.artifactContentUrl(artifact.id, version)} download className="text-primary-text">
               {t("ask.artifactDownloadFile", { name })}
             </a>
           )}
@@ -137,7 +137,7 @@ export function ArtifactViewer({
                 aria-selected={each === tab}
                 aria-controls="artifact-tabpanel"
                 onClick={() => setTab(each)}
-                className={"inline-flex min-h-9 items-center px-3 text-xs " + (each === tab ? "border-b-2 border-accent text-ink" : "text-ink-muted hover:text-ink")}
+                className={"inline-flex min-h-9 items-center px-3 text-xs " + (each === tab ? "border-b-2 border-primary text-ink" : "text-ink-muted hover:text-ink")}
               >
                 {t(`ask.artifactTab.${each}`)}
               </button>
@@ -184,7 +184,7 @@ function KeepToggle({ id, latest, head }: { id: string; latest: number; head: Ar
           onClick={() => change.mutate(!kept)}
           className={cn(
             "inline-flex h-7 shrink-0 items-center gap-1.5 rounded border px-2.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:min-h-11",
-            kept ? "border-accent-line bg-accent-soft text-accent-strong" : "border-line-strong bg-raised text-ink hover:bg-surface-muted",
+            kept ? "border-primary-line bg-primary-subtle text-primary-text" : "border-line-strong bg-raised text-ink hover:bg-surface-muted",
           )}
         >
           <Icon size={14} aria-hidden />

@@ -109,14 +109,14 @@ export function MemoryHealthLabel({
   const { t } = useMessages();
   if (summary.health === "failing") {
     return (
-      <span className="text-danger" title={summary.health_detail ?? ""}>
+      <span className="text-danger-text" title={summary.health_detail ?? ""}>
         {t("shell.memories.healthFailing")}
       </span>
     );
   }
   if (summary.ingestion_failing) {
     return (
-      <span className="text-danger" title={summary.ingestion_error ?? ""}>
+      <span className="text-danger-text" title={summary.ingestion_error ?? ""}>
         {t("shell.memories.learningStopped")}
       </span>
     );
@@ -202,7 +202,7 @@ export function MemoryFailuresCard({
               })}
             </span>
             {row.ingestion_error ? (
-              <span className="w-full text-xs text-danger" data-verbatim>
+              <span className="w-full text-xs text-danger-text" data-verbatim>
                 {row.ingestion_error}
               </span>
             ) : null}
