@@ -61,13 +61,6 @@ jobs:
       python-runner: ${{ steps.python-runner.outputs.label }}
       python-workers: ${{ steps.python-runner.outputs.workers }}
     steps:
-      - id: python-runner
-        env:
-          OURS: ${{ vars.PYTHON_RUNNER }}
-          TRUSTED: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') }}
-        run: |
-          if [ "$TRUSTED" = true ] && [ -n "$OURS" ]; then label="$OURS" workers=10; else label=ubuntu-latest workers=4; fi
-          echo "label=$label" >> "$GITHUB_OUTPUT"; echo "workers=$workers" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
@@ -370,6 +363,13 @@ jobs:
               - 'packages/adapters/src/tranibor_adapters/fakes/**'
               - 'tools/e2e_live_api.py'
               - '.github/workflows/ci.yml'
+      - id: python-runner
+        env:
+          OURS: ${{ vars.PYTHON_RUNNER }}
+          TRUSTED: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') }}
+        run: |
+          if [ "$TRUSTED" = true ] && [ -n "$OURS" ]; then label="$OURS" workers=10; else label=ubuntu-latest workers=4; fi
+          echo "label=$label" >> "$GITHUB_OUTPUT"; echo "workers=$workers" >> "$GITHUB_OUTPUT"
 
   python:
     needs: changes
