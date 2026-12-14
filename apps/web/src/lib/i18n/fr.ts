@@ -714,6 +714,8 @@ export const fr: Messages = {
   "ask.sourcesTitle": "Sources que Ask peut utiliser", // lang: fr-ok
   "ask.sourcesIntro": "Ask lit chaque source en votre nom : seulement ce que votre propre compte peut voir.", // lang: fr-ok
   "ask.sourcesTools": "{n} outils", // lang: fr-ok
+  "ask.sourcesOpen": "Ouvrir {name}", // lang: fr-ok
+  "ask.sourcesNewTab": "(s'ouvre dans un nouvel onglet)", // lang: fr-ok
   "ask.sourcesState.ready": "Connecté", // lang: fr-ok
   "ask.sourcesState.connect": "Non connecté", // lang: fr-ok
   "ask.sourcesState.reconnect": "Connexion perdue", // lang: fr-ok

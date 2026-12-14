@@ -11655,6 +11655,20 @@
     "type": "Json()"
    },
    {
+    "default": null,
+    "name": "title",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=80)"
+   },
+   {
+    "default": null,
+    "name": "website_url",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=500)"
+   },
+   {
     "default": "False",
     "name": "offered_to_ask",
     "nullable": false,

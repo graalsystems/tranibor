@@ -411,7 +411,10 @@ class ConversationSource(Dto):
     """One MCP server Ask may use in a discussion, as the person's own (S63-118, ADR 0277)."""
 
     connector: str
+    #: The name people read (ADR 0292): the organisation's own, else its server's title, else `connector`.
     title: str
+    #: Where the person opens the application behind the source (ADR 0292), when there is an address.
+    website_url: str | None = None
     #: How Ask calls it for this person.
     identity: Literal["user_exchange", "user_consent"]
     #: `ready`; `connect` (no account yet, or the sign-in no longer reaches it); `reconnect` (an account whose

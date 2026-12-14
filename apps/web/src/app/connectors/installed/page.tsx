@@ -25,6 +25,7 @@ import {
   allOrgConnectors,
   authModeLabel,
   availabilityLabel,
+  connectorTitle,
   installedConnectorHref,
   legacyTarget,
   operationCount,
@@ -71,8 +72,17 @@ export default function OrgConnectorsPage() {
     {
       key: "name",
       header: t("admin.connectors.table.name"),
-      cell: (row) => <span data-verbatim>{row.name}</span>,
-      sortValue: (row) => row.name,
+      cell: (row) => (
+        <span className="flex flex-col">
+          <span data-verbatim>{connectorTitle(row)}</span>
+          {connectorTitle(row) !== row.name && (
+            <span className="font-mono text-xs font-normal text-ink-muted" data-verbatim>
+              {row.name}
+            </span>
+          )}
+        </span>
+      ),
+      sortValue: (row) => connectorTitle(row),
     },
     {
       key: "description",

@@ -38,12 +38,14 @@ import {
   inSlotOrder,
   type SecretDraft,
 } from "@/components/secret-field";
+import { SourceName } from "@/components/source-name";
 import {
   Badge,
   Breadcrumbs,
   Button,
   Card,
   ErrorNote,
+  Input,
   Select,
   Textarea,
 } from "@/components/ui";
@@ -53,7 +55,11 @@ import { dataHandlingProblems } from "@/lib/data-handling";
 import { discoverySummary } from "@/lib/discovery";
 import { shortDate, someOf } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
-import { authModeLabel, operationCount } from "@/lib/installed-connectors";
+import {
+  authModeLabel,
+  connectorTitle,
+  operationCount,
+} from "@/lib/installed-connectors";
 import {
   OUTPOST_CONNECTOR_TYPE,
   isOutpostWrite,
@@ -70,6 +76,8 @@ import type { ConnectorSecretState, OrgConnector } from "@/lib/types";
 
 /** The longest description the API keeps (`OrgConnectorUpdate.description`). */
 const DESCRIPTION_MAX = 500;
+/** The longest name people read of a connector, as the API bounds it (ADR 0292). */
+const TITLE_MAX = 80;
 
 /**
  * One installed connector's page (OR-1204-22): what it is for, its version, its address, how the
@@ -135,7 +143,7 @@ export function InstalledConnectorView({
     <div className="space-y-5" data-testid={`connector-${instance.name}`}>
       {trail}
       <OrgPageHeader
-        title={<span data-verbatim>{instance.name}</span>}
+        title={<span data-verbatim>{connectorTitle(instance)}</span>}
         actions={<Uninstall org={org} instance={instance} />}
       />
       {discovery !== undefined && discovery !== null && (
@@ -195,6 +203,9 @@ function About({
       <div className="space-y-4 text-sm">
         <Description org={org} instance={instance} />
         <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-[auto_1fr]">
+          <Fact label={t("admin.connectors.detail.name")}>
+            <Naming org={org} instance={instance} />
+          </Fact>
           <Fact label={t("admin.connectors.detail.kind")}>
             <span className="inline-flex flex-wrap items-center gap-2">
               <Badge tone="neutral">{kindLabel(instance.kind)}</Badge>
@@ -335,6 +346,125 @@ function Route({ instance }: { instance: OrgConnector }) {
       </Badge>
     );
   return null;
+}
+
+/**
+ * The name people read and the link to the application behind the connector (ADR 0292). The organisation's own
+ * wins over what its server announces; the technical name, which tools and addresses use, never changes.
+ */
+function Naming({ org, instance }: { org: string; instance: OrgConnector }) {
+  const { t } = useMessages();
+  const client = useQueryClient();
+  const ownTitle =
+    instance.title_source === "organisation" ? (instance.title ?? "") : "";
+  const ownLink =
+    instance.website_url_source === "organisation"
+      ? (instance.website_url ?? "")
+      : "";
+  const [editing, setEditing] = useState(false);
+  const [title, setTitle] = useState(ownTitle);
+  const [link, setLink] = useState(ownLink);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.updateOrgConnector(org, instance.name, {
+        title: title.trim(),
+        website_url: link.trim(),
+      });
+      await Promise.all(
+        [["org-connectors", org], ["ask-connectors", org], ["conversation-sources"]].map(
+          (queryKey) => client.invalidateQueries({ queryKey }),
+        ),
+      );
+      setEditing(false);
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("admin.policyCeiling.refused"),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!editing)
+    return (
+      <span
+        className="inline-flex max-w-full flex-wrap items-center gap-2"
+        data-testid="connector-naming"
+      >
+        <SourceName
+          title={connectorTitle(instance)}
+          url={instance.website_url}
+        />
+        {connectorTitle(instance) !== instance.name && (
+          <code className="text-xs" data-verbatim>
+            {instance.name}
+          </code>
+        )}
+        <Button
+          size="sm"
+          onClick={() => {
+            setTitle(ownTitle);
+            setLink(ownLink);
+            setEditing(true);
+          }}
+        >
+          {t("admin.connectors.detail.rename")}
+        </Button>
+      </span>
+    );
+  return (
+    <form
+      className="max-w-xl space-y-2"
+      data-testid="connector-naming-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
+      <label className="block space-y-1">
+        <span className="text-xs text-ink-muted">
+          {t("admin.connectors.detail.displayName")}
+        </span>
+        <Input
+          className="w-full"
+          value={title}
+          maxLength={TITLE_MAX}
+          placeholder={ownTitle ? instance.name : connectorTitle(instance)}
+          onChange={(event) => setTitle(event.target.value)}
+        />
+      </label>
+      <label className="block space-y-1">
+        <span className="text-xs text-ink-muted">
+          {t("admin.connectors.detail.link")}
+        </span>
+        <Input
+          className="w-full"
+          type="url"
+          value={link}
+          maxLength={500}
+          placeholder={(!ownLink && instance.website_url) || "https://"}
+          onChange={(event) => setLink(event.target.value)}
+        />
+      </label>
+      <p className="text-xs text-ink-muted">
+        {t("admin.connectors.detail.namingHelp", { name: instance.name })}
+      </p>
+      <span className="flex flex-wrap gap-2">
+        <Button size="sm" tone="primary" type="submit" disabled={busy}>
+          {t("admin.connectors.detail.saveNaming")}
+        </Button>
+        <Button size="sm" disabled={busy} onClick={() => setEditing(false)}>
+          {t("partsA.common.cancel")}
+        </Button>
+      </span>
+      {error && <ErrorNote>{error}</ErrorNote>}
+    </form>
+  );
 }
 
 /**
