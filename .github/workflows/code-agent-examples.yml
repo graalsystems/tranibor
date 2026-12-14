@@ -2,6 +2,8 @@
 # Agents SDK, Pydantic AI) and runs the seven conformance checks of a code agent inside it
 # (ADR 0063). The frameworks are heavy and stay out of the repository's lock file, so they are not
 # part of the blocking CI; the plain example is (`conformance-backends`).
+# No `continue-on-error`: a job that fails turns the run red. With it, the run stayed green while the
+# three examples failed every night.
 name: code-agent-examples
 
 on:
@@ -22,7 +24,6 @@ jobs:
     name: ${{ matrix.example }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:

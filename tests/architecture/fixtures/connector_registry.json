@@ -312,14 +312,12 @@
           "type": "integer"
         },
         "repo": {
-          "description": "owner/repo, picked among the repositories the App can see",
+          "description": "owner/repo, picked among the repositories the App can see; blank: the project's",
           "format": "github-repo",
-          "type": "string"
+          "type": "string",
+          "x-from-project": "delivery.repo.url"
         }
       },
-      "required": [
-        "repo"
-      ],
       "type": "object"
     },
     "deprecated": false,

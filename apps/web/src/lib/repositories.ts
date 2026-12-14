@@ -36,13 +36,19 @@ export function repositoryNames(config: Config | undefined): string[] {
   return [primary, ...(config?.delivery?.repositories ?? []).map((r) => r.name)];
 }
 
-/** What the creation form takes for a repository: an `owner/repo` shorthand or a URL. */
-export const looksLikeRepository = (input: string): boolean =>
-  input.startsWith("http") || /^[\w.-]+\/[\w.-]+$/.test(input);
+/**
+ * Whether the creation form can take this for a repository: its full URL. A short `owner/repo` is refused: it
+ * does not say on which forge the repository is, and was read as a GitHub one whatever the project used.
+ */
+export function looksLikeRepository(input: string): boolean {
+  if (!URL.canParse(input.trim())) return false;
+  const { protocol, pathname } = new URL(input.trim());
+  return /^https?:$/.test(protocol) && /^\/[^/]+\/[^/]+/.test(pathname);
+}
 
-/** The clone URL of what the creation form was given: the shorthand is a GitHub repository. */
-export const repositoryUrl = (input: string): string =>
-  input.startsWith("http") ? input : `https://github.com/${input}.git`;
+/** The clone URL of a repository picked among those the GitHub App sees. */
+export const githubUrl = (fullName: string): string =>
+  `https://github.com/${fullName}.git`;
 
 /** A URL as two declarations of the same repository compare (`_same_url` of the contract). */
 const sameUrl = (url: string): string =>
@@ -68,8 +74,8 @@ export function otherRepositoriesProblem(
   if (rows.some((r) => !looksLikeRepository(r.url.trim())))
     return { kind: "invalidUrl" };
   const named = rows.map((r) => ({
-    name: r.name.trim() || nameOfUrl(repositoryUrl(r.url.trim())),
-    url: repositoryUrl(r.url.trim()),
+    name: r.name.trim() || nameOfUrl(r.url.trim()),
+    url: r.url.trim(),
   }));
   if (named.some((r) => !/^[a-z0-9][a-z0-9-]{0,62}$/.test(r.name)))
     return { kind: "needName" };
@@ -88,6 +94,6 @@ export function otherRepositoriesProblem(
 /** The `delivery.repositories` to send: each row with its name, defaulted from its URL. */
 export const namedRepositories = (rows: RepositoryRow[]) =>
   rows.map((r) => {
-    const url = repositoryUrl(r.url.trim());
+    const url = r.url.trim();
     return { name: r.name.trim() || nameOfUrl(url), url };
   });

@@ -40,7 +40,7 @@ function toProjectStep() {
   fireEvent.click(screen.getByLabelText(/^Software/));
   next();
   type("Identifier (slug)", "platform");
-  type("Repository", "acme/platform");
+  type("Repository", "https://github.com/acme/platform.git");
 }
 
 describe("creating a project with several repositories (ADR 0124)", () => {
@@ -50,13 +50,13 @@ describe("creating a project with several repositories (ADR 0124)", () => {
     const add = screen.getByRole("button", { name: "Add a repository" });
     fireEvent.click(add);
     fireEvent.click(add);
-    type("URL of repository 2", "acme/platform-agents");
+    type("URL of repository 2", "https://github.com/acme/platform-agents.git");
     type("Name of repository 2", "agents");
     // A name left blank is the URL's last segment.
     type("URL of repository 3", "https://github.com/acme/platform-ee.git");
     next();
     next();
-    expect(screen.getByTestId("summary")).toHaveTextContent("agents, platform-ee");
+    expect(screen.getByTestId("summary")).toHaveTextContent("platform-agents.git, https://github.com/acme/platform-ee.git");
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
 
     await waitFor(() => expect(api.createProject).toHaveBeenCalled());
@@ -76,8 +76,8 @@ describe("creating a project with several repositories (ADR 0124)", () => {
     const add = screen.getByRole("button", { name: "Add a repository" });
     fireEvent.click(add);
     fireEvent.click(add);
-    type("URL of repository 2", "acme/billing");
-    type("URL of repository 3", "acme/other");
+    type("URL of repository 2", "https://github.com/acme/billing.git");
+    type("URL of repository 3", "https://github.com/acme/other.git");
     type("Name of repository 3", "billing");
     expect(screen.getByText(/Two repositories are named billing/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
@@ -87,7 +87,7 @@ describe("creating a project with several repositories (ADR 0124)", () => {
     expect(screen.getByText(/same URL/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
 
-    type("URL of repository 3", "acme/other");
+    type("URL of repository 3", "https://github.com/acme/other.git");
     expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
   });
 });

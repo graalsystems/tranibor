@@ -5260,6 +5260,14 @@ stories:
     size: M
     depends_on: [S63-118]
     notes: "The allowed write operations of a reached connector as proposals the person confirms, run as the person."
+  - id: S63-139
+    title: "feat(core,api): past a size, Ask names the connectors' tools in an index and loads the ones it needs (ADR 0296)"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: M
+    depends_on: [S63-138]
+    notes: "`TRANIBOR_ASK_DIRECT_TOOL_TOKENS` (30000; 0 never): above it or above the cap, one `load_tools` names every tool; loaded definitions join the loop's list after the stable prefix and stay for the discussion."
   - id: S63-140
     title: "contract(api), feat(api,web): an answer's details show the cache, the calls and the context, and models read by their provider's name"
     stream: S63
@@ -5276,14 +5284,6 @@ stories:
     size: S
     depends_on: [S63-128]
     notes: "`tranibor_core.tool_schemas.concise` in `BrokerTool.announcement`; the stored definition and its pin do not move; calls are checked against the stored schema."
-  - id: S63-139
-    title: "feat(core,api): past a size, Ask names the connectors' tools in an index and loads the ones it needs (ADR 0296)"
-    stream: S63
-    sprint: 8
-    priority: 1
-    size: M
-    depends_on: [S63-138]
-    notes: "`TRANIBOR_ASK_DIRECT_TOOL_TOKENS` (30000; 0 never): above it or above the cap, one `load_tools` names every tool; loaded definitions join the loop's list after the stable prefix and stay for the discussion."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64
@@ -9300,3 +9300,148 @@ stories:
     acceptance:
       - "A task's email, Teams and webhook deliveries go through the organisation's connectors, once per revision"
       - "A person told on a device is not told again on the next channel"
+  - id: S95-01
+    title: "docs(adr): 0295 an artifact belongs to a work item or to a person, keeps its source, and is shared by grant"
+    stream: S95
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "ADR 0295 is proposed and indexed (tests/docs/test_adr_index.py)"
+      - "Stream S95 and its stories are in the backlog and have a status row"
+  - id: S95-02
+    title: "contract(api), feat(api): a person holds artifacts, heads and revisions in the object store, their owner's alone"
+    stream: S95
+    sprint: 1
+    priority: 1
+    size: L
+    depends_on: [S95-01]
+    acceptance:
+      - "A revision written for a person is read back by its owner with the plain sha256 of its bytes, and bytes altered behind the platform are refused on read"
+      - "The same content written twice makes no new version, and a different content makes the next one"
+      - "Another member and an organisation administrator get 404 on the head, its revisions and every listing, and a test fails if a route reads a person's artifact outside the one function"
+      - "A row of artifacts has a work item or a head, never both and never neither, and the migration is replayed down and up on PostgreSQL"
+  - id: S95-03
+    title: "feat(api,web,plugin): Ask writes and edits an artifact, and an Office file is its export"
+    stream: S95
+    sprint: 1
+    priority: 1
+    size: L
+    depends_on: [S95-02]
+    acceptance:
+      - "write_artifact stores Markdown as version 1 and edit_artifact makes version 2 from one replaced passage, with no file kept as a discussion file"
+      - "An edit whose passage is not found answers with the current text, bounded, and makes no version"
+      - "The export of one revision to pptx, docx and xlsx is rendered once, served from memory the second time, and is never a row nor a stored object"
+      - "The panel lists the versions the server numbered and previews the export with the viewers a ticket uses"
+      - "The row records tranibor_ask_tool_definition_tokens before and after the two definitions"
+    notes: "The rework of S63-137 (pull request #3096): its renderer, child process, panel and shared viewer stay; its storage and its versions by file name go."
+  - id: S95-04
+    title: "feat(api,web): a person keeps an artifact, and finds theirs on one page"
+    stream: S95
+    sprint: 2
+    priority: 2
+    size: M
+    depends_on: [S95-03]
+    acceptance:
+      - "An artifact nobody kept is erased with its discussion, bytes first"
+      - "A kept artifact is still read, exported and listed after its discussion is erased"
+      - "The page lists the person's kept artifacts with their layout, version and date, and opens one in the viewer"
+  - id: S95-05
+    title: "feat(api): a revision records what it was made from, and whether it is restricted"
+    stream: S95
+    sprint: 2
+    priority: 2
+    size: M
+    depends_on: [S95-02]
+    acceptance:
+      - "A revision written after a knowledge search, a connector call and a dropped file names the three as references, and holds none of their content"
+      - "A revision written in a discussion that read a restricted base is marked restricted, and an earlier revision of the same output is not"
+      - "The organisation setting artifacts.sharing takes all, not_restricted and off, and is all when unset"
+  - id: S95-06
+    title: "contract(api), feat(api): an artifact is shared by grant, and a reader reads its published version"
+    stream: S95
+    sprint: 3
+    priority: 2
+    size: L
+    depends_on: [S95-04, S95-05]
+    acceptance:
+      - "A grant to a person, a group, a project and the organisation each lets its members read the published version, its exports and its provenance, and nothing else of the head or of the discussion"
+      - "A version written after sharing is not read by a reader until the owner publishes it"
+      - "A removed grant answers 404 at the next request"
+      - "A restricted revision is shared only with the second confirmation, and never when the setting is not_restricted or off"
+      - "Sharing with a person queues one artifact_shared notice with a reference and a link and no content, and a retried share queues none"
+      - "Keep, share, unshare, publish, erase and a reader's first read of a version each leave one audit row without content"
+  - id: S95-07
+    title: "feat(web): the share dialog, the artifact's own page and what is shared with me"
+    stream: S95
+    sprint: 3
+    priority: 3
+    size: M
+    depends_on: [S95-06]
+    acceptance:
+      - "The dialog names what the revision was made from before the person shares, and asks again for a restricted one"
+      - "A reader opens the artifact's page from the notice's link and sees the published version, its producer and its provenance"
+      - "The Artifacts page has the person's own and those shared with them, and a search result opens the same page"
+  - id: S95-08
+    title: "feat(api): a person's artifacts are erased with them, and the upgrade notes say what to back up"
+    stream: S95
+    sprint: 2
+    priority: 2
+    size: M
+    depends_on: [S95-04]
+    acceptance:
+      - "The erasure by user deletes the person's heads, revisions and grants, bytes first, and their readers get 404"
+      - "An erasure the object store refuses deletes nothing and can be asked again"
+      - "The erasure by subject deletes the revisions whose provenance names the subject"
+      - "The upgrade notes say that kept artifacts live in the object store and that its backup is the deployment's to turn on"
+  - id: S95-09
+    title: "feat(api): the MCP door lists and reads a person's artifacts and those shared with them"
+    stream: S95
+    sprint: 4
+    priority: 4
+    size: S
+    depends_on: [S95-06]
+    acceptance:
+      - "list_artifacts and read_artifact answer for the caller's own artifacts and for the published version of those shared with them, through the same function as the console"
+      - "A token without the read scope, and a caller with no grant, are refused as for an artifact that does not exist"
+  - id: S95-10
+    title: "docs(adr): a page that runs, HTML, Mermaid and charts in a frame that cannot reach the network"
+    stream: S95
+    sprint: 4
+    priority: 3
+    size: S
+    depends_on: [S95-01]
+    acceptance:
+      - "An ADR decides the frame's policy, the short-lived address of one revision, the libraries the platform serves and the separate origin, after a security review whose findings it lists"
+      - "It says what a deployment must provide for the separate origin, and what is refused without it"
+  - id: S95-11
+    title: "feat(api,web): a work item's output is shared outside its project"
+    stream: S95
+    sprint: 4
+    priority: 3
+    size: M
+    depends_on: [S95-06]
+    acceptance:
+      - "A person who reads a work item shares one of its outputs, which gets a head, and a reader outside the project reads its published version and not the work item"
+      - "An output of a restricted work item follows the rule of a restricted revision"
+      - "A person who cannot read the work item cannot share its outputs"
+  - id: S95-12
+    title: "contract(contracts,orchestrator): a workflow publishes an output to an audience when its step ends"
+    stream: S95
+    sprint: 5
+    priority: 4
+    size: M
+    depends_on: [S95-11]
+    acceptance:
+      - "A workflow that declares an audience for an output shares its new version when the step ends, once, on a replayed activity too"
+      - "A workflow naming an audience the project may not reach is refused when it is validated"
+  - id: S95-13
+    title: "feat(api,web): a ticket's Markdown output is exported to an Office file"
+    stream: S95
+    sprint: 4
+    priority: 4
+    size: S
+    depends_on: [S95-03]
+    acceptance:
+      - "A Markdown artifact of a work item is exported to docx, pptx and xlsx by the same route and cache as a person's, under the project's rights"

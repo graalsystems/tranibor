@@ -918,6 +918,10 @@ and the refine and verify agents (scripted).
 
 A project may hold several repositories, whatever its first one is: the *New project* wizard asks for the
 primary and lets you add the others (a name each, defaulting to the URL's last segment; names and URLs unique).
+Where the deployment has a GitHub App, both are picked among the repositories it sees, and the form offers to
+install the App on another account; the project is then created with its GitHub source code connector, tested on
+each repository (ADR 0298). Otherwise their full URL is entered, whatever
+the forge (a short `owner/repo` is refused: it does not say which one), and the connector is set in *Settings, Connections*.
 To narrow one ticket to some of the repositories, give `fields.repository` when filing it, `PATCH` it, or
 label the tracker issue `repository:<name>`: the ticket's page shows its scope ("All 3 repositories") and its
 change set, and has no repository picker (ADR 0275 §10). A webhook from any of the
@@ -4237,8 +4241,15 @@ sortable columns and pages. It reads every page of the API before drawing the ta
 straddle two pages is one row. A row opens the member's page, which holds what the list no longer does: the
 organisation role (changed once confirmed), the removal from the organisation, the projects, the groups, the status and
 the linked forge accounts. **Invite a member** opens `/admin/members/new`. A project's **Members** page still reads 50
-at a time and shows **More**; the person pickers (group, knowledge access, reassigning a request) search on the server and
-show its first 200 matches.
+at a time and shows **More**.
+
+**Naming a project, a group or a person** (OR-1213-01) is the same gesture in every form: type a few letters of the name
+or the slug (of the name or the e-mail for a person) and pick in the list, with the mouse or the arrow keys and Enter. A field that takes
+several keeps each as a chip; a comma, Enter or leaving the field keeps what is typed, Backspace in an empty field removes
+the last one. People are searched on the server, which answers its first 200 matches. A group the organisation does not
+list is accepted as typed, with a notice, since the identity provider may send it. **Project groups** of a connector's
+operation are not groups of people: they are what a project's configuration declares (`config.groups`), and the list says
+which projects declare each.
 
 ### A member's profile
 

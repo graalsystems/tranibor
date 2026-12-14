@@ -2,6 +2,7 @@
 "use client";
 
 import { useState } from "react";
+import { ProjectRepositories } from "@/components/project-settings/project-repositories";
 import { ProcedurePanel } from "@/components/procedures/procedure-panel";
 import {
   SchemaForm,
@@ -18,6 +19,12 @@ import {
   type SecretDraft,
 } from "@/components/secret-field";
 import { Button, Select } from "@/components/ui";
+import {
+  followsProject,
+  proposedConfig,
+  repositoryFromProject,
+  type ProjectConfigLike,
+} from "@/lib/connector-repository";
 import { connectorTarget, presetOfMcpUrl } from "@/lib/procedures";
 import type { ConnectorDto, ConnectorType } from "@/lib/types";
 import { useMessages } from "@/lib/i18n";
@@ -38,11 +45,14 @@ export type ConnectorBody = {
 export function ConnectorForm({
   types,
   actuel,
+  project,
   onSave,
   onSecret,
   onClearSecret,
 }: {
   types: ConnectorType[];
+  /** The project the connector is for: its repositories are taken from it, not asked again (ADR 0298). */
+  project?: { slug?: string; config: ProjectConfigLike };
   actuel?: ConnectorDto;
   onSave: (body: ConnectorBody) => Promise<void>;
   onSecret: (field: string, draft: SecretDraft) => Promise<void>;
@@ -51,8 +61,10 @@ export function ConnectorForm({
   const { t } = useMessages();
   const [type, setType] = useState(actuel?.type ?? types[0]?.type ?? "");
   const [config, setConfig] = useState<Record<string, unknown>>(
-    actuel?.config ?? {},
+    actuel?.config ?? proposedConfig(types[0]?.type ?? "", project?.config),
   );
+  // The person asked to name a repository other than the project's.
+  const [override, setOverride] = useState(false);
   const [secrets, setSecrets] = useState<Record<string, SecretDraft>>({});
   // One save at a time: a second click sent the same connector twice, and the second write was refused.
   const [saving, setSaving] = useState(false);
@@ -61,7 +73,25 @@ export function ConnectorForm({
     type: "object",
     properties: {},
   }) as JsonSchema;
-  const manquants = missingFields(schema, config);
+  const from = repositoryFromProject(schema, project?.config);
+  const inherited = !override && followsProject(config, from) ? from : null;
+  // What the project fills is neither drawn nor sent: the connector follows the project.
+  const drawnSchema: JsonSchema = inherited
+    ? {
+        ...schema,
+        properties: Object.fromEntries(
+          Object.entries(schema.properties ?? {}).filter(
+            ([name]) => name !== inherited.key,
+          ),
+        ),
+      }
+    : schema;
+  const sent = inherited
+    ? Object.fromEntries(
+        Object.entries(config).filter(([name]) => name !== inherited.key),
+      )
+    : config;
+  const manquants = missingFields(drawnSchema, config);
   const illisibles = Object.values(secrets).filter(
     (draft) => problemOfDraft(draft) !== null,
   );
@@ -89,7 +119,7 @@ export function ConnectorForm({
         setSaving(true);
         void onSave({
           type,
-          config,
+          config: sent,
           secret_refs: { ...kept, ...secret_refs },
           secret_values,
         }).finally(() => setSaving(false));
@@ -104,7 +134,8 @@ export function ConnectorForm({
           value={type}
           onChange={(event) => {
             setType(event.target.value);
-            setConfig({});
+            setConfig(proposedConfig(event.target.value, project?.config));
+            setOverride(false);
             setSecrets({});
             setAdding([]);
           }}
@@ -133,7 +164,14 @@ export function ConnectorForm({
           />
         </div>
       )}
-      <SchemaForm schema={schema} value={config} onChange={setConfig} />
+      {inherited && (
+        <ProjectRepositories
+          repositories={[inherited.repository, ...inherited.others]}
+          slug={project?.slug}
+          onOverride={() => setOverride(true)}
+        />
+      )}
+      <SchemaForm schema={drawnSchema} value={config} onChange={setConfig} />
       {fields.length > 0 && (
         <fieldset className="space-y-2">
           <legend className="text-xs text-ink-muted">

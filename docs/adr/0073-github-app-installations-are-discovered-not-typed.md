@@ -1,6 +1,7 @@
 # 0073 — GitHub App installations are discovered, not typed
 
-- **Status**: accepted, 2026-10-16
+- **Status**: accepted, 2026-10-16; amended by [ADR 0298](0298-a-connector-takes-its-repository-from-its-project.md)
+  (a connector takes its repository from its project, and names one only to differ)
 - **Concerns**: the GitHub connector types (`tracker/github-issues`, `scm/github`), the API
   (`services/github_app.py`, `routers/github_app.py`, `routers/connectors.py`, `routers/internal.py`,
   `routers/webhooks.py`), the orchestrator's `load_project`, the adapters (`github/auth.py`,

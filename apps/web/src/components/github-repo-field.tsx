@@ -115,12 +115,18 @@ export function GitHubRepoField({
   onChange,
   disabled,
   describedBy,
+  label,
+  onType,
 }: {
   id: string;
   value: string;
   onChange: (value: string | undefined) => void;
   disabled?: boolean;
   describedBy?: string;
+  /** The field's name, where no `<label>` points at `id`. */
+  label?: string;
+  /** The caller types the repository its own way: "Type it instead" hands over to it. */
+  onType?: () => void;
 }) {
   const { org } = useSession();
   const { t } = useMessages();
@@ -161,6 +167,7 @@ export function GitHubRepoField({
           value={value}
           placeholder={t("partsA.githubRepo.placeholder")}
           disabled={disabled}
+          aria-label={label}
           aria-describedby={describedBy}
           onChange={(event) =>
             onChange(event.target.value === "" ? undefined : event.target.value)
@@ -223,7 +230,8 @@ export function GitHubRepoField({
             value={q}
             placeholder={t("partsA.githubRepo.search")}
             disabled={disabled}
-            aria-describedby={describedBy}
+            aria-label={label}
+          aria-describedby={describedBy}
             onChange={(event) => setQ(event.target.value)}
           />
           {repositories.error && (
@@ -261,9 +269,13 @@ export function GitHubRepoField({
             <button
               type="button"
               className="underline"
-              onClick={() => setTyped(true)}
+              onClick={() => (onType ? onType() : setTyped(true))}
             >
-              {t("partsA.githubRepo.typeInstead")}
+              {t(
+                onType
+                  ? "partsA.githubRepo.typeUrl"
+                  : "partsA.githubRepo.typeInstead",
+              )}
             </button>
             <button
               type="button"

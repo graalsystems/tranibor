@@ -2741,6 +2741,7 @@ const githubRepoProperty = {
   type: "string",
   format: "github-repo",
   description: "The repository, as owner/repo; the Tranibor App must be installed on its owner.",
+  "x-from-project": "delivery.repo.url",
 };
 const objet = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties, required });
 export const connectorTypes: ConnectorType[] = [
@@ -2757,13 +2758,13 @@ export const connectorTypes: ConnectorType[] = [
     kind: "tracker",
     type: "github-issues",
     display: "GitHub Issues (App tranibor-bot)",
-    config_schema: objet({ repo: githubRepoProperty }, ["repo"]),
+    config_schema: objet({ repo: githubRepoProperty }),
     capabilities: ["tracker"],
     secret_fields: ["webhook_secret"],
   },
-  { kind: "scm", type: "github", display: "GitHub (App tranibor-bot)", config_schema: objet({ repo: githubRepoProperty }, ["repo"]), capabilities: ["scm"], secret_fields: [] },
+  { kind: "scm", type: "github", display: "GitHub (App tranibor-bot)", config_schema: objet({ repo: { ...githubRepoProperty, "x-covers": "delivery.repositories" } }), capabilities: ["scm"], secret_fields: [] },
   { kind: "ci", type: "tekton", display: "Tekton Pipelines", config_schema: objet({ namespace: { type: "string" } }), capabilities: ["ci"], secret_fields: [] },
-  { kind: "cd", type: "argocd", display: "Argo CD + Rollouts", config_schema: objet({ gitops_repo: { type: "string" } }, ["gitops_repo"]), capabilities: ["cd"], secret_fields: ["token"] },
+  { kind: "cd", type: "argocd", display: "Argo CD + Rollouts", config_schema: objet({ gitops_repo: { type: "string", "x-from-project": "delivery.gitops.repo_url" } }), capabilities: ["cd"], secret_fields: ["token"] },
   { kind: "cd", type: "demo", display: "Demo stand-in (simulated CD)", config_schema: objet({ url: { type: "string" } }), capabilities: ["cd"], secret_fields: [] },
   { kind: "runtime", type: "agent_sandbox", display: "Kubernetes · agent-sandbox (warm pool)", config_schema: objet({ runtime_class: { type: "string" } }), capabilities: ["runtime"], secret_fields: [] },
   { kind: "runtime", type: "k8s_job", display: "Kubernetes Job", config_schema: objet({ service_account: { type: "string" } }), capabilities: ["runtime"], secret_fields: [] },
@@ -5711,6 +5712,18 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/orgs\/[^/]+\/scim\/settings$/, { enabled: true, default_role: "viewer" }],
     [/^\/orgs\/[^/]+\/scim\/tokens$/, { items: [{ id: "t1", name: "okta", created_at: iso(60 * 24 * 12) }] }],
     [/^\/orgs\/[^/]+\/members$/, membersOf(path)],
+    // The organisation's groups, which every group field of the console suggests.
+    [
+      /^\/orgs\/[^/]+\/groups$/,
+      {
+        items: [
+          ["hr", "Human resources", 4],
+          ["product-owners", "Product owners", 3],
+          ["release-captains", "Release captains", 2],
+          ["service-desk", "Service desk", 6],
+        ].map(([slug, name, member_count]) => ({ slug, name, member_count, source: "internal", created_at: iso(60 * 24 * 30) })),
+      },
+    ],
     [/^\/templates$/, [{ name: "github-tekton-argo-k8s", version: "1.0.0", display: "GitHub · Tekton · Argo CD · Kubernetes", is_published: true }]],
     [/^\/connectors\/types$/, connectorTypes],
     [/^\/projects\/(?:[^/]*:)?dev\/requirements$/, devRequirements],

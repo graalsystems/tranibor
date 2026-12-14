@@ -38,7 +38,8 @@ test("a common agent is read only with the server's reason, and can be forked in
   const dialog = page.getByRole("dialog", { name: "Fork Developer" });
   await expect(dialog).toBeVisible();
   await dialog.getByLabel("Scope").selectOption("project");
-  await dialog.getByLabel("Project").selectOption("billing-api");
+  await dialog.getByRole("combobox", { name: "Project" }).fill("billing-api");
+  await dialog.getByRole("option", { name: /billing-api/ }).click();
   await dialog.getByLabel("New slug").fill("developer-billing");
   await dialog.getByRole("button", { name: "Fork", exact: true }).click();
 

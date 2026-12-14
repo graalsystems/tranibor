@@ -803,6 +803,11 @@ export const project: Record<keyof typeof english, string> = {
   "project.connectorForm.implementation": "Implémentation", // lang: fr-ok
   "project.connectorForm.secrets":
     "Secrets — saisis une fois, jamais réaffichés", // lang: fr-ok
+  "project.connectorForm.fromProject": "Les dépôts du projet. Ils se déclarent une seule fois, dans ses paramètres généraux.", // lang: fr-ok
+  "project.connectorForm.repoVisible": "visible par l'application", // lang: fr-ok
+  "project.connectorForm.repoHidden": "absent des dépôts confiés à l'application", // lang: fr-ok
+  "project.connectorForm.changeRepositories": "Modifier les dépôts du projet", // lang: fr-ok
+  "project.connectorForm.otherRepository": "Utiliser un autre dépôt pour ce connecteur", // lang: fr-ok
   "project.connectorForm.save": "Enregistrer", // lang: fr-ok
   "project.connectorCard.via": "via l'application Tranibor sur {account}", // lang: fr-ok
   "project.connectorCard.notInstalled":
