@@ -348,7 +348,7 @@ export function TransitionPanel({
                 <button
                   type="button"
                   aria-label={t("workflow.panels.removeGuarantee", { name })}
-                  className="text-ink-muted hover:text-danger"
+                  className="text-ink-muted hover:text-danger-text"
                   onClick={() =>
                     void draft.apply(operations.removeGate(id, name))
                   }

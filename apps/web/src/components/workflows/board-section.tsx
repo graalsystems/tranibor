@@ -298,7 +298,7 @@ function BoardColumn({
       {folded > 0 && (
         <button
           type="button"
-          className="text-xs text-accent-strong"
+          className="text-xs text-primary-text"
           onClick={onExpand}
         >
           {t("workflow.board.showAll", { count: column.items.length })}
@@ -334,7 +334,7 @@ function BoardCard({
       data-status={live ? status : undefined}
       data-arrived={arrived ? "true" : undefined}
       className={cn(
-        "group relative scroll-mt-16 target:outline target:outline-2 target:outline-accent",
+        "group relative scroll-mt-16 target:outline target:outline-2 target:outline-primary",
         arrived && "live-arrived",
       )}
     >

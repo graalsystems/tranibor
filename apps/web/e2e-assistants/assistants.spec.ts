@@ -229,7 +229,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.route("**/api/v1/me/pending**", (route) => route.fulfill({ json: { items } }));
     await page.addInitScript((choice) => window.localStorage.setItem("tranibor.theme", choice), theme);
     await page.goto("/ask/c1");
-    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await expect(page.locator("html")).toHaveAttribute("data-mode", theme);
     await page.waitForLoadState("networkidle");
     await expect(page.getByTestId("answer").first()).toBeVisible();
     await page.getByRole("button", { name: "1 waiting for your decision" }).click();

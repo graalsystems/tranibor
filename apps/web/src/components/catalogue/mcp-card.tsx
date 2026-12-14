@@ -30,7 +30,7 @@ export function McpCard({
 }) {
   return (
     <article
-      className="raised relative flex w-full flex-col gap-3 rounded-md border border-line p-3 hover:border-accent-line"
+      className="raised relative flex w-full flex-col gap-3 rounded-md border border-line p-3 hover:border-primary-line"
       data-testid={`entry-${id}`}
     >
       <div className="flex items-start gap-3">
@@ -41,7 +41,7 @@ export function McpCard({
               type="button"
               aria-haspopup="dialog"
               onClick={onOpen}
-              className="text-left after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-accent-line"
+              className="text-left after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-primary-line"
               data-testid={`open-${id}`}
             >
               {title}

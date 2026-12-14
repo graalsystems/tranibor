@@ -225,7 +225,7 @@ export function NewWorkItemForm({
         <p className="text-xs" data-testid="created-link">
           {t("workflow.newItem.exists")}{" "}
           <Link
-            className="text-accent underline"
+            className="text-primary-text underline"
             href={`/p/${slug}/items/${encodeURIComponent(created.id)}`}
           >
             {t("workflow.newItem.open", { key: created.tracker_key })}

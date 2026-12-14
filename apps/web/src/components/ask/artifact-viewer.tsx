@@ -103,13 +103,13 @@ export function ArtifactVersionView({
                 href={assistantsApi.artifactExportUrl(artifact.id, version, f)}
                 download={`${name}.${f}`}
                 aria-label={t("ask.artifactDownload", { name, format: f.toUpperCase() })}
-                className="text-accent-strong"
+                className="text-primary-text"
               >
                 {f.toUpperCase()}
               </a>
             ))
           ) : (
-            <a href={assistantsApi.artifactContentUrl(artifact.id, version)} download className="text-accent-strong">
+            <a href={assistantsApi.artifactContentUrl(artifact.id, version)} download className="text-primary-text">
               {t("ask.artifactDownloadFile", { name })}
             </a>
           )}
@@ -128,7 +128,7 @@ export function ArtifactVersionView({
                 aria-selected={each === tab}
                 aria-controls="artifact-tabpanel"
                 onClick={() => setTab(each)}
-                className={"inline-flex min-h-9 items-center px-3 text-xs " + (each === tab ? "border-b-2 border-accent text-ink" : "text-ink-muted hover:text-ink")}
+                className={"inline-flex min-h-9 items-center px-3 text-xs " + (each === tab ? "border-b-2 border-primary text-ink" : "text-ink-muted hover:text-ink")}
               >
                 {t(`ask.artifactTab.${each}`)}
               </button>
@@ -234,7 +234,7 @@ function KeepToggle({ id, latest, head }: { id: string; latest: number; head: Ar
           aria-describedby={hint}
           disabled={!head || held || change.isPending}
           onClick={() => change.mutate(!kept)}
-          className={cn(GESTURE, kept ? "border-accent-line bg-accent-soft text-accent-strong" : AT_REST)}
+          className={cn(GESTURE, kept ? "border-primary-line bg-primary-subtle text-primary-text" : AT_REST)}
         >
           <Icon size={14} aria-hidden />
           {t("ask.artifactKeep")}

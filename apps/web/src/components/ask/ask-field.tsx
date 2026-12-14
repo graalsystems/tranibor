@@ -37,7 +37,7 @@ export function AskField({ compact = false, className = "" }: { compact?: boolea
       aria-keyshortcuts="Control+K /"
         aria-haspopup="dialog"
       data-testid="ask-field"
-      className={`flex h-7 w-full max-w-sm items-center gap-2 rounded border border-line-strong bg-surface px-2.5 text-left text-[13px] text-ink-muted transition-colors hover:border-ink-subtle focus-visible:border-accent focus-visible:outline-none ${className}`}
+      className={`flex h-7 w-full max-w-sm items-center gap-2 rounded border border-line-strong bg-surface px-2.5 text-left text-[13px] text-ink-muted transition-colors hover:border-ink-subtle focus-visible:border-primary focus-visible:outline-none ${className}`}
     >
       <Search aria-hidden className="size-3.5 shrink-0" strokeWidth={1.75} />
       <span className="min-w-0 flex-1 truncate">{t("ask.fieldPlaceholder")}</span>

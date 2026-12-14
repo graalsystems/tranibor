@@ -233,7 +233,7 @@ export function AskStart({ variant = "page", focus = EVERYTHING, controls }: Ask
           <span
             aria-hidden
             data-testid="start-glow"
-            className="pointer-events-none absolute -inset-1.5 rounded-panel border border-accent-line bg-accent-soft opacity-70 blur-[2px] motion-safe:animate-pulse motion-safe:[animation-duration:5s]"
+            className="pointer-events-none absolute -inset-1.5 rounded-panel border border-primary-line bg-primary-subtle opacity-70 blur-[2px] motion-safe:animate-pulse motion-safe:[animation-duration:5s]"
           />
         )}
       {/* Dropping is a pointer shortcut; the paperclip is the keyboard path. */}
@@ -243,7 +243,7 @@ export function AskStart({ variant = "page", focus = EVERYTHING, controls }: Ask
         aria-busy={opening}
         className={cn(
           "relative rounded-panel border border-line-strong bg-raised px-3 pt-3 pb-2 shadow-sm transition-colors focus-within:border-ink-subtle",
-          dragging && "border-dashed border-accent",
+          dragging && "border-dashed border-primary",
         )}
         onDragOver={(event) => {
           if (!carriesFiles(event.dataTransfer)) return;

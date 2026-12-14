@@ -353,7 +353,7 @@ export default function NewProjectPage() {
             <StepNumber
               value={index + 1}
               className={cn(
-                index <= step && "border-accent bg-accent text-accent-ink",
+                index <= step && "border-primary bg-primary text-primary-foreground",
               )}
             />
             <span className={cn(index === step && "font-bold")}>
