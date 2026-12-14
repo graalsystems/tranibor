@@ -575,12 +575,14 @@ async def test_only_the_token_of_an_address_opens_a_page(
     with monkeypatch.context() as patch:
         patch.setattr(tokens, "PURPOSE", b"tranibor/something-else")
         for_something_else = tokens.mint(page, settings)[0]
+    incomplete = tokens._sealed({k: v for k, v in claims.items() if k != "digest"}, settings)
+    assert tokens.read(incomplete, settings) is None
     foreign = [
         cookie,
         sign_session(claims, settings),
         sign_session(claims, settings, purpose="embed-frame"),
         for_something_else,
-        tokens._sealed({k: v for k, v in claims.items() if k != "digest"}, settings),
+        incomplete,
         tokens._sealed({k: v for k, v in claims.items() if k != "exp"}, settings),
         *(
             token[:at] + ("A" if token[at] != "A" else "B") + token[at + 1 :]
