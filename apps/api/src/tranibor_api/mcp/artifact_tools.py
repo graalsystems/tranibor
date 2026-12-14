@@ -94,6 +94,7 @@ def _own(ctx: Context, listed: person_artifacts.Listed) -> dict[str, Any]:
     return {
         "id": head.id,
         "access": "owner",
+        "org": listed.org,
         "name": head.name,
         "title": head.title or head.name,
         "layout": _layout(head.layout),
@@ -112,12 +113,13 @@ def _own(ctx: Context, listed: person_artifacts.Listed) -> dict[str, Any]:
 
 
 def _told_to_a_reader(head: Any, owner_name: str | None) -> dict[str, Any]:
-    """What a READER is told of the head itself, in a listing and in a read: its title, its layout and who
-    holds it. The one place this module takes them from. An owner with no name is `null`: an address is
-    never put in its place."""
+    """What a READER is told of the head itself, in a listing and in a read: the title and the layout it had
+    when its version was published, never those of a write its owner has not published, and who holds it. The
+    one place this module takes them from. An owner with no name is `null`: an address is never put in its
+    place."""
     return {
-        "title": head.title or head.name,
-        "layout": _layout(head.layout),
+        "title": person_artifacts.published_title(head),
+        "layout": person_artifacts.published_layout(head),
         "owner": owner_name or None,
     }
 
@@ -349,7 +351,7 @@ def _list_tool() -> Tool:
         "List the artifacts you hold (documents, slides and sheets an assistant wrote for you, the last "
         "written first) and those shared with you (the last published first): id, title, layout, type, "
         "version, whether it is restricted and, for a shared one, who holds it. Of your own you see the "
-        "latest version, whether you kept it and the version its readers read; of a shared one, the "
+        "latest version, the organisation it belongs to, whether you kept it and the version its readers read; of a shared one, the "
         "published version only. `scope` keeps `mine` or `shared`; a `next_cursor` continues that list. "
         "Read one with read_artifact and its `id`. It only lists: nothing is kept, shared or published "
         "from here.",

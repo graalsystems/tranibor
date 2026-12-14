@@ -60,16 +60,32 @@ async def _shown(client: AsyncClient) -> Any:
         ({"artifacts.sharing": "all"}, "all"),
         ({"artifacts.sharing": "not_restricted"}, "not_restricted"),
         ({"artifacts.sharing": "off"}, "off"),
-        ({"artifacts.sharing": "anything"}, "all"),
-        ({"artifacts.sharing": False}, "all"),
+        # no choice was made: the documented default
+        ({"artifacts.sharing": None}, "all"),
         ({"artifacts": {"sharing": "off"}}, "all"),
+        # a choice this build cannot read is never read as the widest one (S95-06, after review)
+        ({"artifacts.sharing": "anything"}, "off"),
+        ({"artifacts.sharing": "OFF"}, "off"),
+        ({"artifacts.sharing": ""}, "off"),
+        ({"artifacts.sharing": False}, "off"),
+        ({"artifacts.sharing": ["all"]}, "off"),
     ],
 )
-def test_the_setting_reads_all_unless_it_holds_one_of_the_two_others(
+def test_the_setting_reads_all_when_unset_and_off_when_it_is_not_a_choice(
     settings: dict[str, object] | None, expected: str
 ) -> None:
     assert artifact_sharing_of(settings) == expected
     assert (ORG_SETTING, DEFAULT, CHOICES) == ("artifacts.sharing", "all", ("all", "not_restricted", "off"))
+
+
+async def test_an_organisation_that_cannot_be_read_shares_nothing(client: AsyncClient, admin: str) -> None:
+    """The helper a share and a publish ask: `all` for an organisation that made no choice, `off` for one
+    the session does not find. What cannot be read lets nothing be shared."""
+    from tranibor_api.db.session import session_scope
+
+    assert await _read_helper() == "all"
+    async with session_scope(orgs="*") as session:
+        assert await artifact_policy.sharing(session, "00000000-0000-0000-0000-000000000000") == "off"
 
 
 @pytest.mark.parametrize(

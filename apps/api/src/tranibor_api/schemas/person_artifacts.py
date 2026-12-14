@@ -8,10 +8,11 @@ S95-06): two shapes, told apart by `access`, because a reader is shown less.
 
 from __future__ import annotations
 
+import unicodedata
 from datetime import datetime
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from tranibor_contracts import Artifact
 
 from .base import Dto, PageMeta
@@ -24,6 +25,9 @@ class ArtifactHeadDto(Dto):
     id: str
     #: What the caller is to it: these are the owner's fields (S95-06).
     access: Literal["owner"] = "owner"
+    #: The slug of the organisation it belongs to, whose `artifacts.sharing` decides what is shared (S95-06).
+    #: Its owner's to know: a reader is not told it.
+    org: str
     name: str
     title: str | None = None
     #: How the content is laid out: a fact of display, not a type (ADR 0295 §4).
@@ -69,10 +73,11 @@ class ArtifactHeadDetail(ArtifactHeadDto):
 
 
 class ArtifactOwner(Dto):
-    """Who holds a shared artifact, as its reader is told: a name, never an address."""
+    """Who holds a shared artifact, as its reader is told: a name, never an address. `display_name` is
+    null for an owner who has none."""
 
     id: str
-    display_name: str
+    display_name: str | None = None
 
 
 class SharedArtifactDto(Dto):
@@ -82,7 +87,8 @@ class SharedArtifactDto(Dto):
 
     id: str
     access: Literal["reader"] = "reader"
-    #: The title its owner gave it, or its name.
+    #: The title and the layout it had when its version was published (or its name): a version its owner
+    #: wrote since and has not published changes neither.
     title: str
     layout: Literal["document", "slides", "sheet"] | None = None
     owner: ArtifactOwner
@@ -137,14 +143,23 @@ class ArtifactGrants(Dto):
 
 
 class ArtifactGrantCreate(Dto):
-    """One share: a subject, and for a restricted version the second confirmation."""
+    """One share: a subject, and for a restricted version the second confirmation, which is given for a
+    version the caller names."""
 
     subject_type: SubjectType
     #: A member's id or address, a group's name, a project's slug; not needed for `org`.
     subject: str | None = Field(default=None, max_length=320)
-    #: The version a first share publishes; the latest when absent.
+    #: The version a first share publishes; the latest when absent. Required with `confirm_restricted`.
     version: int | None = Field(default=None, ge=1)
     confirm_restricted: bool = False
+
+    @field_validator("subject")
+    @classmethod
+    def _no_control_character(cls, subject: str | None) -> str | None:
+        """A name a person typed holds no control character: a NUL is refused here, not by the database."""
+        if subject is not None and any(unicodedata.category(char) == "Cc" for char in subject):
+            raise ValueError("a subject holds no control character")
+        return subject
 
 
 class ArtifactPublish(Dto):

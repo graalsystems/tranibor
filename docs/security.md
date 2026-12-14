@@ -307,22 +307,22 @@ publishing, keeping, erasing).
 One function decides, at every request and before any cached export is looked at
 (`artifact_access.readable`): the caller is the owner, or a **person** (never a machine account), a member
 of the artifact's organisation now, named by a grant now, of an artifact that has a published version
-which the organisation's setting still lets be shared. Nothing is cached between the grant and the read:
-a removed grant, a member who left, an erased artifact, a deleted group and a setting turned down all
-answer 404 at the next request.
+which the organisation's setting still lets be shared, and whose owner is still a member of that
+organisation. Nothing is cached between the grant and the read: a removed grant, a member who left, an
+erased artifact, a deleted group and a setting turned down all answer 404 at the next request.
 
 On PostgreSQL the database enforces part of this under forced row-level security, whatever the application
 does (`apps/api/tests/test_person_artifacts_sharing_postgres.py`, in plain SQL):
 
 | What | Enforced by the database | Enforced by the application only |
 |---|---|---|
-| A head (`artifact_heads`) | Selected by its owner, the platform scope, and a session that reads one of its grants while a version is published; written by its owner and the platform scope only | Which columns a reader is answered: the reader's view is built from named fields, and never holds `origin` or `kept_at`, which the row carries |
+| A head (`artifact_heads`) | Selected by its owner, the platform scope, and a session that reads one of its grants while a version is published; written by its owner and the platform scope only | Which columns a reader is answered: the reader's view is built from named fields, and never holds `origin`, `kept_at` or the title and layout a later, unpublished version gave the head, which the row carries: a reader is answered `published_title` and `published_layout` |
 | A revision of a head (`artifacts`) | A reader's session selects the row whose `version` is the head's `published_version`, and no other; written by the head's owner only | — |
 | A grant (`artifact_grants`) | Selected by the head's owner and by a session whose stated subjects name it: a reader never selects the grants that name someone else. Written by the owner, on a head they own: nobody grants themselves a head | Who may be named (a member, a group of the organisation, a project the owner reads, never a personal space, at most 100) |
-| A first-read mark (`artifact_reads`) | Its reader's own row | — |
+| A first-read mark (`artifact_reads`) | Its reader's own row, written only for a version the session reads as the published one | — |
 | Who the caller is | — | The session's organisations, its user and, for a reader, the subjects it holds (`app.current_subjects`) are stated by the API, as `app.current_user` is: the database trusts them. A grant's subject is qualified by its organisation's id, so a subject held in one organisation opens nothing in another |
-| The organisation's setting (`artifacts.sharing`) | — | Read on every share, every publish and every read |
-| A person, a member now | — | A machine account and a person who left hold no subject |
+| The organisation's setting (`artifacts.sharing`) | — | Read on every share, every publish and every read. No choice made reads as `all`; a stored value that is not one of the three, and an organisation that cannot be read, read as `off` |
+| A person, a member now | — | A machine account and a person who left hold no subject; an artifact whose owner left has no reader |
 
 The MCP door (`list_artifacts`, and `read_artifact` with an `id`; S95-09) is one more caller of the same
 functions, not a second rule: its session states the person the token belongs to, as a console request's
@@ -338,12 +338,26 @@ has no row-level security: there the application's check is the only one, as for
 What sharing discloses, and to whom. A reader is given what the published version **says**, whatever their
 own rights at the sources it was made from: that is what the second confirmation of a restricted version
 says to the owner, and what `not_restricted` and `off` exist to forbid. A reader is also given the
-version's **provenance**: the labels and the references of its sources (a knowledge base's and a document's
-id, a connector's and an operation's name, a file's id, a web host). A reference is an identifier, not a
-capability: it opens nothing the reader could not already open, but it tells them that the source exists
-and what it is called. The notice a person receives holds a fixed sentence and a link, never the title, the
-owner or the content, on whatever channel it leaves by. Every share, unshare, publish, keep and erasure,
-and a reader's first read of each version, leaves one audit row that names the artifact and no content.
+version's **provenance**: the labels and the references of its sources (a knowledge base's and a
+document's id, a connector's and an operation's name, a file's id, a web host). A reference is an
+identifier, not a capability: it opens nothing the reader could not already open, but it tells them that
+the source exists and what it is called. The notice a person receives holds a fixed sentence and a link,
+never the title, the owner or the content, on whatever channel it leaves by. Every share, unshare,
+publish, keep and erasure, and a reader's first read of each version, leaves one audit row that names the
+artifact and no content. An administrator therefore reads neither the artifact nor its grants through any
+route, but the audit log names them: a row `artifact.share` holds the artifact's id and its name (the
+short one its discussion uses), the subject and the version, so **an administrator who reads the audit log
+knows who shares what with whom**, not what it says.
+
+What ends takes its grants with it, each leaving its `artifact.unshare` row with a `reason`. An owner
+removed from the organisation, by an administrator or by a sign-in whose identity provider no longer maps
+it, could unshare nothing, and nobody else could: their artifacts there stop being shared
+(`owner_removed`) and stay, read by nobody, until the erasure of the person's data. A person removed is
+named by no grant any more (`member_removed`): added back, they do not find what was shared with them. A
+group deleted, or renamed by the identity provider that pushes it, leaves its name without a grant
+(`group_removed`), so a group that takes the name later inherits nothing. An edition that ends a
+membership or a group on a path of its own calls `artifact_grants.forget_member` or `forget_group`; for a
+membership, the read refuses even if it does not.
 
 ## Agents written in code
 
@@ -1086,7 +1100,7 @@ proves it was done.
 | Discussions and messages | The text of the person's questions and the answers | **90 days by default** for the house assistant, shown to the person in `/ask`; the person may delete a discussion at any time |
 | Discussion files ([ADR 0237](adr/0237-a-file-dropped-into-a-discussion-is-that-discussions-private-source.md)) | The file's text, chunks and embeddings in a private `personal` base; one audit row per file (name, size, never content) | **Private to the person and invisible to administrators** (404); erased with the discussion and by the retention; 10 MiB each, 20 per discussion |
 | Knowledge read as the person ([ADR 0238](adr/0238-the-house-assistant-reads-what-its-person-may-read-and-the-web-when-allowed.md)) | Reads journal as above | Limit: permissions are per base, not per document; bases must be configured per audience before enabling; administrators see each base's audience on "What Ask can read", whether Ask searches it (an Ask that does not read the bases is named there, with a link to its installation's readiness), and may hide a base from Ask |
-| Artifacts a person shares ([ADR 0295](adr/0295-an-artifact-belongs-to-a-work-item-or-to-a-person-keeps-its-source-and-is-shared-by-grant.md) §7 to §11) | Who shared which artifact with whom, which version is published, and each reader's first read of a version (`artifact_grants`, `artifact_reads`, the audit log); **never the content** | The grants and the read marks are erased with the artifact; a shared artifact is kept until its owner erases it; what a reader was shown is what the owner published, and the owner's administrator reads neither the artifact nor its grants |
+| Artifacts a person shares ([ADR 0295](adr/0295-an-artifact-belongs-to-a-work-item-or-to-a-person-keeps-its-source-and-is-shared-by-grant.md) §7 to §11) | Who shared which artifact with whom, which version is published, and each reader's first read of a version (`artifact_grants`, `artifact_reads`, the audit log); **never the content** | The grants and the read marks are erased with the artifact; a shared artifact is kept until its owner erases it; what a reader was shown is what the owner published. An administrator reads neither the artifact nor its grants, but the audit log, which they do read, names the artifact and the subject of each share: they know who an artifact is shared with, not what it says |
 | Web queries | Each query is **fingerprinted** in the ledger, not stored in clear, and shown to the person as a step; redacted queries are refused | Only when the organisation's `PolicyCeiling.web_search` allows it (born closed, off under `regulated`); withdrawn for the rest of a discussion after a restricted or file read |
 
 What the platform does not settle: the controller's legal basis, the information given to people, the

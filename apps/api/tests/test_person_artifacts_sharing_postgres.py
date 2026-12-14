@@ -286,6 +286,27 @@ async def test_a_first_read_is_marked_by_its_reader_and_seen_by_no_one_else(pg_a
         async with session_scope(orgs=["a"]) as session:
             await name_the_user(session, ids["member"])
             session.add(mark("reader"))
+    # A mark is written only for a version the session reads: not for a head it is not shown (no grant
+    # names it, or it never said who it is), not for a version that is not the published one, not for an
+    # artifact that publishes nothing.
+    unseen = {
+        "a head no grant names them for": ("member", [("user", "member")], "plan", 1),
+        "a head they did not say they read": ("reader", [], "plan", 1),
+        "a version that is not published": ("reader", [("user", "reader")], "plan", 2),
+        "an artifact that is not shared": ("reader", [("user", "reader")], "deck", 1),
+        "an artifact that publishes nothing": ("reader", [("user", "reader")], "draft", 1),
+    }
+    for what, (who, subjects, head, version) in unseen.items():
+        with pytest.raises(DBAPIError, match="row-level security"):
+            async with session_scope(orgs=["a"]) as session:
+                await name_the_user(session, ids[who])
+                await name_the_subjects(session, _keys(ids, *[(kind, ids[name]) for kind, name in subjects]))
+                session.add(
+                    ArtifactRead(
+                        org_id=ids["org"], head_id=ids[head], version=version, reader_user_id=ids[who]
+                    )
+                )
+        assert what
     for who, seen in (("reader", 1), ("member", 0), ("owner", 0)):
         async with session_scope(orgs=["a"]) as session:
             await name_the_user(session, ids[who])

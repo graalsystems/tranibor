@@ -314,6 +314,7 @@ async def test_the_owner_lists_and_reads_their_own_latest_and_an_older_version(
     (mine,) = listing["artifacts"]
     assert (mine["id"], mine["access"], mine["name"], mine["title"]) == (head, "owner", "plan", "Launch plan")
     assert (mine["layout"], mine["type"], mine["version"]) == ("document", "markdown", 2)
+    assert mine["org"] == "northwind"
     assert (mine["kept"], mine["shared"], mine["published_version"], mine["restricted"]) == (
         False,
         False,
@@ -365,6 +366,8 @@ async def test_the_owner_lists_and_reads_their_own_latest_and_an_older_version(
         {"id": head, "name": "plan"},
         {"version": 1, "name": "plan"},
         {"id": ""},
+        {"id": "a\x00b"},  # what PostgreSQL refuses in a text parameter is an unknown id, not an error
+        {"id": "x" * 65},
     ):
         refused = await _read(door, token, **arguments)
         assert refused["isError"] is True and "MARMOTFALCON" not in json.dumps(refused), arguments
@@ -446,6 +449,38 @@ async def test_a_reader_lists_and_reads_the_published_version_and_no_other(
     assert [row.id for row in await _rows(ArtifactGrant, head_id=head)] == [grant]
     (kept,) = await _rows(ArtifactHead, id=head)
     assert kept.published_version == 1
+
+
+async def test_a_title_and_a_layout_not_published_yet_do_not_reach_a_reader(
+    client: AsyncClient, admin: str, enter: Enter, door: AsyncClient, store: FakeObjectStore
+) -> None:
+    """The title and the layout a reader is told, in the list and in the read, are those the artifact had
+    when its version was published; the owner is told the latest, and publishing hands them over."""
+    owner = await enter(OWNER, org_role="contributor")
+    reader = await enter(READER)
+    head = await _plan(store)
+    await _shared_with(owner, head, READER)
+    await _plan(store, content=V2, title="Reorg ZEBRAFINCH", layout="slides")
+    mine, theirs = await _token(owner, "mcp:read"), await _token(reader, "mcp:read")
+
+    async def told(token: str) -> tuple[list[dict[str, Any]], str]:
+        listed = (await _tool(door, token, "list_artifacts"))["result"]
+        read = await _read(door, token, id=head)
+        (entry,) = listed["structuredContent"]["artifacts"]
+        return [entry, read["structuredContent"]], json.dumps([listed, read])
+
+    shown, everything = await told(theirs)
+    assert [(one["title"], one["layout"], one["version"]) for one in shown] == [
+        ("Launch plan", "document", 1)
+    ] * 2
+    assert "ZEBRAFINCH" not in everything and "slides" not in everything
+    assert all("org" not in one for one in shown)
+    latest = ("Reorg ZEBRAFINCH", "slides", 2)
+    assert [(one["title"], one["layout"], one["version"]) for one in (await told(mine))[0]] == [latest] * 2
+
+    published = await owner.post(f"{API}/artifacts/{head}/publish", json={"version": 2})
+    assert published.status_code == 200, published.text
+    assert [(one["title"], one["layout"], one["version"]) for one in (await told(theirs))[0]] == [latest] * 2
 
 
 @pytest.mark.parametrize("nameless", [None, ""])

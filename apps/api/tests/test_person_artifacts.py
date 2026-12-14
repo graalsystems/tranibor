@@ -10,6 +10,7 @@ asks the one function. It is erased with the discussion that wrote it, bytes fir
 from __future__ import annotations
 
 import hashlib
+import sys
 from collections.abc import Iterator
 from datetime import timedelta
 from typing import Any
@@ -229,13 +230,77 @@ async def test_another_member_and_an_administrator_get_404_everywhere(
     assert await _erasures() == []
 
 
+#: The modules of the application with routes that hold revisions, and read them by their work item only
+#: (`tests/architecture/test_person_artifacts_are_read_through_one_function.py` refuses a revision selected
+#: there without one).
+OF_A_WORK_ITEM = {
+    "tranibor_api.a2a.door",
+    "tranibor_api.routers.internal",
+    "tranibor_api.routers.workitems",
+}
+
+
+def _api_routes(app: Any) -> list[tuple[str, Any]]:
+    """(path, route) of every HTTP route the application serves: FastAPI keeps an included router as one
+    entry of `app.routes`, its routes under `original_router`."""
+    from fastapi.routing import APIRoute
+
+    found: list[tuple[str, Any]] = []
+
+    def walk(routes: Any, prefix: str) -> None:
+        for route in routes:
+            included = getattr(route, "original_router", None)
+            if included is not None:
+                walk(included.routes, prefix + (route.include_context.prefix or ""))
+            elif isinstance(route, APIRoute):
+                found.append((prefix + route.path, route))
+
+    walk(app.routes, "")
+    return found
+
+
+def _routes_of_a_persons_artifact(app: Any) -> list[tuple[str, str]]:
+    """(path, method) of every route that may serve a person's artifact: those of the router, and those of
+    any module of the application that names the models or the services that hold one, wherever its paths
+    are (`/conversations/{id}/artifacts` would be one). A module that names the revisions and reads them by
+    their work item says so in `OF_A_WORK_ITEM`."""
+    from tranibor_api.db import models
+    from tranibor_api.routers import person_artifacts as router
+    from tranibor_api.services import artifact_grants, person_artifacts
+
+    holders = [person_artifacts, artifact_grants, models.ArtifactHead, models.ArtifactGrant]
+    served = _api_routes(app)
+    endpoints = {route.endpoint for _, route in _api_routes(router.router)}
+    assert endpoints and endpoints <= {route.endpoint for _, route in served}
+    modules = {route.endpoint.__module__ for _, route in served}
+    naming: set[str] = set()
+    holding_revisions: set[str] = set()
+    for name in modules:
+        values = list(vars(sys.modules[name]).values())
+        if any(value is holder for value in values for holder in holders):
+            naming.add(name)
+        elif any(value is models.ArtifactRecord for value in values):
+            holding_revisions.add(name)
+    assert holding_revisions == OF_A_WORK_ITEM, (
+        f"a module with routes names the revisions of artifacts: {holding_revisions ^ OF_A_WORK_ITEM}"
+    )
+    return sorted(
+        (path, method)
+        for path, route in served
+        if route.endpoint in endpoints or route.endpoint.__module__ in naming
+        for method in route.methods or ()
+        if method not in ("HEAD", "OPTIONS")
+    )
+
+
 async def test_every_route_asks_the_one_function(
     app: Any, client: AsyncClient, admin: str, store: FakeObjectStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """ADR 0295 §8: with `artifact_access.readable` answering no, the OWNER is answered 404 on every route
-    under `/artifacts/` and reads empty listings, their own and what is shared with them. The routes are
-    read from the application, so one added tomorrow that serves a head without asking fails here; the
-    sharing routes (S95-06) are among them. `test_person_artifacts_sharing.py` holds the reader's half."""
+    that serves a person's artifact and reads empty listings, their own and what is shared with them. The
+    routes are read from the application (`_routes_of_a_persons_artifact`), whatever their path, so one
+    added tomorrow that serves a head without asking fails here; the sharing routes (S95-06) are among them.
+    `test_person_artifacts_sharing.py` holds the reader's half."""
     from tranibor_api.services import artifact_access
 
     head, _ = await _write(store, admin, "conv-1", "deck", type_="pptx", data=DECK)
@@ -265,14 +330,9 @@ async def test_every_route_asks_the_one_function(
     def body_of(path: str, method: str) -> dict[str, Any] | None:
         return next((body for end, body in bodies.items() if method == "POST" and path.endswith(end)), None)
 
-    routes = sorted(
-        (path, method.upper())
-        for path, operations in app.openapi()["paths"].items()
-        for method in operations
-        if method in ("get", "post", "put", "patch", "delete")
-        and (path in listings or path.startswith(f"{API}/artifacts/"))
-    )
+    routes = _routes_of_a_persons_artifact(app)
     assert len(routes) >= 13, routes
+    assert {path for path, _ in routes} >= set(listings), routes
     asked: list[str] = []
 
     def refuses(principal: Any, asked_head: Any, shared: Any = None) -> None:
