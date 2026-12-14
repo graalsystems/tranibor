@@ -92,6 +92,19 @@ export function ShareDialog({
     else dialog.setAttribute("open", "");
   }, []);
 
+  // Escape is the dialog's while it is open, wherever the focus is: a button that was just disabled loses it to the
+  // page, and the panel the dialog was opened from would close with it. Claimed before anything behind hears it
+  // (`SidePanel` leaves a prevented Escape alone).
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      if (!busy) onClose();
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [busy, onClose]);
+
   async function run(gesture: Gesture, confirmed: boolean) {
     setBusy(true);
     setError(null);
@@ -150,19 +163,12 @@ export function ShareDialog({
   }
 
   return (
-    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- a modal dialog takes Escape, and says so to what is open behind it
     <dialog
       ref={ref}
       aria-labelledby={titleId}
       data-testid="share-dialog"
       onClose={onClose}
       onCancel={onClose}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
-        // Claimed here: the panel the dialog was opened from stays open (`SidePanel` leaves a prevented Escape alone).
-        event.preventDefault();
-        if (!busy) onClose();
-      }}
       className="raised m-auto max-h-[calc(100dvh-2rem)] w-[min(40rem,calc(100vw-2rem))] overflow-y-auto rounded-md border border-line p-0 text-ink shadow-lg backdrop:bg-black/40"
     >
       <div className="space-y-4 p-5 text-sm">

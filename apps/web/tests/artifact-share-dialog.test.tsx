@@ -329,8 +329,18 @@ describe("the share dialog", () => {
     fireEvent.keyDown(shown, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(behind).toHaveBeenLastCalledWith(true);
-    fireEvent.click(within(shown).getByRole("button", { name: "Close" }));
+    // The focus left the dialog (a button it was on was disabled): Escape is still the dialog's.
+    document.addEventListener("keydown", (event) => behind(event.defaultPrevented), { once: true });
+    fireEvent.keyDown(document.body, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(2);
+    expect(behind).toHaveBeenCalledTimes(2);
+    expect(behind).toHaveBeenLastCalledWith(true);
+    // Another key is nobody's business.
+    document.addEventListener("keydown", (event) => behind(event.defaultPrevented), { once: true });
+    fireEvent.keyDown(document.body, { key: "a" });
+    expect(behind).toHaveBeenLastCalledWith(false);
+    fireEvent.click(within(shown).getByRole("button", { name: "Close" }));
+    expect(onClose).toHaveBeenCalledTimes(3);
   });
 });
 

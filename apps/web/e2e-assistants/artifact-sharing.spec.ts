@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 
 /**
@@ -7,6 +9,8 @@ import { expect, test, type Page } from "@playwright/test";
  * was asked of them, as in `artifacts-page.spec.ts`: the API's own rules are proven by the API's tests.
  * Run: `pnpm e2e:assistants` (CI).
  */
+const MEMO = readFileSync(fileURLToPath(new URL("../tests/fixtures/office/memo.docx", import.meta.url)));
+const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const HANDBOOK = { kind: "knowledge", ref: { base: "handbook" }, label: "Handbook", restricted: false };
 const MINUTES = { kind: "knowledge", ref: { base: "board" }, label: "Board minutes", restricted: true };
 const WEB = { kind: "web", ref: { host: "example.org" }, label: "example.org", restricted: false };
@@ -127,12 +131,16 @@ async function serve(page: Page) {
       const what = rest.join("/");
       const body: Record<string, unknown> | null = method === "POST" ? route.request().postDataJSON() : null;
       if (method !== "GET") asked.push({ what: `${method} ${id}/${what}`, body });
-      const text = () => route.fulfill({ body: "# Who we are\n\nA trading house.", headers: { "Content-Type": "text/markdown; charset=utf-8" } });
+      // A document is previewed as the Word file it is exported to, and its source is its Markdown.
+      const content = () =>
+        url.searchParams.get("format") === "md"
+          ? route.fulfill({ body: "# Who we are\n\nA trading house.", headers: { "Content-Type": "text/markdown; charset=utf-8" } })
+          : route.fulfill({ body: MEMO, headers: { "Content-Type": DOCX } });
 
       // A reader: the published version, who shared it, and no other route of the artifact.
       if (id === GUIDE.id) {
         if (what === "") return route.fulfill({ json: { ...GUIDE, access: "reader", revision: revision("guide", 3, true) } });
-        if (what === "versions/3/export") return text();
+        if (what === "versions/3/export") return content();
         return route.fulfill(problem(404, { detail: "Artifact not found" }));
       }
       const artifact = held.find((each) => each.id === id);
@@ -167,7 +175,7 @@ async function serve(page: Page) {
       }
       const version = /^versions\/(\d+)$/.exec(what);
       if (version) return route.fulfill({ json: revision(artifact.title, Number(version[1]), artifact.restricted) });
-      return text();
+      return content();
     },
   );
   return { asked };
@@ -192,7 +200,7 @@ test("the owner shares an artifact with a colleague from its viewer, after readi
   await expect(dialog.getByTestId("share-nobody")).toBeVisible();
   expect(asked).toEqual([]);
 
-  await dialog.getByLabel("Member").selectOption({ label: "lea@acme.test" });
+  await dialog.getByLabel("Member", { exact: true }).selectOption({ label: "lea@acme.test" });
   await dialog.getByRole("button", { name: "Share", exact: true }).click();
   await expect(dialog.getByTestId("share-grants")).toContainText("Lea Martin");
   await expect(dialog.getByTestId("share-reads")).toContainText("Its readers read version 2, published on");
@@ -254,6 +262,8 @@ test("a reader opens the artifact's page from the link of the notice: the publis
   await expect(shared.getByTestId("shared-artifact-owner")).toHaveText("Shared by Lea Martin");
   await expect(shared.getByTestId("shared-artifact-version")).toContainText("Version 3, published on");
   await expect(shared.getByTestId("made-from-knowledge")).toContainText("Board minutes");
+  await expect(shared.getByTestId("office-docx").getByRole("heading", { name: "Board memo" })).toBeVisible();
+  await shared.getByRole("tab", { name: "Source" }).click();
   await expect(shared.getByRole("heading", { name: "Who we are" })).toBeVisible();
   // None of what its owner decides.
   await expect(page.getByLabel("Version")).toHaveCount(0);

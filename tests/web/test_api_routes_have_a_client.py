@@ -136,16 +136,6 @@ NO_CLIENT_YET: dict[str, str] = {
     "/me/runners/{org}/pause": "My runner (S89-54) pauses it; S89-15 serves it",
     "/me/runners/{org}/resume": "My runner (S89-54) resumes it; S89-15 serves it",
     "/me/runners/{org}/revocation": "My runner (S89-54) revokes it; S89-15 serves it",
-    # S95-02: the artifacts a person holds (ADR 0295). The Artifacts page lists them and the viewer reads an
-    # artifact, its versions (`/artifacts/{id}`), each version's export and a file revision's bytes (S95-04).
-    "/artifacts/{id}/versions/{version}": "nothing reads one version alone yet: the viewer reads them all "
-    "from `/artifacts/{id}`; S95-02 serves it",
-    # S95-06: sharing by grant (ADR 0295 §7 to §10). The share dialog, the artifact's own page and "Shared
-    # with me" are S95-07, which removes these four.
-    "/me/artifacts/shared": "Shared with me (S95-07) lists them; S95-06 serves it",
-    "/artifacts/{id}/grants": "the share dialog (S95-07) lists and adds the grants; S95-06 serves it",
-    "/artifacts/{id}/grants/{grant_id}": "the share dialog (S95-07) removes a grant; S95-06 serves it",
-    "/artifacts/{id}/publish": "the artifact's page (S95-07) publishes a version; S95-06 serves it",
 }
 
 #: Paths the CLI calls and the console must not: an operator's command, not a screen.

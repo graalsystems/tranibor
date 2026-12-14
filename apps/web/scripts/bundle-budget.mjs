@@ -134,7 +134,10 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // 2026-12-13 (S95-03, ADR 0293 and 0295): 4000 -> 4025 kB. Main sits at the 4000 kB line; the artifact cards and
 // the preview panel of Ask, on the viewers already shipped, tip it over: the build measures 4009 kB, with no new
 // dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4025);
+// 2026-12-14 (S95-07, ADR 0295 §7 to §11): 4025 -> 4075 kB. The stack under it measured 4020 kB (S95-06); the share
+// dialog, the artifact's own page, what is shared with the person, the organisation's sharing card and their English
+// and French messages bring 31 kB: the build measures 4051 kB, with no new dependency. 4050 would not hold it.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4075);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {
