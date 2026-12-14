@@ -96,6 +96,18 @@ export function docsUrl(base: string | null | undefined, slug: DocSlug): string 
   return `${docsBase(base)}/${slug}`;
 }
 
+/**
+ * The address of a page the API names by its path on the site (a procedure's `docs_page`,
+ * `connectors/cd/argocd`), or `null` for anything that is not such a path.
+ */
+export function docsPageUrl(
+  base: string | null | undefined,
+  page: string | null | undefined,
+): string | null {
+  if (!page || !/^[a-z0-9-]+(\/[a-z0-9-]+)*$/.test(page)) return null;
+  return `${docsBase(base)}/${page}`;
+}
+
 function matches(pattern: string, segments: string[]): boolean {
   const exact = pattern.endsWith("$");
   const wanted = pattern.replace(/\$$/, "").split("/").filter(Boolean);

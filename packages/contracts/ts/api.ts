@@ -6091,6 +6091,8 @@ export type Procedure = ProcedureSummary & {
   }>;
   /** `shipped`, `extra` or `plugin:<name>` */
   origin: string;
+  /** The procedure's page on the documentation site, relative to `docs_url` (`GET /edition`): `connectors/cd/argocd`. Null for a deployment's own procedure and for a plugin's. */
+  docs_page?: string | null;
 };
 
 /** `*`: the REST API and the CLI. `mcp:read`, `mcp:write`, `mcp:admin`: the MCP door only (ADR 0030, ADR 0271) — such a token is refused by the REST API, and the door refuses `*`. `mcp:admin` adds the administration tools for an organisation's administrator. `a2a`: the A2A door only (ADR 0078), which also refuses `*`. */

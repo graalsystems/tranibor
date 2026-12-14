@@ -15255,6 +15255,11 @@ components:
                 required: [title, url]
                 properties: { title: { type: string }, url: { type: string } }
             origin: { type: string, description: "`shipped`, `extra` or `plugin:<name>`" }
+            docs_page:
+              type: [string, "null"]
+              description: >-
+                The procedure's page on the documentation site, relative to `docs_url` (`GET /edition`):
+                `connectors/cd/argocd`. Null for a deployment's own procedure and for a plugin's.
     TokenScope:
       type: string
       enum: ["*", "mcp:read", "mcp:write", "mcp:admin", "a2a"]
