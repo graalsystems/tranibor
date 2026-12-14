@@ -20,7 +20,9 @@ connector's operations as `<connector>__<operation>`.
 - Opening a connector lifts its `selected_projects` availability for Ask's discussions, as the binding lift
   of S63-89 does (`conversation_needs`): a discussion runs in a personal space no administrator selects.
 - At most `ask_source_tool_cap` tools a turn, taken round-robin across connectors, so one large server does
-  not crowd the others out. What is left out is named on the administrator's page.
+  not crowd the others out. What is left out is named on the administrator's page. Past
+  `ask_direct_tool_tokens`, or past the cap, the platform's loop names them all in an index instead and leaves
+  none out (ADR 0296, `conversation_tool_index`); a runner's turn keeps the list and the cap.
 """
 
 from __future__ import annotations
@@ -215,36 +217,59 @@ async def shared_definition_tokens(session: AsyncSession, org_id: str) -> int:
     no per-person listing narrows, within the cap `reach` applies. The estimate is `characters / 4` of each
     definition as the model reads it (name, description, schema), the one `estimate_tokens` uses; the gauge
     `tranibor_ask_tool_definition_tokens` says how much of every request the stable prefix is."""
-    import json
-
     from .ask_person_listing import declares
+    from .conversation_tool_index import definition_tokens, index_line
 
     connectors = await _opened(session, org_id)
     if not connectors:
         return 0
     reads, writes = await _org_operations(session, connectors)
-    chosen = choose(reads, get_settings().ask_source_tool_cap, writes=writes)
+    cap, by_index = await _room(session, connectors, reads, writes)
+    chosen = choose(reads, cap, writes=writes)
     shared = {c.id: c for c in connectors if not (c.user_groups or []) and not declares(c)}
     rows = (
         await session.execute(
             select(ConnectorOperation).where(ConnectorOperation.connector_id.in_(list(shared)))
         )
     ).scalars()
-    characters = 0
+    tokens = 0
     for operation in rows:
         connector = shared[operation.connector_id]
         if operation.name not in chosen.operations.get(connector.name, []):
             continue
-        characters += len(
-            json.dumps(
-                {
-                    "name": f"{connector.name}{SEPARATOR}{operation.name}",
-                    "description": operation.description or operation.name,
-                    "parameters": operation.input_schema or {"type": "object"},
-                }
-            )
+        if by_index:  # the line of the index is what every call carries (ADR 0296)
+            name = f"{connector.name}{SEPARATOR}{operation.name}"
+            line = index_line(name, operation.description, write=operation.access == "write")
+            tokens += len(line) // 4
+        else:
+            tokens += definition_tokens(connector.name, operation)
+    return tokens
+
+
+async def _room(
+    session: AsyncSession,
+    connectors: list[OrgConnector],
+    reads: dict[str, list[str]],
+    writes: dict[str, list[str]],
+) -> tuple[int, bool]:
+    """How many of these tools a turn of the platform's loop gets, and whether it gets them by index, which
+    leaves none out (ADR 0296)."""
+    from .conversation_tool_index import definition_tokens, indexed
+
+    settings = get_settings()
+    names = {c.id: c.name for c in connectors}
+    offered = {(c, o) for side in (reads, writes) for c, found in side.items() for o in found}
+    rows = (
+        await session.execute(
+            select(ConnectorOperation).where(ConnectorOperation.connector_id.in_(list(names)))
         )
-    return characters // 4
+    ).scalars()
+    kept = [(names[o.connector_id], o) for o in rows if (names[o.connector_id], o.name) in offered]
+    tokens = sum(definition_tokens(connector, operation) for connector, operation in kept)
+    by_index = indexed(
+        tokens, len(kept), limit=settings.ask_direct_tool_tokens, cap=settings.ask_source_tool_cap
+    )
+    return (len(kept) if by_index else settings.ask_source_tool_cap), by_index
 
 
 @dataclass(frozen=True)
@@ -259,19 +284,25 @@ class Reach:
     previews: dict[str, BrokerTool]
     #: connector name -> the identity it is called under (the person's).
     identities: dict[str, str]
+    #: The turn names these tools in an index and loads the ones it needs (ADR 0296): none is left out.
+    indexed: bool = False
 
 
 _NOTHING = Reach({}, {}, {}, {})
 
 
-async def reach(session: AsyncSession, record: AgentSessionRecord, project: Project) -> Reach:
+async def reach(
+    session: AsyncSession, record: AgentSessionRecord, project: Project, *, by_index: bool = False
+) -> Reach:
     """What a house-assistant turn is offered through the connectors opened to Ask: `<connector>__<operation>`
     tools, capped, the reads and the writes it may propose, and the identity each connector is called under
     (the person's). Empty for any other assistant. A write is not offered to a discussion opened with a
     read-only token. One that sends data out (`exports_data`) stays offered after the discussion read
     restricted content and is refused when proposed (`conversation_actions.propose`, ADR 0253 §1, ADR 0283):
-    the list of tools never changes with the taint, so the prompt cache's prefix holds."""
+    the list of tools never changes with the taint, so the prompt cache's prefix holds. `by_index`: the caller
+    can name tools in an index and load them (ADR 0296), so a set too large to send whole is not capped."""
     from .conversation_origin import writes_allowed
+    from .conversation_tool_index import definition_tokens, indexed
 
     if not await is_house(session, record):
         return _NOTHING
@@ -313,7 +344,16 @@ async def reach(session: AsyncSession, record: AgentSessionRecord, project: Proj
             grouped.setdefault(tool.connector.name, []).append(tool.operation.name)
         return grouped
 
-    chosen = choose(by_connector(reads), get_settings().ask_source_tool_cap, writes=by_connector(writes))
+    settings = get_settings()
+    every = [*reads.values(), *writes.values()]
+    searched = by_index and indexed(
+        sum(definition_tokens(t.connector.name, t.operation) for t in every),
+        len(every),
+        limit=settings.ask_direct_tool_tokens,
+        cap=settings.ask_source_tool_cap,
+    )
+    cap = max(len(every), 1) if searched else settings.ask_source_tool_cap
+    chosen = choose(by_connector(reads), cap, writes=by_connector(writes))
     picked = {
         f"{connector}{SEPARATOR}{operation}"
         for connector, operations in chosen.operations.items()
@@ -330,7 +370,7 @@ async def reach(session: AsyncSession, record: AgentSessionRecord, project: Proj
         for name, tool in kept_writes.items()
         if f"{tool.connector.name}{SEPARATOR}{tool.operation.name}_preview" in reads
     }
-    return Reach({n: t for n, t in reads.items() if n in picked}, kept_writes, shown, identities)
+    return Reach({n: t for n, t in reads.items() if n in picked}, kept_writes, shown, identities, searched)
 
 
 async def _listed_for_the_person(
@@ -430,11 +470,10 @@ async def admin_view(
     # What every open connector gets of the cap; a closed one is offered nothing. A write takes a slot after
     # its connector's reads; `read_operations` and `offered_operations` count reads only.
     opened = {c.name for c in offerable if c.offered_to_ask}
-    now = choose(
-        {n: ops for n, ops in reads.items() if n in opened},
-        cap,
-        writes={n: ops for n, ops in writes.items() if n in opened},
-    )
+    open_reads = {n: ops for n, ops in reads.items() if n in opened}
+    open_writes = {n: ops for n, ops in writes.items() if n in opened}
+    room, _ = await _room(session, [c for c in offerable if c.name in opened], open_reads, open_writes)
+    now = choose(open_reads, room, writes=open_writes)
     items: list[AskConnector] = []
     for connector in connectors:
         reason = not_offerable(connector)
@@ -641,7 +680,8 @@ async def person_sources(
     # A source restricted to groups (ADR 0279) is not listed for a person outside them, as it is not offered.
     connectors = [c for c in await _opened(session, organisation.id) if may_use(c.user_groups, person)]
     reads, writes = await _org_operations(session, connectors)
-    chosen = choose(reads, get_settings().ask_source_tool_cap, writes=writes)
+    room, _ = await _room(session, connectors, reads, writes)
+    chosen = choose(reads, room, writes=writes)
     items: list[ConversationSource] = []
     for connector in connectors:
         tools = len(chosen.operations.get(connector.name, []))
