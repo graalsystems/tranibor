@@ -79,7 +79,16 @@ SKIPPED = ("migrations/",)
 #: The functions of `services/person_artifacts.py` that answer a caller who holds a principal about a head:
 #: each asks `artifact_access.readable`, itself or through a private function of the module that does.
 DOORS = frozenset(
-    {"readable_head", "owned_head", "list_heads", "list_shared", "heads_of_conversation", "reads_now"}
+    {
+        "readable_head",
+        "owned_head",
+        "list_heads",
+        "list_shared",
+        "heads_of_conversation",
+        "reads_now",
+        # S95-15: a page's address asks again, for the person it was given to
+        "read_again",
+    }
 )
 #: What the owner decides: each asks `artifact_access.owns` of the head a door returned.
 GESTURES: dict[str, frozenset[str]] = {
@@ -136,6 +145,8 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         "services/artifact_grants.py": frozenset(
             {"keep_head", "latest_of", "lock_head", "revision_of", "set_published", "unpublish"}
         ),
+        # S95-15: whether a page runs, and the read asked again when its address is opened
+        "services/artifact_pages.py": frozenset({"MAX_PAGE_BYTES", "read_again", "revision_for"}),
         "services/assistant_retention.py": frozenset({"BytesNotErasedError"}),
         "services/conversation_documents.py": frozenset(
             {"ArtifactRefusedError", "LAYOUTS", "heads_of_conversation", "latest_of", "write_revision"}

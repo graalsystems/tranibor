@@ -18,6 +18,9 @@ from tranibor_contracts import Artifact
 from .base import Dto, PageMeta
 from .tickets import ArtifactPage
 
+#: How a content is laid out (ADR 0295 §4), or that it is a page or a diagram (ADR 0296 point 10).
+ArtifactLayout = Literal["document", "slides", "sheet", "page", "diagram"]
+
 
 class ArtifactHeadDto(Dto):
     """A named output a person holds, with what its latest revision is; never a content."""
@@ -31,7 +34,7 @@ class ArtifactHeadDto(Dto):
     name: str
     title: str | None = None
     #: How the content is laid out: a fact of display, not a type (ADR 0295 §4).
-    layout: Literal["document", "slides", "sheet"] | None = None
+    layout: ArtifactLayout | None = None
     #: The id of the discussion that first wrote it; it may name a discussion that no longer exists.
     origin: str
     #: Whether that discussion still exists (S95-04): false once it was erased, which only a kept artifact
@@ -90,7 +93,7 @@ class SharedArtifactDto(Dto):
     #: The title and the layout it had when its version was published (or its name): a version its owner
     #: wrote since and has not published changes neither.
     title: str
-    layout: Literal["document", "slides", "sheet"] | None = None
+    layout: ArtifactLayout | None = None
     owner: ArtifactOwner
     #: The one version the caller reads, and when it was published.
     published_version: int
@@ -167,3 +170,11 @@ class ArtifactPublish(Dto):
 
     version: int = Field(ge=1)
     confirm_restricted: bool = False
+
+
+class PageAddress(Dto):
+    """Where the console frames one revision that runs (ADR 0296 point 6), and until when: the address opens
+    that revision for this person and this browser session, in a frame only."""
+
+    url: str
+    expires_at: datetime

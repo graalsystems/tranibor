@@ -2521,6 +2521,26 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /work-items/{id}/artifacts/{ref}/page:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: ref, in: path, required: true, description: "`name` for the latest revision, `name@version` for a given one", schema: { type: string } }
+    post:
+      tags: [work-items]
+      operationId: openWorkItemArtifactPage
+      description: >-
+        The address the console opens this output of a run at, in a frame (S95-15, ADR 0296), as
+        `openArtifactPage` gives one for a person's artifact: an `html` page or a `mermaid` diagram, for the
+        person and the browser session that ask, five minutes. Only the work item's `restricted_knowledge` mark
+        decides what it was made from; a file handed to the work item is not an output and does not run. For
+        whoever reads the work item.
+      responses:
+        "200": { description: "The address, and until when it opens the page.", content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactPageAddress" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "`code` is `pages_off` (the organisation's setting), `restricted` (the work item is), `handed_file` or `no_browser_session` (asked with a token, not from a signed-in browser); none when the person does not read the project.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `no_content_origin` (the deployment declares no host for pages) or `altered` (the bytes are not those of the revision's digest).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
+        "422": { description: "`code` is `not_a_page` (neither `html` nor `mermaid`) or `too_large` (a page over 2 MiB).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
   /work-items/{id}/files:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     post:
@@ -6296,10 +6316,12 @@ paths:
       operationId: exportArtifactVersion
       description: >-
         A Markdown revision as a file (S95-03, ADR 0295 §4): a `pptx`, a `docx` or an `xlsx` laid out from it (a
-        child process, nothing fetched, never a formula), or `md`, the source itself. Without `format`, the
+        child process, nothing fetched, never a formula), or `md`, the source itself. A page (`html`) or a diagram
+        (`mermaid`) has one export, its source: `md` or no format answers it as a plain text attachment named
+        `.html` or `.mmd`, and an Office format is refused (422, ADR 0296 point 12). Without `format`, the
         layout's own: slides give a pptx, a sheet an xlsx, anything else a docx. Always a download, served
         sandboxed (CSP). Rendered on demand and kept in the API's memory for a short while, never stored: an
-        export has no row, no version and no object. 422 for a revision that is not `markdown`, and for a
+        export has no row, no version and no object. 422 for a revision of any other type, and for a
         content the format cannot hold (a workbook needs a table). The artifact's owner, for every version; a
         reader (S95-06), for the published version only (404 for any other, and for anyone else). Who reads is
         decided at every request, before the memory is looked at.
@@ -6311,10 +6333,33 @@ paths:
           content:
             application/octet-stream: { schema: { type: string, format: binary } }
             text/markdown: { schema: { type: string } }
+            text/plain: { schema: { type: string } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /artifacts/{id}/versions/{version}/page:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    post:
+      tags: [agents]
+      operationId: openArtifactPage
+      description: >-
+        The address the console opens this revision at, in a frame (S95-15, ADR 0296): an `html` page or a `mermaid`
+        diagram a model wrote, served by the deployment's content host. It is for the person and the browser
+        session that ask, for this one revision, and for five minutes; it opens nothing outside a frame. Everything
+        is asked again when it is opened: the session, the read, the revision's digest, its mark, its provenance
+        and the organisation's setting; whatever closed it, the content host answers the same 404. A page that may
+        not run is refused with a `code`. The artifact's owner, for every version; a reader, for the published
+        version only (404 for any other, and for anyone else).
+      responses:
+        "200": { description: "The address, and until when it opens the page.", content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactPageAddress" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "`code` is `pages_off` (the organisation's setting), `restricted`, `tainted` (a file was read before it was written), `provenance_unknown` (what it was made from is not recorded, or not entirely) or `no_browser_session` (asked with a token, not from a signed-in browser).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `no_content_origin` (the deployment declares no host for pages) or `altered` (the bytes are not those of the revision's digest).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
+        "422": { description: "`code` is `not_a_page` (neither `html` nor `mermaid`) or `too_large` (a page over 2 MiB).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
   /me/conversations/{conversation_id}/jobs:
     parameters:
       - { name: conversation_id, in: path, required: true, schema: { type: string } }
@@ -14955,6 +15000,7 @@ components:
         complete_agents: { type: [string, "null"], enum: [required, null], default: null, description: "whether a new version of an internal agent must inherit nothing from its project (S60-05, ADR 0127 §8): `required` refuses it with a 422 `agent_incomplete` naming the components it leaves out; null does not. A restore and a fork reproduce a version already accepted and are not judged." }
         start_workflows: { type: string, enum: [person, bound], default: person, description: "who a discussion may propose to start a workflow for (S63-60, ADR 0158 amended): `person` (the default) lets it propose any workflow its person may start (`item:control`) that is not `metadata.requestable: false`; `bound` only through a need bound to a workflow." }
         artifacts_sharing: { type: string, enum: [all, not_restricted, "off"], default: all, description: "which revisions of an artifact a person holds may be shared (S95-05, ADR 0295 §10), the organisation setting `artifacts.sharing`: `all` (the default), `not_restricted` (only a revision that is not restricted) or `off` (none). Read on every share, every publish and every read of a shared artifact (S95-06): turning it down stops what was shared before, and the grants stay." }
+        artifacts_pages: { type: string, enum: ["on", "off"], default: "on", description: "whether a page or a diagram a model wrote runs in the console's frame (S95-15, ADR 0296 point 3), the organisation setting `artifacts.pages`: `on` (the default, where the deployment declares a content origin) or `off` (an `html` artifact is a download and a `mermaid` one is text). Read when a page's address is asked for and at every request for the page: turning it off stops an address already given. A stored value that is neither is `off`." }
         language: { type: [string, "null"], enum: [en, fr, null], default: null, description: "the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins." }
         connector_discovery_interval_s: { type: [integer, "null"], default: null, description: "how often the organisation's MCP connectors are discovered again without a person, in seconds, when it chose longer than the deployment (ADR 0254 §4); null follows the deployment's `TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S`." }
     OrgCreate:
@@ -14975,6 +15021,7 @@ components:
         complete_agents: { type: [string, "null"], enum: [required, null], description: "require complete agents (S60-05, ADR 0127 §8); org_admin only (403 otherwise). Absent: unchanged; `required`: required; null: no longer required. Audited in `org.update`." }
         start_workflows: { type: [string, "null"], enum: [person, bound, null], description: "who a discussion may propose to start a workflow for (S63-60); org_admin only (403 otherwise). Absent: unchanged; `person` or `bound`: the choice; null: back to the default, `person`. Audited in `org.update`." }
         artifacts_sharing: { type: [string, "null"], enum: [all, not_restricted, "off", null], description: "which revisions of a person's artifacts may be shared (S95-05, ADR 0295 §10); org_admin only (403 otherwise). Absent: unchanged; `all`, `not_restricted` or `off`: the choice; null: back to the default, `all`. Audited in `org.update`." }
+        artifacts_pages: { type: [string, "null"], enum: ["on", "off", null], description: "whether a page or a diagram runs in the console's frame (S95-15, ADR 0296 point 3); org_admin only (403 otherwise). Absent: unchanged; `on` or `off`: the choice; null: back to the default, `on`. Audited in `org.update`." }
         language: { type: [string, "null"], enum: [en, fr, null], description: "the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`." }
         connector_discovery_interval_s: { type: [integer, "null"], minimum: 900, description: "how often its MCP connectors are discovered again without a person, in seconds (ADR 0254 §4); org_admin only (403 otherwise). Shorter than the deployment's interval changes nothing: the deployment's holds. Absent: unchanged; null: back to the deployment's. Audited in `org.update`." }
     WorkItemCreate:
@@ -18053,7 +18100,7 @@ components:
         access: { type: string, enum: [owner], default: owner, description: "S95-06: what the caller is to the artifact. These are its owner's fields; a reader is answered a `SharedArtifact`." }
         name: { type: string, description: "The output's name, unique in the discussion that wrote it." }
         title: { type: [string, "null"] }
-        layout: { type: [string, "null"], enum: [document, slides, sheet, null], description: "How the content is laid out: a fact of display, not a type." }
+        layout: { type: [string, "null"], enum: [document, slides, sheet, page, diagram, null], description: "How the content is laid out: a fact of display, not a type." }
         origin: { type: string, description: "The id of the discussion that first wrote it; it may name a discussion that no longer exists." }
         origin_exists: { type: boolean, default: false, description: "S95-04: whether the discussion `origin` names still exists; false once it was erased, which only a kept artifact outlives." }
         kept: { type: boolean, default: false, description: "S95-04 (ADR 0295 §6): whether its owner kept it. A kept artifact outlives its discussion; one that is not is erased with it." }
@@ -18077,7 +18124,7 @@ components:
         name: { type: string, description: "The name the discussion knows it by." }
         title: { type: [string, "null"], description: "The title the person reads." }
         version: { type: integer, minimum: 1, description: "The version this answer wrote; the artifact may have later ones." }
-        layout: { type: [string, "null"], enum: [document, slides, sheet, null] }
+        layout: { type: [string, "null"], enum: [document, slides, sheet, page, diagram, null] }
         restricted: { type: boolean, default: false, description: "Whether this version was written after the discussion read a restricted source (S95-05, ADR 0295 §10)." }
     ArtifactHeadPage:
       type: object
@@ -18096,7 +18143,7 @@ components:
         access: { type: string, enum: [owner], default: owner, description: "S95-06: what the caller is to the artifact. These are its owner's fields; a reader is answered a `SharedArtifact`." }
         name: { type: string }
         title: { type: [string, "null"] }
-        layout: { type: [string, "null"], enum: [document, slides, sheet, null] }
+        layout: { type: [string, "null"], enum: [document, slides, sheet, page, diagram, null] }
         origin: { type: string }
         origin_exists: { type: boolean, default: false, description: "S95-04: whether the discussion `origin` names still exists; false once it was erased, which only a kept artifact outlives." }
         kept: { type: boolean, default: false, description: "S95-04 (ADR 0295 §6): whether its owner kept it. A kept artifact outlives its discussion; one that is not is erased with it." }
@@ -18127,7 +18174,7 @@ components:
         id: { type: string }
         access: { type: string, enum: [reader], default: reader, description: "What the caller is to the artifact: a reader." }
         title: { type: string, description: "The title it had when the version was published, or its name: a version the owner wrote since and has not published does not change it." }
-        layout: { type: [string, "null"], enum: [document, slides, sheet, null], description: "The layout it had when the version was published." }
+        layout: { type: [string, "null"], enum: [document, slides, sheet, page, diagram, null], description: "The layout it had when the version was published." }
         owner: { $ref: "#/components/schemas/ArtifactOwner" }
         published_version: { type: integer, minimum: 1, description: "The one version the caller reads." }
         published_at: { type: [string, "null"], format: date-time }
@@ -18150,7 +18197,7 @@ components:
         id: { type: string }
         access: { type: string, enum: [reader], default: reader }
         title: { type: string }
-        layout: { type: [string, "null"], enum: [document, slides, sheet, null] }
+        layout: { type: [string, "null"], enum: [document, slides, sheet, page, diagram, null] }
         owner: { $ref: "#/components/schemas/ArtifactOwner" }
         published_version: { type: integer, minimum: 1 }
         published_at: { type: [string, "null"], format: date-time }
@@ -18196,6 +18243,24 @@ components:
       properties:
         version: { type: integer, minimum: 1 }
         confirm_restricted: { type: boolean, default: false, description: "The second confirmation a restricted version takes (ADR 0295 §10)." }
+    ArtifactPageAddress:
+      type: object
+      description: "Where the console frames one revision that runs (S95-15, ADR 0296 point 6). Never kept: a new one is asked for each time the page is opened."
+      required: [url, expires_at]
+      properties:
+        url: { type: string, description: "On the deployment's content origin." }
+        expires_at: { type: string, format: date-time }
+    ArtifactPageRefused:
+      type: object
+      description: "The body of a page that does not run (S95-15, ADR 0296): `code` says why, for a console that names the reason."
+      required: [type, title, status]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string, enum: [not_a_page, no_content_origin, pages_off, restricted, tainted, provenance_unknown, handed_file, too_large, no_browser_session, altered] }
     ArtifactSharingRefused:
       type: object
       description: "The body of a refused share or publish (S95-06, ADR 0295 §10): `code` says why, for a dialog that names the reason."

@@ -1,3 +1,18 @@
 {
-  "libraries": []
+  "libraries": [
+    {
+      "name": "chart.js",
+      "version": "4.6.3",
+      "file": "chart-4.6.3.min.js",
+      "sha256": "aa7281a46b2bee72d57d87f710ff7d4e085b6c44681b0eb79556dd2513c96ea8",
+      "licence": "MIT"
+    },
+    {
+      "name": "@mermaid-js/tiny",
+      "version": "12.4.1",
+      "file": "mermaid-tiny-12.4.1.min.js",
+      "sha256": "b600fd4cc8927eb4f8f0b2883bfcd864d3575a983d07a44e243c949bdd3ea27f",
+      "licence": "MIT"
+    }
+  ]
 }

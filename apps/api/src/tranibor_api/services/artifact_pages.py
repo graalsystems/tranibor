@@ -1,0 +1,246 @@
+# SPDX-License-Identifier: Apache-2.0
+"""A page or a diagram a model wrote runs in the console's frame (S95-15, ADR 0296): which revision may, the
+address it is opened at, and what is asked again when that address is opened.
+
+**Which revision runs** (`refusal`, points 2, 3 and 11). An `html` revision of 2 MiB at most or a `mermaid`
+one, on a deployment that declares a content origin, in an organisation whose `artifacts.pages` is not `off`,
+and:
+
+- a person's revision: not `restricted`, and written in a discussion that carried no taint. The provenance
+  the revision records (ADR 0295 §10) must SAY so. One that is absent (written before S95-05, or outside a
+  discussion), that is not read as a provenance, or whose list of sources was cut does not run; neither does
+  one that names a file, an image included: the mark is for the web tools, which an image does not close, and
+  a page that holds a file's content never runs (finding 5);
+- an output of a run: its work item is not marked restricted (ADR 0114). Nothing else is recorded of it, so
+  nothing else decides. A file a person or an application handed to the work item is not an output of a run:
+  it is a file read, and it does not run.
+
+**The address** (`ask`, point 6) is for one person, one browser session, one revision and five minutes. Only
+a browser session asks for one: an API token, a developer surface and a frame token have none to bind it to.
+
+**What is asked again** (`resolve`), at the shell and at the page alike, whatever the token says: that the
+session still holds, that the person still exists and still reads THAT version (through the door that decides
+every read of a person's artifact, or through their rights on the project), that the revision is the one the
+address was made for (its digest), every rule of `refusal`, and the sha256 of the bytes. So an unshare, an
+unpublication, a sign-out, a restriction or the setting turned off closes the address at once; what a browser
+has already loaded stays in that browser. Nothing says which of them closed it: `None`, and the content host
+gives its one refusal.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any, Final
+
+from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_core.artifact_pages import artifact_pages_of
+
+from ..config import Settings, get_settings
+from ..content import libraries, tokens
+from ..content.diagram import diagram_document, library_of
+from ..content.host import ContentPage
+from ..content.tokens import HEAD, WORK_ITEM, PageToken
+from ..db.models import ArtifactRecord, Organization, Project, WorkItem
+from ..db.session import get_sessionmaker
+from ..errors import ApiError
+from ..knowledge import marked
+from ..object_store import object_store
+from ..rbac import Permission, Principal
+from . import person_artifacts
+from .artifacts import content_or_conflict, handed, revision
+
+#: The types the frame shows (point 1): a page a model wrote, and a diagram the platform's page draws.
+PAGE: Final = "html"
+DIAGRAM: Final = "mermaid"
+TYPES: Final = frozenset({PAGE, DIAGRAM})
+
+NO_CONTENT_ORIGIN = "no_content_origin"
+PAGES_OFF = "pages_off"
+NOT_A_PAGE = "not_a_page"
+RESTRICTED = "restricted"
+TAINTED = "tainted"
+PROVENANCE_UNKNOWN = "provenance_unknown"
+HANDED = "handed_file"
+TOO_LARGE = "too_large"
+NO_BROWSER_SESSION = "no_browser_session"
+ALTERED = "altered"
+
+#: Each refusal: its status, and the sentence a caller reads. The console words each code itself.
+REFUSALS: Final[dict[str, tuple[int, str]]] = {
+    NOT_A_PAGE: (422, "only an `html` page and a `mermaid` diagram are opened as a page"),
+    NO_CONTENT_ORIGIN: (409, "this deployment declares no host for pages (TRANIBOR_CONTENT_ORIGIN)"),
+    PAGES_OFF: (403, "this organisation does not run pages (`artifacts.pages`)"),
+    RESTRICTED: (403, "a page written after a restricted read never runs: read its source or download it"),
+    TAINTED: (403, "a page written after a file was read never runs: read its source or download it"),
+    PROVENANCE_UNKNOWN: (
+        403,
+        "what this version was made from is not fully recorded, so it does not run: read its source",
+    ),
+    HANDED: (403, "a file handed to the work item is not run: read its source or download it"),
+    TOO_LARGE: (422, "a page is at most 2 MiB: download it"),
+    NO_BROWSER_SESSION: (403, "a page is opened from a console session: sign in again"),
+    ALTERED: (409, "the content of this version cannot be read as it was written, so it is not run"),
+}
+
+
+def refuse(code: str) -> ApiError:
+    status, detail = REFUSALS[code]
+    return ApiError(status, "The page does not run", detail, extra={"code": code})
+
+
+def _by_its_provenance(row: ArtifactRecord) -> str | None:
+    """Why a PERSON's revision does not run, from what it records of its discussion; `None` when the record
+    proves that nothing restricted and no file was read before it was written."""
+    if row.restricted:
+        return RESTRICTED
+    made_from: Any = row.provenance
+    if not isinstance(made_from, dict):
+        return PROVENANCE_UNKNOWN
+    if made_from.get("tainted") is True:
+        return TAINTED
+    sources = made_from.get("sources")
+    if made_from.get("tainted") is not False or made_from.get("truncated") is not False:
+        return PROVENANCE_UNKNOWN
+    if not isinstance(sources, list) or not all(isinstance(source, dict) for source in sources):
+        return PROVENANCE_UNKNOWN
+    if any(source.get("restricted") is not False for source in sources):
+        return RESTRICTED
+    return TAINTED if any(source.get("kind") == "file" for source in sources) else None
+
+
+def refusal(
+    row: ArtifactRecord, organisation: Organization | None, settings: Settings, item: WorkItem | None = None
+) -> str | None:
+    """Why this revision does not run, as a code of `REFUSALS`; `None` when it does. `item` is the work item
+    whose output it is; without one it is a person's, and its provenance decides."""
+    if row.type not in TYPES:
+        return NOT_A_PAGE
+    if settings.content_origin_declared is None:
+        return NO_CONTENT_ORIGIN
+    if organisation is None or artifact_pages_of(organisation.settings) != "on":
+        return PAGES_OFF
+    if item is None:
+        if (why := _by_its_provenance(row)) is not None:
+            return why
+    elif item.restricted_knowledge:
+        return RESTRICTED
+    elif handed(row) is not None:
+        return HANDED
+    return TOO_LARGE if row.size > person_artifacts.MAX_PAGE_BYTES else None
+
+
+@dataclass(frozen=True, slots=True)
+class Address:
+    """Where the console opens the page, and until when."""
+
+    url: str
+    expires_at: datetime
+
+
+async def ask(
+    session: AsyncSession,
+    principal: Principal,
+    row: ArtifactRecord,
+    *,
+    org_id: str,
+    holder_id: str,
+    console: str,
+    item: WorkItem | None = None,
+) -> Address:
+    """An address for the revision `row`, which the caller's door let `principal` read. `ApiError` with a
+    `code` of `REFUSALS` when it does not run."""
+    settings = get_settings()
+    why = refusal(row, await session.get(Organization, org_id), settings, item)
+    origin = settings.content_origin_declared
+    if why is not None or origin is None:
+        raise refuse(why or NO_CONTENT_ORIGIN)
+    if principal.credential != "cookie" or principal.session_id is None:
+        raise refuse(NO_BROWSER_SESSION)
+    try:
+        await content_or_conflict(object_store(), row)  # said here: the frame could only show a refusal
+    except ApiError as altered:
+        raise refuse(ALTERED) from altered
+    token, expires = tokens.mint(
+        PageToken(
+            user_id=principal.user_id,
+            session_id=principal.session_id,
+            holder=HEAD if item is None else WORK_ITEM,
+            holder_id=holder_id,
+            name="" if item is None else row.name,
+            version=row.version,
+            digest=row.digest,
+            console=console,
+        ),
+        settings,
+    )
+    return Address(f"{origin.value}/s/{token}", datetime.fromtimestamp(expires, UTC))
+
+
+async def _a_persons(
+    session: AsyncSession, principal: Principal, page: PageToken
+) -> tuple[ArtifactRecord, str, WorkItem | None] | None:
+    opened = await person_artifacts.read_again(session, principal, page.holder_id)
+    if opened is None:
+        return None
+    return await person_artifacts.revision_for(session, opened, page.version), opened.head.org_id, None
+
+
+async def _a_work_items(
+    session: AsyncSession, principal: Principal, page: PageToken
+) -> tuple[ArtifactRecord, str, WorkItem | None] | None:
+    """The output, while its work item and its project exist and `principal` still reads them."""
+    item = await session.get(WorkItem, page.holder_id)
+    project = await session.get(Project, item.project_id) if item is not None else None
+    organisation = await session.get(Organization, project.org_id) if project is not None else None
+    if item is None or project is None or organisation is None:
+        return None
+    if not principal.can(Permission.PROJECT_READ, organisation.slug, project.slug):
+        return None
+    if not await marked.readable(session, principal, item, organisation.id):
+        return None
+    return await revision(session, item.id, f"{page.name}@{page.version}"), organisation.id, item
+
+
+async def _still_runs(session: AsyncSession, page: PageToken, settings: Settings) -> ArtifactRecord | None:
+    """The revision the address was made for, if everything that let it be made still holds."""
+    from ..deps import principal_of_session  # `deps` imports the services
+
+    principal = await principal_of_session(session, page.user_id, page.session_id)
+    if principal is None:
+        return None
+    held = _a_persons if page.holder == HEAD else _a_work_items
+    found = await held(session, principal, page)
+    if found is None:
+        return None
+    row, org_id, item = found
+    if row.digest != page.digest:
+        return None
+    organisation = await session.get(Organization, org_id)
+    return row if refusal(row, organisation, settings, item) is None else None
+
+
+async def resolve(token: str) -> ContentPage | None:
+    """The content host's resolver (`content.host.PageResolver`): what the address opens now, or `None`.
+
+    It is handed no cookie and no request: it opens its own session, as the person the token names. The bytes
+    are read, and their digest checked, for the shell as for the page (point 6)."""
+    settings = get_settings()
+    page = tokens.read(token, settings)
+    if page is None:
+        return None
+    try:
+        async with get_sessionmaker()() as session:  # reads only: nothing to commit
+            row = await _still_runs(session, page, settings)
+        if row is None:
+            return None
+        data = await content_or_conflict(object_store(), row)
+    except ApiError:
+        return None
+    if row.type == DIAGRAM:
+        data = diagram_document(data.decode("utf-8", "replace"), library_of(libraries.shipped()))
+
+    async def document() -> bytes:
+        return data
+
+    return ContentPage(console_origin=page.console, document=document)

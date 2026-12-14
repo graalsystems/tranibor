@@ -268,12 +268,13 @@ class ArtifactHead(Base, PkMixin, TimestampMixin):
     Its owner's alone: on PostgreSQL a restrictive policy lets only the platform scope and the owner read
     it and its revisions (§3), and the application reads it through `artifact_access.readable` only (§8).
     `origin` is the discussion that first wrote it, kept as text with no foreign key so that it outlives the
-    discussion. `layout` says how the content is laid out (`document`, `slides`, `sheet`): a fact of display,
-    not a type. A head is erased with its discussion unless `kept_at` is set (S95-04). `published_version`
-    is the one revision its readers read (S95-06, §9), set when it is first shared and moved by its owner;
-    `published_at` is when it last moved; `published_title` and `published_layout` are the title and the
-    layout it had then, which is what its readers are shown: a later write changes `title` and `layout`,
-    the owner's, and nothing a reader sees. All four are null while nobody but the owner reads it."""
+    discussion. `layout` says how the content is laid out (`document`, `slides`, `sheet`, `page`, `diagram`):
+    a fact of display, not a type. A head is erased with its discussion unless `kept_at` is set (S95-04).
+    `published_version` is the one revision its readers read (S95-06, §9), set when it is first shared and
+    moved by its owner; `published_at` is when it last moved; `published_title` and `published_layout` are
+    the title and the layout it had then, which is what its readers are shown: a later write changes
+    `title` and `layout`, the owner's, and nothing a reader sees. All four are null while nobody but the
+    owner reads it."""
 
     __tablename__ = "artifact_heads"
     __table_args__ = (

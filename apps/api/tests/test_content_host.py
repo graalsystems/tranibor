@@ -2,14 +2,16 @@
 """The content host (S95-14, ADR 0296 points 3 to 7), through the real application and its `Host` header.
 
 The deployment these tests describe: a console on `app.example.com`, an API on `api.example.com`, and
-`pages.example.net`, the host the pages a model writes are served from. No page can be opened yet (S95-15):
-the tests that show one give the host a resolver of their own.
+`pages.example.net`, the host the pages a model writes are served from. What
+opens a page, the resolver of the application, has its own tests (`test_artifact_pages.py`, S95-15): those
+that show a page here give the host a resolver of their own.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 from typing import Any
@@ -23,7 +25,7 @@ from starlette.websockets import WebSocketDisconnect
 from tranibor_api.config import reset_settings_cache
 from tranibor_api.content import headers as policy
 from tranibor_api.content import libraries
-from tranibor_api.content.host import ContentHost, ContentPage, no_page
+from tranibor_api.content.host import ContentHost, ContentPage
 from tranibor_api.content.libraries import Library, LibraryError
 
 from .conftest import login
@@ -56,7 +58,7 @@ async def _on_content(client: AsyncClient, path: str, method: str = "GET", **hea
 
 
 class Pages:
-    """A resolver as S95-15 will write one: what each token opens, and what it was asked."""
+    """A resolver: what each token opens, and what it was asked."""
 
     def __init__(self, **documents: bytes | None) -> None:
         self.documents = documents
@@ -209,7 +211,7 @@ async def test_the_documents_host_answers_get_and_head_only(with_pages: tuple[As
     assert pages.asked == []
 
 
-async def _sent_by(scope: dict[str, Any], pages: Any = no_page) -> list[dict[str, Any]]:
+async def _sent_by(scope: dict[str, Any], pages: Any = None) -> list[dict[str, Any]]:
     """What the middleware alone sends, over an application that must not be reached."""
     sent: list[dict[str, Any]] = []
 
@@ -223,7 +225,7 @@ async def _sent_by(scope: dict[str, Any], pages: Any = no_page) -> list[dict[str
         sent.append(message)
 
     host = [(b"host", CONTENT.encode()), (b"sec-fetch-dest", b"iframe")]
-    await ContentHost(never, pages=pages, library={})({**scope, "headers": host}, receive, send)
+    await ContentHost(never, pages=pages or Pages(), library={})({**scope, "headers": host}, receive, send)
     return sent
 
 
@@ -336,7 +338,7 @@ async def test_the_address_of_a_page_is_not_logged(client: AsyncClient, declared
 
 
 @pytest.mark.parametrize("part", ["s", "p"])
-async def test_no_page_can_be_opened_yet_and_the_refusal_says_nothing(
+async def test_the_refusal_of_a_token_the_application_does_not_know_says_nothing(
     client: AsyncClient, declared: None, part: str
 ) -> None:
     answer = await _on_content(client, f"/{part}/{TOKEN}", **FRAME)
@@ -344,7 +346,6 @@ async def test_no_page_can_be_opened_yet_and_the_refusal_says_nothing(
     assert answer.headers["content-type"] == "text/html; charset=utf-8"
     assert answer.headers["vary"] == "Sec-Fetch-Dest"
     assert b"<script" not in answer.content and TOKEN.encode() not in answer.content
-    assert await no_page(TOKEN) is None
 
 
 async def test_every_refusal_is_the_same_answer(with_pages: tuple[AsyncClient, Pages]) -> None:
@@ -404,7 +405,7 @@ async def test_the_shell_frames_the_page_and_the_page_is_its_document(
     page = await _on_content(client, "/p/opens", **FRAME)
     assert (page.status_code, page.content) == (200, b"<!doctype html><p>hello</p>")
     assert page.headers["content-type"] == "text/html; charset=utf-8"
-    for name, value in policy.page_headers(ORIGIN).items():
+    for name, value in policy.page_headers(ORIGIN, CONSOLE).items():
         assert page.headers[name] == value, name
 
 
@@ -419,12 +420,13 @@ def test_the_shells_policy_is_the_records() -> None:
 
 
 def test_the_pages_policy_is_the_records() -> None:
-    assert policy.page_headers(ORIGIN)["Content-Security-Policy"] == (
+    assert policy.page_headers(ORIGIN, CONSOLE)["Content-Security-Policy"] == (
         "sandbox allow-scripts; default-src 'none'; "
         "script-src 'unsafe-inline' https://pages.example.net/libs/; style-src 'unsafe-inline'; "
         "img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; "
         "base-uri 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; webrtc 'block'; "
-        "frame-ancestors https://pages.example.net"
+        # A browser checks every ancestor of the frame: the shell, then the console that holds the shell.
+        "frame-ancestors https://pages.example.net https://app.example.com"
     )
 
 
@@ -432,7 +434,7 @@ def test_the_pages_policy_is_the_records() -> None:
     "headers",
     [
         policy.shell_headers(ORIGIN, CONSOLE),
-        policy.page_headers(ORIGIN),
+        policy.page_headers(ORIGIN, CONSOLE),
         policy.refusal_headers(ORIGIN, CONSOLE),
     ],
     ids=["shell", "page", "refusal"],
@@ -466,7 +468,9 @@ def test_a_policy_is_never_written_with_something_else_than_an_origin(origin: st
     with pytest.raises(ValueError, match="is not an origin"):
         policy.shell_headers(ORIGIN, origin)
     with pytest.raises(ValueError, match="is not an origin"):
-        policy.page_headers(origin)
+        policy.page_headers(origin, CONSOLE)
+    with pytest.raises(ValueError, match="is not an origin"):
+        policy.page_headers(ORIGIN, origin)
 
 
 # ───────────────────────── the libraries ─────────────────────────
@@ -511,7 +515,7 @@ async def test_a_name_that_is_not_in_the_list_is_a_404(app: Any, declared: None,
     """Sent as raw paths: a client library would resolve the dots before the server saw them."""
     from urllib.parse import unquote
 
-    host = ContentHost(app, library={MERMAID.file: MERMAID})
+    host = ContentHost(app, pages=Pages(), library={MERMAID.file: MERMAID})
     for spelled in {path, unquote(path)}:
         assert await _raw(host, [(b"host", CONTENT.encode())], spelled) == 404, spelled
 
@@ -581,7 +585,20 @@ def test_a_manifest_that_is_not_one_is_refused(tmp_path: Path, text: str) -> Non
 def test_the_shipped_list_holds_and_lists_every_file_beside_it() -> None:
     shipped = libraries.load()
     beside = {path.name for path in libraries.LIBRARIES.iterdir()} - {libraries.MANIFEST}
-    assert beside == set(shipped)
+    texts = {re.sub(r"(\.min)?\.m?js$", ".LICENSE.txt", file) for file in shipped}
+    assert beside == set(shipped) | texts, "a library, or the text of its licence, is missing or not listed"
+
+
+def test_the_two_libraries_run_under_a_policy_without_eval() -> None:
+    """`new Function` and `eval` are refused by the page's policy. Mermaid holds one form of the first,
+    `Function("return this")()`, which Lodash calls only where neither `globalThis` nor `self` exists."""
+    shipped = {library.name: library.content.decode() for library in libraries.load().values()}
+    assert set(shipped) == {"chart.js", "@mermaid-js/tiny"}
+    for name, text in shipped.items():
+        called = text.replace('||Function("return this")()', "")
+        assert not re.search(r"\beval\(|\bFunction\(", called), name
+        assert "importScripts" not in text, name
+    assert "org.eclipse.elk" not in shipped["@mermaid-js/tiny"], "the layout engine under the Eclipse licence"
 
 
 # ───────────────────────── what the console and the operator are told ─────────────────────────

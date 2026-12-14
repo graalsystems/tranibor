@@ -12,6 +12,8 @@ from tranibor_contracts import EventType, Role, wire
 from tranibor_core import utcnow
 from tranibor_core.agent_completeness import ORG_SETTING as COMPLETE_AGENTS_SETTING
 from tranibor_core.agent_completeness import org_requires_complete
+from tranibor_core.artifact_pages import ORG_SETTING as ARTIFACT_PAGES_SETTING
+from tranibor_core.artifact_pages import artifact_pages_of
 from tranibor_core.artifact_sharing import ORG_SETTING as ARTIFACT_SHARING_SETTING
 from tranibor_core.artifact_sharing import artifact_sharing_of
 from tranibor_core.memory_scope import MEMORY_KEY_SETTING, memory_key
@@ -178,6 +180,7 @@ def _display_fields(organisation: Organization) -> dict[str, Any]:
         "language": language if language in ("en", "fr") else None,
         "connector_discovery_interval_s": (organisation.settings or {}).get(DISCOVERY_SETTING),
         "artifacts_sharing": artifact_sharing_of(organisation.settings),
+        "artifacts_pages": artifact_pages_of(organisation.settings),
     }
 
 
@@ -222,13 +225,14 @@ def _audited(organisation: Organization) -> dict[str, Any]:
         "language": (organisation.settings or {}).get(LANGUAGE_SETTING),
         "connector_discovery_interval_s": (organisation.settings or {}).get(DISCOVERY_SETTING),
         "artifacts_sharing": artifact_sharing_of(organisation.settings),
+        "artifacts_pages": artifact_pages_of(organisation.settings),
     }
 
 
 def _refuse_admin_switches(org: str, body: OrgUpdate) -> None:
     """The organisation's switches are its org_admin's alone, like its policy ceiling: tool scripts
-    (S57-05b), complete agents (S60-05, ADR 0127), who starts workflows from a discussion (S63-60) and what
-    its members share of their artifacts (S95-05, ADR 0295 §10)."""
+    (S57-05b), complete agents (S60-05, ADR 0127), who starts workflows from a discussion (S63-60), what
+    its members share of their artifacts (S95-05, ADR 0295 §10) and whether pages run (S95-15, ADR 0296)."""
     if "tool_scripts" in body.model_fields_set:
         raise forbidden(f"the tool scripts of {org} are switched by its org_admin")
     if "complete_agents" in body.model_fields_set:
@@ -239,6 +243,8 @@ def _refuse_admin_switches(org: str, body: OrgUpdate) -> None:
         raise forbidden(f"how often the connectors of {org} are discovered is its org_admin's choice")
     if "artifacts_sharing" in body.model_fields_set:
         raise forbidden(f"what the members of {org} share of their artifacts is its org_admin's choice")
+    if "artifacts_pages" in body.model_fields_set:
+        raise forbidden(f"whether a page a model wrote runs in {org} is its org_admin's choice")
 
 
 @router.patch("/orgs/{org}", response_model=OrgDto, operation_id="updateOrg")
@@ -324,6 +330,7 @@ async def update_org(org: str, body: OrgUpdate, session: Db, principal: Me) -> O
         ("language", LANGUAGE_SETTING),
         ("connector_discovery_interval_s", DISCOVERY_SETTING),
         ("artifacts_sharing", ARTIFACT_SHARING_SETTING),
+        ("artifacts_pages", ARTIFACT_PAGES_SETTING),
     ):
         if field in body.model_fields_set:
             settings = {k: v for k, v in (organisation.settings or {}).items() if k != key}

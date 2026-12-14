@@ -90,6 +90,16 @@ async def tenant_origin_allowed(origin: str, request: Request, settings: Setting
     return await verified_host_cached(host) is not None
 
 
+async def console_origin(request: Request, settings: Settings) -> str:
+    """The origin of the console this request was made from: its `Origin` when the guard below lets a change
+    come from it (the console's, or an organisation's own verified host, ADR 0175), else the instance's."""
+    origin = request.headers.get("origin", "").strip()
+    if origin in {"", "null"}:
+        return origin_of(settings.public_url)
+    allowed = origin_allowed(origin, settings) or await tenant_origin_allowed(origin, request, settings)
+    return origin_of(origin if allowed else settings.public_url)
+
+
 def check_cors_origins(settings: Settings) -> None:
     if "*" in settings.cors_list:
         raise RuntimeError(

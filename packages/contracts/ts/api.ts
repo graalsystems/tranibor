@@ -5760,6 +5760,8 @@ export type Org = {
   start_workflows?: "person" | "bound";
   /** which revisions of an artifact a person holds may be shared (S95-05, ADR 0295 §10), the organisation setting `artifacts.sharing`: `all` (the default), `not_restricted` (only a revision that is not restricted) or `off` (none). Read on every share, every publish and every read of a shared artifact (S95-06): turning it down stops what was shared before, and the grants stay. */
   artifacts_sharing?: "all" | "not_restricted" | "off";
+  /** whether a page or a diagram a model wrote runs in the console's frame (S95-15, ADR 0296 point 3), the organisation setting `artifacts.pages`: `on` (the default, where the deployment declares a content origin) or `off` (an `html` artifact is a download and a `mermaid` one is text). Read when a page's address is asked for and at every request for the page: turning it off stops an address already given. A stored value that is neither is `off`. */
+  artifacts_pages?: "on" | "off";
   /** the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins. */
   language?: "en" | "fr" | null;
   /** how often the organisation's MCP connectors are discovered again without a person, in seconds, when it chose longer than the deployment (ADR 0254 §4); null follows the deployment's `TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S`. */
@@ -5787,6 +5789,8 @@ export type OrgUpdate = {
   start_workflows?: "person" | "bound" | null;
   /** which revisions of a person's artifacts may be shared (S95-05, ADR 0295 §10); org_admin only (403 otherwise). Absent: unchanged; `all`, `not_restricted` or `off`: the choice; null: back to the default, `all`. Audited in `org.update`. */
   artifacts_sharing?: "all" | "not_restricted" | "off" | null;
+  /** whether a page or a diagram runs in the console's frame (S95-15, ADR 0296 point 3); org_admin only (403 otherwise). Absent: unchanged; `on` or `off`: the choice; null: back to the default, `on`. Audited in `org.update`. */
+  artifacts_pages?: "on" | "off" | null;
   /** the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`. */
   language?: "en" | "fr" | null;
   /** how often its MCP connectors are discovered again without a person, in seconds (ADR 0254 §4); org_admin only (403 otherwise). Shorter than the deployment's interval changes nothing: the deployment's holds. Absent: unchanged; null: back to the deployment's. Audited in `org.update`. */
@@ -8707,7 +8711,7 @@ export type ArtifactHead = {
   name: string;
   title?: string | null;
   /** How the content is laid out: a fact of display, not a type. */
-  layout?: "document" | "slides" | "sheet" | null;
+  layout?: "document" | "slides" | "sheet" | "page" | "diagram" | null;
   /** The id of the discussion that first wrote it; it may name a discussion that no longer exists. */
   origin: string;
   /** S95-04: whether the discussion `origin` names still exists; false once it was erased, which only a kept artifact outlives. */
@@ -8746,7 +8750,7 @@ export type MessageArtifact = {
   title?: string | null;
   /** The version this answer wrote; the artifact may have later ones. */
   version: number;
-  layout?: "document" | "slides" | "sheet" | null;
+  layout?: "document" | "slides" | "sheet" | "page" | "diagram" | null;
   /** Whether this version was written after the discussion read a restricted source (S95-05, ADR 0295 §10). */
   restricted?: boolean;
 };
@@ -8766,7 +8770,7 @@ export type ArtifactHeadDetail = {
   access?: "owner";
   name: string;
   title?: string | null;
-  layout?: "document" | "slides" | "sheet" | null;
+  layout?: "document" | "slides" | "sheet" | "page" | "diagram" | null;
   origin: string;
   /** S95-04: whether the discussion `origin` names still exists; false once it was erased, which only a kept artifact outlives. */
   origin_exists?: boolean;
@@ -8806,7 +8810,7 @@ export type SharedArtifact = {
   /** The title it had when the version was published, or its name: a version the owner wrote since and has not published does not change it. */
   title: string;
   /** The layout it had when the version was published. */
-  layout?: "document" | "slides" | "sheet" | null;
+  layout?: "document" | "slides" | "sheet" | "page" | "diagram" | null;
   owner: ArtifactOwner;
   /** The one version the caller reads. */
   published_version: number;
@@ -8831,7 +8835,7 @@ export type SharedArtifactDetail = {
   id: string;
   access: "reader";
   title: string;
-  layout?: "document" | "slides" | "sheet" | null;
+  layout?: "document" | "slides" | "sheet" | "page" | "diagram" | null;
   owner: ArtifactOwner;
   published_version: number;
   published_at?: string | null;
@@ -8882,6 +8886,23 @@ export type ArtifactPublish = {
   version: number;
   /** The second confirmation a restricted version takes (ADR 0295 §10). */
   confirm_restricted?: boolean;
+};
+
+/** Where the console frames one revision that runs (S95-15, ADR 0296 point 6). Never kept: a new one is asked for each time the page is opened. */
+export type ArtifactPageAddress = {
+  /** On the deployment's content origin. */
+  url: string;
+  expires_at: string;
+};
+
+/** The body of a page that does not run (S95-15, ADR 0296): `code` says why, for a console that names the reason. */
+export type ArtifactPageRefused = {
+  type: string;
+  title: string;
+  status: number;
+  detail?: string;
+  instance?: string;
+  code?: "not_a_page" | "no_content_origin" | "pages_off" | "restricted" | "tainted" | "provenance_unknown" | "handed_file" | "too_large" | "no_browser_session" | "altered";
 };
 
 /** The body of a refused share or publish (S95-06, ADR 0295 §10): `code` says why, for a dialog that names the reason. */
@@ -9605,8 +9626,10 @@ export interface Operations {
   nextAgentSessionTurn: { method: "GET"; path: "/internal/agent-sessions/{id}/turns/next"; body: never; response: AgentSessionTurn };
   offerAskConnector: { method: "PUT"; path: "/orgs/{org}/ask/connectors/{name}"; body: AskConnectorOffer; response: AskConnector };
   offerWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/offer"; body: WorkItemOffer; response: WorkItem };
+  openArtifactPage: { method: "POST"; path: "/artifacts/{id}/versions/{version}/page"; body: never; response: ArtifactPageAddress };
   openMyAssistantConversation: { method: "POST"; path: "/me/assistants/{org}/{slug}/conversations"; body: AssistantConversationOpen; response: Conversation };
   openMyConversation: { method: "POST"; path: "/me/conversations"; body: MyConversationOpen; response: Conversation };
+  openWorkItemArtifactPage: { method: "POST"; path: "/work-items/{id}/artifacts/{ref}/page"; body: never; response: ArtifactPageAddress };
   pauseMyRunner: { method: "POST"; path: "/me/runners/{org}/pause"; body: never; response: PersonalRunner };
   pauseOutpost: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/pause"; body: never; response: Outpost };
   pinProjectAgent: { method: "PUT"; path: "/projects/{id}/agents/{slug}"; body: ProjectAgentPut; response: ProjectAgent };

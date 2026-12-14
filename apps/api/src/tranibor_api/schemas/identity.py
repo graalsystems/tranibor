@@ -10,6 +10,7 @@ from pydantic import Field, model_validator
 from tranibor_contracts import Role
 from tranibor_contracts.outpost import FINGERPRINT_PATTERN
 from tranibor_core.agent_completeness import OrgCompleteAgents
+from tranibor_core.artifact_pages import ArtifactPages
 from tranibor_core.artifact_sharing import ArtifactSharing
 from tranibor_core.start_workflows import StartWorkflows
 from tranibor_core.tool_scripts_switch import OrgToolScripts
@@ -205,6 +206,9 @@ class OrgDto(Dto):
     #: `not_restricted` (never a revision written after a restricted read) or `off`. Its administrator
     #: changes it.
     artifacts_sharing: ArtifactSharing = "all"
+    #: Whether a page or a diagram a model wrote runs in the console (S95-15, ADR 0296 point 11): `on` (the
+    #: default, where the deployment declares a content origin) or `off`. Its administrator changes it.
+    artifacts_pages: ArtifactPages = "on"
 
 
 class OrgPage(Dto):
@@ -245,6 +249,9 @@ class OrgUpdate(Dto):
     #: Absent: unchanged. `all`, `not_restricted` or `off`: the organisation's choice (ADR 0295 §10).
     #: `null`: back to the default (`all`), like `tool_scripts`.
     artifacts_sharing: ArtifactSharing | None = None
+    #: Absent: unchanged. `on` or `off`: whether pages run (ADR 0296 point 11). `null`: back to the default
+    #: (`on`), like `tool_scripts`.
+    artifacts_pages: ArtifactPages | None = None
 
 
 class OAuthClientDto(Dto):

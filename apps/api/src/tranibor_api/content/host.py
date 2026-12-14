@@ -19,9 +19,8 @@ request without a `Host` is the API's, as a probe by address is. `X-Forwarded-Ho
 writes it, and the console's relay of `/api/v1` sends the name the console was opened under, which on a
 laptop may be the content host's own `127.0.0.1`. So a proxy in front must keep `Host`.
 
-**Where a page comes from.** `PageResolver` turns a token into what it opens. `no_page`, the one installed
-here, opens nothing: no address can be minted yet, and every token gets the refusal an expired one will.
-S95-15 gives `install_content_host` its own.
+**Where a page comes from.** `PageResolver` turns a token into what it opens, or nothing: the API installs
+`services.artifact_pages.resolve`, which asks everything again at each request.
 """
 
 from __future__ import annotations
@@ -71,11 +70,6 @@ class ContentPage:
 PageResolver = Callable[[str], Awaitable[ContentPage | None]]
 
 
-async def no_page(token: str) -> ContentPage | None:
-    """Opens nothing: no page address can be minted (S95-15)."""
-    return None
-
-
 def is_content_request(scope: Scope, origin: ContentOrigin) -> bool:
     return any(hostname(line) == origin.host for line in Headers(scope=scope).getlist("host"))
 
@@ -112,12 +106,12 @@ class ContentHost:
     def __init__(
         self,
         app: ASGIApp,
-        pages: PageResolver = no_page,
+        pages: PageResolver,
         library: Mapping[str, Library] | None = None,
     ) -> None:
         self.app = app
         self.pages = pages
-        self.library = libraries.load() if library is None else library
+        self.library = libraries.shipped() if library is None else library
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] not in {"http", "websocket"}:
@@ -181,7 +175,9 @@ class ContentHost:
                 origin.value, page.console_origin
             )
         document = await page.document()
-        return None if document is None else (document, policy.page_headers(origin.value))
+        return (
+            None if document is None else (document, policy.page_headers(origin.value, page.console_origin))
+        )
 
 
 def _response(status: int, body: bytes, media_type: str, headers: dict[str, str], head: bool) -> Response:
@@ -194,7 +190,7 @@ def _response(status: int, body: bytes, media_type: str, headers: dict[str, str]
     )
 
 
-def install_content_host(app: FastAPI, pages: PageResolver = no_page) -> None:
+def install_content_host(app: FastAPI, pages: PageResolver) -> None:
     """Add the content host to the API. Call it LAST: the middleware added last is the outermost, and this
     one must meet a request before the session, CORS or the request log do."""
-    app.add_middleware(ContentHost, pages=pages, library=libraries.load())
+    app.add_middleware(ContentHost, pages=pages, library=libraries.shipped())

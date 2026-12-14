@@ -151,6 +151,7 @@ from .routers import (
     workitems,
 )
 from .security import check_session_secret
+from .services import artifact_pages
 from .services import chat_socket as chat_socket_service
 from .services.action_relay import relay_loop
 from .services.assistant_retention import retention_loop
@@ -622,7 +623,7 @@ def create_app() -> FastAPI:
 
     # The content host (ADR 0296): outermost, so that a request for it meets no session, no CORS, no route of
     # the API and no log of its path. Nothing is added to the middlewares after it.
-    install_content_host(app)
+    install_content_host(app, artifact_pages.resolve)
 
     core_routers = (
         auth.router,
