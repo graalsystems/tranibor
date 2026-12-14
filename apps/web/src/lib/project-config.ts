@@ -45,44 +45,43 @@ export function useProjectConfigPatch(slug: string) {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  /** Writes the change and refreshes what reads it; throws what the API refused. */
+  async function write(change: ConfigChange, name?: string): Promise<void> {
+    for (let attempt = 0; ; attempt++) {
+      const latest = await api.project(slug);
+      const config = mergeConfig(latest.config as ProjectConfigValue, change);
+      try {
+        await api.updateProject(slug, {
+          ...(name !== undefined ? { name } : {}),
+          config,
+          base_revision: latest.config_revision ?? null,
+        });
+        break;
+      } catch (cause) {
+        if (!isStaleBase(cause)) throw cause;
+        if (attempt > 0) throw new Error(tl("lib.projectConfig.stale"));
+      }
+    }
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["project", slug] }),
+      queryClient.invalidateQueries({ queryKey: ["readiness", slug] }),
+    ]);
+  }
+
   async function patch(change: ConfigChange, options: { name?: string; saved?: string } = {}): Promise<boolean> {
     setPending(true);
     setError(null);
     setMessage(null);
     try {
-      for (let attempt = 0; ; attempt++) {
-        const latest = await api.project(slug);
-        const config = mergeConfig(latest.config as ProjectConfigValue, change);
-        try {
-          await api.updateProject(slug, {
-            ...(options.name !== undefined ? { name: options.name } : {}),
-            config,
-            base_revision: latest.config_revision ?? null,
-          });
-          break;
-        } catch (cause) {
-          if (attempt === 0 && isStaleBase(cause)) continue;
-          throw cause;
-        }
-      }
+      await write(change, options.name);
       setMessage(options.saved ?? tl("lib.projectConfig.saved"));
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["project", slug] }),
-        queryClient.invalidateQueries({ queryKey: ["readiness", slug] }),
-      ]);
       return true;
     } catch (cause) {
-      setError(
-        isStaleBase(cause)
-          ? tl("lib.projectConfig.stale")
-          : cause instanceof Error
-            ? cause.message
-            : tl("lib.projectConfig.refused"),
-      );
+      setError(cause instanceof Error ? cause.message : tl("lib.projectConfig.refused"));
       return false;
     } finally {
       setPending(false);
     }
   }
-  return { patch, pending, message, error };
+  return { patch, write, pending, message, error };
 }

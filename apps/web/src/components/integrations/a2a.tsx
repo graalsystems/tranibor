@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { ProjectPicker } from "@/components/pickers/directory";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
@@ -182,22 +183,19 @@ export function A2aIntegration({
             <span className="text-ink-muted">
               {t("assistants.a2a.projectCalled")}
             </span>
-            <Select
+            <ProjectPicker
+              org={org}
+              always
+              only={projects.map((p) => p.slug)}
               aria-label={t("assistants.a2a.projectCalled")}
               value={project?.slug ?? ""}
-              onChange={(event) => {
-                setChosenProject(event.target.value);
+              onChange={(slug) => {
+                setChosenProject(slug);
                 setChosenSkill(null);
                 setApplication(null);
               }}
-              className="w-auto"
-            >
-              {projects.map((p) => (
-                <option key={p.slug} value={p.slug}>
-                  {p.name}
-                </option>
-              ))}
-            </Select>
+              className="w-64"
+            />
           </label>
         )}
         <p className="text-sm text-ink-muted">

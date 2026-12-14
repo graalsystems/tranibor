@@ -1,9 +1,9 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { slugsOf } from "@/components/connectors/connector-access";
 import { ApiError } from "@/lib/api";
 import type { ConnectorType, OrgConnector } from "@/lib/types";
 import { showConnector } from "./installed-connector-kit";
+import { offered, picked } from "./pick";
 
 /**
  * OR-1209-03 (ADR 0279): the connector's page says who manages it and who uses it, as two lists of
@@ -63,25 +63,18 @@ beforeEach(() => {
   update.mockReset().mockResolvedValue({});
 });
 
-describe("slugsOf", () => {
-  it("keeps each group once, in the order typed", () => {
-    expect(slugsOf(" a, b ,a,, c")).toEqual(["a", "b", "c"]);
-    expect(slugsOf("")).toEqual([]);
-  });
-});
-
 describe("the Access fact of a connector's page", () => {
   it("shows who manages and who uses it, with the organisation's groups as suggestions", async () => {
     showConnector("dns-ovh");
     const form = await screen.findByTestId("connector-access-dns-ovh");
-    expect(within(form).getByLabelText("Managed by (groups)")).toHaveValue(
+    expect(picked(within(form).getByLabelText("Managed by (groups)"))).toEqual([
       "ops",
-    );
-    expect(within(form).getByLabelText("Used by (groups)")).toHaveValue("");
+    ]);
+    const users = within(form).getByLabelText("Used by (groups)");
+    expect(picked(users)).toEqual([]);
+    fireEvent.click(users);
     await waitFor(() =>
-      expect(
-        form.querySelector("datalist")?.querySelectorAll("option"),
-      ).toHaveLength(2),
+      expect(offered(users)).toEqual(["infrastructure-admins", "ops"]),
     );
     expect(
       within(form).getByRole("button", { name: "Save access" }),
@@ -113,9 +106,7 @@ describe("the Access fact of a connector's page", () => {
     });
     showConnector("dns-ovh");
     const form = await screen.findByTestId("connector-access-dns-ovh");
-    fireEvent.change(within(form).getByLabelText("Managed by (groups)"), {
-      target: { value: "" },
-    });
+    fireEvent.click(within(form).getByRole("button", { name: /^Remove / }));
     fireEvent.click(within(form).getByRole("button", { name: "Save access" }));
     expect(
       await within(form).findByText(/decided by the administrator/),

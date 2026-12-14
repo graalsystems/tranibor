@@ -91,18 +91,21 @@ async def skill_sources(session: AsyncSession, organisation: Organization) -> tu
     written = (organisation.settings or {}).get("skill_sources")
     if isinstance(written, list):
         return [str(source) for source in written], False
+    from tranibor_adapters.project_repository import with_project_repository
+
     from .github_app import repo_of
 
     sources = list(DEFAULT_SOURCES)
     connectors = await session.execute(
-        select(Connector.kind, Connector.type, Connector.config)
+        select(Connector.kind, Connector.type, Connector.config, Project.config)
         .join(Project, Project.id == Connector.project_id)
         .where(Project.org_id == organisation.id)
     )
     # Every connector the GitHub App serves names its repository (`ConnectorTypeSpec.github_repository`):
     # the core's `github-issues`, an extension's source control.
-    for kind, type_, config in connectors.tuples():
-        repository = repo_of(str(kind), str(type_), dict(config or {}))
+    for kind, type_, config, project_config in connectors.tuples():
+        used = with_project_repository(str(kind), str(type_), config, project_config)
+        repository = repo_of(str(kind), str(type_), used)
         owner = f"github.com/{repository.split('/', 1)[0]}" if "/" in repository else ""
         if owner and SOURCE.match(owner) and owner not in sources:
             sources.append(owner)

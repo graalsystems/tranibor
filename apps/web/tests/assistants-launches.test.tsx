@@ -5,12 +5,13 @@ import { ConversationView } from "@/components/assistants/conversation-view";
 import { InstallationLaunches } from "@/components/assistants/installation-launches";
 import { api } from "@/lib/api";
 import type { Assistant } from "@/lib/assistants-api";
+import { pick } from "./pick";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/assistants" }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind", me: { memberships: [] } }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
-  return { ...real, api: { ...real.api, projects: vi.fn(), workflows: vi.fn() } };
+  return { ...real, api: { ...real.api, projects: vi.fn(), allProjects: vi.fn(), workflows: vi.fn() } };
 });
 
 const mocks = vi.hoisted(() => ({
@@ -53,6 +54,7 @@ beforeEach(() => {
     items: [{ id: "p1", slug: "reviews", name: "Reviews" }],
     meta: { has_more: false },
   } as never);
+  vi.mocked(api.allProjects).mockResolvedValue([{ id: "p1", slug: "reviews", name: "Reviews" }] as never);
   vi.mocked(api.workflows).mockResolvedValue([{ name: "review", version: 1, is_default: false, open_items: 0 }] as never);
   mocks.bindLaunch.mockResolvedValue({});
   mocks.myAssistants.mockResolvedValue({ items: [] });
@@ -65,8 +67,8 @@ describe("the launches of an installation", () => {
     expect(within(row).getByText("Not bound")).toBeInTheDocument();
     const bind = within(row).getByRole("button", { name: "Bind" });
     expect(bind).toBeDisabled();
-    await waitFor(() => expect(within(row).getByRole("option", { name: "Reviews" })).toBeInTheDocument());
-    fireEvent.change(within(row).getByLabelText("Project for portfolio_review"), { target: { value: "reviews" } });
+    await pick(within(row).getByLabelText("Project for portfolio_review"), "reviews");
+    expect(within(row).getByLabelText("Project for portfolio_review")).toHaveValue("Reviews");
     await waitFor(() => expect(within(row).getByRole("option", { name: "review" })).toBeInTheDocument());
     expect(api.workflows).toHaveBeenCalledWith("p1");
     fireEvent.change(within(row).getByLabelText("Workflow for portfolio_review"), { target: { value: "review" } });

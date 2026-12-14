@@ -3,8 +3,8 @@ id: connector.scm.github
 title: Use GitHub for branches, pull requests and checks
 applies_to: {connector: scm/github}
 audience: project_owner
-version: 2
-reviewed: 2026-11-12
+version: 3
+reviewed: 2026-12-13
 vendor_docs:
   - {title: "Registering a GitHub App", url: "https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app"}
   - {title: "Permissions required for GitHub Apps", url: "https://docs.github.com/en/rest/overview/permissions-required-for-github-apps"}
@@ -13,7 +13,7 @@ vendor_docs:
 egress: [api.github.com]
 values: ["webhook_url:github"]
 fields:
-  repo: "owner/repo, picked from the repositories the App's installations show"
+  repo: "nothing to fill: the project's repositories; or another owner/repo, picked from the repositories the App's installations show"
   merge_queue: "true to enqueue pull requests in the repository's merge queue"
   merge_method: "MERGE, SQUASH or REBASE"
 ---
@@ -66,8 +66,9 @@ Add `workflows: write` only if agents edit `.github/workflows`.
 ## In Tranibor
 
 1. Project settings, Connectors, **SCM**, type **GitHub (App)**.
-2. `repo`: pick the repository in the list (what the App's installations claimed by your organisation
-   see), or type `owner/repo` when the list cannot be read.
+2. The repositories are the project's (*Settings, General*): the form lists them and says which ones the
+   App sees; there is nothing to pick. *Use another repository* names one for this connector alone, in the
+   list of what the App's installations claimed by your organisation see, or typed as `owner/repo`.
 3. `merge_queue`: true (the default) enqueues through the merge queue; `merge_method`: `SQUASH` (the
    default), `MERGE` or `REBASE`.
 

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { ProjectPicker } from "@/components/pickers/directory";
+import { useAllProjects } from "@/lib/all-projects";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Badge, Button, Card, ErrorNote, Select } from "@/components/ui";
@@ -84,23 +86,19 @@ function LaunchRow({
       </div>
       <p className="text-sm text-ink-muted">{launch.description}</p>
       <div className="flex flex-wrap items-center gap-3">
-        <Select
+        <ProjectPicker
+          org={org}
           aria-label={t("assistants.launches.projectFor", {
             name: launch.name,
           })}
+          placeholder={t("assistants.launches.chooseProject")}
+          className="w-64"
           value={project}
-          onChange={(e) => {
-            setProject(e.target.value);
+          onChange={(slug) => {
+            setProject(slug);
             setWorkflow("");
           }}
-        >
-          <option value="">{t("assistants.launches.chooseProject")}</option>
-          {projects.map((p) => (
-            <option key={p.slug} value={p.slug}>
-              {p.name || p.slug}
-            </option>
-          ))}
-        </Select>
+        />
         <Select
           aria-label={t("assistants.launches.workflowFor", {
             name: launch.name,
@@ -150,11 +148,7 @@ export function InstallationLaunches({
 }) {
   const { t } = useMessages();
   const launches = assistant.launches ?? [];
-  const projects = useQuery({
-    queryKey: ["projects", org],
-    queryFn: () => api.projects(org),
-    enabled: launches.length > 0,
-  });
+  const projects = useAllProjects(org, launches.length > 0);
   if (launches.length === 0) return null;
   return (
     <Card
@@ -171,7 +165,7 @@ export function InstallationLaunches({
             org={org}
             slug={slug}
             launch={launch}
-            projects={(projects.data?.items ?? []) as Project[]}
+            projects={(projects.data ?? []) as Project[]}
           />
         ))}
       </div>

@@ -170,12 +170,18 @@ class MemoryIngestion:
         """
         if not params.org:
             return
-        week = workflow.now().isocalendar().week
+        year, week, _ = workflow.now().isocalendar()
         if week == (self.last_report_week or params.last_report_week):
             return
         report = await self._attempt(
             memory_activities.memory_ab_report,
-            {"org": params.org, "weeks": params.ab_report_weeks, "notify": True},
+            {
+                "org": params.org,
+                "weeks": params.ab_report_weeks,
+                "notify": True,
+                # The loops of an organisation's projects each ask for it: one notice a week, not one each.
+                "period": f"{year}-W{week:02d}",
+            },
             timedelta(minutes=5),
         )
         if report is None:  # not sent: the next cycle sends it

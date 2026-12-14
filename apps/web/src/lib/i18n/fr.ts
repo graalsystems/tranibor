@@ -72,6 +72,7 @@ export const fr: Messages = {
   "ask.modelProfile.fast": "Rapide et léger : des réponses vives, le coût le plus bas.", // lang: fr-ok
   "ask.modelProfile.balanced": "Équilibré : de bonnes réponses à un coût raisonnable.", // lang: fr-ok
   "ask.modelProfile.most_capable": "Le plus capable : les questions les plus difficiles, plus lent et plus cher.", // lang: fr-ok
+  "ask.modelChangeCost": "En changer maintenant fait relire toute la discussion : la prochaine réponse coûte plus cher.", // lang: fr-ok
   "ask.modelRefused": "Celui-ci ne peut pas servir dans cette discussion : choisissez-en un autre, ou celui par défaut.", // lang: fr-ok
   "effort.auto": "Auto", // lang: fr-ok
   "effort.low": "Faible", // lang: fr-ok
@@ -99,7 +100,13 @@ export const fr: Messages = {
   "ask.copyFailed": "Copie impossible : sélectionnez le texte", // lang: fr-ok
   "ask.details": "Détails de cette réponse", // lang: fr-ok
   "ask.detailsModel": "Modèle", // lang: fr-ok
+  "ask.detailsCalls": "Appels", // lang: fr-ok
   "ask.detailsTokensIn": "Jetons en entrée", // lang: fr-ok
+  "ask.detailsCacheRead": "lus dans le cache", // lang: fr-ok
+  "ask.detailsCacheWrite": "écrits dans le cache", // lang: fr-ok
+  "ask.detailsUncached": "hors cache", // lang: fr-ok
+  "ask.detailsContext": "Contexte au dernier appel", // lang: fr-ok
+  "ask.detailsContextNote": "Le total est exact ; sa répartition est estimée.", // lang: fr-ok
   "ask.detailsTokensOut": "Jetons en sortie", // lang: fr-ok
   "ask.detailsTools": "Outils appelés", // lang: fr-ok
   "ask.detailsCost": "Coût", // lang: fr-ok
@@ -735,6 +742,8 @@ export const fr: Messages = {
   "ask.sourcesTitle": "Sources que Ask peut utiliser", // lang: fr-ok
   "ask.sourcesIntro": "Ask lit chaque source en votre nom : seulement ce que votre propre compte peut voir.", // lang: fr-ok
   "ask.sourcesTools": "{n} outils", // lang: fr-ok
+  "ask.sourcesOpen": "Ouvrir {name}", // lang: fr-ok
+  "ask.sourcesNewTab": "(s'ouvre dans un nouvel onglet)", // lang: fr-ok
   "ask.sourcesState.ready": "Connecté", // lang: fr-ok
   "ask.sourcesState.connect": "Non connecté", // lang: fr-ok
   "ask.sourcesState.reconnect": "Connexion perdue", // lang: fr-ok
