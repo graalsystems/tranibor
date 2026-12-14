@@ -27,7 +27,7 @@ from tranibor_api.services import (
 from tranibor_api.services.initiator import initiator
 from tranibor_contracts import ActionStatus, EventType, HumanActor, HumanRequestKind, StageResult, wire
 from tranibor_contracts.open_lists import STORED
-from tranibor_contracts.workflow import is_production_state
+from tranibor_contracts.workflow import is_production_state, transition_effect
 from tranibor_core import Message, TrackerStateMapping, elapsed_seconds, notice_events, utcnow
 from tranibor_core.domain import TRACKER_FIELD, TRIAL_STATE
 from tranibor_core.gates import ALREADY_FIXED_GATE
@@ -613,7 +613,8 @@ async def _close_delivered_item(session: Any, bundle: Any, item: WorkItem) -> bo
     stopped there, and the pull request only says "Work item: ..." since a merge is not a delivery.
     Delivered means a terminal state other than the abandon state, reached by a work item that a
     release train deployed (`deployed_release`, set by `finish_release`) or that an action of its
-    workflow took to production (ADR 0302). The tracker is a courtesy
+    workflow took to production (ADR 0302). A workflow that ends at its merge (S58-29) has nothing
+    left to do either: its issue is closed as merged. The tracker is a courtesy
     here: a failure is logged and never fails the end of the work item."""
     workflow = await work_item_workflow(session, item)
     state = workflow.states.get(item.state)
@@ -621,6 +622,7 @@ async def _close_delivered_item(session: Any, bundle: Any, item: WorkItem) -> bo
     abandon = defaults.on_abandon if defaults else None
     if state is None or not state.terminal or item.state == abandon:
         return False
+    title = "delivered"
     release_id = (item.documents or {}).get("deployed_release")
     if release_id:
         release = await session.get(Release, str(release_id))
@@ -629,9 +631,11 @@ async def _close_delivered_item(session: Any, bundle: Any, item: WorkItem) -> bo
         how = f"Delivered{env} in release `{name}`"
     elif await _deployed_by_an_action(session, item, workflow):
         how = "Delivered to production"
+    elif item.pr_url and _ends_at_its_merge(item, workflow):
+        title, how = "done", f"{item.pr_url} is merged"
     else:
         return False
-    text = f"{DELIVERED_MARKER}\n### Tranibor — delivered\n{how} and closed as **{state.display}**."
+    text = f"{DELIVERED_MARKER}\n### Tranibor — {title}\n{how} and closed as **{state.display}**."
     try:
         await tracker_for(bundle, item).upsert_status_comment(item.tracker_key, text, DELIVERED_MARKER)
         await tracker_for(bundle, item).close_item(item.tracker_key)
@@ -640,6 +644,11 @@ async def _close_delivered_item(session: Any, bundle: Any, item: WorkItem) -> bo
         logger.warning("delivered work item NOT closed in the tracker", key=item.tracker_key, error=str(exc))
         return False
     return True
+
+
+def _ends_at_its_merge(item: WorkItem, workflow: Any) -> bool:
+    """Whether the state the work item ended in is the one its workflow merges into."""
+    return any(t.to == item.state and transition_effect(t) == "merge_pr" for t in workflow.transitions)
 
 
 async def _deployed_by_an_action(session: Any, item: WorkItem, workflow: Any) -> bool:

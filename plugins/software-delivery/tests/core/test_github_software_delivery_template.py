@@ -20,11 +20,11 @@ def _doc(path: Path) -> dict[str, Any]:
     return dict(yaml.safe_load(path.read_text(encoding="utf-8")))
 
 
-def test_dev_complex_validates_strictly_in_version_3() -> None:
+def test_dev_complex_validates_strictly_in_version_4() -> None:
     workflow, report = parse_workflow(COMPLEX.read_text(encoding="utf-8"), strict=True)
     assert report.valid, [e.format() for e in report.errors]
     assert not report.warnings, [w.format() for w in report.warnings]
-    assert workflow.metadata.version == 3
+    assert workflow.metadata.version == 4
 
 
 def test_the_happy_path_goes_through_the_documentation_step() -> None:
@@ -32,7 +32,7 @@ def test_the_happy_path_goes_through_the_documentation_step() -> None:
     path = [
         "t-triage", "t-specify", "t-approve-spec", "t-plan", "t-implement", "t-test", "t-document",
         "t-review", "t-security-review", "t-release-notes", "t-open-pr", "t-approve-pr", "t-merge",
-        "t-stage", "t-release", "t-verify-prod",
+        "t-ready", "t-release", "t-verify-prod",
     ]  # fmt: skip
     for before, after in itertools.pairwise(path):
         assert by_id[before]["to"] == by_id[after]["from"], (before, after)
@@ -54,7 +54,7 @@ def test_the_release_notes_read_the_documentation_report() -> None:
 
 def test_the_manifest_installs_exactly_the_agents_the_workflows_name() -> None:
     manifest = _doc(TEMPLATE / "manifest.yaml")
-    assert manifest["metadata"]["version"] == "1.1.2"
+    assert manifest["metadata"]["version"] == "1.2.0"
     listed = {a.removeprefix("catalogue:") for a in manifest["defaults"]["agents"]}
     named = {
         a["agent"]

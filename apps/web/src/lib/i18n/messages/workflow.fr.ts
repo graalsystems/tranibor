@@ -422,7 +422,7 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.transition.nothing": "Rien", // lang: fr-ok
   "workflow.transition.openPr": "Ouvre une pull request", // lang: fr-ok
   "workflow.transition.mergePr": "Fusionne la pull request", // lang: fr-ok
-  "workflow.transition.goesThroughTrain": "Passe par un train de livraison", // lang: fr-ok
+  "workflow.transition.goesThroughTrain": "Passe par un train de livraison (déprécié : utilisez Déployer avec Argo CD)", // lang: fr-ok
   "workflow.transition.inputsOutputs": "Entrées et sorties", // lang: fr-ok
   "workflow.transition.reads": "Lit (noms, séparés par des virgules)", // lang: fr-ok
   "workflow.transition.writes": "Écrit (noms, séparés par des virgules)", // lang: fr-ok
@@ -712,6 +712,7 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.journey.decides": "décide", // lang: fr-ok
   "workflow.journey.opensPr": "ouvre la pull request", // lang: fr-ok
   "workflow.journey.mergesPr": "fusionne la pull request", // lang: fr-ok
+  "workflow.journey.deploysWithArgo": "déploie avec Argo CD", // lang: fr-ok
   "workflow.journey.checks": "vérifie {gates}", // lang: fr-ok
   "workflow.journey.movesOn": "avance → {state}", // lang: fr-ok
   "workflow.journey.releaseTrain": "Train de livraison", // lang: fr-ok

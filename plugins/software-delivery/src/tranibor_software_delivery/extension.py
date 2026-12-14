@@ -123,7 +123,7 @@ def declare_api_parts() -> None:
     from .api import router as delivery_router
     from .merged import board_merged_item
     from .names import DeliveryEvent
-    from .readiness import item_repository
+    from .readiness import item_gitops_provider, item_repository
     from .train import metrics
     from .train.api import router
     from .webhooks import router as webhooks_router
@@ -136,6 +136,7 @@ def declare_api_parts() -> None:
     declare_project_figure("ProjectStats", "trains_pending", figures.trains_pending, plugin=NAME)
     declare_series(NAME, metrics.NAMES, metrics.refresh)
     declare_readiness_item("repository", item_repository, plugin=NAME)
+    declare_readiness_item("gitops-provider", item_gitops_provider, plugin=NAME)
     declare_inbound_hook(str(DeliveryEvent.PR_MERGED), board_merged_item, plugin=NAME)
 
 

@@ -406,7 +406,8 @@ which is deduplicated, triaged and turned into a linked ticket. A finding has a 
 (`security`, `docs`, `ux`), a plugin's, or one the workflow declares for itself in
 `metadata.finding_types` (`duplicate-claim`, with the title the console shows); a type the workflow does
 not allow is refused with a 422 naming the workflow and the allowed ones
-([ADR 0217](adr/0217-a-workflow-declares-its-own-finding-types.md)). A *release train* batches
+([ADR 0217](adr/0217-a-workflow-declares-its-own-finding-types.md)). A *release train* (deprecated: a workflow
+[deploys with Argo CD](usage.md#deploy-with-argo-cd), ADR 0302) batches
 what is ready, opens its window, requires its approval, and can be frozen with a reason. A
 project has trains only when one of its active workflows has a `via: release_train` transition
 (`has_release_train` on the project): otherwise — an HR project born from `joiners-leavers`, say —

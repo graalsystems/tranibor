@@ -57,7 +57,8 @@ projects that deploy do so with an agent that holds a sync tool, so that what ru
    through and production would open with nobody. The lock does not ask which effect the action has: production is
    not always Argo CD.
 8. **The release train leaves in two steps.** The templates stop using it and it is marked deprecated (S58-29); it is
-   removed, with the `cd` connectors, the trains page and the CLI commands, one release later (S58-30).
+   removed, with the `cd` connectors, the trains page and the CLI commands, one release later (S58-30), and not
+   before a deployment by `gitops.sync` is recorded (#3158).
 
 ## Alternatives rejected
 
@@ -74,5 +75,7 @@ projects that deploy do so with an agent that holds a sync tool, so that what ru
 - The plan has the limits of the profile: hooks, sync waves and admission are not simulated. An application with
   several sources shows, and pins, its first source's revision.
 - A read that fails while planning spends one of the transition's attempts.
+- The DORA figures and the memory's deployments read the rows the train writes, and only it writes them: until #3158, a
+  project that deploys with `gitops.sync` reads none.
 - Nothing batches several work items into one departure any more once the train is gone. A project that wants it
   writes a workflow whose work item is the release.

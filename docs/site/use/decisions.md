@@ -137,7 +137,11 @@ The action's page then shows its journal: every effect, its attempts, its answer
 
 ## Approve a production release
 
-A release train batches what is ready and deploys it. When the project's policy or the workflow asks
+A workflow that deploys with Argo CD asks for an approval like any other action: open it from the **Inbox** or
+**Approvals**, read what would be created, updated and deleted, at which commit, then approve or reject. What you
+approve is what runs, even if a commit is pushed meanwhile.
+
+A project that still uses a release train (deprecated) batches what is ready and deploys it. When the project's policy or the workflow asks
 for an approval before production:
 
 1. Open the project's **Trains**.

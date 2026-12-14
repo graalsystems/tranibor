@@ -7,7 +7,7 @@
 # the architect then moves the status to `accepted`, which the same guarantee checks, and the PR merges —
 # if its number is still free on the default branch (`adr_number_free`); taken meanwhile by
 # another study, it returns to the architect, who renumbers.
-# No train: a study does not go to production (ADR 0041).
+# No deployment: a study does not go to production.
 apiVersion: tranibor/v1
 kind: Workflow
 metadata:

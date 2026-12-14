@@ -258,6 +258,9 @@ export const project: Record<keyof typeof english, string> = {
   "project.history.added": "ajouté : ", // lang: fr-ok
   "project.history.removed": "retiré : ", // lang: fr-ok
   "project.trains.read": "les trains de livraison de la politique", // lang: fr-ok
+  "project.trains.deprecated":
+    "Les trains de livraison sont dépréciés et seront retirés dans une prochaine version. Déployez avec Argo CD depuis le workflow : la plateforme montre le plan, une personne l'approuve, et le ticket attend que les applications soient saines.", // lang: fr-ok
+  "project.trains.howToReplace": "Remplacer un train", // lang: fr-ok
   "project.trains.noneTitle": "Aucun train de livraison", // lang: fr-ok
   "project.trains.none":
     "La politique de ce projet ne déclare aucun environnement release_train.", // lang: fr-ok

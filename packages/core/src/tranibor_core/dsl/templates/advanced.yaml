@@ -1,11 +1,11 @@
 # The full workflow: triage, approved scoping, plan, implementation, verification,
-# an agent review, then staging and production through two successive trains.
+# an agent review, then a deployment with Argo CD a person approves on its plan.
 apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: advanced
-  version: 4
-  description: "The full chain: plan, cross review, staging then production."
+  version: 5
+  description: "The full chain: plan, cross review, approved deployment with Argo CD, production check."
 actors:
   sorter: { type: agent, role: triage, model: "profile:cheap", max_turns: 10 }
   refiner: { type: agent, role: refine, model: "profile:standard" }
@@ -17,7 +17,7 @@ actors:
   responder: { type: agent, role: address_review, model: "profile:by_size", needs: [scm] }
   fixer: { type: agent, role: fix_ci, model: "profile:standard", needs: [scm] }
   scribe: { type: agent, role: release_notes, model: "profile:cheap", needs: [scm] }
-  sentinel: { type: agent, role: verify_prod, model: "profile:standard", needs: [cd] }
+  sentinel: { type: agent, role: verify_prod, model: "profile:standard" }
   maintainer: { type: human, group: maintainers, sla_hours: 8 }
   captain: { type: human, group: release-captains, sla_hours: 4 }
   ci: { type: system }
@@ -35,8 +35,8 @@ states:
   notes_written: { display: Release notes written, tracker: { status: Agent review } }
   pr_open: { display: PR open, kind: wait, tracker: { status: In review } }
   fixing_ci: { display: Fixing CI, tracker: { status: Fixing CI } }
-  merged: { display: Merged, tracker: { status: Merged } }
-  deployed_staging: { display: In staging, tracker: { status: Staging } }
+  merged: { display: "Merged, to deploy", kind: wait, tracker: { status: Merged } }
+  releasing: { display: Deploying, tracker: { status: Merged } }
   deployed_prod: { display: In production, tracker: { status: Prod }, production: true }
   verified_prod: { display: Verified in production, terminal: true, tracker: { status: Done } }
   needs_human: { display: Needs a human, kind: wait, tracker: { status: Blocked } }
@@ -102,7 +102,7 @@ transitions:
     inputs: [spec_markdown]
     on_fail: { to: addressing_review, max_attempts: 3, escalate_to: needs_human }
   # The release notes are written BEFORE the PR: they go into its body. A `merged → merged`
-  # loop declared after the train was never chosen (#285).
+  # loop declared after the deployment was never chosen (#285).
   - id: t-release-notes
     from: agent_review
     to: notes_written
@@ -140,18 +140,27 @@ transitions:
     timeout_hours: 48
     on_fail: { to: fixing_ci, max_attempts: 3, escalate_to: needs_human }
     does: merge_pr
-  - id: t-deploy-staging
+  # The change is merged; what deploys it (an image, a commit in the GitOps repository) comes after. A
+  # release captain says when, and the deployment itself is approved on its plan (ADR 0302).
+  - id: t-ready
     from: merged
-    to: deployed_staging
-    via: release_train
-    train: { env: staging, auto_sync: true }
-    timeout_hours: 24
-  - id: t-deploy-prod
-    from: deployed_staging
-    to: deployed_prod
-    via: release_train
-    train: { env: prod, approval: captain }
+    to: releasing
+    by: captain
     timeout_hours: 72
+  - id: t-deploy-prod
+    from: releasing
+    to: deployed_prod
+    by: ci
+    action:
+      kind: delivery.deploy
+      title: "Deploy {{ work_item.key }}: {{ work_item.title }}"
+      effects:
+        - effect: gitops.sync
+      approval: { approvers: [{ role: approver }] }
+    gates: [applications_healthy]
+    timeout_hours: 24
+    on_reject: merged
+    on_fail: { to: merged, max_attempts: 3, escalate_to: needs_human }
   - id: t-verify-prod
     from: deployed_prod
     to: verified_prod

@@ -9,7 +9,7 @@ its own versions.
 |:--|:--|:--|
 | `dev-simple` | a bug or a small fix | none, unless something goes wrong |
 | `study` | an in-depth study that ends with one decision record, MADR 4 | the architects decide |
-| `dev-complex` | a feature, or anything that is not small | a product owner on the specification, a maintainer on the pull request, a release captain on production |
+| `dev-complex` | a feature, or anything that is not small | a product owner on the specification, a maintainer on the pull request, a release captain and an approver on the deployment |
 
 Routing, first match wins: `study`, `adr`, `spike` → `study`; `feature`, `epic`, `complex` →
 `dev-complex`; `bug`, `fix`, `chore` → `dev-simple`; anything else → `dev-simple`. The provisioning
@@ -22,8 +22,7 @@ medium) stops and waits for a person, who moves it to `dev-complex`. The develop
 tester runs the checks and writes the missing tests (a failure goes back to the developer with the
 report), a reviewer with a fresh context approves or asks for changes (a review responder handles
 them), the platform opens and merges the pull request once GitHub Actions is green (a CI fixer
-handles a red run), the release train deploys to production **without approval**, and the
-production verifier gives a go or no-go from measured facts. It has no documentation step: its
+handles a red run). It ends at the merge: a project that deploys adds *Deploy with Argo CD* after it. It has no documentation step: its
 promise is no human unless something goes wrong, and most fixes change nothing documentable, so a
 strict gate would escalate many of them. A fix that changes behaviour visibly carries the `feature`
 label and goes through `dev-complex`.
@@ -59,12 +58,12 @@ notes read the writer's report, and the pull request carries a `## Documentation
 writer puts the documentation paths in the allowed paths; otherwise the writer asks for them
 (`request_scope_change`, auto-granted up to three files). Three people decide: `product-owners` on the specification,
 `maintainers` on the pull request — again after a CI fix, since what changed has not been seen —
-and `release-captains` on the production departure of the release train
-([ADR 0041](../../docs/adr/0041-approval-follows-what-the-batch-ships.md)). Staging comes first,
-with no approval.
+and `release-captains` on when to deploy. The deployment itself is then approved on its plan: what Argo CD
+would create, update and delete, at which commit
+([ADR 0302](../../docs/adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md)).
 
-No agent deploys: the release train does, under the project's policy. A batch that carries a
-`dev-complex` work item waits for its captain; a batch of fixes alone leaves on its own.
+No agent deploys: the platform does, and only what was approved. The production verifier then gives a go or
+no-go from measured facts.
 
 **What is merged is what the merge read** (`dev-simple` 3, `dev-complex` 3, `study` 2;
 [ADR 0171](../../docs/adr/0171-what-is-merged-is-what-was-judged.md)). The platform merges the commit
@@ -89,11 +88,12 @@ stay closed. A project born from an earlier version keeps it until the file is p
 2. **Branch protection** on the default branch: required status checks, **no required review** —
    the platform merges, and the humans decide in Tranibor. Set the `scm` connector's
    `merge_queue` to match the repository (`true` for a merge queue, `false` for a direct merge).
-3. **A `cd` connector** for the release train: Argo CD in real life; the `demo` type on a
-   demonstration tenant.
+3. **An Argo CD connector** for `dev-complex`: the organisation installs the plugin `gitops-argocd` and makes
+   it available to the project ([Deploy with Argo CD](../../docs/usage.md#deploy-with-argo-cd)). Name the
+   applications in `delivery.gitops.apps`.
 4. **Who decides**: the groups `maintainers`, `product-owners`, `release-captains` and `architects`
    name who a human step is for. Today, anyone with the `developer` role (or above) on the project
-   can decide it in the console; the production departure needs the `release_captain` role.
+   can decide it in the console; the deployment needs the `approver` role.
 5. **A production check**: set `dod.facts.smoke_ok` in the project's configuration to a command that
    exits 0 when production is healthy (for instance `curl -fsS https://app.example.com/health`), and
    add the domain to the policy's `sandbox.network.allow_domains`. The production verifier fails
@@ -107,12 +107,12 @@ stay closed. A project born from an earlier version keeps it until the file is p
 6. Label an issue `agent-ready` (plus `bug`, `adr` or `feature`) to start it.
 
 The policy (`policy.yaml`) sets the budgets (10 / 30 / 80 / 160 USD per work item by size, 150 USD per
-day), the trains (staging every 15 minutes on weekdays, production every half hour in working
-hours), and never touches `.tranibor/` (nor `.choregos/`), `.github/workflows/` or `deploy/`.
+day), and never touches `.tranibor/` (nor `.choregos/`), `.github/workflows/` or `deploy/`.
 
 ## Known limits
 
-- With Argo CD, the train's promotion opens a GitOps pull request that nothing merges yet.
+- Nothing writes the new image's tag in the GitOps repository: your CI or an image updater does. The release
+  captain says *ready* once that commit is in git.
 - Two studies running at once can pick the same ADR number; the second pull request then conflicts.
 - The models are `profile:standard` (and `profile:cheap` for triage and release notes); a deployment
   that serves a stronger profile can raise the developer's.

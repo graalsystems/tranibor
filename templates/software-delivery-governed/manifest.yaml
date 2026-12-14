@@ -2,19 +2,18 @@ apiVersion: tranibor/v1
 kind: Template
 metadata:
   name: software-delivery-governed
-  version: 1.0.2
+  version: 1.1.0
   display: GitHub · governed software delivery (architecture, QA, security, compliance)
   description: >-
     One workflow for changes that must pass everything, run by the catalogue's specialists: research
     and a decision record approved by the architects, a specification and a plan, implementation, QA
     with mutation testing, a security review, a supply-chain scan, a compliance review decided by
-    people, documentation, release readiness, a pull request approved by a maintainer, staging, and
-    production approved by a release captain through the train, verified from observed signals.
+    people, documentation, release readiness, a pull request approved by a maintainer, and a
+    deployment with Argo CD approved on its plan, verified from observed signals.
 requires:
   connectors:
     tracker: github-issues
     scm: github
-    cd: argocd
 defaults:
   workflows: [./workflows/governed-delivery.yaml]
   default_workflow: governed-delivery

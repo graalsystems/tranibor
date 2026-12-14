@@ -1,20 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 """A project has trains only when one of its active workflows declares a `via: release_train`
 transition (S30-07): `has_release_train` tells the console whether to show them. The HR template has
-none; the software delivery template takes the train to production."""
+none; since S58-29 no shipped template takes it, and a project born before keeps it."""
 
 from __future__ import annotations
 
 from typing import Any
 
+import pytest
 from httpx import AsyncClient
 
 ORG = "/api/v1/orgs/northwind"
 
 
-async def _project(client: AsyncClient, slug: str, template: str) -> dict[str, Any]:
+async def _project(client: AsyncClient, slug: str, template: str | None) -> dict[str, Any]:
     config: dict[str, Any] = {"slug": slug, "org": "northwind"}
-    if template.startswith("github-"):
+    if template is None or template.startswith("github-"):
         config["delivery"] = {
             "repo": {"url": "https://github.com/northwind/sandbox.git", "default_branch": "main"}
         }
@@ -34,8 +35,9 @@ async def test_an_hr_project_has_no_train(client: AsyncClient, admin: str) -> No
     assert listed["hr"]["has_release_train"] is False
 
 
-async def test_a_software_delivery_project_takes_the_train(client: AsyncClient, admin: str) -> None:
-    created = await _project(client, "dev", "github-software-delivery@1.0.0")
+@pytest.mark.usefixtures("train_templates")
+async def test_a_project_whose_workflow_takes_a_train_says_so(client: AsyncClient, admin: str) -> None:
+    created = await _project(client, "dev", None)
     read = (await client.get(f"/api/v1/projects/{created['id']}")).json()
     assert read["has_release_train"] is True
     listed = {p["slug"]: p for p in (await client.get(f"{ORG}/projects")).json()["items"]}

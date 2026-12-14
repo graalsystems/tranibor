@@ -10,18 +10,24 @@ from __future__ import annotations
 import asyncio
 import json
 import pathlib
-from collections.abc import Iterator
 from datetime import timedelta
 from typing import Any
 
 import pytest
-from tranibor_adapters.errors import AdapterError
+from tranibor_testkit.delivery.gitops import (
+    DEPLOYED,
+    LATER,
+    MERGED,
+    Provider,
+    declare_provider,
+    proposed_action,
+    settle_action,
+)
 from tranibor_testkit.orchestrator import Fixture, recording_history
 
 pytestmark = pytest.mark.asyncio
 
 HISTORIES = pathlib.Path(__file__).resolve().parents[4] / "tests" / "replay" / "histories"
-DEPLOYED, MERGED, LATER = "a" * 40, "b" * 40, "c" * 40
 
 TO_PRODUCTION = """apiVersion: tranibor/v1
 kind: Workflow
@@ -56,132 +62,6 @@ transitions:
 """
 
 
-class Provider:
-    """One application, as the profile `gitops/gitops@1` shows it: what git holds, what runs."""
-
-    def __init__(self) -> None:
-        self.git, self.compared, self.deployed = MERGED, DEPLOYED, DEPLOYED
-        self.health, self.auto_sync = "Healthy", False
-        self.phase: str | None = "Succeeded"
-        self.refuses: str | None = None
-        #: How many reads a sync takes: the provider only says "requested".
-        self.settles_after = 1
-        self._pending: tuple[int, str] | None = None
-        self.synced: list[dict[str, Any]] = []
-
-    def refresh(self, _: dict[str, Any]) -> dict[str, Any]:
-        self.compared = self.git
-        return {"application": "billing-api", "refresh": "normal", "requested_at": "now"}
-
-    def get(self, arguments: dict[str, Any]) -> dict[str, Any]:
-        if arguments["name"] != "billing-api":
-            raise AdapterError("gitops", f"no application {arguments['name']}")
-        if self._pending is not None:
-            left, revision = self._pending
-            self._pending = (left - 1, revision) if left else None
-            if not left:
-                self.phase = "Succeeded" if self.health != "Degraded" else "Failed"
-                self.deployed = revision if self.phase == "Succeeded" else self.deployed
-        return {
-            "name": "billing-api",
-            "sync_status": "Synced" if self.deployed == self.compared else "OutOfSync",
-            "health": self.health,
-            "auto_sync": self.auto_sync,
-            "compared_revision": self.compared,
-            "last_deployed_revision": self.deployed,
-            "revision_moved": self.compared != self.deployed,
-            "operation_in_progress": self._pending is not None,
-            "operation_state": {"phase": self.phase, "message": "one or more hooks failed"},
-        }
-
-    def plan(self, arguments: dict[str, Any]) -> dict[str, Any]:
-        return {
-            "application": arguments["name"],
-            "would_create": [],
-            "would_update": ["Deployment/billing-api"] if self.compared != self.deployed else [],
-            "would_prune": [],
-            "left_alone_without_prune": ["ConfigMap/old"],
-            "blocked": [],
-            "warnings": [],
-        }
-
-    def sync(self, arguments: dict[str, Any]) -> dict[str, Any]:
-        if self.refuses:
-            raise AdapterError("gitops", self.refuses)
-        self.synced.append(arguments)
-        self._pending = (self.settles_after, arguments.get("revision") or self.git)
-        return {"application": arguments["name"], "sync_requested": True, "already_applied": False}
-
-
-@pytest.fixture
-def provider(monkeypatch: pytest.MonkeyPatch) -> Iterator[Provider]:
-    from tranibor_adapters.fakes.mcp import FakeMcpServer
-    from tranibor_api.services import plugin_servers
-    from tranibor_software_delivery.gitops_sync import declare_gitops_effect
-
-    # A test of the actions may have left only the core's effects (`effects.reset`).
-    declare_gitops_effect()
-    scene = Provider()
-    server = FakeMcpServer(
-        gestures={
-            "refresh_application": scene.refresh,
-            "get_application": scene.get,
-            "plan_sync": scene.plan,
-            "sync_application": scene.sync,
-        },
-        token="cle",
-    )
-    monkeypatch.setitem(plugin_servers._OVERRIDES, "transport", server.transport())
-    monkeypatch.setenv("CONNECTOR_TEST_CLE", "cle")
-    yield scene
-
-
-POLICIES = {
-    "refresh_application": ("write", "allowed"),
-    "get_application": ("read", "allowed"),
-    "plan_sync": ("read", "allowed"),
-    "sync_application": ("write", "approval"),
-}
-
-
-async def _connector(setup: Fixture, name: str = "argocd", **policies: str) -> None:
-    from tranibor_api.db.models import ConnectorOperation, OrgConnector, Project
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope() as session:
-        project = await session.get(Project, setup.project_id)
-        assert project is not None
-        row = OrgConnector(
-            org_id=project.org_id,
-            name=name,
-            kind="mcp",
-            type="mcp",
-            config={"url": f"https://{name}.test/mcp"},
-            secret_refs={"token": "env:CONNECTOR_TEST_CLE", "_server_token": "env:CONNECTOR_TEST_CLE"},
-            plugin_server={
-                "plugin": "gitops-argocd",
-                "url": f"https://{name}.test/mcp",
-                "implements": ["gitops/gitops@1"],
-                "operations": {
-                    op: {"access": access, "platform_arguments": ["action_key"] if "sync_a" in op else []}
-                    for op, (access, _) in POLICIES.items()
-                },
-            },
-        )
-        session.add(row)
-        await session.flush()
-        for op, (access, policy) in POLICIES.items():
-            session.add(
-                ConnectorOperation(
-                    org_id=project.org_id,
-                    connector_id=row.id,
-                    name=op,
-                    access=access,
-                    policy=policies.get(op, policy),
-                )
-            )
-
-
 async def _start(setup: Fixture, temporal_env: Any, text: str = TO_PRODUCTION) -> Any:
     from tranibor_api.db.models import Project, WorkItem
     from tranibor_api.db.session import session_scope
@@ -209,44 +89,6 @@ async def _start(setup: Fixture, temporal_env: Any, text: str = TO_PRODUCTION) -
     )
 
 
-async def _proposed(setup: Fixture) -> Any:
-    from sqlalchemy import select
-    from tranibor_api.db.models import Action
-    from tranibor_api.db.session import session_scope
-
-    for _ in range(600):
-        async with session_scope() as session:
-            rows = await session.execute(
-                select(Action).where(
-                    Action.work_item_id == setup.work_item_id, Action.status == "pending_approval"
-                )
-            )
-            found = rows.scalars().first()
-        if found is not None:
-            return found
-        await asyncio.sleep(0.05)
-    raise AssertionError("no action was proposed")
-
-
-async def _settle(temporal_env: Any, action: Any, decision: str) -> None:
-    from tranibor_api.db.models import Action
-    from tranibor_api.db.session import session_scope
-    from tranibor_api.temporal import action_id as workflow_id_of
-
-    async with session_scope() as session:
-        row = await session.get(Action, action.id)
-        assert row is not None
-        row.status = "approved" if decision == "approve" else "rejected"
-        row.decisions = [{"by": "cara@northwind.dev", "decision": decision}]
-    if decision == "approve":
-        await temporal_env.client.start_workflow(
-            "ActionWorkflow", {"action_id": action.id}, id=workflow_id_of(action.id), task_queue="test"
-        )
-        return
-    handle = temporal_env.client.get_workflow_handle(action.proposed_by["workflow_id"])
-    await handle.signal("action_settled", {"action_id": action.id, "status": "rejected"})
-
-
 async def _state(handle: Any, wanted: str) -> dict[str, Any]:
     for _ in range(600):
         status = await handle.query("status")
@@ -262,10 +104,10 @@ async def test_what_was_approved_is_what_runs_and_the_item_waits_until_it_does(
     from temporalio.worker import Replayer
     from tranibor_orchestrator.extension_parts import all_workflows
 
-    await _connector(setup)
+    await declare_provider(setup)
     async with worker_factory():
         handle = await _start(setup, temporal_env)
-        action = await _proposed(setup)
+        action = await proposed_action(setup)
 
         # What the approver reads: the platform had git read again (the commit just merged is in the plan),
         # and the effect is the concrete call, its revision written.
@@ -287,7 +129,7 @@ async def test_what_was_approved_is_what_runs_and_the_item_waits_until_it_does(
 
         provider.git = LATER  # pushed while the approval waits
         provider.refresh({})
-        await _settle(temporal_env, action, "approve")
+        await settle_action(temporal_env, action, "approve")
         result = await asyncio.wait_for(handle.result(), timeout=60)
         history = await handle.fetch_history()
 
@@ -316,11 +158,11 @@ async def test_a_work_item_that_came_back_deploys_again(
     from tranibor_api.services import reopen_work_item, restart_payload
     from tranibor_api.temporal import interpreter_id
 
-    await _connector(setup)
+    await declare_provider(setup)
     async with worker_factory():
         handle = await _start(setup, temporal_env)
-        first = await _proposed(setup)
-        await _settle(temporal_env, first, "approve")
+        first = await proposed_action(setup)
+        await settle_action(temporal_env, first, "approve")
         assert (await asyncio.wait_for(handle.result(), timeout=60))["state"] == "live"
 
         provider.git = LATER
@@ -339,9 +181,9 @@ async def test_a_work_item_that_came_back_deploys_again(
             id=interpreter_id(setup.project_slug, setup.tracker_key),
             task_queue="test",
         )
-        second = await _proposed(setup)
+        second = await proposed_action(setup)
         assert second.id != first.id
-        await _settle(temporal_env, second, "approve")
+        await settle_action(temporal_env, second, "approve")
         assert (await asyncio.wait_for(handle.result(), timeout=60))["state"] == "live"
     assert [s["revision"] for s in provider.synced] == [MERGED, LATER]
     assert provider.deployed == LATER
@@ -350,11 +192,11 @@ async def test_a_work_item_that_came_back_deploys_again(
 async def test_a_sync_that_fails_hands_the_item_to_a_person_and_proposes_nothing_else(
     setup: Fixture, temporal_env: Any, worker_factory: Any, provider: Provider
 ) -> None:
-    await _connector(setup)
+    await declare_provider(setup)
     provider.health = "Degraded"
     async with worker_factory():
         handle = await _start(setup, temporal_env)
-        await _settle(temporal_env, await _proposed(setup), "approve")
+        await settle_action(temporal_env, await proposed_action(setup), "approve")
         for _ in range(100):  # the sync is asked before the time of the guarantee's next reading passes
             if provider.synced:
                 break
@@ -370,10 +212,10 @@ async def test_a_sync_that_fails_hands_the_item_to_a_person_and_proposes_nothing
 async def test_a_rejected_deployment_syncs_nothing(
     setup: Fixture, temporal_env: Any, worker_factory: Any, provider: Provider
 ) -> None:
-    await _connector(setup)
+    await declare_provider(setup)
     async with worker_factory():
         handle = await _start(setup, temporal_env)
-        await _settle(temporal_env, await _proposed(setup), "reject")
+        await settle_action(temporal_env, await proposed_action(setup), "reject")
         result = await asyncio.wait_for(handle.result(), timeout=60)
     assert result["state"] == "turned_down"
     assert provider.synced == []
@@ -419,7 +261,7 @@ async def test_without_names_the_project_s_own_applications_are_deployed(
     from tranibor_api.db.models import Project
     from tranibor_api.db.session import session_scope
 
-    await _connector(setup)
+    await declare_provider(setup)
     async with session_scope() as session:
         project = await session.get(Project, setup.project_id)
         assert project is not None
@@ -433,7 +275,7 @@ async def test_without_names_the_project_s_own_applications_are_deployed(
 async def test_an_application_under_automated_sync_is_not_pinned_and_the_approver_reads_it(
     setup: Fixture, provider: Provider
 ) -> None:
-    await _connector(setup)
+    await declare_provider(setup)
     provider.auto_sync = True  # Argo CD refuses a revision there
     action = await _propose(setup, applications=["billing-api"])
     assert "revision" not in action.effects[0]["with"]["arguments"]
@@ -441,18 +283,18 @@ async def test_an_application_under_automated_sync_is_not_pinned_and_the_approve
 
 
 async def test_a_plan_made_without_reading_git_again_says_so(setup: Fixture, provider: Provider) -> None:
-    await _connector(setup, refresh_application="approval")
+    await declare_provider(setup, refresh_application="approval")
     action = await _propose(setup, applications=["billing-api"])
     assert "git was not read again before this plan" in action.justification
 
 
 async def test_what_cannot_be_planned_is_not_proposed(setup: Fixture, provider: Provider) -> None:
     assert "no GitOps provider" in await _refusal(setup, applications=["billing-api"])
-    await _connector(setup)
+    await declare_provider(setup)
     assert "no application elsewhere" in await _refusal(setup, applications=["elsewhere"])
     assert "`other` is no GitOps provider" in await _refusal(setup, connector="other")
     assert "unknown parameters app" in await _refusal(setup, app="billing-api")
-    await _connector(setup, "argocd-eu")
+    await declare_provider(setup, "argocd-eu")
     assert "several GitOps providers (argocd, argocd-eu)" in await _refusal(setup)
     assert provider.synced == []
 
@@ -460,10 +302,10 @@ async def test_what_cannot_be_planned_is_not_proposed(setup: Fixture, provider: 
 async def test_a_read_the_project_must_approve_is_not_made_on_its_behalf(
     setup: Fixture, provider: Provider
 ) -> None:
-    await _connector(setup, get_application="approval")
+    await declare_provider(setup, get_application="approval")
     assert "argocd/get_application needs an approval" in await _refusal(setup, applications=["billing-api"])
 
 
 async def test_a_sync_the_project_forbids_is_not_proposed(setup: Fixture, provider: Provider) -> None:
-    await _connector(setup, sync_application="forbidden")
+    await declare_provider(setup, sync_application="forbidden")
     assert "forbidden" in await _refusal(setup, connector="argocd", applications=["billing-api"])

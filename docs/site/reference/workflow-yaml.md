@@ -23,7 +23,8 @@ tranibor workflow show ship-a-change.yaml --process
 
 The `ship-a-change` workflow of a development project: an agent refines the request, the product
 owner approves the specification, an agent implements it under gates, another verifies, the platform
-opens and merges the pull request, and a release train ships it.
+opens and merges the pull request, then deploys it with Argo CD once a release captain says so and a person
+approves the plan.
 
 ```yaml
 apiVersion: tranibor/v1
@@ -53,7 +54,8 @@ states:
   in_progress: { display: In progress, tracker: { status: In progress } }
   verifying: { display: Verifying, tracker: { status: Verifying } }
   pr_open: { display: PR open, kind: wait, tracker: { status: In review } }
-  merged: { display: Merged, tracker: { status: Merged } }
+  merged: { display: "Merged, to deploy", kind: wait, tracker: { status: Merged } }
+  deploying: { display: Deploying, tracker: { status: Merged } }
   deployed_prod: { display: In production, terminal: true, production: true, tracker: { status: Done } }
   needs_human: { display: Needs a human, kind: wait, tracker: { status: Blocked } }
   abandoned: { display: Abandoned, terminal: true, outcome: cancelled, tracker: { status: Cancelled } }
@@ -111,12 +113,25 @@ transitions:
       - { name: scope_respected, params: { over: work_item } }
     timeout_hours: 48
     on_fail: { to: in_progress, max_attempts: 3, escalate_to: needs_human }
-  - id: t-deploy
+  - id: t-ready
     from: merged
-    to: deployed_prod
-    via: release_train
-    train: { env: prod, approval: captain }
+    to: deploying
+    by: captain
     timeout_hours: 72
+  - id: t-deploy
+    from: deploying
+    to: deployed_prod
+    by: ci
+    action:
+      kind: delivery.deploy
+      title: "Deploy {{ work_item.key }}: {{ work_item.title }}"
+      effects:
+        - effect: gitops.sync
+      approval: { approvers: [{ role: approver }] }
+    gates: [applications_healthy]
+    timeout_hours: 24
+    on_reject: merged
+    on_fail: { to: merged, max_attempts: 3, escalate_to: needs_human }
   - id: t-abandon
     from: needs_human
     to: abandoned
@@ -216,7 +231,7 @@ A transition has `from` and `to`, and either `by` (an actor) or `via: release_tr
 | `from` | a state, or `*agent` for any state an agent drives |
 | `to` | the state it leads to |
 | `by` | the actor that performs it |
-| `via` | `release_train`: the work item ships with the next departure of a release train |
+| `via` | `release_train` (deprecated, use [Deploy with Argo CD](#deploy-with-argo-cd)): the work item ships with the next departure of a release train |
 | `train` | with `via`: `env` (required), `approval` (a human actor who approves the departure), `auto_sync` |
 | `gates` | the checks that must pass before the work item moves ([gates](#gates)): a name, or `name` and `params` |
 | `inputs` | the documents and files the step receives |

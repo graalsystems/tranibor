@@ -168,6 +168,7 @@ def validate_workflow(wf: Workflow, source: Any = None) -> ValidationReport:
     _check_unenforced_review(wf, report, source)
     _check_merge_holds_a_diff_guarantee(wf, report, source)
     _check_scope_readings(wf, report, source)
+    _check_deprecated_train(wf, report, source)
     _check_warnings(wf, report, source)
     return report
 
@@ -1111,6 +1112,22 @@ def _check_prod_states(wf: Workflow, report: ValidationReport, source: Any) -> N
                 ["transitions", index, "to"],
                 source,
             )
+
+
+def _check_deprecated_train(wf: Workflow, report: ValidationReport, source: Any) -> None:
+    """The release train leaves (ADR 0302): a workflow that takes one still runs, and is told once what to
+    write instead."""
+    for index, t in enumerate(wf.transitions):
+        if t.via == "release_train":
+            report.warn(
+                "workflow.release_train_deprecated",
+                "`via: release_train` is deprecated and will be removed: deploy with a system transition "
+                "whose action carries `gitops.sync`, approved on its plan, and the guarantee "
+                "`applications_healthy`",
+                ["transitions", index, "via"],
+                source,
+            )
+            return
 
 
 def _check_retries(wf: Workflow, report: ValidationReport, source: Any) -> None:
