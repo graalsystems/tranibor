@@ -16,15 +16,24 @@ content:
 The organisation decides what may be shared (`artifacts.sharing`, `artifact_policy`), on every share and
 every publish: nothing under `off`; never a restricted revision under `not_restricted`; under `all` a
 restricted revision only with `confirm_restricted`, the second confirmation, which the refusal (409,
-`restricted_confirmation_required`) asks for by naming the restricted sources of the revision's provenance.
+`restricted_confirmation_required`) asks for by naming the version and the restricted sources of its
+provenance. A confirmation is for a version the caller NAMES (`version`; 422 without it): a share that
+names none publishes the latest, which the owner may never have looked at.
 
 Who may be named: a member of the organisation, by their id or their address; one of the organisation's own
-groups (ADR 0160) or a group the owner carries; a project of the organisation the owner reads, never a
-personal space; the organisation. Anything else is answered the same way whether it does not exist or the
-owner may not see it. Who then HOLDS a grant is `artifact_access.subjects`, the rule of knowledge grants.
+groups (ADR 0160) or a group the owner carries; a project of the organisation the owner reads, neither
+archived nor a personal space; the organisation. Anything else is answered the same way whether it does not
+exist or the owner may not see it. Who then HOLDS a grant is `artifact_access.subjects`, the rule of
+knowledge grants. A group is stored under ONE spelling, its bare name for the organisation
+(`_group_named`): `tranibor:<org>:<group>` names the same group, and is stored as `<group>`.
 
 Sharing with a person queues one personal notice (`artifact_shared`, ADR 0246): a reference and a link,
-never the title or the content. A group, a project or the organisation is not told member by member.
+never the title or the content. Its reference is the artifact, so sharing it with the same person again
+tells them once. A group, a project or the organisation is not told member by member.
+
+What ends elsewhere takes its grants with it, at the platform scope: a group that is deleted or renamed
+(`forget_group`), and a membership that ends (`forget_member`: the artifacts of an owner who no longer
+holds a role in the organisation are unshared, and the grants that name a person who left are removed).
 """
 
 from __future__ import annotations
@@ -37,6 +46,7 @@ from fastapi import status as http
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_contracts import wire
 from tranibor_core.artifact_sharing import ArtifactSharing
 
 from ..audit import record as audit
@@ -59,6 +69,9 @@ from . import artifact_access, artifact_policy, person_artifacts, personal_notic
 from .human_groups import groups_for_org
 from .personal_spaces import listed as not_a_personal_space
 
+#: A project that is retired: it is named by no new grant.
+ARCHIVED: Final = "archived"
+
 #: How many subjects one artifact is shared with.
 MAX_GRANTS: Final = 100
 #: The codes of the refusals a share and a publish answer, for a dialog that names the reason.
@@ -69,6 +82,10 @@ NOT_SHARED: Final = "not_shared"
 ALREADY_PUBLISHED: Final = "already_published"
 TOO_MANY: Final = "too_many_grants"
 NOTHING_TO_SHARE: Final = "nothing_to_share"
+VERSION_REQUIRED: Final = "confirmation_names_no_version"
+#: Why a grant went without its owner's gesture: what the `artifact.unshare` row of `forget_member` says.
+OWNER_REMOVED: Final = "owner_removed"
+MEMBER_REMOVED: Final = "member_removed"
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
@@ -99,6 +116,16 @@ def restricted_sources(revision: ArtifactRecord) -> list[str]:
         for source in sources
         if isinstance(source, dict) and source.get("restricted")
     ]
+
+
+def _confirms_a_named_version(version: int | None, confirm_restricted: bool) -> None:
+    """The second confirmation is for a version the caller names: without one, a share would publish
+    whatever is latest and confirm sources its owner may never have seen."""
+    if confirm_restricted and version is None:
+        raise unprocessable(
+            "`confirm_restricted` confirms the version you name: give `version`, the one the refusal named",
+            extra={"code": VERSION_REQUIRED},
+        )
 
 
 def _allowed(setting: ArtifactSharing, revision: ArtifactRecord, *, confirmed: bool) -> None:
@@ -182,21 +209,47 @@ async def _checked_subject(
         project = (
             await session.execute(
                 select(Project.slug).where(
-                    Project.org_id == organisation.id, Project.slug == named, not_a_personal_space()
+                    Project.org_id == organisation.id,
+                    Project.slug == named,
+                    Project.status != ARCHIVED,
+                    not_a_personal_space(),
                 )
             )
         ).scalar_one_or_none()
         if project is None or not principal.can(Permission.PROJECT_READ, org, named):
             raise unprocessable(f"unknown project in {org}: {named}")
         return "project", named
+    group = _group_named(org, named)
     own = (
-        await session.execute(
-            select(OrgGroup.id).where(OrgGroup.org_id == organisation.id, OrgGroup.slug == named)
-        )
-    ).first()
-    if own is None and named not in groups_for_org(principal.groups, org):
+        (
+            await session.execute(
+                select(OrgGroup.id).where(OrgGroup.org_id == organisation.id, OrgGroup.slug == group)
+            )
+        ).first()
+        if group is not None
+        else None
+    )
+    if group is None or (own is None and group not in groups_for_org(principal.groups, org)):
         raise unprocessable(f"unknown group in {org}: {named}")
-    return "group", named
+    return "group", group
+
+
+def _group_named(org: str, named: str) -> str | None:
+    """The ONE spelling a group grant is stored under: the group's bare name for the organisation `org`.
+    `tranibor:<org>:<group>` (and the former prefix) names the same group as `<group>`, which is how every
+    person who carries it holds it (`groups_for_org`); stored under both, a grant would survive the
+    group's deletion under the spelling nobody looked for. `None` for a group namespaced for another
+    organisation: it is not this organisation's to name."""
+    namespaced = wire.group_org_and_name(named)
+    if namespaced is None:
+        return named
+    return namespaced[1] if namespaced[0] == org else None
+
+
+def _spellings(org: str, group: str) -> list[str]:
+    """Every spelling a grant might hold for the group `group` of `org`: its bare name, which is the only
+    one stored since `_group_named`, and the namespaced ones, for a row written before it."""
+    return sorted({group, *wire.group_names(org, group)})
 
 
 # -- reading the grants -------------------------------------------------------------------------------------
@@ -276,17 +329,17 @@ async def _to_publish(session: AsyncSession, head: ArtifactHead, version: int | 
 async def _tell(
     session: AsyncSession, organisation: Organization, head: ArtifactHead, grant: ArtifactGrant
 ) -> None:
-    """One notice for the person a grant names, keyed on the grant (ADR 0246): never fails the share."""
+    """One notice for the person a grant names, keyed on the ARTIFACT (ADR 0246: one row per person, kind
+    and reference): shared, unshared and shared again, the person is told once while that row stands, and
+    again only if it closed `moot` (the share was undone before it left). Never fails the share."""
     base = await org_base_url(organisation.slug)
     await personal_notices.queue(
         session,
         org_id=head.org_id,
         user_id=grant.subject,
         kind=personal_notices.ARTIFACT_SHARED,
-        reference=grant.id,
-        payload=personal_notices.shared_artifact_of(
-            artifact_id=head.id, grant_id=grant.id, url=f"{base}/artifacts/{head.id}"
-        ),
+        reference=head.id,
+        payload=personal_notices.shared_artifact_of(artifact_id=head.id, url=f"{base}/artifacts/{head.id}"),
     )
 
 
@@ -307,6 +360,7 @@ async def share(
     gesture). Every share of a restricted version takes the second confirmation. A share asked again
     answers the grant that exists: no second row, no second audit row, no second notice."""
     _the_owners(principal, head)
+    _confirms_a_named_version(version, confirm_restricted)
     await person_artifacts.lock_head(session, head)
     organisation = await session.get(Organization, head.org_id)
     if organisation is None:
@@ -452,16 +506,101 @@ async def publish(
 # -- what a deletion elsewhere takes with it ----------------------------------------------------------------
 
 
+async def _forget(
+    session: AsyncSession, by: Principal | None, grants: list[ArtifactGrant], *, reason: str
+) -> int:
+    """Removes `grants` without their owners' gesture, at the platform scope the caller set: one
+    `artifact.unshare` row each, which says `reason`, and a head left with no grant publishes nothing any
+    more. How many went."""
+    if not grants:
+        return 0
+    heads = sorted({grant.head_id for grant in grants})
+    for grant in grants:
+        await session.delete(grant)
+    await session.flush()
+    counted = await session.execute(
+        select(ArtifactGrant.head_id, func.count())
+        .where(ArtifactGrant.head_id.in_(heads))
+        .group_by(ArtifactGrant.head_id)
+    )
+    left = {head_id: int(count) for head_id, count in counted.tuples()}
+    names = await person_artifacts.unpublish(session, [head for head in heads if head not in left])
+    for grant in grants:
+        await audit(
+            session,
+            by,
+            "artifact.unshare",
+            org_id=grant.org_id,
+            target_type="artifact",
+            target_id=grant.head_id,
+            name=names.get(grant.head_id),
+            grant=grant.id,
+            subject_type=grant.subject_type,
+            subject=grant.subject,
+            remaining=left.get(grant.head_id, 0),
+            reason=reason,
+        )
+    return len(grants)
+
+
 async def forget_group(session: AsyncSession, org_id: str, group: str) -> int:
-    """Removes the grants that name a group of the organisation that is being deleted (ADR 0160), so that a
-    group created later under the same name does not inherit its readings; how many went. At the platform
-    scope: the grants are their owners', and the administrator who deletes the group reads none of them."""
+    """Removes the grants that name a group of the organisation that is being deleted or renamed (ADR
+    0160), so that a group that later takes the same name does not inherit its readings; how many went.
+    Under every spelling a grant may hold for it. At the platform scope: the grants are their owners', and
+    the administrator who deletes the group reads none of them."""
     async with in_platform_scope(session):
+        org = (
+            await session.execute(select(Organization.slug).where(Organization.id == org_id))
+        ).scalar_one_or_none()
         gone = await session.execute(
             delete(ArtifactGrant).where(
                 ArtifactGrant.org_id == org_id,
                 ArtifactGrant.subject_type == "group",
-                ArtifactGrant.subject == group,
+                ArtifactGrant.subject.in_(_spellings(org, group) if org else [group]),
             )
         )
     return int(gone.rowcount or 0)  # type: ignore[attr-defined]
+
+
+async def forget_member(session: AsyncSession, by: Principal | None, org_id: str, user_id: str) -> int:
+    """What a membership that just ended takes with it, in the same transaction; how many grants went.
+    Called by every path that removes a membership (an administrator's gesture, a sign-in whose identity
+    provider no longer maps the organisation), after the row is gone.
+
+    - A person who no longer holds a role in the organisation is answered 404 on their own artifacts
+      (`person_artifacts.owned_head`): they could not unshare them, and no administrator can. So what they
+      shared stops being shared: its grants go and it publishes nothing (`owner_removed`).
+    - A person who is no longer a member at any level is named by no grant (`member_removed`): added back
+      later, they do not find what was shared with whoever they were.
+
+    The artifacts themselves stay, kept, until their owner's data is erased (S95-08). `by` is who ended the
+    membership, `None` for a sign-in. Each grant leaves its `artifact.unshare` row."""
+    await session.flush()
+    async with in_platform_scope(session):
+        levels = list(
+            (
+                await session.execute(
+                    select(Membership.project_id).where(
+                        Membership.org_id == org_id, Membership.user_id == user_id
+                    )
+                )
+            ).scalars()
+        )
+        gone = 0
+        if None not in levels:
+            theirs = await session.execute(
+                select(ArtifactGrant).where(
+                    ArtifactGrant.org_id == org_id, ArtifactGrant.owner_user_id == user_id
+                )
+            )
+            gone += await _forget(session, by, list(theirs.scalars()), reason=OWNER_REMOVED)
+        if not levels:
+            naming = await session.execute(
+                select(ArtifactGrant).where(
+                    ArtifactGrant.org_id == org_id,
+                    ArtifactGrant.subject_type == "user",
+                    ArtifactGrant.subject == user_id,
+                )
+            )
+            gone += await _forget(session, by, list(naming.scalars()), reason=MEMBER_REMOVED)
+    return gone

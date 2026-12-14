@@ -36,7 +36,6 @@ from tranibor_core import Message, utcnow
 from tranibor_core.restricted import WITHHELD, is_marked
 
 from ..db.models import (
-    ArtifactGrant,
     HumanRequest,
     LinkedAccount,
     Membership,
@@ -61,7 +60,8 @@ log = get_logger("tranibor.personal_notices")
 #: title and its line here.
 HUMAN_STEP: Final = "human_step"
 HUMAN_STEP_REMINDER: Final = "human_step_reminder"
-#: An artifact shared with the person (S95-06, ADR 0295 §11): its reference is the grant's id.
+#: An artifact shared with the person (S95-06, ADR 0295 §11): its reference is the artifact's id, so the
+#: same artifact shared with them again tells them once.
 ARTIFACT_SHARED: Final = "artifact_shared"
 SEVERAL: Final = "several"
 KINDS: Final = (HUMAN_STEP, HUMAN_STEP_REMINDER, ARTIFACT_SHARED)
@@ -109,18 +109,18 @@ def payload_of(
     }
 
 
-def shared_artifact_of(*, artifact_id: str, grant_id: str, url: str) -> dict[str, Any]:
+def shared_artifact_of(*, artifact_id: str, url: str) -> dict[str, Any]:
     """The words of an `artifact_shared` notice (ADR 0295 §11): the closed title, a fixed line and a link.
 
     It takes no content: the artifact's title, its owner's name and what it says have no parameter here.
-    `refs` holds the artifact's id and the grant's, which the delivery reads to know whether the person is
-    still named (`_still_waits`)."""
+    `refs` holds the artifact's id, which the delivery reads to ask whether the person still reads it
+    (`_still_waits`)."""
     return {
         "kind": ARTIFACT_SHARED,
         "title": TITLES[ARTIFACT_SHARED],
         "line": ARTIFACT_SHARED_LINE,
         "url": url,
-        "refs": {"artifact_id": artifact_id, "grant_id": grant_id},
+        "refs": {"artifact_id": artifact_id},
     }
 
 
@@ -425,9 +425,7 @@ async def _still_waits(session: AsyncSession, notice: PersonalNotice, user: User
     read at delivery, not only at queue time."""
     refs = notice.payload.get("refs") or {}
     if notice.kind == ARTIFACT_SHARED:
-        # A share undone before its notice left is told to nobody: the grant must still name the person.
-        grant = await session.get(ArtifactGrant, str(refs.get("grant_id") or ""))
-        return grant is not None and (grant.subject_type, grant.subject) == ("user", user.id)
+        return await _still_reads(session, notice, user, str(refs.get("artifact_id") or ""))
     request_id = refs.get("request_id")
     if not request_id:
         return True
@@ -442,6 +440,21 @@ async def _still_waits(session: AsyncSession, notice: PersonalNotice, user: User
     if waits and is_marked(item) and notice.payload.get("line") != WITHHELD:
         notice.payload = {**notice.payload, "line": WITHHELD}
     return waits
+
+
+async def _still_reads(session: AsyncSession, notice: PersonalNotice, user: User, artifact_id: str) -> bool:
+    """Whether the person would be handed the artifact NOW, by the door that hands it (ADR 0295 §8): a
+    share undone, an artifact unpublished or erased, a setting turned down, an owner or a reader who left
+    since the notice was queued, and nobody is sent a link that answers 404."""
+    from ..knowledge.on_behalf import principal_in_org
+    from . import person_artifacts
+
+    if not artifact_id or user.is_service or not user.email:
+        return False
+    principal = await principal_in_org(session, notice.org_id, user.email)
+    if principal is None or principal.user_id != user.id:
+        return False
+    return await person_artifacts.reads_now(session, principal, artifact_id)
 
 
 def _outcome(
