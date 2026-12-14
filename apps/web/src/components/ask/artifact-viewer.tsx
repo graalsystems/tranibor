@@ -2,15 +2,21 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bookmark, BookmarkCheck, Download } from "lucide-react";
-import { useId, useState, type CSSProperties } from "react";
+import type { Artifact } from "@tranibor/contracts/schemas";
+import { Bookmark, BookmarkCheck, Download, Share2 } from "lucide-react";
+import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { FileViewer, useObjectUrl, type Shown } from "@/components/file-viewer";
+import { ShareDialog } from "@/components/person-artifacts/share-dialog";
 import { Badge, Empty, ErrorNote, Select } from "@/components/ui";
 import { ApiError } from "@/lib/api";
-import { assistantsApi, type ArtifactHead, type ArtifactHeadDetail, type ExportFormat, type MessageArtifact } from "@/lib/assistants-api";
+import { assistantsApi, isShared, type ArtifactHead, type ArtifactHeadDetail, type ExportFormat, type MessageArtifact } from "@/lib/assistants-api";
 import { cn } from "@/lib/cn";
 import { useMessages } from "@/lib/i18n";
+import { useSession } from "@/lib/session";
 import { formatOf, formatsOf, shownOf, titleOf } from "./artifact-cards";
+import { artifactKey, MY_ARTIFACTS_KEY } from "./artifact-keys";
+
+export { artifactKey, MY_ARTIFACTS_KEY } from "./artifact-keys";
 
 /** The viewers scroll on their own in a ticket; here whatever holds the viewer is the scroller. */
 const UNBOUNDED = { "--viewer-height": "none" } as CSSProperties;
@@ -23,39 +29,37 @@ export type ViewedArtifact = Pick<MessageArtifact, "id" | "name" | "title" | "la
   type?: string | null;
 };
 
-/** The key the artifact's head is read under: `latest` moves when a new version is written, and it is read again. */
-export const artifactKey = (id: string, latest: number) => ["artifact", id, latest] as const;
-/** Every list of the person's artifacts is read under a key that starts with this one. */
-export const MY_ARTIFACTS_KEY = ["my-artifacts"] as const;
+/** The gestures every row of the viewer offers: a small bordered button, pressed or not. */
+const GESTURE = "inline-flex h-7 shrink-0 items-center gap-1.5 rounded border px-2.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:min-h-11";
+const AT_REST = "border-line-strong bg-raised text-ink hover:bg-surface-muted";
 
 /**
- * An artifact a person holds, read (S95-03 and S95-04, ADR 0295 §4 and §6): the versions the SERVER numbered
- * (`GET /artifacts/{id}`), the export of the version in view in the viewers a ticket uses, its Markdown source in a
- * second tab, its downloads, and whether the person keeps it. It is the content of the panel beside a discussion
- * and of the one the Artifacts page opens: one viewer, wherever an artifact is read.
+ * One version of an artifact, read (S95-03, ADR 0295 §4): its export in the viewers a ticket uses, its Markdown
+ * source in a second tab, its downloads and whether it is restricted. Its owner's viewer and a reader's page
+ * (S95-07) both show a version with it: `lead` is what stands first in its head (the owner chooses a version, a
+ * reader is told the one they read) and `children` what the caller may do with the artifact, a reader nothing.
  */
-export function ArtifactViewer({
+export function ArtifactVersionView({
   artifact,
   version,
-  latest,
-  onSelect,
+  revision,
+  failed,
+  lead,
+  children,
 }: {
   artifact: ViewedArtifact;
   /** The version in view. */
   version: number;
-  /** The newest version the caller knows: when it moves, the versions are read again. */
-  latest: number;
-  onSelect: (next: { id: string; version: number }) => void;
+  /** What the server said of that version, once it answered. */
+  revision: Pick<Artifact, "type" | "kind" | "media_type" | "restricted"> | undefined;
+  /** The artifact itself could not be read. */
+  failed?: Error | null;
+  lead: ReactNode;
+  children?: ReactNode;
 }) {
   const { t } = useMessages();
   const [tab, setTab] = useState<Tab>("preview");
   const name = titleOf(artifact);
-  const head = useQuery({
-    queryKey: artifactKey(artifact.id, latest),
-    queryFn: () => assistantsApi.artifact(artifact.id),
-    retry: false,
-  });
-  const revision = head.data?.versions.items.find((v) => v.version === version);
   // Ask writes Markdown, and an Office file is its export; a revision that is a file is served as it was written.
   const markdown = (revision?.type ?? artifact.type ?? "markdown") === "markdown";
   const format: ExportFormat = tab === "source" ? "md" : formatOf(artifact);
@@ -67,8 +71,6 @@ export function ArtifactViewer({
     retry: false,
   });
   const url = useObjectUrl(content.data);
-  // Newest first, as the server lists them; until it answers, the version in view is the one known.
-  const versions = head.data?.versions.items.map((v) => v.version) ?? [version];
   // Said of the version in view, by the server (S95-05, ADR 0295 §10): an earlier version may not be.
   const restricted = revision?.restricted === true;
   const tabs: readonly Tab[] = ["preview", "source"];
@@ -76,8 +78,8 @@ export function ArtifactViewer({
     ? shownOf(artifact, format, content.data?.type)
     : { name, type: revision?.type ?? "file", kind: revision?.kind ?? "file", media_type: revision?.media_type ?? content.data?.type ?? "" };
   const shown =
-    head.error || content.error ? (
-      <ErrorNote>{t("ask.artifactUnavailable", { reason: ((head.error ?? content.error) as Error).message })}</ErrorNote>
+    failed || content.error ? (
+      <ErrorNote>{t("ask.artifactUnavailable", { reason: ((failed ?? content.error) as Error).message })}</ErrorNote>
     ) : !content.data ? (
       <Empty>{t("ask.artifactLoading")}</Empty>
     ) : (
@@ -86,18 +88,7 @@ export function ArtifactViewer({
   return (
     <div className="space-y-3 p-4" data-artifact-preview={artifact.id} style={UNBOUNDED}>
       <div className="flex flex-wrap items-center gap-3 text-xs text-ink-muted">
-        <Select
-          aria-label={t("ask.artifactVersion")}
-          value={String(version)}
-          onChange={(event) => onSelect({ id: artifact.id, version: Number(event.target.value) })}
-          className="w-auto"
-        >
-          {versions.map((n) => (
-            <option key={n} value={n}>
-              {t(n === versions[0] && head.data ? "ask.artifactVersionLatest" : "ask.artifactVersionN", { n })}
-            </option>
-          ))}
-        </Select>
+        {lead}
         {restricted && (
           <Badge tone="warn" title={t("ask.artifactRestrictedWhy")}>
             {t("ask.artifactRestricted")}
@@ -124,7 +115,7 @@ export function ArtifactViewer({
           )}
         </span>
       </div>
-      <KeepToggle id={artifact.id} latest={latest} head={head.data} />
+      {children}
       {markdown ? (
         <>
           <div role="tablist" aria-label={t("ask.artifactTabs")} className="flex gap-1 border-b border-line">
@@ -151,6 +142,63 @@ export function ArtifactViewer({
         shown
       )}
     </div>
+  );
+}
+
+/**
+ * An artifact a person holds, read by its owner (S95-03 and S95-04, ADR 0295 §4 and §6): the versions the SERVER
+ * numbered (`GET /artifacts/{id}`), the one in view, whether the person keeps it and who else reads it (S95-07).
+ * It is the content of the panel beside a discussion, of the one the Artifacts page opens and of the artifact's
+ * own page: one viewer, wherever its owner reads it.
+ */
+export function ArtifactViewer({
+  artifact,
+  version,
+  latest,
+  onSelect,
+}: {
+  artifact: ViewedArtifact;
+  /** The version in view. */
+  version: number;
+  /** The newest version the caller knows: when it moves, the versions are read again. */
+  latest: number;
+  onSelect: (next: { id: string; version: number }) => void;
+}) {
+  const { t } = useMessages();
+  const read = useQuery({
+    queryKey: artifactKey(artifact.id, latest),
+    queryFn: () => assistantsApi.artifact(artifact.id),
+    retry: false,
+  });
+  // The viewer is its owner's: a reader is shown the artifact's page, never this.
+  const head = read.data && !isShared(read.data) ? read.data : undefined;
+  const revision = head?.versions.items.find((v) => v.version === version);
+  // Newest first, as the server lists them; until it answers, the version in view is the one known.
+  const versions = head?.versions.items.map((v) => v.version) ?? [version];
+  return (
+    <ArtifactVersionView
+      artifact={artifact}
+      version={version}
+      revision={revision}
+      failed={read.error}
+      lead={
+        <Select
+          aria-label={t("ask.artifactVersion")}
+          value={String(version)}
+          onChange={(event) => onSelect({ id: artifact.id, version: Number(event.target.value) })}
+          className="w-auto"
+        >
+          {versions.map((n) => (
+            <option key={n} value={n}>
+              {t(n === versions[0] && head ? "ask.artifactVersionLatest" : "ask.artifactVersionN", { n })}
+            </option>
+          ))}
+        </Select>
+      }
+    >
+      <KeepToggle id={artifact.id} latest={latest} head={head} />
+      <ShareGesture id={artifact.id} name={titleOf(artifact)} version={version} head={head} />
+    </ArtifactVersionView>
   );
 }
 
@@ -182,10 +230,7 @@ function KeepToggle({ id, latest, head }: { id: string; latest: number; head: Ar
           aria-describedby={hint}
           disabled={!head || change.isPending}
           onClick={() => change.mutate(!kept)}
-          className={cn(
-            "inline-flex h-7 shrink-0 items-center gap-1.5 rounded border px-2.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:min-h-11",
-            kept ? "border-accent-line bg-accent-soft text-accent-strong" : "border-line-strong bg-raised text-ink hover:bg-surface-muted",
-          )}
+          className={cn(GESTURE, kept ? "border-accent-line bg-accent-soft text-accent-strong" : AT_REST)}
         >
           <Icon size={14} aria-hidden />
           {t("ask.artifactKeep")}
@@ -201,6 +246,41 @@ function KeepToggle({ id, latest, head }: { id: string; latest: number; head: Ar
             : t("ask.artifactKeepFailed", { reason: change.error.message })}
         </ErrorNote>
       )}
+    </div>
+  );
+}
+
+/**
+ * Who else reads the artifact (S95-07, ADR 0295 §7 to §9), in one line, and the dialog that changes it: nobody, or
+ * the readers of its published version, which may not be the one in view. Where the organisation lets nothing be
+ * shared the button says so instead of failing after a click; an artifact does not say whose organisation it is in,
+ * so that is known beforehand only for a person who has one organisation, and the dialog says it for anyone else.
+ */
+function ShareGesture({ id, name, version, head }: { id: string; name: string; version: number; head: ArtifactHeadDetail | undefined }) {
+  const { t } = useMessages();
+  const { orgs, moreOrgs } = useSession();
+  const hint = useId();
+  const [open, setOpen] = useState(false);
+  const shared = head?.shared === true;
+  const published = head?.published_version ?? null;
+  // What is shared already stays reachable: its owner may still remove who reads it.
+  const off = !shared && !moreOrgs && orgs?.length === 1 && orgs[0]?.artifacts_sharing === "off";
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
+      <button type="button" aria-describedby={hint} disabled={!head || off} onClick={() => setOpen(true)} className={cn(GESTURE, AT_REST)}>
+        <Share2 size={14} aria-hidden />
+        {t("ask.artifactShare")}
+      </button>
+      <span id={hint} className="min-w-0 flex-1" data-testid="artifact-shared-state">
+        {off
+          ? t("ask.artifactShareOff")
+          : !shared || published === null
+            ? t("ask.artifactShareHint")
+            : published === version
+              ? t("ask.artifactSharedThis")
+              : t("ask.artifactSharedOther", { n: published })}
+      </span>
+      {open && <ShareDialog id={id} name={name} version={version} onClose={() => setOpen(false)} />}
     </div>
   );
 }

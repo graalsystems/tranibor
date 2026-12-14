@@ -359,6 +359,8 @@ export const partsA: Record<keyof typeof english, string> = {
   "partsA.knowledgeAccess.kind.email": "un e-mail", // lang: fr-ok
   "partsA.knowledgeAccess.kind.group": "un groupe", // lang: fr-ok
   "partsA.knowledgeAccess.kind.project": "un projet", // lang: fr-ok
+  "partsA.knowledgeAccess.kind.org": "l’organisation", // lang: fr-ok
+  "partsA.knowledgeAccess.everyMember": "Tous les membres de l’organisation.", // lang: fr-ok
   "partsA.knowledgeAccess.searchMembers": "Rechercher des membres", // lang: fr-ok
   "partsA.knowledgeAccess.searchByEmail": "Rechercher par e-mail", // lang: fr-ok
   "partsA.knowledgeAccess.member": "Membre", // lang: fr-ok

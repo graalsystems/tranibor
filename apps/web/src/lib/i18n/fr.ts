@@ -368,6 +368,11 @@ export const fr: Messages = {
   "ask.artifactKeptHint": "Conservé : il reste sur votre page Artefacts après l’effacement de sa discussion.", // lang: fr-ok
   "ask.artifactUnkeepRefused": "Sa discussion n’existe plus : il ne peut pas cesser d’être conservé. Effacez-le plutôt.", // lang: fr-ok
   "ask.artifactKeepFailed": "Modification impossible : {reason}", // lang: fr-ok
+  "ask.artifactShare": "Partager", // lang: fr-ok
+  "ask.artifactShareHint": "Vous seul le lisez.", // lang: fr-ok
+  "ask.artifactSharedThis": "Partagé : ses lecteurs voient cette version.", // lang: fr-ok
+  "ask.artifactSharedOther": "Partagé : ses lecteurs voient la version {n}, pas celle-ci.", // lang: fr-ok
+  "ask.artifactShareOff": "Votre organisation ne laisse pas ses membres partager des artefacts.", // lang: fr-ok
   "next.dead.title": "Arrêté par une erreur", // lang: fr-ok
   "next.dead.detail": "Il ne bougera plus tant qu'il n'est pas relancé.", // lang: fr-ok
   "next.dead.detailIn":

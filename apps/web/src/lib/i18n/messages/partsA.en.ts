@@ -341,6 +341,8 @@ export const partsA = {
   "partsA.knowledgeAccess.kind.email": "an e-mail",
   "partsA.knowledgeAccess.kind.group": "a group",
   "partsA.knowledgeAccess.kind.project": "a project",
+  "partsA.knowledgeAccess.kind.org": "the organisation",
+  "partsA.knowledgeAccess.everyMember": "Every member of the organisation.",
   "partsA.knowledgeAccess.searchMembers": "Search members",
   "partsA.knowledgeAccess.searchByEmail": "Search by e-mail",
   "partsA.knowledgeAccess.member": "Member",

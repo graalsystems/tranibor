@@ -1,0 +1,292 @@
+// SPDX-License-Identifier: Apache-2.0
+"use client";
+
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { artifactGrantsKey, artifactHeadKey, MY_ARTIFACTS_KEY } from "@/components/ask/artifact-keys";
+import { SubjectPicker, type SubjectKind } from "@/components/subject-picker";
+import { Button, buttonClasses, Empty, ErrorNote, LEGENDE } from "@/components/ui";
+import { ApiError } from "@/lib/api";
+import { assistantsApi, type ArtifactGrant, type ArtifactGrantCreate, type ArtifactSharingRefused } from "@/lib/assistants-api";
+import { shortDate } from "@/lib/format";
+import { useMessages, type MessageKey } from "@/lib/i18n";
+import { useSession } from "@/lib/session";
+import { MadeFrom } from "./made-from";
+
+/** Who an artifact may be shared with (ADR 0295 §7): the kinds of a knowledge base's grant, and the organisation. */
+const KINDS: readonly SubjectKind[] = ["user", "email", "group", "project", "org"];
+/** The refusals the server names (`code`), each said in the person's language. */
+const REFUSALS = ["sharing_off", "restricted_not_shared", "already_published", "too_many_grants", "nothing_to_share", "not_shared"] as const;
+
+/** What the person asked for: it is asked again, confirmed, when the server wants the second confirmation. */
+type Gesture = { what: "share"; body: ArtifactGrantCreate } | { what: "publish"; version: number };
+
+type Translate = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+/** A refusal in one sentence: the server's code when it names one, an unknown or unseen subject (422), else its words. */
+function refusalOf(cause: unknown, t: Translate): string {
+  if (cause instanceof ApiError) {
+    const refused = cause.problem as Partial<ArtifactSharingRefused>;
+    const code = REFUSALS.find((each) => each === refused.code);
+    if (code) return t(`shell.artifacts.share.refused.${code}`, { n: refused.published_version ?? refused.version ?? "" });
+    if (cause.status === 422) return t("shell.artifacts.share.refused.subject");
+  }
+  return t("shell.artifacts.share.failed", { reason: cause instanceof Error ? cause.message : String(cause) });
+}
+
+/**
+ * Sharing an artifact (S95-07, ADR 0295 §7 to §10), its owner's gesture: which version others read, the plain fact
+ * that a reader gets what it says whatever their own rights at the sources, what that version was made from, who
+ * reads it now, and one more subject to share it with. A restricted version is asked for twice: the server refuses
+ * the first request and names the restricted sources, the dialog shows them, and the confirmed request follows.
+ * The same holds for publishing a later version. What the organisation forbids is said before a click when the
+ * server's own answer already says so, and after one otherwise: the server decides, the dialog never guesses.
+ */
+export function ShareDialog({
+  id,
+  name,
+  version,
+  onClose,
+}: {
+  id: string;
+  name: string;
+  /** The version in view: the one a first share publishes, and the one "Publish" offers. */
+  version: number;
+  onClose: () => void;
+}) {
+  const { t } = useMessages();
+  const { org } = useSession();
+  const client = useQueryClient();
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const [kind, setKind] = useState<SubjectKind>("user");
+  const [subject, setSubject] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // The second step: the gesture the server wants confirmed, and the restricted sources it named.
+  const [asked, setAsked] = useState<{ gesture: Gesture; version: number; sources: readonly string[] } | null>(null);
+
+  const grants = useQuery({ queryKey: artifactGrantsKey(id), queryFn: () => assistantsApi.artifactGrants(id), retry: false });
+  const held = grants.data?.grants ?? [];
+  const published = held.length > 0 ? (grants.data?.published_version ?? null) : null;
+  // The version others read: the published one, or the one the first share is about to publish.
+  const read = published ?? version;
+  const revision = useQuery({
+    queryKey: ["artifact-version", id, read],
+    queryFn: () => assistantsApi.artifactVersion(id, read),
+    enabled: grants.data !== undefined,
+    // A version never changes: another content is another version.
+    staleTime: Infinity,
+    retry: false,
+  });
+  const sharing = grants.data?.sharing ?? "all";
+  // What the server already said it will refuse: the form is not offered a click that can only fail.
+  const forbidden: MessageKey | null =
+    sharing === "off" ? "shell.artifacts.share.refused.sharing_off" : sharing === "not_restricted" && revision.data?.restricted ? "shell.artifacts.share.refused.restricted_not_shared" : null;
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog || dialog.open) return;
+    // jsdom has no `showModal`: the attribute is enough to show it there.
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
+  }, []);
+
+  async function run(gesture: Gesture, confirmed: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      if (gesture.what === "publish") await assistantsApi.publishArtifact(id, { version: gesture.version, confirm_restricted: confirmed });
+      else await assistantsApi.shareArtifact(id, { ...gesture.body, confirm_restricted: confirmed });
+      setAsked(null);
+      if (gesture.what === "share") setSubject("");
+      await changed();
+    } catch (cause) {
+      const refused = cause instanceof ApiError ? (cause.problem as Partial<ArtifactSharingRefused>) : null;
+      if (refused?.code === "restricted_confirmation_required") {
+        setAsked({ gesture, version: refused.version ?? read, sources: refused.restricted_sources ?? [] });
+      } else {
+        setAsked(null);
+        setError(refusalOf(cause, t));
+        // What was refused may say that the artifact changed under the dialog (published elsewhere, unshared).
+        void client.invalidateQueries({ queryKey: artifactGrantsKey(id) });
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Sharing keeps the artifact and moves what its head says: every read of it is asked again. */
+  const changed = () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: artifactGrantsKey(id) }),
+      client.invalidateQueries({ queryKey: artifactHeadKey(id) }),
+      client.invalidateQueries({ queryKey: MY_ARTIFACTS_KEY }),
+    ]);
+
+  async function remove(grant: ArtifactGrant) {
+    setBusy(true);
+    setError(null);
+    try {
+      await assistantsApi.unshareArtifact(id, grant.id);
+      await changed();
+    } catch (cause) {
+      setError(refusalOf(cause, t));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function share(event: FormEvent) {
+    event.preventDefault();
+    const named = subject.trim();
+    if (kind !== "org" && !named) return;
+    const body: ArtifactGrantCreate = { subject_type: kind === "email" ? "user" : kind };
+    if (kind !== "org") body.subject = named;
+    // The first share publishes the version in view; a later one adds a reader of the published version.
+    if (held.length === 0) body.version = version;
+    void run({ what: "share", body }, false);
+  }
+
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby={titleId}
+      data-testid="share-dialog"
+      onClose={onClose}
+      onCancel={onClose}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        // Claimed here: the panel the dialog was opened from stays open (`SidePanel` leaves a prevented Escape alone).
+        event.preventDefault();
+        if (!busy) onClose();
+      }}
+      className="raised m-auto max-h-[calc(100dvh-2rem)] w-[min(40rem,calc(100vw-2rem))] overflow-y-auto rounded-md border border-line p-0 text-ink shadow-lg backdrop:bg-black/40"
+    >
+      <div className="space-y-4 p-5 text-sm">
+        <div className="flex items-start justify-between gap-4">
+          <h2 id={titleId} className="min-w-0 text-base font-semibold break-words text-ink">
+            {t("shell.artifacts.share.title", { name })}
+          </h2>
+          <button type="button" onClick={onClose} disabled={busy} className={buttonClasses("ghost", "sm")}>
+            {t("common.close")}
+          </button>
+        </div>
+        {grants.error ? (
+          <ErrorNote>{t("shell.artifacts.share.failed", { reason: grants.error.message })}</ErrorNote>
+        ) : !grants.data ? (
+          <Empty>{t("ask.artifactLoading")}</Empty>
+        ) : (
+          <>
+            <div className="space-y-1">
+              <p data-testid="share-reads" className="font-medium">
+                {published === null
+                  ? t("shell.artifacts.share.willRead", { n: read })
+                  : grants.data.published_at
+                    ? t("shell.artifacts.share.readSince", { n: read, date: shortDate(grants.data.published_at) })
+                    : t("shell.artifacts.share.read", { n: read })}
+              </p>
+              <p className="text-ink-muted">{t("shell.artifacts.share.fact")}</p>
+            </div>
+            {published !== null && published !== version && (
+              <div data-testid="share-publish" className="flex flex-wrap items-center gap-3 rounded border border-line bg-surface-muted p-3">
+                <p className="min-w-0 flex-1 basis-56">{t("shell.artifacts.share.behind", { published, n: version })}</p>
+                <Button size="sm" disabled={busy || asked !== null || forbidden === "shell.artifacts.share.refused.sharing_off"} onClick={() => void run({ what: "publish", version }, false)}>
+                  {t("shell.artifacts.share.publish", { n: version })}
+                </Button>
+              </div>
+            )}
+            {revision.error ? (
+              <ErrorNote>{t("ask.artifactUnavailable", { reason: revision.error.message })}</ErrorNote>
+            ) : revision.data ? (
+              <MadeFrom provenance={revision.data.provenance} restricted={revision.data.restricted === true} />
+            ) : (
+              <Empty>{t("ask.artifactLoading")}</Empty>
+            )}
+            <section aria-label={t("shell.artifacts.share.who")} className="space-y-2">
+              <h3 className={LEGENDE}>{t("shell.artifacts.share.who")}</h3>
+              {held.length === 0 ? (
+                <p className="text-xs text-ink-muted" data-testid="share-nobody">
+                  {t("shell.artifacts.share.nobody")}
+                </p>
+              ) : (
+                <ul className="divide-y divide-line" data-testid="share-grants">
+                  {held.map((grant) => (
+                    <li key={grant.id} className="flex flex-wrap items-center gap-2 py-2">
+                      <span className="min-w-0 flex-1 break-words">
+                        <span className="font-medium" data-verbatim>
+                          {grant.display}
+                        </span>{" "}
+                        <span className="text-xs text-ink-muted">{t(`shell.artifacts.share.subject.${grant.subject_type}`)}</span>
+                      </span>
+                      <button
+                        type="button"
+                        className={buttonClasses("danger", "sm")}
+                        disabled={busy}
+                        aria-label={t("partsA.knowledgeAccess.removeNamed", { name: grant.display })}
+                        onClick={() => void remove(grant)}
+                      >
+                        {t("partsA.knowledgeAccess.remove")}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+            {asked ? (
+              <div role="group" aria-label={t("shell.artifacts.share.confirm.title", { n: asked.version })} data-testid="share-confirm" className="space-y-2 rounded border border-waiting-line bg-waiting-soft p-3">
+                <p className="font-medium">{t("shell.artifacts.share.confirm.title", { n: asked.version })}</p>
+                {asked.sources.length > 0 ? (
+                  <>
+                    <p>{t("shell.artifacts.share.confirm.sources")}</p>
+                    <ul className="list-disc pl-5" data-verbatim>
+                      {asked.sources.map((label, index) => (
+                        <li key={index}>{label}</li>
+                      ))}
+                    </ul>
+                  </>
+                ) : (
+                  <p>{t("shell.artifacts.share.confirm.noSource")}</p>
+                )}
+                <p>{t("shell.artifacts.share.confirm.fact")}</p>
+                <div className="flex flex-wrap justify-end gap-2 pt-1">
+                  <Button size="sm" disabled={busy} onClick={() => setAsked(null)}>
+                    {t("partsA.common.cancel")}
+                  </Button>
+                  <Button size="sm" tone="danger" disabled={busy} onClick={() => void run(asked.gesture, true)}>
+                    {t(asked.gesture.what === "publish" ? "shell.artifacts.share.confirm.publish" : "shell.artifacts.share.confirm.share")}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <form className="flex flex-wrap items-end gap-2" onSubmit={share} data-testid="share-form">
+                <SubjectPicker
+                  org={org}
+                  kinds={KINDS}
+                  kind={kind}
+                  subject={subject}
+                  label={t("shell.artifacts.share.with")}
+                  enabled={forbidden === null}
+                  onKind={(next) => {
+                    setKind(next);
+                    setSubject("");
+                  }}
+                  onSubject={setSubject}
+                />
+                <Button size="sm" tone="primary" type="submit" disabled={busy || forbidden !== null || (kind !== "org" && !subject.trim())}>
+                  {t("shell.artifacts.share.action")}
+                </Button>
+              </form>
+            )}
+            {forbidden && (
+              <p role="note" data-testid="share-forbidden" className="text-xs text-ink-muted">
+                {t(forbidden, { n: read })}
+              </p>
+            )}
+            {error && <ErrorNote>{error}</ErrorNote>}
+          </>
+        )}
+      </div>
+    </dialog>
+  );
+}

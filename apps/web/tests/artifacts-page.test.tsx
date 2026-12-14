@@ -13,7 +13,8 @@ import { GROUPS, NAV, orgSection } from "@/components/shell/navigation";
 import { ApiError } from "@/lib/api";
 import { shortDate } from "@/lib/format";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/artifacts" }));
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/artifacts", useSearchParams: () => new URLSearchParams(window.location.search) }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind", me: { memberships: [] } }) }));
 
 const mocks = vi.hoisted(() => ({

@@ -398,6 +398,11 @@ export const en = {
   "ask.artifactKeptHint": "Kept: it stays on your Artifacts page after its discussion is erased.",
   "ask.artifactUnkeepRefused": "Its discussion no longer exists, so it cannot stop being kept: erase it instead.",
   "ask.artifactKeepFailed": "It could not be changed: {reason}",
+  "ask.artifactShare": "Share",
+  "ask.artifactShareHint": "Only you read it.",
+  "ask.artifactSharedThis": "Shared: its readers see this version.",
+  "ask.artifactSharedOther": "Shared: its readers see version {n}, not this one.",
+  "ask.artifactShareOff": "Your organisation does not let its members share artifacts.",
   "next.dead.title": "Stopped by an error",
   "next.dead.detail": "It will not move again until it is restarted.",
   "next.dead.detailIn":
