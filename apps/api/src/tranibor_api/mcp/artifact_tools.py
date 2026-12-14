@@ -351,10 +351,10 @@ def _list_tool() -> Tool:
         "List the artifacts you hold (documents, slides and sheets an assistant wrote for you, the last "
         "written first) and those shared with you (the last published first): id, title, layout, type, "
         "version, whether it is restricted and, for a shared one, who holds it. Of your own you see the "
-        "latest version, the organisation it belongs to, whether you kept it and the version its "
-        "readers read; of a shared one, the published version only. `scope` keeps `mine` or `shared`; a `next_cursor` continues that list. "
-        "Read one with read_artifact and its `id`. It only lists: nothing is kept, shared or published "
-        "from here.",
+        "latest version, the organisation it belongs to, whether you kept it and the version its readers "
+        "read; of a shared one, the published version only. `scope` keeps `mine` or `shared`; a "
+        "`next_cursor` continues that list. Read one with read_artifact and its `id`. It only lists: nothing "
+        "is kept, shared or published from here.",
         {
             "type": "object",
             "properties": {
