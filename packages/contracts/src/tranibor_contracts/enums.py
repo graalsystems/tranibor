@@ -212,6 +212,12 @@ class EventType(StrEnum):
     #: assigned or released. Its data carries the gesture, the states and the people's ids, never the
     #: reason; a marked work item's carries no content (ADR 0114 §6).
     WORKITEM_RESPONSIBLE_CHANGED = "tranibor.workitem.responsible_changed"
+    #: The workflow shared one of the work item's outputs with the audience it declares (S95-12). Its data
+    #: names the output, its version, the audience and for whom the platform acted.
+    WORKITEM_OUTPUT_PUBLISHED = "tranibor.workitem.output_published"
+    #: It did not: nobody to act for, a restricted content, sharing off, an audience that is gone, an owner
+    #: who withdrew it. Its data carries the reason's code, never the output's content.
+    WORKITEM_OUTPUT_NOT_PUBLISHED = "tranibor.workitem.output_not_published"
     RUN_QUEUED = "tranibor.run.queued"
     RUN_STARTED = "tranibor.run.started"
     RUN_PROGRESS = "tranibor.run.progress"
