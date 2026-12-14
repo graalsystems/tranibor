@@ -50,6 +50,9 @@ ACTIVITIES_BY_QUEUE: dict[str, tuple[str, ...]] = {
         "mirror_state",
         "update_status_comment",
         "record_status_comment_missed",
+        # They copy an output between two keys of the object store and write the database, nothing else.
+        "publish_step_output",
+        "record_output_not_published",
         "note_held_step",
         "create_human_request",
         "close_human_request",
