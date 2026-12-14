@@ -96,7 +96,7 @@ export function ArtifactPanel({
               aria-selected={each === tab}
               aria-controls="artifact-tabpanel"
               onClick={() => setTab(each)}
-              className={"inline-flex min-h-9 items-center px-3 text-xs " + (each === tab ? "border-b-2 border-accent text-ink" : "text-ink-muted hover:text-ink")}
+              className={"inline-flex min-h-9 items-center px-3 text-xs " + (each === tab ? "border-b-2 border-primary text-ink" : "text-ink-muted hover:text-ink")}
             >
               {t(`ask.artifactTab.${each}`)}
             </button>

@@ -1,0 +1,49 @@
+{
+  "name": "layers-merge-order",
+  "description": "Field by field, the highest layer wins",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "low",
+        "product_name": "Low",
+        "default_mode": "dark",
+        "tokens": {
+          "dark": {
+            "primary": "#2563eb",
+            "ring": "#aeb3fd"
+          }
+        },
+        "logo": "low.svg"
+      }
+    },
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "mid",
+        "product_name": "Mid",
+        "tokens": {
+          "dark": {
+            "primary": "#1d4ed8"
+          },
+          "light": {
+            "primary": "#0057ff"
+          }
+        }
+      }
+    },
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "high",
+        "tokens": {
+          "dark": {
+            "ring": "#9dbbff"
+          }
+        },
+        "logo": "high.svg"
+      }
+    }
+  ]
+}

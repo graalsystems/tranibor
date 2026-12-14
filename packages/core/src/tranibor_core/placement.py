@@ -86,8 +86,16 @@ GATEWAY_NOT_LISTED: Final = "gateway_not_listed"
 PROVIDER_HOST_DENIED: Final = "provider_host_denied"
 NATIVE_NOT_ACCEPTED: Final = "native_not_accepted"
 
+#: Why a run that stays on the platform is not placed on its work owner's lent subscription (ADR 0297 §1):
+#: the person lent none for the step's provider in this organisation.
+NO_LENT_SUBSCRIPTION: Final = "no_lent_subscription"
+
 #: Why `start_run` refused a run that would start somewhere else than where it was placed.
 SUBSCRIPTION_NEEDS_PERSONAL_RUNNER: Final = "subscription_needs_personal_runner"
+#: A run recorded on the platform, on its work owner's lent subscription, where the deployment no longer
+#: serves one, or whose owner withdrew it since (ADR 0297 §4, §3): it starts on nothing else.
+LENT_SUBSCRIPTIONS_OFF: Final = "lent_subscriptions_off"
+LENT_SUBSCRIPTION_WITHDRAWN: Final = "lent_subscription_withdrawn"
 PLACED_ON_THE_PLATFORM: Final = "placed_on_the_platform"
 #: A job step is recorded on the platform and the executor here only offers runs to a person's runner.
 A_JOB_HAS_NO_PLATFORM_EXECUTOR: Final = "a_job_has_no_platform_executor"
@@ -232,6 +240,11 @@ class Placement:
     def subscription(self) -> bool:
         return self.credential is RunCredential.SUBSCRIPTION
 
+    @property
+    def lent(self) -> bool:
+        """On the platform's executor, on its work owner's lent subscription (ADR 0297)."""
+        return self.subscription and self.executed_at == PLATFORM
+
     def journal(self) -> dict[str, Any]:
         """The run's `placement.decided` line (ADR 0262 §7's `run.placement`): what was decided and why, no
         secret, no address."""
@@ -308,6 +321,13 @@ def denied_provider_hosts(facts: RunFacts) -> list[tuple[str, str]]:
 def not_for_a_runner(facts: RunFacts) -> list[str]:
     """What keeps the step off a person's runner, each naming the field or the step that asks it: empty
     when a runner can run it on its owner's subscription."""
+    return not_for_a_subscription(facts, on_a_runner=True)
+
+
+def not_for_a_subscription(facts: RunFacts, *, on_a_runner: bool) -> list[str]:
+    """What keeps the step off a person's subscription, at their runner or, lent, on the platform
+    (`on_a_runner` false, ADR 0297 §1): the same reasons, without the runtime class, which a platform pod
+    has and a person's machine has not."""
     reasons: list[str] = []
     if facts.remote:
         reasons.append("an A2A step calls its remote agent from the platform (ADR 0062)")
@@ -325,7 +345,7 @@ def not_for_a_runner(facts: RunFacts) -> list[str]:
                 f"the `{provider.value}` provider is refused until a record decides how its sign-in may be "
                 "used (ADR 0264 §12)"
             )
-    if facts.runtime in RUNTIMES_NOT_ON_A_RUNNER:
+    if on_a_runner and facts.runtime in RUNTIMES_NOT_ON_A_RUNNER:
         reasons.append(
             f"`sandbox.runtime` is `{facts.runtime}`: a person's machine has no such runtime class "
             "(ADR 0262 §10)"
@@ -415,6 +435,67 @@ def _obstacles(
     return found
 
 
+def _subscription_first(policy: RunnerPolicy) -> bool:
+    """The policy lists `subscription`, and before `gateway` when it lists both: a run that stays on the
+    platform takes its work owner's lent subscription before the organisation's gateway (ADR 0297 §1)."""
+    listed = policy.credential
+    if _SUBSCRIPTION not in listed:
+        return False
+    return _GATEWAY not in listed or listed.index(_SUBSCRIPTION) < listed.index(_GATEWAY)
+
+
+def _lent_obstacles(
+    work_owner: str | None,
+    owner_name: str,
+    facts: RunFacts,
+    shared: bool,
+    project_subscriptions: bool,
+    lent: frozenset[str],
+) -> list[tuple[str, str]]:
+    """What stands between a run that stays on the platform and its work owner's lent subscription, in the
+    order a person fixes it (ADR 0297 §1). The policy's own list is read before (`_subscription_first`)."""
+    found: list[tuple[str, str]] = []
+    if work_owner is None:
+        found.append(
+            (
+                NO_WORK_OWNER,
+                "the run has no work owner, and a lent subscription serves its own person's runs only "
+                "(ADR 0297 §2)",
+            )
+        )
+    if shared and not project_subscriptions:
+        found.append(
+            (
+                PROJECT_SUBSCRIPTIONS_OFF,
+                "a person's subscription serves a project that is not a personal space only under the "
+                "organisation's switch `project_subscriptions`, which is off (ADR 0264 §2, ADR 0248 §6)",
+            )
+        )
+    reasons = not_for_a_subscription(facts, on_a_runner=False)
+    if reasons:
+        found.append((NOT_FOR_A_RUNNER, "; ".join(reasons)))
+    provider = provider_of(facts.backend)
+    if work_owner is not None and provider is not None and provider.value not in lent:
+        found.append(
+            (
+                NO_LENT_SUBSCRIPTION,
+                f"{owner_name} lent no `{provider.value}` subscription to the platform in this "
+                'organisation (their account, "My subscription")',
+            )
+        )
+    denied = denied_provider_hosts(facts)
+    if denied:
+        hosts = ", ".join(f"`{host}` (denied by `{pattern}`)" for host, pattern in denied)
+        found.append(
+            (
+                PROVIDER_HOST_DENIED,
+                f"the provider's host {hosts} is in the run's deny list: a run on a person's subscription "
+                "reaches its provider itself, and a deny list wins over it (ADR 0264 §9)",
+            )
+        )
+    return found
+
+
 def _said(obstacles: list[tuple[str, str]]) -> str:
     return "; ".join(f"`{code}`: {why}" for code, why in obstacles)
 
@@ -428,26 +509,45 @@ def decide(
     facts: RunFacts,
     shared: bool = False,
     project_subscriptions: bool = False,
+    lent: frozenset[str] | None = None,
 ) -> Placement:
     """The run's place. `shared`: the project is not a personal space, so its subscription runs need the
-    organisation's switch (`project_subscriptions`). `PlacementRefused` when it has none:
-    never the platform for a run that `required` a runner,
-    never a credential the policy does not list. See the module."""
+    organisation's switch (`project_subscriptions`). `lent`: the providers whose subscription the work owner
+    lent to the platform's executors (ADR 0297); None where the deployment serves none, and nothing is then
+    read or said of a lent subscription: every run is placed as it was before. `PlacementRefused` when it
+    has no place: never the platform for a run that `required` a runner, never a credential the policy does
+    not list. See the module."""
 
     def on_the_platform(why: str, passed_over: tuple[str, ...] = ()) -> Placement:
+        not_lent = ""
+        if lent is not None and _subscription_first(policy):
+            obstacles = _lent_obstacles(work_owner, owner_name, facts, shared, project_subscriptions, lent)
+            if not obstacles:
+                return Placement(
+                    executed_at=PLATFORM,
+                    credential=RunCredential.SUBSCRIPTION,
+                    work_owner_user_id=work_owner,
+                    policy=policy.placement,
+                    why=f"{why}; on the platform, on {owner_name}'s own subscription, which they lent to it",
+                    provider=provider_of(facts.backend),
+                    passed_over=passed_over,
+                )
+            not_lent = f"; not on a lent subscription: {_said(obstacles)}"
+            passed_over = (*passed_over, *(code for code, _ in obstacles if code not in passed_over))
         if _GATEWAY not in policy.credential:
             raise PlacementRefused(
                 GATEWAY_NOT_LISTED,
                 f"`{GATEWAY_NOT_LISTED}`: {why}, and the platform runs a run on the organisation's "
                 "gateway, which `sandbox.personal_runner.credential` does not list; a subscription is used "
-                "on the work owner's own runner only (ADR 0264 §2)",
+                "on the work owner's own runner, or on the platform when they lent it (ADR 0264 §2, "
+                f"ADR 0297){not_lent}",
             )
         return Placement(
             executed_at=PLATFORM,
             credential=RunCredential.GATEWAY,
             work_owner_user_id=work_owner,
             policy=policy.placement,
-            why=why,
+            why=f"{why}{not_lent}",
             passed_over=passed_over,
         )
 
@@ -500,7 +600,10 @@ def refusal_at_start(
     ADR 0262 §4). `job`: a deterministic job step, recorded on the platform, with no model or credential
     for a runner to honour: with such an executor it has nowhere to start (a personal installation's executor
     is the outpost's alone, ADR 0242 §6). A run placed before placement was recorded is not judged."""
-    on_a_runner = outpost_of(executed_at) is not None or credential == _SUBSCRIPTION
+    # A subscription run recorded with no place is one placed before places were recorded: on a runner.
+    on_a_runner = outpost_of(executed_at) is not None or (
+        credential == _SUBSCRIPTION and executed_at != PLATFORM
+    )
     if on_a_runner and not claims:
         return (
             SUBSCRIPTION_NEEDS_PERSONAL_RUNNER,
@@ -518,7 +621,8 @@ def refusal_at_start(
     if executed_at == PLATFORM and claims:
         return (
             PLACED_ON_THE_PLATFORM,
-            "the run was placed on the platform, on the organisation's gateway, and the executor that "
+            "the run was placed on the platform, on the organisation's gateway or on a subscription its "
+            "work owner lent to the platform, and the executor that "
             "would take it here offers runs to a person's runner, which runs them on that person's "
             "subscription: it is not offered there instead",
         )
@@ -531,11 +635,14 @@ __all__ = [
     "DOCKER",
     "GATEWAY_NOT_LISTED",
     "ISOLATION_OF_MODE",
+    "LENT_SUBSCRIPTIONS_OFF",
+    "LENT_SUBSCRIPTION_WITHDRAWN",
     "NATIVE",
     "NATIVE_ACCEPTED",
     "NATIVE_NOT_ACCEPTED",
     "NEVER",
     "NOT_FOR_A_RUNNER",
+    "NO_LENT_SUBSCRIPTION",
     "NO_PERSONAL_RUNNER",
     "NO_WORK_OWNER",
     "OUTPOST_PREFIX",
@@ -559,6 +666,7 @@ __all__ = [
     "denied_provider_hosts",
     "effective_runner_policy",
     "not_for_a_runner",
+    "not_for_a_subscription",
     "outpost_of",
     "provider_hosts",
     "provider_of",

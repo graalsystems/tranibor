@@ -34,7 +34,7 @@ export function ExportLinks<F extends ExportFormat>({
     <span className={cn("inline-flex flex-wrap items-center gap-x-3 gap-y-1", className)} data-testid="export-links">
       <Download size={14} aria-hidden />
       {formats.map((format) => (
-        <a key={format} href={href(format)} download={`${name}.${format}`} aria-label={label(format)} className="text-accent-strong">
+        <a key={format} href={href(format)} download={`${name}.${format}`} aria-label={label(format)} className="text-primary-text">
           {text(format)}
         </a>
       ))}

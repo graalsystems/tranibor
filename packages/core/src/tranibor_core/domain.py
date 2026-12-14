@@ -290,6 +290,15 @@ class Window(Model):
 RUN_GATEWAY_KEY_ENV = "TRANIBOR_RUN_GATEWAY_KEY"
 #: The variable through which an executor gives the runner the access token of its remote agent (ADR 0062).
 RUN_REMOTE_TOKEN_ENV = "TRANIBOR_RUN_REMOTE_TOKEN"  # noqa: S105 - a variable name, not a secret
+#: The variables that tell the runner where its run was placed and on which credential (ADR 0262 §7): the
+#: platform's executor sets them for a run on a lent subscription (ADR 0297 §5), the outpost sets them for
+#: its own. A run that carries neither runs through the gateway.
+RUN_PLACE_ENV = "TRANIBOR_RUN_PLACE"
+RUN_CREDENTIAL_ENV = "TRANIBOR_RUN_CREDENTIAL"
+RUN_PROVIDER_ENV = "TRANIBOR_RUN_PROVIDER"
+#: The variable through which the platform's executor gives the runner the subscription its work owner
+#: lent, by provider (ADR 0297 §5): the name the vendor's own CLI reads.
+LENT_SUBSCRIPTION_ENV = {"anthropic": "CLAUDE_CODE_OAUTH_TOKEN"}
 
 
 class AgentContainer(Model):
@@ -325,6 +334,11 @@ class StageJobSpec(Model):
     #: The access token of the run's remote agent (ADR 0062), for the run's Secret only, like the
     #: gateway key: short-lived, exchanged by `start_run`, never in a payload or on the `runs` row.
     remote_token: str | None = None
+    #: The subscription the run's work owner lent to the platform's executors (ADR 0297 §5), for the run's
+    #: Secret only: opened by `start_run` inside its activity, handed to the runner under the name its
+    #: vendor's CLI reads (`LENT_SUBSCRIPTION_ENV`). Never serialised and never printed: it is in no dump of
+    #: the specification, in no payload, on no row, and never in `env`.
+    subscription_token: str | None = Field(default=None, exclude=True, repr=False)
     stage_input: StageInput | None = None
     timeout_minutes: int = 120
     runtime_class: str | None = None
@@ -368,13 +382,23 @@ class StageJobSpec(Model):
     placed_on_a_runner: bool = False
     #: The vendor whose sign-in a run placed on a person's runner uses (ADR 0264 §2), as placement chose it
     #: from the run's backend (`tranibor_core.placement.provider_of`). None: no subscription, or a run
-    #: placed before placement named it. Only the outpost executor reads it.
+    #: placed before placement named it. The outpost executor reads it, and the platform's for a run on a
+    #: lent subscription (ADR 0297), to name the variable its token goes under.
     subscription_provider: str | None = None
     #: What the project's policy asks of the place that runs the agent (`sandbox.runtime`: `default`, `gvisor`
     #: or `kata`), apart from the deployment's class (`runtime_class`), which is what the platform's pods run
     #: under. Only the outpost executor reads it: a person's machine has no runtime class, and a run whose
     #: policy requires one is offered nowhere (ADR 0262 §10).
     sandbox_runtime: str = "default"
+
+    @property
+    def lent_subscription(self) -> tuple[str, str] | None:
+        """The variable the runner's vendor CLI reads and the token its work owner lent, for a run on a lent
+        subscription (ADR 0297 §5); None for every other run, and for a provider no variable is known for."""
+        variable = LENT_SUBSCRIPTION_ENV.get(self.subscription_provider or "")
+        if not self.subscription_token or variable is None:
+            return None
+        return variable, self.subscription_token
 
 
 #: The reason of a run that waited past its queue bound and never started (`ExecStatus.reason`, and the

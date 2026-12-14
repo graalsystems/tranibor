@@ -1,0 +1,19 @@
+{
+  "name": "budget-solid-agent",
+  "description": "Text on the agent fill",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "tokens": {
+          "dark": {
+            "agent": "#2a2a2a",
+            "agent-foreground": "#303030"
+          }
+        }
+      }
+    }
+  ]
+}

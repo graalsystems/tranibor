@@ -1,0 +1,524 @@
+{
+  "schema_version": 1,
+  "dark": {
+    "popover": {
+      "ref": "surface-2"
+    },
+    "ring": {
+      "ref": "primary-text"
+    },
+    "primary-subtle": {
+      "mix": [
+        "primary",
+        "background"
+      ],
+      "p": 0.2
+    },
+    "primary-line": {
+      "mix": [
+        "primary",
+        "background"
+      ],
+      "p": 0.4
+    },
+    "primary-hover": {
+      "mix": [
+        "primary",
+        "#000"
+      ],
+      "p": 0.85
+    },
+    "agent-foreground": {
+      "ref": "background"
+    },
+    "agent-text": {
+      "ref": "agent"
+    },
+    "agent-subtle": {
+      "mix": [
+        "agent",
+        "background"
+      ],
+      "p": 0.14
+    },
+    "agent-line": {
+      "mix": [
+        "agent",
+        "background"
+      ],
+      "p": 0.35
+    },
+    "success-text": {
+      "ref": "success"
+    },
+    "success-subtle": {
+      "mix": [
+        "success",
+        "background"
+      ],
+      "p": 0.14
+    },
+    "success-line": {
+      "mix": [
+        "success",
+        "background"
+      ],
+      "p": 0.35
+    },
+    "info-text": {
+      "ref": "info"
+    },
+    "info-subtle": {
+      "mix": [
+        "info",
+        "background"
+      ],
+      "p": 0.14
+    },
+    "info-line": {
+      "mix": [
+        "info",
+        "background"
+      ],
+      "p": 0.35
+    },
+    "warning-text": {
+      "ref": "warning"
+    },
+    "warning-subtle": {
+      "mix": [
+        "warning",
+        "background"
+      ],
+      "p": 0.14
+    },
+    "warning-line": {
+      "mix": [
+        "warning",
+        "background"
+      ],
+      "p": 0.35
+    },
+    "danger-text": {
+      "ref": "danger"
+    },
+    "danger-subtle": {
+      "mix": [
+        "danger",
+        "background"
+      ],
+      "p": 0.14
+    },
+    "danger-line": {
+      "mix": [
+        "danger",
+        "background"
+      ],
+      "p": 0.35
+    },
+    "danger-foreground": {
+      "ref": "background"
+    },
+    "scheduled-text": {
+      "ref": "scheduled"
+    },
+    "scheduled-subtle": {
+      "mix": [
+        "scheduled",
+        "background"
+      ],
+      "p": 0.14
+    },
+    "scheduled-line": {
+      "mix": [
+        "scheduled",
+        "background"
+      ],
+      "p": 0.35
+    },
+    "neutral": {
+      "ref": "subtle-foreground"
+    },
+    "neutral-text": {
+      "ref": "muted-foreground"
+    },
+    "neutral-subtle": {
+      "ref": "surface-2"
+    },
+    "neutral-line": {
+      "ref": "border"
+    },
+    "cat-1-subtle": {
+      "mix": [
+        "cat-1",
+        "background"
+      ],
+      "p": 0.14
+    },
+    "cat-1-line": {
+      "mix": [
+        "cat-1",
+        "background"
+      ],
+      "p": 0.35
+    },
+    "cat-2-subtle": {
+      "mix": [
+        "cat-2",
+        "background"
+      ],
+      "p": 0.14
+    },
+    "cat-2-line": {
+      "mix": [
+        "cat-2",
+        "background"
+      ],
+      "p": 0.35
+    },
+    "cat-3-subtle": {
+      "mix": [
+        "cat-3",
+        "background"
+      ],
+      "p": 0.14
+    },
+    "cat-3-line": {
+      "mix": [
+        "cat-3",
+        "background"
+      ],
+      "p": 0.35
+    },
+    "cat-4-subtle": {
+      "mix": [
+        "cat-4",
+        "background"
+      ],
+      "p": 0.14
+    },
+    "cat-4-line": {
+      "mix": [
+        "cat-4",
+        "background"
+      ],
+      "p": 0.35
+    },
+    "cat-5-subtle": {
+      "mix": [
+        "cat-5",
+        "background"
+      ],
+      "p": 0.14
+    },
+    "cat-5-line": {
+      "mix": [
+        "cat-5",
+        "background"
+      ],
+      "p": 0.35
+    },
+    "cat-6-subtle": {
+      "mix": [
+        "cat-6",
+        "background"
+      ],
+      "p": 0.14
+    },
+    "cat-6-line": {
+      "mix": [
+        "cat-6",
+        "background"
+      ],
+      "p": 0.35
+    },
+    "cat-7-subtle": {
+      "mix": [
+        "cat-7",
+        "background"
+      ],
+      "p": 0.14
+    },
+    "cat-7-line": {
+      "mix": [
+        "cat-7",
+        "background"
+      ],
+      "p": 0.35
+    },
+    "cat-8-subtle": {
+      "mix": [
+        "cat-8",
+        "background"
+      ],
+      "p": 0.14
+    },
+    "cat-8-line": {
+      "mix": [
+        "cat-8",
+        "background"
+      ],
+      "p": 0.35
+    },
+    "scroll-hint": {
+      "mix": [
+        "foreground",
+        "transparent"
+      ],
+      "p": 0.14
+    }
+  },
+  "light": {
+    "popover": {
+      "ref": "surface-1"
+    },
+    "ring": {
+      "ref": "primary"
+    },
+    "primary-subtle": {
+      "mix": [
+        "primary",
+        "background"
+      ],
+      "p": 0.1
+    },
+    "primary-line": {
+      "mix": [
+        "primary",
+        "background"
+      ],
+      "p": 0.4
+    },
+    "primary-hover": {
+      "mix": [
+        "primary",
+        "#000"
+      ],
+      "p": 0.85
+    },
+    "agent-text": {
+      "ref": "agent"
+    },
+    "agent-subtle": {
+      "mix": [
+        "agent",
+        "background"
+      ],
+      "p": 0.14
+    },
+    "agent-line": {
+      "mix": [
+        "agent",
+        "background"
+      ],
+      "p": 0.35
+    },
+    "success-subtle": {
+      "mix": [
+        "success",
+        "background"
+      ],
+      "p": 0.14
+    },
+    "success-line": {
+      "mix": [
+        "success",
+        "background"
+      ],
+      "p": 0.35
+    },
+    "info-text": {
+      "ref": "info"
+    },
+    "info-subtle": {
+      "mix": [
+        "info",
+        "background"
+      ],
+      "p": 0.14
+    },
+    "info-line": {
+      "mix": [
+        "info",
+        "background"
+      ],
+      "p": 0.35
+    },
+    "warning-subtle": {
+      "mix": [
+        "warning",
+        "background"
+      ],
+      "p": 0.14
+    },
+    "warning-line": {
+      "mix": [
+        "warning",
+        "background"
+      ],
+      "p": 0.35
+    },
+    "danger-text": {
+      "ref": "danger"
+    },
+    "danger-subtle": {
+      "mix": [
+        "danger",
+        "background"
+      ],
+      "p": 0.14
+    },
+    "danger-line": {
+      "mix": [
+        "danger",
+        "background"
+      ],
+      "p": 0.35
+    },
+    "scheduled-subtle": {
+      "mix": [
+        "scheduled",
+        "background"
+      ],
+      "p": 0.14
+    },
+    "scheduled-line": {
+      "mix": [
+        "scheduled",
+        "background"
+      ],
+      "p": 0.35
+    },
+    "neutral": {
+      "ref": "subtle-foreground"
+    },
+    "neutral-text": {
+      "ref": "muted-foreground"
+    },
+    "neutral-subtle": {
+      "ref": "surface-2"
+    },
+    "neutral-line": {
+      "ref": "border"
+    },
+    "cat-1-subtle": {
+      "mix": [
+        "cat-1",
+        "background"
+      ],
+      "p": 0.14
+    },
+    "cat-1-line": {
+      "mix": [
+        "cat-1",
+        "background"
+      ],
+      "p": 0.35
+    },
+    "cat-2-subtle": {
+      "mix": [
+        "cat-2",
+        "background"
+      ],
+      "p": 0.14
+    },
+    "cat-2-line": {
+      "mix": [
+        "cat-2",
+        "background"
+      ],
+      "p": 0.35
+    },
+    "cat-3-subtle": {
+      "mix": [
+        "cat-3",
+        "background"
+      ],
+      "p": 0.14
+    },
+    "cat-3-line": {
+      "mix": [
+        "cat-3",
+        "background"
+      ],
+      "p": 0.35
+    },
+    "cat-4-subtle": {
+      "mix": [
+        "cat-4",
+        "background"
+      ],
+      "p": 0.14
+    },
+    "cat-4-line": {
+      "mix": [
+        "cat-4",
+        "background"
+      ],
+      "p": 0.35
+    },
+    "cat-5-subtle": {
+      "mix": [
+        "cat-5",
+        "background"
+      ],
+      "p": 0.14
+    },
+    "cat-5-line": {
+      "mix": [
+        "cat-5",
+        "background"
+      ],
+      "p": 0.35
+    },
+    "cat-6-subtle": {
+      "mix": [
+        "cat-6",
+        "background"
+      ],
+      "p": 0.14
+    },
+    "cat-6-line": {
+      "mix": [
+        "cat-6",
+        "background"
+      ],
+      "p": 0.35
+    },
+    "cat-7-subtle": {
+      "mix": [
+        "cat-7",
+        "background"
+      ],
+      "p": 0.14
+    },
+    "cat-7-line": {
+      "mix": [
+        "cat-7",
+        "background"
+      ],
+      "p": 0.35
+    },
+    "cat-8-subtle": {
+      "mix": [
+        "cat-8",
+        "background"
+      ],
+      "p": 0.14
+    },
+    "cat-8-line": {
+      "mix": [
+        "cat-8",
+        "background"
+      ],
+      "p": 0.35
+    },
+    "scroll-hint": {
+      "mix": [
+        "foreground",
+        "transparent"
+      ],
+      "p": 0.14
+    }
+  }
+}

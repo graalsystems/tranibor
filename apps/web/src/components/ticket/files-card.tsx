@@ -74,7 +74,7 @@ export function FilesCard({
               className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2"
             >
               <a
-                className="break-all font-mono text-accent underline"
+                className="break-all font-mono text-primary-text underline"
                 href={artifactDownloadUrl(
                   itemId,
                   `${file.name}@${file.version}`,

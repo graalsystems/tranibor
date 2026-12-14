@@ -1,0 +1,14 @@
+{
+  "name": "graal-default",
+  "description": "The graal theme itself (extends: null)",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "graal",
+        "extends": null
+      }
+    }
+  ]
+}

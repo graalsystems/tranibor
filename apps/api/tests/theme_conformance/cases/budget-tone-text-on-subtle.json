@@ -1,0 +1,18 @@
+{
+  "name": "budget-tone-text-on-subtle",
+  "description": "Tinted text on its tinted background",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "tokens": {
+          "dark": {
+            "warning-subtle": "#c88a50"
+          }
+        }
+      }
+    }
+  ]
+}

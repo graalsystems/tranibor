@@ -719,7 +719,7 @@ function InstallForm({
           </label>
           <p
             className={
-              serverInvalid ? "text-xs text-danger" : "text-xs text-ink-muted"
+              serverInvalid ? "text-xs text-danger-text" : "text-xs text-ink-muted"
             }
           >
             {t("assistants.mcp.gatewayHint")}

@@ -44,7 +44,7 @@ export function LanguagePicker({ className }: { className?: string }) {
             "inline-flex cursor-pointer items-center rounded px-2 py-1 text-[11px] pointer-coarse:min-h-11",
             "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus",
             locale === value
-              ? "bg-accent-soft text-accent-strong"
+              ? "bg-primary-subtle text-primary-text"
               : "text-ink-muted hover:text-ink",
           )}
         >

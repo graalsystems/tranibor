@@ -16,5 +16,5 @@ export async function chooseTheme(page: Page, name: "Dark" | "Light" | "System",
     })
     .toBe(true);
   await radio.check({ force: true });
-  await expect(page.locator("html")).toHaveAttribute("data-theme", applied);
+  await expect(page.locator("html")).toHaveAttribute("data-mode", applied);
 }

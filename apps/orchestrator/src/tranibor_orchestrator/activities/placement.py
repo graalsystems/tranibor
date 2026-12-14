@@ -36,6 +36,7 @@ import structlog
 from sqlalchemy import select
 from temporalio.exceptions import ApplicationError
 from tranibor_api.db.models import WorkItem
+from tranibor_api.services import lent_subscriptions
 from tranibor_api.services.run_placement import (
     accepted_holder,
     acting_for,
@@ -53,6 +54,7 @@ from tranibor_core.placement import (
     NATIVE,
     NATIVE_ACCEPTED,
     NEVER,
+    PLATFORM,
     PREFERRED,
     Placement,
     PlacementRefused,
@@ -143,6 +145,9 @@ async def place_run(
             facts=facts,
             shared=shared,
             project_subscriptions=bool(getattr(bundle, "org_project_subscriptions", False)),
+            # What the work owner lent to the platform's executors (ADR 0297): theirs, never the
+            # initiator's; the store's metadata, no value. None where the deployment serves none.
+            lent=await _lent(session, bundle.project.org_id, owner),
         )
     except PlacementRefused as refusal:
         logger.info(
@@ -181,6 +186,15 @@ async def place_run(
     return placed
 
 
+async def _lent(session: Any, org_id: str, owner: str | None) -> frozenset[str] | None:
+    """The providers the run's work owner lent a subscription of to the platform's executors (ADR 0297):
+    theirs alone, the store's metadata, no value. None where the deployment serves none, and placement then
+    reads and says nothing of a lent subscription."""
+    if not lent_subscriptions.served():
+        return None
+    return await lent_subscriptions.lent_providers(session, org_id, owner)
+
+
 async def hold_the_holder(session: Any, bundle: Any, item: Any, placement: Placement) -> None:
     """Keep the item's holder what the placement read until this activity's transaction commits (ADR 0248 §8).
     A hand-over's write waits for the `FOR SHARE` taken here, then sweeps the runs in flight and finds this
@@ -217,9 +231,20 @@ async def record_placement(session: Any, run: Any, placement: Placement) -> None
 
 
 def placed_on_a_runner(run: Any) -> bool:
-    """The run was placed on a person's runner, on their subscription."""
+    """The run was placed on a person's runner, on their subscription. A subscription run recorded with no
+    place was placed before places were recorded, on a runner; one recorded on the platform is on a
+    subscription its work owner lent (`on_a_lent_subscription`), and is not."""
     return run is not None and (
-        outpost_of(run.executed_at) is not None or run.credential == RunCredential.SUBSCRIPTION.value
+        outpost_of(run.executed_at) is not None
+        or (run.credential == RunCredential.SUBSCRIPTION.value and run.executed_at != PLATFORM)
+    )
+
+
+def on_a_lent_subscription(run: Any) -> bool:
+    """The run was placed on the platform's executor, on the subscription its work owner lent to it
+    (ADR 0297 §1), as its row records it."""
+    return (
+        run is not None and run.executed_at == PLATFORM and run.credential == RunCredential.SUBSCRIPTION.value
     )
 
 
@@ -249,6 +274,11 @@ def start_facts(
         facts["subscription_provider"] = provider.value if provider is not None else None
         if policy.placement == PREFERRED:
             facts["queue_timeout_minutes"] = min(queue_minutes, policy.prefer_wait_minutes)
+    elif on_a_lent_subscription(run):
+        # The platform's executor takes it, under the deployment's own isolation; only the vendor is said
+        # here. The token itself is opened by `start_run`, never carried by a fact (ADR 0297 §5).
+        provider = provider_of(run.backend)
+        facts["subscription_provider"] = provider.value if provider is not None else None
     return facts
 
 
@@ -257,6 +287,7 @@ __all__ = [
     "JOB_BACKEND",
     "REFUSED_TYPE",
     "hold_the_holder",
+    "on_a_lent_subscription",
     "place_run",
     "placed_mode",
     "placed_on_a_runner",

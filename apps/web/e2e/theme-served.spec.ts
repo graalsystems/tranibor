@@ -22,7 +22,7 @@ test("the sample theme changes the page: colours, title font, name, favicon, def
   await page.goto("/projects");
 
   // default_mode: light, with no stored preference.
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(page.locator("html")).toHaveAttribute("data-mode", "light");
   await expect(page.locator("html")).toHaveAttribute("data-default-theme", "light");
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(247, 249, 248)");
   expect(await page.evaluate(() => getComputedStyle(document.querySelector("h1")!).fontFamily)).toMatch(/^"?Sample Serif/);
@@ -57,5 +57,5 @@ test("the person's own choice still wins over the theme's default mode", async (
   await chooseTheme(page, "Dark", "dark");
   expect(await page.evaluate(() => localStorage.getItem("tranibor.theme"))).toBe("dark");
   await page.reload();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator("html")).toHaveAttribute("data-mode", "dark");
 });
