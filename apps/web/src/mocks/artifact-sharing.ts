@@ -29,7 +29,7 @@ export type Around = {
   /** The demo person, who an artifact is not shared with: they already read it. */
   me: string;
   members: readonly { user_id?: string | null; email?: string | null }[];
-  projects: readonly { slug: string; name?: string | null }[];
+  projects: readonly { slug: string; name?: string | null; status?: string | null }[];
   now: () => string;
 };
 
@@ -85,37 +85,45 @@ const refuse = (status: number, title: string, detail: string, more: Record<stri
 const without = (thing: object, key: string) => Object.fromEntries(Object.entries(thing).filter(([name]) => name !== key));
 const missing = (id: string): never => refuse(404, "Not Found", `Artifact ${id} not found`, {});
 
-/** What the organisation lets be shared, and the second confirmation of a restricted version: the API's refusals. */
-function allowed(around: Around, artifact: HeldArtifact, version: number, confirmed: boolean): void {
+/** What the organisation lets be shared: the first of the API's refusals. The version, for what is asked next. */
+function allowed(around: Around, artifact: HeldArtifact, version: number): Artifact {
   const revision = artifact.versions.items.find((each) => each.version === version) ?? missing(artifact.id);
   const setting = around.sharing();
   if (setting === "off") refuse(403, "Forbidden", "your organisation does not let its members share artifacts", { code: "sharing_off" });
-  if (!revision.restricted) return;
-  if (setting === "not_restricted") {
+  if (revision.restricted && setting === "not_restricted") {
     refuse(403, "Forbidden", `version ${version} was written after a restricted read`, { code: "restricted_not_shared", version });
   }
-  if (!confirmed) {
-    const restricted_sources = (revision.provenance?.sources ?? []).filter((source) => source.restricted).map((source) => source.label);
-    refuse(409, "State conflict", `version ${version} was written after a restricted read`, { code: "restricted_confirmation_required", version, restricted_sources });
-  }
+  return revision;
+}
+
+/** The second confirmation of a restricted version, asked last: a person confirms a share that then happens. */
+function confirmed(revision: Artifact, confirm: boolean): void {
+  if (!revision.restricted || confirm) return;
+  const { version } = revision;
+  const restricted_sources = (revision.provenance?.sources ?? []).filter((source) => source.restricted).map((source) => source.label);
+  refuse(409, "State conflict", `version ${version} was written after a restricted read`, { code: "restricted_confirmation_required", version, restricted_sources });
 }
 
 /** The subject as the API stores it and the name a person reads for it; 422 for what does not exist, in the same words. */
 function subjectOf(around: Around, body: ArtifactGrantCreate): Pick<ArtifactGrant, "subject_type" | "subject" | "display"> {
   const named = (body.subject ?? "").trim();
-  const unknown = (): never => refuse(422, "Unprocessable Entity", `unknown ${body.subject_type} in ${around.org.slug}: ${named}`, {});
+  const unknown = (): never => refuse(422, "Unprocessable Entity", `unknown ${body.subject_type} in ${around.org.slug}: ${named}`, { code: "unknown_subject" });
   if (body.subject_type === "org") return { subject_type: "org", subject: around.org.slug, display: around.org.name };
-  if (!named) return unknown();
+  if (!named) return refuse(422, "Unprocessable Entity", `a \`${body.subject_type}\` grant names its subject`, {});
   if (body.subject_type === "user") {
     const member = around.members.find((each) => each.user_id === named || (each.email ?? "").toLowerCase() === named.toLowerCase());
-    if (!member?.user_id || member.user_id === around.me) return unknown();
+    if (!member?.user_id) return unknown();
+    if (member.user_id === around.me) return refuse(422, "Unprocessable Entity", "an artifact is not shared with its owner: you already read it", { code: "subject_is_owner" });
     return { subject_type: "user", subject: member.user_id, display: member.email ?? member.user_id };
   }
   if (body.subject_type === "project") {
-    const project = around.projects.find((each) => each.slug === named) ?? unknown();
+    const project = around.projects.find((each) => each.slug === named && each.status !== "archived") ?? unknown();
     return { subject_type: "project", subject: project.slug, display: project.name ?? project.slug };
   }
-  return { subject_type: "group", subject: named, display: named };
+  // One spelling: a group named with this organisation's prefix is stored under its bare name; another's is unknown.
+  const [prefix, org, ...group] = named.split(":");
+  const bare = prefix === "tranibor" && org ? (org === around.org.slug && group.join(":")) || unknown() : named;
+  return { subject_type: "group", subject: bare, display: bare };
 }
 
 function grantsOf(around: Around, artifact: HeldArtifact) {
@@ -154,7 +162,7 @@ export function artifactSharingApi(method: string, bare: string, body: unknown, 
   if (what === "publish" && method === "POST") {
     const asked = body as ArtifactPublish;
     if (shared.length === 0) refuse(409, "State conflict", "this artifact is shared with nobody", { code: "not_shared" });
-    allowed(around, artifact, asked.version, asked.confirm_restricted === true);
+    confirmed(allowed(around, artifact, asked.version), asked.confirm_restricted === true);
     if (artifact.published_version !== asked.version) Object.assign(artifact, { published_version: asked.version, published_at: around.now() });
     return without(artifact, "versions");
   }
@@ -164,13 +172,15 @@ export function artifactSharingApi(method: string, bare: string, body: unknown, 
     const asked = body as ArtifactGrantCreate;
     const first = shared.length === 0;
     // A confirmation is of one version: the API refuses one that names none.
-    if (asked.confirm_restricted === true && asked.version == null) refuse(422, "Unprocessable Entity", "`confirm_restricted` names the version it confirms: send `version`", {});
+    if (asked.confirm_restricted === true && asked.version == null) refuse(422, "Unprocessable Entity", "`confirm_restricted` names the version it confirms: send `version`", { code: "confirmation_names_no_version" });
     if (!first && asked.version != null && asked.version !== artifact.published_version) {
       refuse(409, "State conflict", `version ${artifact.published_version} is the one published`, { code: "already_published", published_version: artifact.published_version });
     }
     const version = first ? (asked.version ?? artifact.version) : (artifact.published_version ?? artifact.version);
-    allowed(around, artifact, version, asked.confirm_restricted === true);
+    // Refused in the API's order: the setting, the subject, and last the confirmation.
+    const revision = allowed(around, artifact, version);
     const subject = subjectOf(around, asked);
+    confirmed(revision, asked.confirm_restricted === true);
     if (!shared.some((each) => each.subject_type === subject.subject_type && each.subject === subject.subject)) {
       if (shared.length >= 100) refuse(409, "State conflict", "this artifact is already shared with 100 subjects", { code: "too_many_grants" });
       serial += 1;

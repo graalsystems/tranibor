@@ -136,7 +136,7 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // dependency.
 // 2026-12-14 (S95-07, ADR 0295 §7 to §11): 4025 -> 4075 kB. The stack under it measured 4020 kB (S95-06); the share
 // dialog, the artifact's own page, what is shared with the person, the organisation's sharing card and their English
-// and French messages bring 31 kB: the build measures 4051 kB, with no new dependency. 4050 would not hold it.
+// and French messages bring 32 kB: the build measures 4052 kB, with no new dependency. 4050 would not hold it.
 const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4075);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
