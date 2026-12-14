@@ -98,7 +98,7 @@ async def test_the_index_says_the_organisations_name_for_a_connector(
     idp: Any,
     small_limit: None,
 ) -> None:
-    """A question that says "Keystone" finds the tools of the connector the organisation calls so (ADR 0292)."""
+    """A question that says "Keystone" finds the tools of the connector called so (ADR 0292)."""
     await _house(client)
     await _declare(client)
     renamed = await client.patch(f"{ORG}/connectors/{SUPPLIER}", json={"title": "Keystone"})

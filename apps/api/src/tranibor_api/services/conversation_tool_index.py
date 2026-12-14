@@ -88,10 +88,7 @@ class ToolIndex:
         """`load_tools`, in the same bytes from one turn to the next while the connectors do not change."""
         return LoopTool(
             TOOL_NAME,
-            _INTRO
-            + "\n".join(
-                f"[{service}]\n" + "\n".join(sorted(self.lines[service])) for service in sorted(self.lines)
-            ),
+            _INTRO + "\n".join(f"[{n}]\n" + "\n".join(sorted(self.lines[n])) for n in sorted(self.lines)),
             {
                 "type": "object",
                 "properties": {
