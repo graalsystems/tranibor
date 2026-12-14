@@ -1,0 +1,569 @@
+# SPDX-License-Identifier: Apache-2.0
+"""A page or a diagram a model wrote is opened by whoever may read it, in their browser session, and what let
+it be opened is asked again each time (S95-15, ADR 0296 points 1, 2, 3, 6 and 11).
+
+Everything goes through the real application: the address is asked of the API by a signed-in browser, and
+opened on the content host, told by its `Host` header, by a browser without a cookie. What the frame then lets
+the page do is the browsers' to say: `apps/web/e2e-pages/`.
+
+The whole module runs a second time on PostgreSQL under row-level security
+(`TRANIBOR_TEST_SUITE_ON_POSTGRES=1`), and `test_artifact_pages_postgres.py` holds the parts of it that the
+database's policies decide.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import pytest
+from httpx import AsyncClient
+from sqlalchemy import select, update
+from tranibor_adapters.fakes import FakeObjectStore
+from tranibor_api.config import get_settings, reset_settings_cache
+from tranibor_api.content import headers as policy
+from tranibor_api.content import tokens
+from tranibor_api.services import artifact_pages, person_artifacts
+
+from .kits.artifact_pages import (
+    API,
+    CLEAN,
+    CONSOLE,
+    CONTENT,
+    DIAGRAM,
+    ORIGIN,
+    OWNER,
+    PAGE,
+    READER,
+    Enter,
+    a_page,
+    a_runs_output,
+    an_organisation,
+    another_browser,
+    ask,
+    ask_item,
+    opened,
+    shape,
+    token_of,
+)
+from .kits.artifacts import _work_item
+from .kits.person_artifacts import _ids, _revisions, _write
+
+pytestmark = pytest.mark.usefixtures("content_host")
+
+FILE = {"kind": "file", "ref": {"file": "f1"}, "label": "salaries.xlsx", "restricted": False}
+WEB = {"kind": "web", "ref": {"host": "example.org"}, "label": "example.org", "restricted": False}
+
+
+async def _change(model: Any, where: Any, **values: Any) -> None:
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        await session.execute(update(model).where(where).values(**values))
+
+
+async def _organisation(value: object) -> None:
+    from tranibor_api.db.models import Organization
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        organisation = (
+            await session.execute(select(Organization).where(Organization.slug == "northwind"))
+        ).scalar_one()
+        organisation.settings = {**(organisation.settings or {}), "artifacts.pages": value}
+
+
+async def _share(owner: AsyncClient, head: str, email: str) -> str:
+    _, user_id = await _ids(email)
+    shared = await owner.post(
+        f"{API}/artifacts/{head}/grants", json={"subject_type": "user", "subject": user_id}
+    )
+    assert shared.status_code == 201, shared.text
+    return next(str(grant["id"]) for grant in shared.json()["grants"] if grant["subject"] == user_id)
+
+
+async def _refused(client: AsyncClient, token: str) -> None:
+    """Both parts give the one refusal of the content host, which says nothing."""
+    for part in ("s", "p"):
+        answer = await opened(client, token, part)
+        assert (answer.status_code, answer.content) == (404, policy.REFUSAL), part
+
+
+# ───────────────────────── the address, and what it opens ─────────────────────────
+
+
+async def test_the_owner_opens_the_shell_then_the_bytes_of_the_page(
+    client: AsyncClient, people: Enter, page_store: FakeObjectStore
+) -> None:
+    owner = await people(OWNER)
+    head = await a_page(page_store)
+    answer = await ask(owner, head)
+    token = token_of(answer)
+    expires = datetime.fromisoformat(answer.json()["expires_at"])
+    assert timedelta(seconds=280) < expires - datetime.now(UTC) <= timedelta(seconds=300)
+
+    shell = await opened(client, token, "s")
+    assert shell.status_code == 200, shell.text
+    assert f'src="https://{CONTENT}/p/{token}"' in shell.text and "MARMOTFALCON" not in shell.text
+    assert f"frame-ancestors {CONSOLE}" in shell.headers["content-security-policy"]
+    page = await opened(client, token)
+    assert (page.status_code, page.content) == (200, PAGE)
+    assert page.headers["content-security-policy"].startswith("sandbox allow-scripts; default-src 'none'")
+    for served in (shell, page):
+        assert served.headers["cache-control"] == "no-store" and "set-cookie" not in served.headers
+
+
+async def test_a_diagram_is_drawn_by_the_platforms_page_and_its_text_is_never_markup(
+    client: AsyncClient, people: Enter, page_store: FakeObjectStore
+) -> None:
+    hostile = "flowchart LR\n  A[\"</script><script>alert('&lt;')</script><!--\"] --> B\n"
+    owner = await people(OWNER)
+    head = await a_page(page_store, type_="mermaid", data=hostile.encode(), layout="diagram")
+    page = await opened(client, token_of(await ask(owner, head)))
+    assert page.status_code == 200
+    assert '"securityLevel: "strict"' not in page.text and 'securityLevel: "strict"' in page.text
+    assert 'src="/libs/mermaid-tiny-12.4.1.min.js"' in page.text
+    held = page.text.partition('<script type="application/json" id="source">')[2].partition("</script>")[0]
+    assert json.loads(held) == hostile
+    assert not {"<", ">", "&"} & set(held), "no parser of HTML ends the element early"
+    library = await opened(client, "x", part="libs/mermaid-tiny-12.4.1.min.js?")
+    assert library.status_code == 200 and library.headers["content-type"].startswith("text/javascript")
+
+
+async def test_the_shell_names_the_console_the_person_is_on(
+    client: AsyncClient, people: Enter, page_store: FakeObjectStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An organisation's own verified host (ADR 0175) is a console too; an origin nobody verified is not."""
+    from tranibor_api import origin_guard
+
+    async def ours(origin: str, *_: Any) -> bool:
+        return origin == "https://ai.northwind.example"
+
+    monkeypatch.setattr(origin_guard, "tenant_origin_allowed", ours)
+    owner = await people(OWNER)
+    head = await a_page(page_store)
+    for origin, framed_by in {
+        "https://ai.northwind.example": "https://ai.northwind.example",
+        CONSOLE: CONSOLE,
+        "null": CONSOLE,
+    }.items():
+        asked = await ask(owner, head, Origin=origin)
+        if asked.status_code == 403:  # the guard on every change refuses `null` before the route
+            assert origin == "null"
+            continue
+        for part in ("s", "p"):
+            csp = (await opened(client, token_of(asked), part)).headers["content-security-policy"]
+            assert csp.split("frame-ancestors ")[1].split()[-1] == framed_by, (origin, part)
+
+
+# ───────────────────────── who may ask ─────────────────────────
+
+
+async def test_the_matrix_of_a_persons_page(
+    client: AsyncClient, people: Enter, page_store: FakeObjectStore
+) -> None:
+    """The owner, for each version; a reader, for the published one; nobody else, administrators included."""
+    await an_organisation("acme")
+    owner, reader = await people(OWNER), await people(READER)
+    boss = await people("boss@northwind.dev", org_role="org_admin")
+    stranger = await people("stranger@acme.dev", org_role="org_admin", org="acme")
+    head = await a_page(page_store)
+    await _share(owner, head, READER)
+    assert await _write_again(page_store) == 2
+
+    codes = {
+        name: [(await ask(person, head, version)).status_code for version in (1, 2, 3)]
+        for name, person in {"owner": owner, "reader": reader, "boss": boss, "stranger": stranger}.items()
+    }
+    assert codes == {
+        "owner": [200, 200, 404],
+        "reader": [200, 404, 404],
+        "boss": [404, 404, 404],
+        "stranger": [404, 404, 404],
+    }
+    async with another_browser(client) as nobody:
+        assert (await ask(nobody, head)).status_code == 401
+    assert (await opened(client, token_of(await ask(reader, head)))).content == PAGE
+
+
+async def _write_again(page_store: FakeObjectStore) -> int:
+    _, version = await _write(
+        page_store, OWNER, ORIGIN, "sales", type_="html", data=PAGE + b"<!-- 2 -->", provenance=CLEAN
+    )
+    return version
+
+
+async def test_the_matrix_of_a_runs_page(
+    client: AsyncClient, admin: str, project: dict[str, Any], people: Enter, page_store: FakeObjectStore
+) -> None:
+    """Whoever reads the project's work items; nobody else."""
+    item = await _work_item(client, project)
+    await a_runs_output(page_store, project, item)
+    await a_runs_output(page_store, project, item, name="flow", type_="mermaid", data=DIAGRAM)
+    member = await people(READER, org_role=None, projects={project["slug"]: "viewer"})
+    outsider = await people(OWNER, org_role=None)
+    for person, expected in ((client, 200), (member, 200), (outsider, 403)):
+        read = await person.get(f"{API}/work-items/{item['id']}/artifacts/dashboard")
+        assert (await ask_item(person, item["id"])).status_code == read.status_code == expected
+    async with another_browser(client) as nobody:
+        assert (await ask_item(nobody, item["id"])).status_code == 401
+    for ref in ("absent", "dashboard@2"):
+        assert (await ask_item(member, item["id"], ref)).status_code == 404, ref
+    assert (await opened(client, token_of(await ask_item(member, item["id"])))).content == PAGE
+    drawn = await opened(client, token_of(await ask_item(member, item["id"], "flow@1")))
+    assert "A[Order] --\\u003e B[Invoice]" in drawn.text
+
+
+async def test_an_api_token_gets_no_address(
+    client: AsyncClient, admin: str, project: dict[str, Any], page_store: FakeObjectStore
+) -> None:
+    """It reads the artifact; it has no browser session to bind an address to."""
+    head = await a_page(page_store, "admin@northwind.dev")
+    item = await _work_item(client, project)
+    await a_runs_output(page_store, project, item)
+    made = await client.post(f"{API}/me/tokens", json={"name": "ci", "expires_in_days": 1})
+    bearer = {"Authorization": f"Bearer {made.json()['token']}"}
+    async with another_browser(client) as script:
+        assert (await script.get(f"{API}/artifacts/{head}", headers=bearer)).status_code == 200
+        for refused in (await ask(script, head, **bearer), await ask_item(script, item["id"], **bearer)):
+            assert (refused.status_code, refused.json()["code"]) == (403, "no_browser_session")
+
+
+# ───────────────────────── what does not run, and why ─────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("written", "code"),
+    [
+        ({"restricted": True}, "restricted"),
+        ({"restricted": True, "provenance": None}, "restricted"),
+        ({"provenance": None}, "provenance_unknown"),
+        ({"provenance": {}}, "provenance_unknown"),
+        ({"provenance": {**CLEAN, "truncated": True}}, "provenance_unknown"),
+        ({"provenance": {"sources": [], "tainted": False}}, "provenance_unknown"),
+        ({"provenance": {"sources": [], "truncated": False}}, "provenance_unknown"),
+        ({"provenance": {**CLEAN, "tainted": "no"}}, "provenance_unknown"),
+        ({"provenance": {**CLEAN, "sources": None}}, "provenance_unknown"),
+        ({"provenance": {**CLEAN, "sources": ["web"]}}, "provenance_unknown"),
+        ({"provenance": {**CLEAN, "tainted": True}}, "tainted"),
+        ({"provenance": {**CLEAN, "tainted": True, "truncated": True}}, "tainted"),
+        ({"provenance": {**CLEAN, "sources": [FILE]}}, "tainted"),
+        ({"provenance": {**CLEAN, "sources": [{**WEB, "restricted": True}]}}, "restricted"),
+        ({"provenance": {**CLEAN, "sources": [{"kind": "web"}]}}, "restricted"),
+        ({"provenance": {**CLEAN, "sources": [WEB]}}, None),
+        ({"type_": "svg", "data": b"<svg xmlns='http://www.w3.org/2000/svg'/>"}, "not_a_page"),
+    ],
+)
+@pytest.mark.parametrize("type_", ["html", "mermaid"])
+async def test_what_a_persons_revision_records_decides(
+    people: Enter, page_store: FakeObjectStore, written: dict[str, Any], code: str | None, type_: str
+) -> None:
+    """Fail closed (point 2): a revision runs when its provenance proves that the discussion had read no
+    restricted source and no file, and one that records nothing (written before S95-05) does not."""
+    owner = await people(OWNER)
+    data = PAGE if type_ == "html" else DIAGRAM
+    head = await a_page(page_store, **{"type_": type_, "data": data, **written})
+    asked = await ask(owner, head)
+    if code is None:
+        token_of(asked)
+        return
+    status = artifact_pages.REFUSALS[code][0]
+    assert (asked.status_code, asked.json().get("code")) == (status, code), asked.text
+    assert asked.json()["detail"] == artifact_pages.REFUSALS[code][1]
+
+
+async def test_markdown_is_not_a_page(people: Enter, page_store: FakeObjectStore) -> None:
+    owner = await people(OWNER)
+    head = await a_page(page_store, type_="markdown", data=None, content="# Plan", layout="document")
+    refused = await ask(owner, head)
+    assert (refused.status_code, refused.json()["code"]) == (422, "not_a_page")
+
+
+async def test_a_deployment_without_a_content_host_gives_no_address(
+    people: Enter, page_store: FakeObjectStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    owner = await people(OWNER)
+    head = await a_page(page_store)
+    monkeypatch.setenv("TRANIBOR_CONTENT_ORIGIN", "")
+    reset_settings_cache()
+    refused = await ask(owner, head)
+    assert (refused.status_code, refused.json()["code"]) == (409, "no_content_origin")
+
+
+async def test_bytes_that_changed_or_are_gone_get_no_address(
+    people: Enter, page_store: FakeObjectStore
+) -> None:
+    owner = await people(OWNER)
+    head = await a_page(page_store)
+    (row,) = await _revisions(head)
+    page_store.tamper(row.storage_key, PAGE + b"<script>changed()</script>")
+    refused = await ask(owner, head)
+    assert (refused.status_code, refused.json()["code"]) == (409, "altered")
+    page_store.forget(row.storage_key)
+    assert (await ask(owner, head)).json()["code"] == "altered"
+
+
+async def test_a_page_is_at_most_two_mebibytes(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    people: Enter,
+    page_store: FakeObjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """One of a person is not written past it; one a run left is a download."""
+    heavy = PAGE + b" " * person_artifacts.MAX_PAGE_BYTES
+    with pytest.raises(person_artifacts.ArtifactRefusedError, match="at most 2 MiB"):
+        await people(OWNER)
+        await a_page(page_store, data=heavy)
+    item = await _work_item(client, project)
+    await a_runs_output(page_store, project, item, data=heavy)
+    refused = await ask_item(client, item["id"])
+    assert (refused.status_code, refused.json()["code"]) == (422, "too_large")
+
+
+async def test_a_restricted_work_item_and_a_file_handed_to_it_do_not_run(
+    client: AsyncClient, admin: str, project: dict[str, Any], page_store: FakeObjectStore
+) -> None:
+    from tranibor_api.db.models import ArtifactRecord, WorkItem
+
+    item = await _work_item(client, project)
+    await a_runs_output(page_store, project, item)
+    token = token_of(await ask_item(client, item["id"]))
+    assert (await opened(client, token)).status_code == 200
+    for producer in ("person:u1", "a2a:t1"):
+        await _change(ArtifactRecord, ArtifactRecord.work_item_id == item["id"], run_id=producer)
+        handed = await ask_item(client, item["id"])
+        assert (handed.status_code, handed.json()["code"]) == (403, "handed_file"), producer
+        await _refused(client, token)
+    await _change(ArtifactRecord, ArtifactRecord.work_item_id == item["id"], run_id="run-pages")
+    assert (await opened(client, token)).status_code == 200, "the same address, once it is an output again"
+    await _change(WorkItem, WorkItem.id == item["id"], restricted_knowledge=["salaries"])
+    marked = await ask_item(client, item["id"])
+    assert (marked.status_code, marked.json()["code"]) == (403, "restricted"), "its reader still reads it"
+    await _refused(client, token)
+
+
+# ───────────────────────── asked again when the address is opened ─────────────────────────
+
+
+async def _stop(value: object) -> None:
+    await _organisation(value)
+
+
+async def _of(head: str, **values: Any) -> None:
+    from tranibor_api.db.models import ArtifactRecord
+
+    await _change(ArtifactRecord, ArtifactRecord.head_id == head, **values)
+
+
+async def _ended(browser: AsyncClient) -> None:
+    assert (await browser.post(f"{API}/auth/logout")).status_code == 204
+
+
+async def _expired() -> None:
+    from tranibor_api.db.models import UserSession
+
+    await _change(
+        UserSession, UserSession.id.is_not(None), expires_at=datetime.now(UTC) - timedelta(minutes=1)
+    )
+
+
+async def _erased(owner: AsyncClient, head: str) -> None:
+    assert (await owner.delete(f"{API}/artifacts/{head}")).status_code == 204
+
+
+Act = Callable[[AsyncClient, AsyncClient, str, str, FakeObjectStore], Awaitable[Any]]
+
+#: What closes an address already given, from the owner's or the platform's side: (owner, reader, head, grant,
+#: store). Each leaves everything else as it was.
+CLOSES: dict[str, Act] = {
+    "the reader signed out": lambda owner, reader, head, grant, store: _ended(reader),
+    "the session expired": lambda *_: _expired(),
+    "the reader left the organisation": lambda *_: shape(READER, None, {}, "northwind"),
+    "the owner unshared it": lambda owner, reader, head, grant, store: owner.delete(
+        f"{API}/artifacts/{head}/grants/{grant}"
+    ),
+    "the owner published another version": lambda owner, reader, head, grant, store: owner.post(
+        f"{API}/artifacts/{head}/publish", json={"version": 2}
+    ),
+    "the owner erased it": lambda owner, reader, head, grant, store: _erased(owner, head),
+    "the revision is restricted": lambda o, r, head, g, s: _of(head, restricted=True),
+    "its provenance is tainted": lambda o, r, head, g, s: _of(head, provenance={**CLEAN, "tainted": True}),
+    "its provenance is lost": lambda o, r, head, g, s: _of(head, provenance=None),
+    "its type changed": lambda o, r, head, g, s: _of(head, type="svg"),
+    "the organisation turned pages off": lambda *_: _stop("off"),
+    "the setting is not a value it knows": lambda *_: _stop("anything"),
+}
+
+
+@pytest.mark.parametrize("what", sorted(CLOSES))
+async def test_what_let_the_address_be_made_is_asked_again(
+    client: AsyncClient, people: Enter, page_store: FakeObjectStore, what: str
+) -> None:
+    owner, reader = await people(OWNER), await people(READER)
+    head = await a_page(page_store)
+    grant = await _share(owner, head, READER)
+    assert await _write_again(page_store) == 2
+    token = token_of(await ask(reader, head))
+    assert [(await opened(client, token, part)).status_code for part in ("s", "p")] == [200, 200]
+    done = await CLOSES[what](owner, reader, head, grant, page_store)
+    assert done is None or done.status_code < 300, done.text
+    await _refused(client, token)
+
+
+async def test_the_address_ends_after_five_minutes(
+    client: AsyncClient, people: Enter, page_store: FakeObjectStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    owner = await people(OWNER)
+    token = token_of(await ask(owner, await a_page(page_store)))
+    now = time.time()
+    monkeypatch.setattr(time, "time", lambda: now + 290)
+    assert (await opened(client, token)).status_code == 200, "opened again within its five minutes"
+    monkeypatch.setattr(time, "time", lambda: now + 301)
+    await _refused(client, token)
+
+
+async def test_bytes_changed_behind_the_platform_are_not_served(
+    client: AsyncClient, people: Enter, page_store: FakeObjectStore
+) -> None:
+    """Both ways: the object is not the row's any more, and the row is not the address's any more."""
+    from tranibor_contracts import artifact_digest
+
+    owner = await people(OWNER)
+    head = await a_page(page_store)
+    token = token_of(await ask(owner, head))
+    (row,) = await _revisions(head)
+    changed = PAGE + b"<script>changed()</script>"
+    page_store.tamper(row.storage_key, changed)
+    await _refused(client, token)
+    await _of(head, digest=artifact_digest(changed))
+    assert (await opened(client, token_of(await ask(owner, head)))).content == changed
+    await _refused(client, token)
+
+
+async def test_an_address_of_a_runs_page_ends_with_the_right_to_read_it(
+    client: AsyncClient, admin: str, project: dict[str, Any], people: Enter, page_store: FakeObjectStore
+) -> None:
+    item = await _work_item(client, project)
+    await a_runs_output(page_store, project, item)
+    member = await people(READER, org_role=None, projects={project["slug"]: "viewer"})
+    token = token_of(await ask_item(member, item["id"]))
+    assert (await opened(client, token)).content == PAGE
+    await _organisation("off")
+    await _refused(client, token)
+    await _organisation("on")
+    assert (await opened(client, token)).status_code == 200
+    await shape(READER, None, {}, "northwind")
+    await _refused(client, token)
+
+
+async def test_a_later_version_does_not_change_what_an_address_opens(
+    client: AsyncClient, admin: str, project: dict[str, Any], page_store: FakeObjectStore
+) -> None:
+    """Asked by the name alone, it is for the version the name meant then."""
+    item = await _work_item(client, project)
+    await a_runs_output(page_store, project, item)
+    token = token_of(await ask_item(client, item["id"], "dashboard"))
+    await a_runs_output(page_store, project, item, data=PAGE + b"<!-- 2 -->")
+    assert (await opened(client, token)).content == PAGE
+    assert (await opened(client, token_of(await ask_item(client, item["id"])))).content != PAGE
+
+
+# ───────────────────────── the request, and the token ─────────────────────────
+
+
+@pytest.mark.parametrize("dest", [None, "document", "script", "empty", "embed", "object", "frame", "IFRAME"])
+async def test_only_a_frame_opens_a_page(
+    client: AsyncClient, people: Enter, page_store: FakeObjectStore, dest: str | None
+) -> None:
+    """The address typed, followed, fetched or opened in a tab: the same refusal, with a live token."""
+    owner = await people(OWNER)
+    token = token_of(await ask(owner, await a_page(page_store)))
+    sent = {"Host": CONTENT} | ({} if dest is None else {"Sec-Fetch-Dest": dest})
+    for part in ("s", "p"):
+        answer = await owner.get(f"/{part}/{token}", headers=sent)
+        assert (answer.status_code, answer.content) == (404, policy.REFUSAL), part
+        assert answer.headers["content-security-policy"].startswith("sandbox; default-src 'none'")
+
+
+async def test_only_the_token_of_an_address_opens_a_page(
+    client: AsyncClient, people: Enter, page_store: FakeObjectStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The session's cookie, a value signed for something else, one signed elsewhere and one that was touched
+    open nothing; and an address is no session."""
+    from tranibor_api.security import read_session, sign_session
+
+    owner = await people(OWNER)
+    token = token_of(await ask(owner, await a_page(page_store)))
+    settings = get_settings()
+    claims = read_session(token, settings, purpose=tokens.PURPOSE)
+    assert claims is not None and (await opened(client, token)).status_code == 200
+    cookie = owner.cookies["tranibor_session"]
+    body, _, signature = token.rpartition(".")
+    foreign = [
+        cookie,
+        sign_session(claims, settings),
+        sign_session(claims, settings, purpose="embed-frame"),
+        sign_session({k: v for k, v in claims.items() if k != "digest"}, settings, purpose=tokens.PURPOSE),
+        f"{body}.{signature[:-2]}{'AA' if signature[-2:] != 'AA' else 'BB'}",
+        f"{body[:-2]}{'AA' if body[-2:] != 'AA' else 'BB'}.{signature}",
+    ]
+    for other in foreign:
+        await _refused(client, other)
+    async with another_browser(client) as thief:
+        thief.cookies.set("tranibor_session", token)
+        assert (await thief.get(f"{API}/me")).status_code == 401
+        bearer = {"Authorization": f"Bearer {token}"}
+        assert (await thief.get(f"{API}/me", headers=bearer)).status_code == 401
+    elsewhere = "another-installation-0123456789-0123456789"  # gitleaks:allow
+    monkeypatch.setenv("TRANIBOR_SESSION_SECRET", elsewhere)
+    reset_settings_cache()
+    await _refused(client, token)
+
+
+async def test_opening_a_page_says_nothing_to_a_log_and_is_not_a_first_read(
+    client: AsyncClient, people: Enter, page_store: FakeObjectStore
+) -> None:
+    """A reader's first read is noted when they read the artifact, not again when its frame loads."""
+    import structlog
+    from tranibor_api.db.models import ArtifactRead
+
+    from .kits.person_artifacts import _rows
+
+    owner, reader = await people(OWNER), await people(READER)
+    head = await a_page(page_store)
+    await _share(owner, head, READER)
+    token = token_of(await ask(reader, head))
+    noted = len(await _rows(ArtifactRead))
+    with structlog.testing.capture_logs() as logs:
+        assert (await opened(client, token)).status_code == 200
+    assert token not in json.dumps(logs, default=str)
+    assert len(await _rows(ArtifactRead)) == noted
+
+
+# ───────────────────────── its source, and no Office file ─────────────────────────
+
+
+@pytest.mark.parametrize(("type_", "data", "ext"), [("html", PAGE, "html"), ("mermaid", DIAGRAM, "mmd")])
+async def test_the_export_of_a_page_is_its_source(
+    people: Enter, page_store: FakeObjectStore, type_: str, data: bytes, ext: str
+) -> None:
+    owner = await people(OWNER)
+    layout = "page" if type_ == "html" else "diagram"
+    head = await a_page(page_store, type_=type_, data=data, layout=layout)
+    path = f"{API}/artifacts/{head}/versions/1/export"
+    for query in ("", "?format=md"):
+        source = await owner.get(f"{path}{query}")
+        assert (source.status_code, source.content) == (200, data)
+        assert source.headers["content-type"] == "text/plain; charset=utf-8", "never a page of this origin"
+        assert source.headers["content-disposition"] == f"attachment; filename*=UTF-8''Sales.{ext}"
+        assert source.headers["x-content-type-options"] == "nosniff"
+        assert "sandbox" in source.headers["content-security-policy"]
+    for office in ("pptx", "docx", "xlsx"):
+        refused = await owner.get(f"{path}?format={office}")
+        assert refused.status_code == 422
+        assert "its only export is its source" in refused.json()["detail"]

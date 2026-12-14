@@ -12,6 +12,7 @@ from tranibor_testkit.api import *  # noqa: F403 - the suite's fixtures, and the
 from tranibor_testkit.api import SUITE_ON_POSTGRES, login  # noqa: F401 - imported by `from .conftest`
 
 # Shared fixtures of the kits: every test module of the directory can use them by name.
+from .kits.artifact_pages import content_host, page_store, people  # noqa: F401
 from .kits.identity_seams import extended_client, identity_extension  # noqa: F401
 from .kits.mcp_two_organisations import two_organisations  # noqa: F401
 
