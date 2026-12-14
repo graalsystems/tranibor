@@ -222,6 +222,7 @@ A transition has `from` and `to`, and either `by` (an actor) or `via: release_tr
 | `inputs` | the documents and files the step receives |
 | `outputs` | the documents the step must produce |
 | `output_types` | the type of each output: `markdown`, `json`, `mermaid`, `sarif`, `text`, `csv`, `html`, `pdf`, `docx`, `xlsx`, `pptx`, `png`, `jpeg`, `gif`, `webp`, `svg`, `mp4`, `webm`, `file`, `diff`, `level`, `metric`, `keyvalue` |
+| `publish` | which outputs are shared with an audience once the step is accepted ([below](#publish)) |
 | `when` | take this transition only when the last step's outputs match ([below](#when)) |
 | `on_fail` | what happens when the step or a gate fails: `to`, `max_attempts`, `escalate_to` (all three required) |
 | `on_reject` | for a human step: the state a rejection sends the work item to |
@@ -241,6 +242,38 @@ Every key is an output name of the last step; every condition must hold. Among t
 leaving a state, the first whose `when` holds is taken, and one without `when` is the default. A
 condition is a value (equal), a list (one of), or an object of `equals`, `in`, `not_in`, `gt`, `gte`,
 `lt`, `lte`. A missing output never matches.
+
+### `publish`
+
+An output of a ticket is read by whoever reads its project. `publish` shares it further, by itself, with
+people who do not read the ticket: the key is an output's name, and `to` lists its audiences.
+
+```yaml
+  - id: t-write
+    from: todo
+    to: done
+    by: writer
+    outputs: [report]
+    publish:
+      report: { to: [project, { group: finance-readers }] }
+```
+
+An audience is `project` (the workflow's own), `organisation`, or `{ group: <name> }`, a group of the
+organisation, whose name may hold `{project}` for the project's slug. There is no word for a person, nor for
+anyone outside the organisation.
+
+- **When.** On an agent's or a job's transition, its own outputs, once the result is accepted and its gates
+  pass. On a person's transition, any output produced before it, once they approved. Nothing is published by a
+  step that fails, asks a question, is sent back or is not answered in time.
+- **What.** The output's latest version on the ticket, as a copy its readers open from their **Artifacts** page,
+  with nothing of the ticket. A level, a metric, a key-value and a diff are not shared.
+- **In whose name.** A person's, who reads the ticket then: whom the workflow already publishes this output
+  through, else the ticket's responsible person once they accepted it, else the person who started it. When there
+  is none, nothing is published.
+- **What it leaves to a person.** Restricted content is never published: the timeline asks somebody to share it by
+  hand. What its owner stopped sharing stays so until they share it again.
+
+Nothing of this fails the step. The ticket's timeline says what was published and to whom, or why it was not.
 
 ### `action`
 
@@ -412,6 +445,8 @@ Each problem has a code, a line and a column. The most frequent:
 | `workflow.no_verify_before_pr` | a pull request opened without a verification step (a warning) |
 | `workflow.no_diff_gate_at_merge` | a transition that merges with no gate read on the diff (a warning) |
 | `workflow.run_scope_on_system_step` | `scope_respected` without `over: work_item` on a transition the platform takes (a warning) |
+| `publish.undeclared`, `publish.type` | `publish` names an output the step does not produce, or one whose type is not shared |
+| `publish.sharing_off`, `publish.author`, `publish.unknown_group` | an audience whoever publishes the workflow could not share with by hand |
 | `gate.scope_over_unknown` | an `over` of `scope_respected` that is not `work_item` |
 
 The complete list is in [Error codes](errors.md#workflow-validation).

@@ -684,7 +684,9 @@ setting `TRANIBOR_CONVERSATION_JUDGE_MODEL`; empty, it is `default_model_profile
 else `platform/standard`. Tests script it on `FakeModelServer` (`say_for("conversation_judge", ...)`).
 
 A task's workflow (`tasks[].workflow`) must be a valid workflow (the workflow schema and its static rules):
-`tranibor plugin validate` refuses a stub, naming the file.
+`tranibor plugin validate` refuses a stub, naming the file. It runs in a personal space, where a transition's
+`publish:` has nobody to share with. A template's workflow has no author: `publish: { report: { to: [project] } }` is
+the only audience it may name ([`publish`](site/reference/workflow-yaml.md#publish)).
 #### Writes in a conversation
 
 A write need with `approval: inline` is offered to the agent as `<need>__<operation>` (the agent's `mcp_servers`

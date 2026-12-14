@@ -372,6 +372,24 @@ share from it, are **the application's alone**: a session that states a reader's
 selects the published copy of a ticket marked since. Each share and publication names the ticket in its audit
 row.
 
+### An output a workflow publishes by itself
+
+A workflow may declare that an output is published to an audience when its step is accepted (`publish:` on a
+transition, ADR 0295 §14). It is the share above, **made in a person's name** and refused wherever theirs would be:
+
+| Question | Answer |
+|---|---|
+| Who is acting | The owner of the copy the workflow already publishes through, else the ticket's responsible person once they **accepted** it, else the person who started the ticket; each only while they hold a role in the organisation and read the ticket **at that step**. Otherwise nobody, and nothing is published. Never a machine account, the workflow's author or the platform |
+| To whom | The workflow's project, a group, or the organisation: the contract has no word for a person, nor for anyone outside. A workflow that names a group or the organisation is refused (422 `publish.*`) when whoever saves it could not share with them by hand; a machine account and a template name the project alone. The audience, the group and `artifacts.sharing` are asked again at every step, for the person acted for |
+| Restricted content | Never published: confirming it is a person's, by hand |
+| The owner took it back | A subject they stopped sharing with, or a copy they unshared altogether or erased, stays so until they share again by hand (`output_publications`, one row per ticket, output and owner, which only its owner's session and the platform's select). No other person is made to share it instead while they qualify |
+| What tells | `artifact.share` and `artifact.publish` in the audit log, with no actor and, in their detail, the workflow, its version, the transition and whom it acted for; the event `tranibor.workitem.output_published`, or `output_not_published` with the reason, which the ticket's timeline writes as a sentence |
+
+**Whoever may write a project's workflow may therefore publish its tickets' outputs in the name of those who accept or
+start them**, to audiences the writer and that person could both share with. Each person finds what was published for
+them on their Artifacts page. A person who reads the copy because its owner shared it by hand reads the versions the
+workflow publishes after it too: a head has one published version.
+
 ## Agents written in code
 
 A code agent ([ADR 0063](adr/0063-agents-written-in-code.md)) runs in the run's pod, in the sandbox,

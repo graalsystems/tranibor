@@ -209,6 +209,22 @@ transitions:
   - { id: t-finish, from: checkpoint, to: done, by: platform }
 ```
 
+### Publish an output when its step ends
+
+`publish` on a step shares one of its outputs, as you would by hand with **Share**, with the project, a group or
+the organisation. To publish what a person approved, write it on that person's step:
+
+```yaml
+transitions:
+  - { id: t-write, from: todo, to: to_review, by: writer, outputs: [report] }
+  - { id: t-approve, from: to_review, to: done, by: reviewer, on_reject: todo, publish: { report: { to: [organisation] } } }
+```
+
+You name only an audience you could share with yourself: saving the workflow refuses the others. The output is
+published in the name of the ticket's responsible person, or of the person who started it, and never by itself
+when its content is restricted. [Every rule](../reference/workflow-yaml.md#publish). The graph and the
+**Steps** tab keep the key and do not show it: write it in **YAML**.
+
 ## Route requests to the right workflow
 
 A project can have several workflows. On the **Workflows** page, the **Routing** card decides which one

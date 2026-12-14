@@ -201,6 +201,34 @@ Claude in its public documentation):
       key; the erasures that start from a work item call `person_artifacts.erase_copies`, which deletes the
       copies' bytes first. A retention that clears a work item's old artifacts does not: a shared copy is kept
       (point 6).
+
+    As built (S95-12): a transition declares `publish: { report: { to: [project, organisation, { group: <name> }] } }`,
+    an optional key of the workflow contract. It is the share above, made by the workflow in a person's name.
+    - **When**: once the step's result is accepted and its gates pass, or, on a person's transition, once they
+      approved. The interpreter alone knows that, so it calls, behind the marker `publish-outputs` asked only where
+      a transition declares the key, one activity per output after the state is written. A failure is recorded on
+      the ticket and never fails the step.
+    - **Who is acting**: the copy's owner is a person, with a role in the organisation, who reads the ticket now. In
+      order: the owner the workflow already publishes this output through; the responsible person once they
+      **accepted** (ADR 0247: an offer is no consent); the person who started the work item, as ADR 0097's rule
+      names them (a child's is its parent's); nobody, and then nothing is published. Never a machine account, the
+      workflow's author or the platform. So a responsible person who changes moves nothing while the first owner
+      qualifies: the readers keep one address. Once the owner no longer does (they left, or no longer read the
+      work item), the next person gets a copy of their own, **at a new address**; the former copy stays as its
+      owner left it and no longer moves. Publishing through somebody else's head was refused: the new person
+      would share what they do not own, or the former owner would answer for what they no longer read.
+    - **Whom**: the project, a group, or the organisation; the contract has no word for a person. Whoever saves the
+      workflow names a group or the organisation only as they could share with it by hand, so a machine account and
+      a template name the project alone; `artifacts.sharing: off` refuses them all. Every step asks again, of the
+      person it acts for.
+    - **What waits for a person**: restricted content. Nothing confirms it for them.
+    - **The owner's gesture wins**: `output_publications`, one row per work item, output and owner, remembers the
+      subjects they stopped sharing with, or that they stopped altogether (the last reader removed, or the copy
+      erased), even before the workflow ever published. The workflow does not share with those again, nor go
+      round them through another person while they qualify, until they share again by hand; nor does it publish
+      again a version they went back from. A group that ends is not their gesture.
+    - **Once**: the row of the work item is locked, and an output already copied, published and granted is left as
+      it is, with no second event, audit row or notice.
 15. **Editions.** Everything above is in the core, for its one organisation. The enterprise layer may add,
     through the existing seams and with no licence check: a retention for kept artifacts, who may share with
     the whole organisation, corporate templates for exports, and any door that reaches outside the

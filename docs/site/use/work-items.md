@@ -144,6 +144,17 @@ with it.
 Levels, metrics, key-values, diffs and the files you handed to the ticket are not shared this way. You see your own
 shares only: the ticket does not say who else shares one of its outputs.
 
+### When the workflow shares it for you
+
+A workflow may publish an output by itself when a step is accepted. The ticket's timeline says so: "version 2 of
+report was published to the group finance-readers", and for whom. If it was for you, because you are responsible for
+the ticket or you started it, the artifact is **yours**: it is on your **Artifacts** page, and you may stop sharing
+it. The workflow does not go back on that: it publishes to that audience again only once you have shared it again
+by hand.
+
+When nothing was published, the timeline says why: the content is restricted and somebody must share it by hand,
+nobody responsible accepted the ticket, the organisation does not share artifacts. The step itself is not affected.
+
 ## Read a run
 
 Each agent step is a run. Open it from the journey, or from the work item's timeline:
