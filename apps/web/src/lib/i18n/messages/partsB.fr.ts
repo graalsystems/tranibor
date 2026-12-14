@@ -571,6 +571,7 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.runScripts.col.answer": "Réponse", // lang: fr-ok
   "partsB.runScripts.openProposal": "Ouvrir la proposition", // lang: fr-ok
   "partsB.schemaForm.required": "(obligatoire)", // lang: fr-ok
+  "partsB.schemaForm.byDefault": "Par défaut : {value}", // lang: fr-ok
   "partsB.schemaForm.removeItem": "Retirer l'élément {n}", // lang: fr-ok
   "partsB.schemaForm.addItem": "Ajouter un élément", // lang: fr-ok
   "partsB.schemaForm.commaSeparated": "Séparés par des virgules", // lang: fr-ok
