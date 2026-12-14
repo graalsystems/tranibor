@@ -5343,6 +5343,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
         licence: "Apache-2.0",
         edition_licence: null,
         build: { revision: "0123abc4567def890123abc4567def890123abc4" },
+        pages: { available: false, reason: "no_content_origin" },
       }],
     [
       /^\/integrations$/,

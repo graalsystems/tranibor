@@ -9033,6 +9033,13 @@ export interface Operations {
     /** the source revision the image was built from; null when the build did not record it */
     revision: string | null;
   };
+  /** whether a page written by a model (an `html` or `mermaid` artifact) can run on this deployment (ADR 0296 point 3), and what is missing when it cannot */
+  pages?: {
+    /** the deployment declares a content origin */
+    available: boolean;
+    /** null when pages can run. `no_content_origin`: the deployment declares no host of its own for them (`TRANIBOR_CONTENT_ORIGIN`), so an html artifact is a download and a diagram is text */
+    reason: "no_content_origin" | null;
+  };
   /** the user documentation's base URL, without a trailing slash (`TRANIBOR_DOCS_URL`, `https://graal.systems/en/docs/agentic-platform` by default): the console's help and "Learn more" links append a page's slug to it (S62-11) */
   docs_url?: string;
 } };
