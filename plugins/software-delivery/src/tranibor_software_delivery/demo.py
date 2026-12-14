@@ -31,7 +31,7 @@ BANNER = """
 async def seed() -> tuple[str, str, Any]:
     """Create the organization, the project, the ticket and the simulated adapters."""
     from tranibor_adapters import AdapterSet
-    from tranibor_api.db.models import Organization, Project
+    from tranibor_api.db.models import Connector, Organization, Project
     from tranibor_api.db.session import create_all, session_scope
     from tranibor_api.services import WorkItemBirth, ensure_defaults, new_work_item
     from tranibor_api.services.initiator import initiator
@@ -81,6 +81,7 @@ async def seed() -> tuple[str, str, Any]:
         )
         session.add(project)
         await session.flush()
+        session.add(Connector(project_id=project.id, kind="notify", type="fake", config={}))
         await ensure_defaults(session, project)
         item = await new_work_item(
             session,
@@ -191,7 +192,13 @@ async def main_async() -> int:
     print(f"· total cost           : {trace.cost_usd:.2f} USD")
     print(f"· pull request         : {ref.url if ref else '—'}")
     print(f"· findings filed       : {len(findings)}" + (f" ({findings[0].key})" if findings else ""))
-    print(f"· notifications        : {len(adapters.notify.sent)}")
+    from sqlalchemy import func, select
+    from tranibor_api.db.models import PlaceNotice
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        queued = (await session.execute(select(func.count()).select_from(PlaceNotice))).scalar_one()
+    print(f"· notices queued       : {queued}")
     print(f"· final state          : {trace.final_state}")
     return 0 if trace.final_state in {"merged", "deployed_prod", "pr_open"} else 1
 
