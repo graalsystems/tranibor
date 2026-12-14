@@ -595,8 +595,8 @@ def connector_titles(names: Iterable[str], shown: Mapping[str, str] | None = Non
 def connector_read_of(step: Mapping[str, Any]) -> tuple[str, str] | None:
     """The need or connector, by the name people read, and the operation, a journaled `turn.step` row says
     were read: what `connector_titles` joined, taken apart at its last joint, since a name an organisation
-    gave its connector may hold one and an operation does not. `None` for a step that is not a connector's, and for one that did
-    not end (`failed`: the person's account was not connected, nothing was read)."""
+    gave its connector may hold one and an operation does not. `None` for a step that is not a connector's,
+    and for one that did not end (`failed`: the person's account was not connected, nothing was read)."""
     if step.get("label_key") != CONNECTOR_READ or step.get("state") != "done":
         return None
     prefix, separator, operation = str((step.get("params") or {}).get("what") or "").rpartition(_BETWEEN)
