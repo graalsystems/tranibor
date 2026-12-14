@@ -163,7 +163,8 @@ async def _erased_with_their_owner(client: AsyncClient, enter: Enter, store: Ref
     discussion they deleted long ago), `plan` (inline, kept), `deck` (a file in two versions, shared with the
     colleague and the organisation), `draft` (a file nobody kept) and `notes` (kept, written in a discussion
     of NO installation). The colleague owns `report` (shared with the administrator alone) and `memo`
-    (shared with the administrator, a third member and the organisation). Each has read what was shared with them."""
+    (shared with the administrator, a third member and the organisation). Each has read what
+    was shared with them."""
     from tranibor_api.db.models import ArtifactGrant, ArtifactHead, ArtifactRead
 
     installation = await _assistant(client)
