@@ -22,6 +22,7 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import select, update
+from starlette.requests import Request
 from tranibor_adapters.fakes import FakeObjectStore
 from tranibor_api.config import get_settings, reset_settings_cache
 from tranibor_api.content import headers as policy
@@ -157,6 +158,10 @@ async def test_the_shell_names_the_console_the_person_is_on(
         for part in ("s", "p"):
             csp = (await opened(client, token_of(asked), part)).headers["content-security-policy"]
             assert csp.split("frame-ancestors ")[1].split()[-1] == framed_by, (origin, part)
+    # An origin nobody verified is stopped by the guard (403) before the route, and would name nobody.
+    for origin in ("https://evil.example", "null", ""):
+        request = Request({"type": "http", "headers": [(b"origin", origin.encode())]})
+        assert await origin_guard.console_origin(request, get_settings()) == CONSOLE, origin
 
 
 # ───────────────────────── who may ask ─────────────────────────

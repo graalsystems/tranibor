@@ -44,8 +44,9 @@ INSTANCE = {
     ),
     "apps/api/src/tranibor_api/internal_api_guard.py": (3, "the guard's own hosts (public by declaration)"),
     "apps/api/src/tranibor_api/origin_guard.py": (
-        2,
-        "the instance's origin; a tenant host is added at runtime",
+        3,
+        "the instance's origin; a tenant host is added at runtime; the console a page's frame belongs to is "
+        "that host when the request comes from it, the instance's otherwise (S95-15)",
     ),
     "apps/api/src/tranibor_api/routers/auth.py": (3, "OIDC callbacks and redirect targets (S74-02)"),
     "apps/api/src/tranibor_api/routers/cli_downloads.py": (1, "the install script: one address per instance"),

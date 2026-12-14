@@ -23,6 +23,7 @@ from tranibor_adapters.fakes import FakeObjectStore
 from tranibor_core import utcnow
 
 from .egress_support import as_person
+from .kits.artifact_pages import a_page
 from .kits.conversations import ME, _open
 from .kits.person_artifacts import DECK, _digest, _ids, _revisions, _rows, _write
 from .test_agent_sessions import _agent
@@ -293,6 +294,7 @@ def _routes_of_a_persons_artifact(app: Any) -> list[tuple[str, str]]:
     )
 
 
+@pytest.mark.usefixtures("content_host")
 async def test_every_route_asks_the_one_function(
     app: Any, client: AsyncClient, admin: str, store: FakeObjectStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -306,12 +308,14 @@ async def test_every_route_asks_the_one_function(
     head, _ = await _write(store, admin, "conv-1", "deck", type_="pptx", data=DECK)
     # A Markdown revision is what the export route lays out (S95-03): it gets a head of its own.
     plan, _ = await _write(store, admin, "conv-1", "plan", content=PLAN, layout="document")
+    # An address is given for a page alone (S95-15), on a deployment that has a content host.
+    page = await a_page(store, admin)
     # Something another person shared with the caller: what the shared listing has to ask about.
     async with as_person(client, DEV, "contributor") as other:
         theirs, _ = await _write(store, DEV, "conv-dev", "notes", content=PLAN_2)
         shared = await other.post(f"{API}/artifacts/{theirs}/grants", json={"subject_type": "org"})
         assert shared.status_code == 201, shared.text
-    listings = {f"{API}/me/artifacts": 2, f"{API}/me/artifacts/shared": 1}
+    listings = {f"{API}/me/artifacts": 3, f"{API}/me/artifacts/shared": 1}
     bodies = {"/grants": {"subject_type": "org"}, "/publish": {"version": 1}}
 
     async def grant_of(artifact: str) -> str:
@@ -324,7 +328,7 @@ async def test_every_route_asks_the_one_function(
         return str(held[0]["id"])
 
     def url_of(path: str, grant: str) -> str:
-        served = plan if path.endswith("/export") else head
+        served = {"export": plan, "page": page}.get(path.rpartition("/")[2], head)
         return path.replace("{id}", served).replace("{version}", "1").replace("{grant_id}", grant)
 
     def body_of(path: str, method: str) -> dict[str, Any] | None:
@@ -358,7 +362,7 @@ async def test_every_route_asks_the_one_function(
         else:
             assert refused.status_code == 404, (method, path, refused.status_code)
     monkeypatch.undo()
-    assert len(await _revisions(head)) == 1 and len(store.objects) == 1, "and nothing was erased"
+    assert len(await _revisions(head)) == 1 and len(store.objects) == 2, "and nothing was erased"
     assert [g["id"] for g in (await client.get(f"{API}/artifacts/{head}/grants")).json()["grants"]] == [grant]
 
 
