@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from tranibor_testkit.orchestrator import Fixture
+from tranibor_testkit.orchestrator import Fixture, project_notices
 
 pytestmark = pytest.mark.asyncio
 from tranibor_software_delivery.train import activities as train_activities  # noqa: E402
@@ -87,7 +87,7 @@ async def test_a_failed_apply_stops_the_departure(setup: Fixture) -> None:
 
     assert outcome["ok"] is False
     assert "failure" in outcome["reason"]
-    titles = [message.title for _, message in setup.adapters.notify.sent]
+    titles = [notice.payload["title"] for notice in await project_notices(setup.project_id)]
     assert any("Terraform" in title for title in titles), titles
 
 

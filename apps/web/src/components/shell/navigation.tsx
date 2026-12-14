@@ -449,6 +449,7 @@ export function adminGroups(
         pages("/admin/members", t("shell.nav.members"), Users),
         pages("/admin/groups", t("shell.nav.groups"), UsersRound),
         page("/admin/ask", t("shell.nav.askReach"), MessageSquareText),
+        page("/admin/notifications", t("shell.nav.notifications"), Bell),
         page("/admin/models", t("shell.nav.models"), Cpu),
         page("/admin/models/providers", t("shell.nav.providers"), PlugZap),
         page("/admin/remote-agents", t("shell.nav.remoteAgents"), Bot),

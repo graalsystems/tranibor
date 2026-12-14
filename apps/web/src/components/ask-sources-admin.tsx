@@ -11,6 +11,7 @@ import {
   type DataColumn,
 } from "@/components/data-table";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { SourceName } from "@/components/source-name";
 import { Badge, Button, ErrorNote, Textarea } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
 import { onEach, type BulkOutcome } from "@/lib/bulk";
@@ -106,9 +107,12 @@ export function AskSourcesAdmin({ org }: { org: string }) {
       header: t("admin.askSources.source"),
       cell: (c) => (
         <span className="flex flex-col">
-          <span className="font-mono text-sm" data-verbatim>
-            {c.name}
-          </span>
+          <SourceName title={c.title} url={c.website_url} />
+          {c.title !== c.name && (
+            <span className="font-mono text-xs font-normal text-ink-muted" data-verbatim>
+              {c.name}
+            </span>
+          )}
           {c.description && (
             <span className="text-xs font-normal text-ink-muted" data-verbatim>
               {c.description}
@@ -116,7 +120,7 @@ export function AskSourcesAdmin({ org }: { org: string }) {
           )}
         </span>
       ),
-      sortValue: (c) => c.name,
+      sortValue: (c) => c.title,
     },
     {
       key: "reads",
@@ -247,7 +251,7 @@ export function AskSourcesAdmin({ org }: { org: string }) {
           rows={rows}
           columns={columns}
           rowKey={(c) => c.name}
-          searchText={(c) => `${c.name} ${c.description ?? ""}`}
+          searchText={(c) => `${c.title} ${c.name} ${c.description ?? ""}`}
           searchPlaceholder={t("admin.askSources.search")}
           bulkActions={bulkActions}
           empty={t("admin.askSources.empty")}

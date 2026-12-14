@@ -685,6 +685,11 @@ class Settings(BaseSettings):
     #: `callbacks.api_url` from). The guard reads it so that it never refuses the address runs are sent
     #: to. Empty: `api_url`.
     internal_api_url: str = ""
+    #: Where a person's own runner calls back (`TRANIBOR_RUNNER_API_URL`, ADR 0262 §12): the run door the
+    #: API writes in the offer of a conversation turn, as the workers write it in a run's. A hosted
+    #: deployment that serves personal runners sets it (the chart's `global.outposts.personalRunners`); its
+    #: host is one of `run_door_hosts`, or the offer is refused (`no_run_door`). Empty: `internal_api_url`.
+    runner_api_url: str = ""
     #: Period of the recomputation of the Prometheus metrics from the database (see `metrics.py`).
     metrics_refresh_seconds: float = 15.0
     #: Seconds between two passes of the approved-actions relay, in every replica (ADR 0085).
