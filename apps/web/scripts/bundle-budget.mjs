@@ -160,7 +160,10 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // 2026-12-14 (S95-07, ADR 0295 §7 to §11): 4150 -> 4195 kB. 4173 measured on the merge with main: the share dialog (on
 // the pickers every form uses), the artifact's own page, what is shared with the person, the organisation's sharing
 // card and their English and French messages, 32 kB when they were written. No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4195);
+// 2026-12-15 (S95-15, ADR 0301): 4195 -> 4220 kB. 4202 measured on S95-16 at 4182: the page's frame, the keyboard's
+// guard (`lib/kept-focus.ts`), the organisation's setting and their English and French messages. No new dependency:
+// the two drawing libraries are not here, see below.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4220);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {
