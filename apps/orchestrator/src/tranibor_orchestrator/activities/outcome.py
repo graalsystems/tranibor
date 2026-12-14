@@ -22,6 +22,7 @@ from tranibor_api.db.models import Finding as FindingRow
 from tranibor_api.services import (
     DecidedBy,
     expire_pending,
+    outputs_to_store,
     persist_event,
     record_cost,
     record_decisions,
@@ -33,7 +34,6 @@ from tranibor_api.services.budgets import ticket_budget, ticket_spent
 from tranibor_api.services.finding_types import workflow_of
 from tranibor_api.services.model_catalogue import priced_spend
 from tranibor_api.services.receipts import produced_files
-from tranibor_api.services.tickets import outputs_to_store
 from tranibor_contracts import CHANGE_REQUEST, EventType, StageInput, StageResult, StageStatus
 from tranibor_contracts.enums import RunCredential
 from tranibor_contracts.open_lists import STORED

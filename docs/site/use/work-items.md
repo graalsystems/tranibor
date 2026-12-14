@@ -152,6 +152,9 @@ the ticket or you started it, the artifact is **yours**: it is on your **Artifac
 it. The workflow does not go back on that: it publishes to that audience again only once you have shared it again
 by hand.
 
+What is published is the version that was accepted: if you approve the report, the one the ticket holds at that
+moment, even if another is written just after. Reload a ticket that has been open for a while before you approve.
+
 When nothing was published, the timeline says why: the content is restricted and somebody must share it by hand,
 nobody responsible accepted the ticket, the organisation does not share artifacts. The step itself is not affected.
 

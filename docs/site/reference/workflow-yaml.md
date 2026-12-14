@@ -286,13 +286,16 @@ anyone outside the organisation.
 - **When.** On an agent's or a job's transition, its own outputs, once the result is accepted and its gates
   pass. On a person's transition, any output produced before it, once they approved. Nothing is published by a
   step that fails, asks a question, is sent back or is not answered in time.
-- **What.** The output's latest version on the ticket, as a copy its readers open from their **Artifacts** page,
-  with nothing of the ticket. A level, a metric, a key-value and a diff are not shared.
+- **What.** The version that was accepted: the one the step's run produced, or the one the ticket held when the
+  person approved. A version written after that is not published until a step accepts it, and when the accepted one
+  is gone, no other is published in its place. Readers open a copy from their **Artifacts** page, with nothing of
+  the ticket. A level, a metric, a key-value and a diff are not shared.
 - **In whose name.** A person's, who reads the ticket then: whom the workflow already publishes this output
   through, else the ticket's responsible person once they accepted it, else the person who started it. When there
   is none, nothing is published.
 - **What it leaves to a person.** Restricted content is never published: the timeline asks somebody to share it by
-  hand. What its owner stopped sharing stays so until they share it again.
+  hand. What its owner stopped sharing stays so until they share it again, and a version they published by hand is
+  shared with nobody else until a step accepts it.
 
 Nothing of this fails the step. The ticket's timeline says what was published and to whom, or why it was not.
 

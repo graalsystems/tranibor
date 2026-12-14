@@ -221,6 +221,12 @@ Claude in its public documentation):
       workflow names a group or the organisation only as they could share with it by hand, so a machine account and
       a template name the project alone; `artifacts.sharing: off` refuses them all. Every step asks again, of the
       person it acts for.
+    - **Which version**: the one that was accepted, named at the acceptance and kept in the interpreter's
+      history, never read when the activity runs: what the step's run produced (`record_run_outcome` returns it),
+      or what the work item held when the person approved (the API reads it with the decision and sends it in
+      `HumanDecision.outputs`). So neither a later version nor a retry publishes content nobody accepted. Gone or
+      restricted, it is not replaced by another, and the timeline says why. Readers keep a newer accepted
+      version; a version the owner chose by hand, which no step published, is given to no other audience.
     - **What waits for a person**: restricted content. Nothing confirms it for them.
     - **The owner's gesture wins**: `output_publications`, one row per work item, output and owner, remembers the
       subjects they stopped sharing with, or that they stopped altogether (the last reader removed, or the copy
