@@ -31,12 +31,19 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import select, update
 from tranibor_adapters.fakes import FakeObjectStore
-from tranibor_adapters.storage import ObjectStoreError
 from tranibor_core import utcnow
 
 from .conftest import without_postgres
 from .kits import conversations
-from .kits.assistant_data import _conversation, _discussion_artifact, _heads, _resolved, plugin_copy
+from .kits.assistant_data import (
+    Refusing,
+    _conversation,
+    _discussion_artifact,
+    _heads,
+    _journaled,
+    _resolved,
+    plugin_copy,
+)
 from .kits.assistant_install import ORG
 from .kits.assistant_memory import ISIN, SUBJECT, _assistant, _open
 from .kits.on_postgres import on_postgres  # noqa: F401 - a fixture, used by name
@@ -54,23 +61,6 @@ MEMO = "# Memo\n\nThe NARWHALFINCH budget is frozen.\n"
 SECRETS = ("QUOKKAHERON", "NARWHALFINCH", "%PDF")
 
 Enter = Callable[..., Awaitable[AsyncClient]]
-
-
-class Refusing(FakeObjectStore):
-    """An object store that will not delete the objects whose key holds `refused`: the bytes of one head."""
-
-    refused: str | None = None
-    #: Set, a deletion says it started (`deleting`) and waits for this before it goes on.
-    hold: asyncio.Event | None = None
-    deleting: asyncio.Event
-
-    async def delete(self, key: str) -> None:
-        if self.refused and self.refused in key:
-            raise ObjectStoreError("delete refused")
-        if self.hold is not None:
-            self.deleting.set()
-            await self.hold.wait()
-        await super().delete(key)
 
 
 @pytest.fixture
@@ -221,6 +211,7 @@ async def _erased_with_their_owner(client: AsyncClient, enter: Enter, store: Ref
     assert receipt["conversations"] == 1
     assert {name: n for name, n in receipt["others"].items() if name.startswith("artifact")} == {
         "artifacts": 4,
+        "artifact_copies": 0,
         "artifact_revisions": 5,
         "artifact_files": 4,
         "artifact_grants": 2,
@@ -460,22 +451,6 @@ async def test_a_head_remembers_the_installation_of_the_discussion_that_wrote_it
 
 
 # ───────────────────────── by subject ─────────────────────────
-
-
-async def _journaled(installation: str, email: str, conversation: str, key: str, at: datetime) -> None:
-    """A line of the reads journal: the discussion read about the subject `key` at `at`."""
-    from tranibor_api.db.models import AssistantRead
-    from tranibor_api.db.session import session_scope
-
-    org_id, user_id = await _ids(email)
-    async with session_scope(orgs="*") as session:
-        session.add(
-            AssistantRead(
-                org_id=org_id, installation_id=installation, user_id=user_id, conversation_id=conversation,
-                need="market_data", operation="market_data__get_quote", subject_type=SUBJECT["type"],
-                subject_key=key, at=at,
-            )
-        )  # fmt: skip
 
 
 async def _subject_keys() -> list[str]:

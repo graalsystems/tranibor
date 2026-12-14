@@ -11,7 +11,9 @@ every replica; the work is idempotent, so no lock). `retention_loop` is one more
   `retention_days`, pinned ones excepted as in `assistant_memory._expire`;
 - the old versions of a profile past the newest ten (the live ones stay), `purge_profile_versions`;
 - the artifacts of people that nobody kept and whose discussion is gone, thirty days after their last
-  write (`person_artifacts.purge_orphans`, S95-08): they belong to nothing, and nothing else erases them.
+  write (`person_artifacts.purge_orphans`, S95-08): they belong to nothing, and nothing else erases them;
+- the copies of work items' outputs whose owner left the organisation (`person_artifacts.purge_left_copies`,
+  S95-11): nobody reads them any more, and where no assistant is installed nobody could erase them.
 
 `PURGERS` is where later stories register what else expires (task artifacts, S63-13): each is
 `(session, now) -> rows deleted`.
@@ -163,6 +165,7 @@ async def purge_once(session: AsyncSession, now: datetime | None = None) -> dict
         "conversations": await purge_conversations(session, moment),
         # After the discussions: a head left by one that just went is not an orphan of this pass.
         "orphan_artifacts": await person_artifacts.purge_orphans(session, object_store, moment),
+        "left_copies": await person_artifacts.purge_left_copies(session, object_store),
         "memory_facts": await purge_memory(session, moment),
         "profile_versions": await purge_profile_versions(session, moment),
     }

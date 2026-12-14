@@ -4,29 +4,39 @@ each request is its own session and transaction, all in flight together, through
 
 - The file of a copy is deleted with a refused request only when no committed revision names it: two versions
   of one output that hold the same bytes are one object of the store.
-- A copy's head is held once and whole (`FOR UPDATE`), never weakly first: `held_by_the_lookup` runs the same
-  races with a lookup that takes the weaker lock an erasure waits for (S95-08), under which two transactions
-  that then ask for the whole row wait for each other.
+- A copy's head is held once and whole (`FOR UPDATE`), never weakly first, as the lookup of a discussion's
+  head is (`FOR KEY SHARE`, S95-08): two transactions that both held it weakly and then asked for the whole
+  row would wait for each other.
 - A copy being made and the erasure of its work item's artifacts happen one after the other, in either order,
   and no copy is left.
+- One order everywhere: the work items, then every head at once and by id, then what hangs from them. So the
+  erasures by user and by subject, the end of a membership, the retention, the deletion of a discussion and
+  the shares and publications in flight wait for each other and never both ways.
 
 PostgreSQL only (`TRANIBOR_TEST_SUITE_ON_POSTGRES=1`): SQLite writes one transaction at a time.
 """
+
+# ruff: noqa: F811 - a fixture imported from another module is redefined by the parameter that names it
 
 from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator, Iterator
 from contextlib import AsyncExitStack
+from pathlib import Path
 from typing import Any
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select, text
+from sqlalchemy import text
 from tranibor_adapters.fakes import FakeObjectStore
+from tranibor_core import utcnow
 
 from .conftest import SUITE_ON_POSTGRES
-from .kits.person_artifacts import DECK, _revisions, _rows
+from .kits.assistant_data import _conversation, _discussion_artifact, _heads, _journaled, plugin_copy
+from .kits.assistant_install import ORG
+from .kits.assistant_memory import ISIN, SUBJECT, _assistant, _open
+from .kits.person_artifacts import DECK, _ids, _revisions, _rows
 from .kits.shared_outputs import (
     API,
     OTHER,
@@ -36,6 +46,7 @@ from .kits.shared_outputs import (
     V2,
     Enter,
     Ticket,
+    a_task,
     a_ticket,
     copies,
     file_output,
@@ -46,6 +57,7 @@ from .kits.shared_outputs import (
     share,
     shared,
 )
+from .test_agent_sessions import Upstream, upstream  # noqa: F401
 
 pytestmark = pytest.mark.skipif(
     not SUITE_ON_POSTGRES,
@@ -54,6 +66,9 @@ pytestmark = pytest.mark.skipif(
 
 #: How many times a race whose order is the scheduler's is run.
 ROUNDS = 8
+ADMIN = "admin@northwind.dev"
+INVEST = f"{API}/me/assistants/northwind/investment-assistant"
+ERASURE = f"{ORG}/assistants/investment-assistant/erasure"
 READERS = [READER, *(f"reader{n}@northwind.dev" for n in range(5))]
 
 
@@ -65,6 +80,12 @@ def store() -> Iterator[FakeObjectStore]:
     use_object_store(fake)
     yield fake
     use_object_store(None)
+
+
+@pytest.fixture
+def offline(tmp_path: Path) -> Iterator[Path]:
+    """The manifest lists `by_subject` besides `by_user`."""
+    yield from plugin_copy(tmp_path, "by_user, by_subject")
 
 
 @pytest.fixture
@@ -80,33 +101,6 @@ async def enter(client: AsyncClient, admin: str) -> AsyncIterator[Enter]:
 @pytest.fixture
 async def ticket(client: AsyncClient, project: dict[str, Any]) -> Ticket:
     return await a_ticket(project)
-
-
-@pytest.fixture(params=["the lookup", "held_by_the_lookup"])
-def lookup(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The lookup of a head by its name, and the same one taking FOR KEY SHARE when it is not asked to hold
-    the row whole."""
-    from tranibor_api.db.models import ArtifactHead
-    from tranibor_api.services import person_artifacts
-
-    if request.param == "the lookup":
-        return
-    named = person_artifacts._named
-
-    async def held(session: Any, owner: str, origin: str, name: str, **how: Any) -> Any:
-        if not how.get("lock"):
-            await session.execute(
-                select(ArtifactHead.id)
-                .where(
-                    ArtifactHead.owner_user_id == owner,
-                    ArtifactHead.origin == origin,
-                    ArtifactHead.name == name,
-                )
-                .with_for_update(read=True, key_share=True)
-            )
-        return await named(session, owner, origin, name, **how)
-
-    monkeypatch.setattr(person_artifacts, "_named", held)
 
 
 def _copied(store: FakeObjectStore) -> set[str]:
@@ -237,7 +231,6 @@ async def test_the_deletion_of_a_refused_file_is_waited_for_by_the_next_one(
 
 
 @pytest.mark.parametrize("kind", ["text", "file"])
-@pytest.mark.usefixtures("lookup")
 async def test_several_first_shares_at_once_make_one_copy_each_reader_reads(
     enter: Enter, ticket: Ticket, store: FakeObjectStore, kind: str
 ) -> None:
@@ -261,7 +254,6 @@ async def test_several_first_shares_at_once_make_one_copy_each_reader_reads(
 
 
 @pytest.mark.parametrize("kind", ["text", "file"])
-@pytest.mark.usefixtures("lookup")
 async def test_several_publications_at_once_each_copy_their_version(
     enter: Enter, ticket: Ticket, store: FakeObjectStore, kind: str
 ) -> None:
@@ -459,6 +451,233 @@ async def test_a_gesture_that_waits_for_the_erasure_of_its_artifact_finds_none(
     release.set()
     await erasing
     assert (await giving).status_code == 404, (await giving).text
+
+
+# ───────────────────────── one order of the locks, erasures included ─────────────────────────
+
+
+def _erase_by(client: AsyncClient, by: str) -> Any:
+    """The erasure of the administrator's data, or of the subject's, through its own door."""
+    if by == "user":
+        return client.delete(INVEST)
+    return client.post(ERASURE, json={"subject": SUBJECT, "mode": "erase"})
+
+
+async def _a_task_about(installation: str, key: str, store: FakeObjectStore, kind: str) -> Ticket:
+    """A task of the administrator whose run read about the subject, and its output `out` in two versions."""
+    ticket = await a_task(ADMIN, installation, key)
+    await _journaled(installation, ADMIN, None, ISIN, utcnow(), task=key)
+    for end in ("1", "2"):
+        if kind == "file":
+            await file_output(ticket, store, DECK + end.encode(), name="out")
+        else:
+            await output(ticket, f"# {end}\n", name="out")
+    return ticket
+
+
+@pytest.mark.parametrize("by", ["user", "subject"])
+async def test_an_erasure_holds_the_work_items_before_any_artifact(
+    client: AsyncClient,
+    upstream: Upstream,
+    offline: Path,
+    enter: Enter,
+    store: FakeObjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+    by: str,
+) -> None:
+    """A version is published the moment the erasure has its artifacts: the publication holds its work item
+    and waits for the copy. An erasure that asked for the work item only now would wait for it in turn."""
+    from tranibor_api.services import person_artifacts
+
+    installation = await _assistant(client)
+    await enter(READER)
+    ticket = await _a_task_about(installation, "TASK-about", store, "file")
+    head = await shared(client, ticket, READER, "out", version=1)
+    lock_heads = person_artifacts.lock_heads
+    publishing: list[asyncio.Task[Any]] = []
+
+    async def then_a_publication(*args: Any) -> None:
+        await lock_heads(*args)
+        if not publishing:
+            url = f"{API}/artifacts/{head}/publish"
+            publishing.append(asyncio.create_task(client.post(url, json={"source_version": 2})))
+            await _waiting()
+
+    monkeypatch.setattr(person_artifacts, "lock_heads", then_a_publication)
+    erased = await _erase_by(client, by)
+    assert erased.status_code == 200, erased.text
+    assert (await publishing[0]).status_code == 404, (await publishing[0]).text
+    assert await copies() == [] and store.objects == {}
+
+
+@pytest.mark.parametrize("by", ["user", "subject"])
+@pytest.mark.parametrize("kind", ["text", "file"])
+async def test_shares_and_publications_in_flight_during_an_erasure_leave_no_copy(
+    client: AsyncClient,
+    upstream: Upstream,
+    offline: Path,
+    enter: Enter,
+    store: FakeObjectStore,
+    by: str,
+    kind: str,
+) -> None:
+    """Several first shares of a task's output, a publication of another, and the erasure, all at once."""
+    installation = await _assistant(client)
+    for email in READERS:
+        await enter(email)
+    for n in range(ROUNDS // 2):
+        ticket = await _a_task_about(installation, f"TASK-{n}", store, kind)
+        await output(ticket, "# one\n", name="other")
+        await output(ticket, "# two\n", name="other")
+        head = await shared(client, ticket, READER, "other", version=1)
+        erased, published, *shares = await asyncio.gather(
+            _erase_by(client, by),
+            client.post(f"{API}/artifacts/{head}/publish", json={"source_version": 2}),
+            *(share(client, ticket, email, "out") for email in READERS),
+        )
+        assert erased.status_code == 200, erased.text
+        assert published.status_code in (200, 404, 409), published.text
+        assert {each.status_code for each in shares} <= {201, 404}, [each.text[:200] for each in shares]
+        assert await copies() == [] and store.objects == {}, n
+
+
+async def test_an_erasure_by_subject_and_one_by_user_hold_their_artifacts_in_one_order(
+    client: AsyncClient,
+    upstream: Upstream,
+    offline: Path,
+    enter: Enter,
+    store: FakeObjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The subject's content is in a copy shared with the colleague and in what an assistant wrote for the
+    colleague. The colleague is erased once the first erasure has taken the copies: it holds the artifact it
+    wants next, unless the first one held both from its start."""
+    from tranibor_api.services import person_artifacts
+
+    installation = await _assistant(client)
+    colleague = await enter(OTHER)
+    ticket = await _a_task_about(installation, "TASK-about", store, "text")
+    discussion = await _open(installation, OTHER)
+    await _journaled(installation, OTHER, discussion, ISIN, utcnow())
+    written = await _discussion_artifact(store, discussion, None, type_="markdown", content="# Notes\n")
+    copy = await shared(client, ticket, OTHER, "out")
+    assert written < copy, "ids follow time: the colleague's is held first"
+    erase_copies = person_artifacts.erase_copies
+    second: list[asyncio.Task[Any]] = []
+
+    async def then_the_colleague(*args: Any, **how: Any) -> Any:
+        gone = await erase_copies(*args, **how)
+        if not second:
+            second.append(asyncio.create_task(colleague.delete(INVEST)))
+            await _waiting()
+        return gone
+
+    monkeypatch.setattr(person_artifacts, "erase_copies", then_the_colleague)
+    erased = await _erase_by(client, "subject")
+    assert erased.status_code == 200, erased.text
+    assert (await second[0]).status_code == 200, (await second[0]).text
+    assert await _heads() == []
+
+
+async def test_the_end_of_a_membership_and_an_erasure_hold_their_artifacts_in_one_order(
+    client: AsyncClient,
+    upstream: Upstream,
+    offline: Path,
+    enter: Enter,
+    ticket: Ticket,
+    store: FakeObjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The owner and the colleague share with each other; the colleague is removed from the organisation
+    while the owner is erased. The removal ends two kinds of grants, the colleague's and those that name
+    them: it holds the artifacts of both before it removes any."""
+    from tranibor_api.services import artifact_grants
+
+    await _assistant(client)
+    owner, colleague = await enter(OWNER), await enter(OTHER)
+    await output(ticket, name="out")
+    mine = await shared(owner, ticket, OTHER, "out")
+    theirs = await shared(colleague, ticket, OWNER, "out")
+    assert mine < theirs, "ids follow time: the owner's is held first"
+    forget = artifact_grants._forget
+    erasing: list[asyncio.Task[Any]] = []
+
+    async def then_an_erasure(*args: Any, **how: Any) -> int:
+        gone = await forget(*args, **how)
+        if not erasing:
+            erasing.append(asyncio.create_task(owner.delete(INVEST)))
+            await _waiting()
+        return gone
+
+    monkeypatch.setattr(artifact_grants, "_forget", then_an_erasure)
+    removed = await client.delete(f"{ORG}/members/{(await _ids(OTHER))[1]}")
+    assert removed.status_code == 204, removed.text
+    assert (await erasing[0]).status_code == 200, (await erasing[0]).text
+    assert await _heads() == [theirs]
+
+
+async def test_a_copy_two_erasures_take_at_once_is_erased_and_audited_once(
+    enter: Enter, ticket: Ticket, store: FakeObjectStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Its owner erases it while the artifacts of its work item are erased: the second finds none."""
+    from tranibor_api.db.models import AuditLog
+
+    owner = await enter(OWNER)
+    await enter(READER)
+    await file_output(ticket, store)
+    head = await shared(owner, ticket, READER, "deck")
+    delete = store.delete
+    second: list[asyncio.Task[None]] = []
+
+    async def then_another(key: str) -> None:
+        if not second:
+            second.append(asyncio.create_task(_erase(ticket)))
+            await _waiting()
+        await delete(key)
+
+    monkeypatch.setattr(store, "delete", then_another)
+    assert (await owner.delete(f"{API}/artifacts/{head}")).status_code == 204
+    await second[0]
+    assert [row.target_id for row in await _rows(AuditLog, action="artifact.erase")] == [head]
+    assert await copies() == [] and store.objects == {}
+
+
+async def test_the_retention_and_the_end_of_a_discussion_leave_the_shares_in_flight_alone(
+    client: AsyncClient,
+    upstream: Upstream,
+    offline: Path,
+    enter: Enter,
+    ticket: Ticket,
+    store: FakeObjectStore,
+) -> None:
+    """A copy belongs to no discussion: shared while a discussion of its owner's is deleted with what it wrote
+    and while the retention passes, it is made, read, and left."""
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+    from tranibor_api.services.assistant_retention import purge_once
+
+    async def one_pass() -> dict[str, int]:
+        async with session_scope(orgs=ALL_ORGS) as session:
+            return await purge_once(session)
+
+    installation = await _assistant(client)
+    owner, reader = await enter(OWNER), await enter(READER)
+    for n in range(ROUNDS // 2):
+        name = f"out{n}"
+        await file_output(ticket, store, DECK + name.encode(), name=name)
+        discussion = await _open(installation, OWNER)
+        await _discussion_artifact(store, discussion, b"%PDF-1", name=name)
+        done, deleted, *shares = await asyncio.gather(
+            one_pass(),
+            owner.delete(f"{API}/me/conversations/{discussion}"),
+            *(share(owner, ticket, email, name) for email in (READER, ADMIN)),
+        )
+        assert (done["orphan_artifacts"], done["left_copies"], deleted.status_code) == (0, 0, 204)
+        assert [each.status_code for each in shares] == [201, 201], [each.text for each in shares]
+        assert await _conversation(discussion) is None
+        (copy,) = [each for each in await copies() if each.name == name]
+        read = await reader.get(f"{API}/artifacts/{copy.id}/versions/1/content")
+        assert (read.status_code, read.content) == (200, DECK + name.encode())
+    assert len(await _heads()) == ROUNDS // 2, "the discussions' own went with them"
 
 
 async def _ticket_rows(ticket: Ticket) -> list[Any]:

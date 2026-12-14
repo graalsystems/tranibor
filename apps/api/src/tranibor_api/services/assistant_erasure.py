@@ -116,12 +116,19 @@ async def _erase_user(
 ) -> tuple[UserErasure, int]:
     """Removes what belongs to the caller in the installation: the receipt, and how many lines of the
     reads journal lost their name (the receipt does not count them)."""
-    from . import assistant_delegations, task_erasure  # noqa: F401 - they register their erasers on import
+    from . import assistant_delegations, task_erasure  # noqa: F401 - both register their erasers on import
 
     user_id = principal.user_id
     # Before the discussions go: each would take the artifacts nobody kept with it, and the receipt
     # would count the kept ones only. The object store refusing one object fails the whole erasure (502).
-    artifacts = await person_artifacts.erase_of_person(session, object_store(), installation, principal)
+    # The work items whose artifacts go further down are named now: a work item is held before any artifact.
+    artifacts = await person_artifacts.erase_of_person(
+        session,
+        object_store(),
+        installation,
+        principal,
+        work_items=await task_erasure.items_of_person(session, installation, user_id),
+    )
     lines = await pseudonymise_reads(session, installation, user_id)
     conversations = list(
         (
@@ -405,6 +412,8 @@ async def by_subject(
     request: SubjectErasureRequest,
 ) -> SubjectErasure:
     """Exports or erases one subject across every user of the installation; journaled with who did it."""
+    from . import task_erasure  # which registers its erasers here on import
+
     await require_mode(session, installation, "by_subject")
     subject = request.subject
     report = SubjectErasure(mode=request.mode, subject=subject)
@@ -412,26 +421,27 @@ async def by_subject(
         stores = await _stores_of(session, installation, subject)
         conversations = await _conversations_of(session, installation, subject)
         since = await discussions_about(session, installation, subject, conversations)
+        items = await task_erasure.items_about(session, installation, subject)
         if request.mode == "export":
             report.memories, report.conversations = await _export(session, stores, conversations)
-            from .task_erasure import export_subject_artifacts
-
-            report.task_artifacts = await export_subject_artifacts(session, installation, subject)
+            report.task_artifacts = await task_erasure.export_subject_artifacts(
+                session, installation, subject
+            )
             report.person_artifact_revisions = await person_artifacts.count_of_subject(
-                session, installation, since
+                session, installation, since, items
             )
         else:
             # Before anything else goes: the object store refusing one object fails the erasure (502)
             # with no row deleted, and before the discussions, which would take what nobody kept whole.
             artifacts = await person_artifacts.erase_of_subject(
-                session, object_store(), installation, since, principal
+                session, object_store(), installation, since, principal, work_items=items
             )
             report.person_artifact_revisions_erased = artifacts.revisions
             report.person_artifacts_erased = artifacts.heads
             report.memories_erased = (await _delete_stores(session, stores))[0]
-            from .task_erasure import erase_subject_artifacts
-
-            report.task_artifacts_erased = await erase_subject_artifacts(session, installation, subject)
+            report.task_artifacts_erased = await task_erasure.erase_subject_artifacts(
+                session, items, principal
+            )
             for conversation in conversations:
                 if request.conversations == "delete":
                     await delete_conversation(

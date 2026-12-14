@@ -64,7 +64,9 @@ NAMES_THE_COLUMN: dict[str, frozenset[str] | None] = {
     "services/artifact_access.py": frozenset({"readable"}),
     # the grants of the head it was handed, read and written by a share; and what a group, a membership or a
     # person's data that ends takes with it, found from the grants
-    "services/artifact_grants.py": frozenset({"_grants", "share", "_forget", "forget_reader"}),
+    "services/artifact_grants.py": frozenset(
+        {"_grants", "share", "_forget", "forget_member", "forget_reader"}
+    ),
     # recording a revision numbers it after the head's latest: a write, called by `person_artifacts` only
     "services/artifacts.py": frozenset({"_latest_held", "_record", "record_for_head"}),
 }
@@ -122,12 +124,13 @@ INTERNAL: dict[str, dict[str, str]] = {
         "forget_bytes": "deletes the one object a refused copy wrote, once no revision of its head names it",
         "misses_its_file": "whether the store has the object of the revision it is handed: yes or no",
         "put_back": "writes to the store the bytes it is handed, under the key of the revision it is handed",
-        "erase_copies": "erases by work item at the platform scope; answers a count",
+        "erase_copies": "erases by work item at the platform scope; answers numbers",
         # S95-08: what an installation's discussions wrote; each answers numbers, never a head
         "erase_of_person": "the caller's own heads of an installation, and what names the caller; counts",
         "erase_of_subject": "by the discussions an auditor's erasure found, at the platform scope; counts",
         "count_of_subject": "how many revisions that erasure would take: a count",
         "purge_orphans": "the retention's: heads nobody kept whose discussion is gone; a count",
+        "purge_left_copies": "the retention's: copies whose owner left the organisation; a count",
     },
     "services/artifact_grants.py": {
         "restricted_sources": "labels of the revision it is handed",
@@ -179,7 +182,9 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         "services/assistant_erasure.py": frozenset(
             {"BY_SUBJECT", "count_of_subject", "erase_of_person", "erase_of_subject"}
         ),
-        "services/assistant_retention.py": frozenset({"BytesNotErasedError", "purge_orphans"}),
+        "services/assistant_retention.py": frozenset(
+            {"BytesNotErasedError", "purge_left_copies", "purge_orphans"}
+        ),
         "services/conversation_documents.py": frozenset(
             {"ArtifactRefusedError", "LAYOUTS", "heads_of_conversation", "latest_of", "write_revision"}
         ),
@@ -188,7 +193,7 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         "services/personal_notices.py": frozenset({"reads_now"}),
         # S95-11: what was copied from a work item goes before the work item's own rows
         "services/demo_history.py": frozenset({"erase_copies"}),
-        "services/task_erasure.py": frozenset({"erase_copies"}),
+        "services/task_erasure.py": frozenset({"BY_SUBJECT", "erase_copies"}),
         # S95-11: from a work item its caller reads to the copies that are the caller's own
         "services/shared_outputs.py": frozenset(
             {

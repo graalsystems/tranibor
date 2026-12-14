@@ -46,7 +46,11 @@ the head is created): `erase_of_person` erases every head a person owns that the
 wrote, kept or not, shared or not, then what names that person on other people's artifacts of the
 installation (the grants, their first-read marks); `erase_of_subject` erases the revisions written in a
 discussion once it had read about a subject, and what is left of their heads says what a reader then gets.
-`purge_orphans` is the retention's: a head nobody kept whose discussion is gone belongs to nothing, and goes.
+A COPY of a work item's output belongs to no installation: the erasure by user takes every copy the person
+holds in the organisation, whichever assistant it is asked of, and the erasure by subject the copies of the
+work items whose reads were about the subject, whoever holds them.
+`purge_orphans` is the retention's: a head nobody kept whose discussion is gone belongs to nothing, and goes;
+so is `purge_left_copies`: a copy whose owner left the organisation, who can neither read nor erase it.
 Every erasure deletes the bytes first and the rows after, and deletes nothing when the object store refuses.
 """
 
@@ -186,6 +190,14 @@ class Erased:
     files: int = 0
     #: The grants that went with the heads.
     grants: int = 0
+
+    def __add__(self, other: Erased) -> Erased:
+        return Erased(
+            heads=self.heads + other.heads,
+            revisions=self.revisions + other.revisions,
+            files=self.files + other.files,
+            grants=self.grants + other.grants,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -1455,26 +1467,46 @@ async def erase_of_conversation(
 
 
 def _written_by(installation: AssistantInstallation) -> Any:
-    """The heads the installation's discussions wrote, in SQL: every statement of an erasure names it."""
+    """The heads the installation's discussions wrote, in SQL: every statement of an erasure by subject
+    names it."""
     return and_(ArtifactHead.org_id == installation.org_id, ArtifactHead.installation_id == installation.id)
 
 
+def _reached_by_user(installation: AssistantInstallation) -> Any:
+    """The heads an erasure by user asked of the installation reaches, in SQL: what its discussions wrote,
+    and every copy of a work item's output in its organisation (S95-11). A copy was written by no discussion
+    and belongs to no installation; a person with several assistants asks any one of them, and their copies
+    go with the first erasure. Left to "the right one", they would be left by all."""
+    return and_(
+        ArtifactHead.org_id == installation.org_id,
+        or_(ArtifactHead.installation_id == installation.id, ArtifactHead.source_work_item_id.is_not(None)),
+    )
+
+
 async def _hold_for_erasure(
-    session: AsyncSession, installation: AssistantInstallation, principal: Principal
+    session: AsyncSession,
+    installation: AssistantInstallation,
+    principal: Principal,
+    work_items: Collection[str],
 ) -> list[str]:
-    """Holds at once every head the erasure of `principal` changes (`lock_heads`): theirs, and other
+    """Holds everything the erasure of `principal` changes, in the one order: the work items whose artifacts
+    it erases, then, at once (`lock_heads`), every head: theirs, the copies of those work items, and other
     people's that a grant names them on, whose ids it answers. Two people who share with each other and are
     erased at the same moment then go one after the other. At the platform scope, which the caller set."""
+    await work_item_access.hold_for_erasure(session, work_items)
     mine = await session.execute(
         select(ArtifactHead.id).where(
-            _written_by(installation), ArtifactHead.owner_user_id == principal.user_id
+            or_(
+                and_(_reached_by_user(installation), ArtifactHead.owner_user_id == principal.user_id),
+                ArtifactHead.source_work_item_id.in_(sorted(set(work_items))),
+            )
         )
     )
     named = await session.execute(
         select(ArtifactGrant.head_id)
         .join(ArtifactHead, ArtifactHead.id == ArtifactGrant.head_id)
         .where(
-            _written_by(installation),
+            _reached_by_user(installation),
             ArtifactGrant.org_id == installation.org_id,
             ArtifactGrant.subject_type == "user",
             ArtifactGrant.subject == principal.user_id,
@@ -1487,16 +1519,28 @@ async def _hold_for_erasure(
 
 
 async def erase_of_person(
-    session: AsyncSession, store: ObjectStore, installation: AssistantInstallation, principal: Principal
+    session: AsyncSession,
+    store: ObjectStore,
+    installation: AssistantInstallation,
+    principal: Principal,
+    *,
+    work_items: Collection[str] = (),
 ) -> dict[str, int]:
-    """The erasure by user's part (ADR 0133 §6, ADR 0295 §12): everything `principal` holds as artifacts
-    in the installation, and what it removed, in numbers.
+    """The erasure by user's part (ADR 0133 §6, ADR 0295 §12 and §14): everything `principal` holds as
+    artifacts in the installation, every copy of a work item's output they hold in its organisation
+    (`_reached_by_user` says why), and what it removed, in numbers.
 
-    1. Every head they own that the installation's discussions wrote, kept or not, shared or not: the bytes
-       of every revision first, then the grants, the revisions and the heads (their readers' first-read
-       marks go with the head). Their readers are answered 404 at the next request.
-    2. The grants that name them in person on other people's artifacts of the installation, and their own
-       first-read marks: the other person's artifact stays whole.
+    1. Every head they own that the installation's discussions wrote, kept or not, shared or not, and every
+       copy they own: the bytes of every revision first, then the grants, the revisions and the heads (their
+       readers' first-read marks go with the head). Their readers are answered 404 at the next request.
+    2. The grants that name them in person on other people's artifacts of the installation and on other
+       people's copies, and their own first-read marks: the other person's artifact stays whole.
+
+    `artifacts` counts the heads the installation's discussions wrote and `artifact_copies` the copies, which
+    are the organisation's and not this assistant's; the other numbers count both.
+
+    `work_items` are the ones whose artifacts the same erasure deletes next (`task_erasure`): they are held
+    before any head is, as whoever copies from a work item holds it first.
 
     `BytesNotErasedError` (502) when the store refuses one object: no row was deleted, and the caller's
     transaction takes the rest of the erasure back with it; asked again, it finishes (an object already
@@ -1508,16 +1552,17 @@ async def erase_of_person(
     from . import artifact_grants  # which imports this module
 
     async with in_platform_scope(session):
-        shared_with_them = await _hold_for_erasure(session, installation, principal)
+        shared_with_them = await _hold_for_erasure(session, installation, principal, work_items)
     heads = list(
         (
             await session.execute(
                 select(ArtifactHead)
-                .where(_written_by(installation), ArtifactHead.owner_user_id == principal.user_id)
+                .where(_reached_by_user(installation), ArtifactHead.owner_user_id == principal.user_id)
                 .order_by(ArtifactHead.created_at, ArtifactHead.id)
             )
         ).scalars()
     )
+    copies = sum(head.source_work_item_id is not None for head in heads)
     gone = await _erase(session, store, heads, principal, "erasure by user")
     # Other people's rows: the person's own session neither selects nor deletes a grant its owner made.
     async with in_platform_scope(session):
@@ -1528,11 +1573,12 @@ async def erase_of_person(
             delete(ArtifactRead).where(
                 ArtifactRead.org_id == installation.org_id,
                 ArtifactRead.reader_user_id == principal.user_id,
-                ArtifactRead.head_id.in_(select(ArtifactHead.id).where(_written_by(installation))),
+                ArtifactRead.head_id.in_(select(ArtifactHead.id).where(_reached_by_user(installation))),
             )
         )
     return {
-        "artifacts": gone.heads,
+        "artifacts": gone.heads - copies,
+        "artifact_copies": copies,
         "artifact_revisions": gone.revisions,
         "artifact_files": gone.files,
         "artifact_grants": gone.grants,
@@ -1616,12 +1662,22 @@ async def _written_since(
 
 
 async def count_of_subject(
-    session: AsyncSession, installation: AssistantInstallation, since: dict[str, datetime | None]
+    session: AsyncSession,
+    installation: AssistantInstallation,
+    since: dict[str, datetime | None],
+    work_items: Collection[str] = (),
 ) -> int:
-    """How many revisions `erase_of_subject` would erase: what an export by subject says of people's
-    artifacts. A number and nothing else: an artifact is its owner's alone (ADR 0295 §3), and an auditor
-    who erases what was written about a subject does not thereby read it."""
-    return sum(len(doomed) for _, doomed, _ in await _written_since(session, installation, since))
+    """How many revisions `erase_of_subject` would erase, the copies of `work_items` included: what an
+    export by subject says of people's artifacts. A number and nothing else: an artifact is its owner's alone
+    (ADR 0295 §3), and an auditor who erases what was written about a subject does not thereby read it."""
+    written = sum(len(doomed) for _, doomed, _ in await _written_since(session, installation, since))
+    copied = await session.execute(
+        select(func.count())
+        .select_from(ArtifactRecord)
+        .join(ArtifactHead, ArtifactHead.id == ArtifactRecord.head_id)
+        .where(ArtifactHead.source_work_item_id.in_(sorted(set(work_items))))
+    )
+    return written + int(copied.scalar_one())
 
 
 async def erase_of_subject(
@@ -1630,10 +1686,17 @@ async def erase_of_subject(
     installation: AssistantInstallation,
     since: dict[str, datetime | None],
     principal: Principal | None = None,
+    *,
+    work_items: Collection[str] = (),
 ) -> Erased:
-    """The erasure by subject's part (ADR 0133 §6, ADR 0295 §12): erases the revisions of people's
+    """The erasure by subject's part (ADR 0133 §6, ADR 0295 §12 and §14): erases the revisions of people's
     artifacts that the installation's discussions wrote once they had read about a subject, whoever owns
-    them, kept or not; what went, in numbers.
+    them, kept or not, and every copy of the outputs of `work_items`; what went, in numbers.
+
+    `work_items` are the task runs whose reads were about the subject, whose own artifacts the caller
+    deletes next (`task_erasure`): what they wrote holds what they read, and so does a copy of it, whoever
+    shared it. They are held first, then every head this call erases from, at once and by id: an erasure by
+    user, which holds its heads the same way, waits or is waited for.
 
     `since` is the caller's (`assistant_erasure`, which reads the journal): for each discussion that read
     about the subject, the moment of its first such read, or `None` when the discussion resolved the
@@ -1655,9 +1718,20 @@ async def erase_of_subject(
     then no row was deleted. An object a revision that stays still names is kept (the same content under
     two versions). One audit row per head: which head, how many versions, never the subject, never a name,
     never a content. The caller is at the platform scope: these are other people's rows."""
+    await work_item_access.hold_for_erasure(session, work_items)
+    reached = await session.execute(
+        select(ArtifactHead.id).where(
+            or_(
+                and_(_written_by(installation), ArtifactHead.origin.in_(sorted(since))),
+                ArtifactHead.source_work_item_id.in_(sorted(set(work_items))),
+            )
+        )
+    )
+    await lock_heads(session, list(reached.scalars()))
+    copies = await erase_copies(session, store, principal, work_items=work_items, why=BY_SUBJECT)
     found = await _written_since(session, installation, since, lock=True)
     if not found:
-        return Erased()
+        return copies
     keys = {row.storage_key for _, doomed, _ in found for row in doomed if row.storage_key}
     kept = {row.storage_key for _, _, stays in found for row in stays if row.storage_key}
     files = await _delete_bytes(store, keys - kept)
@@ -1692,10 +1766,25 @@ async def erase_of_subject(
         )
         revisions += len(doomed)
     await session.flush()
-    return Erased(heads=gone.heads, revisions=revisions, files=files, grants=gone.grants)
+    return copies + Erased(heads=gone.heads, revisions=revisions, files=files, grants=gone.grants)
 
 
 # -- erased by the retention when it belongs to nothing (S95-08) --------------------------------------------
+
+
+async def _purge(session: AsyncSession, store: ObjectStore, heads: list[ArtifactHead]) -> int:
+    """Erases each head on its own; how many went. One whose bytes the store will not delete stays whole for
+    the next pass, and the others still go."""
+    erased = 0
+    for head in heads:
+        try:
+            async with session.begin_nested():
+                await _erase(session, store, [head], None, "retention")
+        except BytesNotErasedError:
+            log.warning("person_artifacts.orphan_kept", artifact=head.id)
+            continue
+        erased += 1
+    return erased
 
 
 async def purge_orphans(
@@ -1710,7 +1799,10 @@ async def purge_orphans(
     locked between the two, S95-04), or when it was written outside a discussion. Its owner still lists
     and erases it meanwhile. A head whose bytes the store will not delete stays whole for the next pass,
     and the others still go. A head somebody is changing (its owner keeps it, another replica's pass erases
-    it) is left for the next pass, which sees what it became."""
+    it) is left for the next pass, which sees what it became.
+
+    Never a copy of a work item's output (S95-11): no discussion wrote it, so its having none says nothing;
+    it belongs to its work item, and goes with it, with its owner or by their hand."""
     alive = exists().where(
         AgentSessionRecord.id == ArtifactHead.origin,
         AgentSessionRecord.user_id == ArtifactHead.owner_user_id,
@@ -1721,6 +1813,7 @@ async def purge_orphans(
             await session.execute(
                 select(ArtifactHead)
                 .where(
+                    ArtifactHead.source_work_item_id.is_(None),
                     ArtifactHead.kept_at.is_(None),
                     ArtifactHead.updated_at < now - timedelta(days=ORPHAN_AFTER_DAYS),
                     ~alive,
@@ -1731,19 +1824,37 @@ async def purge_orphans(
             )
         ).scalars()
     )
-    if not heads:
-        return 0
-    store = store_of()
-    erased = 0
-    for head in heads:
-        try:
-            async with session.begin_nested():
-                await _erase(session, store, [head], None, "retention")
-        except BytesNotErasedError:
-            log.warning("person_artifacts.orphan_kept", artifact=head.id)
-            continue
-        erased += 1
-    return erased
+    return await _purge(session, store_of(), heads) if heads else 0
+
+
+async def purge_left_copies(
+    session: AsyncSession, store_of: Callable[[], ObjectStore], *, batch: int = ORPHAN_BATCH
+) -> int:
+    """Erases the copies of work items' outputs whose owner holds no role in the organisation any more; how
+    many went. The retention loop's, at the platform scope (S95-11, ADR 0295 §14).
+
+    Such a copy is already read by nobody: its grants went with the membership
+    (`artifact_grants.forget_member`) and its owner is answered 404 (`owned_head`). Its owner may erase it
+    with everything else of theirs (`erase_of_person`), but only through an assistant, and the organisation
+    may have none: nobody could then ever delete it. Nothing is lost: the work item keeps the original. An
+    artifact a discussion wrote is different, it may be the only one: it waits for its owner's erasure."""
+    still_there = exists().where(
+        Membership.org_id == ArtifactHead.org_id,
+        Membership.user_id == ArtifactHead.owner_user_id,
+        Membership.project_id.is_(None),
+    )
+    heads = list(
+        (
+            await session.execute(
+                select(ArtifactHead)
+                .where(ArtifactHead.source_work_item_id.is_not(None), ~still_there)
+                .order_by(ArtifactHead.id)
+                .limit(batch)
+                .with_for_update(skip_locked=True)
+            )
+        ).scalars()
+    )
+    return await _purge(session, store_of(), heads) if heads else 0
 
 
 # -- erased with the work item a copy was made from (S95-11, ADR 0295 §14) -----------------------------------
@@ -1757,25 +1868,28 @@ async def erase_copies(
     work_items: Collection[str] = (),
     revisions: Collection[tuple[str, str, int]] = (),
     why: str,
-) -> int:
+) -> Erased:
     """Erases what people copied from these work items (every copy of every output), or from these revisions
     of one, each named `(work item id, output name, version)`: bytes first and rows after, whoever owns the
-    copies; how many heads went or lost a revision. The one function for an erasure that starts from a work
+    copies; what went, in numbers. The one function for an erasure that starts from a work
     item (S95-11): what is erased there must not go on being read from a copy.
 
     A head left with no revision goes whole, with its grants. One that keeps others loses those named, and
     publishes nothing when the published one was among them: its readers read nothing until its owner
     publishes again. At the platform scope: the copies are their owners', and whoever erases reads none of
     them. `BytesNotErasedError` (502) when the store refuses, before any row goes: call it BEFORE the rows of
-    the work item are deleted, since deleting the work item itself takes the heads with it.
+    the work item are deleted, since deleting the work item itself takes the heads with it. The audit rows
+    name the artifact (by its id alone for an erasure by subject) and the work item by its id, never by its
+    key or its title.
 
     The work items are held before the heads are selected (`work_item_access.hold_for_erasure`): whoever
     makes, shares or publishes a copy holds its work item too, so what is under way is waited for and seen,
-    and what comes later waits for this transaction and finds what it left."""
+    and what comes later waits for this transaction and finds what it left. An erasure that also takes heads
+    of another kind holds its work items and all of its heads before it calls this (`erase_of_subject`)."""
     async with in_platform_scope(session):
         await work_item_access.hold_for_erasure(session, [*work_items, *(item for item, _, _ in revisions)])
         whole = await _copies(session, ArtifactHead.source_work_item_id.in_(sorted(set(work_items))))
-        gone = (await _erase(session, store, whole, principal, why)).heads
+        gone = await _erase(session, store, whole, principal, why)
         wanted = {each for each in revisions if each[0] not in set(work_items)}
         heads = await _copies(
             session, ArtifactHead.source_work_item_id.in_(sorted({item for item, _, _ in wanted}))
@@ -1784,14 +1898,21 @@ async def erase_copies(
             versions = {
                 v for item, name, v in wanted if (item, name) == (head.source_work_item_id, head.name)
             }
-            gone += await _erase_versions(session, store, head, versions, principal, why)
+            gone = gone + await _erase_versions(session, store, head, versions, principal, why)
     return gone
 
 
 async def _copies(session: AsyncSession, named: Any) -> list[ArtifactHead]:
-    return list(
-        (await session.execute(select(ArtifactHead).where(named).order_by(ArtifactHead.id))).scalars()
+    """Read and held by one statement: a copy its owner is erasing at this moment is waited for, and is then
+    not among them, so that it is counted and audited once."""
+    found = await session.execute(
+        select(ArtifactHead)
+        .where(named)
+        .order_by(ArtifactHead.id)  # the one order of the locks (`lock_heads`)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
+    return list(found.scalars())
 
 
 async def _erase_versions(
@@ -1801,18 +1922,20 @@ async def _erase_versions(
     versions: set[int],
     principal: Principal | None,
     why: str,
-) -> int:
-    """The head's revisions that copy these versions of its work item's output; 1 when any went."""
+) -> Erased:
+    """The head's revisions that copy these versions of its work item's output; what went. What is left of
+    the head needs no new label: a copy has no title and no layout of its own, at any version
+    (`copy_output`), and is called by the output's name."""
     rows = list(
         (await session.execute(select(ArtifactRecord).where(ArtifactRecord.head_id == head.id))).scalars()
     )
     gone = [row for row in rows if row.source_version in versions]
     if not gone:
-        return 0
+        return Erased()
     if len(gone) == len(rows):
-        return (await _erase(session, store, [head], principal, why)).heads
+        return await _erase(session, store, [head], principal, why)
     kept = {row.storage_key for row in rows if row not in gone}
-    await _delete_bytes(store, {row.storage_key for row in gone if row.storage_key} - kept)
+    files = await _delete_bytes(store, {row.storage_key for row in gone if row.storage_key} - kept)
     if head.published_version in {row.version for row in gone}:
         await set_published(session, head, None)
     await audit(
@@ -1822,13 +1945,13 @@ async def _erase_versions(
         org_id=head.org_id,
         target_type="artifact",
         target_id=head.id,
-        name=head.name,
         origin=head.origin,
         versions=len(gone),
         why=why,
+        **({} if why == BY_SUBJECT else {"name": head.name}),
     )
     await session.execute(delete(ArtifactRecord).where(ArtifactRecord.id.in_([row.id for row in gone])))
     for row in gone:
         session.expunge(row)
     await session.flush()
-    return 1
+    return Erased(revisions=len(gone), files=files)

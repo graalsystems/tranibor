@@ -812,12 +812,14 @@ async def test_a_share_writes_again_the_file_the_store_lost(
 # ───────────────────────── what is erased is not left in a copy ─────────────────────────
 
 
-async def _erase_copies(store: FakeObjectStore, **what: Any) -> int:
+async def _erase_copies(store: FakeObjectStore, **what: Any) -> tuple[int, int, int, int]:
+    """What went: heads, revisions, files and grants."""
     from tranibor_api.db.session import session_scope
     from tranibor_api.services import person_artifacts
 
     async with session_scope(orgs="*") as session:
-        return await person_artifacts.erase_copies(session, store, why="erased", **what)
+        gone = await person_artifacts.erase_copies(session, store, why="erased", **what)
+        return gone.heads, gone.revisions, gone.files, gone.grants
 
 
 async def test_the_erasure_of_a_tickets_artifacts_takes_every_copy_of_them(
@@ -853,15 +855,20 @@ async def test_the_copies_of_one_revision_are_erased_and_the_others_stay(
     await file_output(ticket, store, DECK + b"2")
     head = await shared(owner, ticket, READER, "deck", version=1)
     await owner.post(f"{API}/artifacts/{head}/publish", json={"source_version": 2})
-    assert await _erase_copies(store, revisions=[(ticket.id, "deck", 7), (ticket.id, "report", 1)]) == 0
-    assert await _erase_copies(store, revisions=[(ticket.id, "deck", 1)]) == 1
+    assert await _erase_copies(store, revisions=[(ticket.id, "deck", 7), (ticket.id, "report", 1)]) == (
+        0,
+        0,
+        0,
+        0,
+    )
+    assert await _erase_copies(store, revisions=[(ticket.id, "deck", 1)]) == (0, 1, 1, 0)
     assert (await reader.get(f"{API}/artifacts/{head}/versions/2/content")).content == DECK + b"2"
     assert [row.source_version for row in await _revisions(head)] == [2]
     assert len([key for key in store.objects if "/people/" in key]) == 1
 
     await file_output(ticket, store, DECK + b"3")
     await owner.post(f"{API}/artifacts/{head}/publish", json={"source_version": 3})
-    assert await _erase_copies(store, revisions=[(ticket.id, "deck", 3)]) == 1
+    assert await _erase_copies(store, revisions=[(ticket.id, "deck", 3)]) == (0, 1, 1, 0)
     await reads_nothing(reader, head, 2, 3)
     (mine,) = (await owner.get(f"{API}/work-items/{ticket.id}/artifacts")).json()["my_shares"]
     assert mine["published_version"] is None, "the published one went: nothing is read until a publish"
@@ -869,7 +876,7 @@ async def test_the_copies_of_one_revision_are_erased_and_the_others_stay(
     assert row.published_version is None, "a later copy takes the number again: it is not published by it"
     again = await owner.post(f"{API}/artifacts/{head}/publish", json={"source_version": 2})
     assert again.status_code == 200 and (await reader.get(f"{API}/artifacts/{head}")).status_code == 200
-    assert await _erase_copies(store, revisions=[(ticket.id, "deck", 2)]) == 1
+    assert await _erase_copies(store, revisions=[(ticket.id, "deck", 2)]) == (1, 1, 1, 1)
     assert await copies() == [], "a head left with no revision goes whole"
     assert [key for key in store.objects if "/people/" in key] == []
 

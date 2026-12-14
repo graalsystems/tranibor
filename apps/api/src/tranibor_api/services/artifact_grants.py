@@ -48,10 +48,10 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Final
+from typing import Any, Final
 
 from fastapi import status as http
-from sqlalchemy import func, select
+from sqlalchemy import and_, false, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import wire
@@ -715,7 +715,8 @@ async def forget_reader(
 ) -> int:
     """Removes the grants that name a person who is being erased (S95-08, ADR 0295 §12) on the heads
     `head_ids`, other people's: how many went. The erasure is an assistant installation's, so its caller
-    (`person_artifacts.erase_of_person`, at the platform scope) says which heads are that installation's.
+    (`person_artifacts.erase_of_person`, at the platform scope) says which heads it reaches:
+    that installation's, and the copies of work items' outputs (S95-11).
     Each grant leaves its `artifact.unshare` row (`reader_erased`), and an artifact left with no grant
     publishes nothing."""
     naming = await session.execute(
@@ -753,21 +754,24 @@ async def forget_member(session: AsyncSession, by: Principal | None, org_id: str
                 )
             ).scalars()
         )
-        gone = 0
+        ended: list[tuple[Any, str]] = []
         if None not in levels:
-            theirs = await session.execute(
-                select(ArtifactGrant).where(
-                    ArtifactGrant.org_id == org_id, ArtifactGrant.owner_user_id == user_id
-                )
-            )
-            gone += await _forget(session, by, list(theirs.scalars()), reason=OWNER_REMOVED)
+            ended.append((ArtifactGrant.owner_user_id == user_id, OWNER_REMOVED))
         if not levels:
-            naming = await session.execute(
-                select(ArtifactGrant).where(
-                    ArtifactGrant.org_id == org_id,
-                    ArtifactGrant.subject_type == "user",
-                    ArtifactGrant.subject == user_id,
-                )
+            named = and_(ArtifactGrant.subject_type == "user", ArtifactGrant.subject == user_id)
+            ended.append((named, MEMBER_REMOVED))
+        # Every head of both at once, by id: held one kind after the other, an erasure that meets this one
+        # in between would hold what it wants and want what it holds.
+        touched = await session.execute(
+            select(ArtifactGrant.head_id)
+            .where(ArtifactGrant.org_id == org_id, or_(*(naming for naming, _ in ended), false()))
+            .distinct()
+        )
+        await person_artifacts.lock_heads(session, list(touched.scalars()))
+        gone = 0
+        for naming, reason in ended:
+            grants = await session.execute(
+                select(ArtifactGrant).where(ArtifactGrant.org_id == org_id, naming)
             )
-            gone += await _forget(session, by, list(naming.scalars()), reason=MEMBER_REMOVED)
+            gone += await _forget(session, by, list(grants.scalars()), reason=reason)
     return gone
