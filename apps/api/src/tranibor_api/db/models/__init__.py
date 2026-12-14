@@ -46,7 +46,7 @@ from .agents import (
     HostedBuildRecord,
     ProjectAgent,
 )
-from .artifact_sharing import ArtifactGrant, ArtifactRead
+from .artifact_sharing import ArtifactGrant, ArtifactRead, OutputPublication
 from .assistant_launches import AssistantLaunchBinding
 from .assistant_reads import AssistantRead
 from .assistants import (
@@ -342,6 +342,7 @@ __all__ = [
     "OutpostEnrolment",
     "OutpostInstance",
     "OutpostRun",
+    "OutputPublication",
     "OwnerTicket",
     "Passkey",
     "PasskeyChallenge",

@@ -81,12 +81,11 @@ def test_an_output_is_published_to_a_project_a_group_and_the_organisation() -> N
     everyone = {"to": ["organisation", {"group": "{project}-readers"}, "project", "project"]}
     text = _with("approve", {"report": everyone, "deck": {"to": ["project"]}})
     assert _codes(text) == [], "a person's step publishes what was produced before it"
-    assert audiences_of(_step(text, "approve"), "report", "atlas") == [
+    assert audiences_of((_step(text, "approve").publish or {})["report"], "atlas") == [
         Audience("org"),
         Audience("group", "atlas-readers"),
         Audience("project"),
     ]
-    assert audiences_of(_step(text, "approve"), "grade", "atlas") == []
 
 
 @pytest.mark.parametrize(

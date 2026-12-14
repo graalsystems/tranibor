@@ -6,7 +6,7 @@ from __future__ import annotations
 from sqlalchemy import ForeignKey, Index, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from ..base import Base, PkMixin, TimestampMixin
+from ..base import Base, Json, PkMixin, TimestampMixin
 
 #: The only role of ADR 0295: a reader reads the published version, and decides nothing.
 VIEWER = "viewer"
@@ -55,3 +55,31 @@ class ArtifactRead(Base, PkMixin, TimestampMixin):
     head_id: Mapped[str] = mapped_column(ForeignKey("artifact_heads.id", ondelete="CASCADE"), index=True)
     version: Mapped[int] = mapped_column(Integer)
     reader_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+
+
+class OutputPublication(Base, PkMixin, TimestampMixin):
+    """What a workflow published of one output of a work item through one person, and what that person took
+    back (S95-12, ADR 0295 §14): one row per work item, output name and owner of the copy.
+
+    `workflow` names the workflow that publishes through this owner; at most one owner of an output has it
+    set, and keeps it while they may act, so that its readers keep one address. `version` is the latest
+    version of the WORK ITEM's output it published: nothing older is ever published again by a workflow.
+    `withdrawn` is the owner's own gesture, which no workflow undoes: the subjects they stopped sharing with
+    (`<subject type>:<subject>`), and `*` once they stopped altogether or erased the copy. Sharing again by
+    hand takes it back. The row outlives the copy, and goes with the work item and with the person.
+
+    Its owner's alone: on PostgreSQL a restrictive policy lets the platform scope and the owner read and
+    write it, as for a grant."""
+
+    __tablename__ = "output_publications"
+    __table_args__ = (
+        UniqueConstraint("work_item_id", "name", "owner_user_id", name="uq_output_publications_owner"),
+    )
+
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
+    owner_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    work_item_id: Mapped[str] = mapped_column(ForeignKey("work_items.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(128))
+    workflow: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    withdrawn: Mapped[list[str]] = mapped_column(Json, default=list)

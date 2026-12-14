@@ -74,8 +74,16 @@ from ..db.session import in_platform_scope
 from ..errors import ApiError, conflict, not_found, unprocessable
 from ..rbac import Permission, Principal
 from ..tenant_host import org_base_url
-from . import artifact_access, artifact_policy, person_artifacts, personal_notices, work_item_access
+from . import (
+    artifact_access,
+    artifact_policy,
+    output_publications,
+    person_artifacts,
+    personal_notices,
+    work_item_access,
+)
 from .human_groups import groups_for_org
+from .output_publications import ByWorkflow
 from .personal_spaces import listed as not_a_personal_space
 
 #: A project that is retired: it is named by no new grant.
@@ -313,6 +321,14 @@ async def _checked_subject(
     return "group", group
 
 
+async def refuse_subject(
+    session: AsyncSession, principal: Principal, organisation: Organization, subject_type: str, subject: str
+) -> None:
+    """What a share with this subject is refused for, whatever is shared: asked by whoever names the subject
+    before there is anything to share (a workflow that is saved, S95-12)."""
+    await _checked_subject(session, principal, organisation, subject_type, subject)
+
+
 def _group_named(org: str, named: str) -> str | None:
     """The ONE spelling a group grant is stored under: the group's bare name for the organisation `org`.
     `tranibor:<org>:<group>` (and the former prefix) names the same group as `<group>`, which is how every
@@ -454,6 +470,7 @@ async def share(
     subject: str | None = None,
     version: int | None = None,
     confirm_restricted: bool = False,
+    by: ByWorkflow | None = None,
 ) -> tuple[ArtifactGrant, bool]:
     """The owner shares the artifact with one subject; the grant, and whether this call made it.
 
@@ -461,7 +478,11 @@ async def share(
     the version already published (409 `already_published` for another `version`: publishing is its own
     gesture). What is refused first: not the owner's (404), the organisation's setting (403), the subject
     (422), and last the second confirmation every share of a restricted version takes (409). A share asked
-    again answers the grant that exists: no second row, no second audit row, no second notice."""
+    again answers the grant that exists: no second row, no second audit row, no second notice.
+
+    `by` says that a workflow shares, for the owner `principal` is (S95-12): the same rules, and an audit row
+    that names the workflow. Without it, it is the owner's own gesture, which also takes back their withdrawal
+    of this subject (`output_publications`)."""
     _the_owners(principal, head)
     _confirms_a_named_version(version, confirm_restricted)
     await person_artifacts.lock_head(session, head)
@@ -491,6 +512,8 @@ async def share(
         revision = await person_artifacts.restated(session, head, revision)
         if not first:  # it is already shared: its readers, who read nothing since the mark, read it again
             await _move_to(session, head, principal, revision, item, confirm_restricted=confirm_restricted)
+    if by is None:
+        await output_publications.shared_again(session, head, (kind, named))
     for grant in held:
         if (grant.subject_type, grant.subject) == (kind, named):
             return grant, False
@@ -507,7 +530,7 @@ async def share(
         subject_type=kind,
         subject=named,
         role=VIEWER,
-        created_by=principal.email or principal.user_id,
+        created_by=f"workflow:{by.workflow}" if by is not None else principal.email or principal.user_id,
     )
     try:
         async with session.begin_nested():
@@ -520,10 +543,10 @@ async def share(
         return again[0], False
     if first:
         await person_artifacts.set_published(session, head, revision.version)
-    await person_artifacts.keep_head(session, head, principal, why="shared")
+    await person_artifacts.keep_head(session, head, principal, why="shared", by=by)
     await audit(
         session,
-        principal,
+        None if by is not None else principal,
         "artifact.share",
         org_id=head.org_id,
         target_type="artifact",
@@ -537,6 +560,7 @@ async def share(
         restricted=bool(revision.restricted),
         restricted_confirmed=bool(revision.restricted and confirm_restricted),
         **_from_the_work_item(item, revision),
+        **(by.said(head.owner_user_id) if by is not None else {}),
     )
     if kind == "user":
         await _tell(session, organisation, head, grant)
@@ -545,7 +569,9 @@ async def share(
 
 async def unshare(session: AsyncSession, head: ArtifactHead, principal: Principal, grant_id: str) -> None:
     """The owner removes one grant: its subject is answered 404 at the next request. 404 for a grant this
-    artifact does not have. Removing the last one clears `published_version`. Nobody is told."""
+    artifact does not have. Removing the last one clears `published_version`. Nobody is told. On a copy of a
+    work item's output, no workflow shares it with that subject again until the owner does
+    (`output_publications`)."""
     _the_owners(principal, head)
     await person_artifacts.lock_head(session, head)
     held = await _grants(session, head)
@@ -558,6 +584,7 @@ async def unshare(session: AsyncSession, head: ArtifactHead, principal: Principa
     remaining = len(held) - 1
     if remaining == 0:
         await person_artifacts.set_published(session, head, None)
+    await output_publications.withdrew(session, head, [(kind, named)], altogether=remaining == 0)
     await audit(
         session,
         principal,
@@ -580,11 +607,12 @@ async def publish(
     *,
     version: int,
     confirm_restricted: bool = False,
+    by: ByWorkflow | None = None,
 ) -> bool:
     """The owner moves `published_version` to `version`, which its readers read from the next request;
     whether this call moved it (the version already published changes nothing and leaves no audit row).
     409 `not_shared` for an artifact nobody reads: sharing is what publishes first. The organisation's rule
-    and the second confirmation are a share's."""
+    and the second confirmation are a share's. `by`: a workflow publishes, for the owner (`share`)."""
     _the_owners(principal, head)
     await person_artifacts.lock_head(session, head)
     if not await _grants(session, head):
@@ -598,7 +626,7 @@ async def publish(
         revision = await person_artifacts.restated(session, head, revision)
     if head.published_version == revision.version:
         return False
-    await _move_to(session, head, principal, revision, item, confirm_restricted=confirm_restricted)
+    await _move_to(session, head, principal, revision, item, confirm_restricted=confirm_restricted, by=by)
     return True
 
 
@@ -610,13 +638,14 @@ async def _move_to(
     item: WorkItem | None,
     *,
     confirm_restricted: bool,
+    by: ByWorkflow | None = None,
 ) -> None:
     """Publishes `revision`, once it was let and confirmed, and leaves the audit row of it."""
     previous = head.published_version
     await person_artifacts.set_published(session, head, revision.version)
     await audit(
         session,
-        principal,
+        None if by is not None else principal,
         "artifact.publish",
         org_id=head.org_id,
         target_type="artifact",
@@ -627,6 +656,7 @@ async def _move_to(
         restricted=bool(revision.restricted),
         restricted_confirmed=bool(revision.restricted and confirm_restricted),
         **_from_the_work_item(item, revision),
+        **(by.said(head.owner_user_id) if by is not None else {}),
     )
 
 

@@ -18,6 +18,7 @@ from tranibor_contracts import (
     AgentActor,
     HumanActor,
     JobActor,
+    Publication,
     Transition,
     Workflow,
     resolve_display,
@@ -40,16 +41,12 @@ class Audience:
     kind: Literal["project", "org", "group"]
     group: str | None = None
 
-    def __str__(self) -> str:
-        return {"project": "the project", "org": "the organisation"}.get(self.kind, f"the group {self.group}")
 
-
-def audiences_of(transition: Transition, name: str, project_slug: str | None) -> list[Audience]:
-    """The audiences `transition` publishes the output `name` to, in their order, each once; a group's
-    `{project}` is the project's slug (S59-01)."""
+def audiences_of(publication: Publication, project_slug: str | None) -> list[Audience]:
+    """Whom `publication` names, in its order, each once; a group's `{project}` is the project's slug
+    (S59-01)."""
     found: list[Audience] = []
-    declared = (transition.publish or {}).get(name)
-    for to in declared.to if declared is not None else []:
+    for to in publication.to:
         if to == "project":
             audience = Audience("project")
         elif to == "organisation":

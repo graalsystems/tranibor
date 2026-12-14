@@ -136,6 +136,31 @@ def _check_effects(workflow: Any) -> None:
         raise unprocessable("invalid workflow", errors)
 
 
+async def _check_publications(
+    session: AsyncSession, author: Any, project: Project, workflow: Workflow, source_yaml: str
+) -> None:
+    """A workflow publishes an output to no audience its author could not share with by hand (S95-12, ADR
+    0295 §14): 422 `publish.*`. Each step asks again, for the person it acts for."""
+    from .workflow_publications import refusals
+
+    found = await refusals(session, author, project, workflow, source_yaml)
+    if found:
+        raise unprocessable(
+            "the workflow publishes an output to an audience it may not name: "
+            + "; ".join(issue.message for issue in found),
+            [
+                {
+                    "loc": [issue.path or ""],
+                    "msg": issue.message,
+                    "code": issue.code,
+                    "line": issue.line,
+                    "column": issue.column,
+                }
+                for issue in found
+            ],
+        )
+
+
 async def _check_named_agents(session: AsyncSession, project: Project, workflow: Workflow) -> None:
     """A workflow may not name a personal agent, nor another project's agent (ADR 0061): 422, and the
     message names the agent, its scope and the fix."""
@@ -287,6 +312,7 @@ async def publish_workflow(  # noqa: PLR0913 - the only write path: its options 
     await _check_named_agents(session, project, workflow)
     await _check_budget(session, project, workflow)
     await _check_decision_steps(session, project, workflow)
+    await _check_publications(session, principal, project, workflow, source_yaml)
     await _warn_about_memory_the_policy_disables(session, project, workflow)
     current = await active_workflow_named(session, project.id, name)
     if base_version is not None and (current is None or current.version != base_version):
@@ -469,6 +495,7 @@ async def _publish_what_template_delivers(
         name = parsed.metadata.name
         if name in rows:
             raise unprocessable(f"template `{project.template_ref}` ships workflow `{name}` twice")
+        await _check_publications(session, None, project, parsed, source)  # a template has no author
         rows[name] = WorkflowDef(
             project_id=project.id,
             name=name,
