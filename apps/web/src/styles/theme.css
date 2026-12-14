@@ -1,331 +1,35 @@
 /*
- * The look of the console: an operations console in the manner of Temporal's UI (ADR 0048, which
- * keeps the colours, the contrast budget and the theme choice of ADR 0043). One accent for actions;
- * colour that orients — eight categorical hues and an info tone — since ADR 0120.
- *
- * The console owns every token here (`--tranibor-*`): it depends on no third-party
- * design system, and no other stylesheet declares a colour role. `tests/theme-provenance.test.ts`
- * checks that every role the code reads is declared in this file.
- *
- * Provenance: every colour is a step of a Radix Colors scale, or a `color-mix()` of a step with
- * `#000`/`#fff`/another step — `tests/theme-provenance.test.ts` checks it, literal by literal.
- *
- *   Radix Colors — Copyright (c) 2022 WorkOS — MIT licence (see NOTICE).
+ * What is the console's own in its look. The colours, the radii and the fonts are the graal design
+ * system's (`@graalsystems/tokens`, mapped to Tailwind by `@graalsystems/tailwind/preset.css`): this file
+ * declares no colour. `@graalsystems/tailwind/compat/tranibor.css` keeps the former `--tranibor-*` names
+ * working as aliases of the `--g-*` roles.
  *
  * Dark is the default: it holds without JavaScript, and it is an operations console's choice.
- * Light is set by `data-theme="light"` on <html>, which the head script reads from the person's
- * preferences (`lib/preferences.ts`) before the first paint.
+ * Light is set by `data-mode="light"` on <html>, which the head script reads from the person's
+ * preferences (`lib/preferences.ts`) before the first paint. `data-theme` is the design system's
+ * word for the brand (`graal`, or a theme's id); the console does not set it.
  */
-
-/* ───────────────────────────── dark (default) ───────────────────────────── */
 :root {
-  color-scheme: dark;
-
   /* The Ask panel's width while it is open (S63-56): the side panel sets it on <html>; closed, no room is made. */
   --tranibor-side-panel-width: 0px;
-
-  --slate-1: #111113;
-  --slate-2: #18191b;
-  --slate-3: #212225;
-  --slate-6: #363a3f;
-  --slate-9: #696e77;
-  --slate-11: #b0b4ba;
-  --slate-12: #edeef0;
-  --iris-3: #202248;
-  --iris-6: #3d3e82;
-  --iris-9: #5b5bd6;
-  --iris-10: #6e6ade;
-  --iris-11: #b1a9ff;
-  --plum-3: #351a35;
-  --plum-6: #5e3061;
-  --plum-9: #ab4aba;
-  --plum-11: #e796f3;
-  --blue-3: #0d2847;
-  --blue-6: #104d87;
-  --blue-9: #0090ff;
-  --blue-11: #70b8ff;
-  --green-3: #132d21;
-  --green-6: #20573e;
-  --green-9: #30a46c;
-  --green-11: #3dd68c;
-  --amber-3: #302008;
-  --amber-6: #5c3d05;
-  --amber-9: #ffc53d;
-  --amber-11: #ffca16;
-  --orange-3: #331e0b;
-  --orange-6: #66350c;
-  --orange-9: #f76b15;
-  --orange-11: #ffa057;
-  --red-3: #3b1219;
-  --red-6: #72232d;
-  --red-9: #e5484d;
-  --red-11: #ff9592;
-  --indigo-3: #182449;
-  --indigo-6: #304384;
-  --indigo-9: #3e63dd;
-  --indigo-11: #9eb1ff;
-  --teal-3: #0d2d2a;
-  --teal-6: #145750;
-  --teal-9: #12a594;
-  --teal-11: #0bd8b6;
-  --pink-3: #37172f;
-  --pink-6: #692955;
-  --pink-9: #d6409f;
-  --pink-11: #ff8dcc;
-  --cyan-3: #082c36;
-  --cyan-6: #045468;
-  --cyan-9: #00a2c7;
-  --cyan-11: #4ccce6;
-  --grass-3: #1b2a1e;
-  --grass-6: #2d5736;
-  --grass-9: #46a758;
-  --grass-11: #71d083;
-  --violet-3: #291f43;
-  --violet-6: #473876;
-  --violet-9: #6e56cf;
-  --violet-11: #baa7ff;
-
-  /* Surfaces: the page, what rises above it (cards, menus, drawer), the darker sidebar. */
-  --tranibor-surface: var(--slate-1);
-  --tranibor-raised: var(--slate-2);
-  --tranibor-sidebar: color-mix(in srgb, var(--slate-1) 75%, #000);
-  --tranibor-surface-muted: var(--slate-3);
-  --tranibor-surface-sunken: var(--slate-3);
-
-  /* Rules: visible (1.6:1); a control's border carries 3:1 at least (WCAG 1.4.11). */
-  --tranibor-line: var(--slate-6);
-  --tranibor-line-strong: var(--slate-9);
-
-  /* Text: 16:1, not 19 — pure white on near-black was tiring. */
-  --tranibor-ink: var(--slate-12);
-  --tranibor-ink-muted: var(--slate-11);
-  --tranibor-ink-subtle: var(--slate-9);
-  --tranibor-ink-placeholder: var(--slate-11);
-
-  /* The action: a single accent, iris — the inverted fill (white in dark) becomes the accent. */
-  --tranibor-inverse: var(--iris-9);
-  --tranibor-inverse-ink: #fff;
-  --tranibor-inverse-hover: color-mix(in srgb, var(--iris-9) 85%, #000);
-  --tranibor-accent: var(--iris-9);
-  --tranibor-accent-hover: color-mix(in srgb, var(--iris-9) 85%, #000);
-  --tranibor-accent-ink: #fff;
-  --tranibor-accent-strong: var(--iris-11);
-  --tranibor-accent-soft: var(--iris-3);
-  --tranibor-accent-line: var(--iris-6);
-  --tranibor-focus: var(--iris-10);
-
-  --tranibor-ok: var(--green-11);
-  --tranibor-warn: var(--amber-11);
-  --tranibor-danger: var(--red-11);
-
-  /* The states of a run or a ticket: a tinted pill (fill, rule, text) and a solid. */
-  --tranibor-running-solid: var(--blue-9);
-  --tranibor-running-soft: var(--blue-3);
-  --tranibor-running-line: var(--blue-6);
-  --tranibor-running-ink: var(--blue-11);
-  --tranibor-waiting-solid: var(--amber-9);
-  --tranibor-waiting-soft: var(--amber-3);
-  --tranibor-waiting-line: var(--amber-6);
-  --tranibor-waiting-ink: var(--amber-11);
-  --tranibor-succeeded-solid: var(--green-9);
-  --tranibor-succeeded-soft: var(--green-3);
-  --tranibor-succeeded-line: var(--green-6);
-  --tranibor-succeeded-ink: var(--green-11);
-  --tranibor-failed-solid: var(--red-9);
-  --tranibor-failed-soft: var(--red-3);
-  --tranibor-failed-line: var(--red-6);
-  --tranibor-failed-ink: var(--red-11);
-  --tranibor-retrying-solid: var(--orange-9);
-  --tranibor-retrying-soft: var(--orange-3);
-  --tranibor-retrying-line: var(--orange-6);
-  --tranibor-retrying-ink: var(--orange-11);
-  --tranibor-neutral-solid: var(--slate-9);
-  --tranibor-neutral-soft: var(--slate-3);
-  --tranibor-neutral-line: var(--slate-6);
-  --tranibor-neutral-ink: var(--slate-11);
-  /* What runs without you — an agent — has its own tint: plum. */
-  --tranibor-agent-solid: var(--plum-9);
-  --tranibor-agent-soft: var(--plum-3);
-  --tranibor-agent-line: var(--plum-6);
-  --tranibor-agent-ink: var(--plum-11);
-
-  /*
-   * Colour that orients (ADR 0120): eight hues for identity — a workflow, a section, a group of
-   * settings —, never for a status and never for what can be clicked (that is the accent's).
-   */
-  --tranibor-cat-1-solid: var(--indigo-9);
-  --tranibor-cat-1-soft: var(--indigo-3);
-  --tranibor-cat-1-line: var(--indigo-6);
-  --tranibor-cat-1-ink: var(--indigo-11);
-  --tranibor-cat-2-solid: var(--teal-9);
-  --tranibor-cat-2-soft: var(--teal-3);
-  --tranibor-cat-2-line: var(--teal-6);
-  --tranibor-cat-2-ink: var(--teal-11);
-  --tranibor-cat-3-solid: var(--amber-9);
-  --tranibor-cat-3-soft: var(--amber-3);
-  --tranibor-cat-3-line: var(--amber-6);
-  --tranibor-cat-3-ink: var(--amber-11);
-  --tranibor-cat-4-solid: var(--pink-9);
-  --tranibor-cat-4-soft: var(--pink-3);
-  --tranibor-cat-4-line: var(--pink-6);
-  --tranibor-cat-4-ink: var(--pink-11);
-  --tranibor-cat-5-solid: var(--cyan-9);
-  --tranibor-cat-5-soft: var(--cyan-3);
-  --tranibor-cat-5-line: var(--cyan-6);
-  --tranibor-cat-5-ink: var(--cyan-11);
-  --tranibor-cat-6-solid: var(--grass-9);
-  --tranibor-cat-6-soft: var(--grass-3);
-  --tranibor-cat-6-line: var(--grass-6);
-  --tranibor-cat-6-ink: var(--grass-11);
-  --tranibor-cat-7-solid: var(--orange-9);
-  --tranibor-cat-7-soft: var(--orange-3);
-  --tranibor-cat-7-line: var(--orange-6);
-  --tranibor-cat-7-ink: var(--orange-11);
-  --tranibor-cat-8-solid: var(--violet-9);
-  --tranibor-cat-8-soft: var(--violet-3);
-  --tranibor-cat-8-line: var(--violet-6);
-  --tranibor-cat-8-ink: var(--violet-11);
-  /* A message that is neither good nor bad news: "the next step is yours", "an agent is working". */
-  --tranibor-info: var(--blue-11);
-  --tranibor-info-soft: var(--blue-3);
-  --tranibor-info-line: var(--blue-6);
-
-  /* A table's scrolling is signalled by a veil, which a black shadow did not show in dark. */
-  --tranibor-scroll-hint: color-mix(in srgb, var(--slate-12) 14%, transparent);
-  --tranibor-shadow-raised: none;
-
-  /* Type: Geist to read, Geist Mono for what is compared — ids, code, numbers, timestamps (ADR 0048). */
-  --tranibor-font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  /* Titles (h1 to h3): the sans font at 600 unless a served theme says otherwise (ADR 0064). */
-  --tranibor-font-title: var(--tranibor-font-sans);
-  --tranibor-font-title-weight: 600;
-  --tranibor-font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
-  --tranibor-leading-body: 1.5;
-  --tranibor-easing: cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-/* ───────────────────────────── light ───────────────────────────── */
-:root[data-theme="light"] {
-  color-scheme: light;
-
-  --slate-1: #fcfcfd;
-  --slate-2: #f9f9fb;
-  --slate-3: #f0f0f3;
-  --slate-6: #d9d9e0;
-  --slate-9: #8b8d98;
-  --slate-11: #60646c;
-  --slate-12: #1c2024;
-  --iris-3: #f0f1fe;
-  --iris-6: #cbcdff;
-  --iris-9: #5b5bd6;
-  --iris-10: #5151cd;
-  --iris-11: #5753c6;
-  --plum-3: #fbebfb;
-  --plum-6: #e9c2ec;
-  --plum-9: #ab4aba;
-  --plum-11: #953ea3;
-  --plum-12: #53195d;
-  --blue-3: #e6f4fe;
-  --blue-6: #acd8fc;
-  --blue-9: #0090ff;
-  --blue-11: #0d74ce;
-  --blue-12: #113264;
-  --green-3: #e6f6eb;
-  --green-6: #adddc0;
-  --green-9: #30a46c;
-  --green-11: #218358;
-  --green-12: #193b2d;
-  --amber-3: #fff7c2;
-  --amber-6: #f3d673;
-  --amber-9: #ffc53d;
-  --amber-11: #ab6400;
-  --amber-12: #4f3422;
-  --orange-3: #ffefd6;
-  --orange-6: #ffc182;
-  --orange-9: #f76b15;
-  --orange-11: #cc4e00;
-  --orange-12: #582d1d;
-  --red-3: #feebec;
-  --red-6: #fdbdbe;
-  --red-9: #e5484d;
-  --red-11: #ce2c31;
-  --red-12: #641723;
-  --indigo-3: #edf2fe;
-  --indigo-6: #c1d0ff;
-  --indigo-9: #3e63dd;
-  --indigo-11: #3a5bc7;
-  --indigo-12: #1f2d5c;
-  --teal-3: #e0f8f3;
-  --teal-6: #a1ded2;
-  --teal-9: #12a594;
-  --teal-11: #008573;
-  --teal-12: #0d3d38;
-  --pink-3: #fee9f5;
-  --pink-6: #efbfdd;
-  --pink-9: #d6409f;
-  --pink-11: #c2298a;
-  --pink-12: #651249;
-  --cyan-3: #def7f9;
-  --cyan-6: #9ddde7;
-  --cyan-9: #00a2c7;
-  --cyan-11: #107d98;
-  --cyan-12: #0d3c48;
-  --grass-3: #e9f6e9;
-  --grass-6: #b2ddb5;
-  --grass-9: #46a758;
-  --grass-11: #2a7e3b;
-  --grass-12: #203c25;
-  --violet-3: #f4f0fe;
-  --violet-6: #d4cafe;
-  --violet-9: #6e56cf;
-  --violet-11: #6550b9;
-  --violet-12: #2f265f;
-
-  --tranibor-raised: #fff;
-  --tranibor-sidebar: var(--slate-2);
-  --tranibor-inverse-hover: var(--iris-10);
-  --tranibor-accent-hover: var(--iris-10);
-  --tranibor-focus: var(--iris-9);
-
-  /*
-   * In light, step 11 of a vivid hue falls to 4:1 on its own tinted fill: it darkens
-   * towards step 12 of the same scale (5.2:1 at least everywhere, measured by the contrast test).
-   */
-  --tranibor-ok: color-mix(in srgb, var(--green-11) 70%, var(--green-12));
-  --tranibor-warn: color-mix(in srgb, var(--amber-11) 70%, var(--amber-12));
-  --tranibor-danger: color-mix(in srgb, var(--red-11) 70%, var(--red-12));
-  --tranibor-running-ink: color-mix(in srgb, var(--blue-11) 70%, var(--blue-12));
-  --tranibor-waiting-ink: color-mix(in srgb, var(--amber-11) 70%, var(--amber-12));
-  --tranibor-succeeded-ink: color-mix(in srgb, var(--green-11) 70%, var(--green-12));
-  --tranibor-failed-ink: color-mix(in srgb, var(--red-11) 70%, var(--red-12));
-  --tranibor-retrying-ink: color-mix(in srgb, var(--orange-11) 70%, var(--orange-12));
-  --tranibor-agent-ink: color-mix(in srgb, var(--plum-11) 70%, var(--plum-12));
-  --tranibor-info: color-mix(in srgb, var(--blue-11) 70%, var(--blue-12));
-  --tranibor-cat-1-ink: color-mix(in srgb, var(--indigo-11) 70%, var(--indigo-12));
-  --tranibor-cat-2-ink: color-mix(in srgb, var(--teal-11) 70%, var(--teal-12));
-  --tranibor-cat-3-ink: color-mix(in srgb, var(--amber-11) 70%, var(--amber-12));
-  --tranibor-cat-4-ink: color-mix(in srgb, var(--pink-11) 70%, var(--pink-12));
-  --tranibor-cat-5-ink: color-mix(in srgb, var(--cyan-11) 70%, var(--cyan-12));
-  --tranibor-cat-6-ink: color-mix(in srgb, var(--grass-11) 70%, var(--grass-12));
-  --tranibor-cat-7-ink: color-mix(in srgb, var(--orange-11) 70%, var(--orange-12));
-  --tranibor-cat-8-ink: color-mix(in srgb, var(--violet-11) 70%, var(--violet-12));
-
-  --tranibor-scroll-hint: color-mix(in srgb, var(--slate-12) 12%, transparent);
-  --tranibor-shadow-raised: 0 1px 2px color-mix(in srgb, var(--slate-12) 6%, transparent);
 }
 
 /*
  * What rises (card, menu, drawer) redefines the surface for everything it holds: a field, a
- * text halo or a gradient that "takes the colour of the background" then takes the right one.
+ * text halo or a gradient that "takes the colour of the background" then takes the right one. Both
+ * the role (`bg-surface` reads `--g-background`) and the former alias are redefined: the alias was
+ * resolved on <html> by the compat layer, so it does not follow the role by itself.
  */
 .raised {
-  --tranibor-surface: var(--tranibor-raised);
-  background-color: var(--tranibor-raised);
+  --g-background: var(--g-surface-1);
+  --tranibor-surface: var(--g-surface-1);
+  background-color: var(--g-surface-1);
   box-shadow: var(--tranibor-shadow-raised);
 }
 .sidebar-surface {
-  --tranibor-surface: var(--tranibor-sidebar);
-  background-color: var(--tranibor-sidebar);
+  --g-background: var(--g-sidebar);
+  --tranibor-surface: var(--g-sidebar);
+  background-color: var(--g-sidebar);
 }
 
 /*
@@ -334,27 +38,27 @@
  */
 @layer base {
   html {
-    background: var(--tranibor-surface);
-    color: var(--tranibor-ink);
+    background: var(--g-background);
+    color: var(--g-foreground);
     -webkit-text-size-adjust: 100%;
     text-rendering: optimizeLegibility;
   }
 
   body {
     margin: 0;
-    background: var(--tranibor-surface);
-    color: var(--tranibor-ink);
-    font-family: var(--tranibor-font-sans);
+    background: var(--g-background);
+    color: var(--g-foreground);
+    font-family: var(--g-font-sans);
     font-size: 0.875rem;
-    line-height: var(--tranibor-leading-body);
+    line-height: 1.5;
     -webkit-font-smoothing: antialiased;
   }
 
   h1,
   h2,
   h3 {
-    font-family: var(--tranibor-font-title);
-    font-weight: var(--tranibor-font-title-weight);
+    font-family: var(--g-font-title);
+    font-weight: var(--g-font-title-weight);
     letter-spacing: -0.01em;
     line-height: 1.25;
   }
@@ -368,9 +72,9 @@
   a {
     color: inherit;
     text-decoration: underline;
-    text-decoration-color: var(--tranibor-line-strong);
+    text-decoration-color: var(--g-input);
     text-underline-offset: 3px;
-    transition: text-decoration-color 120ms var(--tranibor-easing);
+    transition: text-decoration-color 120ms var(--ease-out);
   }
 
   a:hover {
@@ -393,14 +97,14 @@
   }
 
   thead {
-    border-bottom: 1px solid var(--tranibor-line);
+    border-bottom: 1px solid var(--g-border);
   }
 
   th {
     padding: 0.5rem 0.75rem;
     font-size: 0.75rem;
     font-weight: 500;
-    color: var(--tranibor-ink-muted);
+    color: var(--g-muted-foreground);
     white-space: nowrap;
   }
 
@@ -410,31 +114,31 @@
   }
 
   tbody tr + tr {
-    border-top: 1px solid var(--tranibor-line);
+    border-top: 1px solid var(--g-border);
   }
 
   hr {
     border: 0;
-    border-top: 1px solid var(--tranibor-line);
+    border-top: 1px solid var(--g-border);
   }
 
   code,
   kbd,
   samp,
   pre {
-    font-family: var(--tranibor-font-mono);
+    font-family: var(--g-font-mono);
   }
 
-  /* The full accent with its own ink: `accent-soft` is also the ground of the person's bubble in a discussion,
+  /* The full primary with its own ink: `primary-subtle` is also the ground of the person's bubble in a discussion,
      where a selection drawn with it cannot be seen. */
   ::selection {
-    background: var(--tranibor-accent);
-    color: var(--tranibor-accent-ink);
+    background: var(--g-primary);
+    color: var(--g-primary-foreground);
   }
 
   /* The keyboard focus: the accent, 2 px. */
   :focus-visible {
-    outline: 2px solid var(--tranibor-focus);
+    outline: 2px solid var(--g-ring);
     outline-offset: 2px;
   }
 
@@ -446,7 +150,7 @@
 
   input::placeholder,
   textarea::placeholder {
-    color: var(--tranibor-ink-placeholder);
+    color: var(--g-subtle-foreground);
     opacity: 1;
   }
 

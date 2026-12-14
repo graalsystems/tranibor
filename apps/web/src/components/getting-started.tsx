@@ -22,7 +22,7 @@ const ICON = {
   },
   todo: {
     Icon: Circle,
-    tone: "text-danger",
+    tone: "text-danger-text",
     words: "partsA.gettingStarted.state.todo",
   },
 } as const;

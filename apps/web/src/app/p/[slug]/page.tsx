@@ -382,7 +382,7 @@ function Metric({
             {
               ok: "text-ok",
               warn: "text-warn",
-              danger: "text-danger",
+              danger: "text-danger-text",
               ink: "text-ink-muted",
             }[level.tone]
           }

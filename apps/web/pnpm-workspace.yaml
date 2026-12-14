@@ -6,3 +6,8 @@ allowBuilds:
   # Native resolver of `eslint-plugin-import` (via `eslint-config-next`): without its binary,
   # lint fails on import resolution.
   unrs-resolver: true
+
+# pnpm 12 quarantines a version published less than a day ago. The graal design system's packages are
+# our own and are released together with the console: a same-day bump must be installable.
+minimumReleaseAgeExclude:
+  - "@graalsystems/*"

@@ -32,7 +32,7 @@ export function DiscussionsAbout({ focus }: { focus: Exclude<Focus, { kind: "org
             <li key={c.id}>
               <Link
                 href={`/ask/${encodeURIComponent(c.id)}`}
-                className="flex w-full items-baseline justify-between gap-3 py-2 text-left text-sm no-underline hover:text-accent"
+                className="flex w-full items-baseline justify-between gap-3 py-2 text-left text-sm no-underline hover:text-primary-text"
               >
                 <span className="min-w-0 truncate">{c.title ?? t("ask.untitled")}</span>
                 <span className="shrink-0 text-xs text-ink-muted">{relative(c.last_activity_at)}</span>

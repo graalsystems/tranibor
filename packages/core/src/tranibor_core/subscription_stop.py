@@ -32,6 +32,16 @@ SIGN_IN: Mapping[SubscriptionProvider, str] = MappingProxyType(
     {SubscriptionProvider.ANTHROPIC: "`claude setup-token`, then `tranibor-outpost personal login claude`"}
 )
 
+#: What its person runs to lend again a subscription they lent to the platform's executors (ADR 0297): the
+#: vendor's own sign-in on a machine of theirs, then their account in the application.
+LEND_AGAIN: Mapping[SubscriptionProvider, str] = MappingProxyType(
+    {SubscriptionProvider.ANTHROPIC: '`claude setup-token`, then your account\'s "My subscription"'}
+)
+#: How the runner begins the summary of a lent subscription its vendor refuses (`signed_out_summary`): the
+#: question reads it there, as it reads a reset time in a limit's words, to name the remedy, which is in the
+#: person's account and not on a runner.
+LENT_SIGNED_OUT = "the vendor's CLI refuses the subscription you lent to the platform"
+
 #: What ends a subscription stop's own words in its result's summary: the runner writes them first, then this,
 #: then the summary its agent wrote before the stop, when it wrote one (`tranibor_runner.runner`). A reset
 #: time is read in the stop's words only: the agent's are a model's, or text in the repository it read.
@@ -85,10 +95,16 @@ def resets_at(text: str) -> str | None:
 def subscription_question(
     result: StageResult, provider: SubscriptionProvider = SubscriptionProvider.ANTHROPIC
 ) -> str:
-    """What its person is asked when their subscription stopped the run: the remedy, on their own runner.
+    """What its person is asked when their subscription stopped the run: the remedy, on their own runner
+    or, for a subscription they lent to the platform (ADR 0297), in their account.
 
     `provider` is Claude's while it is the only one a run may be placed on (ADR 0264 §12)."""
     unmoved = "The run is not retried, nor moved to the organisation's gateway, which would change who pays."
+    if result.reason == SUBSCRIPTION_LOGIN_REQUIRED and result.summary.startswith(LENT_SIGNED_OUT):
+        how = LEND_AGAIN.get(provider)
+        again = f"lend it again with {how}" if how else "lend it again from your account"
+        refused = "The subscription you lent to the platform is refused by its vendor"
+        return f"{refused}: {again}; then replay the stage. {unmoved}"
     if result.reason == SUBSCRIPTION_LOGIN_REQUIRED:
         how = SIGN_IN.get(provider)
         sign_in = f"sign in again there with {how}" if how else "sign in again there"

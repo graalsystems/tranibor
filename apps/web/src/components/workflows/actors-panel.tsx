@@ -104,7 +104,7 @@ export function ActorsPanel({ org }: { org: string }) {
                   )}
                   <button
                     type="button"
-                    className="text-xs text-ink-muted underline hover:text-danger"
+                    className="text-xs text-ink-muted underline hover:text-danger-text"
                     aria-label={t("workflow.actors.removeLabel", { name })}
                     onClick={() =>
                       void draft.apply(operations.removeActor(name))

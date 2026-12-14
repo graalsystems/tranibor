@@ -1,0 +1,26 @@
+{
+  "name": "layers-radius-per-key",
+  "description": "radius merges by key",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "radius": {
+          "control": 2,
+          "surface": 4
+        }
+      }
+    },
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "radius": {
+          "surface": 6
+        }
+      }
+    }
+  ]
+}

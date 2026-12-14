@@ -73,7 +73,7 @@ export function MadeFrom({
                     ))}
                     {more > 0 && (
                       <li>
-                        <button type="button" className="text-accent-strong underline-offset-2 hover:underline" onClick={() => setOpened([...opened, group.kind])}>
+                        <button type="button" className="text-primary-text underline-offset-2 hover:underline" onClick={() => setOpened([...opened, group.kind])}>
                           {t("shell.artifacts.from.more", { n: more })}
                         </button>
                       </li>

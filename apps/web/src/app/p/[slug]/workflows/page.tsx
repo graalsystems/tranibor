@@ -883,7 +883,7 @@ function Routing({
               className="w-32"
             />
             {!confidenceValid && (
-              <span className="block text-xs text-danger">
+              <span className="block text-xs text-danger-text">
                 {t("project.workflows.probability")}
               </span>
             )}
@@ -892,7 +892,7 @@ function Routing({
       )}
 
       {dirty && (
-        <div className="flex flex-wrap items-center gap-2 border border-line border-l-2 border-l-accent p-2">
+        <div className="flex flex-wrap items-center gap-2 border border-line border-l-2 border-l-primary p-2">
           <span className="flex-1">
             {currentDefault
               ? t("project.workflows.unsaved")
