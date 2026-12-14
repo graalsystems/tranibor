@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """A work item's output is shared as a copy that remembers where it came from:
-`artifact_heads.source_work_item_id`, `artifacts.source_version` (S95-11, ADR 0295 §14)
+`artifact_heads.source_work_item_id` and `.owner_left_at`, `artifacts.source_version` (S95-11, ADR 0295 §14)
 
 A person who reads a work item shares one of its outputs: they get a head of their own whose revisions are
 copies of the work item's. `source_work_item_id` is the work item (the output's name is the head's), and
 `source_version` the version of the output a revision copies. Both are null for an artifact an assistant
 wrote. A person has one head per work item and output name (`uq_artifact_heads_owner_source_name`).
+`owner_left_at` is when the owner of a copy lost their role in the organisation: what the retention counts
+its delay from. Nothing else says it: a membership that ends is a row that is gone.
 
 The foreign key cascades: a work item that is deleted, with its project or by its own row, takes the heads
 copied from it, and a head takes its revisions, its grants and its read marks. Nothing the database still
@@ -56,6 +58,7 @@ def upgrade() -> None:
         batch.create_unique_constraint(
             "uq_artifact_heads_owner_source_name", ["owner_user_id", "source_work_item_id", "name"]
         )
+        batch.add_column(sa.Column("owner_left_at", sa.DateTime(timezone=True), nullable=True))
     with op.batch_alter_table(REVISIONS) as batch:
         batch.add_column(sa.Column("source_version", sa.Integer(), nullable=True))
 
@@ -70,6 +73,7 @@ def downgrade() -> None:
     with op.batch_alter_table(REVISIONS) as batch:
         batch.drop_column("source_version")
     with op.batch_alter_table(HEADS) as batch:
+        batch.drop_column("owner_left_at")
         batch.drop_constraint("uq_artifact_heads_owner_source_name", type_="unique")
         batch.drop_index(batch.f("ix_artifact_heads_source_work_item_id"))
         batch.drop_constraint(

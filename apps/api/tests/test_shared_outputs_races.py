@@ -616,6 +616,38 @@ async def test_the_end_of_a_membership_and_an_erasure_hold_their_artifacts_in_on
     assert await _heads() == [theirs]
 
 
+async def test_the_end_of_a_membership_holds_the_work_items_of_the_copies_first(
+    client: AsyncClient,
+    enter: Enter,
+    ticket: Ticket,
+    store: FakeObjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """It writes a copy twice: published to nobody, then left on this day. The second write has the copy's
+    foreign key checked again, which asks for the work item: an erasure that held it would be waiting for the
+    copy."""
+    from tranibor_api.services import person_artifacts
+
+    owner = await enter(OWNER)
+    await enter(READER)
+    await output(ticket, name="out")
+    await shared(owner, ticket, READER, "out")
+    unpublish = person_artifacts.unpublish
+    erasing: list[asyncio.Task[None]] = []
+
+    async def then_an_erasure(*args: Any, **how: Any) -> dict[str, str]:
+        names = await unpublish(*args, **how)
+        erasing.append(asyncio.create_task(_erase(ticket)))
+        await _waiting()
+        return names
+
+    monkeypatch.setattr(person_artifacts, "unpublish", then_an_erasure)
+    removed = await client.delete(f"{ORG}/members/{(await _ids(OWNER))[1]}")
+    assert removed.status_code == 204, removed.text
+    await erasing[0]
+    assert await copies() == []
+
+
 async def test_a_copy_two_erasures_take_at_once_is_erased_and_audited_once(
     enter: Enter, ticket: Ticket, store: FakeObjectStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:

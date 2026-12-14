@@ -2664,6 +2664,13 @@
     "server_default": null
    },
    {
+    "name": "owner_left_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "name": "id",
     "type": "String(length=36)",
     "nullable": false,

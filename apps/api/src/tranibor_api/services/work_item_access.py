@@ -60,9 +60,19 @@ async def hold_for_a_copy(session: AsyncSession, item_id: str) -> None:
 
     The order is this row, then the head of the copy, everywhere (`person_artifacts.lock_head` asks for both):
     a head written twice in one transaction has its foreign key checked again, which takes this very lock."""
-    await session.execute(
-        select(WorkItem.id).where(WorkItem.id == item_id).with_for_update(read=True, key_share=True)
-    )
+    await hold_for_copies(session, [item_id])
+
+
+async def hold_for_copies(session: AsyncSession, item_ids: Iterable[str]) -> None:
+    """`hold_for_a_copy` for several work items, in the order `hold_for_erasure` takes them."""
+    wanted = sorted(set(item_ids))
+    if wanted:
+        await session.execute(
+            select(WorkItem.id)
+            .where(WorkItem.id.in_(wanted))
+            .order_by(WorkItem.id)
+            .with_for_update(read=True, key_share=True)
+        )
 
 
 async def hold_for_erasure(session: AsyncSession, item_ids: Iterable[str]) -> None:

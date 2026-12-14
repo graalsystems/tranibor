@@ -5,7 +5,7 @@ ADR 0295 §12 and §14), through the erasures' own doors.
 - By user: every copy the person holds in the organisation, whichever of its assistants is asked, since a
   copy belongs to none; what names them on other people's copies; someone removed from the organisation too.
 - By subject: every copy of the outputs of the task runs whose reads were about the subject, whoever holds it.
-- The retention: a copy is never an orphan, and goes once its owner left the organisation.
+- The retention: a copy is never an orphan, and goes thirty days after its owner left the organisation.
 
 Each scene is played on SQLite (or on whatever the suite runs on) and again on a real PostgreSQL under
 row-level security, as the non-superuser role.
@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 from collections.abc import AsyncIterator, Iterator
 from contextlib import AsyncExitStack
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +26,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import select, update
 from tranibor_core import utcnow
+from tranibor_core.domain import aware
 
 from .conftest import without_postgres
 from .kits.assistant_data import Refusing, _discussion_artifact, _heads, _journaled, plugin_copy
@@ -101,12 +102,41 @@ async def _second_assistant() -> None:
         session.add(AssistantInstallation(slug="second-assistant", **{n: getattr(first, n) for n in same}))
 
 
-async def _purged() -> dict[str, int]:
+async def _purged(days: int = 0) -> dict[str, int]:
+    """One pass of the retention, so many days from now."""
     from tranibor_api.db.session import ALL_ORGS, session_scope
     from tranibor_api.services.assistant_retention import purge_once
 
     async with session_scope(orgs=ALL_ORGS) as session:
-        return await purge_once(session)
+        return await purge_once(session, utcnow() + timedelta(days=days))
+
+
+async def _removed(client: AsyncClient, email: str, project: str | None = None) -> None:
+    """An administrator ends the person's role in the organisation, or in one project of it."""
+    at = {"project": project} if project else {}
+    gone = await client.delete(f"{ORG}/members/{(await _ids(email))[1]}", params=at)
+    assert gone.status_code == 204, gone.text
+
+
+async def _back(client: AsyncClient, email: str) -> None:
+    added = await client.post(f"{ORG}/members", json={"email": email, "role": "viewer"})
+    assert added.status_code == 201, added.text
+
+
+async def _dates(head: str, **columns: datetime | None) -> None:
+    from tranibor_api.db.models import ArtifactHead
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        written = {"updated_at": ArtifactHead.updated_at, **columns}
+        await session.execute(update(ArtifactHead).where(ArtifactHead.id == head).values(**written))
+
+
+async def _the_copy(head: str) -> Any:
+    from tranibor_api.db.models import ArtifactHead
+
+    (row,) = await _rows(ArtifactHead, id=head)
+    return row
 
 
 async def _tickets_rows(ticket: Ticket) -> int:
@@ -263,25 +293,45 @@ async def _left_with_no_assistant(
     client: AsyncClient, enter: Enter, project: dict[str, Any], store: Refusing
 ) -> None:
     """No assistant is installed, so that no erasure by user can be asked: the owner of `deck` and `report`
-    is removed from the organisation, and keeps a role in a project of it. The retention's pass takes both
-    copies, one at a time when the store refuses the other, and leaves the colleague's; it leaves `notes`,
-    which an assistant wrote for the owner and nobody else has."""
+    is removed from the organisation, and keeps a role in a project of it. Both copies were written long
+    before. Nobody reads them from that moment, and they stay for thirty days from it; then the retention
+    takes both, one at a time when the store refuses the other. It leaves the colleague's, and `notes`, which
+    an assistant wrote for the owner and nobody else has."""
     ticket = await a_ticket(project)
     owner, colleague = await enter(OWNER), await enter(OTHER)
-    await enter(READER)
+    reader = await enter(READER)
     await output(ticket)
     await file_output(ticket, store)
     left = [await shared(owner, ticket, READER, name) for name in ("report", "deck")]
     stays = await shared(colleague, ticket, READER, "deck")
     notes, _ = await _write(store, OWNER, "conv-1", "notes", content="# Notes\n")
-    assert (await _purged())["left_copies"] == 0, "their owners are members"
-    await enter(OWNER, org_role=None, projects={project["slug"]: "contributor"})
+    await _dates(notes, kept_at=utcnow())
+    long_ago = utcnow() - timedelta(days=200)
+    for head in left:
+        await _dates(head, updated_at=long_ago, created_at=long_ago)
+    added = await client.post(
+        f"{ORG}/members", json={"email": OWNER, "role": "contributor", "project_slug": project["slug"]}
+    )
+    assert added.status_code == 201, added.text
+    assert (await _purged(60))["left_copies"] == 0, "their owners are members"
+
+    await _removed(client, OWNER)
+    for head in left:
+        await reads_nothing(reader, head)
+        row = await _the_copy(head)
+        assert row.published_version is None and aware(row.updated_at) == long_ago, "no write of the artifact"
+    for days in (0, 1, 29):
+        assert (await _purged(days))["left_copies"] == 0, days
+    # A role in a project that ends meanwhile starts nothing again.
+    since = [(await _the_copy(head)).owner_left_at for head in left]
+    await _removed(client, OWNER, project["slug"])
+    assert [(await _the_copy(head)).owner_left_at for head in left] == since and None not in since
 
     store.refused = left[1]
-    assert (await _purged())["left_copies"] == 1
+    assert (await _purged(31))["left_copies"] == 1
     assert await _heads() == sorted([left[1], stays, notes]), "the refused one is whole"
     store.refused = None
-    assert (await _purged())["left_copies"] == 1
+    assert (await _purged(31))["left_copies"] == 1
     assert await _heads() == sorted([stays, notes])
     assert (await colleague.get(f"{API}/artifacts/{stays}/versions/1/content")).content == DECK
     assert len([key for key in store.objects if "/people/" in key]) == 1
@@ -304,6 +354,72 @@ async def test_the_retention_erases_the_copies_of_someone_who_left_under_row_lev
     client: AsyncClient, enter: Enter, project: Any, store: Refusing
 ) -> None:
     await _left_with_no_assistant(client, enter, project, store)
+
+
+async def _left_and_back(client: AsyncClient, enter: Enter, project: dict[str, Any], store: Refusing) -> None:
+    """A membership that ended by mistake. Back after twenty days, the owner finds their copy, published to
+    nobody, and shares it again. The twenty days do not count when they leave a second time."""
+    ticket = await a_ticket(project)
+    owner, reader = await enter(OWNER), await enter(READER)
+    await output(ticket)
+    copy = await shared(owner, ticket)
+    await _removed(client, OWNER)
+    await _dates(copy, owner_left_at=utcnow() - timedelta(days=20))
+    assert (await _purged())["left_copies"] == 0
+    await _back(client, OWNER)
+
+    found = (await owner.get(f"{API}/me/artifacts")).json()["items"]
+    assert [(item["id"], item["published_version"]) for item in found] == [(copy, None)]
+    await reads_nothing(reader, copy)
+    assert await shared(owner, ticket) == copy
+    await reads_it(reader, copy, V1)
+
+    # Gone again before any pass: the delay runs from this second time.
+    await _removed(client, OWNER)
+    assert (await _purged(15))["left_copies"] == 0
+    # Back, and a pass meanwhile: the date is forgotten, and a membership that then ends on a path that says
+    # nothing to the artifacts waits its whole delay from the first pass that sees it.
+    await _dates(copy, owner_left_at=utcnow() - timedelta(days=20))
+    await _back(client, OWNER)
+    assert (await _purged(60))["left_copies"] == 0, "a member, whatever the date says"
+    assert (await _the_copy(copy)).owner_left_at is None
+    await enter(OWNER, org_role=None)
+    for days, gone in ((15, 0), (44, 0), (46, 1)):
+        assert (await _purged(days))["left_copies"] == gone, days
+    assert await _heads() == []
+
+
+async def test_someone_back_within_the_delay_finds_their_copies(
+    client: AsyncClient, enter: Enter, project: Any, store: Refusing
+) -> None:
+    await _left_and_back(client, enter, project, store)
+
+
+@without_postgres
+@pytest.mark.usefixtures("on_postgres")
+async def test_someone_back_within_the_delay_finds_their_copies_under_row_level_security(
+    client: AsyncClient, enter: Enter, project: Any, store: Refusing
+) -> None:
+    await _left_and_back(client, enter, project, store)
+
+
+async def test_a_member_is_never_purged_though_the_pass_has_not_forgotten_their_date(
+    enter: Enter, project: dict[str, Any], store: Refusing
+) -> None:
+    """A pass changes a bounded number of copies: one it did not come to still says when its owner had left,
+    and its owner is back."""
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+    from tranibor_api.services.person_artifacts import purge_left_copies
+
+    ticket = await a_ticket(project)
+    owner = await enter(OWNER)
+    await enter(READER)
+    for name in ("one", "two"):
+        await output(ticket, name=name)
+        await _dates(await shared(owner, ticket, READER, name), owner_left_at=utcnow() - timedelta(days=90))
+    async with session_scope(orgs=ALL_ORGS) as session:
+        assert await purge_left_copies(session, lambda: store, utcnow(), batch=1) == 0
+    assert len(await _heads()) == 2
 
 
 async def test_a_copy_is_never_an_orphan(enter: Enter, project: dict[str, Any], store: Refusing) -> None:

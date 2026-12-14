@@ -50,7 +50,7 @@ A COPY of a work item's output belongs to no installation: the erasure by user t
 holds in the organisation, whichever assistant it is asked of, and the erasure by subject the copies of the
 work items whose reads were about the subject, whoever holds them.
 `purge_orphans` is the retention's: a head nobody kept whose discussion is gone belongs to nothing, and goes;
-so is `purge_left_copies`: a copy whose owner left the organisation, who can neither read nor erase it.
+so is `purge_left_copies`: a copy whose owner left the organisation thirty days ago.
 Every erasure deletes the bytes first and the rows after, and deletes nothing when the object store refuses.
 """
 
@@ -120,8 +120,9 @@ MAX_REVISION_BYTES = 10 * 1024 * 1024
 #: How an output is laid out: a fact of display, not a type (ADR 0295 §4).
 LAYOUTS = ("document", "slides", "sheet")
 TITLE_CHARS = 300
-#: How long after its last write the retention erases a head nobody kept whose discussion is gone: the
-#: retention of a discussion that names none (`conversation_turns.DEFAULT_RETENTION_DAYS`).
+#: How long after its last write the retention erases a head nobody kept whose discussion is gone, and how
+#: long after its owner left the organisation it erases a copy: the retention of a discussion that names none
+#: (`conversation_turns.DEFAULT_RETENTION_DAYS`).
 ORPHAN_AFTER_DAYS = 30
 #: How many such heads one pass of the retention erases.
 ORPHAN_BATCH = 500
@@ -1827,33 +1828,77 @@ async def purge_orphans(
     return await _purge(session, store_of(), heads) if heads else 0
 
 
+async def copies_held_for_their_owner(session: AsyncSession, org_id: str, user_id: str) -> list[str]:
+    """The ids of the copies the person holds in the organisation, their work items held first: the end of a
+    membership writes a copy twice (`unpublish`, `owner_left`), and the second write asks for its work item
+    again (`work_item_access.hold_for_a_copy`). At the platform scope, which the caller set."""
+    rows = await session.execute(
+        select(ArtifactHead.id, ArtifactHead.source_work_item_id).where(
+            ArtifactHead.org_id == org_id,
+            ArtifactHead.owner_user_id == user_id,
+            ArtifactHead.source_work_item_id.is_not(None),
+        )
+    )
+    copies = list(rows.tuples())
+    await work_item_access.hold_for_copies(session, [item for _, item in copies if item])
+    return [head_id for head_id, _ in copies]
+
+
+async def owner_left(session: AsyncSession, head_ids: Sequence[str], moment: datetime | None) -> None:
+    """Writes on these copies when their owner lost their role in the organisation: what
+    `purge_left_copies` counts from; `None` once they hold one again. `updated_at`, when the artifact was last
+    WRITTEN, is handed back as it was: it says nothing of the owner, and an old copy would look long left."""
+    if head_ids:
+        await session.execute(
+            update(ArtifactHead)
+            .where(ArtifactHead.id.in_(sorted(set(head_ids))))
+            .values(owner_left_at=moment, updated_at=ArtifactHead.updated_at)
+            .execution_options(synchronize_session=False)
+        )
+
+
 async def purge_left_copies(
-    session: AsyncSession, store_of: Callable[[], ObjectStore], *, batch: int = ORPHAN_BATCH
+    session: AsyncSession, store_of: Callable[[], ObjectStore], now: datetime, *, batch: int = ORPHAN_BATCH
 ) -> int:
-    """Erases the copies of work items' outputs whose owner holds no role in the organisation any more; how
-    many went. The retention loop's, at the platform scope (S95-11, ADR 0295 §14).
+    """Erases the copies of work items' outputs whose owner has held no role in the organisation for
+    `ORPHAN_AFTER_DAYS`; how many went. The retention loop's, at the platform scope (S95-11, ADR 0295 §14).
 
     Such a copy is already read by nobody: its grants went with the membership
     (`artifact_grants.forget_member`) and its owner is answered 404 (`owned_head`). Its owner may erase it
     with everything else of theirs (`erase_of_person`), but only through an assistant, and the organisation
     may have none: nobody could then ever delete it. Nothing is lost: the work item keeps the original. An
-    artifact a discussion wrote is different, it may be the only one: it waits for its owner's erasure."""
+    artifact a discussion wrote is different, it may be the only one: it waits for its owner's erasure.
+
+    The delay is for a membership that ended by mistake: back within it, the owner finds their copies,
+    published to nobody, and shares again. It runs from `owner_left_at`, which the end of the organisation's
+    role writes each time, and which nothing else moves. Two cases have no such date, or a wrong one, and
+    this pass settles them before it erases: a copy whose owner is gone and that says nothing (a membership
+    that ended on a path of its own, a share that committed at that very moment) is dated now, so it waits its
+    whole delay from here; one whose owner is back forgets the date it had."""
     still_there = exists().where(
         Membership.org_id == ArtifactHead.org_id,
         Membership.user_id == ArtifactHead.owner_user_id,
         Membership.project_id.is_(None),
     )
-    heads = list(
-        (
-            await session.execute(
-                select(ArtifactHead)
-                .where(ArtifactHead.source_work_item_id.is_not(None), ~still_there)
-                .order_by(ArtifactHead.id)
-                .limit(batch)
-                .with_for_update(skip_locked=True)
-            )
-        ).scalars()
-    )
+    copied = ArtifactHead.source_work_item_id.is_not(None)
+
+    async def some(*wanted: Any) -> list[ArtifactHead]:
+        # What somebody is changing is left for the next pass.
+        found = await session.execute(
+            select(ArtifactHead)
+            .where(copied, *wanted)
+            .order_by(ArtifactHead.id)
+            .limit(batch)
+            .with_for_update(skip_locked=True)
+        )
+        return list(found.scalars())
+
+    back = await some(ArtifactHead.owner_left_at.is_not(None), still_there)
+    await owner_left(session, [head.id for head in back], None)
+    undated = await some(ArtifactHead.owner_left_at.is_(None), ~still_there)
+    await owner_left(session, [head.id for head in undated], now)
+    left_for_long = ArtifactHead.owner_left_at < now - timedelta(days=ORPHAN_AFTER_DAYS)
+    heads = await some(left_for_long, ~still_there)
     return await _purge(session, store_of(), heads) if heads else 0
 
 

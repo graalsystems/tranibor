@@ -55,6 +55,7 @@ from sqlalchemy import and_, false, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import wire
+from tranibor_core import utcnow
 from tranibor_core.artifact_sharing import ArtifactSharing
 
 from ..audit import record as audit
@@ -730,7 +731,14 @@ async def forget_reader(
     return await _forget(session, by, list(naming.scalars()), reason=READER_ERASED)
 
 
-async def forget_member(session: AsyncSession, by: Principal | None, org_id: str, user_id: str) -> int:
+async def forget_member(
+    session: AsyncSession,
+    by: Principal | None,
+    org_id: str,
+    user_id: str,
+    *,
+    project_id: str | None = None,
+) -> int:
     """What a membership that just ended takes with it, in the same transaction; how many grants went.
     Called by every path that removes a membership (an administrator's gesture, a sign-in whose identity
     provider no longer maps the organisation), after the row is gone.
@@ -742,8 +750,10 @@ async def forget_member(session: AsyncSession, by: Principal | None, org_id: str
       later, they do not find what was shared with whoever they were.
 
     The artifacts themselves stay, kept, until their owner's data is erased (S95-08); a copy of a work item's
-    output until the retention's next pass (`person_artifacts.purge_left_copies`). `by` is who ended the
-    membership, `None` for a sign-in. Each grant leaves its `artifact.unshare` row."""
+    output for thirty days from here (`person_artifacts.purge_left_copies`), in case they come back. `by` is
+    who ended the membership, `None` for a sign-in; `project_id` the project whose membership it was, `None`
+    for the organisation's. A role in a project that ends later does not start the thirty days again.
+    Each grant leaves its `artifact.unshare` row."""
     await session.flush()
     async with in_platform_scope(session):
         levels = list(
@@ -768,11 +778,14 @@ async def forget_member(session: AsyncSession, by: Principal | None, org_id: str
             .where(ArtifactGrant.org_id == org_id, or_(*(naming for naming, _ in ended), false()))
             .distinct()
         )
-        await person_artifacts.lock_heads(session, list(touched.scalars()))
+        left = None not in levels and project_id is None
+        copies = await person_artifacts.copies_held_for_their_owner(session, org_id, user_id) if left else []
+        await person_artifacts.lock_heads(session, [*touched.scalars(), *copies])
         gone = 0
         for naming, reason in ended:
             grants = await session.execute(
                 select(ArtifactGrant).where(ArtifactGrant.org_id == org_id, naming)
             )
             gone += await _forget(session, by, list(grants.scalars()), reason=reason)
+        await person_artifacts.owner_left(session, copies, utcnow())
     return gone

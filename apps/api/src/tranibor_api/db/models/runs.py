@@ -280,7 +280,9 @@ class ArtifactHead(Base, PkMixin, TimestampMixin):
 
     `source_work_item_id` is set on a copy of a work item's output (S95-11, §14): the work item it was shared
     from, whose output carries the head's `name`; null for what an assistant wrote. One head per owner, work
-    item and name. It goes with the work item."""
+    item and name. It goes with the work item. `owner_left_at` is when the owner of a copy lost their role in
+    the organisation, null while nobody saw them without one: the retention erases the copy once that is old
+    enough (`person_artifacts.purge_left_copies`). It says nothing while the owner holds a role."""
 
     __tablename__ = "artifact_heads"
     __table_args__ = (
@@ -305,6 +307,7 @@ class ArtifactHead(Base, PkMixin, TimestampMixin):
     source_work_item_id: Mapped[str | None] = mapped_column(
         ForeignKey("work_items.id", ondelete="CASCADE"), index=True, nullable=True
     )
+    owner_left_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ArtifactRecord(Base, PkMixin, TimestampMixin):

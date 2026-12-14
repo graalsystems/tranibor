@@ -131,6 +131,8 @@ INTERNAL: dict[str, dict[str, str]] = {
         "count_of_subject": "how many revisions that erasure would take: a count",
         "purge_orphans": "the retention's: heads nobody kept whose discussion is gone; a count",
         "purge_left_copies": "the retention's: copies whose owner left the organisation; a count",
+        "copies_held_for_their_owner": "ids of the copies of whoever leaves the organisation, held; no head",
+        "owner_left": "writes a date by ids at the platform scope, when a membership ends",
     },
     "services/artifact_grants.py": {
         "restricted_sources": "labels of the revision it is handed",
@@ -168,10 +170,12 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         ),
         "services/artifact_grants.py": frozenset(
             {
+                "copies_held_for_their_owner",
                 "keep_head",
                 "latest_of",
                 "lock_head",
                 "lock_heads",
+                "owner_left",
                 "restated",
                 "revision_of",
                 "set_published",
