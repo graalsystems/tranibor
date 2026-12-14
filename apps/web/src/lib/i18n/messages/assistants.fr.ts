@@ -162,10 +162,10 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.workspace.unavailable":
     "Cet assistant ne vous est pas accessible.", // lang: fr-ok
   "assistants.workspace.eraseQuestion":
-    "Effacer toutes les conversations et tous les souvenirs que cet assistant détient sur vous, ainsi que tous les artefacts qu'il a écrits pour vous, y compris ceux que vous avez conservés ou partagés ? Les personnes avec qui vous les avez partagés ne pourront plus les ouvrir. Cette action est irréversible.", // lang: fr-ok
+    "Effacer toutes les conversations et tous les souvenirs que cet assistant détient sur vous, tous les artefacts qu'il a écrits pour vous, y compris ceux que vous avez conservés ou partagés, et toutes les sorties de tickets que vous avez partagées dans cette organisation, quel que soit l'assistant ? Les personnes avec qui vous les avez partagés ne pourront plus les ouvrir. Cette action est irréversible.", // lang: fr-ok
   "assistants.workspace.eraseConfirm": "Effacer mes données", // lang: fr-ok
   "assistants.workspace.erased":
-    "{conversations} conversations, {facts} faits mémorisés et {artifacts} artefacts effacés.", // lang: fr-ok
+    "{conversations} conversations, {facts} faits mémorisés, {artifacts} artefacts et {copies} sorties de tickets partagées effacés.", // lang: fr-ok
   "assistants.workspace.erase": "Effacer tout ce qui me concerne", // lang: fr-ok
   "assistants.workspace.tabMemory": "Mémoire", // lang: fr-ok
   "assistants.workspace.tabAccounts": "Comptes connectés", // lang: fr-ok

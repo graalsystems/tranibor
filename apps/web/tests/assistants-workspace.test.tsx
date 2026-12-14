@@ -175,15 +175,17 @@ describe("one assistant, for me", () => {
   });
 
   it("erases everything about me after a confirmation", async () => {
-    mocks.eraseMyData.mockResolvedValue({ conversations: 3, memory_stores: 1, memory_facts: 7, memory_profiles: 0, others: { artifacts: 2 } });
+    mocks.eraseMyData.mockResolvedValue({ conversations: 3, memory_stores: 1, memory_facts: 7, memory_profiles: 0, others: { artifacts: 2, artifact_copies: 5 } });
     wrap(<AssistantWorkspace org="northwind" slug="invest" />);
     await screen.findByText("Prefers Reuters");
     fireEvent.click(screen.getByRole("button", { name: "Erase everything about me" }));
     // What goes is said before it goes: the artifacts too, kept and shared ones included (S95-08).
     expect(screen.getByText(/every artifact it wrote for you, the ones you kept or shared included/)).toBeInTheDocument();
+    // ... and the copies of tickets' outputs, which belong to no assistant (S95-11).
+    expect(screen.getByText(/every output of a ticket you shared in this organisation, whatever the assistant/)).toBeInTheDocument();
     expect(mocks.eraseMyData).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Erase my data" }));
-    expect(await screen.findByText("Erased 3 conversations, 7 remembered facts and 2 artifacts.")).toBeInTheDocument();
+    expect(await screen.findByText("Erased 3 conversations, 7 remembered facts, 2 artifacts and 5 shared outputs of tickets.")).toBeInTheDocument();
   });
 
   it("lists my connected accounts of this organisation, reconnects and revokes", async () => {
