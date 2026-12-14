@@ -27,10 +27,14 @@ without one.
 The field at the top of every page (**Search or ask…**), **Ctrl+K** (**Cmd+K** on a Mac) or **/** outside a
 text field open the search: a large box over the page, which does not move under it. Typing finds, grouped
 by kind, the console's pages (and the administration's, for an organisation administrator) and what the
-organisation holds that you may open: projects, work items, agents, assistants, workflows, skills, knowledge
-bases, connectors and MCP servers, and members for those who read the members list. Each kind follows the
-rule of its own list: the search never shows what the list would not (ADR 0266). The match is on names,
-keys and titles; a document's content is what **Ask** and the knowledge search answer.
+organisation holds that you may open: projects, work items, your artifacts, agents, assistants, workflows,
+skills, knowledge bases, connectors and MCP servers, and members for those who read the members list. Each
+kind follows the rule of its own list: the search never shows what the list would not (ADR 0266). The match is
+on names, keys and titles; a document's content is what **Ask** and the knowledge search answer.
+
+The artifacts found are those of your **Artifacts** page: the ones you kept, by their title, and the ones
+shared with you, by the title they were published under, with the name of who shared them. Nobody finds an
+artifact that is neither theirs nor shared with them, an administrator included.
 
 **↑** and **↓** move, **Enter** opens the result, **Esc** closes. The first line, *Ask the assistant: "…"*,
 opens a new discussion about the page you are on with your words as its first question (**Ctrl+Enter**

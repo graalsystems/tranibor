@@ -118,7 +118,8 @@ Claude in its public documentation):
    (`app.current_subjects`, set by the reader's doors as `app.current_user` is) name a grant selects that
    grant, its head while a version is published, and the one revision that is published. The database trusts
    the stated subjects as it trusts the stated user; the setting and which columns of the head a reader is
-   answered are the application's.
+   answered are the application's. As built (S95-16): the organisation's search (ADR 0266) finds a reader's
+   artifacts by `published_title`, never by the title the head has now.
 9. **A reader sees the published version.** Sharing publishes one version (`published_version`). The versions
    the owner writes afterwards are theirs alone until they publish again. A reader gets that revision (its
    content, its exports, its digest), its producer and its provenance, and nothing else: not the discussion,

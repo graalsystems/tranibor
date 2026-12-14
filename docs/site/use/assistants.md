@@ -125,8 +125,11 @@ who shared it, the version they published and its date, what it was made from, i
 read that version only: its other versions and who else reads it are its owner's alone.
 
 When an artifact is no longer shared with you, its page says that it **does not exist or is not shared with you**,
-which is also what it says of an address that never existed. The console's search box does not find artifacts yet:
-search in the two lists of this page.
+which is also what it says of an address that never existed.
+
+The console's search box (**Ctrl+K**) finds what is in these two lists: what you kept by its title, and what is
+shared with you by the title it was published under. A title its owner wrote since is found once they publish it.
+An artifact of yours that you have not kept is in its discussion, not in the search.
 
 #### Decide what your organisation may share
 

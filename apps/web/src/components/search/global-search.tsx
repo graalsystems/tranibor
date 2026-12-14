@@ -110,6 +110,7 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
 const KIND_LABELS: Record<SearchKind, MessageKey> = {
   project: "shell.search.kindProject",
   work_item: "shell.search.kindWorkItem",
+  artifact: "shell.search.kindArtifact",
   agent: "shell.search.kindAgent",
   assistant: "shell.search.kindAssistant",
   workflow: "shell.search.kindWorkflow",

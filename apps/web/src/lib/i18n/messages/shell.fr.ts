@@ -694,6 +694,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.search.keysClose": "Échap pour fermer", // lang: fr-ok
   "shell.search.kindProject": "Projets", // lang: fr-ok
   "shell.search.kindWorkItem": "Tickets", // lang: fr-ok
+  "shell.search.kindArtifact": "Artefacts", // lang: fr-ok
   "shell.search.kindAgent": "Agents", // lang: fr-ok
   "shell.search.kindAssistant": "Assistants", // lang: fr-ok
   "shell.search.kindWorkflow": "Workflows", // lang: fr-ok

@@ -676,6 +676,7 @@ export const shell = {
   "shell.search.keysClose": "Esc to close",
   "shell.search.kindProject": "Projects",
   "shell.search.kindWorkItem": "Work items",
+  "shell.search.kindArtifact": "Artifacts",
   "shell.search.kindAgent": "Agents",
   "shell.search.kindAssistant": "Assistants",
   "shell.search.kindWorkflow": "Workflows",

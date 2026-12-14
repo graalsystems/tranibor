@@ -362,6 +362,35 @@ async def test_the_group_is_cut_to_the_limit_and_counts_only_what_the_caller_rea
     assert await _found(reader, "plan", limit=3) == [latest, mine, shared[2]]
 
 
+async def test_the_service_answers_no_more_than_it_was_asked_and_reads_no_more_than_its_bound(
+    enter: Enter, store: FakeObjectStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Own and shared are each read up to the limit, then cut together: no owner is looked up for a result
+    that is not given."""
+    from tranibor_api.db.models import Organization
+    from tranibor_api.db.session import name_the_user, session_scope
+    from tranibor_api.rbac import Principal, Role
+    from tranibor_api.services import person_artifacts
+
+    owner = await enter(OWNER, org_role="contributor")
+    await enter(READER)
+    for n in range(2):
+        await _artifact(store, f"mine-{n}", f"Plan mine {n}", email=READER)
+        await _share(owner, await _artifact(store, f"plan-{n}", f"Plan {n}"))
+    org_id, reader_id = await _ids(READER)
+    principal = Principal(user_id=reader_id, email=READER, org_roles={"northwind": Role.VIEWER})
+    async with session_scope(orgs=["northwind"]) as session:
+        await name_the_user(session, reader_id)
+        organisation = await session.get(Organization, org_id)
+        assert organisation is not None
+        for limit, expected in ((1, 1), (3, 3), (9, 4)):
+            found = await person_artifacts.search_heads(session, principal, organisation, "plan", limit)
+            assert len(found) == expected
+        monkeypatch.setattr(person_artifacts, "SEARCH_SCAN", 1)
+        found = await person_artifacts.search_heads(session, principal, organisation, "plan", 9)
+        assert sum(one.access == "reader" for one in found) == 1 and len(found) == 3
+
+
 async def test_finding_notes_no_read_and_costs_the_same_whatever_is_found(
     enter: Enter, store: FakeObjectStore
 ) -> None:

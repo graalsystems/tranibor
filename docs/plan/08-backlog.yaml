@@ -9270,3 +9270,15 @@ stories:
     depends_on: [S95-03]
     acceptance:
       - "A Markdown artifact of a work item is exported to docx, pptx and xlsx by the same route and cache as a person's, under the project's rights"
+  - id: S95-16
+    title: "contract(api), feat(api,web): the search finds a person's artifacts and those shared with them"
+    stream: S95
+    sprint: 4
+    priority: 3
+    size: S
+    depends_on: [S95-07]
+    acceptance:
+      - "The search finds the caller's own artifacts by their title, and those shared with them by the title they were published under"
+      - "The caller's own are those the Artifacts page lists: one they did not keep is in its discussion, and not found here"
+      - "A title the owner wrote after publishing is not found by a reader, and an artifact with no grant is absent for everyone else, an administrator included"
+      - "A result opens the artifact's page"

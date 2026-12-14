@@ -104,7 +104,9 @@ decides something (the grants, publishing, keeping, erasing), answers 404, as fo
 does not exist. The title and the layout they are shown, and their exports are named and laid out
 by, are those the artifact had when that version was published: a later write changes the owner's
 only. An artifact whose owner left the organisation has no reader: the removal takes its grants.
-`GET /me/artifacts/shared` lists what is shared with the caller, the last published first.
+`GET /me/artifacts/shared` lists what is shared with the caller, the last published first. The
+organisation's search (`GET /orgs/{org}/search`, ADR 0266) finds an artifact under the same rule: the
+caller's own kept ones by their title, and those shared with them by the title they were published under.
 Membership, the grant and the organisation's setting are read at every request, before any cached
 export: a removed grant answers 404 at the next one.
 
