@@ -556,7 +556,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.knowledge.scopeGroups":
     "Certains groupes (des personnes seulement, jamais une exécution)", // lang: fr-ok
   "shell.knowledge.projectsServed": "Projets servis", // lang: fr-ok
-  "shell.knowledge.idpGroups": "Groupes de l'IdP, séparés par des virgules", // lang: fr-ok
+  "shell.knowledge.idpGroups": "Groupes", // lang: fr-ok
   "shell.knowledge.servedFiles": "Fichiers : montés dans l'espace de travail", // lang: fr-ok
   "shell.knowledge.servedIndex": "Index : recherché, avec citations", // lang: fr-ok
   "shell.knowledge.projectOwn":

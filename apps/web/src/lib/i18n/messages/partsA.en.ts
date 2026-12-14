@@ -342,17 +342,13 @@ export const partsA = {
   "partsA.knowledgeAccess.kind.email": "an e-mail",
   "partsA.knowledgeAccess.kind.group": "a group",
   "partsA.knowledgeAccess.kind.project": "a project",
-  "partsA.knowledgeAccess.searchMembers": "Search members",
-  "partsA.knowledgeAccess.searchByEmail": "Search by e-mail",
   "partsA.knowledgeAccess.member": "Member",
-  "partsA.knowledgeAccess.chooseMemberNarrow":
-    "Choose a member (type to narrow the list)",
   "partsA.knowledgeAccess.chooseMember": "Choose a member",
   "partsA.knowledgeAccess.project": "Project",
   "partsA.knowledgeAccess.chooseProject": "Choose a project",
   "partsA.knowledgeAccess.email": "E-mail",
   "partsA.knowledgeAccess.group": "Group",
-  "partsA.knowledgeAccess.idpGroup": "IdP group",
+  "partsA.knowledgeAccess.chooseGroup": "Choose a group",
   "partsA.knowledgeAccess.save": "Save access",
   "partsA.knowledgeAccess.projectGrant":
     "A project grant covers that project's own members, not everyone with an organisation role. An e-mail with no member yet waits for that person.",
@@ -649,4 +645,20 @@ export const partsA = {
   "partsA.knowledgeIndex.languageSave": "Change language",
   "partsA.knowledgeIndex.languageReindex":
     "Re-indexing in the background: results may change for a moment.",
+  "partsA.picker.suggestions": "Suggestions",
+  "partsA.picker.loading": "Loading…",
+  "partsA.picker.failed": "The list could not be read.",
+  "partsA.picker.nothing": "Nothing matches.",
+  "partsA.picker.more": "More matches exist: type to narrow the list.",
+  "partsA.picker.useTyped": "Use “{text}”",
+  "partsA.picker.remove": "Remove {name}",
+  "partsA.picker.unknownGroup":
+    "Not a group of the organisation. Keep it only if your identity provider sends it.",
+  "partsA.picker.noGroup":
+    "The organisation has no group yet. Type one that your identity provider sends.",
+  "partsA.picker.unknownMember": "Not a member of the organisation",
+  "partsA.picker.noProjectHasGroup":
+    "No project has this group: the operation would be closed to every project.",
+  "partsA.picker.noProjectGroup":
+    "No project has a group yet. Leave empty to open it to every project.",
 } as const;

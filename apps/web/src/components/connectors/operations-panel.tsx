@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { GroupPicker, ProjectGroupsPicker } from "@/components/pickers/directory";
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Confirmation } from "@/components/confirmed-gesture";
@@ -479,7 +480,7 @@ function OperationRow({
       )}
       {(open || atOutpost) && (
         <div id={details} className="mt-3 grid gap-3 pl-7 sm:grid-cols-3">
-          {open && <OperationSettings connector={connector} operation={operation} onChange={change} />}
+          {open && <OperationSettings org={org} connector={connector} operation={operation} onChange={change} />}
           {atOutpost && (
             <div className="sm:col-span-3">
               <OperationStatements
@@ -504,22 +505,20 @@ function OperationRow({
  * tool rarely needs, folded under its "Settings".
  */
 function OperationSettings({
+  org,
   connector,
   operation,
   onChange,
 }: {
+  org: string;
   connector: string;
   operation: ConnectorOperation;
   onChange: (body: OperationPatch) => Promise<void>;
 }) {
   const { t } = useMessages();
-  const [groups, setGroups] = useState((operation.groups ?? []).join(", "));
+  const [groups, setGroups] = useState(operation.groups ?? []);
   const [approvers, setApprovers] = useState(operation.approver_group ?? "");
   const [cap, setCap] = useState(operation.result_max_bytes?.toString() ?? "");
-  const read = groups
-    .split(",")
-    .map((g) => g.trim())
-    .filter(Boolean);
   return (
     <>
       <Classification connector={connector} operation={operation} onChange={onChange} />
@@ -546,20 +545,22 @@ function OperationSettings({
         className="space-y-1"
         onSubmit={(event) => {
           event.preventDefault();
-          void onChange({ groups: read });
+          void onChange({ groups });
         }}
       >
         <label className="block text-xs text-ink-muted" htmlFor={`groupes-${connector}-${operation.name}`}>
           {t("admin.connectors.groupsOf", { name: operation.name })}
         </label>
         <div className="flex gap-2">
-          <Input
+          <ProjectGroupsPicker
+            org={org}
+            className="flex-1"
             id={`groupes-${connector}-${operation.name}`}
             placeholder={t("admin.connectors.everyProject")}
             value={groups}
-            onChange={(event) => setGroups(event.target.value)}
+            onChange={setGroups}
           />
-          <Button size="sm" type="submit" disabled={read.join(",") === (operation.groups ?? []).join(",")}>
+          <Button size="sm" type="submit" disabled={groups.join(",") === (operation.groups ?? []).join(",")}>
             {t("admin.connectors.panel.set")}
           </Button>
         </div>
@@ -577,11 +578,13 @@ function OperationSettings({
             {t("admin.connectors.approverOf", { name: operation.name })}
           </label>
           <div className="flex gap-2">
-            <Input
+            <GroupPicker
+              org={org}
+              className="flex-1"
               id={`approbateurs-${connector}-${operation.name}`}
               placeholder={t("admin.connectors.projectOwners")}
               value={approvers}
-              onChange={(event) => setApprovers(event.target.value)}
+              onChange={setApprovers}
             />
             <Button size="sm" type="submit" disabled={approvers.trim() === (operation.approver_group ?? "")}>
               {t("admin.connectors.panel.set")}

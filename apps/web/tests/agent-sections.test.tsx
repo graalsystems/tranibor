@@ -8,6 +8,7 @@ import { AgentGuardrailsTab } from "@/components/agents/guardrails-view";
 import { AgentMemorySearch, memoryChoice } from "@/components/agents/memory-search";
 import { api } from "@/lib/api";
 import type { Agent, AgentAccess, AgentSpec, ModelCatalogue } from "@/lib/types";
+import { pick } from "./pick";
 
 /**
  * The agent page's sections of the owner review of 2026-12-04: the guardrails (OR-1204-01), the reasoning
@@ -27,6 +28,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     api: {
       ...real.api,
       projects: vi.fn().mockResolvedValue({ items: [{ slug: "dev", name: "Dev" }, { slug: "ops" }], meta: { has_more: false } }),
+      allProjects: vi.fn().mockResolvedValue([{ slug: "dev", name: "Dev" }, { slug: "ops" }]),
       agentAccess: vi.fn(),
       memories: vi.fn().mockResolvedValue([{ slug: "handbook", scope: "global", display_name: "Handbook" }]),
       memorySearch: vi.fn(),
@@ -105,7 +107,7 @@ describe("the Guardrails tab (OR-1204-01)", () => {
     vi.mocked(api.agentAccess).mockResolvedValue(ACCESS);
     await act(async () => void wrap(<AgentGuardrailsTab org="acme" agent={agentWith({})} project="dev" />));
     await screen.findByTestId("access-guardrails");
-    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "ops" } });
+    await pick(screen.getByLabelText("Project"), "ops");
     expect(replace).toHaveBeenCalledWith("/agents/architect?tab=guardrails&project=ops");
   });
 });
@@ -183,7 +185,7 @@ describe("searching the agent's memory (OR-1204-08)", () => {
     vi.mocked(api.searchGlobalMemory).mockResolvedValue([]);
     await act(async () => void wrap(<AgentMemorySearch org="acme" agent={agentWith(SPEC)} />));
     const box = screen.getByTestId("agent-memory-search");
-    await waitFor(() => expect(within(box).getByLabelText("Project")).toHaveValue("dev"));
+    await waitFor(() => expect(within(box).getByLabelText("Project")).toHaveValue("Dev"));
     fireEvent.change(within(box).getByRole("searchbox"), { target: { value: "database" } });
     fireEvent.click(within(box).getByRole("button", { name: "Search" }));
     expect(await within(box).findByText("We keep PostgreSQL.")).toBeTruthy();

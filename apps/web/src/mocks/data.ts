@@ -5712,6 +5712,18 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/orgs\/[^/]+\/scim\/settings$/, { enabled: true, default_role: "viewer" }],
     [/^\/orgs\/[^/]+\/scim\/tokens$/, { items: [{ id: "t1", name: "okta", created_at: iso(60 * 24 * 12) }] }],
     [/^\/orgs\/[^/]+\/members$/, membersOf(path)],
+    // The organisation's groups, which every group field of the console suggests.
+    [
+      /^\/orgs\/[^/]+\/groups$/,
+      {
+        items: [
+          ["hr", "Human resources", 4],
+          ["product-owners", "Product owners", 3],
+          ["release-captains", "Release captains", 2],
+          ["service-desk", "Service desk", 6],
+        ].map(([slug, name, member_count]) => ({ slug, name, member_count, source: "internal", created_at: iso(60 * 24 * 30) })),
+      },
+    ],
     [/^\/templates$/, [{ name: "github-tekton-argo-k8s", version: "1.0.0", display: "GitHub · Tekton · Argo CD · Kubernetes", is_published: true }]],
     [/^\/connectors\/types$/, connectorTypes],
     [/^\/projects\/(?:[^/]*:)?dev\/requirements$/, devRequirements],
