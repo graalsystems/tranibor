@@ -5551,10 +5551,17 @@ paths:
         Erasure by user (ADR 0133 point 6): removes what belongs to the caller in the installation, whatever the
         audience says today: their conversations with the transcripts, their `user` and `user_subject` memories, and
         (lot 2) their connected accounts and delegations. Journaled in the audit log. The reads journal keeps its lines.
+        The artifacts the installation's discussions wrote for the caller go too, kept or not, shared or not (ADR
+        0295 point 12): the bytes of their files first, then their grants, revisions and heads, so their readers are
+        answered 404; and the grants that name the caller on other people's artifacts of the installation, with the
+        caller's first-read marks. An export is never stored: there is none to erase. `others` counts them
+        (`artifacts`, `artifact_revisions`, `artifact_files`, `artifact_grants`, `artifact_grants_received`,
+        `artifact_reads`). 502 when the object store refuses to delete a file: nothing was erased, ask again.
       responses:
         "200": { description: What was removed, content: { application/json: { schema: { $ref: "#/components/schemas/UserErasure" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "502": { description: The object store refused; nothing was erased, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /orgs/{org}/assistants/{slug}/reads:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -5587,6 +5594,13 @@ paths:
         `by_subject`, else 409). `export` returns every memory of the subject across the installation's users and the
         conversations where it was resolved; `erase` deletes those memories and redacts (or deletes) those
         conversations. Journaled with who did it; the subject's key is recorded as a digest.
+        People's artifacts (ADR 0295 point 12): `erase` deletes the revisions a discussion of the installation wrote
+        once it had read about the subject (the reads journal names the discussion and the moment; a discussion that
+        resolved the subject with no line in the journal loses every revision it wrote), the bytes of their files
+        first. An artifact left with no revision goes with its grants; one whose published version went is published
+        to nobody until its owner publishes another; one written before the read stays. `export` says how many
+        revisions an erasure would delete and lists none: an artifact is its owner's alone. 502 when the object
+        store refuses to delete a file: nothing was erased, ask again.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/SubjectErasureRequest" } } }
@@ -5596,6 +5610,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+        "502": { description: The object store refused; nothing was erased, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /me/conversations:
     get:
       tags: [agents]
@@ -15466,6 +15481,9 @@ components:
         conversations_redacted: { type: integer }
         conversations_deleted: { type: integer }
         task_artifacts_erased: { type: integer, description: "The artifacts of the task runs whose reads were about the subject, deleted." }
+        person_artifact_revisions: { type: integer, description: "`export`: how many revisions of people's artifacts an erasure would delete (ADR 0295 point 12). A number, never a list: an artifact is its owner's alone." }
+        person_artifact_revisions_erased: { type: integer, description: "`erase`: the revisions of people's artifacts written in a discussion once it had read about the subject, deleted." }
+        person_artifacts_erased: { type: integer, description: "`erase`: of the artifacts those revisions belonged to, those left with no revision, deleted with their grants." }
     UserErasure:
       type: object
       required: [conversations, memory_stores, memory_facts, memory_profiles]
@@ -15474,7 +15492,7 @@ components:
         memory_stores: { type: integer }
         memory_facts: { type: integer }
         memory_profiles: { type: integer }
-        others: { type: object, additionalProperties: { type: integer } }
+        others: { type: object, additionalProperties: { type: integer }, description: "What the other holders of a person's data removed, by name: `connected_accounts`, `delegations`, `task_subscriptions`, `task_artifacts`, and of the person's artifacts (ADR 0295 point 12) `artifacts`, `artifact_revisions`, `artifact_files`, `artifact_grants`, `artifact_grants_received`, `artifact_reads`." }
     MemorySubject:
       type: object
       required: [type, key]

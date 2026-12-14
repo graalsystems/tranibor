@@ -6316,6 +6316,12 @@ export type SubjectErasure = {
   conversations_deleted?: number;
   /** The artifacts of the task runs whose reads were about the subject, deleted. */
   task_artifacts_erased?: number;
+  /** `export`: how many revisions of people's artifacts an erasure would delete (ADR 0295 point 12). A number, never a list: an artifact is its owner's alone. */
+  person_artifact_revisions?: number;
+  /** `erase`: the revisions of people's artifacts written in a discussion once it had read about the subject, deleted. */
+  person_artifact_revisions_erased?: number;
+  /** `erase`: of the artifacts those revisions belonged to, those left with no revision, deleted with their grants. */
+  person_artifacts_erased?: number;
 };
 
 export type UserErasure = {
@@ -6323,6 +6329,7 @@ export type UserErasure = {
   memory_stores: number;
   memory_facts: number;
   memory_profiles: number;
+  /** What the other holders of a person's data removed, by name: `connected_accounts`, `delegations`, `task_subscriptions`, `task_artifacts`, and of the person's artifacts (ADR 0295 point 12) `artifacts`, `artifact_revisions`, `artifact_files`, `artifact_grants`, `artifact_grants_received`, `artifact_reads`. */
   others?: {
     [key: string]: number;
   };

@@ -879,12 +879,14 @@ async def test_the_erasures_by_user_and_by_subject_erase_the_artifacts_of_the_di
     assert await _heads() == [] and store.objects == {}, "a discussion deleted for its subject takes its own"
 
 
-async def test_the_erasures_by_user_and_by_subject_leave_a_kept_artifact_read_exported_and_listed(
+async def test_a_kept_artifact_outlives_its_discussion_and_is_erased_with_its_owner_or_its_subject(
     client: AsyncClient, admin: str, upstream: Upstream, offline: Path, store: Any
 ) -> None:
     """S95-04, ADR 0295 §6: in one discussion, an artifact the person kept and one nobody kept. The discussion
-    is erased by its person's erasure, then a colleague's by the subject's: what nobody kept goes, bytes
-    first; what was kept is still read, exported and listed by its owner, with what it was made from."""
+    is deleted: what nobody kept goes, bytes first; what was kept is still read, exported and listed by its
+    owner, with what it was made from. S95-08, §12: the person's erasure then takes what they kept, and the
+    subject's takes what a colleague kept of a discussion that resolved it
+    (`test_person_artifacts_erasure.py` is the whole proof)."""
     from tranibor_api.services import artifact_exports
 
     artifact_exports.CACHE.clear()
@@ -903,11 +905,10 @@ async def test_the_erasures_by_user_and_by_subject_leave_a_kept_artifact_read_ex
     await as_user(client, "admin@northwind.dev")
 
     store.fail_next("store down")  # the file nobody kept: nothing goes
-    assert (await client.delete(ME)).status_code == 502
+    assert (await client.delete(f"/api/v1/me/conversations/{mine}")).status_code == 502
     assert len(await _heads()) == 5 and await _conversation(mine) is not None
 
-    gone = await client.delete(ME)
-    assert gone.status_code == 200 and gone.json()["conversations"] == 2, gone.text
+    assert (await client.delete(f"/api/v1/me/conversations/{mine}")).status_code == 204
     assert await _conversation(mine) is None
     assert await _heads() == sorted([kept, kept_file, their_dropped, their_kept])
     assert sorted(key.split("/")[5] for key in store.objects) == sorted([kept_file, their_dropped])
@@ -924,17 +925,23 @@ async def test_the_erasures_by_user_and_by_subject_leave_a_kept_artifact_read_ex
     listed = (await client.get("/api/v1/me/artifacts", params={"kept": "true"})).json()["items"]
     assert sorted(item["id"] for item in listed) == sorted([kept, kept_file])
 
+    # Erased with its owner: the discussion that wrote them is gone, and the erasure still finds them.
+    gone = await client.delete(ME)
+    assert gone.status_code == 200 and gone.json()["conversations"] == 1, gone.text
+    assert (gone.json()["others"]["artifacts"], gone.json()["others"]["artifact_files"]) == (2, 1)
+    assert await _heads() == sorted([their_dropped, their_kept])
+    assert [key.split("/")[5] for key in store.objects] == [their_dropped]
+    assert (await client.get(f"/api/v1/artifacts/{kept}")).status_code == 404
+
+    # Erased with its subject: the colleague's discussion resolved it, so what it wrote goes, kept or not.
     erased = await client.post(
         f"{ORG}/assistants/investment-assistant/erasure",
         json={**BY_SUBJECT, "mode": "erase", "conversations": "delete"},
     )
     assert erased.json()["conversations_deleted"] == 1, erased.text
+    assert erased.json()["person_artifact_revisions_erased"] == 2, erased.text
     assert await _conversation(theirs) is None
-    assert await _heads() == sorted([kept, kept_file, their_kept]), "the colleague's kept one stays too"
-    assert [key.split("/")[5] for key in store.objects] == [kept_file]
+    assert await _heads() == [] and store.objects == {}
     await as_user(client, "colleague@northwind.dev")
-    read = await client.get(f"/api/v1/artifacts/{their_kept}/versions/1/content")
-    assert read.status_code == 200 and read.text == "# Plan\n\nKept.\n"
-    listed = (await client.get("/api/v1/me/artifacts", params={"kept": "true"})).json()["items"]
-    assert [item["id"] for item in listed] == [their_kept]
+    assert (await client.get(f"/api/v1/artifacts/{their_kept}")).status_code == 404
     artifact_exports.CACHE.clear()
