@@ -6,6 +6,8 @@ import type { Artifact } from "@tranibor/contracts/schemas";
 import { Bookmark, BookmarkCheck, Download, Share2 } from "lucide-react";
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { FileViewer, useObjectUrl, type Shown } from "@/components/file-viewer";
+import { PageFrame } from "@/components/page-frame";
+import { MadeFrom } from "@/components/person-artifacts/made-from";
 import { ShareDialog } from "@/components/person-artifacts/share-dialog";
 import { Badge, Empty, ErrorNote, Select } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
@@ -13,7 +15,8 @@ import { assistantsApi, isShared, type ArtifactHead, type ArtifactHeadDetail, ty
 import { cn } from "@/lib/cn";
 import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
-import { formatOf, formatsOf, shownOf, titleOf } from "./artifact-cards";
+import { isPage, PAGE_EXTENSION } from "@/lib/pages";
+import { formatOf, formatsOf, shownOf, titleOf, typeOf } from "./artifact-cards";
 import { artifactKey, MY_ARTIFACTS_KEY } from "./artifact-keys";
 
 export { artifactKey, MY_ARTIFACTS_KEY } from "./artifact-keys";
@@ -35,7 +38,8 @@ const AT_REST = "border-line-strong bg-raised text-ink hover:bg-surface-muted";
 
 /**
  * One version of an artifact, read (S95-03, ADR 0295 §4): its export in the viewers a ticket uses, its Markdown
- * source in a second tab, its downloads and whether it is restricted. Its owner's viewer and a reader's page
+ * source in a second tab, its downloads and whether it is restricted. A page or a diagram runs in its frame where
+ * the export would be (S95-15). Its owner's viewer and a reader's page
  * (S95-07) both show a version with it: `lead` is what stands first in its head (the owner chooses a version, a
  * reader is told the one they read) and `children` what the caller may do with the artifact, a reader nothing.
  */
@@ -43,6 +47,8 @@ export function ArtifactVersionView({
   artifact,
   version,
   revision,
+  org,
+  fromShown = false,
   failed,
   lead,
   children,
@@ -51,7 +57,11 @@ export function ArtifactVersionView({
   /** The version in view. */
   version: number;
   /** What the server said of that version, once it answered. */
-  revision: Pick<Artifact, "type" | "kind" | "media_type" | "restricted"> | undefined;
+  revision: Pick<Artifact, "type" | "kind" | "media_type" | "restricted" | "provenance"> | undefined;
+  /** The organisation the artifact belongs to, when the caller knows it. */
+  org?: string;
+  /** The caller already shows what the version was made from. */
+  fromShown?: boolean;
   /** The artifact itself could not be read. */
   failed?: Error | null;
   lead: ReactNode;
@@ -61,24 +71,49 @@ export function ArtifactVersionView({
   const [tab, setTab] = useState<Tab>("preview");
   const name = titleOf(artifact);
   // Ask writes Markdown, and an Office file is its export; a revision that is a file is served as it was written.
-  const markdown = (revision?.type ?? artifact.type ?? "markdown") === "markdown";
-  const format: ExportFormat = tab === "source" ? "md" : formatOf(artifact);
+  const type = revision?.type ?? artifact.type ?? typeOf(artifact);
+  const markdown = type === "markdown";
+  const page = isPage(type) ? type : null;
+  // An earlier version may be Markdown under an artifact that is a page today: it is read as a document.
+  const laidOut = markdown && typeOf(artifact) !== "markdown" ? { ...artifact, layout: "document" as const } : artifact;
+  const format: ExportFormat = tab === "source" ? "md" : formatOf(laidOut);
   const content = useQuery({
     queryKey: markdown ? ["artifact-export", artifact.id, version, format] : ["artifact-content", artifact.id, version],
     queryFn: () => (markdown ? assistantsApi.artifactExport(artifact.id, version, format) : assistantsApi.artifactContent(artifact.id, version)),
     // A version never changes: another content is another version.
     staleTime: Infinity,
     retry: false,
+    enabled: page === null,
   });
   const url = useObjectUrl(content.data);
   // Said of the version in view, by the server (S95-05, ADR 0295 §10): an earlier version may not be.
   const restricted = revision?.restricted === true;
   const tabs: readonly Tab[] = ["preview", "source"];
   const file: Shown = markdown
-    ? shownOf(artifact, format, content.data?.type)
+    ? shownOf(laidOut, format, content.data?.type)
     : { name, type: revision?.type ?? "file", kind: revision?.kind ?? "file", media_type: revision?.media_type ?? content.data?.type ?? "" };
+  const source = page && <PageSource id={artifact.id} version={version} name={name} />;
   const shown =
-    failed || content.error ? (
+    page && !failed ? (
+      tab === "source" ? (
+        source
+      ) : !revision ? (
+        <Empty>{t("ask.artifactLoading")}</Empty>
+      ) : (
+        <PageFrame
+          key={`${artifact.id}@${version}`}
+          type={page}
+          name={name}
+          by={t("pages.by.assistant")}
+          from={fromShown ? null : <MadeFrom provenance={revision.provenance} restricted={restricted} />}
+          org={org}
+          revision={revision}
+          pageKey={[artifact.id, version]}
+          ask={() => assistantsApi.openArtifactPage(artifact.id, version)}
+          source={source}
+        />
+      )
+    ) : failed || content.error ? (
       <ErrorNote>{t("ask.artifactUnavailable", { reason: ((failed ?? content.error) as Error).message })}</ErrorNote>
     ) : !content.data ? (
       <Empty>{t("ask.artifactLoading")}</Empty>
@@ -97,7 +132,7 @@ export function ArtifactVersionView({
         <span className="ml-auto inline-flex flex-wrap items-center gap-x-3 gap-y-1">
           <Download size={14} aria-hidden />
           {markdown ? (
-            formatsOf(artifact).map((f) => (
+            formatsOf(laidOut).map((f) => (
               <a
                 key={f}
                 href={assistantsApi.artifactExportUrl(artifact.id, version, f)}
@@ -108,6 +143,14 @@ export function ArtifactVersionView({
                 {f.toUpperCase()}
               </a>
             ))
+          ) : page ? (
+            <a
+              href={assistantsApi.artifactExportUrl(artifact.id, version, "md")}
+              download={`${name}.${PAGE_EXTENSION[page]}`}
+              className="text-accent-strong"
+            >
+              {t("ask.artifactDownloadFile", { name })}
+            </a>
           ) : (
             <a href={assistantsApi.artifactContentUrl(artifact.id, version)} download className="text-accent-strong">
               {t("ask.artifactDownloadFile", { name })}
@@ -116,7 +159,7 @@ export function ArtifactVersionView({
         </span>
       </div>
       {children}
-      {markdown ? (
+      {markdown || page ? (
         <>
           <div role="tablist" aria-label={t("ask.artifactTabs")} className="flex gap-1 border-b border-line">
             {tabs.map((each) => (
@@ -143,6 +186,20 @@ export function ArtifactVersionView({
       )}
     </div>
   );
+}
+
+/** The source of a page or a diagram, as text: what is shown of one that does not run, and its second tab. */
+function PageSource({ id, version, name }: { id: string; version: number; name: string }) {
+  const { t } = useMessages();
+  const content = useQuery({
+    queryKey: ["artifact-content", id, version],
+    queryFn: () => assistantsApi.artifactContent(id, version),
+    staleTime: Infinity,
+    retry: false,
+  });
+  if (content.error) return <ErrorNote>{t("ask.artifactUnavailable", { reason: content.error.message })}</ErrorNote>;
+  if (!content.data) return <Empty>{t("ask.artifactLoading")}</Empty>;
+  return <FileViewer file={{ name, type: "text", kind: "file", media_type: "text/plain" }} blob={content.data} url={null} />;
 }
 
 /**
@@ -180,6 +237,7 @@ export function ArtifactViewer({
       artifact={artifact}
       version={version}
       revision={revision}
+      org={head?.org}
       failed={read.error}
       lead={
         <Select

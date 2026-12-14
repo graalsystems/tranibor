@@ -254,6 +254,7 @@ import type {
   WorkflowDefPage,
   WorkflowSummaryPage,
   ArtifactPage,
+  ArtifactPageAddress,
   HandOffPage,
   RunEventPage,
   RunPage,
@@ -2017,6 +2018,9 @@ export const api = {
     everyRow((cursor) => request<ArtifactPage>(`/work-items/${id}/artifacts${pageQuery({ cursor, limit: 200 })}`)),
   /** The bytes of one revision (`name@version`), digest checked by the API; a refusal is an `ApiError`. */
   artifactContent: (id: string, ref: string) => artifactContent(id, ref),
+  /** Where the console frames an output that is a page or a diagram, for five minutes (S95-15, ADR 0296 point 6). */
+  openArtifactPage: (id: string, ref: string) =>
+    request<ArtifactPageAddress>(`/work-items/${id}/artifacts/${encodeURIComponent(ref)}/page`, { method: "POST" }),
   /** The ticket's journey in ITS workflow, in one read: what the animated map draws (S22-01). */
   journey: (id: string) => request<WorkItemJourney>(`/work-items/${id}/journey`),
   decide: (id: string, body: unknown) =>

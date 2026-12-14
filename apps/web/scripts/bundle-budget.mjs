@@ -156,7 +156,14 @@ for (const path of files(CHUNKS)) {
   if (kb > biggest.kb) biggest = { path, kb };
 }
 console.log(`JS chunks: ${total.toFixed(0)} kB in total (budget ${TOTAL_MAX_KB}), the biggest ${biggest.kb.toFixed(0)} kB (budget ${CHUNK_MAX_KB}) — ${biggest.path.replace(process.cwd() + "/", "")}`);
+// S95-15 (ADR 0296 points 8 and 10): the drawing libraries of a page are not the console's JavaScript. The content
+// host serves them, on another site, to the page that names one and to a diagram; they are counted apart, as they
+// are committed (`manifest.json`, whose digests the API's tests hold), and none of them may be in a chunk above.
+const LIBS = join(process.cwd(), "../api/src/tranibor_api/content/libs");
+const libraries = readdirSync(LIBS).filter((name) => name.endsWith(".js"));
+for (const name of libraries) console.log(`Library of a page, counted apart: ${(statSync(join(LIBS, name)).size / 1024).toFixed(0)} kB — ${name}`);
 let failed = false;
+if (libraries.length === 0) { console.error(`no library found in ${LIBS}`); failed = true; }
 if (total > TOTAL_MAX_KB) { console.error(`budget exceeded: ${total.toFixed(0)} kB > ${TOTAL_MAX_KB} kB`); failed = true; }
 if (biggest.kb > CHUNK_MAX_KB) { console.error(`chunk too big: ${biggest.kb.toFixed(0)} kB > ${CHUNK_MAX_KB} kB`); failed = true; }
 process.exit(failed ? 1 : 0);

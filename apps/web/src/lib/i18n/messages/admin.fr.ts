@@ -259,6 +259,16 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.artifactsSharing.meaning.off": "Personne ne partage d’artefact, et personne ne lit ceux qui étaient déjà partagés.", // lang: fr-ok
   "admin.artifactsSharing.save": "Enregistrer le partage des artefacts", // lang: fr-ok
   "admin.artifactsSharing.saved": "Partage des artefacts enregistré", // lang: fr-ok
+  "admin.artifactsPages.title": "Exécution des pages", // lang: fr-ok
+  "admin.artifactsPages.intro": "Ask et les étapes d’un workflow peuvent écrire une page (un tableau de bord, un graphique) ou un diagramme. La console l’exécute dans un cadre qui ne peut lire ni la session, ni la console, ni la plateforme. Le réglage est lu à chaque ouverture d’une page.", // lang: fr-ok
+  "admin.artifactsPages.label": "Pages et diagrammes", // lang: fr-ok
+  "admin.artifactsPages.option.on": "Exécutés dans la console", // lang: fr-ok
+  "admin.artifactsPages.option.off": "Jamais exécutés", // lang: fr-ok
+  "admin.artifactsPages.meaning.on": "Une page s’exécute quand une personne le demande ; un diagramme est dessiné aussitôt. Ce qui a été écrit après une lecture restreinte ou la lecture d’un fichier ne s’exécute jamais, car aucun navigateur n’empêche une page qui s’exécute d’envoyer ce qu’elle montre.", // lang: fr-ok
+  "admin.artifactsPages.meaning.off": "Personne n’exécute de page ni ne voit de diagramme dessiné : chacun est montré par sa source et se télécharge.", // lang: fr-ok
+  "admin.artifactsPages.noHost": "Ce déploiement ne déclare pas d’hôte pour les pages (`TRANIBOR_CONTENT_ORIGIN`) : rien ne s’exécute, quel que soit ce choix.", // lang: fr-ok
+  "admin.artifactsPages.save": "Enregistrer", // lang: fr-ok
+  "admin.artifactsPages.saved": "Enregistré", // lang: fr-ok
   "admin.toolScripts.option.default": "Valeur par défaut du déploiement", // lang: fr-ok
   "admin.toolScripts.option.enabled": "Activés", // lang: fr-ok
   "admin.toolScripts.option.disabled": "Désactivés", // lang: fr-ok

@@ -4139,6 +4139,10 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     now: () => iso(0),
   });
   if (sharing !== undefined) return structuredClone(sharing) as T;
+  // The demo declares no host for pages (`pages` in its edition): nothing runs, as the API answers it (S95-15).
+  if (method === "POST" && /^\/(artifacts\/[^/]+\/versions|work-items\/[^/]+\/artifacts)\/[^/]+\/page$/.test(bare)) {
+    throw new ApiError(409, { title: "The page does not run", detail: "this deployment declares no host for pages (TRANIBOR_CONTENT_ORIGIN)", code: "no_content_origin" });
+  }
   const myArtifact = /^\/artifacts\/([^/]+)(\/keep)?$/.exec(bare);
   const heldArtifact = myArtifact && mockArtifacts.find((a) => a.id === myArtifact[1]);
   if (heldArtifact && myArtifact) {

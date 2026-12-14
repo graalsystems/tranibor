@@ -421,6 +421,7 @@ export type {
   ActionPage,
   ApiTokenPage,
   ArtifactPage,
+  ArtifactPageAddress,
   BrowserSessionPage,
   GatewayKeyInfo,
   GatewayKeyPage,

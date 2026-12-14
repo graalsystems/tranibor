@@ -8,9 +8,10 @@ import { filenameOf, firstToOpen, groupArtifacts, readersOf, viewerOf } from "@/
 import { sarifRows } from "@/lib/sarif";
 import type { Artifact, HandOff } from "@/lib/types";
 
+vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind", orgs: [{ slug: "northwind", name: "Northwind" }] }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
-  return { ...real, api: { ...real.api, artifactContent: vi.fn() } };
+  return { ...real, api: { ...real.api, artifactContent: vi.fn(), openArtifactPage: vi.fn() } };
 });
 
 beforeAll(() => {
@@ -135,6 +136,25 @@ describe("the artifacts of a work item (S31-04)", () => {
     expect(await screen.findByTestId("artifact-video")).toHaveAttribute("controls");
     fireEvent.click(screen.getByRole("tab", { name: "report" }));
     expect(await screen.findByTestId("artifact-pdf")).toHaveAttribute("src", "blob:artifact");
+  });
+
+  it("runs a step's page in the frame on a click, and shows why one does not run (S95-15)", async () => {
+    vi.mocked(api.artifactContent).mockResolvedValue(new Blob(["<h1>Coverage</h1>"], { type: "text/html" }));
+    vi.mocked(api.openArtifactPage).mockResolvedValue({ url: "https://pages.example.net/s/t", expires_at: "2026-12-14T09:05:00Z" });
+    const page = { type: "html", kind: "file", media_type: "text/html" } as Partial<Artifact>;
+    const { unmount } = renderArtifacts([artifact("coverage", 1, page)]);
+    const before = await screen.findByTestId("page-before");
+    expect(before).toHaveTextContent("A step of this ticket’s workflow wrote this page.");
+    expect(api.openArtifactPage).not.toHaveBeenCalled();
+    fireEvent.click(within(before).getByRole("button", { name: "Run the page" }));
+    expect(await screen.findByTitle("coverage, generated content")).toHaveAttribute("src", "https://pages.example.net/s/t");
+    expect(api.openArtifactPage).toHaveBeenCalledWith("w1", "coverage@1");
+    unmount();
+
+    vi.mocked(api.openArtifactPage).mockRejectedValue(new ApiError(409, { title: "The page does not run", detail: "handed", code: "handed_file" } as never));
+    renderArtifacts([artifact("flow", 1, { ...page, type: "mermaid" })]);
+    expect(await screen.findByText(/It was handed to the ticket/)).toBeInTheDocument();
+    expect(screen.getByText("<h1>Coverage</h1>")).toBeInTheDocument();
   });
 
   it("says a refused read instead of showing anything", async () => {
