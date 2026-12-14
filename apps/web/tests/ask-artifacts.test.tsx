@@ -300,7 +300,8 @@ describe("the pages an answer wrote", () => {
     fireEvent.change(within(opened).getByLabelText("Version"), { target: { value: "1" } });
     expect(await within(opened).findByTestId("page-before")).toBeInTheDocument();
     expect(opened.querySelector("iframe")).toBeNull();
-    // Neither an Office export nor its preview is asked of a page.
+    // Neither an Office export nor its preview is asked of a page, nor its source while nobody reads it.
+    expect(mocks.artifactContent).not.toHaveBeenCalled();
     expect(mocks.artifactExport).not.toHaveBeenCalled();
   });
 

@@ -147,8 +147,8 @@ export function PageFrame({
           />
         </label>
       </div>
+      {/* A new element for each address: between two rounds nothing is kept, so this one is gone. */}
       <iframe
-        key={address.data.url}
         src={address.data.url}
         title={t("pages.frame", { name })}
         sandbox="allow-scripts allow-same-origin"
