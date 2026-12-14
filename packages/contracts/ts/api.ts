@@ -7369,7 +7369,7 @@ export type HandOffEvent = {
 
 export type TimelineEntry = {
   ts: string;
-  kind: "state_change" | "run" | "decision" | "finding" | "release" | "comment" | "error";
+  kind: "state_change" | "run" | "decision" | "finding" | "release" | "comment" | "error" | "publication";
   title: string;
   detail?: string | null;
   actor?: string | null;

@@ -301,8 +301,8 @@ async def test_a_cancelled_work_item_is_not_a_publication_that_failed(
         handle = await start(temporal_env, ready)
         await asyncio.wait_for(begun.wait(), 60)
         await handle.cancel()
-        with pytest.raises(WorkflowFailureError):
-            await handle.result()
+        with pytest.raises(WorkflowFailureError):  # gone on, it would wait for a person and never end
+            await asyncio.wait_for(handle.result(), 60)
         history = await handle.fetch_history()
     assert "record_output_not_published" not in _activities(history)
 

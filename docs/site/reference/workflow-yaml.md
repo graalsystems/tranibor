@@ -249,13 +249,34 @@ An output of a ticket is read by whoever reads its project. `publish` shares it 
 people who do not read the ticket: the key is an output's name, and `to` lists its audiences.
 
 ```yaml
+apiVersion: tranibor/v1
+kind: Workflow
+metadata: { name: monthly-report, version: 1, description: "A report a person approves, then shared." }
+actors:
+  writer: { type: agent, role: refine, model: "profile:standard" }
+  reviewer: { type: human, group: report-owners, sla_hours: 24 }
+states:
+  todo: { display: To write }
+  to_approve: { display: To approve, kind: wait }
+  needs_human: { display: Needs a human, kind: wait }
+  done: { display: Done, terminal: true }
+transitions:
   - id: t-write
     from: todo
-    to: done
+    to: to_approve
     by: writer
     outputs: [report]
+    on_fail: { to: todo, max_attempts: 2, escalate_to: needs_human }
+  - id: t-approve
+    from: to_approve
+    to: done
+    by: reviewer
+    on_reject: todo
+    timeout_hours: 72
     publish:
       report: { to: [project, { group: finance-readers }] }
+defaults:
+  from_any_agent_state: { on_question: needs_human, on_budget_exceeded: needs_human, on_timeout: needs_human }
 ```
 
 An audience is `project` (the workflow's own), `organisation`, or `{ group: <name> }`, a group of the

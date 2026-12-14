@@ -16648,7 +16648,7 @@ components:
       required: [ts, kind, title]
       properties:
         ts: { type: string, format: date-time }
-        kind: { type: string, enum: [state_change, run, decision, finding, release, comment, error] }
+        kind: { type: string, enum: [state_change, run, decision, finding, release, comment, error, publication] }
         title: { type: string }
         detail: { type: [string, "null"] }
         actor: { type: [string, "null"] }

@@ -96,6 +96,8 @@ def test_an_output_is_published_to_a_project_a_group_and_the_organisation() -> N
         # the platform's own step has no output of its own and nobody approved anything there
         ("file", {"report": {"to": ["project"]}}, "publish.undeclared"),
         ("write", {"grade": {"to": ["project"]}}, "publish.type"),
+        ("approve", {"attachments": {"to": ["project"]}}, "publish.type"),  # handed to the ticket
+        ("approve", {"diff": {"to": ["project"]}}, "publish.type"),
         ("write", {"report": {"to": [{"group": "{team}-readers"}]}}, "publish.group"),
         ("write", {"report": {"to": [{"group": "  "}]}}, "publish.group"),
     ],
@@ -131,6 +133,10 @@ def test_publishing_before_the_approval_is_said() -> None:
     _workflow, report = parse_workflow(WORKFLOW, strict=False)
     assert "publish.before_approval" in [issue.code for issue in report.warnings]
     _workflow, report = parse_workflow(_with("approve", {"report": {"to": ["project"]}}), strict=False)
+    assert "publish.before_approval" not in [issue.code for issue in report.warnings]
+    document = yaml.safe_load(_with("approve", {"report": {"to": ["project"]}}))
+    document["transitions"][2]["by"] = "approver"  # a second person: what the first approved is approved
+    _workflow, report = parse_workflow(yaml.safe_dump(document, sort_keys=False), strict=False)
     assert "publish.before_approval" not in [issue.code for issue in report.warnings]
 
 

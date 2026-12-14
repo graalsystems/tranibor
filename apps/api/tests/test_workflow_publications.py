@@ -310,7 +310,7 @@ async def test_the_readers_keep_one_address_while_its_owner_may_act(
     read, and the new responsible person gets no second copy. Once the first owner no longer reads the
     ticket, the workflow goes on through the new one, at a new address; what the first published is left
     as it is, and does not move."""
-    await enter(OWNER, **ACTS)
+    owner = await enter(OWNER, **ACTS)
     await enter(OTHER, **ACTS)
     await responsible(ticket, OWNER)
     await step(ticket, store)
@@ -328,12 +328,13 @@ async def test_the_readers_keep_one_address_while_its_owner_may_act(
     assert by_owner[await _user(OWNER)].published_version == 2
     later = by_owner[await _user(OTHER)]
     assert (later.id != head.id, later.published_version) == (True, 1)
-    # ... and it stays with the second, should the first read the ticket again.
+    # ... and it stays with the second, should the first read the ticket again, and act on their own copy.
     await _shape(OWNER, "viewer", {"billing-api": "contributor"}, [])
+    await _stop(owner, head.id, "org")
     await output(ticket, "# Report\n\nThe fourth.\n")
     await step(ticket, store, key="step-4")
     versions = {each.owner_user_id: each.published_version for each in await copies()}
-    assert versions == {await _user(OWNER): 2, await _user(OTHER): 2}
+    assert versions == {await _user(OWNER): None, await _user(OTHER): 2}
 
 
 # ───────────────────────── what is never automatic ─────────────────────────
@@ -359,6 +360,19 @@ async def test_a_restricted_content_waits_for_a_person(
     await output(ticket, V2)
     assert (await step(ticket, store, key="step-2"))["published"] == []
     await reads_it(reader, head, V1)
+
+
+async def test_whoever_the_restricted_mark_closes_the_ticket_to_does_not_act(
+    client: AsyncClient, enter: Enter, ticket: Ticket, store: FakeObjectStore
+) -> None:
+    """They started it, and do not read it now: the ticket asks for somebody who does, not for their
+    confirmation."""
+    await enter(OWNER, **ACTS)
+    await enter(OTHER, **ACTS)
+    await restricted_base(client, OTHER)
+    await started_by(ticket, f"person:{OWNER}")
+    await mark(ticket, "hr")
+    assert list((await step(ticket, store))["refused"]) == ["nobody"]
 
 
 async def test_a_restricted_revision_is_not_published_once_the_mark_is_gone(
@@ -558,6 +572,10 @@ async def test_an_output_that_is_not_there_or_is_no_document_is_told(
     await output(ticket, {"Period": "May"}, name="facts", types={"facts": "keyvalue"})
     assert list((await step(ticket, store, name="minutes"))["refused"]) == ["no_output"]
     assert list((await step(ticket, store, name="facts"))["refused"]) == ["type"]
+    await responsible(ticket, None)
+    assert list((await step(ticket, store, key="step-2", name="facts"))["refused"]) == ["type"], (
+        "nobody could share it: the ticket does not ask for somebody"
+    )
     assert await copies() == []
 
 
@@ -618,6 +636,28 @@ async def test_every_reason_has_its_sentence() -> None:
         "too_many",
     }
     assert reasons == set(NOT_PUBLISHED)
+
+
+async def test_the_timeline_says_it_in_the_words_of_the_contract(
+    enter: Enter, ticket: Ticket, store: FakeObjectStore
+) -> None:
+    """A refusal is no error: only a publication that failed is one."""
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.workflow_publications import Step, publication_failed
+    from tranibor_contracts import Publication, load_openapi
+
+    owner = await enter(OWNER, **ACTS)
+    await responsible(ticket, OWNER)
+    await step(ticket, store, "organisation", {"group": "nobody-carries"})
+    async with session_scope(orgs="*") as session:
+        failed = Step(ticket.id, WORKFLOW, 3, "write", "step-2", None)
+        await publication_failed(session, failed, "report", Publication(to=["project"]), "timed out")
+    answered = await owner.get(f"{API}/work-items/{ticket.id}/timeline")
+    assert answered.status_code == 200, answered.text
+    kinds = [each["kind"] for each in answered.json()["items"] if "published" in each["title"]]
+    assert kinds == ["publication", "publication", "error"]
+    entry = load_openapi()["components"]["schemas"]["TimelineEntry"]
+    assert set(kinds) <= set(entry["properties"]["kind"]["enum"])
 
 
 async def test_the_events_carry_no_content_and_no_title(
