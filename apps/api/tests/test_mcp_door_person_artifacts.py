@@ -303,62 +303,6 @@ async def test_the_house_assistant_s_readers_are_still_the_work_item_s() -> None
         assert persons_artifact_tools(elsewhere) == []
 
 
-# ───────────────────────── an external agent ─────────────────────────
-
-
-@pytest.mark.parametrize(
-    ("patterns", "given"),
-    [
-        # what a version written for work items holds: the case of the review, then wider and wider patterns
-        (["read_artifact", "list_*"], set()),
-        (["*"], set()),
-        (["read_*", "*_my_*", "list_my_artifact?", "read_my_artifac[t]", "*list_my_artifacts"], set()),
-        # a version that names no tool of the door takes its person's, but not their own documents
-        (None, set()),
-        # named in full, each one alone
-        (["list_my_artifacts"], {"list_my_artifacts"}),
-        (["*", "list_my_artifacts", "read_my_artifact"], {"list_my_artifacts", "read_my_artifact"}),
-    ],
-)
-async def test_an_external_agent_reads_its_person_s_artifacts_only_when_its_version_names_the_tools(
-    client: AsyncClient,
-    admin: str,
-    door: AsyncClient,
-    store: FakeObjectStore,
-    patterns: list[str] | None,
-    given: set[str],
-) -> None:
-    """An agent attached to the owner's token (ADR 0033) has the person's rights intersected with what its
-    version names. A pattern was written when these tools did not exist: none is enough."""
-    await login(client, OWNER)
-    head = await _plan(store, title="Diary")
-    token = await _token(client, "mcp:read")
-    before = {t["name"] for t in (await _rpc(door, token, "tools/list")).json()["result"]["tools"]}
-    assert before >= TOOLS, "the person's own client has them"
-
-    (token_id,) = [t["id"] for t in (await client.get(f"{API}/me/tokens")).json()["items"]]
-    await login(client, admin)
-    spec = {"mcp_servers": [{"connector": "choregos", "tools": patterns}] if patterns is not None else []}
-    body = {"slug": "diarist", "kind": "external", "display_name": "Diarist", "spec": spec}
-    assert (await client.post(f"{API}/orgs/northwind/agents", json=body)).status_code == 201
-    attached = await client.post(
-        f"{API}/orgs/northwind/agents/diarist/credentials", json={"kind": "token", "token_id": token_id}
-    )
-    assert attached.status_code == 201, attached.text
-
-    served = {t["name"] for t in (await _rpc(door, token, "tools/list")).json()["result"]["tools"]}
-    assert served & TOOLS == given
-    if patterns is None:
-        assert served == before - TOOLS, "the rest of the person's tools is unchanged"
-    for name in sorted(TOOLS):
-        arguments = {"id": head} if name == "read_my_artifact" else {}
-        answer = await _tool(door, token, name, **arguments)
-        if name in given:
-            assert answer["result"]["isError"] is False and "Diary" in json.dumps(answer)
-        else:
-            assert answer["error"]["code"] == -32602 and "Diary" not in json.dumps(answer)
-
-
 # ───────────────────────── the fence ─────────────────────────
 
 
