@@ -790,6 +790,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.artifacts.page.published": "Version {n}, publiée le {date}", // lang: fr-ok
   "shell.artifacts.page.reader": "Vous lisez la version publiée par son propriétaire. Ses autres versions et la discussion qui l’a écrit ne sont qu’à lui.", // lang: fr-ok
   "shell.artifacts.from.title": "Écrit à partir de", // lang: fr-ok
+  "shell.artifacts.from.titleOf": "La version {n} a été écrite à partir de", // lang: fr-ok
   "shell.artifacts.from.nothing": "Rien de ce que sa discussion a lu n’a été noté pour cette version.", // lang: fr-ok
   "shell.artifacts.from.kind.knowledge": "Bases de connaissances", // lang: fr-ok
   "shell.artifacts.from.kind.connector": "Connecteurs", // lang: fr-ok

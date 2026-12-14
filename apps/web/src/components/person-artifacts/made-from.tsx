@@ -27,20 +27,24 @@ export function MadeFrom({
   provenance,
   restricted,
   as: Title = "h3",
+  title,
 }: {
   provenance: ArtifactProvenance | null | undefined;
   /** Whether the version itself is restricted: said above its sources, with the reason. */
   restricted: boolean;
   /** The level of its title where it stands: under a dialog's title, or under a page's. */
   as?: "h2" | "h3";
+  /** Its title, where two versions' sources are named in one place; "Made from" otherwise. */
+  title?: string;
 }) {
   const { t } = useMessages();
   const [opened, setOpened] = useState<readonly Kind[]>([]);
+  const named = title ?? t("shell.artifacts.from.title");
   const sources = provenance?.sources ?? [];
   const groups = KINDS.map((kind) => ({ kind, sources: restrictedFirst(sources.filter((s) => s.kind === kind)) })).filter((group) => group.sources.length > 0);
   return (
-    <section aria-label={t("shell.artifacts.from.title")} data-testid="made-from" className="space-y-2 text-sm">
-      <Title className={LEGENDE}>{t("shell.artifacts.from.title")}</Title>
+    <section aria-label={named} data-testid="made-from" className="space-y-2 text-sm">
+      <Title className={LEGENDE}>{named}</Title>
       {restricted && (
         <p className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
           <Badge tone="warn">{t("ask.artifactRestricted")}</Badge>

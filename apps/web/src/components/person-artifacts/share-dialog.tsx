@@ -79,10 +79,21 @@ export function ShareDialog({
     staleTime: Infinity,
     retry: false,
   });
+  // The readers see another version than the one in view: publishing that one is offered, with what IT was made from.
+  const behind = published !== null && published !== version;
+  const next = useQuery({
+    queryKey: ["artifact-version", id, version],
+    queryFn: () => assistantsApi.artifactVersion(id, version),
+    enabled: behind,
+    staleTime: Infinity,
+    retry: false,
+  });
   const sharing = grants.data?.sharing ?? "all";
-  // What the server already said it will refuse: the form is not offered a click that can only fail.
-  const forbidden: MessageKey | null =
-    sharing === "off" ? "shell.artifacts.share.refused.sharing_off" : sharing === "not_restricted" && revision.data?.restricted ? "shell.artifacts.share.refused.restricted_not_shared" : null;
+  // What the server already said it will refuse: the person is not offered a click that can only fail.
+  const forbids = (restricted: boolean | undefined): MessageKey | null =>
+    sharing === "off" ? "shell.artifacts.share.refused.sharing_off" : sharing === "not_restricted" && restricted ? "shell.artifacts.share.refused.restricted_not_shared" : null;
+  const forbidden = forbids(revision.data?.restricted);
+  const unpublishable = behind ? forbids(next.data?.restricted) : null;
 
   useEffect(() => {
     const dialog = ref.current;
@@ -196,12 +207,24 @@ export function ShareDialog({
               </p>
               <p className="text-ink-muted">{t("shell.artifacts.share.fact")}</p>
             </div>
-            {published !== null && published !== version && (
-              <div data-testid="share-publish" className="flex flex-wrap items-center gap-3 rounded border border-line bg-surface-muted p-3">
-                <p className="min-w-0 flex-1 basis-56">{t("shell.artifacts.share.behind", { published, n: version })}</p>
-                <Button size="sm" disabled={busy || asked !== null || forbidden === "shell.artifacts.share.refused.sharing_off"} onClick={() => void run({ what: "publish", version }, false)}>
-                  {t("shell.artifacts.share.publish", { n: version })}
-                </Button>
+            {behind && (
+              <div data-testid="share-publish" className="space-y-3 rounded border border-line bg-surface-muted p-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <p className="min-w-0 flex-1 basis-56">{t("shell.artifacts.share.behind", { published, n: version })}</p>
+                  <Button size="sm" disabled={busy || asked !== null || !next.data || unpublishable !== null} onClick={() => void run({ what: "publish", version }, false)}>
+                    {t("shell.artifacts.share.publish", { n: version })}
+                  </Button>
+                </div>
+                {next.error ? (
+                  <ErrorNote>{t("ask.artifactUnavailable", { reason: next.error.message })}</ErrorNote>
+                ) : (
+                  next.data && <MadeFrom title={t("shell.artifacts.from.titleOf", { n: version })} provenance={next.data.provenance} restricted={next.data.restricted === true} />
+                )}
+                {unpublishable === "shell.artifacts.share.refused.restricted_not_shared" && (
+                  <p role="note" className="text-xs text-ink-muted">
+                    {t(unpublishable, { n: version })}
+                  </p>
+                )}
               </div>
             )}
             {revision.error ? (
@@ -281,7 +304,7 @@ export function ShareDialog({
                   }}
                   onSubject={setSubject}
                 />
-                <Button size="sm" tone="primary" type="submit" disabled={busy || forbidden !== null || (kind !== "org" && !subject.trim())}>
+                <Button size="sm" tone="primary" type="submit" disabled={busy || !revision.data || forbidden !== null || (kind !== "org" && !subject.trim())}>
                   {t("shell.artifacts.share.action")}
                 </Button>
               </form>

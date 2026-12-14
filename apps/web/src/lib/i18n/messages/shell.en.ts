@@ -772,6 +772,7 @@ export const shell = {
   "shell.artifacts.page.published": "Version {n}, published on {date}",
   "shell.artifacts.page.reader": "You read the version its owner published. Its other versions and the discussion that wrote it are theirs alone.",
   "shell.artifacts.from.title": "Made from",
+  "shell.artifacts.from.titleOf": "Version {n} was made from",
   "shell.artifacts.from.nothing": "Nothing its discussion read was recorded for this version.",
   "shell.artifacts.from.kind.knowledge": "Knowledge bases",
   "shell.artifacts.from.kind.connector": "Connectors",

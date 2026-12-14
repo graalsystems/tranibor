@@ -75,6 +75,11 @@ function open(version = 2) {
 const dialog = () => screen.findByRole("dialog", { name: "Share Plan" });
 const form = async () => within(await dialog()).findByTestId("share-form");
 const shareButton = async () => within(await form()).getByRole("button", { name: "Share" });
+/** Presses Share, which waits for what the version was made from. */
+async function clickShare() {
+  await waitFor(async () => expect(await shareButton()).toBeEnabled());
+  fireEvent.click(await shareButton());
+}
 /** Picks the member the picker found, as a person does: the kind is "a member" by default. */
 async function pickLea() {
   const members = within(await form()).getByLabelText("Member");
@@ -83,7 +88,7 @@ async function pickLea() {
 }
 async function shareWithLea() {
   await pickLea();
-  fireEvent.click(await shareButton());
+  await clickShare();
 }
 
 beforeEach(() => {
@@ -136,7 +141,6 @@ describe("the share dialog", () => {
     const made = await within(await dialog()).findByRole("region", { name: "Made from" });
     // Its readers read version 2: its sources are the ones named, not those of the version in view.
     expect(mocks.artifactVersion).toHaveBeenCalledWith("a1", 2);
-    expect(mocks.artifactVersion).not.toHaveBeenCalledWith("a1", 3);
     expect(within(made).getByText("Board minutes")).toBeInTheDocument();
     expect(within(made).getAllByText("Restricted")).toHaveLength(2);
     await shareWithLea();
@@ -159,7 +163,7 @@ describe("the share dialog", () => {
     fireEvent.change(within_.getByLabelText("Share with"), { target: { value: "group" } });
     fireEvent.change(within_.getByLabelText("Group"), { target: { value: "FINANCE" } });
     mocks.artifactGrants.mockResolvedValue(grants([FINANCE], { published_version: 1 }));
-    fireEvent.click(await shareButton());
+    await clickShare();
     await waitFor(() => expect(mocks.shareArtifact).toHaveBeenCalledWith("a1", { subject_type: "group", subject: "FINANCE", version: 1, confirm_restricted: false }));
     const held = await within(await dialog()).findByTestId("share-grants");
     expect(within(held).getByText("finance")).toBeInTheDocument();
@@ -176,7 +180,7 @@ describe("the share dialog", () => {
     fireEvent.change(within_.getByLabelText("Share with"), { target: { value: kind === "an e-mail" ? "email" : kind === "a group" ? "group" : "project" } });
     if (field === "Project") await within(within_.getByLabelText("Project")).findByRole("option", { name: "Billing" });
     fireEvent.change(within_.getByLabelText(field), { target: { value } });
-    fireEvent.click(await shareButton());
+    await clickShare();
     await waitFor(() => expect(mocks.shareArtifact).toHaveBeenCalledWith("a1", { ...body, version: 1, confirm_restricted: false }));
   });
 
@@ -186,7 +190,7 @@ describe("the share dialog", () => {
     expect([...(within_.getByLabelText("Share with") as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(["a member", "an e-mail", "a group", "a project", "the organisation"]);
     fireEvent.change(within_.getByLabelText("Share with"), { target: { value: "org" } });
     expect(within_.getByText("Every member of the organisation.")).toBeInTheDocument();
-    fireEvent.click(await shareButton());
+    await clickShare();
     await waitFor(() => expect(mocks.shareArtifact).toHaveBeenCalledWith("a1", { subject_type: "org", version: 2, confirm_restricted: false }));
   });
 
@@ -262,12 +266,55 @@ describe("the share dialog", () => {
     open(3);
     const state = await within(await dialog()).findByTestId("share-publish");
     expect(state).toHaveTextContent("Readers see version 2: you are on version 3.");
+    await waitFor(() => expect(within(state).getByRole("button", { name: "Publish version 3" })).toBeEnabled());
     mocks.artifactGrants.mockResolvedValue(grants([LEA], { published_version: 3 }));
     fireEvent.click(within(state).getByRole("button", { name: "Publish version 3" }));
     await waitFor(() => expect(mocks.publishArtifact).toHaveBeenCalledWith("a1", { version: 3, confirm_restricted: false }));
     // Published: the readers see the version in view, and there is nothing left to publish.
     await waitFor(async () => expect(within(await dialog()).queryByTestId("share-publish")).not.toBeInTheDocument());
     expect(within(await dialog()).getByTestId("share-reads")).toHaveTextContent("Its readers read version 3");
+  });
+
+  it("names what the version to publish was made from before it is published, apart from what the readers read now", async () => {
+    mocks.artifactGrants.mockResolvedValue(grants([LEA]));
+    let answer: (value: unknown) => void = () => {};
+    mocks.artifactVersion.mockImplementation((_id: string, version: number) =>
+      version === 3 ? new Promise((resolve) => (answer = resolve)) : Promise.resolve(revision(version)),
+    );
+    open(3);
+    const state = await within(await dialog()).findByTestId("share-publish");
+    await waitFor(() => expect(mocks.artifactVersion).toHaveBeenCalledWith("a1", 3));
+    // Not before its sources are named.
+    expect(within(state).getByRole("button", { name: "Publish version 3" })).toBeDisabled();
+    answer(revision(3, { restricted: true, provenance: { sources: [MINUTES] } }));
+    const made = await within(state).findByRole("region", { name: "Version 3 was made from" });
+    expect(within(made).getByText("Board minutes")).toBeInTheDocument();
+    expect(within(made).queryByText("Handbook")).not.toBeInTheDocument();
+    expect(within(state).getByRole("button", { name: "Publish version 3" })).toBeEnabled();
+    expect(within(await within(await dialog()).findByRole("region", { name: "Made from" })).getByText("Handbook")).toBeInTheDocument();
+  });
+
+  it("does not offer to publish a restricted version where none may be shared, and still shares the published one", async () => {
+    mocks.artifactGrants.mockResolvedValue(grants([LEA], { sharing: "not_restricted" }));
+    mocks.artifactVersion.mockImplementation(async (_id: string, version: number) => revision(version, version === 3 ? { restricted: true, provenance: { sources: [MINUTES] } } : {}));
+    open(3);
+    const state = await within(await dialog()).findByTestId("share-publish");
+    expect(await within(state).findByRole("note")).toHaveTextContent("Version 3 is restricted, and your organisation does not let a restricted version be shared.");
+    expect(within(state).getByRole("button", { name: "Publish version 3" })).toBeDisabled();
+    expect(screen.queryByTestId("share-forbidden")).not.toBeInTheDocument();
+    await pickLea();
+    expect(await shareButton()).toBeEnabled();
+  });
+
+  it("does not share before what the version was made from is named", async () => {
+    let answer: (value: unknown) => void = () => {};
+    mocks.artifactVersion.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    open(2);
+    await dialog();
+    await pickLea();
+    expect(await shareButton()).toBeDisabled();
+    answer(revision(2));
+    await waitFor(async () => expect(await shareButton()).toBeEnabled());
   });
 
   it("offers nothing to publish while the readers see the version in view, or while nobody reads it", async () => {
@@ -281,7 +328,9 @@ describe("the share dialog", () => {
     mocks.artifactGrants.mockResolvedValue(grants([LEA]));
     mocks.publishArtifact.mockRejectedValueOnce(refused(409, "restricted_confirmation_required", { version: 3, restricted_sources: ["Board minutes"] }));
     open(3);
-    fireEvent.click(await within(await dialog()).findByRole("button", { name: "Publish version 3" }));
+    const publish = await within(await dialog()).findByRole("button", { name: "Publish version 3" });
+    await waitFor(() => expect(publish).toBeEnabled());
+    fireEvent.click(publish);
     const step = await within(await dialog()).findByTestId("share-confirm");
     expect(step).toHaveTextContent("Version 3 is restricted");
     expect(step).toHaveTextContent("Board minutes");
