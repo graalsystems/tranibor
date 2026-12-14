@@ -209,6 +209,37 @@ async def test_the_documents_host_answers_get_and_head_only(with_pages: tuple[As
     assert pages.asked == []
 
 
+async def _sent_by(scope: dict[str, Any], pages: Any = no_page) -> list[dict[str, Any]]:
+    """What the middleware alone sends, over an application that must not be reached."""
+    sent: list[dict[str, Any]] = []
+
+    async def never(scope: Any, receive: Any, send: Any) -> None:
+        raise AssertionError("the request reached the API")
+
+    async def receive() -> dict[str, Any]:
+        return {"type": "websocket.connect"}
+
+    async def send(message: Any) -> None:
+        sent.append(message)
+
+    host = [(b"host", CONTENT.encode()), (b"sec-fetch-dest", b"iframe")]
+    await ContentHost(never, pages=pages, library={})({**scope, "headers": host}, receive, send)
+    return sent
+
+
+async def test_a_head_has_no_body_on_the_wire(declared: None) -> None:
+    """Read below the test client, which drops the body of a HEAD itself."""
+    sent = await _sent_by({"type": "http", "method": "HEAD", "path": f"/p/{TOKEN}"})
+    assert [message["type"] for message in sent] == ["http.response.start", "http.response.body"]
+    assert sent[1]["body"] == b""
+    assert (b"content-length", str(len(policy.REFUSAL)).encode()) in sent[0]["headers"]
+
+
+async def test_a_socket_never_reaches_the_api(declared: None) -> None:
+    sent = await _sent_by({"type": "websocket", "path": "/api/v1/agent-sessions/x/stream"})
+    assert [message["type"] for message in sent] == ["websocket.close"]
+
+
 def test_a_socket_is_closed_on_the_content_host(app: Any, declared: None) -> None:
     with (
         TestClient(app) as client,
@@ -216,6 +247,16 @@ def test_a_socket_is_closed_on_the_content_host(app: Any, declared: None) -> Non
         client.websocket_connect("/api/v1/agent-sessions/x/stream", headers={"Host": CONTENT}),
     ):
         pass
+
+
+async def test_an_address_is_three_paths_and_nothing_near_them(
+    with_pages: tuple[AsyncClient, Pages],
+) -> None:
+    client, pages = with_pages
+    for path in ("/s/opens/", "/s/opens/x", "//s/opens", "/s/", "/S/opens", "/s/opens%0a", "/s/op%20ens"):
+        answer = await _on_content(client, path, **FRAME)
+        assert (answer.status_code, answer.content) == (404, b"Not Found"), path
+    assert pages.asked == []
 
 
 # ───────────────────────── no cookie, no redirect ─────────────────────────
