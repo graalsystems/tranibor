@@ -201,9 +201,9 @@ export function hinters({ http }: Targets): Record<string, string> {
  * A page that wants what the person types. It tells the console's window what it heard, since nothing may be run in the
  * frame before the end: a script Playwright runs there counts as a gesture of the person, and opens what it tests.
  * `from`: whether it takes the keyboard as soon as it runs, or once the person pressed in it. `busy`: it then keeps its
- * process, so that a console that shares it answers late.
+ * process, so that a console that shares it answers late. `once`: it takes it once, as a form that opens on its field.
  */
-export function listener({ from, busy = false }: { from: "the start" | "a press" | "never"; busy?: boolean }): string {
+export function listener({ from, busy = false, once = false }: { from: "the start" | "a press" | "never"; busy?: boolean; once?: boolean }): string {
   const take = `window.focus(); box.focus();${busy ? " const until = Date.now() + 150; while (Date.now() < until);" : ""}`;
   return page(
     `
@@ -211,7 +211,7 @@ export function listener({ from, busy = false }: { from: "the start" | "a press"
     const box = document.getElementById('box');
     const say = () => top.postMessage({ page: true, heard, pressed }, '*');
     addEventListener('keydown', (event) => { if (event.key.length === 1) heard += event.key; say(); }, true);
-    const start = () => setInterval(() => { ${take} }, ${busy ? 160 : 1});
+    const start = () => ${once ? "setTimeout" : "setInterval"}(() => { ${take} }, ${busy ? 160 : 1});
     addEventListener('pointerdown', () => { pressed += 1; say(); ${from === "a press" ? "if (pressed === 1) start();" : ""} }, true);
     say();
     ${from === "the start" ? "start();" : ""}

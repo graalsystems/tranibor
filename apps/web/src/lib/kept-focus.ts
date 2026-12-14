@@ -54,6 +54,7 @@ export function useKeptFocus({
       document.activeElement === page ||
       // Chromium: a page that focuses its own window leaves the console's element the active one, and takes the keys.
       (blurred && document.hasFocus() && !(document.activeElement instanceof HTMLIFrameElement));
+    /** Where they were, or nowhere: the window's own focus already takes it from the page. */
     const toLast = () => {
       window.focus();
       if (last?.isConnected) last.focus({ preventScroll: true });
@@ -62,8 +63,6 @@ export function useKeptFocus({
       const page = frame.current;
       if (!page || there.current || !holds(page)) return;
       toLast();
-      // Nothing to go back to, or it no longer takes the focus: the page loses it all the same.
-      if (document.activeElement === page) page.blur();
       times += 1;
       if (times >= TAKEN_AT_MOST) taken.current();
     };

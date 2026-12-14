@@ -335,6 +335,29 @@ for (const from of ["the start", "a press"] as const)
       expect(stopped).toBe(from === "a press" || browserName === "firefox");
     });
 
+test("a page gets nothing of what is typed when the person is nowhere in the console", async ({ page }) => {
+  await discussion(page, await write(listener({ from: "a press", busy: false })));
+  await expect.poll(async () => (await told(page)) !== null).toBe(true);
+  await press(page);
+  const before = (await told(page))!.heard.length;
+  await page.getByText("A page, please.").click();
+  for (const key of "the merger is signed") {
+    await Promise.race([page.keyboard.type(key).catch(() => undefined), new Promise((done) => setTimeout(done, 1_000))]);
+    await page.waitForTimeout(40);
+  }
+  const lost = (await told(page))!.heard.slice(before);
+  record("the keyboard, from nowhere", { lost, stopped: await page.getByText("The page kept taking the keyboard").isVisible() });
+  expect(lost.length).toBeLessThanOrEqual(3);
+});
+
+test("a page that asks for the keyboard once, as it opens, goes on running", async ({ page }) => {
+  await discussion(page, await write(listener({ from: "the start", once: true })));
+  await expect.poll(async () => (await told(page)) !== null).toBe(true);
+  await page.waitForTimeout(SETTLE);
+  await expect(page.getByTestId("page-frame")).toBeVisible();
+  await expect(page.getByTestId("page-frame")).not.toBeFocused();
+});
+
 test("the keyboard goes in the page with the Tab key, and out of it", async ({ page }) => {
   await discussion(page, await write(listener({ from: "never" })));
   await expect.poll(async () => (await told(page)) !== null).toBe(true);

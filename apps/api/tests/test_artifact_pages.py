@@ -385,6 +385,9 @@ async def test_a_restricted_work_item_and_a_file_handed_to_it_do_not_run(
     from tranibor_api.db.models import ArtifactRecord, WorkItem
 
     item = await _work_item(client, project)
+    other = await _work_item(client, project)  # a file handed to another ticket says nothing of this one
+    await a_runs_output(page_store, project, other)
+    await _change(ArtifactRecord, ArtifactRecord.work_item_id == other["id"], run_id="person:u1")
     await pages_run("all")
     await a_runs_output(page_store, project, item)
     token = token_of(await ask_item(client, item["id"]))

@@ -208,6 +208,20 @@ describe("where the keyboard is while a page runs", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
+  it("leaves the page alone when the person only went to another window and came back", async () => {
+    const { element, box } = await opened();
+    act(() => box.focus());
+    const here = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    act(() => void window.dispatchEvent(new Event("blur")));
+    await aMoment();
+    here.mockReturnValue(true);
+    act(() => void window.dispatchEvent(new Event("focus")));
+    await aMoment();
+    await aMoment();
+    here.mockRestore();
+    expect(element).toBeInTheDocument();
+  });
+
   it("lets the person in by a press on the page, until they are back in the console", async () => {
     const { element, box, cover } = await opened();
     fireEvent.pointerDown(cover);
@@ -237,8 +251,9 @@ describe("where the keyboard is while a page runs", () => {
       expect(document.activeElement === element, `${from.textContent || "cover"} ${shiftKey}`).toBe(enters);
       act(() => box.focus());
     }
-    // Two of the four were a page that took it: a third stops it, wherever the key was pressed.
-    fireEvent.keyDown(box, { key: "Tab" });
+    // Two of the four were a page that took it: a third stops it, whatever the other key, there or elsewhere.
+    act(() => cover.focus());
+    fireEvent.keyDown(cover, { key: "a" });
     await takes(element);
     expect(element).not.toBeInTheDocument();
   });

@@ -51,7 +51,7 @@ describe("what was typed and not sent (S95-15)", () => {
     expect(box().value).toBe("kept");
     fireEvent.change(box(), { target: { value: "" } });
     expect(box().value).toBe("");
-    expect(unsent("c1")).toBe("");
+    expect(window.sessionStorage).toHaveLength(0);
   });
 
   it("hydrates over the server's empty box: the text is there and can be sent", async () => {
@@ -71,6 +71,7 @@ describe("what was typed and not sent (S95-15)", () => {
 
   it("is forgotten at sign-out", async () => {
     keepUnsent("c1", "kept");
+    window.sessionStorage.setItem("another", "thing");
     const SignOut = () => {
       const { deconnecter } = useSession();
       return <button onClick={() => void deconnecter()}>out</button>;
@@ -78,5 +79,6 @@ describe("what was typed and not sent (S95-15)", () => {
     render(within(<SessionProvider><SignOut /></SessionProvider>));
     fireEvent.click(await screen.findByText("out"));
     await waitFor(() => expect(unsent("c1")).toBe(""));
+    expect(window.sessionStorage.getItem("another")).toBe("thing");
   });
 });
