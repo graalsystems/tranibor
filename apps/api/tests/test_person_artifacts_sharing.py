@@ -26,7 +26,9 @@ from sqlalchemy import select
 from tranibor_adapters.fakes import FakeObjectStore
 
 from .conftest import login
+from .kits.conversations import _open
 from .kits.person_artifacts import DECK, _digest, _ids, _revisions, _rows, _write
+from .test_agent_sessions import _agent
 from .test_knowledge_rights import _checkout, _shape
 
 API = "/api/v1"
@@ -328,10 +330,16 @@ async def test_a_grant_lets_the_members_of_its_subject_read_and_nobody_else(
 
 async def test_a_machine_account_named_like_a_reader_reads_nothing() -> None:
     """A reader is a person, a member now: the rule itself, whatever the door."""
+    from functools import partial
+
     from tranibor_api.db.models import ArtifactGrant, ArtifactHead, ArtifactRecord
     from tranibor_api.rbac import Principal
-    from tranibor_api.services.artifact_access import Access, Shared, readable, subjects
+    from tranibor_api.services import artifact_access
+    from tranibor_api.services.artifact_access import Access, readable, subjects
     from tranibor_contracts import Role
+
+    # What a door tells the function of a head whose owner is still a member of its organisation.
+    Shared = partial(artifact_access.Shared, owner_is_member=True)  # noqa: N806 - stands for the class
 
     head = ArtifactHead(
         id="h", org_id="o1", owner_user_id="ann", origin="c", name="plan", published_version=2
@@ -391,6 +399,11 @@ async def test_a_machine_account_named_like_a_reader_reads_nothing() -> None:
     assert readable(bob, head, Shared("northwind", "not_restricted", grants, restricted)) is None
     assert readable(bob, head, Shared("northwind", "all", grants, restricted)) is Access.READER
     assert readable(bob, head) is None, "without what the door read, only the owner reads"
+    # an owner who no longer holds a role in the organisation could unshare nothing: nobody reads, and that
+    # is what the function assumes of a door that did not read it
+    gone = artifact_access.Shared("northwind", "all", grants, published, owner_is_member=False)
+    assert readable(bob, head, gone) is None
+    assert readable(bob, head, artifact_access.Shared("northwind", "all", grants, published)) is None
 
 
 async def test_a_reader_handed_the_head_still_decides_nothing(
@@ -768,6 +781,18 @@ async def test_a_subject_that_does_not_exist_and_one_the_owner_may_not_see_are_a
             Project(org_id=acme.id, slug="vault", name="Vault", status="active", config={"org": "acme"})
         )
         session.add(OrgGroup(org_id=acme.id, slug="spies", name="Spies"))
+        northwind = (
+            await session.execute(select(Organization).where(Organization.slug == "northwind"))
+        ).scalar_one()
+        session.add(
+            Project(
+                org_id=northwind.id,
+                slug="attic",
+                name="Attic",
+                status="archived",
+                config={"org": "northwind"},
+            )
+        )
 
     refused = {
         "a member of another organisation": ("user", await _user_id(STRANGER)),
@@ -781,7 +806,9 @@ async def test_a_subject_that_does_not_exist_and_one_the_owner_may_not_see_are_a
         "not an address": ("user", "not an address@"),
         "no subject": ("user", None),
         "a project that does not exist": ("project", "nowhere"),
+        "an archived project": ("project", "attic"),
         "a group nobody has": ("group", "ghosts"),
+        "a group named for another organisation": ("group", "tranibor:acme:captains"),
         "another organisation": ("org", "acme"),
         "an unknown kind of subject": ("team", "writers"),
     }
@@ -790,6 +817,9 @@ async def test_a_subject_that_does_not_exist_and_one_the_owner_may_not_see_are_a
         answer = await _share(owner, head, subject_type, subject=subject)
         assert answer.status_code == 422, (what, answer.status_code, answer.text)
         said[what] = json.dumps(answer.json().get("detail"))
+        # One code for both, which a validation's 422 does not carry: a name asked again, not a bug.
+        expected = {"the owner": "subject_is_owner", "no subject": None, "an unknown kind of subject": None}
+        assert answer.json().get("code") == expected.get(what, "unknown_subject"), (what, answer.text)
     # The same words for what does not exist and for what the owner may not see: no oracle.
     assert said["a member of another organisation"].replace(await _user_id(STRANGER), "X") == said[
         "nobody's id"
@@ -806,6 +836,12 @@ async def test_a_subject_that_does_not_exist_and_one_the_owner_may_not_see_are_a
     assert said["a project of another organisation"].replace("vault", "X") == said[
         "a project that does not exist"
     ].replace("nowhere", "X")
+    assert said["an archived project"].replace("attic", "X") == said["a project that does not exist"].replace(
+        "nowhere", "X"
+    )
+    assert said["a group named for another organisation"].replace("tranibor:acme:captains", "X") == said[
+        "a group nobody has"
+    ].replace("ghosts", "X")
     assert await _rows(ArtifactGrant) == [] and await _rows(PersonalNotice) == []
     mine = (await owner.get(f"{API}/artifacts/{head}")).json()
     assert (mine["shared"], mine["published_version"], mine["kept"]) == (False, None, False)
@@ -983,7 +1019,8 @@ async def test_the_setting_decides_what_is_shared_and_a_restricted_version_is_co
     reader = await enter(READER)
     head = await _plan(store, provenance=MADE_FROM, restricted=restricted)
     await _setting(None if setting == "all" else setting)
-    answer = await _share(owner, head, subject=await _user_id(READER), confirm_restricted=confirmed)
+    named = {"version": 1, "confirm_restricted": True} if confirmed else {}
+    answer = await _share(owner, head, subject=await _user_id(READER), **named)
     assert answer.status_code == status, answer.text
     if code is None:
         assert answer.json()["sharing"] == setting
@@ -1055,9 +1092,10 @@ async def test_a_setting_turned_down_stops_the_reads_and_turned_up_gives_them_ba
     plain = await _plan(store)
     restricted, _ = await _write(store, OWNER, ORIGIN, "notes", content=V2, restricted=True)
     await _shared_with(owner, plain, READER)
-    await _shared_with(owner, restricted, READER, confirm_restricted=True)
-    expected = {"all": {plain, restricted}, "not_restricted": {plain}, "off": set()}
-    for setting in ("not_restricted", "off", "all"):
+    await _shared_with(owner, restricted, READER, version=1, confirm_restricted=True)
+    # `members` is a value this build does not know: read as `off`, never as the widest choice
+    expected = {"all": {plain, restricted}, "not_restricted": {plain}, "off": set(), "members": set()}
+    for setting in ("not_restricted", "off", "members", "all"):
         await _setting(setting)
         listed = (await reader.get(f"{API}/me/artifacts/shared")).json()["items"]
         assert {item["id"] for item in listed} == expected[setting], setting
@@ -1065,7 +1103,13 @@ async def test_a_setting_turned_down_stops_the_reads_and_turned_up_gives_them_ba
             read = await reader.get(f"{API}/artifacts/{head}/versions/1/content")
             assert read.status_code == (200 if head in expected[setting] else 404), (setting, head)
         told = (await owner.get(f"{API}/artifacts/{plain}/grants")).json()
-        assert told["sharing"] == setting and len(told["grants"]) == 1, "the grants stay; the dialog says why"
+        said = "off" if setting == "members" else setting
+        assert told["sharing"] == said and len(told["grants"]) == 1, "the grants stay; the dialog says why"
+        again = await _share(owner, plain, "org")
+        assert again.status_code == (403 if said == "off" else 201), (setting, again.text)
+        if again.status_code == 201:
+            org_grant = next(g["id"] for g in again.json()["grants"] if g["subject_type"] == "org")
+            assert (await owner.delete(f"{API}/artifacts/{plain}/grants/{org_grant}")).status_code == 204
         assert (await owner.get(f"{API}/artifacts/{restricted}")).status_code == 200, "its owner still reads"
 
 
@@ -1079,13 +1123,13 @@ async def test_every_share_of_a_restricted_version_takes_the_confirmation(
     asked = await _share(owner, head, subject=await _user_id(READER))
     assert (asked.status_code, asked.json()["restricted_sources"]) == (409, [])
     assert (
-        await _share(owner, head, subject=await _user_id(READER), confirm_restricted=True)
+        await _share(owner, head, subject=await _user_id(READER), version=1, confirm_restricted=True)
     ).status_code == 201
     second = await _share(owner, head, "org")
     assert (second.status_code, second.json()["code"]) == (409, "restricted_confirmation_required"), (
         "the confirmation given for one reader is not given for the organisation"
     )
-    assert (await _share(owner, head, "org", confirm_restricted=True)).status_code == 201
+    assert (await _share(owner, head, "org", version=1, confirm_restricted=True)).status_code == 201
     confirmed = [row.payload["restricted_confirmed"] for row in await _audited("artifact.share")]
     assert confirmed == [True, True]
 
@@ -1119,17 +1163,17 @@ async def test_sharing_with_a_person_queues_one_notice_with_a_link_and_no_conten
     grant = await _shared_with(owner, head, READER)
 
     (notice,) = await _notices()
-    assert (notice.kind, notice.reference, notice.status) == ("artifact_shared", grant, "queued")
+    assert (notice.kind, notice.reference, notice.status) == ("artifact_shared", head, "queued")
     assert notice.user_id == await _user_id(READER)
     payload = notice.payload
     assert set(payload) == {"kind", "title", "line", "url", "refs"}
     assert payload["title"] == personal_notices.TITLES["artifact_shared"]
     assert payload["line"] == personal_notices.ARTIFACT_SHARED_LINE
     assert payload["url"].endswith(f"/artifacts/{head}") and payload["url"].startswith("http")
-    assert payload["refs"] == {"artifact_id": head, "grant_id": grant}
+    assert payload["refs"] == {"artifact_id": head}
     told = json.dumps(payload)
-    for secret in ("Launch plan", "MARMOTFALCON", 'plan"', ORIGIN, OWNER, "dev", "CRM", "handbook"):
-        assert secret not in told.replace(head, "").replace(grant, ""), secret
+    for secret in ("Launch plan", "MARMOTFALCON", 'plan"', ORIGIN, OWNER, "dev", "CRM", "handbook", grant):
+        assert secret not in told.replace(head, ""), secret
 
     # A retried share queues none; a group, a project or the organisation is not told member by member; an
     # unshare tells nobody.
@@ -1292,3 +1336,590 @@ async def test_every_sharing_route_is_refused_when_the_one_function_says_no(
             assert refused.status_code == 200 and refused.json()["items"] == []
         else:
             assert refused.status_code == 404, (path, refused.status_code)
+
+
+# ───────────────────────── what a reader keeps seeing while the owner writes ─────────────────────────
+
+DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+
+async def test_a_write_the_owner_has_not_published_changes_nothing_a_reader_sees(
+    client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore
+) -> None:
+    """A head's title and layout are written with every revision; what a reader is shown, and how their
+    export is named and laid out, is what they were when the version was published."""
+    from tranibor_api.db.models import ArtifactHead
+
+    owner = await enter(OWNER, org_role="contributor")
+    reader = await enter(READER)
+    head = await _plan(store)
+    grant = await _shared_with(owner, head, READER)
+    await _plan(store, content=V2, title="Reorg ZEBRAFINCH", layout="slides")  # version 2, not published
+
+    seen = await reader.get(f"{API}/artifacts/{head}")
+    assert (seen.json()["title"], seen.json()["layout"], seen.json()["published_version"]) == (
+        "Launch plan",
+        "document",
+        1,
+    )
+    listing = await reader.get(f"{API}/me/artifacts/shared")
+    (listed,) = listing.json()["items"]
+    assert (listed["title"], listed["layout"]) == ("Launch plan", "document")
+    export = await reader.get(f"{API}/artifacts/{head}/versions/1/export")
+    assert export.status_code == 200, export.text
+    assert export.headers["content-type"] == DOCX, "laid out as the published version was: a document"
+    assert "Launch%20plan.docx" in export.headers["Content-Disposition"]
+    source = await reader.get(f"{API}/artifacts/{head}/versions/1/export", params={"format": "md"})
+    for answer in (seen, listing, export, source):
+        told = answer.text if answer is not export else ""
+        assert "ZEBRAFINCH" not in told + json.dumps(dict(answer.headers)), "not the unpublished title"
+        assert "slides" not in told and ".pptx" not in json.dumps(dict(answer.headers))
+
+    # Its owner sees the head as it is now, and names their own file after it.
+    mine = (await owner.get(f"{API}/artifacts/{head}")).json()
+    assert (mine["title"], mine["layout"], mine["published_version"]) == ("Reorg ZEBRAFINCH", "slides", 1)
+    theirs = await owner.get(f"{API}/artifacts/{head}/versions/1/export", params={"format": "md"})
+    assert "Reorg%20ZEBRAFINCH.md" in theirs.headers["Content-Disposition"]
+
+    # Publishing is what shows it: the readers get the title and the layout with the version.
+    assert (await owner.post(f"{API}/artifacts/{head}/publish", json={"version": 2})).status_code == 200
+    now = (await reader.get(f"{API}/artifacts/{head}")).json()
+    assert (now["title"], now["layout"], now["published_version"]) == ("Reorg ZEBRAFINCH", "slides", 2)
+    named = await reader.get(f"{API}/artifacts/{head}/versions/2/export", params={"format": "md"})
+    assert "Reorg%20ZEBRAFINCH.md" in named.headers["Content-Disposition"]
+    # ... and what was published goes with the last grant.
+    (row,) = await _rows(ArtifactHead, id=head)
+    assert (row.published_title, row.published_layout) == ("Reorg ZEBRAFINCH", "slides")
+    assert (await owner.delete(f"{API}/artifacts/{head}/grants/{grant}")).status_code == 204
+    (row,) = await _rows(ArtifactHead, id=head)
+    assert (row.published_version, row.published_at, row.published_title, row.published_layout) == (
+        None,
+        None,
+        None,
+        None,
+    )
+    assert (row.title, row.layout) == ("Reorg ZEBRAFINCH", "slides")
+
+
+async def test_an_owner_without_a_name_is_shown_without_their_address(
+    client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore
+) -> None:
+    from tranibor_api.db.models import User
+    from tranibor_api.db.session import session_scope
+
+    owner = await enter(OWNER, org_role="contributor")
+    reader = await enter(READER)
+    head = await _plan(store)
+    await _shared_with(owner, head, READER)
+    owner_id = await _user_id(OWNER)
+    for nameless in ("", "   "):
+        async with session_scope(orgs="*") as session:
+            user = await session.get(User, owner_id)
+            assert user is not None
+            user.display_name = nameless
+        read = await reader.get(f"{API}/artifacts/{head}")
+        listing = await reader.get(f"{API}/me/artifacts/shared")
+        assert read.json()["owner"] == {"id": owner_id, "display_name": None}
+        assert listing.json()["items"][0]["owner"] == {"id": owner_id, "display_name": None}
+        assert OWNER not in read.text and OWNER not in listing.text, "a name, or nothing: never an address"
+
+
+# ───────────────────────── a group has one spelling, and its name is not inherited ─────────────────────────
+
+
+async def test_a_group_is_stored_under_one_spelling_and_a_namesake_inherits_nothing(
+    client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore
+) -> None:
+    """`tranibor:<org>:<group>` and `<group>` name the same group: one grant, under the bare name, which
+    the group's deletion removes. A group created afterwards under that name, with a member who was never
+    in the first, reads nothing."""
+    from tranibor_api.db.models import ArtifactGrant
+    from tranibor_api.db.session import session_scope
+    from tranibor_contracts import wire
+
+    groups = f"{API}/orgs/northwind/groups"
+    await _another_organisation()
+    owner = await enter(OWNER, org_role="contributor")
+    reader = await enter(READER)
+    late = await enter(OTHER)
+    head = await _plan(store)
+    assert (await client.post(groups, json={"slug": "captains", "name": "Captains"})).status_code == 201
+    member = {"user_id": await _user_id(READER)}
+    assert (await client.post(f"{groups}/captains/members", json=member)).status_code == 201
+
+    namespaced, former = wire.group_names("northwind", "captains")
+    answers = [await _share(owner, head, "group", subject=name) for name in (namespaced, "captains", former)]
+    assert [answer.status_code for answer in answers] == [201, 200, 200], [a.text for a in answers]
+    (grant,) = answers[-1].json()["grants"]
+    assert (grant["subject_type"], grant["subject"]) == ("group", "captains"), "one grant, one spelling"
+    assert [row.subject for row in await _rows(ArtifactGrant)] == ["captains"]
+    assert (await reader.get(f"{API}/artifacts/{head}/versions/1/content")).text == V1
+    assert (await late.get(f"{API}/artifacts/{head}")).status_code == 404
+
+    # A row another spelling left behind (written before the rule, or by hand) goes with the group too.
+    org_id, owner_id = await _ids(OWNER)
+    async with session_scope(orgs="*") as session:
+        session.add(
+            ArtifactGrant(
+                org_id=org_id,
+                head_id=head,
+                owner_user_id=owner_id,
+                subject_type="group",
+                subject=namespaced,
+                role="viewer",
+            )
+        )
+    assert (await client.delete(f"{groups}/captains")).status_code in (200, 204)
+    assert await _rows(ArtifactGrant) == [], "every grant of the group, under every spelling"
+    assert (await owner.get(f"{API}/artifacts/{head}/grants")).json()["grants"] == []
+    # ... each with its audit row, and the artifact, left with no grant, publishes nothing.
+    unshared = await _audited("artifact.unshare")
+    assert sorted(row.payload["subject"] for row in unshared) == sorted(["captains", namespaced])
+    assert {(row.target_id, row.payload["name"], row.payload["reason"]) for row in unshared} == {
+        (head, "plan", "group_removed")
+    }
+    assert (await _head_row(head)).published_version is None
+
+    # The namesake: the same slug, a member who was never in the first group.
+    assert (await client.post(groups, json={"slug": "captains", "name": "Captains"})).status_code == 201
+    newcomer = {"user_id": await _user_id(OTHER)}
+    assert (await client.post(f"{groups}/captains/members", json=newcomer)).status_code == 201
+    for person in (late, reader):
+        for path in _reads(head):
+            assert (await person.get(f"{API}{path}")).status_code == 404, path
+        assert (await person.get(f"{API}/me/artifacts/shared")).json()["items"] == []
+
+
+async def test_a_group_the_identity_provider_renames_leaves_its_name_to_nobody(
+    client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore
+) -> None:
+    """A group pushed by an identity provider keeps its row when it is renamed: the grants that named the
+    former slug go, so the next group to take that slug inherits no reading."""
+    from tranibor_api.db.models import ArtifactGrant
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.org_groups import upsert_external_group
+
+    owner = await enter(OWNER, org_role="contributor")
+    reader = await enter(READER)
+    late = await enter(OTHER)
+    head = await _plan(store)
+    org_id, reader_id = await _ids(READER)
+    other_id = await _user_id(OTHER)
+
+    async def pushed(external_id: str, slug: str, members: list[str]) -> None:
+        async with session_scope(orgs="*") as session:
+            await upsert_external_group(
+                session,
+                org_id,
+                external_id=external_id,
+                slug=slug,
+                name=slug.title(),
+                members_user_ids=members,
+                actor="scim",
+            )
+
+    await pushed("ext-1", "crew", [reader_id])
+    assert (await _share(owner, head, "group", subject="crew")).status_code == 201
+    assert (await reader.get(f"{API}/artifacts/{head}")).status_code == 200
+    await pushed("ext-1", "crew", [reader_id])  # pushed again under the same name: nothing changes
+    assert (await reader.get(f"{API}/artifacts/{head}")).status_code == 200
+
+    await pushed("ext-1", "team", [reader_id])  # renamed
+    assert await _rows(ArtifactGrant) == []
+    assert (await reader.get(f"{API}/artifacts/{head}")).status_code == 404
+    await pushed("ext-2", "crew", [other_id])  # another group takes the name
+    assert (await late.get(f"{API}/artifacts/{head}")).status_code == 404, "the namesake inherits nothing"
+    assert (await owner.get(f"{API}/artifacts/{head}/grants")).json()["grants"] == []
+
+
+# ───────────────────────── a membership that ends ─────────────────────────
+
+
+async def _head_row(head: str) -> Any:
+    from tranibor_api.db.models import ArtifactHead
+
+    (row,) = await _rows(ArtifactHead, id=head)
+    return row
+
+
+async def test_an_owner_removed_from_the_organisation_shares_nothing_any_more(
+    client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore
+) -> None:
+    """An owner who holds no role in the organisation is answered 404 on their own artifact, and so is its
+    administrator: nobody could unshare it. So the removal unshares it: the grants go, nothing is published,
+    each grant leaves its audit row. The artifact itself stays, until its owner's data is erased."""
+    from tranibor_api.db.models import ArtifactGrant
+
+    owner = await enter(OWNER, org_role="contributor")
+    reader = await enter(READER)
+    head = await _plan(store)
+    other_head, _ = await _write(store, OWNER, ORIGIN, "notes", content=V2)
+    await _shared_with(owner, head, READER)
+    assert (await _share(owner, head, "org")).status_code == 201
+    await _shared_with(owner, other_head, READER)
+    assert (await reader.get(f"{API}/artifacts/{head}")).status_code == 200
+    owner_id, admin_id = await _user_id(OWNER), await _user_id(admin)
+
+    removed = await client.delete(f"{API}/orgs/northwind/members/{owner_id}")
+    assert removed.status_code == 204, removed.text
+    for artifact in (head, other_head):
+        for path in _reads(artifact):
+            assert (await reader.get(f"{API}{path}")).status_code == 404, path
+        for person in (owner, client):
+            assert (await person.get(f"{API}/artifacts/{artifact}")).status_code == 404
+        row = await _head_row(artifact)
+        assert (row.published_version, row.published_at, row.published_title) == (None, None, None)
+        assert row.kept_at is not None, "the artifact stays: erasing it is the erasure of its owner's data"
+    assert (await reader.get(f"{API}/me/artifacts/shared")).json()["items"] == []
+    assert await _rows(ArtifactGrant) == []
+    unshared = await _audited("artifact.unshare")
+    assert sorted((row.target_id, row.payload["subject_type"]) for row in unshared) == sorted(
+        [(head, "user"), (head, "org"), (other_head, "user")]
+    )
+    for row in unshared:
+        assert (row.actor_id, row.payload["reason"], row.payload["remaining"]) == (
+            admin_id,
+            "owner_removed",
+            0,
+        )
+        assert row.payload["name"] in ("plan", "notes") and "MARMOTFALCON" not in json.dumps(row.payload)
+
+    # Back in the organisation, they find their artifact, shared with nobody; it is theirs to share again.
+    back = await client.post(f"{API}/orgs/northwind/members", json={"email": OWNER, "role": "contributor"})
+    assert back.status_code in (200, 201), back.text
+    mine = (await owner.get(f"{API}/artifacts/{head}")).json()
+    assert (mine["shared"], mine["published_version"], mine["kept"]) == (False, None, True)
+    assert (await reader.get(f"{API}/artifacts/{head}")).status_code == 404
+
+
+async def test_a_member_who_is_removed_is_named_by_no_grant_when_they_come_back(
+    client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore
+) -> None:
+    from tranibor_api.db.models import ArtifactGrant
+
+    await _checkout(client)
+    owner = await enter(OWNER, org_role="contributor", projects={"checkout-web": "contributor"})
+    reader = await enter(READER, org_role="viewer", projects={"checkout-web": "viewer"})
+    await enter(OTHER)
+    head = await _plan(store)
+    await _shared_with(owner, head, READER)
+    await _shared_with(owner, head, OTHER)
+    alone, _ = await _write(store, OWNER, ORIGIN, "notes", content=V2)
+    await _shared_with(owner, alone, READER)
+    owner_id, reader_id, admin_id = [await _user_id(email) for email in (OWNER, READER, admin)]
+    members = f"{API}/orgs/northwind/members"
+
+    # A role on one project that ends, while the role in the organisation stays, ends nothing here.
+    for person in (owner_id, reader_id):
+        gone = await client.delete(f"{members}/{person}", params={"project": "checkout-web"})
+        assert gone.status_code == 204, gone.text
+    assert len(await _rows(ArtifactGrant)) == 3 and await _audited("artifact.unshare") == []
+    assert (await reader.get(f"{API}/artifacts/{head}")).status_code == 200
+
+    # The reader leaves: the grants that name them go, and an artifact left with no grant publishes nothing.
+    assert (await client.delete(f"{members}/{reader_id}")).status_code == 204
+    assert [(row.head_id, row.subject) for row in await _rows(ArtifactGrant)] == [
+        (head, await _user_id(OTHER))
+    ]
+    assert ((await _head_row(head)).published_version, (await _head_row(alone)).published_version) == (
+        1,
+        None,
+    )
+    unshared = await _audited("artifact.unshare")
+    assert sorted((row.target_id, row.payload["remaining"]) for row in unshared) == sorted(
+        [(head, 1), (alone, 0)]
+    )
+    assert {(row.actor_id, row.payload["reason"], row.payload["subject"]) for row in unshared} == {
+        (admin_id, "member_removed", reader_id)
+    }
+    assert {row.target_id: row.payload["name"] for row in unshared} == {head: "plan", alone: "notes"}
+    # Added back, they are who they were to nobody: what was shared with them is not found again.
+    back = await client.post(members, json={"email": READER, "role": "viewer"})
+    assert back.status_code in (200, 201), back.text
+    for artifact in (head, alone):
+        assert (await reader.get(f"{API}/artifacts/{artifact}")).status_code == 404
+    assert (await reader.get(f"{API}/me/artifacts/shared")).json()["items"] == []
+    listed = (await owner.get(f"{API}/artifacts/{head}/grants")).json()["grants"]
+    assert [grant["display"] for grant in listed] == ["other"]
+
+
+async def test_a_sign_in_that_drops_the_role_unshares_what_the_person_shared(
+    client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore
+) -> None:
+    """The other path that ends a membership: an identity provider that no longer maps the organisation."""
+    from tranibor_api.db.models import ArtifactGrant, Membership, Organization, User
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.routers.auth import _revoke_unmapped_memberships
+
+    owner = await enter(OWNER, org_role="contributor")
+    reader = await enter(READER)
+    head = await _plan(store)
+    await _shared_with(owner, head, READER)
+    async with session_scope(orgs="*") as session:
+        organisation = (
+            await session.execute(select(Organization).where(Organization.slug == "northwind"))
+        ).scalar_one()
+        user = (await session.execute(select(User).where(User.email == OWNER))).scalar_one()
+        for row in (await session.execute(select(Membership).where(Membership.user_id == user.id))).scalars():
+            row.source = "idp"
+        await session.flush()
+        await _revoke_unmapped_memberships(session, user, set(), only_org=organisation)
+    assert await _rows(ArtifactGrant) == [] and (await _head_row(head)).published_version is None
+    assert (await reader.get(f"{API}/artifacts/{head}")).status_code == 404
+    (unshared,) = await _audited("artifact.unshare")
+    assert (unshared.actor_id, unshared.payload["reason"]) == (None, "owner_removed")
+
+
+async def test_an_artifact_whose_owner_holds_no_role_is_read_by_nobody(
+    client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore
+) -> None:
+    """The second lock: whatever ended the owner's membership without removing the grants (a path nobody
+    wrote the hook for), the reader's door reads that the owner is gone, and hands nothing over."""
+    from tranibor_api.db.models import ArtifactGrant
+
+    await _checkout(client)
+    owner = await enter(OWNER, org_role="contributor")
+    reader = await enter(READER)
+    head = await _plan(store)
+    grant = await _shared_with(owner, head, READER)
+    assert (await _share(owner, head, "org")).status_code == 201
+    shapes: list[tuple[str | None, dict[str, str]]] = [
+        (None, {}),  # no membership at all
+        (None, {"checkout-web": "contributor"}),  # a role on one project: their own door answers 404 too
+    ]
+    for org_role, projects in shapes:
+        await _shape(OWNER, org_role, projects, [])  # the rows, with no gesture of the platform
+        assert len(await _rows(ArtifactGrant)) == 2, "the grants are still there"
+        await _refused_everywhere(reader, head, grant)
+        assert (await owner.get(f"{API}/artifacts/{head}")).status_code == 404
+        await _shape(OWNER, "contributor", {}, [])
+        for path in _reads(head):
+            assert (await reader.get(f"{API}{path}")).status_code == 200, path
+        (listed,) = (await reader.get(f"{API}/me/artifacts/shared")).json()["items"]
+        assert listed["id"] == head
+
+
+# ───────────────────────── what a share is asked, and what it refuses ─────────────────────────
+
+
+async def test_a_confirmation_is_given_for_a_version_the_owner_names(
+    client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore
+) -> None:
+    """Version 1 is not restricted, version 2 is, and was written before anything was shared: a share that
+    names no version publishes the latest. Confirming without naming it would confirm sources the owner
+    may never have seen."""
+    from tranibor_api.db.models import ArtifactGrant
+
+    owner = await enter(OWNER, org_role="contributor")
+    reader = await enter(READER)
+    head = await _plan(store)
+    await _plan(store, content=V2, provenance=MADE_FROM, restricted=True)
+    reader_id = await _user_id(READER)
+
+    blind = await _share(owner, head, subject=reader_id, confirm_restricted=True)
+    assert (blind.status_code, blind.json()["code"]) == (422, "confirmation_names_no_version"), blind.text
+    assert await _rows(ArtifactGrant) == [] and (await _head_row(head)).published_version is None
+    asked = await _share(owner, head, subject=reader_id)
+    assert (asked.status_code, asked.json()["code"]) == (409, "restricted_confirmation_required")
+    assert (asked.json()["version"], asked.json()["restricted_sources"]) == (2, ["CRM: deals"]), (
+        "the refusal names the version the confirmation is for"
+    )
+    assert "OCELOTHERON" not in asked.text and await _rows(ArtifactGrant) == []
+    confirmed = await _share(owner, head, subject=reader_id, version=2, confirm_restricted=True)
+    assert (confirmed.status_code, confirmed.json()["published_version"]) == (201, 2)
+    assert (await reader.get(f"{API}/artifacts/{head}/versions/2/content")).text == V2
+    # On a later share too: the confirmation names the version that is published.
+    again = await _share(owner, head, "org", confirm_restricted=True)
+    assert (again.status_code, again.json()["code"]) == (422, "confirmation_names_no_version")
+    assert (await _share(owner, head, "org", version=2, confirm_restricted=True)).status_code == 201
+    # Publishing always names its version: the contract requires it.
+    unnamed = await owner.post(f"{API}/artifacts/{head}/publish", json={"confirm_restricted": True})
+    assert unnamed.status_code == 422
+
+
+async def test_a_share_is_refused_for_its_subject_before_it_is_confirmed(
+    client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore
+) -> None:
+    """Not the owner's (404), the setting (403), the subject (422), the confirmation (409), in that order: a
+    person is asked to confirm a restricted share only once its subject is known."""
+    owner = await enter(OWNER, org_role="contributor")
+    reader = await enter(READER)
+    head = await _plan(store, provenance=MADE_FROM, restricted=True)
+
+    async def asked(person: AsyncClient, subject: str) -> tuple[int, str | None]:
+        answer = await _share(person, head, subject=subject)
+        return answer.status_code, answer.json().get("code")
+
+    known = await _user_id(READER)
+    assert await asked(owner, "ghost@northwind.dev") == (422, "unknown_subject")
+    assert await asked(owner, known) == (409, "restricted_confirmation_required")
+    for setting, code in (("off", "sharing_off"), ("not_restricted", "restricted_not_shared")):
+        await _setting(setting)
+        assert await asked(owner, "ghost@northwind.dev") == (403, code)
+        assert (await asked(reader, "ghost@northwind.dev"))[0] == 404, "who does not own it is told nothing"
+
+
+async def test_the_owner_is_told_whose_organisation_it_is_and_a_reader_is_not(
+    client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore
+) -> None:
+    """The console reads that organisation's `artifacts.sharing` before a click: every answer that holds
+    the owner's head names it."""
+    owner = await enter(OWNER, org_role="contributor")
+    reader = await enter(READER)
+    head = await _plan(store)
+    await _shared_with(owner, head, READER)
+    await _plan(store, content=V2)
+    answers = [
+        (await owner.get(f"{API}/artifacts/{head}")).json(),
+        (await owner.get(f"{API}/me/artifacts")).json()["items"][0],
+        (await owner.put(f"{API}/artifacts/{head}/keep")).json(),
+        (await owner.post(f"{API}/artifacts/{head}/publish", json={"version": 2})).json(),
+    ]
+    assert [answer["org"] for answer in answers] == ["northwind"] * 4
+    for path in (f"/artifacts/{head}", "/me/artifacts/shared"):
+        read = await reader.get(f"{API}{path}")
+        assert read.status_code == 200 and "northwind" not in read.text and '"org"' not in read.text
+
+
+@pytest.mark.parametrize("subject", ["cap\x00tains", "\x00", "writers\n", "a\x1fb", "x\x7f", "\u0085"])
+async def test_a_control_character_in_a_subject_is_refused_not_an_error(
+    client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore, subject: str
+) -> None:
+    from tranibor_api.db.models import ArtifactGrant
+
+    owner = await enter(OWNER, org_role="contributor")
+    head = await _plan(store)
+    for subject_type in ("user", "group", "project", "org"):
+        refused = await _share(owner, head, subject_type, subject=subject)
+        assert refused.status_code == 422, (subject_type, refused.status_code, refused.text)
+        assert "control character" in refused.text, "refused as what it is, before anything is looked up"
+    assert await _rows(ArtifactGrant) == []
+
+
+async def test_an_id_that_could_not_be_one_is_an_artifact_that_does_not_exist(
+    client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore
+) -> None:
+    """A NUL in a path is refused by PostgreSQL as a parameter: it is answered 404 like any id nobody has,
+    on the doors that read and on the one that decides."""
+    owner = await enter(OWNER, org_role="contributor")
+    head = await _plan(store)
+    for unknown in (f"{head}%00", "%00", "x" * 65):
+        for path in (*_reads(unknown), f"/artifacts/{unknown}/grants"):
+            answer = await owner.get(f"{API}{path}")
+            assert answer.status_code == 404, (path, answer.status_code, answer.text)
+        assert (await owner.delete(f"{API}/artifacts/{unknown}")).status_code == 404
+    assert (await owner.get(f"{API}/artifacts/{head}")).status_code == 200
+
+
+async def test_a_shared_artifact_stays_kept_until_it_is_no_longer_shared(
+    client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore
+) -> None:
+    """Sharing keeps. Stopping to keep a shared artifact would let it go with its discussion, and take it
+    from its readers with no `artifact.unshare` to say so: refused while a grant exists."""
+    owner = await enter(OWNER, org_role="contributor")
+    reader = await enter(READER)
+    await _agent(client)
+    conversation = await _open("northwind", OWNER)
+    head, _ = await _write(store, OWNER, conversation, content=V1)
+    grant = await _shared_with(owner, head, READER)
+
+    refused = await owner.delete(f"{API}/artifacts/{head}/keep")
+    assert (refused.status_code, refused.json()["code"]) == (409, "shared"), refused.text
+    assert (await owner.get(f"{API}/artifacts/{head}")).json()["kept"] is True
+    assert (await reader.get(f"{API}/artifacts/{head}")).status_code == 200
+    assert await _audited("artifact.unkeep") == []
+
+    assert (await owner.delete(f"{API}/artifacts/{head}/grants/{grant}")).status_code == 204
+    freed = await owner.delete(f"{API}/artifacts/{head}/keep")
+    assert freed.status_code == 200 and freed.json()["kept"] is False
+    assert len(await _audited("artifact.unkeep")) == 1
+    # The other refusal says which one it is: an artifact whose discussion is gone.
+    orphan = await _plan(store)
+    assert (await owner.put(f"{API}/artifacts/{orphan}/keep")).status_code == 200
+    gone = await owner.delete(f"{API}/artifacts/{orphan}/keep")
+    assert (gone.status_code, gone.json()["code"]) == (409, "discussion_gone")
+
+
+# ───────────────────────── the notice, shared again and no longer readable ─────────────────────────
+
+
+async def _delivered() -> tuple[dict[str, int], list[dict[str, Any]]]:
+    """One pass of the delivery, with an e-mail channel that takes everything; what it counted and sent."""
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import personal_notices
+
+    email = _Channel("sent")
+    personal_notices.set_channels(
+        {name: email if name == "email" else _Channel("not_reachable") for name in personal_notices.CHANNELS}
+    )
+    try:
+        async with session_scope(orgs="*") as session:
+            counts = await personal_notices.deliver_due(session)
+    finally:
+        personal_notices.set_channels(None)
+    return counts, email.sent
+
+
+async def test_a_person_is_told_once_however_often_the_artifact_is_shared_with_them(
+    client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore
+) -> None:
+    """The notice is keyed on the artifact and the person: shared, unshared and shared again five times,
+    one row. Undone before it left, it is told to nobody; shared again, it waits again; once sent, sharing
+    again sends nothing more."""
+    owner = await enter(OWNER, org_role="contributor")
+    await enter(READER)
+    head = await _plan(store)
+    reader_id = await _user_id(READER)
+    for _ in range(5):
+        grant = await _shared_with(owner, head, READER)
+        assert (await owner.delete(f"{API}/artifacts/{head}/grants/{grant}")).status_code == 204
+    (notice,) = await _notices()
+    assert (notice.user_id, notice.reference, notice.status) == (reader_id, head, "queued")
+
+    counts, sent = await _delivered()  # not shared at this moment: told to nobody
+    assert (counts["sent"], counts["moot"], sent) == (0, 1, [])
+    grant = await _shared_with(owner, head, READER)  # shared again: it waits again, the same row
+    (again,) = await _notices()
+    assert (again.id, again.status) == (notice.id, "queued")
+    counts, sent = await _delivered()
+    assert counts["sent"] == 1 and [message["to"] for message in sent] == [READER]
+
+    assert (await owner.delete(f"{API}/artifacts/{head}/grants/{grant}")).status_code == 204
+    await _shared_with(owner, head, READER)  # told already: once is enough
+    (told,) = await _notices()
+    assert (told.id, told.status) == (notice.id, "sent")
+    counts, sent = await _delivered()
+    assert (counts["sent"], sent) == (0, [])
+
+
+@pytest.mark.parametrize("ended", ["setting", "reader_left", "owner_left", "unpublished"])
+async def test_a_notice_is_not_delivered_for_an_artifact_the_person_no_longer_reads(
+    client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore, ended: str
+) -> None:
+    """The grant still names the person in each of these; the door that would hand them the artifact says
+    no, and a link that answers 404 is sent to nobody."""
+    from sqlalchemy import update
+    from tranibor_api.db.models import ArtifactGrant, ArtifactHead
+    from tranibor_api.db.session import session_scope
+
+    owner = await enter(OWNER, org_role="contributor")
+    reader = await enter(READER)
+    head = await _plan(store)
+    await _shared_with(owner, head, READER)
+    if ended == "setting":
+        await _setting("off")
+    elif ended == "reader_left":
+        await _shape(READER, None, {}, [])
+    elif ended == "owner_left":
+        await _shape(OWNER, None, {}, [])
+    else:  # nothing is published although a grant is left: what no gesture leaves, and the door still refuses
+        async with session_scope(orgs="*") as session:
+            await session.execute(
+                update(ArtifactHead).where(ArtifactHead.id == head).values(published_version=None)
+            )
+    assert len(await _rows(ArtifactGrant)) == 1, "the grant still names the person"
+    assert (await reader.get(f"{API}/artifacts/{head}")).status_code == 404
+    counts, sent = await _delivered()
+    assert (counts["sent"], counts["moot"], sent) == (0, 1, [])
+    (notice,) = await _notices()
+    assert notice.status == "moot"

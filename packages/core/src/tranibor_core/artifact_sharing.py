@@ -7,7 +7,8 @@ restricted read (ADR 0114) is never shared. `off`: nothing is.
 
 It is a key of `Organization.settings`. The API writes it (`PATCH /orgs/{org}`, its administrator) and what
 shares an artifact reads it through this module, so they never disagree on its name or its values. An absent
-key, or a stored value outside the three, reads as the default (`all`).
+key reads as the default (`all`): the organisation made no choice. A key that is set to anything but the
+three reads as `off`: a choice this build cannot read is never read as the widest one.
 """
 
 from __future__ import annotations
@@ -23,10 +24,13 @@ DEFAULT: ArtifactSharing = "all"
 
 
 def artifact_sharing_of(settings: Mapping[str, Any] | None) -> ArtifactSharing:
-    """The organisation's choice; `all` when it made none or the stored value is not a choice."""
+    """The organisation's choice; `all` when it made none (the key is absent or null), `off` when the stored
+    value is not one of the three."""
     found = (settings or {}).get(ORG_SETTING)
+    if found is None:
+        return DEFAULT
+    if found == "all":
+        return "all"
     if found == "not_restricted":
         return "not_restricted"
-    if found == "off":
-        return "off"
-    return DEFAULT
+    return "off"

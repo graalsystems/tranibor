@@ -16,7 +16,10 @@ artifact that exists from one that does not.
 A reader is a person (not a machine account), a member of the artifact's organisation now, named by a grant
 now, of an artifact that has a published version, in an organisation whose setting still lets that version
 be shared (`artifact_policy.may_share`: an administrator who turns sharing off, or restricted sharing off,
-stops the reads, not only the next share). Nothing is cached between the grant and the read.
+stops the reads, not only the next share), and whose owner still holds a role in that organisation: an
+artifact whose owner left could be unshared by nobody, so nobody reads it (the paths that end a membership
+remove its grants as well, `artifact_grants.forget_member`; this is the second lock). Nothing is cached
+between the grant and the read.
 
 Who holds a grant is the rule of knowledge grants (`knowledge.access.subjects_of`, ADR 0081 and 0160), with
 two differences: a person is named by their id only (an artifact is never shared with an address), and the
@@ -59,6 +62,9 @@ class Shared:
     grants: Sequence[ArtifactGrant] = ()
     #: The revision `published_version` names, or `None` when there is none.
     published: ArtifactRecord | None = None
+    #: Whether the head's owner still holds a role in the head's organisation: `False` unless the door
+    #: read that they do.
+    owner_is_member: bool = False
 
 
 def _a_member(principal: Principal, org: str) -> bool:
@@ -96,6 +102,8 @@ def readable(principal: Principal, head: ArtifactHead, shared: Shared | None = N
     if shared.published.head_id != head.id or shared.published.version != head.published_version:
         return None
     if not artifact_policy.may_share(shared.sharing, shared.published):
+        return None
+    if not shared.owner_is_member:
         return None
     held = subjects(principal, shared.org, head.org_id)
     named = any(

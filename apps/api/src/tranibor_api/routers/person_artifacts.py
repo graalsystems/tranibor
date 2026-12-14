@@ -54,6 +54,7 @@ def _dto(listed: person_artifacts.Listed) -> ArtifactHeadDto:
     head = listed.head
     return ArtifactHeadDto(
         id=head.id,
+        org=listed.org,
         name=head.name,
         title=head.title,
         layout=head.layout if head.layout in person_artifacts.LAYOUTS else None,
@@ -88,8 +89,10 @@ def _shared_dto(shown: person_artifacts.SharedListed) -> SharedArtifactDto:
     head, published = shown.head, shown.published
     return SharedArtifactDto(
         id=head.id,
-        title=head.title or head.name,
-        layout=head.layout if head.layout in person_artifacts.LAYOUTS else None,
+        # What it was when this version was published: never `head.title` or `head.layout`, which a write
+        # the owner has not published may have changed since.
+        title=person_artifacts.published_title(head),
+        layout=person_artifacts.published_layout(head),
         owner=ArtifactOwner(id=head.owner_user_id, display_name=shown.owner_name),
         published_version=published.version,
         published_at=head.published_at,
@@ -174,8 +177,9 @@ async def keep_artifact(id: str, session: Db, principal: Me) -> ArtifactHeadDto:
 
 @router.delete("/artifacts/{id}/keep", response_model=ArtifactHeadDto, operation_id="unkeepArtifact")
 async def unkeep_artifact(id: str, session: Db, principal: Me) -> ArtifactHeadDto:
-    """The owner stops keeping the artifact: it is erased with its discussion again. 409 once that discussion
-    no longer exists: the artifact would belong to nothing, so it is erased instead."""
+    """The owner stops keeping the artifact: it is erased with its discussion again. 409 (`shared`) while it
+    is shared: sharing keeps. 409 (`discussion_gone`) once that discussion no longer exists: the artifact
+    would belong to nothing, so it is erased instead."""
     head = await person_artifacts.owned_head(session, principal, id)
     await person_artifacts.unkeep_head(session, head, principal)
     return _dto(await person_artifacts.shown(session, head))
@@ -311,8 +315,9 @@ async def export_artifact_version(
             f"only a `markdown` revision is exported; this one is `{row.type}`: download its content"
         )
     markdown = (await content_or_conflict(object_store(), row)).decode("utf-8")
-    chosen = artifact_exports.format_for(head.layout, format)
-    title = head.title or head.name
+    # A reader's file is named and laid out as the published version was, not as the head is now.
+    chosen = artifact_exports.format_for(opened.layout, format)
+    title = opened.title
     try:
         data = await artifact_exports.export(
             markdown,
