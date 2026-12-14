@@ -1469,6 +1469,13 @@ async def test_a_group_is_stored_under_one_spelling_and_a_namesake_inherits_noth
     assert (await client.delete(f"{groups}/captains")).status_code in (200, 204)
     assert await _rows(ArtifactGrant) == [], "every grant of the group, under every spelling"
     assert (await owner.get(f"{API}/artifacts/{head}/grants")).json()["grants"] == []
+    # ... each with its audit row, and the artifact, left with no grant, publishes nothing.
+    unshared = await _audited("artifact.unshare")
+    assert sorted(row.payload["subject"] for row in unshared) == sorted(["captains", namespaced])
+    assert {(row.target_id, row.payload["name"], row.payload["reason"]) for row in unshared} == {
+        (head, "plan", "group_removed")
+    }
+    assert (await _head_row(head)).published_version is None
 
     # The namesake: the same slug, a member who was never in the first group.
     assert (await client.post(groups, json={"slug": "captains", "name": "Captains"})).status_code == 201
@@ -1622,6 +1629,7 @@ async def test_a_member_who_is_removed_is_named_by_no_grant_when_they_come_back(
     assert {(row.actor_id, row.payload["reason"], row.payload["subject"]) for row in unshared} == {
         (admin_id, "member_removed", reader_id)
     }
+    assert {row.target_id: row.payload["name"] for row in unshared} == {head: "plan", alone: "notes"}
     # Added back, they are who they were to nobody: what was shared with them is not found again.
     back = await client.post(members, json={"email": READER, "role": "viewer"})
     assert back.status_code in (200, 201), back.text

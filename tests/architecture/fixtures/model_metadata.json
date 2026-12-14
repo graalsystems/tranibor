@@ -2571,92 +2571,108 @@
   "uniques": []
  },
  "artifact_heads": {
-  "checks": [],
   "columns": [
    {
-    "default": null,
     "name": "org_id",
+    "type": "String(length=36)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=36)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "owner_user_id",
+    "type": "String(length=36)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=36)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "name",
+    "type": "String(length=128)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=128)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "title",
+    "type": "String(length=300)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=300)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "layout",
+    "type": "String(length=16)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=16)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "origin",
+    "type": "String(length=64)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=64)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "published_version",
+    "type": "Integer()",
     "nullable": true,
-    "server_default": null,
-    "type": "Integer()"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "published_at",
+    "type": "DateTime(timezone=True)",
     "nullable": true,
-    "server_default": null,
-    "type": "DateTime(timezone=True)"
-   },
-   {
     "default": null,
-    "name": "kept_at",
+    "server_default": null
+   },
+   {
+    "name": "published_title",
+    "type": "String(length=300)",
     "nullable": true,
-    "server_default": null,
-    "type": "DateTime(timezone=True)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": "<function uuid7>",
+    "name": "published_layout",
+    "type": "String(length=16)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "kept_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "name": "id",
+    "type": "String(length=36)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=36)"
+    "default": "<function uuid7>",
+    "server_default": null
    },
    {
-    "default": "<function utcnow>",
     "name": "created_at",
+    "type": "DateTime(timezone=True)",
     "nullable": false,
-    "server_default": "<sqlalchemy.sql.functions.now; now>",
-    "type": "DateTime(timezone=True)"
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
    },
    {
-    "default": "<function utcnow>",
     "name": "updated_at",
+    "type": "DateTime(timezone=True)",
     "nullable": false,
-    "server_default": "<sqlalchemy.sql.functions.now; now>",
-    "type": "DateTime(timezone=True)"
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
    }
+  ],
+  "primary_key": [
+   "id"
   ],
   "foreign_keys": [
    [
@@ -2682,6 +2698,17 @@
     "fk_artifact_heads_owner_user_id_users"
    ]
   ],
+  "uniques": [
+   [
+    "uq_artifact_heads_owner_origin_name",
+    [
+     "owner_user_id",
+     "origin",
+     "name"
+    ]
+   ]
+  ],
+  "checks": [],
   "indexes": [
    [
     "ix_artifact_heads_org_id",
@@ -2696,19 +2723,6 @@
      "artifact_heads.owner_user_id"
     ],
     false
-   ]
-  ],
-  "primary_key": [
-   "id"
-  ],
-  "uniques": [
-   [
-    "uq_artifact_heads_owner_origin_name",
-    [
-     "owner_user_id",
-     "origin",
-     "name"
-    ]
    ]
   ]
  },

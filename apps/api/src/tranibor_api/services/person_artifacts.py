@@ -38,7 +38,7 @@ What a reader is shown of the head is what it was when its version was published
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
@@ -864,24 +864,29 @@ async def set_published(session: AsyncSession, head: ArtifactHead, version: int 
     await session.refresh(head)
 
 
-async def unpublish(session: AsyncSession, head_ids: Sequence[str]) -> dict[str, str]:
-    """Clears what the heads `head_ids` publish, and answers each one's name, for the audit row of whoever
-    removed their grants. Not a person's gesture: called where a membership ends
-    (`artifact_grants.forget_member`), at the platform scope, on heads found from their grants."""
+async def unpublish(
+    session: AsyncSession, head_ids: Sequence[str], *, still_shared: Collection[str] = ()
+) -> dict[str, str]:
+    """Clears what the heads `head_ids` publish, those in `still_shared` apart, and answers the name of every
+    one of them, for the audit row of whoever removed their grants. Not a person's gesture: called where a
+    membership or a group ends (`artifact_grants.forget_member`, `forget_group`), at the platform scope, on
+    heads found from their grants. An owner's own gesture is `set_published(session, head, None)`."""
     if not head_ids:
         return {}
-    await session.execute(
-        update(ArtifactHead)
-        .where(ArtifactHead.id.in_(sorted(set(head_ids))))
-        .values(
-            published_version=None,
-            published_at=None,
-            published_title=None,
-            published_layout=None,
-            updated_at=ArtifactHead.updated_at,
+    cleared = sorted(set(head_ids) - set(still_shared))
+    if cleared:
+        await session.execute(
+            update(ArtifactHead)
+            .where(ArtifactHead.id.in_(cleared))
+            .values(
+                published_version=None,
+                published_at=None,
+                published_title=None,
+                published_layout=None,
+                updated_at=ArtifactHead.updated_at,
+            )
+            .execution_options(synchronize_session=False)
         )
-        .execution_options(synchronize_session=False)
-    )
     rows = await session.execute(
         select(ArtifactHead.id, ArtifactHead.name).where(ArtifactHead.id.in_(sorted(set(head_ids))))
     )
@@ -897,6 +902,7 @@ async def unkeep_head(session: AsyncSession, head: ArtifactHead, principal: Prin
     sharing it first. Refused (409, `discussion_gone`) once the discussion is gone: the artifact would
     belong to nothing, and nothing would ever erase it. Its owner erases it instead."""
     _the_owners(principal, head)
+    await lock_head(session, head)  # a share that commits meanwhile is seen, not missed
     if head.kept_at is None:
         return False
     granted = await session.execute(select(ArtifactGrant.id).where(ArtifactGrant.head_id == head.id).limit(1))

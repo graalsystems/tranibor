@@ -43,7 +43,7 @@ from dataclasses import dataclass
 from typing import Final
 
 from fastapi import status as http
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import wire
@@ -83,9 +83,10 @@ ALREADY_PUBLISHED: Final = "already_published"
 TOO_MANY: Final = "too_many_grants"
 NOTHING_TO_SHARE: Final = "nothing_to_share"
 VERSION_REQUIRED: Final = "confirmation_names_no_version"
-#: Why a grant went without its owner's gesture: what the `artifact.unshare` row of `forget_member` says.
+#: Why a grant went without its owner's gesture: what the `artifact.unshare` row of `forget_member` and `forget_group` says.
 OWNER_REMOVED: Final = "owner_removed"
 MEMBER_REMOVED: Final = "member_removed"
+GROUP_REMOVED: Final = "group_removed"
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
@@ -524,7 +525,7 @@ async def _forget(
         .group_by(ArtifactGrant.head_id)
     )
     left = {head_id: int(count) for head_id, count in counted.tuples()}
-    names = await person_artifacts.unpublish(session, [head for head in heads if head not in left])
+    names = await person_artifacts.unpublish(session, heads, still_shared=left)
     for grant in grants:
         await audit(
             session,
@@ -547,19 +548,20 @@ async def forget_group(session: AsyncSession, org_id: str, group: str) -> int:
     """Removes the grants that name a group of the organisation that is being deleted or renamed (ADR
     0160), so that a group that later takes the same name does not inherit its readings; how many went.
     Under every spelling a grant may hold for it. At the platform scope: the grants are their owners', and
-    the administrator who deletes the group reads none of them."""
+    the administrator who deletes the group reads none of them. Each leaves its `artifact.unshare` row
+    (`group_removed`), and an artifact left with no grant publishes nothing."""
     async with in_platform_scope(session):
         org = (
             await session.execute(select(Organization.slug).where(Organization.id == org_id))
         ).scalar_one_or_none()
-        gone = await session.execute(
-            delete(ArtifactGrant).where(
+        naming = await session.execute(
+            select(ArtifactGrant).where(
                 ArtifactGrant.org_id == org_id,
                 ArtifactGrant.subject_type == "group",
                 ArtifactGrant.subject.in_(_spellings(org, group) if org else [group]),
             )
         )
-    return int(gone.rowcount or 0)  # type: ignore[attr-defined]
+        return await _forget(session, None, list(naming.scalars()), reason=GROUP_REMOVED)
 
 
 async def forget_member(session: AsyncSession, by: Principal | None, org_id: str, user_id: str) -> int:
