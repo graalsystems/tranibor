@@ -47,6 +47,7 @@ from ..config import Settings, get_settings
 from ..content import libraries, tokens
 from ..content.diagram import diagram_document, library_of
 from ..content.host import ContentPage
+from ..content.origin import console_origin
 from ..content.tokens import HEAD, WORK_ITEM, PageToken
 from ..db.models import ArtifactRecord, Organization, Project, WorkItem
 from ..db.session import get_sessionmaker
@@ -281,6 +282,10 @@ async def resolve(token: str) -> ContentPage | None:
     if page is None or not OPENED.admits(page.session_id)[0]:
         return None
     try:
+        console = console_origin(page.console)
+    except ValueError:  # an address no policy can name: nobody could be said to frame the page
+        return None
+    try:
         async with get_sessionmaker()() as session:  # reads only: nothing to commit
             row = await _still_runs(session, page, settings)
         if row is None:
@@ -294,4 +299,4 @@ async def resolve(token: str) -> ContentPage | None:
     async def document() -> bytes:
         return data
 
-    return ContentPage(console_origin=page.console, document=document)
+    return ContentPage(console_origin=console, document=document)

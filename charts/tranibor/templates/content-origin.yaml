@@ -5,7 +5,7 @@ served from. This file checks it and renders its route: one hostname to the API,
 The wall is the host: a browser gives a page there nothing of the console's, because the session cookie is
 the console host's own. So the name may be nobody else's, and what the chart knows of is refused here, by
 name, before anything is applied: the console's, the API's, a custom host, a run door, the outposts' door,
-the embedded identity provider's, a wildcard above it. The API refuses the same at start-up from its own
+the identity provider's, embedded or not, a wildcard above it. The API refuses the same at start-up from its own
 settings, and answers 404 under that host to anything but the three paths, whatever a route made elsewhere
 sends it.
 */ -}}
@@ -21,25 +21,45 @@ sends it.
 {{- $door := (.Values.global.outposts | default dict).door | default dict }}
 {{- /* Every name the platform is reached by, and the value that says so. A name listed twice is reported
      under the last entry below: the routed hostnames, which an operator wrote. */}}
-{{- $taken := dict }}
-{{- $_ := set $taken (lower ((urlParse (.Values.global.internalApiUrl | default "")).hostname | default "")) "global.internalApiUrl (where runs call back)" }}
-{{- if (.Values.global.oidc | default dict).embedded }}
-{{- $_ := set $taken (lower (include "tranibor.oidcHost" .)) "the embedded identity provider's host" }}
+{{- $taken := list }}
+{{- $taken = append $taken (list .Values.global.internalApiUrl "global.internalApiUrl (where runs call back)") }}
+{{- $oidc := .Values.global.oidc | default dict }}
+{{- if $oidc.embedded }}
+{{- $taken = append $taken (list (include "tranibor.oidcHost" .) "the embedded identity provider's host") }}
 {{- end }}
-{{- range (compact ($api.corsOrigins | default list)) }}{{- $_ := set $taken (lower ((urlParse .).hostname | default "")) "tranibor-api.corsOrigins" }}{{- end }}
-{{- range (compact ($api.publicHostnames | default list)) }}{{- $_ := set $taken (lower .) "tranibor-api.publicHostnames" }}{{- end }}
-{{- $_ := set $taken (lower ((urlParse ($door.url | default "")).hostname | default "")) "global.outposts.door.url" }}
-{{- range (compact ($door.hostnames | default list)) }}{{- $_ := set $taken (lower .) "global.outposts.door.hostnames" }}{{- end }}
-{{- range (include "tranibor.runDoorHostnames" (dict "root" . "local" ($api.runDoor | default dict).hostnames) | fromJsonArray) }}{{- $_ := set $taken (lower .) "tranibor-api.runDoor.hostnames or global.outposts.personalRunners.runDoorHostnames" }}{{- end }}
-{{- range (compact ((.Values.global.customHosts | default dict).hosts | default list)) }}{{- $_ := set $taken (lower .) "global.customHosts.hosts" }}{{- end }}
-{{- $_ := set $taken (lower ((urlParse (.Values.global.apiUrl | default (printf "https://api.%s" .Values.global.domain))).hostname | default "")) "global.apiUrl (the API's)" }}
-{{- range (compact ($ingress.hostnames | default list)) }}{{- $_ := set $taken (lower .) "tranibor-api.ingress.hostnames (the API's)" }}{{- end }}
-{{- $_ := set $taken (lower ((urlParse (.Values.global.publicUrl | default (printf "https://app.%s" .Values.global.domain))).hostname | default "")) "global.publicUrl (the console's)" }}
-{{- range (compact (($web.ingress | default dict).hostnames | default list)) }}{{- $_ := set $taken (lower .) "tranibor-web.ingress.hostnames (the console's)" }}{{- end }}
-{{- range $name, $by := $taken }}
+{{- $taken = append $taken (list $oidc.issuer "global.oidc.issuer (the identity provider's)") }}
+{{- $taken = append $taken (list ($api.oidcEndpoints | default dict).authorization "tranibor-api.oidcEndpoints.authorization (the identity provider's)") }}
+{{- $taken = append $taken (list ((.Values.global.mcp | default dict).oauth | default dict).issuer "global.mcp.oauth.issuer (the identity provider's)") }}
+{{- range ($api.corsOrigins | default list) }}{{- $taken = append $taken (list . "tranibor-api.corsOrigins") }}{{- end }}
+{{- range ($api.publicHostnames | default list) }}{{- $taken = append $taken (list . "tranibor-api.publicHostnames") }}{{- end }}
+{{- $taken = append $taken (list $door.url "global.outposts.door.url") }}
+{{- range ($door.hostnames | default list) }}{{- $taken = append $taken (list . "global.outposts.door.hostnames") }}{{- end }}
+{{- range (include "tranibor.runDoorHostnames" (dict "root" . "local" ($api.runDoor | default dict).hostnames) | fromJsonArray) }}{{- $taken = append $taken (list . "tranibor-api.runDoor.hostnames or global.outposts.personalRunners.runDoorHostnames") }}{{- end }}
+{{- range ((.Values.global.customHosts | default dict).hosts | default list) }}{{- $taken = append $taken (list . "global.customHosts.hosts") }}{{- end }}
+{{- $taken = append $taken (list (.Values.global.apiUrl | default (printf "https://api.%s" .Values.global.domain)) "global.apiUrl (the API's)") }}
+{{- range ($ingress.hostnames | default list) }}{{- $taken = append $taken (list . "tranibor-api.ingress.hostnames (the API's)") }}{{- end }}
+{{- $console := .Values.global.publicUrl | default (printf "https://app.%s" .Values.global.domain) }}
+{{- $taken = append $taken (list $console "global.publicUrl (the console's)") }}
+{{- range (($web.ingress | default dict).hostnames | default list) }}{{- $taken = append $taken (list . "tranibor-web.ingress.hostnames (the console's)") }}{{- end }}
+{{- range (reverse $taken) }}
+{{- $entry := index . 0 | default "" | toString | trim }}
+{{- $by := index . 1 }}
+{{- /* One spelling for a name: no scheme needed, no port, lower case, no final dot. Helm has no IDNA, so a
+     name in other letters cannot be compared with its `xn--` form: it is refused, not let through. */}}
+{{- if regexMatch "^([^/]*://|//)?[^/?#]*([^\\x00-\\x7F]|%)" $entry }}
+{{- fail (printf "global.contentOrigin is set, and %s (%s) is written with letters outside ASCII: the chart cannot tell whether it is the content host. Write the name in its xn-- form" $by $entry) }}
+{{- end }}
+{{- $name := "" }}
+{{- if $entry }}
+{{- $name = regexReplaceAll "\\.+$" (lower ((urlParse (ternary $entry (printf "//%s" $entry) (contains "://" $entry))).hostname | default "")) "" }}
+{{- end }}
 {{- if or (eq $name $host) (and (hasPrefix "*." $name) (hasSuffix (trimPrefix "*" $name) $host)) }}
 {{- fail (printf "global.contentOrigin: the host %q is also in %s (%s). A page written by a model is served from a host that holds no session: give it a name nothing else of the platform is reached by, whatever the port (ADR 0301 point 3)" $host $by $name) }}
 {{- end }}
+{{- end }}
+{{- /* The console's origin is written in the pages' policy, which names a DNS name or an IPv4 address. */}}
+{{- if not (regexMatch "^https?://([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)*[a-z0-9]([a-z0-9-]*[a-z0-9])?(:[0-9]{1,5})?(/.*)?$" (lower $console)) }}
+{{- fail (printf "global.contentOrigin is set, and global.publicUrl (%s) cannot be named in the policy that says who may frame a page: https:// or http://, then a DNS name (letters, digits and hyphens, no underscore, no final dot) or an IPv4 address, then an optional port" $console) }}
 {{- end }}
 {{- $paths := list "/s" "/p" "/libs" }}
 {{- $port := (($api.service | default dict).port | default 8000) }}

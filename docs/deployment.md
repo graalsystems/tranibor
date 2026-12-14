@@ -1642,13 +1642,20 @@ not read `X-Forwarded-Host` for it.
 **What answers there.** The API's process, but none of its routes: the shell that frames a page (`/s/…`), the
 page (`/p/…`) and the scripts the platform serves to pages (`/libs/…`), by GET and HEAD. Everything else is a
 404, `/api`, `/mcp`, `/docs`, `/healthz` and `/metrics` included. No cookie is read or set, and nothing
-redirects. A page's address carries a token and is not written to the API's own log (your ingress logs it).
+redirects. A page's address carries a token, and the API cuts it (`/s/{token}`) in all it writes: its log, its
+metrics and the server's own access line, however the process is started and whatever host the request came
+under. Your ingress writes a log of its own, where the address is whole: it opens the page for a few minutes,
+in its reader's session.
 Probes are not concerned: they use the pod's address.
 
 **What is refused.** The render fails, naming the value at fault, on an origin that is not one and on a host
-that is also the console's, the API's, a custom host, a run door, the outposts' door, the embedded identity
-provider's, or under a wildcard of one of them. The API refuses to start on the same, from its own settings,
-and on plain `http` anywhere but `localhost` and `127.0.0.1`. An organisation that claims the content host as
+that is also the console's, the API's, a custom host, a run door, the outposts' door, the identity provider's
+(`global.oidc.issuer` or the embedded one), or under a wildcard of one of them. The API refuses to start on the
+same, from its own settings, and on plain `http` anywhere but `localhost` and `127.0.0.1`. A name is compared
+whatever its case, port and final dot. The chart cannot turn other letters into their `xn--` form, so once a
+content origin is declared it asks for that form in every host; the API converts them itself. Both also refuse a
+console address no policy can name (`global.publicUrl`, `TRANIBOR_PUBLIC_URL`): an IPv6 address, an underscore, a
+final dot. An organisation that claims the content host as
 its own (ADR 0175) is not served on it.
 
 **How to know.** `GET /api/v1/edition` says `"pages": {"available": true, "reason": null}`, or `false` and

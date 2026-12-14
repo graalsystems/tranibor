@@ -961,12 +961,14 @@ class Settings(BaseSettings):
             origin = content_origins.parse(self.content_origin)
             if origin is not None:
                 content_origins.check_a_host_of_its_own(origin, self._hosts_of_the_platform())
+                content_origins.console_origin(self.public_url)
         except ValueError as error:
             raise ValueError(f"{content_origins.SETTING}: {error}") from None
         return self
 
     def _hosts_of_the_platform(self) -> list[tuple[str, str]]:
-        """Every name this deployment says the platform is reached by, with the setting that says it. A
+        """Every name this deployment says the platform is reached by, with the setting that says it, and
+        the identity provider's, which holds the session a person signs in with. A
         custom host the edition verified at run time is not here: `tenant_host.resolve_host` leaves the
         content host out."""
         return [
@@ -975,6 +977,9 @@ class Settings(BaseSettings):
             ("TRANIBOR_LOOPBACK_URL", self.loopback_url),
             ("TRANIBOR_INTERNAL_API_URL", self.internal_api_url),
             ("TRANIBOR_OUTPOSTS_DOOR_URL", self.outposts_door_url),
+            ("TRANIBOR_OIDC_ISSUER", self.oidc_issuer),
+            ("TRANIBOR_OIDC_AUTHORIZATION_ENDPOINT", self.oidc_authorization_endpoint),
+            ("TRANIBOR_MCP_OAUTH_ISSUER", self.mcp_oauth_issuer),
             *(("TRANIBOR_CORS_ORIGINS", entry) for entry in self.cors_list),
             *(("TRANIBOR_PUBLIC_HOSTS", entry) for entry in self.public_hosts),
             *(("TRANIBOR_RUN_DOOR_HOSTS", entry) for entry in self.run_door_hosts),
