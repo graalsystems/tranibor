@@ -237,6 +237,31 @@ describe("an installed connector's page", () => {
     expect(await screen.findByText("only the organisation's administrator")).toBeInTheDocument();
   });
 
+  it("gives a connector a name people read and a link, the technical name staying beside it", async () => {
+    showConnector("ada");
+    fireEvent.click(await screen.findByRole("button", { name: "Rename or link" }));
+    fireEvent.change(screen.getByLabelText("Name people read"), { target: { value: " Staffing " } });
+    fireEvent.change(screen.getByLabelText("Link to the application"), { target: { value: "https://ada.test" } });
+    vi.mocked(api.orgConnector).mockResolvedValue({
+      ...ada,
+      title: "Staffing",
+      title_source: "organisation",
+      website_url: "https://ada.test",
+      website_url_source: "organisation",
+    } as OrgConnector);
+    fireEvent.click(screen.getByRole("button", { name: "Save the name and link" }));
+    await waitFor(() =>
+      expect(api.updateOrgConnector).toHaveBeenCalledWith("acme", "ada", {
+        title: "Staffing",
+        website_url: "https://ada.test",
+      }),
+    );
+    expect(await screen.findByRole("heading", { name: "Staffing" })).toBeInTheDocument();
+    const naming = screen.getByTestId("connector-naming");
+    expect(within(naming).getByRole("link", { name: /Staffing/ })).toHaveAttribute("href", "https://ada.test");
+    expect(naming).toHaveTextContent("ada");
+  });
+
   it("uninstalls after a confirmation and goes back to the list", async () => {
     showConnector("deploy-hub");
     fireEvent.click(await screen.findByRole("button", { name: "Uninstall" }));

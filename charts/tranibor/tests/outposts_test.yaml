@@ -186,16 +186,28 @@ tests:
         failedTemplate:
           errorPattern: "global.outposts.enabled"
 
-  - it: enabled with the cluster's own address as the callback, the render stops
+  - it: enabled, a runner is offered the run door and the platform's pods keep the cluster's own address
     set:
       global.outposts.enabled: true
       global.outposts.door.hostnames: [outposts.example.com]
+      global.outposts.door.signingKey.existingSecret: door-key
       global.outposts.personalRunners.enabled: true
       global.outposts.personalRunners.runDoorHostnames: [runs.example.com]
     asserts:
       - template: charts/orchestrator/templates/deployments.yaml
-        failedTemplate:
-          errorPattern: "global.internalApiUrl"
+        documentIndex: 0
+        contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: TRANIBOR_RUNNER_API_URL, value: "https://runs.example.com" }
+      - template: charts/orchestrator/templates/deployments.yaml
+        documentIndex: 0
+        contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: TRANIBOR_INTERNAL_API_URL, value: "http://tranibor-api:8000" }
+      - template: charts/api/templates/deployment.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: TRANIBOR_RUNNER_API_URL, value: "https://runs.example.com" }
 
   - it: enabled with a run door, the API and the dedicated door are told, the workers learn the run door
     set:
@@ -205,7 +217,6 @@ tests:
       global.outposts.door.signingKey.existingSecret: door-key
       global.outposts.personalRunners.enabled: true
       global.outposts.personalRunners.runDoorHostnames: [runs.example.com]
-      global.internalApiUrl: https://runs.example.com
     asserts:
       - template: charts/api/templates/deployment.yaml
         contains:

@@ -115,6 +115,11 @@ def test_a_need_tool_and_a_connector_tool_are_titled_by_their_two_names() -> Non
     assert (done.kind, done.text) == ("read", "Read finance · get_unpaid_invoices")
 
 
+def test_a_connector_tool_is_titled_by_the_name_people_read() -> None:
+    titles = connector_titles(["ophelie__whoami", "finance__pay"], {"ophelie": "Keystone"})
+    assert titles == {"ophelie__whoami": "Keystone · whoami", "finance__pay": "finance · pay"}
+
+
 async def test_each_message_says_when_it_was_written(
     client: AsyncClient,
     admin: str,

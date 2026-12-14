@@ -918,6 +918,10 @@ and the refine and verify agents (scripted).
 
 A project may hold several repositories, whatever its first one is: the *New project* wizard asks for the
 primary and lets you add the others (a name each, defaulting to the URL's last segment; names and URLs unique).
+Where the deployment has a GitHub App, both are picked among the repositories it sees, and the form offers to
+install the App on another account; the project is then created with its GitHub source code connector, tested on
+each repository (ADR 0298). Otherwise their full URL is entered, whatever
+the forge (a short `owner/repo` is refused: it does not say which one), and the connector is set in *Settings, Connections*.
 To narrow one ticket to some of the repositories, give `fields.repository` when filing it, `PATCH` it, or
 label the tracker issue `repository:<name>`: the ticket's page shows its scope ("All 3 repositories") and its
 change set, and has no repository picker (ADR 0275 §10). A webhook from any of the
@@ -4443,7 +4447,10 @@ under `approval` or `forbidden`.
 
 A member sees, in the composer next to the model, a **Sources** chip: the number of sources Ask can use, a dot when
 one needs a connection, and a list with a **Connect**, **Sign in again** or **Reconnect** button for it; the same
-table, **Sources Ask can use**, is on *My connected accounts*. The chip is absent when no source is open. A source that reads with the person's own account (`user_consent`) is
+table, **Sources Ask can use**, is on *My connected accounts*. The chip is absent when no source is open. A source's name
+opens its application in a new tab when it has an address. Both are what its server announces, unless the administrator
+wrote others on the connector's page (**Name**, *Rename or link*: an alias such as "Keystone" for the connector
+`ophelie`, [ADR 0292](adr/0292-a-connector-has-a-name-people-read-and-a-link.md)); the technical name never changes. A source that reads with the person's own account (`user_consent`) is
 connected once, from there. One that reads with the person's sign-in (`user_exchange`) asks to **sign in
 again** when the sign-in no longer reaches it (the sign-in lasts as long as the single sign-on session);
 after it the person is brought back to their discussion. Until then Ask says what it could not read and goes on

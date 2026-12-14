@@ -6,9 +6,11 @@ import pytest
 from tranibor_core.gates import scan_secrets
 from tranibor_core.redaction import redact
 from tranibor_core.subscription_credentials import (
+    LENT_TOKEN_SHAPES,
     SCRUBBED,
     SubscriptionCredentialInEnvironmentError,
     SubscriptionCredentialRefusedError,
+    is_lent_token,
     refuse,
     refuse_in_environment,
     refuse_in_values,
@@ -96,3 +98,64 @@ def test_the_no_secrets_gate_and_the_log_redaction_see_the_google_shapes() -> No
     assert "Anthropic key" in scan_secrets(CLAUDE_ACCESS)
     for token in (GOOGLE_ACCESS, GOOGLE_REFRESH, CLAUDE_ACCESS):
         assert token not in redact(f"the agent printed {token} here")
+
+
+def test_a_lent_token_is_what_the_providers_sign_in_prints_whole_and_nothing_else() -> None:
+    """ADR 0297 §3: the one shape a person may lend is the access token `claude setup-token` prints."""
+    assert set(LENT_TOKEN_SHAPES) == {"anthropic"}, "one provider's token can be lent today"
+    assert is_lent_token("anthropic", CLAUDE_ACCESS)
+    assert is_lent_token("anthropic", "sk-ant-oat02-" + "a_B-9" * 4), "another version, the least length"
+    assert shapes_in(CLAUDE_ACCESS), "and it stays a subscription shape, refused everywhere else"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "",
+        CLAUDE_REFRESH,  # a refresh token is not what the sign-in tells a person to paste
+        "sk-ant-api03-" + "Kp9" * 30,  # a provider API key is not a subscription  # gitleaks:allow
+        GOOGLE_ACCESS,
+        GOOGLE_REFRESH,
+        CREDENTIALS_FILE,
+        f" {CLAUDE_ACCESS}",
+        f"{CLAUDE_ACCESS} ",
+        f"{CLAUDE_ACCESS}\n",
+        f"{CLAUDE_ACCESS}\r\n",
+        f"\t{CLAUDE_ACCESS}",
+        f"export CLAUDE_CODE_OAUTH_TOKEN={CLAUDE_ACCESS}",
+        f"{CLAUDE_ACCESS} {CLAUDE_ACCESS}",
+        f"{CLAUDE_ACCESS}\n{CLAUDE_REFRESH}",
+        f"{CLAUDE_ACCESS}\u00e9",
+        "sk-ant-oat01-" + "a" * 19,
+        "sk-ant-oat-" + "Zq7" * 30,
+        "SK-ANT-OAT01-" + "Zq7" * 30,
+    ],
+    ids=[
+        "empty",
+        "refresh-token",
+        "api-key",
+        "google-access",
+        "google-refresh",
+        "credentials-file",
+        "space-before",
+        "space-after",
+        "newline-after",
+        "crlf-after",
+        "tab-before",
+        "shell-line",
+        "two-tokens",
+        "token-and-refresh",
+        "a-letter-outside-the-alphabet",
+        "too-short",
+        "no-version",
+        "upper-case",
+    ],
+)
+def test_anything_else_is_not_a_lent_token(value: str) -> None:
+    assert not is_lent_token("anthropic", value)
+
+
+@pytest.mark.parametrize("provider", ["google", "openai", "", "Anthropic", "anthropic "])
+def test_no_other_provider_has_a_token_to_lend(provider: str) -> None:
+    for value in (CLAUDE_ACCESS, GOOGLE_ACCESS, GOOGLE_REFRESH):
+        assert not is_lent_token(provider, value)
