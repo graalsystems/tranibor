@@ -16,10 +16,18 @@ story that widens the rule (grants, S95-06) would not reach it. So:
    `owned_head` and `list_shared`, S95-06: what its owner decides, and what is shared with the caller);
 4. sharing (S95-06, `services/artifact_grants.py`) names the head it is handed and the grants' `head_id`,
    and never looks a head up: every one of its gestures that takes a principal takes a head a door returned
-   and asks `artifact_access.owns` again, so a reader shares, unshares and publishes nothing.
+   and asks `artifact_access.owns` again, so a reader shares, unshares and publishes nothing;
+5. the MCP door's module for a person's artifacts (S95-09, `mcp/artifact_tools.py`) holds no query and no
+   rule of its own: of `services.person_artifacts` it names only the doors that read (`readable_head`,
+   `list_heads`, `list_shared`), `revision_for`, which gives a reader the published version and no other,
+   and `shown`; it imports no model, no SQL, no other service, and so nothing that keeps, shares, publishes,
+   erases or writes.
 
 `apps/api/tests/test_person_artifacts.py::test_every_route_asks_the_one_function` is the other half: with the
-function answering no, every route under `/artifacts/` answers 404 to the owner.
+function answering no, every route under `/artifacts/` answers 404 to the owner; and
+`apps/api/tests/test_mcp_door_person_artifacts.py::test_both_tools_ask_the_one_function` is the MCP door's:
+with the function answering no, `list_artifacts` lists nothing and `read_artifact` answers as for an
+unknown id.
 """
 
 from __future__ import annotations
@@ -63,6 +71,15 @@ SKIPPED = ("migrations/",)
 DOORS = frozenset({"readable_head", "owned_head", "list_heads", "list_shared", "heads_of_conversation"})
 #: The gestures of `services/artifact_grants.py` on who reads a head: each asks `artifact_access.owns`.
 GESTURES = frozenset({"grants_of", "share", "unshare", "publish"})
+#: The MCP door's module for a person's artifacts (S95-09), and the functions of `person_artifacts` it may
+#: name: the doors that read, the one way to a revision that keeps a reader to the published version, and
+#: what a listing shows of a head a door returned. `owned_head` is not among them: the door decides nothing.
+MCP_DOOR = "mcp/artifact_tools.py"
+THE_MCP_DOOR_NAMES = frozenset({"readable_head", "list_heads", "list_shared", "revision_for", "shown"})
+#: What that module may import of the API besides the door's own modules (`mcp/`): the page a listing
+#: takes, the error a door raises, and the one service. No model, no session, no other service.
+THE_MCP_DOOR_IMPORTS = frozenset({"deps", "errors", "services", "tools"})
+_SERVICE = "person_artifacts"
 
 
 def _functions_naming(tree: ast.Module, name: str) -> set[str]:
@@ -214,6 +231,45 @@ def gestures_that_do_not_ask(source: str) -> list[str]:
     return wrong
 
 
+def mcp_door_reads_another_way(source: str, service: str) -> list[str]:
+    """What is wrong with the MCP door's module `source`, given the source of `services/person_artifacts.py`:
+    a function of the service it names that is not one it may (a second way to a head or to a revision, or
+    a gesture that writes), and an import that could hold a query or a rule of its own."""
+    functions = {
+        node.name
+        for node in ast.parse(service).body
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+    }
+    tree = ast.parse(source)
+    wrong: list[str] = []
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Attribute)
+            and isinstance(node.value, ast.Name)
+            and node.value.id == _SERVICE
+            and node.attr in functions
+            and node.attr not in THE_MCP_DOOR_NAMES
+        ):
+            wrong.append(f"names `{_SERVICE}.{node.attr}` (line {node.lineno})")
+        if isinstance(node, ast.Import):
+            wrong += [f"imports `{alias.name}` (line {node.lineno})" for alias in node.names]
+        if not isinstance(node, ast.ImportFrom):
+            continue
+        module = node.module or ""
+        names = {alias.name for alias in node.names}
+        if module.rsplit(".", 1)[-1] == _SERVICE:
+            # its functions imported by name would not be seen above: the module is imported, not its parts
+            wrong.append(f"imports from `{_SERVICE}` by name (line {node.lineno}): import the module")
+        elif node.level == 0:
+            if module not in {"__future__", "dataclasses", "datetime", "typing"}:
+                wrong.append(f"imports `{module}` (line {node.lineno})")
+        elif module not in THE_MCP_DOOR_IMPORTS:
+            wrong.append(f"imports `{'.' * node.level}{module}` (line {node.lineno})")
+        elif module == "services" and names != {_SERVICE}:
+            wrong.append(f"imports {sorted(names - {_SERVICE})} from the services (line {node.lineno})")
+    return sorted(set(wrong))
+
+
 def test_a_persons_artifact_is_named_only_where_it_may_be() -> None:
     found = violations(API)
     assert not found, (
@@ -247,6 +303,74 @@ def test_each_sharing_gesture_asks_who_owns() -> None:
     defined = {node.name for node in ast.parse(source).body if isinstance(node, functions)}
     assert defined >= GESTURES, f"gestures that are gone: {sorted(GESTURES - defined)}"
     assert not gestures_that_do_not_ask(source)
+
+
+def test_the_mcp_door_takes_what_it_reads_from_the_doors() -> None:
+    service = (API / "services" / "person_artifacts.py").read_text(encoding="utf-8")
+    source = (API / MCP_DOOR).read_text(encoding="utf-8")
+    defined = {
+        node.name
+        for node in ast.parse(service).body
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+    }
+    assert defined >= THE_MCP_DOOR_NAMES, f"functions that are gone: {sorted(THE_MCP_DOOR_NAMES - defined)}"
+    assert {"readable_head", "list_heads", "list_shared"} == THE_MCP_DOOR_NAMES & DOORS
+    assert not mcp_door_reads_another_way(source, service), (
+        "the MCP door reads a person's artifact through the doors of `services.person_artifacts` and "
+        "writes nothing (ADR 0295 §8)"
+    )
+    named = {
+        node.attr
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == _SERVICE
+    }
+    assert named >= {"readable_head", "list_heads", "list_shared", "revision_for"}, (
+        f"{MCP_DOOR} no longer goes through {sorted(THE_MCP_DOOR_NAMES - named)}: this guard reads nothing"
+    )
+
+
+def test_the_detector_sees_an_mcp_door_that_reads_another_way() -> None:
+    service = (
+        "async def readable_head(session, principal, head_id):\n    return None\n\n"
+        "async def owned_head(session, principal, head_id):\n    return None\n\n"
+        "async def revision_for(session, opened, version):\n    return None\n\n"
+        "async def revision_of(session, head, version):\n    return None\n\n"
+        "async def latest_of(session, head):\n    return None\n\n"
+        "async def keep_head(session, head, principal):\n    return True\n\n"
+        "LAYOUTS = ()\n"
+    )
+    fine = (
+        "from __future__ import annotations\n\nfrom typing import Any\n\n"
+        "from ..deps import Page\nfrom ..errors import ApiError\nfrom ..services import person_artifacts\n"
+        "from .tools import Tool\n\n"
+        "async def read(ctx, reference, version):\n"
+        "    opened = await person_artifacts.readable_head(ctx.session, ctx.principal, reference)\n"
+        "    assert person_artifacts.LAYOUTS is not None\n"
+        "    return await person_artifacts.revision_for(ctx.session, opened, version)\n"
+    )
+    assert mcp_door_reads_another_way(fine, service) == []
+    another_way = (
+        "import sqlalchemy\nfrom sqlalchemy import select\n"
+        "from ..db.models import ArtifactRecord\n"
+        "from ..services import artifact_grants, person_artifacts\n"
+        "from ..services.person_artifacts import latest_of\n"
+        "from ..services.artifact_access import readable\n\n"
+        "async def read(ctx, reference, version):\n"
+        "    head = await person_artifacts.owned_head(ctx.session, ctx.principal, reference)\n"
+        "    await person_artifacts.keep_head(ctx.session, head, ctx.principal)\n"
+        "    return await person_artifacts.revision_of(ctx.session, head, version)\n"
+    )
+    assert mcp_door_reads_another_way(another_way, service) == [
+        "imports ['artifact_grants'] from the services (line 4)",
+        "imports `..db.models` (line 3)",
+        "imports `..services.artifact_access` (line 6)",
+        "imports `sqlalchemy` (line 1)",
+        "imports `sqlalchemy` (line 2)",
+        "imports from `person_artifacts` by name (line 5): import the module",
+        "names `person_artifacts.keep_head` (line 10)",
+        "names `person_artifacts.owned_head` (line 9)",
+        "names `person_artifacts.revision_of` (line 11)",
+    ]
 
 
 def test_the_detector_sees_a_gesture_that_does_not_ask() -> None:

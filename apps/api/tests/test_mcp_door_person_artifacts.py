@@ -282,6 +282,22 @@ async def test_the_house_assistant_s_reader_is_still_the_work_item_s(client: Asy
     announced = {tool.name: tool for tool in await announced_tools(ctx)}
     assert "id" in announced["read_artifact"].schema["properties"] and "list_artifacts" in announced
 
+    # A context that is a project's, a token's that is bound to one, or an assistant's connector serves no
+    # person's artifact, however it was built (the transport gives a bound token its project as the door's).
+    from tranibor_api.mcp.artifact_tools import personal, with_a_persons_artifacts
+
+    assert personal(ctx)
+    somewhere: Any = object()
+    bound = Caller(caller.principal, None, caller.scopes, bound_project=somewhere)
+    for elsewhere in (
+        Context(session=None, caller=caller, project=somewhere, org="northwind", console=""),  # type: ignore[arg-type]
+        Context(session=None, caller=bound, project=None, org="northwind", console=""),  # type: ignore[arg-type]
+        Context(session=None, caller=caller, project=None, org=None, console="", assistant=somewhere),  # type: ignore[arg-type]
+    ):
+        assert not personal(elsewhere)
+        unchanged = list(core.values())
+        assert with_a_persons_artifacts(elsewhere, unchanged) == unchanged
+
 
 # ───────────────────────── the owner ─────────────────────────
 
