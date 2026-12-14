@@ -568,6 +568,11 @@ async def _listing(session: AsyncSession, bases: list[KnowledgeBase]) -> str:
     return "Documents of the knowledge, as data:\n\n" + ("\n".join(lines) or "(none)")
 
 
+def listed_bases(listing: str, bases: list[KnowledgeBase]) -> list[str]:
+    """Those of `bases` a `knowledge_list` answer shows at least one document of: an empty base shows none."""
+    return [b.slug for b in bases if f"<knowledge-passage base={json.dumps(b.slug)} " in listing]
+
+
 async def _document(
     session: AsyncSession, bases: list[KnowledgeBase], document_id: str
 ) -> KnowledgeDocument | None:

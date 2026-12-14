@@ -5284,6 +5284,14 @@ stories:
     size: S
     depends_on: [S63-128]
     notes: "`tranibor_core.tool_schemas.concise` in `BrokerTool.announcement`; the stored definition and its pin do not move; calls are checked against the stored schema."
+  - id: S63-142
+    title: "fix(api): a discussion marks what it proposes with the restricted bases it read, not those it could read"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-71]
+    notes: "Amends ADR 0114. `context.restricted_bases_read`; the filed ticket's body is in words, not a JSON block."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64
