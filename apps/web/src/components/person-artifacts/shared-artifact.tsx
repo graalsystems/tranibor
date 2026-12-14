@@ -2,7 +2,7 @@
 "use client";
 
 import { ArtifactVersionView } from "@/components/ask/artifact-viewer";
-import { type SharedArtifactDetail } from "@/lib/assistants-api";
+import { ownerName, type SharedArtifactDetail } from "@/lib/assistants-api";
 import { shortDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { MadeFrom } from "./made-from";
@@ -15,15 +15,16 @@ import { MadeFrom } from "./made-from";
 export function SharedArtifactView({ detail }: { detail: SharedArtifactDetail }) {
   const { t } = useMessages();
   const version = detail.published_version;
+  const owner = ownerName(detail.owner);
   return (
     <div className="space-y-4" data-testid="shared-artifact">
       <div className="space-y-1 text-sm">
         <p className="font-medium" data-testid="shared-artifact-owner">
-          {t("shell.artifacts.page.sharedBy", { name: detail.owner.display_name })}
+          {owner ? t("shell.artifacts.page.sharedBy", { name: owner }) : t("shell.artifacts.page.sharedBySomeone")}
         </p>
         <p className="text-xs text-ink-muted">{t("shell.artifacts.page.reader")}</p>
       </div>
-      <MadeFrom provenance={detail.revision.provenance} restricted={detail.restricted === true} />
+      <MadeFrom as="h2" provenance={detail.revision.provenance} restricted={detail.restricted === true} />
       <div className="rounded-md border border-line bg-surface">
         <ArtifactVersionView
           artifact={{ id: detail.id, name: detail.title, title: detail.title, layout: detail.layout, type: detail.type }}

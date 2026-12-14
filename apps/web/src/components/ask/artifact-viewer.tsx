@@ -205,13 +205,16 @@ export function ArtifactViewer({
 /**
  * Whether the person keeps the artifact (S95-04, ADR 0295 §6), and the gesture that changes it: kept, it stays
  * after its discussion is erased. The server answers before the state shown moves. Stopping to keep an artifact
- * whose discussion is gone is refused (409): it would belong to nothing, so the person is told to erase it.
+ * whose discussion is gone is refused (409): it would belong to nothing, so the person is told to erase it. So is
+ * stopping to keep one that others read (409 `shared`): the toggle is not offered then, and says what to do first.
  */
 function KeepToggle({ id, latest, head }: { id: string; latest: number; head: ArtifactHeadDetail | undefined }) {
   const { t } = useMessages();
   const client = useQueryClient();
   const hint = useId();
   const kept = head?.kept === true;
+  // Others read it: the server keeps it for them and refuses to stop (409 `shared`), so the gesture is not offered.
+  const held = kept && head?.shared === true;
   const change = useMutation({
     mutationFn: (keep: boolean): Promise<ArtifactHead> => (keep ? assistantsApi.keepArtifact(id) : assistantsApi.unkeepArtifact(id)),
     onSuccess: (now) => {
@@ -228,7 +231,7 @@ function KeepToggle({ id, latest, head }: { id: string; latest: number; head: Ar
           type="button"
           aria-pressed={kept}
           aria-describedby={hint}
-          disabled={!head || change.isPending}
+          disabled={!head || held || change.isPending}
           onClick={() => change.mutate(!kept)}
           className={cn(GESTURE, kept ? "border-accent-line bg-accent-soft text-accent-strong" : AT_REST)}
         >
@@ -236,13 +239,13 @@ function KeepToggle({ id, latest, head }: { id: string; latest: number; head: Ar
           {t("ask.artifactKeep")}
         </button>
         <span id={hint} className="min-w-0 flex-1">
-          {t(kept ? "ask.artifactKeptHint" : "ask.artifactKeepHint")}
+          {t(held ? "ask.artifactKeptShared" : kept ? "ask.artifactKeptHint" : "ask.artifactKeepHint")}
         </span>
       </div>
       {change.error && (
         <ErrorNote>
           {change.error instanceof ApiError && change.error.status === 409
-            ? t("ask.artifactUnkeepRefused")
+            ? t(change.error.problem.code === "shared" ? "ask.artifactUnkeepShared" : "ask.artifactUnkeepRefused")
             : t("ask.artifactKeepFailed", { reason: change.error.message })}
         </ErrorNote>
       )}

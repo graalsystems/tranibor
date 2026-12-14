@@ -112,6 +112,21 @@ describe("an artifact's own page, for a reader", () => {
     expect(screen.getByRole("link", { name: "Artifacts" })).toHaveAttribute("href", "/artifacts");
   });
 
+  it("says that a member shared it when the server names nobody, and never an address in their place", async () => {
+    mocks.artifact.mockResolvedValue({ ...SHARED, owner: { id: "u2", display_name: null } });
+    view();
+    expect(await screen.findByTestId("shared-artifact-owner")).toHaveTextContent(/^Shared by a member of your organisation$/);
+  });
+
+  it("shows the title of the published version, which is the one the server answers a reader", async () => {
+    // The owner renamed it since: a reader is answered the published version's title, and nothing else is asked.
+    mocks.artifact.mockResolvedValue({ ...SHARED, title: "Guide, as published" });
+    view();
+    expect(await screen.findByRole("heading", { level: 1, name: "Guide, as published" })).toBeInTheDocument();
+    expect(mocks.artifact).toHaveBeenCalledTimes(1);
+    expect(mocks.myArtifacts).not.toHaveBeenCalled();
+  });
+
   it("reads the published version in the viewer, its source too, and offers its exports", async () => {
     view();
     const shown = await screen.findByTestId("shared-artifact");

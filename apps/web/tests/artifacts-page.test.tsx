@@ -180,6 +180,21 @@ describe("the Artifacts page", () => {
     expect(within(opened).queryByRole("tab")).not.toBeInTheDocument();
   });
 
+  it("says which of the ticked ones stays kept because others read it", async () => {
+    mocks.unkeepArtifact.mockImplementation(async (id: string) => {
+      if (id === "a2") throw new ApiError(409, { title: "State conflict", detail: "this artifact is shared", code: "shared" });
+      return { ...PLAN, kept: false, kept_at: null };
+    });
+    view();
+    await tick("a1");
+    await tick("a2");
+    mocks.myArtifacts.mockResolvedValue(page(DECK));
+    fireEvent.click(screen.getByRole("button", { name: "Stop keeping" }));
+    const outcome = await screen.findByTestId("artifacts-outcome");
+    expect(outcome).toHaveTextContent("Deck: others read it, so it stays kept: stop sharing it first");
+    expect(outcome).not.toHaveTextContent("its discussion no longer exists");
+  });
+
   it("stops keeping the ticked ones, and says which the server refused because its discussion is gone", async () => {
     mocks.unkeepArtifact.mockImplementation(async (id: string) => {
       if (id === "a2") throw new ApiError(409, { title: "State conflict", detail: "the discussion that wrote this artifact no longer exists" });
@@ -271,6 +286,14 @@ describe("the two lists of the Artifacts page", () => {
     fireEvent.click(tab("Mine"));
     expect(await table()).toBeInTheDocument();
     expect(window.location.search).toBe("");
+  });
+
+  it("says that a member shared an artifact whose owner the server does not name", async () => {
+    mocks.sharedArtifacts.mockResolvedValue(page({ ...GUIDE, owner: { id: "u2", display_name: null } }));
+    window.history.replaceState(null, "", "/artifacts?tab=shared");
+    view();
+    const list = await screen.findByRole("table", { name: "Artifacts shared with you" });
+    expect(within(list).getByTestId("shared-s1")).toHaveTextContent("A member of your organisation");
   });
 
   it("opens on what is shared when the address asks for it", async () => {

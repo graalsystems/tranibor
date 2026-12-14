@@ -163,6 +163,8 @@ export function artifactSharingApi(method: string, bare: string, body: unknown, 
   if (method === "POST" && !last) {
     const asked = body as ArtifactGrantCreate;
     const first = shared.length === 0;
+    // A confirmation is of one version: the API refuses one that names none.
+    if (asked.confirm_restricted === true && asked.version == null) refuse(422, "Unprocessable Entity", "`confirm_restricted` names the version it confirms: send `version`", {});
     if (!first && asked.version != null && asked.version !== artifact.published_version) {
       refuse(409, "State conflict", `version ${artifact.published_version} is the one published`, { code: "already_published", published_version: artifact.published_version });
     }

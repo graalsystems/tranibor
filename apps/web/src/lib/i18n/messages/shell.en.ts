@@ -744,6 +744,7 @@ export const shell = {
   "shell.artifacts.unkeep": "Stop keeping",
   "shell.artifacts.unkeepRefused":
     "its discussion no longer exists, so it cannot stop being kept: erase it instead",
+  "shell.artifacts.unkeepShared": "others read it, so it stays kept: stop sharing it first",
   "shell.artifacts.erase": "Erase",
   "shell.artifacts.eraseQuestion":
     "Erase {name}? Every version of it is erased, and this cannot be undone.",
@@ -766,6 +767,8 @@ export const shell = {
   "shell.artifacts.page.back": "Back to Artifacts",
   "shell.artifacts.page.empty": "It has no version yet.",
   "shell.artifacts.page.sharedBy": "Shared by {name}",
+  "shell.artifacts.page.sharedBySomeone": "Shared by a member of your organisation",
+  "shell.artifacts.someone": "A member of your organisation",
   "shell.artifacts.page.published": "Version {n}, published on {date}",
   "shell.artifacts.page.reader": "You read the version its owner published. Its other versions and the discussion that wrote it are theirs alone.",
   "shell.artifacts.from.title": "Made from",

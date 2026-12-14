@@ -367,6 +367,8 @@ export const fr: Messages = {
   "ask.artifactKeepHint": "Conservé, il reste après l’effacement de sa discussion ; sinon il est effacé avec elle.", // lang: fr-ok
   "ask.artifactKeptHint": "Conservé : il reste sur votre page Artefacts après l’effacement de sa discussion.", // lang: fr-ok
   "ask.artifactUnkeepRefused": "Sa discussion n’existe plus : il ne peut pas cesser d’être conservé. Effacez-le plutôt.", // lang: fr-ok
+  "ask.artifactUnkeepShared": "D’autres le lisent, il reste donc conservé : cessez d’abord de le partager.", // lang: fr-ok
+  "ask.artifactKeptShared": "Conservé tant que d’autres le lisent : cessez de le partager avant de cesser de le conserver.", // lang: fr-ok
   "ask.artifactKeepFailed": "Modification impossible : {reason}", // lang: fr-ok
   "ask.artifactShare": "Partager", // lang: fr-ok
   "ask.artifactShareHint": "Vous seul le lisez.", // lang: fr-ok

@@ -397,6 +397,8 @@ export const en = {
   "ask.artifactKeepHint": "Keep it and it stays after its discussion is erased; otherwise it is erased with it.",
   "ask.artifactKeptHint": "Kept: it stays on your Artifacts page after its discussion is erased.",
   "ask.artifactUnkeepRefused": "Its discussion no longer exists, so it cannot stop being kept: erase it instead.",
+  "ask.artifactUnkeepShared": "Others read it, so it stays kept: stop sharing it first.",
+  "ask.artifactKeptShared": "Kept while others read it: stop sharing it before you stop keeping it.",
   "ask.artifactKeepFailed": "It could not be changed: {reason}",
   "ask.artifactShare": "Share",
   "ask.artifactShareHint": "Only you read it.",

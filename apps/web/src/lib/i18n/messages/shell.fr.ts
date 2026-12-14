@@ -762,6 +762,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.artifacts.unkeep": "Ne plus conserver", // lang: fr-ok
   "shell.artifacts.unkeepRefused":
     "sa discussion n’existe plus, il ne peut donc pas cesser d’être conservé : effacez-le plutôt", // lang: fr-ok
+  "shell.artifacts.unkeepShared": "d’autres le lisent, il reste donc conservé : cessez d’abord de le partager", // lang: fr-ok
   "shell.artifacts.erase": "Effacer", // lang: fr-ok
   "shell.artifacts.eraseQuestion":
     "Effacer {name} ? Toutes ses versions sont effacées, sans retour possible.", // lang: fr-ok
@@ -784,6 +785,8 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.artifacts.page.back": "Retour aux artefacts", // lang: fr-ok
   "shell.artifacts.page.empty": "Il n’a pas encore de version.", // lang: fr-ok
   "shell.artifacts.page.sharedBy": "Partagé par {name}", // lang: fr-ok
+  "shell.artifacts.page.sharedBySomeone": "Partagé par un membre de votre organisation", // lang: fr-ok
+  "shell.artifacts.someone": "Un membre de votre organisation", // lang: fr-ok
   "shell.artifacts.page.published": "Version {n}, publiée le {date}", // lang: fr-ok
   "shell.artifacts.page.reader": "Vous lisez la version publiée par son propriétaire. Ses autres versions et la discussion qui l’a écrit ne sont qu’à lui.", // lang: fr-ok
   "shell.artifacts.from.title": "Écrit à partir de", // lang: fr-ok

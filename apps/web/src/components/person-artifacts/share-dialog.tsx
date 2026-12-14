@@ -50,7 +50,7 @@ export function ShareDialog({
 }: {
   id: string;
   name: string;
-  /** The version in view: the one a first share publishes, and the one "Publish" offers. */
+  /** The version in view: the one a first share publishes, and the one "Publish" offers. Every request names its version. */
   version: number;
   onClose: () => void;
 }) {
@@ -143,8 +143,9 @@ export function ShareDialog({
     if (kind !== "org" && !named) return;
     const body: ArtifactGrantCreate = { subject_type: kind === "email" ? "user" : kind };
     if (kind !== "org") body.subject = named;
-    // The first share publishes the version in view; a later one adds a reader of the published version.
-    if (held.length === 0) body.version = version;
+    // Always named: the first share publishes the version in view, a later one adds a reader of the published
+    // one, and a confirmation is of one version, never of "whichever is published by then".
+    body.version = read;
     void run({ what: "share", body }, false);
   }
 

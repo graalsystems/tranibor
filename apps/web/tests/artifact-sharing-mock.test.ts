@@ -70,13 +70,17 @@ describe("the demo's sharing of an artifact", () => {
     expect((await mockApi<ArtifactGrants>(`${REVIEW}/grants`)).grants).toEqual([]);
 
     await setting("not_restricted");
-    expect(await refusal(send("POST", `${REVIEW}/grants`, { ...share, confirm_restricted: true }))).toMatchObject({ status: 403, code: "restricted_not_shared" });
+    expect(await refusal(send("POST", `${REVIEW}/grants`, { ...share, version: 1, confirm_restricted: true }))).toMatchObject({ status: 403, code: "restricted_not_shared" });
     await setting("off");
     expect(await refusal(send("POST", `${NOTES}/grants`, { subject_type: "org" }))).toMatchObject({ status: 403, code: "sharing_off" });
     expect((await mockApi<ArtifactGrants>(`${NOTES}/grants`)).sharing).toBe("off");
     await setting(null);
 
-    const confirmed = await send<ArtifactGrants>("POST", `${REVIEW}/grants`, { ...share, confirm_restricted: true });
+    // A confirmation names the version it confirms.
+    expect((await refusal(send("POST", `${REVIEW}/grants`, { ...share, confirm_restricted: true }))).status).toBe(422);
+    const confirmed = await send<ArtifactGrants>("POST", `${REVIEW}/grants`, { ...share, version: 1, confirm_restricted: true });
+    // Others read it: it stays kept until its owner stops sharing it.
+    expect(await refusal(send("DELETE", `${REVIEW}/keep`))).toMatchObject({ status: 409, code: "shared" });
     expect(confirmed.grants.map((grant) => [grant.subject, grant.display])).toEqual([["billing-api", "Billing API"]]);
     await send("DELETE", `${REVIEW}/grants/${confirmed.grants[0]!.id}`);
   });

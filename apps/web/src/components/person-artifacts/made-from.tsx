@@ -23,14 +23,24 @@ const restrictedFirst = (sources: readonly ArtifactSource[]) => [...sources.filt
  * nothing else: no source is asked anything, so a label is all a reader learns of a source they may not read.
  * The share dialog names them before the person shares, and the artifact's page shows them to a reader.
  */
-export function MadeFrom({ provenance, restricted }: { provenance: ArtifactProvenance | null | undefined; restricted: boolean }) {
+export function MadeFrom({
+  provenance,
+  restricted,
+  as: Title = "h3",
+}: {
+  provenance: ArtifactProvenance | null | undefined;
+  /** Whether the version itself is restricted: said above its sources, with the reason. */
+  restricted: boolean;
+  /** The level of its title where it stands: under a dialog's title, or under a page's. */
+  as?: "h2" | "h3";
+}) {
   const { t } = useMessages();
   const [opened, setOpened] = useState<readonly Kind[]>([]);
   const sources = provenance?.sources ?? [];
   const groups = KINDS.map((kind) => ({ kind, sources: restrictedFirst(sources.filter((s) => s.kind === kind)) })).filter((group) => group.sources.length > 0);
   return (
     <section aria-label={t("shell.artifacts.from.title")} data-testid="made-from" className="space-y-2 text-sm">
-      <h3 className={LEGENDE}>{t("shell.artifacts.from.title")}</h3>
+      <Title className={LEGENDE}>{t("shell.artifacts.from.title")}</Title>
       {restricted && (
         <p className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
           <Badge tone="warn">{t("ask.artifactRestricted")}</Badge>

@@ -7,7 +7,7 @@ import { MY_ARTIFACTS_KEY } from "@/components/ask/artifact-keys";
 import { DataTable, type DataColumn } from "@/components/data-table";
 import { iconOf } from "@/components/file-viewer";
 import { Badge, ErrorNote, ReadState } from "@/components/ui";
-import { assistantsApi, type SharedArtifact } from "@/lib/assistants-api";
+import { assistantsApi, ownerName, type SharedArtifact } from "@/lib/assistants-api";
 import { shortDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { nextCursor } from "@/lib/paging";
@@ -58,8 +58,12 @@ export function SharedWithMe() {
     {
       key: "owner",
       header: t("shell.artifacts.col.owner"),
-      cell: (artifact) => <span data-verbatim>{artifact.owner.display_name}</span>,
-      sortValue: (artifact) => artifact.owner.display_name,
+      cell: (artifact) => {
+        const owner = ownerName(artifact.owner);
+        // A name is data and keeps its case; the words said in its place are the console's.
+        return owner ? <span data-verbatim>{owner}</span> : t("shell.artifacts.someone");
+      },
+      sortValue: (artifact) => ownerName(artifact.owner) ?? t("shell.artifacts.someone"),
     },
     {
       key: "layout",
@@ -87,7 +91,7 @@ export function SharedWithMe() {
           columns={columns}
           rowKey={(artifact) => artifact.id}
           rowHref={(artifact) => artifactHref(artifact.id)}
-          searchText={(artifact) => [artifact.title, artifact.owner.display_name, t(`ask.artifactLayout.${layoutOf(artifact)}`)].join(" ")}
+          searchText={(artifact) => [artifact.title, ownerName(artifact.owner) ?? t("shell.artifacts.someone"), t(`ask.artifactLayout.${layoutOf(artifact)}`)].join(" ")}
           searchPlaceholder={t("shell.artifacts.sharedSearch")}
           caption={t("shell.artifacts.shared")}
           testId="shared-artifacts"

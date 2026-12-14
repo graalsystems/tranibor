@@ -140,7 +140,30 @@ describe("the share dialog", () => {
     expect(within(made).getByText("Board minutes")).toBeInTheDocument();
     expect(within(made).getAllByText("Restricted")).toHaveLength(2);
     await shareWithLea();
-    await waitFor(() => expect(mocks.shareArtifact).toHaveBeenCalledWith("a1", { subject_type: "user", subject: "u2", confirm_restricted: false }));
+    // A later share names the published version, not the one in view: a confirmation that names none is refused.
+    await waitFor(() => expect(mocks.shareArtifact).toHaveBeenCalledWith("a1", { subject_type: "user", subject: "u2", version: 2, confirm_restricted: false }));
+  });
+
+  it("confirms a later share of a restricted version by naming the published version", async () => {
+    mocks.artifactGrants.mockResolvedValue(grants([FINANCE]));
+    mocks.shareArtifact.mockRejectedValueOnce(CONFIRM);
+    open(3);
+    await shareWithLea();
+    fireEvent.click(await within(await dialog()).findByRole("button", { name: "Share anyway" }));
+    await waitFor(() => expect(mocks.shareArtifact).toHaveBeenLastCalledWith("a1", { subject_type: "user", subject: "u2", version: 2, confirm_restricted: true }));
+  });
+
+  it("shows a group under the spelling the server keeps, not the one typed", async () => {
+    open(1);
+    const within_ = within(await form());
+    fireEvent.change(within_.getByLabelText("Share with"), { target: { value: "group" } });
+    fireEvent.change(within_.getByLabelText("Group"), { target: { value: "FINANCE" } });
+    mocks.artifactGrants.mockResolvedValue(grants([FINANCE], { published_version: 1 }));
+    fireEvent.click(await shareButton());
+    await waitFor(() => expect(mocks.shareArtifact).toHaveBeenCalledWith("a1", { subject_type: "group", subject: "FINANCE", version: 1, confirm_restricted: false }));
+    const held = await within(await dialog()).findByTestId("share-grants");
+    expect(within(held).getByText("finance")).toBeInTheDocument();
+    expect(within(held).queryByText("FINANCE")).not.toBeInTheDocument();
   });
 
   it.each([
@@ -377,6 +400,30 @@ describe("sharing from the viewer", () => {
     await shareWithLea();
     await waitFor(() => expect(screen.getByRole("button", { name: "Keep" })).toHaveAttribute("aria-pressed", "true"));
     expect(state()).toHaveTextContent("Shared: its readers see this version.");
+  });
+
+  it("does not offer to stop keeping what others read, and says what to do first", async () => {
+    mocks.artifact.mockResolvedValue(head({ shared: true, published_version: 3, kept: true }));
+    viewer(3);
+    const keep = await screen.findByRole("button", { name: "Keep" });
+    await waitFor(() => expect(keep).toHaveAttribute("aria-pressed", "true"));
+    expect(keep).toBeDisabled();
+    expect(keep).toHaveAccessibleDescription("Kept while others read it: stop sharing it before you stop keeping it.");
+    fireEvent.click(keep);
+    expect(mocks.unkeepArtifact).not.toHaveBeenCalled();
+  });
+
+  it("says to stop sharing first when the server refuses to stop keeping an artifact it knows shared", async () => {
+    // The head read before a share made elsewhere: the server knows better, and says so (409 `shared`).
+    mocks.artifact.mockResolvedValue(head({ kept: true }));
+    mocks.unkeepArtifact.mockRejectedValue(refused(409, "shared"));
+    viewer(3);
+    const keep = await screen.findByRole("button", { name: "Keep" });
+    await waitFor(() => expect(keep).toBeEnabled());
+    fireEvent.click(keep);
+    expect(await screen.findByText("Others read it, so it stays kept: stop sharing it first.")).toBeInTheDocument();
+    expect(screen.queryByText(/Its discussion no longer exists/)).not.toBeInTheDocument();
+    expect(keep).toHaveAttribute("aria-pressed", "true");
   });
 
   it("does not offer to share where the person's one organisation lets nothing be shared", async () => {

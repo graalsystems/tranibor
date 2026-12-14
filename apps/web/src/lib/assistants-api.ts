@@ -104,6 +104,8 @@ export type {
 export type ArtifactRead = ArtifactHeadDetail | SharedArtifactDetail;
 /** Whether the caller is a reader of the artifact, who is shown its published version and decides nothing. */
 export const isShared = (read: ArtifactRead): read is SharedArtifactDetail => read.access === "reader";
+/** The name of who shared an artifact, when the server gives one: it gives no address in its place, so a reader may be told none. */
+export const ownerName = (owner: { display_name?: string | null }): string | null => owner.display_name?.trim() || null;
 
 export type {
   AgentReach,

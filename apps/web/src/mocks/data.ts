@@ -4146,6 +4146,10 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       mockArtifacts = mockArtifacts.filter((a) => a !== heldArtifact);
       return undefined as T;
     }
+    if (method === "DELETE" && heldArtifact.shared) {
+      // Others read it: it stays kept for them until its owner stops sharing it (S95-06).
+      throw new ApiError(409, { title: "State conflict", detail: "this artifact is shared: stop sharing it first", code: "shared" });
+    }
     if (method === "DELETE" && heldArtifact.kept && !heldArtifact.origin_exists) {
       throw new ApiError(409, { title: "State conflict", detail: "the discussion that wrote this artifact no longer exists: it stays kept until you erase it" });
     }
