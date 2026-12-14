@@ -5722,7 +5722,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/projects\/[^/]+\/memory\/pending$/, pageOf(pendingMemories, path.split("?")[1] ?? "")],
     [/^\/work-items\/[^/]+\/timeline$/, onePage(timeline)],
     [/^\/work-items\/[^/]+\/hand-offs$/, onePage(handOffs)],
-    [/^\/work-items\/[^/]+\/artifacts$/, { ...onePage(artifacts), my_shares: mySharesOf(mockArtifacts, /^\/work-items\/([^/]+)/.exec(route ?? "")?.[1] ?? "") }],
+    [/^\/work-items\/[^/]+\/artifacts$/, { ...onePage(artifacts), org: mockOrg.slug, my_shares: mySharesOf(mockArtifacts, /^\/work-items\/([^/]+)/.exec(route ?? "")?.[1] ?? "") }],
     [/^\/work-items\/[^/]+\/runs$/, onePage(runs)],
     // A project's runs, newest first, each with its work item (OR-1204A-project-runs).
     [/^\/projects\/[^/]+\/runs$/, onePage(projectRuns())],

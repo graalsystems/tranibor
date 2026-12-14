@@ -225,6 +225,8 @@ class WorkItemArtifactPage(Dto):
 
     items: list[Artifact]
     my_shares: list[MyArtifactShare] = Field(default_factory=list)
+    #: The slug of the work item's organisation: whose members and projects an output is shared with.
+    org: str
     meta: PageMeta
 
 

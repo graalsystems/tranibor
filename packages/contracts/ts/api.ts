@@ -8701,6 +8701,8 @@ export type WorkItemArtifactPage = {
   items: Array<Artifact>;
   /** S95-11 (ADR 0295 §14): which of the outputs on this page the CALLER shares; empty for a machine account. Never that another person shares one. */
   my_shares?: Array<MyArtifactShare>;
+  /** S95-11: the slug of the work item's organisation: whose members and projects an output is shared with, and whose `artifacts.sharing` decides. */
+  org?: string;
   meta: PageMeta;
 };
 

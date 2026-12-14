@@ -228,7 +228,6 @@ function ArtifactPanel({
       {isSharedOutput(artifact) && (
         <ShareOutput
           itemId={itemId}
-          slug={slug}
           artifact={artifact}
           latest={group.latest.version}
         />

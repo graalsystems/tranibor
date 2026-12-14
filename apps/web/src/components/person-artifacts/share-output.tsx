@@ -22,16 +22,15 @@ export const isSharedOutput = (artifact: Artifact) => !artifact.handed_by && !NO
  * shares it already, which version of the TICKET its readers see, and the dialog every artifact is shared with.
  * Only their own share is known here: the server never says that a colleague shares the same output.
  */
-export function ShareOutput({ itemId, slug, artifact, latest }: { itemId: string; slug: string; artifact: Artifact; latest: number }) {
+export function ShareOutput({ itemId, artifact, latest }: { itemId: string; artifact: Artifact; latest: number }) {
   const { t } = useMessages();
   const { orgs } = useSession();
   const hint = useId();
   const [open, setOpen] = useState(false);
   const shares = useQuery({ queryKey: artifactSharesKey(itemId), queryFn: () => api.artifactShares(itemId), retry: false });
   // The ticket's own organisation, which may not be the one in view: its setting, its members, its projects.
-  const project = useQuery({ queryKey: ["project", slug], queryFn: () => api.project(slug) });
-  const org = project.data?.org;
-  const mine = shares.data?.find((share) => share.output === artifact.name);
+  const org = shares.data?.org;
+  const mine = shares.data?.shares.find((share) => share.output === artifact.name);
   const off = !mine && orgs?.find((each) => each.slug === org)?.artifacts_sharing === "off";
   const ticket = {
     item: itemId,
@@ -43,7 +42,7 @@ export function ShareOutput({ itemId, slug, artifact, latest }: { itemId: string
   return (
     <div className="space-y-2" data-testid="share-output">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
-        <Button size="sm" aria-describedby={hint} disabled={!shares.data || !org || off} onClick={() => setOpen(true)}>
+        <Button size="sm" aria-describedby={hint} disabled={!org || off} onClick={() => setOpen(true)}>
           <Share2 size={14} aria-hidden />
           {t("ask.artifactShare")}
         </Button>

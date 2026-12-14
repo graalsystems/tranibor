@@ -271,6 +271,7 @@ async def list_artifacts(id: str, session: Db, principal: Me, page: Pagination) 
         descending=False,
     )
     mine = await shares_of(session, principal, item.id)
+    _, organisation = await resolve_project(session, item.project_id)
     return WorkItemArtifactPage(
         items=[to_contract(row) for row in rows],
         my_shares=[
@@ -283,6 +284,7 @@ async def list_artifacts(id: str, session: Db, principal: Me, page: Pagination) 
             for name, held in mine.items()
             if name in {row.name for row in rows}
         ],
+        org=organisation,
         meta=meta,
     )
 

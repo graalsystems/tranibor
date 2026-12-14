@@ -424,7 +424,8 @@ async def test_one_artifact_per_person_ticket_and_output(
     colleague = await enter(OTHER)
     await enter(READER, **OUTSIDE)
     listing = f"{API}/work-items/{ticket.id}/artifacts"
-    assert (await owner.get(listing)).json()["my_shares"] == []
+    before = (await owner.get(listing)).json()
+    assert before["my_shares"] == [] and before["org"] == "acme", "whose members it may be shared with"
     head = await shared(owner, ticket)
     assert (await owner.get(listing)).json()["my_shares"] == [
         {"output": "report", "artifact_id": head, "published_version": 1, "suspended": False}

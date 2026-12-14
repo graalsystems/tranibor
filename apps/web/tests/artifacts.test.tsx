@@ -10,7 +10,7 @@ import type { Artifact, HandOff } from "@/lib/types";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
-  const shares = { artifactShares: vi.fn().mockResolvedValue([]), project: vi.fn().mockResolvedValue({ slug: "billing-api", org: "northwind" }) };
+  const shares = { artifactShares: vi.fn().mockResolvedValue({ org: "northwind", shares: [] }) };
   return { ...real, api: { ...real.api, ...shares, artifactContent: vi.fn() } };
 });
 // Sharing an output (S95-11) reads the person's organisations; its own tests are `share-output.test.tsx`.

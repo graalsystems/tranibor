@@ -133,7 +133,7 @@ async def test_artifacts_are_paged_by_name_then_version(client: AsyncClient, pro
                     )
                 )
     url = f"/api/v1/work-items/{item['id']}/artifacts"
-    shares = frozenset({"my_shares"})  # which of the page's outputs the caller shares (S95-11)
+    shares = frozenset({"my_shares", "org"})  # what sharing the page's outputs needs (S95-11)
     seen = _flat(await _pages(client, url, lambda a: (a["name"], a["version"]), beside=shares))
     assert seen == sorted((n, v) for n in ("alpha", "beta", "gamma", "delta") for v in (1, 2, 3))
     await _refused(client, url)

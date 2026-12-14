@@ -16,7 +16,7 @@ const session = vi.hoisted(() => ({ org: "northwind", orgs: [] as Record<string,
 vi.mock("@/lib/session", () => ({ useSession: () => session }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
-  return { ...real, api: { ...real.api, members: vi.fn(), projects: vi.fn(), orgs: vi.fn(), project: vi.fn(), artifactShares: vi.fn() } };
+  return { ...real, api: { ...real.api, members: vi.fn(), projects: vi.fn(), orgs: vi.fn(), artifactShares: vi.fn() } };
 });
 const mocks = vi.hoisted(() => ({
   artifact: vi.fn(),
@@ -39,12 +39,14 @@ const LEA = { id: "g1", subject_type: "user", subject: "u2", display: "Lea Marti
 const grants = (held: unknown[]) => ({ sharing: "all", published_version: held.length ? 1 : null, published_at: null, grants: held });
 /** The person's share of `spec`: the copy's version is its own, and never shown for the ticket's. */
 const mine = (more: Record<string, unknown> = {}) => ({ output: "spec", artifact_id: "a9", published_version: 2, suspended: false, ...more });
+/** What the ticket's list of artifacts says of the person's shares, and of the ticket's own organisation. */
+const shares = (...held: ReturnType<typeof mine>[]) => vi.mocked(api.artifactShares).mockResolvedValue({ org: "acme", shares: held });
 const output = (version: number, more: Partial<Artifact> = {}) =>
   ({ name: "spec", type: "markdown", kind: "markdown", media_type: "text/markdown", version, digest: "sha256:0", size: 4, produced_by: { run_id: "r1" }, ...more }) as Artifact;
 const refused = (status: number, code: string, more: Record<string, unknown> = {}) => new ApiError(status, { title: "Refused", detail: "the server's own words", code, ...more } as never);
 
 const inClient = (children: React.ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>);
-const fromTicket = (version = 4) => inClient(<ShareOutput itemId="w1" slug="billing-api" artifact={output(version)} latest={4} />);
+const fromTicket = (version = 4) => inClient(<ShareOutput itemId="w1" artifact={output(version)} latest={4} />);
 const button = () => screen.findByRole("button", { name: "Share" });
 async function open() {
   await waitFor(async () => expect(await button()).toBeEnabled());
@@ -61,9 +63,8 @@ async function shareWithLea(dialog: Awaited<ReturnType<typeof open>>) {
 beforeEach(() => {
   vi.clearAllMocks();
   session.orgs = [{ slug: "northwind", name: "Northwind" }, { slug: "acme", name: "Acme" }];
-  // The ticket's project belongs to another organisation than the one in view.
-  vi.mocked(api.project).mockResolvedValue({ slug: "billing-api", org: "acme" } as never);
-  vi.mocked(api.artifactShares).mockResolvedValue([]);
+  // The ticket belongs to another organisation than the one in view.
+  shares();
   vi.mocked(api.members).mockResolvedValue({ items: [{ org: "acme", role: "contributor", user_id: "u2", email: "lea@acme.test" }], meta: { has_more: false } } as never);
   vi.mocked(api.projects).mockResolvedValue({ items: [], meta: { has_more: false } } as never);
   mocks.artifactGrants.mockResolvedValue(grants([LEA]));
@@ -81,7 +82,7 @@ describe("sharing an output from its ticket", () => {
     // There is no artifact yet: nothing of one is asked.
     expect(mocks.artifactGrants).not.toHaveBeenCalled();
 
-    vi.mocked(api.artifactShares).mockResolvedValue([mine({ published_version: 4 })]);
+    shares(mine({ published_version: 4 }));
     await shareWithLea(dialog);
     await waitFor(() => expect(mocks.shareOutput).toHaveBeenCalledWith("w1", "spec", { subject_type: "user", subject: "u2", version: 4, confirm_restricted: false }));
     // The first share made the artifact: the dialog now says who reads it.
@@ -99,7 +100,7 @@ describe("sharing an output from its ticket", () => {
   });
 
   it("says the readers see version 2 while the ticket is at version 4, and publishes the ticket's version", async () => {
-    vi.mocked(api.artifactShares).mockResolvedValue([mine()]);
+    shares(mine());
     fromTicket(4);
     expect(await screen.findByText("You share it: its readers see version 2, the ticket is at version 4.")).toBeInTheDocument();
     const dialog = await open();
@@ -121,7 +122,7 @@ describe("sharing an output from its ticket", () => {
   });
 
   it("says that its readers read nothing once the ticket was marked, and lets the owner confirm the version again", async () => {
-    vi.mocked(api.artifactShares).mockResolvedValue([mine({ published_version: 4, suspended: true })]);
+    shares(mine({ published_version: 4, suspended: true }));
     fromTicket(4);
     expect(await screen.findByText(/its readers read nothing: the ticket read restricted content since/)).toBeInTheDocument();
     const dialog = await open();

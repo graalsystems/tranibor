@@ -18085,6 +18085,7 @@ components:
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/Artifact" } }
         my_shares: { type: array, items: { $ref: "#/components/schemas/MyArtifactShare" }, description: "S95-11 (ADR 0295 §14): which of the outputs on this page the CALLER shares; empty for a machine account. Never that another person shares one." }
+        org: { type: string, description: "S95-11: the slug of the work item's organisation: whose members and projects an output is shared with, and whose `artifacts.sharing` decides." }
         meta: { $ref: "#/components/schemas/PageMeta" }
     MyArtifactShare:
       type: object
