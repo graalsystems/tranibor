@@ -71,6 +71,7 @@ export const en = {
   "ask.modelProfile.fast": "Fast and light: quick answers, the lowest cost.",
   "ask.modelProfile.balanced": "Balanced: good answers at a fair cost.",
   "ask.modelProfile.most_capable": "Most capable: the hardest questions, slower and costs more.",
+  "ask.modelChangeCost": "Changing it now makes the new one read the whole discussion again: the next answer costs more.",
   "ask.modelRefused": "This one cannot be used in this discussion: choose another, or the default.",
   "effort.auto": "Auto",
   "effort.low": "Low",

@@ -8,6 +8,7 @@ from typing import Any
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
@@ -261,19 +262,57 @@ class HandOffReceipt(Base, PkMixin, TimestampMixin):
     stage: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
+class ArtifactHead(Base, PkMixin, TimestampMixin):
+    """A named output a person holds (ADR 0295 §2): its revisions are rows of `artifacts` with `head_id` set.
+
+    Its owner's alone: on PostgreSQL a restrictive policy lets only the platform scope and the owner read
+    it and its revisions (§3), and the application reads it through `artifact_access.readable` only (§8).
+    `origin` is the discussion that first wrote it, kept as text with no foreign key so that it outlives the
+    discussion. `layout` says how the content is laid out (`document`, `slides`, `sheet`): a fact of display,
+    not a type. `published_version` (S95-06) and `kept_at` (S95-04) are written by later stories; until then
+    a head is erased with its discussion unless `kept_at` is set."""
+
+    __tablename__ = "artifact_heads"
+    __table_args__ = (
+        UniqueConstraint("owner_user_id", "origin", "name", name="uq_artifact_heads_owner_origin_name"),
+    )
+
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
+    owner_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(128))
+    title: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    layout: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    origin: Mapped[str] = mapped_column(String(64))
+    published_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    kept_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class ArtifactRecord(Base, PkMixin, TimestampMixin):
-    """One revision of a named output of a work item (ADR 0049): typed, stored, traced.
+    """One revision of a named output of a work item (ADR 0049) or of a person (ADR 0295): typed, stored,
+    traced.
 
     An inline artifact (markdown, JSON) keeps its value in `content`; a file keeps its bytes in the
     object store under `storage_key`. Either way `digest` is the sha256 of the bytes served on
     download, recomputed on every read. A row never changes: a new content makes the next version.
+
+    A row is held by a work item or by a person's head, never both and never neither (the check below).
     """
 
     __tablename__ = "artifacts"
-    __table_args__ = (UniqueConstraint("work_item_id", "name", "version", name="uq_artifacts_version"),)
+    __table_args__ = (
+        UniqueConstraint("work_item_id", "name", "version", name="uq_artifacts_version"),
+        UniqueConstraint("head_id", "version", name="uq_artifacts_head_version"),
+        CheckConstraint("(work_item_id IS NULL) <> (head_id IS NULL)", name="work_item_or_head"),
+    )
 
     org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
-    work_item_id: Mapped[str] = mapped_column(ForeignKey("work_items.id", ondelete="CASCADE"), index=True)
+    work_item_id: Mapped[str | None] = mapped_column(
+        ForeignKey("work_items.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    #: the person's output this revision belongs to (ADR 0295 §2); null for a work item's
+    head_id: Mapped[str | None] = mapped_column(
+        ForeignKey("artifact_heads.id", ondelete="CASCADE"), index=True, nullable=True
+    )
     name: Mapped[str] = mapped_column(String(128))
     version: Mapped[int] = mapped_column(Integer)
     #: a key of `tranibor_contracts.ARTIFACT_TYPES`

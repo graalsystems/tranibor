@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The artifacts a person holds (S95-02, ADR 0295): `GET /me/artifacts`, `GET|DELETE /artifacts/{id}`,
+`GET /artifacts/{id}/versions/{version}` and its `/content`.
+
+A person's artifact is its owner's alone: another member, and an administrator whatever their role, is
+answered 404 on every one of these, as if it did not exist. No route here selects a head or a revision: each
+gets its head from `person_artifacts.readable_head` or `list_heads`, which ask `artifact_access.readable`
+(ADR 0295 §8). Nothing is written here: a revision is written by the assistant's tools (S95-03).
+"""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, Query, Response, status
+from tranibor_contracts import Artifact
+
+from ..deps import Db, Me, Pagination
+from ..object_store import object_store
+from ..schemas.person_artifacts import ArtifactHeadDetail, ArtifactHeadDto, ArtifactHeadPage
+from ..schemas.tickets import ArtifactPage
+from ..services import person_artifacts
+from ..services.artifacts import content_headers, content_or_conflict, to_contract
+
+router = APIRouter(tags=["agents"])
+
+
+def _dto(listed: person_artifacts.Listed) -> ArtifactHeadDto:
+    head = listed.head
+    return ArtifactHeadDto(
+        id=head.id,
+        name=head.name,
+        title=head.title,
+        layout=head.layout if head.layout in person_artifacts.LAYOUTS else None,
+        origin=head.origin,
+        version=listed.version,
+        type=listed.type,
+        media_type=listed.media_type,
+        size=listed.size,
+        created_at=head.created_at,
+        updated_at=head.updated_at,
+    )
+
+
+@router.get("/me/artifacts", response_model=ArtifactHeadPage, operation_id="listMyArtifacts")
+async def list_my_artifacts(
+    session: Db,
+    principal: Me,
+    page: Pagination,
+    conversation: Annotated[
+        str | None, Query(max_length=64, description="only those this discussion wrote")
+    ] = None,
+) -> ArtifactHeadPage:
+    """The caller's own artifacts, the last written first, one page at a time (ADR 0206)."""
+    listed, meta = await person_artifacts.list_heads(session, principal, page, conversation=conversation)
+    return ArtifactHeadPage(items=[_dto(item) for item in listed], meta=meta)
+
+
+@router.get("/artifacts/{id}", response_model=ArtifactHeadDetail, operation_id="getArtifact")
+async def get_artifact(id: str, session: Db, principal: Me, page: Pagination) -> ArtifactHeadDetail:
+    """A head and its revisions, the newest first: the cursor pages the revisions."""
+    head = await person_artifacts.readable_head(session, principal, id)
+    rows, meta = await person_artifacts.versions_of(session, head, page)
+    listed = await person_artifacts.shown(session, head)
+    return ArtifactHeadDetail(
+        **_dto(listed).model_dump(),
+        versions=ArtifactPage(items=[to_contract(row) for row in rows], meta=meta),
+    )
+
+
+@router.delete("/artifacts/{id}", status_code=status.HTTP_204_NO_CONTENT, operation_id="deleteArtifact")
+async def delete_artifact(id: str, session: Db, principal: Me) -> Response:
+    """The owner erases the artifact: its bytes first, then its revisions and its head; one audit row."""
+    head = await person_artifacts.readable_head(session, principal, id)
+    await person_artifacts.erase_head(session, object_store(), head, principal)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/artifacts/{id}/versions/{version}", response_model=Artifact, operation_id="getArtifactVersion")
+async def get_artifact_version(id: str, version: int, session: Db, principal: Me) -> Artifact:
+    """One revision, without its content."""
+    head = await person_artifacts.readable_head(session, principal, id)
+    return to_contract(await person_artifacts.revision_of(session, head, version))
+
+
+@router.get("/artifacts/{id}/versions/{version}/content", operation_id="getArtifactVersionContent")
+async def get_artifact_version_content(
+    id: str,
+    version: int,
+    session: Db,
+    principal: Me,
+    download: Annotated[bool, Query(description="attachment rather than inline")] = False,
+) -> Response:
+    """The bytes of a revision, served with its media type once their digest is checked again: content
+    altered behind the platform is refused (409), never served."""
+    head = await person_artifacts.readable_head(session, principal, id)
+    row = await person_artifacts.revision_of(session, head, version)
+    data = await content_or_conflict(object_store(), row)
+    return Response(content=data, media_type=row.media_type, headers=content_headers(row, download=download))

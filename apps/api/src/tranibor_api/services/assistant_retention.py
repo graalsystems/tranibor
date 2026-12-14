@@ -6,6 +6,7 @@ every replica; the work is idempotent, so no lock). `retention_loop` is one more
 
 - the conversations past `retention_until` (set at each turn from the installation's policy) with their
   transcript events, through the same `delete_conversation` a person's deletion uses (the ledger lines stay);
+  one whose artifacts the object store will not delete is kept whole for the next pass (S95-02);
 - the memory facts of a `user`, `user_subject` or `installation` store older than the store's
   `retention_days`, pinned ones excepted as in `assistant_memory._expire`;
 - the old versions of a profile past the newest ten (the live ones stay), `purge_profile_versions`.
@@ -30,6 +31,7 @@ from ..db.session import ALL_ORGS, session_scope
 from ..logging import get_logger
 from .conversation_turns import retention_until
 from .conversations import delete_conversation
+from .person_artifacts import BytesNotErasedError
 
 log = get_logger("choregos.assistants.retention")
 
@@ -72,9 +74,18 @@ async def purge_conversations(session: AsyncSession, now: datetime, *, batch: in
     for row in unclocked:
         if row.created_at is not None and retention_until(row, aware(row.created_at) or now) <= now:
             rows.append(row)
+    deleted = 0
     for row in rows:
-        await delete_conversation(session, row)
-    return len(rows)
+        try:
+            async with session.begin_nested():
+                await delete_conversation(session, row)
+        except BytesNotErasedError:
+            # The object store would not delete an artifact's bytes (ADR 0295 §6): the conversation and
+            # everything it holds stay whole for the next pass, and the others still go.
+            log.warning("assistants.retention.conversation_kept", conversation=row.id)
+            continue
+        deleted += 1
+    return deleted
 
 
 async def purge_memory(session: AsyncSession, now: datetime) -> int:

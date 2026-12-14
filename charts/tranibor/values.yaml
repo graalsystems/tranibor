@@ -379,6 +379,22 @@ global:
       cidrs: []
       namespace: ''
       ports: []
+  # A person's own model subscription, lent to the platform's executors for that person's own runs
+  # (ADR 0297). Off by default, and left off by the staging and prod presets: an operator turns it on
+  # after reading the vendor's terms for their own case (the token is the person's, from the vendor's own
+  # `claude setup-token`; the platform seals it and hands it to the runner of that person's runs only).
+  #   enabled: true
+  #     `TRANIBOR_LENT_SUBSCRIPTIONS=true` for the API (a person's account shows "My subscription", and
+  #     `/me/lent-subscriptions` answers instead of 404) and for the workers (a run that stays on the
+  #     platform is placed on its work owner's lent subscription where its project's policy lists
+  #     `subscription` before `gateway` in `sandbox.personal_runner.credential`, and is started with
+  #     that token in the run's own Secret, without a gateway key).
+  # Needs the secrets key the organisation's secrets are sealed with (`TRANIBOR_SECRETS_KEKS`), and
+  # nothing else: no door, no hostname. Nothing changes for a project whose policy says nothing.
+  # What this does not do: reach the vendor for the run. The run's pod reaches the provider's own
+  # hosts itself (`api.anthropic.com`), so the cluster's egress must let it.
+  lentSubscriptions:
+    enabled: false
   # Outposts (ADRs 0147-0149, docs/deployment.md#outposts-adrs-0147-0149): places an organisation enrols,
   # which only dial out to this platform, through a door of their own (`/outposts/v1`). Off by default:
   # nothing of the door is rendered and no process is told to serve it. It lives under `global` because

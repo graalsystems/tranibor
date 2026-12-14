@@ -8894,6 +8894,50 @@ export type ArtifactPage = {
   meta: PageMeta;
 };
 
+/** A named output a person holds (S95-02, ADR 0295), with what its latest revision is; never a content. */
+export type ArtifactHead = {
+  id: string;
+  /** The output's name, unique in the discussion that wrote it. */
+  name: string;
+  title?: string | null;
+  /** How the content is laid out: a fact of display, not a type. */
+  layout?: "document" | "slides" | "sheet" | null;
+  /** The id of the discussion that first wrote it; it may name a discussion that no longer exists. */
+  origin: string;
+  /** The number of its latest revision. */
+  version?: number | null;
+  /** The type of its latest revision. */
+  type?: string | null;
+  media_type?: string | null;
+  /** The size of its latest revision, in bytes. */
+  size?: number | null;
+  created_at: string;
+  /** When it was last written. */
+  updated_at: string;
+};
+
+/** One page of the caller's artifacts, the last written first (ADR 0206). */
+export type ArtifactHeadPage = {
+  items: Array<ArtifactHead>;
+  meta: PageMeta;
+};
+
+/** An artifact a person holds and one page of its revisions, the newest first (S95-02, ADR 0295). */
+export type ArtifactHeadDetail = {
+  id: string;
+  name: string;
+  title?: string | null;
+  layout?: "document" | "slides" | "sheet" | null;
+  origin: string;
+  version?: number | null;
+  type?: string | null;
+  media_type?: string | null;
+  size?: number | null;
+  created_at: string;
+  updated_at: string;
+  versions: ArtifactPage;
+};
+
 /** One page of a work item's timeline, oldest first (ADR 0206). */
 export type TimelinePage = {
   items: Array<TimelineEntry>;
@@ -9178,6 +9222,7 @@ export interface Operations {
   decidePendingMemory: { method: "POST"; path: "/projects/{id}/memory/pending"; body: MemoryDecision; response: void };
   declareMemberLinkedAccount: { method: "POST"; path: "/orgs/{org}/members/{user_id}/linked-accounts"; body: LinkedAccountDeclare; response: LinkedAccount };
   deleteAgent: { method: "DELETE"; path: "/orgs/{org}/agents/{slug}"; body: never; response: void };
+  deleteArtifact: { method: "DELETE"; path: "/artifacts/{id}"; body: never; response: void };
   deleteDemoHistory: { method: "DELETE"; path: "/projects/{id}/demo-history"; body: never; response: DemoHistoryRemoval };
   deleteKnowledgeDocument: { method: "DELETE"; path: "/orgs/{org}/knowledge/{slug}/documents/{document_id}"; body: never; response: void };
   deleteKnowledgeSource: { method: "DELETE"; path: "/orgs/{org}/knowledge/{slug}/sources/{source_id}"; body: never; response: void };
@@ -9273,6 +9318,9 @@ export interface Operations {
   getAgentSessionInput: { method: "GET"; path: "/internal/agent-sessions/{id}/input"; body: never; response: StageInput };
   getAgentTrialConversation: { method: "GET"; path: "/orgs/{org}/agent-trials/{conversation}"; body: never; response: AgentTrialConversation };
   getAgentVersion: { method: "GET"; path: "/orgs/{org}/agents/{slug}/versions/{version}"; body: never; response: AgentVersion };
+  getArtifact: { method: "GET"; path: "/artifacts/{id}"; body: never; response: ArtifactHeadDetail };
+  getArtifactVersion: { method: "GET"; path: "/artifacts/{id}/versions/{version}"; body: never; response: Artifact };
+  getArtifactVersionContent: { method: "GET"; path: "/artifacts/{id}/versions/{version}/content"; body: never; response: void };
   getAskKnowledge: { method: "GET"; path: "/orgs/{org}/ask/knowledge"; body: never; response: AskKnowledge };
   getAssistant: { method: "GET"; path: "/orgs/{org}/assistants/{slug}"; body: never; response: Assistant };
   getAssistantDefaults: { method: "GET"; path: "/orgs/{org}/assistant-defaults"; body: never; response: AssistantDefaults };
@@ -9499,6 +9547,7 @@ export interface Operations {
   listMemberLinkedAccounts: { method: "GET"; path: "/orgs/{org}/members/{user_id}/linked-accounts"; body: never; response: LinkedAccountPage };
   listMembers: { method: "GET"; path: "/orgs/{org}/members"; body: never; response: MembershipPage };
   listMemories: { method: "GET"; path: "/orgs/{org}/memories"; body: never; response: MemoryStorePage };
+  listMyArtifacts: { method: "GET"; path: "/me/artifacts"; body: never; response: ArtifactHeadPage };
   listMyAssistants: { method: "GET"; path: "/me/assistants"; body: never; response: MyAssistantList };
   listMyConnectedAccounts: { method: "GET"; path: "/me/connected-accounts"; body: never; response: ConnectedAccountList };
   listMyConnectorSecrets: { method: "GET"; path: "/me/connector-secrets"; body: never; response: MyConnectorSecretList };

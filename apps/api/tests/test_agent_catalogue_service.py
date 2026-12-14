@@ -18,17 +18,9 @@ from tranibor_api.schemas import AgentCreate
 from tranibor_api.services.agents import version_errors
 from tranibor_core.agent_catalogue import entries, entry
 
+from .kits.agent_catalogue import replace_entry
+
 ORG = "/api/v1/orgs/northwind"
-
-
-def _replace_entry(monkeypatch: pytest.MonkeyPatch, new: Any) -> None:
-    """The offline catalogue with `new` in place of the entry of the same slug."""
-    from tranibor_api.services import agent_catalogue as service
-
-    base = service.offline_catalogue()
-    kept = (*(e for e in base.entries if e.slug != new.slug), new)
-    view = dataclasses.replace(base, entries=kept)
-    monkeypatch.setattr(service, "offline_catalogue", lambda: view)
 
 
 def test_every_catalogue_entry_is_an_installable_agent() -> None:
@@ -92,7 +84,7 @@ async def test_an_upgrade_publishes_the_next_version_only_if_it_changes(
     assert old is not None
     document = {**old.document, "spec": {**old.document["spec"], "instructions": "Triage it, briefly."}}
     new = dataclasses.replace(old, version=2, document=document)
-    _replace_entry(monkeypatch, new)
+    replace_entry(monkeypatch, new)
     listed_entry = next(
         e
         for e in (await client.get(f"{ORG}/agent-catalogue?limit=200")).json()["items"]
@@ -296,7 +288,7 @@ def _the_catalogue_moves_to_version_two(monkeypatch: pytest.MonkeyPatch, slug: s
     old = entry(slug)
     assert old is not None
     document = {**old.document, "spec": {**old.document["spec"], "instructions": "Review it, v2."}}
-    _replace_entry(monkeypatch, dataclasses.replace(old, version=2, document=document))
+    replace_entry(monkeypatch, dataclasses.replace(old, version=2, document=document))
 
 
 async def _project_of_the_template(client: AsyncClient, templates: pathlib.Path) -> None:
@@ -418,7 +410,7 @@ def _catalogue_moves(monkeypatch: pytest.MonkeyPatch, slug: str, **spec: Any) ->
     old = entry(slug)
     assert old is not None
     document = {**old.document, "spec": {**old.document["spec"], "instructions": "Review it, v2.", **spec}}
-    _replace_entry(monkeypatch, dataclasses.replace(old, version=2, document=document))
+    replace_entry(monkeypatch, dataclasses.replace(old, version=2, document=document))
 
 
 async def test_an_upgrade_keeps_the_knowledge_the_organisation_added(

@@ -74,11 +74,14 @@ export function ModelChip({
   value,
   onChange,
   disabled = false,
+  started = false,
 }: {
   models: ConversationModelList | undefined;
   value: string | null;
   onChange: (value: string | null) => void;
   disabled?: boolean;
+  /** True once the discussion has messages: the menu then says what changing the model costs (S63-138). */
+  started?: boolean;
 }) {
   const { t } = useMessages();
   const lineOf = useModelLine();
@@ -128,6 +131,7 @@ export function ModelChip({
           title={t("ask.model")}
           value={value}
           choices={choices}
+          note={started ? t("ask.modelChangeCost") : null}
           onChoose={(choice) => {
             if (choice !== value) onChange(choice);
             close();
@@ -146,11 +150,13 @@ function ModelChoices({
   title,
   value,
   choices,
+  note,
   onChoose,
 }: {
   title: string;
   value: string | null;
   choices: Choice[];
+  note: string | null;
   onChoose: (value: string | null) => void;
 }) {
   const id = useId();
@@ -183,7 +189,7 @@ function ModelChoices({
   };
 
   return (
-    <div role="menu" aria-labelledby={`${id}-title`} tabIndex={-1} onKeyDown={move} className="max-h-96 overflow-y-auto focus:outline-none">
+    <div role="menu" aria-labelledby={`${id}-title`} aria-describedby={note ? `${id}-note` : undefined} tabIndex={-1} onKeyDown={move} className="max-h-96 overflow-y-auto focus:outline-none">
       <p id={`${id}-title`} className="px-2 pt-1 pb-1.5 text-xs font-medium text-ink-muted">
         {title}
       </p>
@@ -239,6 +245,11 @@ function ModelChoices({
           </button>
         );
       })}
+      {note && (
+        <p id={`${id}-note`} className="mt-1 border-t border-line px-2 pt-1.5 pb-1 text-xs text-ink-muted">
+          {note}
+        </p>
+      )}
     </div>
   );
 }

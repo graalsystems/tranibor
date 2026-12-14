@@ -270,6 +270,9 @@ The checks on a list of extra variables (`global.extraEnv`, `global.outposts.doo
 {{- if include "tranibor.personalRunnerDoors" . | fromJsonArray }}
 {{- $poses = concat $poses (list "TRANIBOR_PERSONAL_RUNNERS" "TRANIBOR_RUN_DOOR_HOSTS" "TRANIBOR_RUNNER_API_URL") }}
 {{- end }}
+{{- if (.Values.global.lentSubscriptions | default dict).enabled }}
+{{- $poses = append $poses "TRANIBOR_LENT_SUBSCRIPTIONS" }}
+{{- end }}
 {{- include "tranibor.extraEnvChecked" (dict "entries" (.Values.global.extraEnv | default list) "owned" $poses "key" "global.extraEnv" "by" "the chart") }}
 - name: TRANIBOR_ENV
   value: {{ .Values.global.environment | quote }}
@@ -430,6 +433,13 @@ The checks on a list of extra variables (`global.extraEnv`, `global.outposts.doo
        other run keeps `TRANIBOR_INTERNAL_API_URL`, the cluster's own address, which no laptop is told. */}}
 - name: TRANIBOR_RUNNER_API_URL
   value: {{ include "tranibor.personalRunnerApiUrl" . | quote }}
+{{- end }}
+{{- if (.Values.global.lentSubscriptions | default dict).enabled }}
+{{- /* Lent subscriptions (ADR 0297, S89-92): the switch the account's routes answer to in the API, and
+       the one placement and the start of a run read in the workers. Off, it is not set: the code's
+       default is off, and no run is placed on a subscription a person lent. */}}
+- name: TRANIBOR_LENT_SUBSCRIPTIONS
+  value: "true"
 {{- end }}
 {{- range (.Values.global.extraEnv | default list) }}
 - name: {{ .name }}

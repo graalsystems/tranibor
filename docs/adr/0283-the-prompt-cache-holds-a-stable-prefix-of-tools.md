@@ -90,3 +90,25 @@ member.
 - M2: the cache numbers in `AgentTurnUsage` / `ContextBreakdown` and the admin page's `prompt_cache` block are a
   `contract-change` PR of their own.
 - No cache hit has been read on a real Anthropic route: the series of part 1 is how it will be seen.
+
+## Addendum (2026-12-13, S63-138): a definition is shown shorter than it is stored
+
+The cache makes a stable prefix cheap to read again; writing it is still paid at every cold start and at every
+change of model. Measured on the three MCP servers opened to Ask in production (177 operations): 168,268
+characters of descriptions and schemas, of which 35,820 (21%) are what a typed framework writes for an optional
+argument and nobody reads: `title` (the property's own name again), `anyOf: [..., {"type": "null"}]` and
+`default: null`.
+
+`BrokerTool.announcement` (Ask, runs, realtime) and `shared_definition_tokens` pass the schema through
+`tranibor_core.tool_schemas.concise`, which drops them. Three limits keep this a matter of wording:
+
+- **The stored definition is untouched**, so its pin (ADR 0254) does not move and no operation closes.
+- **A call is checked against the stored schema** (`check_arguments`, the `connector.call` effect). The shorter
+  schema accepts nothing the stored one refuses, so a null a model sends anyway still passes.
+- **A null stays where it says something**: a required argument, or one without a default, where null may mean
+  "clear it" and leaving it out "do not change it".
+
+Not shortened: descriptions. They are the server's words, and the model chooses a tool by them.
+
+The menu of models says, once a discussion has messages, that a change makes the new model read the whole of it
+again: a prompt cache belongs to one model.
