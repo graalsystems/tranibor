@@ -149,6 +149,7 @@ export function ShareDialog({
   }
 
   return (
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- a modal dialog takes Escape, and says so to what is open behind it
     <dialog
       ref={ref}
       aria-labelledby={titleId}
