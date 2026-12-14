@@ -10,7 +10,12 @@ from typing import Any
 
 from temporalio import activity
 from tranibor_api.object_store import object_store
-from tranibor_api.services.workflow_publications import Step, publication_failed, publish_output
+from tranibor_api.services.workflow_publications import (
+    Step,
+    publication_failed,
+    publish_output,
+    versions_now,
+)
 from tranibor_contracts import Publication
 from tranibor_contracts.open_lists import STORED
 
@@ -26,6 +31,7 @@ async def _step(session: Any, payload: dict[str, Any]) -> Step:
         transition=payload["transition"],
         key=payload["key"],
         run_id=payload.get("run_id"),
+        version=payload.get("version"),
     )
 
 
@@ -33,9 +39,16 @@ def _publication(payload: dict[str, Any]) -> Publication:
     return Publication.model_validate(payload["publication"], context={STORED: True})
 
 
+async def versions_approved(work_item_id: str, transition: Any) -> dict[str, int]:
+    """What the local mode's approver approves: the versions the transition publishes, as the API reads them
+    when a person decides."""
+    async with db() as session:
+        return await versions_now(session, work_item_id, transition.publish or {})
+
+
 @activity.defn(name="publish_step_output")
 async def publish_step_output(payload: dict[str, Any]) -> dict[str, Any]:
-    """Publish one output of the work item to the audiences its transition names, for a person. What is
+    """Publish the accepted version of one output to the audiences its transition names, for a person. What is
     refused is told on the ticket and is an answer, not an error; run again, it changes nothing."""
     async with db() as session:
         step = await _step(session, payload)

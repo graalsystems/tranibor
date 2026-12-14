@@ -277,6 +277,9 @@ class ExternalMixin(InterpreterBase):
                 "workflow_version": engine.wf.metadata.version,
                 "transition": transition.key,
                 "name": name,
+                # The version that was accepted, recorded with the run or with the person's decision: never
+                # read here, or what was written since would be published.
+                "version": self.accepted_versions.get(name),
                 "publication": publication.model_dump(mode="json"),
                 # This acceptance: the same at every attempt, and when the workflow replays.
                 "key": str(workflow.uuid4()),

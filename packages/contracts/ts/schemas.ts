@@ -758,6 +758,10 @@ export type HumanDecision = {
   };
   /** A task: the attested sentence, as it was shown. */
   attestation?: string | null;
+  /** An approval on a transition that declares `publish`: by output it publishes, the version the work item held when the person approved, which is the one published. */
+  outputs?: {
+    [key: string]: number;
+  };
   decided_by: string;
   decided_at: string;
   channel?: "web" | "tracker" | "slack" | "cli" | "api" | "board";

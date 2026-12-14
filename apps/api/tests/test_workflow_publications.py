@@ -49,6 +49,7 @@ from .kits.shared_outputs import (
     shared,
 )
 from .kits.workflow_publications import (
+    APPROVED,
     WORKFLOW,
     RefusingStore,
     grants,
@@ -220,6 +221,133 @@ async def test_the_audit_says_the_workflow_published_it_and_for_whom(
         }
     assert (made.payload["work_item"], made.payload["source_version"]) == (KEY, 1)
     assert moved.payload["source_version"] == 2
+
+
+# ───────────────────────── the version that was accepted, and no other ─────────────────────────
+
+
+async def test_a_version_written_after_the_acceptance_is_not_published(
+    enter: Enter, ticket: Ticket, store: FakeObjectStore
+) -> None:
+    """Nobody accepted it. The same step tried again, later still, publishes the accepted one too, and no step
+    moves the readers back from a newer version that was accepted."""
+    from tranibor_api.db.models import OutputPublication
+
+    await enter(OWNER, **ACTS)
+    reader = await enter(READER, **OUTSIDE)
+    await responsible(ticket, OWNER)
+    await output(ticket, V2)
+    assert (await step(ticket, store, version=1))["published"] == [{"type": "org"}]
+    head = (await _the_copy()).id
+    await reads_it(reader, head, V1)
+    await output(ticket, "# Report\n\nThe third, nobody read it.\n")
+    assert await step(ticket, store, version=1) == {"published": [], "refused": {}}
+    await reads_it(reader, head, V1)
+    assert len(await _revisions(head)) == 1
+    assert (await sentences(ticket))[-1][0] == "version 1 of report was published to the organisation"
+
+    await step(ticket, store, key="step-2", version=2)
+    await reads_it(reader, head, V2, version=2)
+    # An attempt of the first step that ends late: to its audience, nothing; to another, what is read now.
+    assert await step(ticket, store, "organisation", "project", version=1) == {
+        "published": [{"type": "project"}],
+        "refused": {},
+    }
+    assert (await _the_copy()).published_version == 2 and len(await _revisions(head)) == 2
+    assert (await sentences(ticket))[-1][0] == "version 2 of report was published to the project"
+    (row,) = await _rows(OutputPublication)
+    assert row.version == 2, "the late attempt does not lower what the workflow published"
+
+
+async def test_an_accepted_version_that_is_gone_or_restricted_is_not_replaced_by_the_next(
+    enter: Enter, ticket: Ticket, store: FakeObjectStore
+) -> None:
+    from tranibor_api.db.models import ArtifactRecord
+    from tranibor_api.db.session import session_scope
+
+    await enter(OWNER, **ACTS)
+    await responsible(ticket, OWNER)
+    await output(ticket, V2)
+    first = (ArtifactRecord.work_item_id == ticket.id, ArtifactRecord.version == 1)
+    async with session_scope(orgs="*") as session:
+        await session.execute(update(ArtifactRecord).where(*first).values(restricted=True))
+    assert list((await step(ticket, store, version=1))["refused"]) == ["restricted_confirmation_required"]
+    async with session_scope(orgs="*") as session:
+        await session.execute(delete(ArtifactRecord).where(*first))
+    assert list((await step(ticket, store, key="step-2", version=1))["refused"]) == ["version_gone"]
+    detail = (await sentences(ticket))[-1][1]
+    assert detail is not None and "no other is published in its place" in detail
+    assert list((await step(ticket, store, key="step-3", version=None))["refused"]) == ["no_output"]
+    assert await copies() == []
+
+
+async def test_a_version_the_owner_chose_by_hand_is_given_to_nobody_else(
+    enter: Enter, ticket: Ticket, store: FakeObjectStore
+) -> None:
+    """A head has one published version: shared with the project too, the owner's own choice would be what the
+    workflow publishes, and no step accepted it. The next accepted version, newer, is published to both."""
+    owner = await enter(OWNER, **ACTS)
+    reader = await enter(READER, **OUTSIDE)
+    await responsible(ticket, OWNER)
+    org_id, owner_id = await _ids(OWNER)
+    await output(ticket, V2)
+    head = await shared(owner, ticket, None, version=2)
+    done = await step(ticket, store, "organisation", "project", version=1)
+    assert done == {"published": [], "refused": {"chosen_by_hand": [{"type": "org"}, {"type": "project"}]}}
+    assert await grants() == {(owner_id, "org", org_id)}
+    await reads_it(reader, head, V2)
+    detail = (await sentences(ticket))[-1][1]
+    assert detail is not None and "a version its owner chose by hand" in detail
+
+    # Accepted in its turn, the version they chose is given to whom the step names; a newer one moves both.
+    done = await step(ticket, store, "organisation", "project", key="step-2", version=2)
+    assert done == {"published": [{"type": "project"}], "refused": {}}
+    await output(ticket, "# Report\n\nThe third.\n")
+    done = await step(ticket, store, "organisation", "project", key="step-3", version=3)
+    assert len(done["published"]) == 2 and (await _the_copy()).published_version == 2
+
+
+@pytest.mark.parametrize("decided", ["approve", "reject"])
+async def test_an_approval_keeps_the_versions_the_person_approved(
+    client: AsyncClient, ticket: Ticket, decided: str
+) -> None:
+    """Read with their decision, sent to the workflow with it, and kept on the request: only for the outputs
+    the transition publishes, and only when they approve."""
+    from tranibor_api.db.models import HumanRequest, WorkflowDef, WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.temporal import FakeTemporal, get_temporal
+    from tranibor_core import utcnow
+
+    path = f"{API}/projects/{ticket.slug}/workflows/approved-report"
+    saved = await client.put(path, json={"yaml": APPROVED})
+    assert saved.status_code == 200, saved.text
+    (definition,) = await _rows(WorkflowDef, name="approved-report")
+    await output(ticket, "minutes", name="minutes")
+
+    async def answered(transition: str) -> dict[str, Any]:
+        async with session_scope(orgs="*") as session:
+            pinned = update(WorkItem).where(WorkItem.id == ticket.id)
+            await session.execute(pinned.values(workflow_def_id=definition.id))
+            asked = HumanRequest(
+                work_item_id=ticket.id,
+                project_id=ticket.project_id,
+                transition_id=transition,
+                kind="approval",
+                payload={},
+                requested_at=utcnow(),
+            )
+            session.add(asked)
+        answer = await client.post(f"{API}/work-items/{ticket.id}/decisions", json={"kind": decided})
+        assert answer.status_code == 202, answer.text
+        await output(ticket, V2)  # written before the workflow reads the decision
+        fake = get_temporal()
+        assert isinstance(fake, FakeTemporal)
+        sent = [payload for _, name, payload in fake.signals if name == "human_decision"][-1]
+        assert sent["outputs"] == answer.json()["decision"]["outputs"]
+        return dict(sent["outputs"])
+
+    assert await answered("read-it") == {}, "this transition publishes nothing"
+    assert await answered("approve") == ({"report": 2} if decided == "approve" else {})
 
 
 # ───────────────────────── who is acting ─────────────────────────
@@ -624,6 +752,8 @@ async def test_every_reason_has_its_sentence() -> None:
         workflow_publications.NOBODY,
         workflow_publications.WITHDRAWN,
         workflow_publications.NO_OUTPUT,
+        workflow_publications.VERSION_GONE,
+        workflow_publications.CHOSEN_BY_HAND,
         workflow_publications.FAILED,
         artifact_grants.SHARING_OFF,
         artifact_grants.RESTRICTED_NOT_SHARED,

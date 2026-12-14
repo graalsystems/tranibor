@@ -105,6 +105,48 @@ async def _published() -> list[tuple[str, int, list[str]]]:
         ]
 
 
+async def _read() -> list[str]:
+    """What the readers of every copy read now."""
+    from tranibor_api.db.models import ArtifactHead, ArtifactRecord
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope() as session:
+        read = select(ArtifactRecord.content).join(
+            ArtifactHead,
+            (ArtifactHead.id == ArtifactRecord.head_id)
+            & (ArtifactHead.published_version == ArtifactRecord.version),
+        )
+        return [str(content) for content in (await session.execute(read)).scalars()]
+
+
+async def _written_meanwhile(setup: Fixture, text: str) -> None:
+    """The next version of the report, which no step of the work item was accepted with."""
+    from tranibor_api.db.models import Project, Run, WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.artifacts import record_inline_outputs
+
+    async with session_scope() as session:
+        item = await session.get(WorkItem, setup.work_item_id)
+        project = await session.get(Project, setup.project_id)
+        run = (await session.execute(select(Run).order_by(Run.created_at).limit(1))).scalar_one()
+        assert item is not None and project is not None
+        await record_inline_outputs(
+            session, org_id=project.org_id, item=item, run=run, outputs={"report": text}, types={}
+        )
+
+
+async def _approval(setup: Fixture, *, approved: bool = True) -> dict[str, Any]:
+    """The decision the API sends: with the versions the ticket holds as the person approves."""
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.workflow_publications import versions_now
+
+    decided = {"approved": approved, "decided_by": "ada@northwind.dev", "kind": "approval"}
+    if not approved:
+        return decided
+    async with session_scope() as session:
+        return {**decided, "outputs": await versions_now(session, setup.work_item_id, ["report"])}
+
+
 async def _told(setup: Fixture) -> list[tuple[str, str | None]]:
     """What the work item was told of its publications: the last word of the event's type, and the reason."""
     from tranibor_api.db.models import Event
@@ -205,12 +247,13 @@ async def test_what_a_person_approves_is_published_once_they_approved_it(
 
     await use_workflow(ready, ONCE_APPROVED)
     scripted(ready.adapters, _report("# Report\n\nToo short.\n"), _report("# Report\n\nThe whole month.\n"))
-    decided = {"decided_by": "ada@northwind.dev", "kind": "approval"}
     async with worker_factory():
         handle = await start(temporal_env, ready)
         await wait_state(handle, "to_approve")
         assert await _published() == [], "nobody has approved anything"
-        await handle.signal("human_decision", {**decided, "approved": False, "reason": "too short"})
+        await handle.signal(
+            "human_decision", {**await _approval(ready, approved=False), "reason": "too short"}
+        )
         for _ in range(600):
             if await runs(ready) == 2:
                 break
@@ -219,11 +262,140 @@ async def test_what_a_person_approves_is_published_once_they_approved_it(
             handle, "asked again", lambda s: s["state"] == "to_approve" and s.get("pending_request")
         )
         assert await _published() == [], "a refusal publishes nothing"
-        await handle.signal("human_decision", {**decided, "approved": True})
+        await handle.signal("human_decision", await _approval(ready))
         await handle.result()
         assert (await handle.query("status"))["state"] == "done"
     assert await _published() == [("report", 1, [ready.project_slug])], "one copy, of what was approved"
+    assert await _read() == ["# Report\n\nThe whole month.\n"]
     assert await _told(ready) == [("output_published", None)]
+
+
+async def test_a_version_written_after_the_result_is_accepted_is_not_published(
+    ready: Fixture, temporal_env: Any, worker_factory: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Written before the first attempt of the activity, and again before its second: both publish the version
+    the run produced, and the history that replays names it."""
+    from temporalio.worker import Replayer
+    from tranibor_orchestrator.activities import publications
+    from tranibor_orchestrator.extension_parts import all_workflows
+
+    attempts: list[int | None] = []
+    real = publications.publish_output
+
+    async def written_meanwhile(session: Any, store: Any, step: Any, *args: Any) -> Any:
+        attempts.append(step.version)
+        await _written_meanwhile(ready, f"# Report\n\nNobody read this one ({len(attempts)}).\n")
+        done = await real(session, store, step, *args)
+        if len(attempts) == 1:
+            raise RuntimeError("the worker stopped before it committed")
+        return done
+
+    monkeypatch.setattr(publications, "publish_output", written_meanwhile)
+    await use_workflow(ready, BY_THE_STEP)
+    scripted(ready.adapters, _report())
+    async with worker_factory():
+        handle = await start(temporal_env, ready)
+        await wait_state(handle, "to_approve")
+        history = await _stopped(handle)
+    assert attempts == [1, 1]
+    assert await _read() == ["# Report\n\nThe month.\n"]
+    await Replayer(workflows=all_workflows()).replay_workflow(history)
+
+
+async def test_a_version_written_after_the_approval_is_not_published(
+    ready: Fixture, temporal_env: Any, worker_factory: Any
+) -> None:
+    """The person approved what the ticket held then: the decision carries it."""
+    await use_workflow(ready, ONCE_APPROVED)
+    scripted(ready.adapters, _report())
+    async with worker_factory():
+        handle = await start(temporal_env, ready)
+        await wait_state(handle, "to_approve")
+        decision = await _approval(ready)
+        await _written_meanwhile(ready, "# Report\n\nNobody approved this one.\n")
+        await handle.signal("human_decision", decision)
+        await handle.result()
+    assert decision["outputs"] == {"report": 1}
+    assert await _read() == ["# Report\n\nThe month.\n"]
+
+
+async def test_an_approval_that_names_no_version_publishes_none(
+    ready: Fixture, temporal_env: Any, worker_factory: Any
+) -> None:
+    """Nothing says what the person approved (an API older than the interpreter): the version the run produced
+    before is not taken for it."""
+    await use_workflow(ready, ONCE_APPROVED)
+    scripted(ready.adapters, _report())
+    async with worker_factory():
+        handle = await start(temporal_env, ready)
+        await wait_state(handle, "to_approve")
+        await handle.signal(
+            "human_decision", {"approved": True, "decided_by": "ada@northwind.dev", "kind": "approval"}
+        )
+        await handle.result()
+    assert await _published() == []
+    assert await _told(ready) == [("output_not_published", "no_output")]
+
+
+async def test_the_outcome_of_a_run_names_the_versions_it_produced(ready: Fixture) -> None:
+    """The content an earlier run had written makes no new version, and a later one is somebody else's: for an
+    inline output as for a file, the run's own is named, again when the activity is tried again. A run that
+    did not succeed names none."""
+    from tranibor_adapters.fakes import FakeObjectStore
+    from tranibor_api.db.models import Project, Run, WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.artifacts import record_inline_outputs, store_file
+    from tranibor_api.services.receipts import PRODUCED, record_digests
+    from tranibor_orchestrator.activities.outcome import record_run_outcome
+
+    store = FakeObjectStore()
+    transition = {"outputs": ["report", "deck", "notes"], "output_types": {"deck": "pptx", "notes": "docx"}}
+
+    async def wrote(run_id: str, deck: bytes, *, report: str | None = None) -> None:
+        async with session_scope() as session:
+            item = await session.get(WorkItem, ready.work_item_id)
+            project = await session.get(Project, ready.project_id)
+            assert item is not None and project is not None
+            run = await session.get(Run, run_id) or Run(
+                id=run_id,
+                work_item_id=item.id,
+                project_id=project.id,
+                stage_role="refine",
+                status="running",
+                stage_input={"transition": transition},
+            )
+            session.add(run)
+            await session.flush()
+            of = {"org_id": project.org_id, "item": item, "run": run}
+            row = await store_file(session, store, **of, name="deck", type_="pptx", data=deck)
+            receipt = {"run_id": run_id, "stage": "refine", "digests": {"deck": row.digest}}
+            await record_digests(
+                session, org_id=project.org_id, work_item_id=item.id, genre=PRODUCED, **receipt
+            )
+            if report is not None:
+                await record_inline_outputs(session, **of, outputs={"report": report}, types={})
+
+    async def outcome(run_id: str, result: StageResult) -> dict[str, int]:
+        done = await record_run_outcome(
+            {
+                "project_id": ready.project_id,
+                "run_id": run_id,
+                "result": result.model_dump(mode="json", by_alias=True),
+            }
+        )
+        return dict(done["outputs"])
+
+    month = "# Report\n\nThe month.\n"
+    await wrote("run-1", b"the deck", report=month)
+    await wrote("run-2", b"a draft")
+    await wrote("run-3", b"the deck")
+    await wrote("run-4", b"the deck")  # the bytes run-3 wrote: no new version
+    assert await outcome("run-4", _report(month)) == {"report": 1, "deck": 3}
+    await wrote("run-5", b"another deck")  # later than run-4's
+    assert await outcome("run-4", _report(month)) == {"report": 1, "deck": 3}
+    assert await outcome("run-2", _report(month)) == {"report": 1, "deck": 2}
+    failed = StageResult(status=StageStatus.FAILED, summary="crashed", reason="agent_error")
+    assert await outcome("run-5", failed) == {}
 
 
 async def test_an_attempt_whose_answer_is_lost_publishes_once(
@@ -333,6 +505,31 @@ async def test_the_local_mode_publishes_too(ready: Fixture) -> None:
     trace = await run_local(ready.project_id, ready.work_item_id)
     assert trace.final_state == "done", trace.summary()
     assert await _published() == [("report", 1, [ready.project_slug])]
+
+
+@pytest.mark.parametrize("source", [BY_THE_STEP, ONCE_APPROVED], ids=["the step", "the person"])
+async def test_the_local_mode_publishes_the_accepted_version(
+    ready: Fixture, monkeypatch: pytest.MonkeyPatch, source: str
+) -> None:
+    from tranibor_orchestrator.activities import tracker
+    from tranibor_orchestrator.local import run_local
+
+    real = tracker.update_status_comment
+
+    async def written_meanwhile(payload: dict[str, Any]) -> Any:
+        await _written_meanwhile(ready, "# Report\n\nNobody accepted this one.\n")
+        return await real(payload)
+
+    monkeypatch.setattr(tracker, "update_status_comment", written_meanwhile)
+    await use_workflow(ready, source)
+    scripted(ready.adapters, _report())
+    if source == ONCE_APPROVED:  # the approval comes after the first of these versions: it accepts that one
+        monkeypatch.setattr(tracker, "update_status_comment", real)
+        await run_local(ready.project_id, ready.work_item_id, max_steps=1)
+        monkeypatch.setattr(tracker, "update_status_comment", written_meanwhile)
+    trace = await run_local(ready.project_id, ready.work_item_id)
+    assert trace.final_state == "done", trace.summary()
+    assert await _read() == ["# Report\n\nThe month.\n"]
 
 
 async def test_the_local_mode_tells_a_failure_and_goes_on(

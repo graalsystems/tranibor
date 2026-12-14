@@ -834,7 +834,12 @@ NOT_PUBLISHED: dict[str, str] = {
     "member of the organisation who reads it now. Take charge of the ticket, or share the output by hand",
     "withdrawn": "its owner stopped sharing it, and the workflow does not go back on that. They may share it "
     "again by hand",
-    "no_output": "this ticket has no such output",
+    "no_output": "this ticket had no such output when the step was accepted",
+    "version_gone": "the version that was accepted is no longer on the ticket, and no other is published in "
+    "its place",
+    "chosen_by_hand": "its readers have a version its owner chose by hand, which no step of the workflow "
+    "published: the workflow neither replaces it nor gives it to anybody else. The owner may publish the "
+    "accepted version by hand",
     "restricted_confirmation_required": "its content is restricted, and a workflow never confirms that for "
     "a person: somebody who reads the ticket must share it by hand",
     "restricted_not_shared": "its content is restricted, and the organisation does not let a restricted "

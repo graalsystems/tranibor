@@ -86,6 +86,7 @@ from ..services.work_item_access import load as _load
 from ..services.work_item_access import readable_item as _readable
 from ..services.work_item_controls import apply_control, grant_top_up
 from ..services.work_item_repository import apply_repository_change
+from ..services.workflow_publications import approved_versions
 from ..temporal import (
     InterpreterNotRunningError,
     deliver_control,
@@ -498,6 +499,9 @@ async def post_decision(
         decided_by=principal.email,
         channel="web",
     )
+    if decision.approved:
+        # What they approve, before anything else is written: the step publishes these versions (S95-12).
+        decision.outputs = await approved_versions(session, item, request_row.transition_id)
     request_row.decided_at = utcnow()
     request_row.decided_by = principal.email
     # The interpreter receives the decision as the contract writes it; the row keeps the mark beside it.

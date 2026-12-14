@@ -83,6 +83,9 @@ class HumanDecision(Strict):
     #: attested, as it was shown to them (S20-06).
     values: dict[str, Any] = Field(default_factory=dict)
     attestation: str | None = None
+    #: An approval on a transition that declares `publish:` (S95-12): by output it publishes, the version the
+    #: work item held when the person approved. That version is published, whatever is written afterwards.
+    outputs: dict[str, int] = Field(default_factory=dict)
     decided_by: str
     decided_at: datetime = Field(default_factory=_now)
     channel: Literal["web", "tracker", "slack", "cli", "api", "board"] = "web"

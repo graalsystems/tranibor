@@ -4,7 +4,7 @@ an output of a ticket, who the ticket says it belongs to, and what the ticket wa
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Final
 
 from sqlalchemy import update
 from tranibor_adapters.fakes import FakeObjectStore
@@ -14,6 +14,31 @@ from .person_artifacts import _ids, _rows
 from .shared_outputs import RUN, Ticket
 
 WORKFLOW = "monthly-report"
+#: The step was accepted with the version the ticket holds now: nothing was written since.
+NOW: Final = -1
+#: A person reads the report and the minutes, then approves: only the report is published.
+APPROVED = """\
+apiVersion: tranibor/v1
+kind: Workflow
+metadata: { name: approved-report, version: 1 }
+actors:
+  writer: { type: agent, role: refine }
+  reviewer: { type: human, group: readers, sla_hours: 24 }
+states:
+  todo: { display: To write }
+  to_read: { display: To read, kind: wait }
+  to_approve: { display: To approve, kind: wait }
+  done: { display: Done, terminal: true }
+transitions:
+  - { id: write, from: todo, to: to_read, by: writer, outputs: [report, minutes] }
+  - { id: read-it, from: to_read, to: to_approve, by: reviewer, on_reject: todo }
+  - id: approve
+    from: to_approve
+    to: done
+    by: reviewer
+    on_reject: todo
+    publish: { report: { to: [project] } }
+"""
 
 
 async def step(
@@ -23,16 +48,19 @@ async def step(
     key: str = "step-1",
     name: str = "report",
     transition: str = "write",
+    version: int | None = NOW,
 ) -> dict[str, Any]:
-    """The step `key` was accepted, and its transition publishes `name` to these audiences."""
+    """The step `key` was accepted with this version, and its transition publishes `name` to them."""
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services.workflow_publications import Step, publish_output
+    from tranibor_api.services.workflow_publications import Step, publish_output, versions_now
 
     async with session_scope(orgs="*") as session:
+        if version == NOW:
+            version = (await versions_now(session, ticket.id, [name])).get(name)
         return await publish_output(
             session,
             store,
-            Step(ticket.id, WORKFLOW, 3, transition, key, RUN),
+            Step(ticket.id, WORKFLOW, 3, transition, key, RUN, version),
             name,
             Publication.model_validate({"to": list(to) or ["organisation"]}),
         )

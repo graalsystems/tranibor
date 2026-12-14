@@ -15,10 +15,18 @@ at each step, and nothing is copied that the person could not have shared a mome
 
 One who no longer qualifies is passed over, and the next one gets a copy of their own.
 
+**What.** The version that was ACCEPTED, and no other: `Step.version`. For an agent's or a job's step, the one
+its run produced, which the orchestrator reads when it records the run; for a person's, the one the ticket
+held when they approved, which the API reads with their decision (`approved_versions`). Both are kept in the
+workflow's history, so a retry publishes the same one whatever was written since. Gone, or restricted, nothing
+is published. Readers who already have a newer accepted version keep it; readers whose owner chose another
+version by hand keep that one, and the workflow gives it to nobody else.
+
 **What it never does.** Confirm a restricted content: a marked ticket is shared by a person, who reads what
 they confirm. Undo the owner: a subject they stopped sharing with, or a copy they erased, stays so until they
-share again (`output_publications`). Publish an older version than the one it last published, or than the one
-its readers have. Fail the step: a refusal is an event of the ticket, which its timeline shows.
+share again (`output_publications`). Publish a version nobody accepted. Publish an older version than the one
+it last published, or than the one its readers have. Fail the step: a refusal is an event of the ticket, which
+its timeline shows.
 
 **Once.** Nothing here counts calls: a version already copied, published and granted is left as it is, with
 no second audit row and no event; a refusal is told once per `key`, the step's. An output is one transaction.
@@ -28,10 +36,11 @@ no second audit row and no event; a refusal is told once per `key`, the step's. 
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any, Final
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.storage import ObjectStore
 from tranibor_contracts import EventType, Publication, Workflow
@@ -39,7 +48,7 @@ from tranibor_core.dsl.publications import Audience, audiences_of
 from tranibor_core.dsl.yamlsource import json_pointer, load_yaml, locate
 from tranibor_core.errors import Issue
 
-from ..db.models import ArtifactRecord, Event, Organization, Project, User, WorkItem
+from ..db.models import ArtifactRecord, Event, Organization, OutputPublication, Project, User, WorkItem
 from ..db.session import in_platform_scope, limit_to_organisations
 from ..errors import ApiError
 from ..knowledge.on_behalf import accepted_holder, acts_for
@@ -54,6 +63,7 @@ from . import (
 )
 from .artifacts import revision
 from .events import persist_event
+from .finding_types import workflow_of
 from .output_publications import ByWorkflow
 
 #: Why an output was not published, when no by-hand share would say it: what the event carries, and what
@@ -61,6 +71,8 @@ from .output_publications import ByWorkflow
 NOBODY: Final = "nobody"
 WITHDRAWN: Final = "withdrawn"
 NO_OUTPUT: Final = "no_output"
+VERSION_GONE: Final = "version_gone"
+CHOSEN_BY_HAND: Final = "chosen_by_hand"
 FAILED: Final = "failed"
 #: Why a person is the one who acts.
 OWNER: Final = "owner"
@@ -72,7 +84,8 @@ _INITIATOR_REF: Final = "initiator:"
 @dataclass(frozen=True, slots=True)
 class Step:
     """The accepted step: the workflow, by the definition the ticket runs, and the transition taken. `key`
-    names this one acceptance: the same at every attempt of the activity that calls."""
+    names this one acceptance: the same at every attempt of the activity that calls. `version` is the ticket's
+    version of the output that was accepted; `None` when there was none."""
 
     work_item_id: str
     workflow: str
@@ -80,6 +93,7 @@ class Step:
     transition: str
     key: str
     run_id: str | None = None
+    version: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,6 +102,28 @@ class Acting:
 
     user: User
     basis: str
+
+
+async def versions_now(session: AsyncSession, work_item_id: str, names: Iterable[str]) -> dict[str, int]:
+    """The latest version of each of these outputs on the ticket, by name; none for an output it has not."""
+    rows = await session.execute(
+        select(ArtifactRecord.name, func.max(ArtifactRecord.version))
+        .where(ArtifactRecord.work_item_id == work_item_id, ArtifactRecord.name.in_(list(names)))
+        .group_by(ArtifactRecord.name)
+    )
+    return {name: int(version) for name, version in rows.tuples()}
+
+
+async def approved_versions(
+    session: AsyncSession, item: WorkItem, transition_id: str | None
+) -> dict[str, int]:
+    """What a person approves on this transition of the ticket's workflow, read as their decision is recorded:
+    the version of each output the transition publishes. Empty where it publishes nothing."""
+    workflow = await workflow_of(session, item) if transition_id else None
+    for transition in workflow.transitions if workflow is not None else ():
+        if transition.key == transition_id and transition.publish:
+            return await versions_now(session, item.id, transition.publish)
+    return {}
 
 
 async def _may_act(session: AsyncSession, user: User | None, org: str, item: WorkItem) -> bool:
@@ -147,7 +183,7 @@ def _code(refusal: ApiError) -> str:
 async def publish_output(
     session: AsyncSession, store: ObjectStore, step: Step, name: str, publication: Publication
 ) -> dict[str, Any]:
-    """Publishes the latest version of the output `name` of the step's ticket to the audiences declared;
+    """Publishes the accepted version of the output `name` of the step's ticket to the audiences declared;
     what was done, and what was refused and why. The session is the platform's, the caller commits, and what
     is refused is an event of the ticket, never an error."""
     item = (
@@ -164,17 +200,34 @@ async def publish_output(
         return {"published": [], "refused": {}}
     audiences = audiences_of(publication, project.slug)
     told = _Told(session, project, item, step, name)
-    try:
-        latest = await revision(session, item.id, name)
-        person_artifacts.refuse_what_is_not_shared(latest)
-    except ApiError:
+    if step.version is None:
         return await told.refused({NO_OUTPUT: audiences})
+    try:
+        accepted = await revision(session, item.id, f"{name}@{step.version}")
+        person_artifacts.refuse_what_is_not_shared(accepted)
+    except ApiError:  # never the latest in its place: nobody accepted that one
+        return await told.refused({VERSION_GONE: audiences})
     except person_artifacts.ArtifactRefusedError as refusal:
         return await told.refused({refusal.code: audiences})
     acting = await who_acts(session, organisation, project, item, name)
     if acting is None:
         return await told.refused({NOBODY: audiences})
-    return await _publish(session, store, told, organisation, acting, latest, audiences)
+    return await _publish(session, store, told, organisation, acting, accepted, audiences)
+
+
+async def _to_give(
+    told: _Told, mine: shared_outputs.Mine | None, accepted: int, before: OutputPublication | None
+) -> tuple[int, str | None] | None:
+    """The version this step's audiences read, and the owner's copy whose readers move to it, if one does. An
+    accepted version, or `None` for nothing: never an older one than they have or than the workflow last
+    published, never one the owner went back from, and never one that no step published."""
+    if mine is None:
+        return accepted, None
+    has, last = mine.published_version or 0, (before.version if before is not None else None) or 0
+    if accepted > max(has, last):
+        return accepted, mine.artifact_id
+    given = has in (accepted, last) or has in await told.versions()
+    return (has, None) if given else None
 
 
 async def _publish(
@@ -183,7 +236,7 @@ async def _publish(
     told: _Told,
     organisation: Organization,
     acting: Acting,
-    latest: ArtifactRecord,
+    accepted: ArtifactRecord,
     audiences: list[Audience],
 ) -> dict[str, Any]:
     from ..deps import principal_for_user
@@ -197,7 +250,7 @@ async def _publish(
         if head.name == name:
             await person_artifacts.lock_head(session, head)  # a withdrawal that commits meanwhile is seen
     before = await output_publications.record_of(session, item.id, name, acting.user.id)
-    candidate = await artifact_grants.candidate_of(session, latest, item)
+    candidate = await artifact_grants.candidate_of(session, accepted, item)
     refused: dict[str, list[Audience]] = {}
     wanted: list[Audience] = []
     for audience in audiences:
@@ -215,15 +268,16 @@ async def _publish(
             wanted.append(audience)
     served = False
     changed: list[Audience] = []
-    at = latest.version
+    at = accepted.version
     if wanted:
         mine = (await shared_outputs.shares_of(session, principal, item.id)).get(name)
-        last = before.version if before is not None else None
-        moves = mine is not None and latest.version > max(mine.published_version or 0, last or 0)
-        if mine is not None and moves:
-            await shared_outputs.publish_version(session, store, principal, mine.artifact_id, at, by=by)
-        elif mine is not None:
-            at = mine.published_version or at  # never an older version, nor one the owner went back from
+        given = await _to_give(told, mine, at, before)
+        if given is None:
+            async with in_platform_scope(session):
+                return await told.refused(refused | {CHOSEN_BY_HAND: wanted})
+        at, moves = given
+        if moves is not None:
+            await shared_outputs.publish_version(session, store, principal, moves, at, by=by)
         for audience in wanted:
             share = shared_outputs.Share(*_subject(audience, organisation, told.project), version=at)
             try:
@@ -234,7 +288,7 @@ async def _publish(
                 refused.setdefault(_code(refusal), []).append(audience)
                 continue
             served = True
-            if made or moves:
+            if made or moves is not None:
                 changed.append(audience)
     async with in_platform_scope(session):
         if served:
@@ -245,7 +299,7 @@ async def _publish(
                 name=name,
                 owner_user_id=acting.user.id,
                 workflow=step.workflow,
-                version=latest.version,
+                version=accepted.version,
             )
         if changed:
             await told.published(acting, at, changed)
@@ -300,6 +354,15 @@ class _Told:
             for payload in events.scalars()
             if (payload.get("key"), payload.get("name")) == (self.step.key, self.name)
         ]
+
+    async def versions(self) -> set[int]:
+        """The versions of this output the ticket was told a workflow published: each was accepted."""
+        events = await self.session.execute(
+            select(Event.payload).where(
+                Event.work_item_id == self.item.id, Event.type == EventType.WORKITEM_OUTPUT_PUBLISHED
+            )
+        )
+        return {int(said["version"]) for said in events.scalars() if said.get("name") == self.name}
 
     async def published(self, acting: Acting, version: int, audiences: list[Audience]) -> None:
         await self._event(

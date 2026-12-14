@@ -3,8 +3,9 @@
 (S95-12, ADR 0295 §14; migration `20261214_1500_output_publications`).
 
 The row is its owner's alone, in their organisation: another member neither reads it nor writes one under the
-owner's name. Two steps accepted at once, in two transactions, share once. Then the migration, down and up
-again over a row: what was published stays shared.
+owner's name. Two steps accepted at once, in two transactions, share once. A version committed while the
+publication waits for the ticket, or while a person decides, is not the one published. Then the migration,
+down and up again over a row: what was published stays shared.
 
 Runs only against a real PostgreSQL (`TRANIBOR_TEST_DATABASE_URL`, see `docs/development.md`).
 """
@@ -22,6 +23,7 @@ from tranibor_adapters.fakes import FakeObjectStore
 from tranibor_contracts import Publication
 
 from .conftest import PG_URL, _administer, _app_url, _prepare_postgres, without_postgres
+from .kits.workflow_publications import APPROVED
 
 pytestmark = [without_postgres, pytest.mark.filterwarnings("ignore:Did not recognize type 'vector'")]
 
@@ -72,12 +74,12 @@ async def _scene() -> dict[str, str]:
         return {"org": org.id, "item": item.id, **{name: p.id for name, p in people.items()}}
 
 
-async def _step(ids: dict[str, str], key: str) -> dict[str, Any]:
+async def _step(ids: dict[str, str], key: str, version: int = 1) -> dict[str, Any]:
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.workflow_publications import Step, publish_output
 
     async with session_scope(orgs="*") as session:
-        at = Step(ids["item"], "monthly-report", 1, "write", key, "run-1")
+        at = Step(ids["item"], "monthly-report", 1, "write", key, "run-1", version)
         to = Publication.model_validate({"to": ["project", "organisation"]})
         return await publish_output(session, FakeObjectStore(), at, "report", to)
 
@@ -135,6 +137,74 @@ async def test_two_steps_at_once_share_once(pg_app: Any) -> None:
         }.items():
             counted[name] = len((await session.execute(query)).all())
     assert counted == {"heads": 1, "versions": 1, "grants": 2, "shares": 2, "events": 1}
+
+
+async def _write(session: Any, ids: dict[str, str], content: str) -> None:
+    """The next version of the report, in this transaction."""
+    from tranibor_api.db.models import Run, WorkItem
+    from tranibor_api.services.artifacts import record_inline_outputs
+
+    item, run = await session.get(WorkItem, ids["item"]), await session.get(Run, "run-1")
+    await record_inline_outputs(
+        session, org_id=ids["org"], item=item, run=run, outputs={"report": content}, types={}
+    )
+
+
+async def _published() -> list[str]:
+    """What the readers of every copy read now."""
+    from tranibor_api.db.models import ArtifactHead, ArtifactRecord
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        read = select(ArtifactRecord.content).join(
+            ArtifactHead,
+            (ArtifactHead.id == ArtifactRecord.head_id)
+            & (ArtifactHead.published_version == ArtifactRecord.version),
+        )
+        return [str(content) for content in (await session.execute(read)).scalars()]
+
+
+async def test_a_version_committed_while_the_publication_waits_is_not_published(pg_app: Any) -> None:
+    """The activity waits for the ticket's row, whose holder commits the next version: the first thing it can
+    read is a version nobody accepted."""
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+
+    ids = await _scene()
+    async with session_scope(orgs="*") as session:
+        await session.execute(select(WorkItem.id).where(WorkItem.id == ids["item"]).with_for_update())
+        waiting = asyncio.create_task(_step(ids, "one"))
+        done, _ = await asyncio.wait({waiting}, timeout=1)
+        assert not done, "the publication takes the ticket's row"
+        await _write(session, ids, "# Two")
+    assert len((await waiting)["published"]) == 2
+    assert await _published() == ["# One"]
+
+
+async def test_a_version_committed_while_the_person_decides_is_not_published(pg_app: Any) -> None:
+    """Written, and not committed, when their decision reads what they approve; committed before the decision
+    is, and before anything is published."""
+    from tranibor_api.db.models import Project, WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.rbac import SYSTEM
+    from tranibor_api.services.definitions import publish_workflow
+    from tranibor_api.services.workflow_publications import approved_versions
+
+    ids = await _scene()
+    async with session_scope(orgs="*") as session:
+        item = await session.get(WorkItem, ids["item"])
+        assert item is not None
+        project = await session.get(Project, item.project_id)
+        assert project is not None
+        item.workflow_def_id = (await publish_workflow(session, SYSTEM, project, APPROVED)).id
+    async with session_scope(orgs=["a"]) as deciding, session_scope(orgs="*") as writing:
+        await _write(writing, ids, "# Two")
+        item = await deciding.get(WorkItem, ids["item"])
+        assert item is not None
+        approved = await approved_versions(deciding, item, "approve")
+    assert approved == {"report": 1}
+    await _step(ids, "one", approved["report"])
+    assert await _published() == ["# One"]
 
 
 async def _fetch(statement: str) -> list[tuple[Any, ...]]:

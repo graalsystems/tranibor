@@ -116,6 +116,33 @@ async def record_digests(
     return written
 
 
+async def produced_files(session: AsyncSession, run: Run, names: list[str]) -> dict[str, int]:
+    """The version each of these file outputs had when `run` wrote it, by name, once the run is closed: the
+    revision it made, or the one that already held the same bytes, which its receipt names (ADR 0049 §6).
+    A later revision of somebody else's is not the run's."""
+    if not names:
+        return {}
+    receipts = await session.execute(
+        select(HandOffReceipt.output, HandOffReceipt.digest).where(
+            HandOffReceipt.work_item_id == run.work_item_id,
+            HandOffReceipt.run_id == run.id,
+            HandOffReceipt.kind == PRODUCED,
+            HandOffReceipt.output.in_(names),
+        )
+    )
+    written = set(receipts.tuples())
+    rows = await session.execute(
+        select(
+            ArtifactRecord.name, ArtifactRecord.version, ArtifactRecord.digest, ArtifactRecord.run_id
+        ).where(ArtifactRecord.work_item_id == run.work_item_id, ArtifactRecord.name.in_(names))
+    )
+    found: dict[str, int] = {}
+    for name, version, held, producer in rows.tuples():
+        if producer == run.id or (name, held) in written:
+            found[name] = max(version, found.get(name, 0))
+    return found
+
+
 def read_by_the_prompt(documents: dict[str, Any], inputs: list[str], prompt: str) -> dict[str, Any]:
     """What a run's prompt carries from the earlier stages: the inputs its transition declares
     (`inputs: [profiles]`), and the spec or the plan only when their text is IN the rendered prompt:

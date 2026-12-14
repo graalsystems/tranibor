@@ -103,6 +103,7 @@ async def run_local(
     last_outcome: str | None = None
     last_run: str | None = None  # `system` transitions evaluate their gates on this run
     last_outputs: dict[str, Any] | None = None  # what a transition's `when` reads (S48-01)
+    accepted: dict[str, int] = {}  # the versions a step is accepted with, which it publishes (S95-12)
     ledger_run: str | None = None  # whose ledger records wait for the next transition (ADR 0121)
     approve = approve or (lambda _transition, _state: True)
 
@@ -131,7 +132,7 @@ async def run_local(
             break
 
         if kind in ("agent", "job"):
-            decision, cost, run_id, outputs = await _run_stage(
+            decision, cost, run_id, outputs, accepted = await _run_stage(
                 project_id, work_item_id, engine, transition, attempt
             )
             attempts[key] = attempt + 1
@@ -166,6 +167,7 @@ async def run_local(
                 }
             )
             approved = approve(key, state)
+            accepted = await publication_activities.versions_approved(work_item_id, transition)
             await tracker_activities.close_human_request(
                 {
                     "request_id": request["request_id"],
@@ -205,7 +207,7 @@ async def run_local(
             {"project_id": project_id, "work_item_id": work_item_id}
         )
         if transition.publish and decision.accepted:
-            await _publish_outputs(project_id, work_item_id, engine, transition, last_run)
+            await _publish_outputs(project_id, work_item_id, engine, transition, last_run, accepted)
         if on_state is not None:
             # Lets the outside world (CI, review, deployment) react to the state reached.
             await on_state(state)
@@ -217,7 +219,12 @@ async def run_local(
 
 
 async def _publish_outputs(
-    project_id: str, work_item_id: str, engine: WorkflowEngine, transition: Any, run_id: str | None
+    project_id: str,
+    work_item_id: str,
+    engine: WorkflowEngine,
+    transition: Any,
+    run_id: str | None,
+    accepted: dict[str, int],
 ) -> None:
     """What the accepted step publishes, as the interpreter does (S95-12), without its retries: a failure is
     told on the ticket at the first."""
@@ -230,6 +237,7 @@ async def _publish_outputs(
             "workflow_version": engine.wf.metadata.version,
             "transition": transition.key,
             "name": name,
+            "version": accepted.get(name),
             "publication": publication.model_dump(mode="json"),
             "key": str(uuid4()),
         }
@@ -258,7 +266,7 @@ async def _note_transition_taken(project_id: str, run_id: str | None, transition
 
 async def _run_stage(
     project_id: str, work_item_id: str, engine: WorkflowEngine, transition: Any, attempt: int
-) -> tuple[Any, float, str, dict[str, Any] | None]:
+) -> tuple[Any, float, str, dict[str, Any] | None, dict[str, int]]:
     request = engine.run_request(transition)
     assert request, "an agent or a job"
     prepared = await stage_activities.prepare_stage(
@@ -285,7 +293,7 @@ async def _run_stage(
     )
     result = StageResult.model_validate(awaited["result"])
     spend = await stage_activities.collect_spend({"project_id": project_id, "run_id": run_id})
-    await stage_activities.record_run_outcome(
+    recorded = await stage_activities.record_run_outcome(
         {"project_id": project_id, "run_id": run_id, "result": awaited["result"]}
     )
     await _activity(RUN_ARTIFACTS)({"project_id": project_id, "work_item_id": work_item_id, "run_id": run_id})
@@ -307,6 +315,7 @@ async def _run_stage(
         float(spend.get("cost_usd", 0.0)),
         run_id,
         result.outputs.model_dump(mode="json", exclude_none=True) or None,
+        dict(recorded.get("outputs") or {}),
     )
 
 

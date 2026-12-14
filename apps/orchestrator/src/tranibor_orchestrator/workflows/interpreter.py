@@ -302,6 +302,9 @@ class WorkflowInterpreter(
         self.last_outcome: str | None = None
         #: The outputs of the work item's last stage: a transition's `when` chooses on them (S48-01).
         self.last_outputs: dict[str, Any] | None = None
+        #: The work item's version of each output that the step being played was accepted with, or will be:
+        #: what its run produced, or what its person approved. `publish:` publishes these (S95-12).
+        self.accepted_versions: dict[str, int] = {}
         self.workflow_override: dict[str, Any] | None = None
         self.state_mapping: dict[str, str] = {}
         #: The whole `migrate` signal: the definition, its identifier, the mapping.
