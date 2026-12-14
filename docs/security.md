@@ -381,7 +381,8 @@ box beside it, would go to the page. So the console takes the focus back (`apps/
 the keyboard after the person pressed **Use the page** or entered it with the Tab key, and no longer once they went back
 to the console; one that takes it three times is stopped, and the console says so. This is a correction after the
 fact, ten times a second at the latest, not a wall: **a letter typed while the page takes the focus may reach it.** The suite
-types 38 characters in Ask's box in four situations. Chromium and Firefox lost none; WebKit lost one letter, once.
+types 38 characters in Ask's box in four situations. Chromium and Firefox lost none; WebKit lost one letter in one of
+them (after a press in the page, the page keeping its process busy).
 With a screen reader, press **Use the page** before reading the page's content.
 
 **What is not guaranteed, and cannot be.** A page that runs can send out what it shows. No

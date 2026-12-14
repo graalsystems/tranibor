@@ -250,7 +250,7 @@ async def _seen(session: AsyncSession, record: AgentSessionRecord, row: Artifact
     if row.type not in artifact_pages.TYPES:
         return _SEEN
     organisation = await session.get(Organization, record.org_id)
-    why = artifact_pages.refusal(row, organisation, get_settings())
+    why = artifact_pages.refusal(row, organisation, get_settings(), None, holds_a_file=False)
     if why is None:
         return _SEEN
     return f"{_SEEN} It does not run for them, only its source is shown: {artifact_pages.REFUSALS[why][1]}."

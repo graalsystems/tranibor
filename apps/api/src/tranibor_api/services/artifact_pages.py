@@ -136,13 +136,13 @@ def refusal(
     row: ArtifactRecord,
     organisation: Organization | None,
     settings: Settings,
-    item: WorkItem | None = None,
+    item: WorkItem | None,
     *,
-    holds_a_file: bool = True,
+    holds_a_file: bool,
 ) -> str | None:
     """Why this revision does not run, as a code of `REFUSALS`; `None` when it does. `item` is the work item
-    whose output it is, and `holds_a_file` whether anybody handed it one (`holds_handed`; not asked reads as
-    yes); without an `item` it is a person's, and its provenance decides."""
+    whose output it is, and `holds_a_file` whether anybody handed it one (`holds_handed`); without an `item`
+    it is a person's, and its provenance decides."""
     if row.type not in TYPES:
         return NOT_A_PAGE
     if settings.content_origin_declared is None:

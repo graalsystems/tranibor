@@ -315,8 +315,12 @@ async def test_an_output_of_a_run_counts_as_made_from_a_source(
     """Nothing says what a step read, so only `all` runs what it left."""
     item = await _work_item(client, project)
     await a_runs_output(page_store, project, item)
-    refused = await ask_item(client, item["id"])
-    assert (refused.status_code, refused.json()["code"]) == (403, "sourced")
+    from tranibor_api.db.models import ArtifactRecord
+
+    for recorded in (CLEAN, None):  # even a record that would say "no source" is not believed of a step
+        await _change(ArtifactRecord, ArtifactRecord.work_item_id == item["id"], provenance=recorded)
+        refused = await ask_item(client, item["id"])
+        assert (refused.status_code, refused.json()["code"]) == (403, "sourced"), recorded
     await pages_run("all")
     token = token_of(await ask_item(client, item["id"]))
     assert (await opened(client, token)).status_code == 200
