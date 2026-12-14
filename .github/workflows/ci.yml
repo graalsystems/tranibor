@@ -681,6 +681,13 @@ jobs:
         env:
           TRANIBOR_TEST_OBJECT_STORE_DOCKER: "1"
         run: uv run pytest tests/conformance/object_stores -m conformance -q
+      - name: the suite's tests that need a Docker daemon
+        # The `python` job may run where there is none (`python-runner`), and they skip there.
+        shell: bash
+        run: |
+          uv run pytest packages/outpost/tests/test_runhost_docker.py tests/deploy/test_personal_edge_networks.py -q -rs \
+            | tee pytest-docker.out
+          ! grep -qi skipped pytest-docker.out
 
   images:
     needs: changes

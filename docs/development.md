@@ -1044,13 +1044,15 @@ own, destroyed after it, with nothing of the host mounted (no home, no key, no D
 
 ```sh
 mkdir -p ~/tranibor-runner && cp tools/ci_runner/* ~/tranibor-runner/
+echo "REPOSITORY=$(gh repo view --json nameWithOwner -q .nameWithOwner)" > ~/tranibor-runner/config
 docker build -t tranibor-runner:local ~/tranibor-runner
 cp ~/tranibor-runner/tranibor-runner@.service ~/.config/systemd/user/
 systemctl --user enable --now tranibor-runner@1 tranibor-runner@2
 gh variable set PYTHON_RUNNER --body tranibor-heavy
 ```
 
-A test that needs a Docker daemon is skipped there.
+Our runner has the Docker client and no daemon: the two tests of the suite that need one run in
+`conformance-backends`, at GitHub.
 
 ## A test that hangs
 

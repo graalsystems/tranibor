@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# The runner of graalsystems/tranibor's two long Python jobs. One container = one job, then it is destroyed.
+# The runner of the repository's two long Python jobs. One container = one job, then it is destroyed.
 # Nothing of the host is mounted: no home, no key, no Docker socket.
 FROM pgvector/pgvector:0.8.1-pg16@sha256:33198da2828a14c30348d2ccb4750833d5ed9a44c88d840a0e523d7417120337
 ARG RUNNER=2.339.0 RUNNER_SHA=f0838d46be1acab720e7d01fdb60ff7b3b5b6c763c3de9d045aadfcbbb4a1599
@@ -18,6 +18,9 @@ RUN set -eu; cd /tmp; get() { curl -fsSL --retry 5 -o "$1" "$2"; }; \
     tar xJf node.txz -C /usr/local --strip-components=1; \
     mkdir /opt/pwsh; get pwsh.tgz https://github.com/PowerShell/PowerShell/releases/download/v$PWSH/powershell-$PWSH-linux-x64.tar.gz; \
     tar xzf pwsh.tgz -C /opt/pwsh; chmod +x /opt/pwsh/pwsh; ln -s /opt/pwsh/pwsh /usr/local/bin/pwsh; rm -rf /tmp/*
+# The Docker client and Compose, no daemon: the suite reads compose files with them.
+COPY --from=docker:29.4-cli@sha256:51e23845f5caff1e688a2fae003b0c69d635c9200ad544731db1593731df1d3a /usr/local/bin/docker /usr/bin/docker
+COPY --from=docker:29.4-cli@sha256:51e23845f5caff1e688a2fae003b0c69d635c9200ad544731db1593731df1d3a /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
 RUN useradd -m -u 1001 runner && mkdir /runner && cd /runner \
  && curl -fsSL -o r.tgz https://github.com/actions/runner/releases/download/v$RUNNER/actions-runner-linux-x64-$RUNNER.tar.gz \
  && echo "$RUNNER_SHA  r.tgz" | sha256sum -c && tar xzf r.tgz && rm r.tgz && chown -R runner /runner

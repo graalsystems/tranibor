@@ -55,3 +55,16 @@ def test_only_the_two_long_jobs_may_leave_github_and_only_through_that_choice() 
         job = _jobs()[name]
         assert job["runs-on"] == choice
         assert "== 'ubuntu-latest' && 'pgvector/pgvector:" in job["services"]["postgres"]["image"]
+
+
+def test_the_tests_that_need_a_docker_daemon_run_at_github_without_a_skip() -> None:
+    """Our runner has none: they skip in `python` there."""
+    job = _jobs()["conformance-backends"]
+    assert job["runs-on"] == "ubuntu-latest"
+    run = next(str(s["run"]) for s in job["steps"] if "Docker daemon" in str(s.get("name")))
+    for path in (
+        "packages/outpost/tests/test_runhost_docker.py",
+        "tests/deploy/test_personal_edge_networks.py",
+    ):
+        assert path in run and (WORKFLOW.parents[2] / path).is_file()
+    assert "! grep -qi skipped" in run
