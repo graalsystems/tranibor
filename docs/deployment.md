@@ -113,7 +113,7 @@ agent pod is scheduled beside it. The `cluster-proof` CI job runs both, on kind 
 
 ```bash
 helm upgrade --install tranibor oci://ghcr.io/graalsystems/charts/tranibor \
-  --version 0.32.2 --namespace tranibor --create-namespace \
+  --version 0.32.3 --namespace tranibor --create-namespace \
   -f my-values.yaml
 ```
 
@@ -1140,7 +1140,11 @@ The community edition serves one theme, its default (`GET /api/v1/theme`, public
 look (colours per mode, radii, title font, logo, product name, footer, default mode) is an
 enterprise feature: an extension calls `tranibor_api.extensions.declare_theme_provider(fn)` with
 `fn(session, org) -> dict | None` and the core validates what it returns (schema, then the
-console's contrast budget on the effective colours). An invalid theme is replaced by the default
+console's contrast budget on the effective colours). The colours are the graal design system's 101 roles
+(`primary`, `primary-text`, `surface-1`, `foreground`…, as `#rrggbb` or `oklch(L C H)`), the theme carries
+`schema_version: 1`, and it may `extends` a shipped theme (`graal`, `graal-night`); a theme written with the
+former `--tranibor-*` role names (no `schema_version`) is still read, renamed and served in the new names
+until 0.34.0 ([ADR 0299](adr/0299-the-console-s-look-comes-from-the-graal-design-system.md)). An invalid theme is replaced by the default
 (`X-Tranibor-Theme: fallback`, with the violations in the API log); an extension can check a theme
 itself with `tranibor_api.theme.validate_theme`. The radii a theme may set are `radius.control` (0 to 8 px),
 `radius.surface` (0 to 12 px) and `radius.pill` (0 to 999 px, on badges, chips, counters and bars; absent
@@ -1695,6 +1699,44 @@ project that says nothing keeps `never`, and nothing changes for it. With the sw
 on a runner is still refused at its start (`subscription_needs_personal_runner`).
 
 The chart does not prove the run door on a real ingress (S65-02).
+
+**A subscription lent to the platform's executors** ([ADR 0297](adr/0297-a-person-may-lend-their-own-subscription-to-the-platform-s-executors-for-their-own-runs.md)). A person with no machine that
+stays on may lend their own subscription instead, for their own runs:
+
+```yaml
+global:
+  lentSubscriptions:
+    enabled: true
+```
+
+| Value (under `global.lentSubscriptions`) | Default | What it renders |
+| :-- | :-- | :-- |
+| `enabled` | `false` | `TRANIBOR_LENT_SUBSCRIPTIONS=true` for the API (the account's "My subscription" and `/me/lent-subscriptions`) and for every worker (placement, and the start of a run). Off, the variable is not rendered |
+
+It needs the secrets key (`TRANIBOR_SECRETS_KEKS`) and nothing else: no door, no hostname, and it does not
+need personal runners. The staging and prod presets leave it off, and `global.extraEnv` may not set
+`TRANIBOR_LENT_SUBSCRIPTIONS` once the chart does. What follows, for whoever turns it on:
+
+- **Read the vendor's terms for your deployment first.** The token is the person's, made by the vendor's own
+  `claude setup-token` for a machine that is not theirs, and it serves that person's runs only; the vendor's
+  legal page also says a developer may not collect or store subscription credentials. ADR 0297 records how the
+  two are read here, and that an operator who hosts the platform for other organisations takes that reading
+  with their own counsel.
+- **A project opts in by its policy.** `sandbox.personal_runner.credential` lists `subscription` before
+  `gateway` (or alone), and `sandbox.llm_security_analyzer` is `false`; `placement` may stay `never`. A
+  project that says nothing keeps the gateway. In a project that is not a personal space the organisation's
+  switch `project_subscriptions` is needed too, as for a runner.
+- **The run's pod reaches the vendor itself.** The model calls do not cross the gateway: the provider's hosts
+  (`api.anthropic.com` among them) are added to that run's allowed hosts, and the cluster's own egress
+  (network policies, an egress proxy) must let the runners' namespace reach them.
+- **Where the token is.** Sealed in `org_secrets` under the person's name, and, while one of their runs lives,
+  in that run's Secret in the runners' namespace, beside its run token; whoever can read that namespace's
+  Secrets can read it. It is in no payload, no row, no log and no pod specification
+  ([Security](security.md)).
+- **Turning it off** stops placement from reading any lent token; a run already placed on one is refused at
+  its start (`lent_subscriptions_off`). The sealed values stay until each person withdraws theirs.
+
+Not proved: a run on a real cluster with the vendor's real CLI and a real token.
 
 **The workers read the switch too.** A governed action's effect that calls a connector at an outpost
 is played by the orchestrator, which places the call itself: with the switch off there, such an effect
@@ -2544,7 +2586,7 @@ and Ecphoria the chart already carried, the two pieces a bare cluster lacked:
 | The egress proxy and NetworkPolicies | **On**, with the egress gate; the object store and Keycloak are walled like the PostgreSQL (the store admits only the API, the backup and its bucket Job; a runner reaches neither) |
 
 ```bash
-helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.32.2 \
+helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.32.3 \
   -n tranibor --create-namespace \
   -f values/all-in-one.yaml -f my-site.yaml     # all-in-one.yaml is in charts/tranibor/values/ of the chart
 ```
@@ -3078,7 +3120,7 @@ being killed by its liveness probe (#2139) can return to the defaults.
 
 ```bash
 curl -s https://<api-host>/edition
-{"edition":"community","features":[],"version":"0.32.2","publisher":null,"edition_version":null}
+{"edition":"community","features":[],"version":"0.32.3","publisher":null,"edition_version":null}
 ```
 
 `version` is the core's. `publisher` and `edition_version` are announced by the edition's plugin:
@@ -3204,6 +3246,64 @@ person holds, and the published version of those shared with them ([integrations
 | A person's token with `mcp:read`, `mcp:write` or `mcp:admin`, not bound to a project | **Tokens already issued gain the two reads**: the client that holds one lists and reads that person's artifacts, private ones included. | A person who does not want a client to read them binds its token to a project (a bound token has neither tool), or revokes it. |
 | An external agent attached to such a token (ADR 0033) | Nothing: it has neither tool, whatever patterns its version holds (`*`, `list_*`, `read_*`), and also when its version names no tool of the door. | To give them, name each in full among the door's tools in the version's `mcp_servers`: `list_my_artifacts`, `read_my_artifact`. |
 | `read_artifact` (a work item's artefact) | The same arguments and the same structured result. In the text, the tags around the content carry a marker drawn for each answer (`<artifact-9f2c…>` in place of `<artifact>`), so that the content cannot close them. | A script that cut the text at `<artifact>` reads `content` in the structured result instead. |
+
+## Upgrading past 0.32.3: kept artifacts live in the object store, and its backup is yours to turn on
+
+([ADR 0295](adr/0295-an-artifact-belongs-to-a-work-item-or-to-a-person-keeps-its-source-and-is-shared-by-grant.md)
+§2, §6, §12 and §14; S95-02 to S95-11.) Until this version the object store held what a run produced, and a
+discussion with an assistant left nothing behind it once its retention had passed. From this version a person
+**keeps** what an assistant wrote for them, or shares it, and the artifact then outlives its discussion
+(`GET /api/v1/me/artifacts`): nothing regenerates it. It is state, and it is in two places.
+
+| Where | What | Backed up by |
+| :-- | :-- | :-- |
+| PostgreSQL | The heads (`artifact_heads`), every revision's row (`artifacts`), the grants and the first-read marks, and the **content of an inline revision** (Markdown, JSON: `artifacts.content`). What Ask writes in this version is Markdown: it is here. | The database's backup: the chart's `pg_dump` when the PostgreSQL is embedded and `backup.enabled` is on, yours otherwise. |
+| The object store (`global.objectStore`) | The **bytes of a file revision** (a PDF, an image, an Office file), one object per content, under `orgs/<org>/people/<user>/artifacts/<head>/<sha256>` (ids, never a name or an e-mail address). The service stores them; no tool of this version writes one yet. A work item's files stay where they were (ADR 0049 §3). | **Nothing, unless you turn it on.** See below. |
+| Nowhere | An export (`.../export?format=pptx\|docx\|xlsx\|md`) is laid out on demand and held in the API's memory for ten minutes at most: it is never stored, so there is none to back up and none to erase. | — |
+
+**The object store's backup is the deployment's to turn on.** The chart's defaults are `backup.enabled: false`
+and `backup.objectStore: false`: with them, nothing the chart installs copies the bucket.
+
+| Profile | `backup.enabled` | `backup.objectStore` | What to do |
+| :-- | :-- | :-- | :-- |
+| The chart's defaults | `false` | `false` | Back the bucket up yourself, or set both to `true` (the copy goes through rclone's S3 remote: `global.objectStore.kind: s3` and a `global.objectStore.secretRef`, or the chart refuses to render). |
+| [A single node](#a-single-node) (`values/single-node.yaml`) | `true` | `false` | Set `backup.objectStore: true` once `global.objectStore` is set: the nightly backup then carries the bucket beside the database. |
+| [All in one](#all-in-one) (`values/all-in-one.yaml`) | `true` | `true` | Nothing for the copy; point `backup.target` off the cluster, as that section says. |
+| An Azure Blob container or a GCS bucket | any | refused when `true` | The cloud's own versioning, soft delete or replication. |
+
+The chart configures **no versioning and no lifecycle rule** on a bucket, the embedded one included (its Job
+creates the bucket and nothing else): a deleted or overwritten object is gone unless the store itself keeps
+versions. Back the database and the bucket up **together**: the rows name the objects by digest, and the
+chart's backup takes both in one run.
+
+**What a lost bucket loses.** The bytes of every file revision, of work items and of people alike. The rows
+stay in PostgreSQL and still say what existed (name, version, digest, size, who owns it, who reads it); their
+content can no longer be read, and nothing rebuilds it. Inline revisions are untouched. The other way round,
+a database restored to a moment before the bucket's holds no row for the objects written since (no erasure
+will find them: they are to be removed from the bucket by hand) and names objects erased since.
+
+**Erasure reaches the object store, and only its current objects.** Erasing an artifact (its owner's
+`DELETE /api/v1/artifacts/{id}`, the erasure by user, the erasure by subject, the retention) deletes the
+objects first and the rows after; a store that refuses answers 502, deletes no row, and the erasure is asked
+again. What the platform cannot reach is yours to bound:
+
+- **A versioned bucket** keeps the earlier versions of a deleted object behind a delete marker. Add a
+  lifecycle rule that expires noncurrent versions within the delay your erasure commitments allow.
+- **A backup** taken before an erasure still holds the erased rows and bytes until it rotates out
+  (`backup.keep` nightly backups, 7 by default, for the chart's). Restoring it brings them back: replay the
+  erasures asked since (the audit log lists them: `assistant.erasure.by_user`, `assistant.erase.by_subject`,
+  `artifact.erase`).
+
+**What else this version changes for an operator.**
+
+| What | What happens | What to do |
+| :-- | :-- | :-- |
+| The erasure by user (`DELETE /api/v1/me/assistants/{org}/{slug}`) | Also erases the artifacts the installation's discussions wrote for the person, **kept or not, shared or not**, the grants on them, the grants that name the person on other people's artifacts and their first-read marks; and **every copy of a ticket's output the person holds in the organisation**, whichever assistant is asked, since a copy belongs to none (S95-11); its receipt counts them under `others` (`artifacts`, `artifact_copies`, `artifact_revisions`, `artifact_files`, `artifact_grants`, `artifact_grants_received`, `artifact_reads`). Someone **removed from the organisation** may still ask it for what they left there: everyone else is refused with the same 403, whatever exists. | Tell a person who has several assistants that the copies go with the first erasure, and what each assistant wrote with its own. Tell a person who leaves that their kept artifacts stay until they erase them, and that they need their sign-in for it: nobody else's request erases a person's artifacts, and no erasure on a departed person's behalf exists in this version. |
+| The erasure by subject (`POST /api/v1/orgs/{org}/assistants/{slug}/erasure`) | Also deletes the revisions of people's artifacts written in a discussion **from its first read about the subject on** (the reads journal), kept or shared included; an artifact whose published version goes is published to nobody until its owner publishes another. An artifact that keeps earlier revisions loses its title and its layout, and is called by its name until it is written again. It also deletes the copies people hold of the outputs of the task runs that read about the subject, whoever holds them. `export` says how many (`person_artifact_revisions`), never their content. | Know that audit rows are never rewritten: those written earlier (`artifact.write`, `artifact.share` and the like) keep the artifact's name, which may hold the subject's, until the audit log's retention. The match is the discussion and the moment, not the text: a revision written before the first read stays, even if a person typed the subject's name into it. |
+| The retention pass | Also erases an artifact nobody kept whose discussion no longer exists, 30 days after its last write (the state a keep undone during a deletion could leave). A store that refuses leaves it for the next pass, with a `person_artifacts.orphan_kept` log line. It also erases the copies of tickets' outputs whose owner has held no role in the organisation for 30 days (`left_copies` in its log line): nobody has read them since that day, and the ticket keeps the original. | A person whose membership ended by mistake finds their copies when they are back within the 30 days, shared with nobody: they share again. Later, they share the output again from the ticket. |
+| Uninstalling an assistant | Both erasures are the installation's: once it is uninstalled they answer 404 (403 to someone removed from the organisation), as they already did for its conversations, and the artifacts people kept from it stay. | Before uninstalling, tell its people to erase what they want gone. Afterwards each of them still erases theirs one by one (`DELETE /api/v1/artifacts/{id}`, or the console's Artifacts page). |
+| `artifact_heads.installation_id` (migration `5e2a8c4d9f17`) | A head remembers which assistant's discussion wrote it, so that the erasures find it once the discussion is gone. The migration fills it from the discussions that still exist. A head whose discussion was already deleted when the migration ran (only a deployment that followed `main` between these stories can hold one) has none: the erasures by user and by subject do not reach it. | Its owner sees it in `GET /api/v1/me/artifacts` and erases it with `DELETE /api/v1/artifacts/{id}`. |
+| `artifact_heads.source_work_item_id`, `artifact_heads.owner_left_at` and `artifacts.source_version` (migration `8d4b2f6e1a35`) | A person who reads a ticket may share one of its outputs: they then hold a copy, whose file is under their own key in the object store. Additive; going down deletes the copies' rows, not their files. Deleting a ticket's row directly in the database deletes its copies' rows and leaves their files too. | Nothing. To undo the version, erase the copies first (`DELETE /api/v1/artifacts/{id}`), or remove their files by hand. |
 
 ## Upgrading past 0.32.2: each project routes its own notices
 

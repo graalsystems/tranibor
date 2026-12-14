@@ -40,9 +40,9 @@ export function CataloguePurpose({ kind }: { kind: CatalogueKind }) {
     <aside
       aria-labelledby={id}
       data-testid="catalogue-purpose"
-      className="max-w-3xl space-y-1.5 rounded-md border border-accent-line bg-accent-soft px-4 py-3 text-sm"
+      className="max-w-3xl space-y-1.5 rounded-md border border-primary-line bg-primary-subtle px-4 py-3 text-sm"
     >
-      <p id={id} className="font-semibold text-accent-strong">
+      <p id={id} className="font-semibold text-primary-text">
         {t(purpose.title)}
       </p>
       <p>{t(purpose.who)}</p>

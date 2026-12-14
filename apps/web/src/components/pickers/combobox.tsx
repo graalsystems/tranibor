@@ -219,7 +219,7 @@ function Options({
               onChoose(row);
             }}
             onKeyDown={(event) => event.key === "Enter" && onChoose(row)}
-            className="flex min-h-8 cursor-pointer flex-col justify-center rounded px-2 py-1 text-[13px] text-ink aria-selected:font-medium data-active:bg-accent-soft pointer-coarse:min-h-11"
+            className="flex min-h-8 cursor-pointer flex-col justify-center rounded px-2 py-1 text-[13px] text-ink aria-selected:font-medium data-active:bg-primary-subtle pointer-coarse:min-h-11"
           >
             <span className="truncate" data-verbatim={row.typed ? undefined : true}>
               {row.label}
@@ -424,7 +424,7 @@ export function MultiCombobox({
         role="presentation"
         className={cn(
           FIELD,
-          "flex min-h-8 flex-wrap items-center gap-1 py-0.5 focus-within:border-accent",
+          "flex min-h-8 flex-wrap items-center gap-1 py-0.5 focus-within:border-primary",
           control.disabled && "cursor-not-allowed bg-surface-sunken",
           control["aria-invalid"] && "border-danger",
         )}

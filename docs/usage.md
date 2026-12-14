@@ -4850,7 +4850,8 @@ proposes to remember appears as a card to confirm or reject. When a source needs
 answer carries a *Connect* link. *Memory, accounts and tasks* (one page per assistant) holds:
 
 - *Memory*: what the assistant remembers, per space and per subject; confirm, reject, pin, delete, forget a
-  space, export it, or erase everything about you;
+  space, export it, or erase everything about you (the artifacts the assistant wrote for you too, kept and
+  shared ones included, and the outputs of tickets you shared, whichever assistant you ask);
 - *Connected accounts*: connect through the source's own consent page, or revoke;
 - *Tasks*: subscribe to a task on a cron and a time zone, run it now, pause or unsubscribe;
 - *Inbox*: what your tasks delivered;

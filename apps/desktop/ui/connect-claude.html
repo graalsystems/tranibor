@@ -4,17 +4,18 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Connect Claude</title>
+  <link rel="stylesheet" href="graal.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main>
+  <main class="g-container">
     <h1>Connect Claude</h1>
     <p>Your agents use your own Claude subscription, on this computer. This window is part of the app: no page of the console can read what you type here.</p>
     <p>In a terminal, run <code>claude setup-token</code>, sign in with Anthropic as it asks, then paste what it prints.</p>
     <form id="form" autocomplete="off">
-      <label for="token">The token</label>
-      <input id="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <button type="submit">Connect</button>
+      <label class="g-label" for="token">The token</label>
+      <input class="g-input" id="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button class="g-btn g-btn--primary" type="submit">Connect</button>
     </form>
     <p id="message" role="status"></p>
   </main>

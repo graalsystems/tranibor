@@ -69,11 +69,12 @@ class RunnerSettings(BaseSettings):
     #: StageInput: the orchestrator exchanged the credential's refresh token for it, short-lived.
     remote_token: str = Field(default="", validation_alias="TRANIBOR_RUN_REMOTE_TOKEN")
     #: Where the run executes, as the daemon of a personal outpost says it when it starts the runner for a run
-    #: it claimed (ADR 0262, ADR 0264 §2): `outpost:<id>`. No other executor sets it.
+    #: it claimed (ADR 0262, ADR 0264 §2): `outpost:<id>`; or `platform`, which the platform's executor says
+    #: for a run on a subscription its work owner lent to it (ADR 0297 §5). Nothing else sets it.
     run_place: str = Field(default="", validation_alias="TRANIBOR_RUN_PLACE")
     #: Where the run's model credential comes from (ADR 0264 §1): `gateway`, every run but one, or
-    #: `subscription`, its person's own, which the runner refuses anywhere but at an outpost (`run_place`) and
-    #: whose token never reaches the platform (`tranibor_runner.subscription`).
+    #: `subscription`, its person's own, which the runner refuses anywhere but at one of those two places
+    #: (`run_place`) and whose token it keeps out of everything it sends (`tranibor_runner.subscription`).
     run_credential: RunCredential = Field(
         default=RunCredential.GATEWAY, validation_alias="TRANIBOR_RUN_CREDENTIAL"
     )

@@ -1,0 +1,15 @@
+{
+  "name": "legacy-graal-names-without-schema-version",
+  "description": "No schema_version but only graal role names (danger, info are solid roles there): read as graal, nothing moves",
+  "op": "normalise",
+  "theme": {
+    "id": "graal-names",
+    "tokens": {
+      "dark": {
+        "danger": "#FF6363",
+        "info": "#60A5FA"
+      },
+      "light": {}
+    }
+  }
+}

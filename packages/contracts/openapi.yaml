@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.32.2
+  version: 0.32.3
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -2480,12 +2480,13 @@ paths:
       operationId: listWorkItemArtifacts
       description: >-
         The revisions of the work item's artifacts (ADR 0049), by name then version, one page at a time
-        (ADR 0206): its type, media type, size, sha256 digest and the run that produced it.
+        (ADR 0206): its type, media type, size, sha256 digest and the run that produced it. `my_shares` says
+        which of the outputs on the page the CALLER shares (S95-11, ADR 0295 §14), never that someone else does.
       parameters:
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
       responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactPage" } } } }
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItemArtifactPage" } } } }
         "422": { $ref: "#/components/responses/ValidationError" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -2521,6 +2522,46 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /work-items/{id}/artifacts/{ref}/share:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: ref, in: path, required: true, description: "`name` for the latest revision, `name@version` for a given one", schema: { type: string } }
+    post:
+      tags: [agents]
+      operationId: shareWorkItemArtifact
+      description: >-
+        A person who reads the work item shares one of its outputs with people who may not (S95-11, ADR 0295 §14).
+        The version chosen (`ref`, or `version` of the body; 422 `versions_disagree` when they name two) is COPIED to
+        an artifact of the caller's own, with the same content, type and digest, and published to the subject named;
+        the work item's artifact is not touched, and nothing of the work item is reachable from the copy: a reader
+        is told that it is "an output of a ticket", by the output's name. One artifact per person, work item and
+        output: shared again, the same one gains a reader of the version published (409 `already_published` for
+        another version). Everything after goes through `/artifacts/{id}`: its grants, its erasure, and publishing a
+        later version of the work item's output (`POST /artifacts/{id}/publish` with `source_version`).
+
+
+        Refused in this order: whoever does not read the work item now, as by its content route (404 when it does not
+        exist or a restricted base marks it that they do not read, 403 without a role on its project); a machine
+        account (403 `not_a_person`); a person with a role in a project only (403 `organisation_role_required`: an
+        artifact is held by a member of the organisation); a version the work item does not have (404); an output no
+        copy is made of (422: `handed`, a file given to the work item; `type`, a level, a metric, a key-value or a
+        diff; `too_large`, over 10 MiB); then what any share refuses (`shareArtifact`), the version named being the
+        work item's. The copy is `restricted` when a restricted base marks the work item (ADR 0114), and takes the
+        second confirmation. 409 also when the output no longer matches its digest; 422 `too_many` past 50 outputs of
+        one work item. 201 for a new grant, 200 for one that existed. One audit row (`artifact.share`), which names
+        the work item.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactGrantCreate" } } }
+      responses:
+        "200": { description: The grant existed; nothing changed, content: { application/json: { schema: { $ref: "#/components/schemas/SharedOutput" } } } }
+        "201": { description: Shared, content: { application/json: { schema: { $ref: "#/components/schemas/SharedOutput" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "No role on the work item's project (no `code`), or `code` is `not_a_person`, `organisation_role_required`, `sharing_off` or `restricted_not_shared`.", content: { application/problem+json: { schema: { anyOf: [{ $ref: "#/components/schemas/ArtifactSharingRefused" }, { $ref: "#/components/schemas/Problem" }] } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `restricted_confirmation_required` (with `version`, the work item's, and `restricted_sources`), `already_published` or `too_many_grants`; none when the content no longer matches its digest.", content: { application/problem+json: { schema: { anyOf: [{ $ref: "#/components/schemas/ArtifactSharingRefused" }, { $ref: "#/components/schemas/Problem" }] } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "502": { description: "The object store did not take the copy: nothing was shared.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /work-items/{id}/files:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     post:
@@ -5644,10 +5685,21 @@ paths:
         Erasure by user (ADR 0133 point 6): removes what belongs to the caller in the installation, whatever the
         audience says today: their conversations with the transcripts, their `user` and `user_subject` memories, and
         (lot 2) their connected accounts and delegations. Journaled in the audit log. The reads journal keeps its lines.
+        The artifacts the installation's discussions wrote for the caller go too, kept or not, shared or not (ADR
+        0295 point 12): the bytes of their files first, then their grants, revisions and heads, so their readers are
+        answered 404; and the grants that name the caller on other people's artifacts of the installation, with the
+        caller's first-read marks. So do all the copies of work items' outputs the caller holds in the organisation,
+        whichever of its assistants is asked, since a copy belongs to none (ADR 0295 point 14). An export is never
+        stored: there is none to erase. `others` counts them (`artifacts` for what the discussions wrote,
+        `artifact_copies` for the copies, and for both together `artifact_revisions`, `artifact_files`,
+        `artifact_grants`, `artifact_grants_received`, `artifact_reads`). 502 when the object store refuses to delete a file: nothing was erased, ask again.
+        Someone removed from the organisation may still ask it for what they left there; 403 to anyone else it
+        holds nothing of, whatever exists.
       responses:
         "200": { description: What was removed, content: { application/json: { schema: { $ref: "#/components/schemas/UserErasure" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "502": { description: The object store refused; nothing was erased, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /orgs/{org}/assistants/{slug}/reads:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -5680,6 +5732,15 @@ paths:
         `by_subject`, else 409). `export` returns every memory of the subject across the installation's users and the
         conversations where it was resolved; `erase` deletes those memories and redacts (or deletes) those
         conversations. Journaled with who did it; the subject's key is recorded as a digest.
+        People's artifacts (ADR 0295 point 12): `erase` deletes the revisions a discussion of the installation wrote
+        once it had read about the subject (the reads journal names the discussion and the moment; a discussion that
+        resolved the subject with no line in the journal loses every revision it wrote), the bytes of their files
+        first. An artifact left with no revision goes with its grants; one whose published version went is published
+        to nobody until its owner publishes another; one written before the read stays. An artifact that keeps
+        earlier revisions loses its title and its layout, the published ones too, and is called by its name until it
+        is written again. The copies people hold of the outputs of the task runs whose reads were about the subject
+        go whole, whoever holds them (point 14). `export` says how many revisions an erasure would delete and lists none: an artifact is its owner's alone. 502 when the object
+        store refuses to delete a file: nothing was erased, ask again.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/SubjectErasureRequest" } } }
@@ -5689,6 +5750,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+        "502": { description: The object store refused; nothing was erased, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /me/conversations:
     get:
       tags: [agents]
@@ -6242,12 +6304,13 @@ paths:
         change (`artifact.unkeep`). Only its owner (404 otherwise). 409 `shared` while a grant names anyone
         (S95-06): sharing keeps, so the owner stops sharing it first. 409 `discussion_gone` once the discussion
         that wrote it no longer exists: the artifact would belong to nothing and never be erased, so its owner
-        erases it instead (`DELETE /artifacts/{id}`).
+        erases it instead (`DELETE /artifacts/{id}`). 409 `from_a_work_item` for a copy of a work item's output
+        (S95-11), which no discussion wrote.
       responses:
         "200": { description: The artifact, no longer kept, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactHead" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
-        "409": { description: "`code` is `shared` (a grant exists: stop sharing first) or `discussion_gone` (the discussion no longer exists: erase it instead).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactKeepRefused" } } } }
+        "409": { description: "`code` is `shared` (a grant exists: stop sharing first) , `discussion_gone` (the discussion no longer exists: erase it instead) or `from_a_work_item` (a copy of a ticket's output: erase it instead).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactKeepRefused" } } } }
   /artifacts/{id}/grants:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -6297,7 +6360,7 @@ paths:
         "200": { description: The grant existed; nothing changed, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactGrants" } } } }
         "201": { description: Shared, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactGrants" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { description: "The organisation does not let this be shared: `code` is `sharing_off` or `restricted_not_shared`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactSharingRefused" } } } }
+        "403": { description: "The organisation does not let this be shared: `code` is `sharing_off` or `restricted_not_shared`. `source_not_readable` (S95-11) for a copy of a ticket's output its owner no longer reads.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactSharingRefused" } } } }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { description: "`code` is `restricted_confirmation_required` (with `version` and `restricted_sources`), `already_published`, `too_many_grants` or `nothing_to_share`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactSharingRefused" } } } }
         "422": { $ref: "#/components/responses/ValidationError" }
@@ -6329,16 +6392,24 @@ paths:
         `not_shared` for an artifact nobody reads: sharing is what publishes first. One audit row for a real
         change (`artifact.publish`); the version already published changes nothing. Only its owner (404 otherwise,
         and for a version the artifact does not have).
+
+
+        For a copy of a work item's output (S95-11, ADR 0295 §14), `source_version` publishes a version of the WORK
+        ITEM's output: it is copied as the artifact's next revision, then published. Its owner must read the work
+        item now (403 `source_not_readable`); 422 `not_from_a_work_item` for another artifact; 404 for a version the
+        work item does not have. A work item marked by a restricted base (ADR 0114) makes the version restricted,
+        whenever it was copied: its readers read nothing from then on, until its owner confirms it here.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactPublish" } } }
       responses:
         "200": { description: The artifact, with its published version, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactHead" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { description: "The organisation does not let this be shared: `code` is `sharing_off` or `restricted_not_shared`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactSharingRefused" } } } }
+        "403": { description: "The organisation does not let this be shared: `code` is `sharing_off` or `restricted_not_shared`. `source_not_readable` (S95-11) for a copy of a ticket's output its owner no longer reads.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactSharingRefused" } } } }
         "404": { $ref: "#/components/responses/NotFound" }
-        "409": { description: "`code` is `restricted_confirmation_required` (with `version` and `restricted_sources`) or `not_shared`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactSharingRefused" } } } }
+        "409": { description: "`code` is `restricted_confirmation_required` (with `version` and `restricted_sources`) or `not_shared`; none when the ticket's output no longer matches its digest.", content: { application/problem+json: { schema: { anyOf: [{ $ref: "#/components/schemas/ArtifactSharingRefused" }, { $ref: "#/components/schemas/Problem" }] } } } }
         "422": { $ref: "#/components/responses/ValidationError" }
+        "502": { description: "The object store did not take the copy: nothing was published.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /artifacts/{id}/versions/{version}:
     parameters:
       - { $ref: "#/components/parameters/Id" }
@@ -9556,101 +9627,121 @@ components:
       description: Unprocessable entity
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
   schemas:
-    ThemeColour: { type: string, pattern: "^#[0-9a-fA-F]{6}$", description: "#rrggbb only: no var(), no name, no alpha, so it is safe to emit as CSS and measurable for contrast" }
+    ThemeColour:
+      type: string
+      pattern: "^(?:#[0-9a-fA-F]{6}|oklch\\((0(\\.\\d{1,4})?|1(\\.0{1,4})?) (0(\\.\\d{1,4})?) ((360|3[0-5]\\d|[12]?\\d?\\d)(\\.\\d{1,3})?)\\))$"
+      description: "Either `#rrggbb` or the strict `oklch(L C H)` form: no var(), no name, no alpha, so it is safe to emit as CSS and measurable for contrast"
     ThemeTokens:
       type: object
       description: >
-        Sparse overrides of the console's colour roles (the names are the `--tranibor-*` custom
-        properties of `theme.css` without the prefix). A role left out keeps the console default.
+        Sparse overrides of the console's colour roles. The property names are the 101 overridable
+        roles of the graal design system (`--g-<role>`, without the prefix), generated from
+        `@graalsystems/theme`. A role left out keeps the console default. The legacy `--tranibor-*` role
+        names are accepted on input until 0.34.0 and normalised to these names by the API: this
+        contract describes the new names only.
       additionalProperties: false
       properties:
-        accent: { $ref: "#/components/schemas/ThemeColour" }
-        accent-hover: { $ref: "#/components/schemas/ThemeColour" }
-        accent-ink: { $ref: "#/components/schemas/ThemeColour" }
-        accent-line: { $ref: "#/components/schemas/ThemeColour" }
-        accent-soft: { $ref: "#/components/schemas/ThemeColour" }
-        accent-strong: { $ref: "#/components/schemas/ThemeColour" }
-        agent-ink: { $ref: "#/components/schemas/ThemeColour" }
+        agent: { $ref: "#/components/schemas/ThemeColour" }
+        agent-foreground: { $ref: "#/components/schemas/ThemeColour" }
         agent-line: { $ref: "#/components/schemas/ThemeColour" }
-        agent-soft: { $ref: "#/components/schemas/ThemeColour" }
-        agent-solid: { $ref: "#/components/schemas/ThemeColour" }
-        cat-1-ink: { $ref: "#/components/schemas/ThemeColour" }
+        agent-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        agent-text: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-black: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-blue: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-bright-black: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-bright-blue: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-bright-cyan: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-bright-green: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-bright-magenta: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-bright-red: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-bright-white: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-bright-yellow: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-cyan: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-green: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-magenta: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-red: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-white: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-yellow: { $ref: "#/components/schemas/ThemeColour" }
+        background: { $ref: "#/components/schemas/ThemeColour" }
+        border: { $ref: "#/components/schemas/ThemeColour" }
+        cat-1: { $ref: "#/components/schemas/ThemeColour" }
         cat-1-line: { $ref: "#/components/schemas/ThemeColour" }
-        cat-1-soft: { $ref: "#/components/schemas/ThemeColour" }
-        cat-1-solid: { $ref: "#/components/schemas/ThemeColour" }
-        cat-2-ink: { $ref: "#/components/schemas/ThemeColour" }
+        cat-1-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        cat-1-text: { $ref: "#/components/schemas/ThemeColour" }
+        cat-2: { $ref: "#/components/schemas/ThemeColour" }
         cat-2-line: { $ref: "#/components/schemas/ThemeColour" }
-        cat-2-soft: { $ref: "#/components/schemas/ThemeColour" }
-        cat-2-solid: { $ref: "#/components/schemas/ThemeColour" }
-        cat-3-ink: { $ref: "#/components/schemas/ThemeColour" }
+        cat-2-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        cat-2-text: { $ref: "#/components/schemas/ThemeColour" }
+        cat-3: { $ref: "#/components/schemas/ThemeColour" }
         cat-3-line: { $ref: "#/components/schemas/ThemeColour" }
-        cat-3-soft: { $ref: "#/components/schemas/ThemeColour" }
-        cat-3-solid: { $ref: "#/components/schemas/ThemeColour" }
-        cat-4-ink: { $ref: "#/components/schemas/ThemeColour" }
+        cat-3-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        cat-3-text: { $ref: "#/components/schemas/ThemeColour" }
+        cat-4: { $ref: "#/components/schemas/ThemeColour" }
         cat-4-line: { $ref: "#/components/schemas/ThemeColour" }
-        cat-4-soft: { $ref: "#/components/schemas/ThemeColour" }
-        cat-4-solid: { $ref: "#/components/schemas/ThemeColour" }
-        cat-5-ink: { $ref: "#/components/schemas/ThemeColour" }
+        cat-4-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        cat-4-text: { $ref: "#/components/schemas/ThemeColour" }
+        cat-5: { $ref: "#/components/schemas/ThemeColour" }
         cat-5-line: { $ref: "#/components/schemas/ThemeColour" }
-        cat-5-soft: { $ref: "#/components/schemas/ThemeColour" }
-        cat-5-solid: { $ref: "#/components/schemas/ThemeColour" }
-        cat-6-ink: { $ref: "#/components/schemas/ThemeColour" }
+        cat-5-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        cat-5-text: { $ref: "#/components/schemas/ThemeColour" }
+        cat-6: { $ref: "#/components/schemas/ThemeColour" }
         cat-6-line: { $ref: "#/components/schemas/ThemeColour" }
-        cat-6-soft: { $ref: "#/components/schemas/ThemeColour" }
-        cat-6-solid: { $ref: "#/components/schemas/ThemeColour" }
-        cat-7-ink: { $ref: "#/components/schemas/ThemeColour" }
+        cat-6-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        cat-6-text: { $ref: "#/components/schemas/ThemeColour" }
+        cat-7: { $ref: "#/components/schemas/ThemeColour" }
         cat-7-line: { $ref: "#/components/schemas/ThemeColour" }
-        cat-7-soft: { $ref: "#/components/schemas/ThemeColour" }
-        cat-7-solid: { $ref: "#/components/schemas/ThemeColour" }
-        cat-8-ink: { $ref: "#/components/schemas/ThemeColour" }
+        cat-7-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        cat-7-text: { $ref: "#/components/schemas/ThemeColour" }
+        cat-8: { $ref: "#/components/schemas/ThemeColour" }
         cat-8-line: { $ref: "#/components/schemas/ThemeColour" }
-        cat-8-soft: { $ref: "#/components/schemas/ThemeColour" }
-        cat-8-solid: { $ref: "#/components/schemas/ThemeColour" }
+        cat-8-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        cat-8-text: { $ref: "#/components/schemas/ThemeColour" }
+        chart-1: { $ref: "#/components/schemas/ThemeColour" }
+        chart-2: { $ref: "#/components/schemas/ThemeColour" }
+        chart-3: { $ref: "#/components/schemas/ThemeColour" }
+        chart-4: { $ref: "#/components/schemas/ThemeColour" }
+        chart-5: { $ref: "#/components/schemas/ThemeColour" }
         danger: { $ref: "#/components/schemas/ThemeColour" }
-        failed-ink: { $ref: "#/components/schemas/ThemeColour" }
-        failed-line: { $ref: "#/components/schemas/ThemeColour" }
-        failed-soft: { $ref: "#/components/schemas/ThemeColour" }
-        failed-solid: { $ref: "#/components/schemas/ThemeColour" }
-        focus: { $ref: "#/components/schemas/ThemeColour" }
+        danger-foreground: { $ref: "#/components/schemas/ThemeColour" }
+        danger-line: { $ref: "#/components/schemas/ThemeColour" }
+        danger-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        danger-text: { $ref: "#/components/schemas/ThemeColour" }
+        foreground: { $ref: "#/components/schemas/ThemeColour" }
         info: { $ref: "#/components/schemas/ThemeColour" }
         info-line: { $ref: "#/components/schemas/ThemeColour" }
-        info-soft: { $ref: "#/components/schemas/ThemeColour" }
-        ink: { $ref: "#/components/schemas/ThemeColour" }
-        ink-muted: { $ref: "#/components/schemas/ThemeColour" }
-        ink-placeholder: { $ref: "#/components/schemas/ThemeColour" }
-        ink-subtle: { $ref: "#/components/schemas/ThemeColour" }
-        inverse: { $ref: "#/components/schemas/ThemeColour" }
-        inverse-hover: { $ref: "#/components/schemas/ThemeColour" }
-        inverse-ink: { $ref: "#/components/schemas/ThemeColour" }
-        line: { $ref: "#/components/schemas/ThemeColour" }
-        line-strong: { $ref: "#/components/schemas/ThemeColour" }
-        neutral-ink: { $ref: "#/components/schemas/ThemeColour" }
+        info-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        info-text: { $ref: "#/components/schemas/ThemeColour" }
+        input: { $ref: "#/components/schemas/ThemeColour" }
+        muted-foreground: { $ref: "#/components/schemas/ThemeColour" }
+        neutral: { $ref: "#/components/schemas/ThemeColour" }
         neutral-line: { $ref: "#/components/schemas/ThemeColour" }
-        neutral-soft: { $ref: "#/components/schemas/ThemeColour" }
-        neutral-solid: { $ref: "#/components/schemas/ThemeColour" }
-        ok: { $ref: "#/components/schemas/ThemeColour" }
-        raised: { $ref: "#/components/schemas/ThemeColour" }
-        retrying-ink: { $ref: "#/components/schemas/ThemeColour" }
-        retrying-line: { $ref: "#/components/schemas/ThemeColour" }
-        retrying-soft: { $ref: "#/components/schemas/ThemeColour" }
-        retrying-solid: { $ref: "#/components/schemas/ThemeColour" }
-        running-ink: { $ref: "#/components/schemas/ThemeColour" }
-        running-line: { $ref: "#/components/schemas/ThemeColour" }
-        running-soft: { $ref: "#/components/schemas/ThemeColour" }
-        running-solid: { $ref: "#/components/schemas/ThemeColour" }
+        neutral-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        neutral-text: { $ref: "#/components/schemas/ThemeColour" }
+        popover: { $ref: "#/components/schemas/ThemeColour" }
+        primary: { $ref: "#/components/schemas/ThemeColour" }
+        primary-foreground: { $ref: "#/components/schemas/ThemeColour" }
+        primary-hover: { $ref: "#/components/schemas/ThemeColour" }
+        primary-line: { $ref: "#/components/schemas/ThemeColour" }
+        primary-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        primary-text: { $ref: "#/components/schemas/ThemeColour" }
+        ring: { $ref: "#/components/schemas/ThemeColour" }
+        scheduled: { $ref: "#/components/schemas/ThemeColour" }
+        scheduled-line: { $ref: "#/components/schemas/ThemeColour" }
+        scheduled-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        scheduled-text: { $ref: "#/components/schemas/ThemeColour" }
         sidebar: { $ref: "#/components/schemas/ThemeColour" }
-        succeeded-ink: { $ref: "#/components/schemas/ThemeColour" }
-        succeeded-line: { $ref: "#/components/schemas/ThemeColour" }
-        succeeded-soft: { $ref: "#/components/schemas/ThemeColour" }
-        succeeded-solid: { $ref: "#/components/schemas/ThemeColour" }
-        surface: { $ref: "#/components/schemas/ThemeColour" }
-        surface-muted: { $ref: "#/components/schemas/ThemeColour" }
-        surface-sunken: { $ref: "#/components/schemas/ThemeColour" }
-        waiting-ink: { $ref: "#/components/schemas/ThemeColour" }
-        waiting-line: { $ref: "#/components/schemas/ThemeColour" }
-        waiting-soft: { $ref: "#/components/schemas/ThemeColour" }
-        waiting-solid: { $ref: "#/components/schemas/ThemeColour" }
-        warn: { $ref: "#/components/schemas/ThemeColour" }
+        subtle-foreground: { $ref: "#/components/schemas/ThemeColour" }
+        success: { $ref: "#/components/schemas/ThemeColour" }
+        success-line: { $ref: "#/components/schemas/ThemeColour" }
+        success-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        success-text: { $ref: "#/components/schemas/ThemeColour" }
+        surface-1: { $ref: "#/components/schemas/ThemeColour" }
+        surface-2: { $ref: "#/components/schemas/ThemeColour" }
+        surface-3: { $ref: "#/components/schemas/ThemeColour" }
+        warning: { $ref: "#/components/schemas/ThemeColour" }
+        warning-line: { $ref: "#/components/schemas/ThemeColour" }
+        warning-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        warning-text: { $ref: "#/components/schemas/ThemeColour" }
     ThemeAsset:
       type: string
       pattern: "^/api/v1/[A-Za-z0-9/_.-]{1,200}$"
@@ -9676,6 +9767,7 @@ components:
       required: [id, product_name, default_mode, tokens]
       additionalProperties: false
       properties:
+        schema_version: { type: integer, const: 1, description: "Emitted by `@graalsystems/theme`'s `resolve()`; absent in themes built before the graal design system" }
         id: { type: string, pattern: "^[a-z0-9][a-z0-9_-]{0,63}$", description: "`default` in the community edition" }
         product_name: { type: string, minLength: 1, maxLength: 40, description: "The wordmark text and the document-title suffix" }
         default_mode: { type: string, enum: [dark, light], description: "The mode used when the person has no preference" }
@@ -15830,6 +15922,9 @@ components:
         conversations_redacted: { type: integer }
         conversations_deleted: { type: integer }
         task_artifacts_erased: { type: integer, description: "The artifacts of the task runs whose reads were about the subject, deleted." }
+        person_artifact_revisions: { type: integer, description: "`export`: how many revisions of people's artifacts an erasure would delete, the copies of the outputs of the task runs that read about the subject included (ADR 0295 points 12 and 14). A number, never a list: an artifact is its owner's alone." }
+        person_artifact_revisions_erased: { type: integer, description: "`erase`: the revisions of people's artifacts written in a discussion once it had read about the subject, and the copies of the outputs of the task runs that read about it, deleted." }
+        person_artifacts_erased: { type: integer, description: "`erase`: of the artifacts those revisions belonged to, those left with no revision, deleted with their grants." }
     UserErasure:
       type: object
       required: [conversations, memory_stores, memory_facts, memory_profiles]
@@ -15838,7 +15933,7 @@ components:
         memory_stores: { type: integer }
         memory_facts: { type: integer }
         memory_profiles: { type: integer }
-        others: { type: object, additionalProperties: { type: integer } }
+        others: { type: object, additionalProperties: { type: integer }, description: "What the other holders of a person's data removed, by name: `connected_accounts`, `delegations`, `task_subscriptions`, `task_artifacts`, and of the person's artifacts (ADR 0295 points 12 and 14) `artifacts`, `artifact_copies` (copies of work items' outputs, in the whole organisation), `artifact_revisions`, `artifact_files`, `artifact_grants`, `artifact_grants_received`, `artifact_reads`." }
     MemorySubject:
       type: object
       required: [type, key]
@@ -18380,11 +18475,51 @@ components:
         meta: { $ref: "#/components/schemas/PageMeta" }
     ArtifactPage:
       type: object
-      description: One page of a work item's artifact revisions, by name then version (ADR 0206).
+      description: One page of the revisions of an artifact a person holds, the newest first (ADR 0206).
       required: [items, meta]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/Artifact" } }
         meta: { $ref: "#/components/schemas/PageMeta" }
+    WorkItemArtifactPage:
+      type: object
+      description: One page of a work item's artifact revisions, by name then version (ADR 0206).
+      required: [items, meta]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Artifact" } }
+        my_shares: { type: array, items: { $ref: "#/components/schemas/MyArtifactShare" }, description: "S95-11 (ADR 0295 §14): which of the outputs on this page the CALLER shares; empty for a machine account. Never that another person shares one." }
+        org: { type: string, description: "S95-11: the slug of the work item's organisation: whose members and projects an output is shared with, and whose `artifacts.sharing` decides." }
+        meta: { $ref: "#/components/schemas/PageMeta" }
+    MyArtifactShare:
+      type: object
+      description: "The caller's own share of a work item's output (S95-11): their artifact, and the version of the WORK ITEM's output its readers read."
+      required: [output, artifact_id]
+      properties:
+        output: { type: string, description: "The output's name." }
+        artifact_id: { type: string, description: "The caller's artifact: `GET /artifacts/{id}`, its grants, its erasure." }
+        published_version: { type: [integer, "null"], description: "The work item's version its readers read; null when none is published." }
+        suspended: { type: boolean, default: false, description: "Its readers read nothing: a restricted base marked the work item since it was published (ADR 0114). Its owner confirms the version, or publishes another." }
+    ArtifactTicketSource:
+      type: object
+      description: "The work item's output an artifact was copied from (S95-11, ADR 0295 §14), told to its OWNER only: a reader is told \"an output of a ticket\". The five fields that name the work item are null once its owner no longer reads it: what is published stays shared, and nothing more is shared or published from it. The versions are the work item's, which the artifact's do not follow."
+      required: [output, readable]
+      properties:
+        output: { type: string }
+        readable: { type: boolean, description: "Whether its owner reads the work item now." }
+        work_item_id: { type: [string, "null"] }
+        key: { type: [string, "null"] }
+        title: { type: [string, "null"] }
+        project: { type: [string, "null"], description: "The slug of the work item's project." }
+        latest_version: { type: [integer, "null"], description: "The work item's latest version of the output." }
+        version: { type: [integer, "null"], description: "The work item's version the artifact's latest revision copies." }
+        published_version: { type: [integer, "null"], description: "The work item's version its readers read." }
+        suspended: { type: boolean, default: false, description: "Its readers read nothing: a restricted base marked the work item since it was published." }
+    SharedOutput:
+      type: object
+      description: "What sharing a work item's output made (S95-11): the caller's artifact, and who reads it."
+      required: [artifact, grants]
+      properties:
+        artifact: { $ref: "#/components/schemas/ArtifactHead" }
+        grants: { $ref: "#/components/schemas/ArtifactGrants" }
     ArtifactHead:
       type: object
       description: "A named output a person holds (S95-02, ADR 0295), with what its latest revision is; never a content."
@@ -18396,7 +18531,8 @@ components:
         name: { type: string, description: "The output's name, unique in the discussion that wrote it." }
         title: { type: [string, "null"] }
         layout: { type: [string, "null"], enum: [document, slides, sheet, null], description: "How the content is laid out: a fact of display, not a type." }
-        origin: { type: string, description: "The id of the discussion that first wrote it; it may name a discussion that no longer exists." }
+        origin: { type: string, description: "The id of the discussion that first wrote it; it may name a discussion that no longer exists. For a copy of a work item's output (S95-11), `work-item:<id>`." }
+        source: { anyOf: [{ $ref: "#/components/schemas/ArtifactTicketSource" }, { type: "null" }], description: "S95-11 (ADR 0295 §14): the ticket's output it was copied from; null for what an assistant wrote. A reader is not told it." }
         origin_exists: { type: boolean, default: false, description: "S95-04: whether the discussion `origin` names still exists; false once it was erased, which only a kept artifact outlives." }
         kept: { type: boolean, default: false, description: "S95-04 (ADR 0295 §6): whether its owner kept it. A kept artifact outlives its discussion; one that is not is erased with it." }
         kept_at: { type: [string, "null"], format: date-time, description: "Since when it is kept; null when it is not." }
@@ -18440,6 +18576,7 @@ components:
         title: { type: [string, "null"] }
         layout: { type: [string, "null"], enum: [document, slides, sheet, null] }
         origin: { type: string }
+        source: { anyOf: [{ $ref: "#/components/schemas/ArtifactTicketSource" }, { type: "null" }], description: "S95-11 (ADR 0295 §14): the ticket's output it was copied from; null for what an assistant wrote. A reader is not told it." }
         origin_exists: { type: boolean, default: false, description: "S95-04: whether the discussion `origin` names still exists; false once it was erased, which only a kept artifact outlives." }
         kept: { type: boolean, default: false, description: "S95-04 (ADR 0295 §6): whether its owner kept it. A kept artifact outlives its discussion; one that is not is erased with it." }
         kept_at: { type: [string, "null"], format: date-time, description: "Since when it is kept; null when it is not." }
@@ -18533,10 +18670,10 @@ components:
         confirm_restricted: { type: boolean, default: false, description: "The second confirmation a restricted version takes (ADR 0295 §10), given for the `version` named: 422 without one." }
     ArtifactPublish:
       type: object
-      description: "The version the readers read from now on (S95-06, ADR 0295 §9)."
-      required: [version]
+      description: "The version the readers read from now on (S95-06, ADR 0295 §9): one of `version` and `source_version`, not both (422)."
       properties:
-        version: { type: integer, minimum: 1 }
+        version: { type: [integer, "null"], minimum: 1, description: "One of the artifact's own versions." }
+        source_version: { type: [integer, "null"], minimum: 1, description: "S95-11 (ADR 0295 §14): for a copy of a work item's output, a version of the WORK ITEM's, copied first." }
         confirm_restricted: { type: boolean, default: false, description: "The second confirmation a restricted version takes (ADR 0295 §10)." }
     ArtifactSharingRefused:
       type: object
@@ -18548,13 +18685,13 @@ components:
         status: { type: integer }
         detail: { type: string }
         instance: { type: string }
-        code: { type: string, enum: [sharing_off, restricted_not_shared, restricted_confirmation_required, already_published, too_many_grants, nothing_to_share, not_shared] }
+        code: { type: string, enum: [sharing_off, restricted_not_shared, restricted_confirmation_required, already_published, too_many_grants, nothing_to_share, not_shared, source_not_readable, not_a_person, organisation_role_required] }
         version: { type: integer, description: "The version the refusal is about, when it is about one." }
         published_version: { type: integer, description: "With `already_published`: the version that is published." }
         restricted_sources: { type: array, items: { type: string }, description: "With `restricted_confirmation_required`: the labels of the restricted sources the version's provenance names; empty when the restricted read names no source." }
     ArtifactKeepRefused:
       type: object
-      description: "The body of a refused `unkeepArtifact` (S95-04, S95-06): `code` says which of the two reasons it is."
+      description: "The body of a refused `unkeepArtifact` (S95-04, S95-06): `code` says which reason it is."
       required: [type, title, status, code]
       properties:
         type: { type: string }
@@ -18562,7 +18699,7 @@ components:
         status: { type: integer }
         detail: { type: string }
         instance: { type: string }
-        code: { type: string, enum: [shared, discussion_gone] }
+        code: { type: string, enum: [shared, discussion_gone, from_a_work_item] }
     TimelinePage:
       type: object
       description: One page of a work item's timeline, oldest first (ADR 0206).

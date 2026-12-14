@@ -138,6 +138,7 @@ import skillCatalogueFile from "./skill-catalogue.json";
 import { proceduresApi } from "./procedures";
 import { mockPage } from "./paging";
 import { DECK, MEMO, WORKBOOK } from "./office-samples";
+import { artifactSharingApi, mySharesOf, SHARED_SOURCE, type HeldArtifact } from "./artifact-sharing";
 
 export { peopleOpsFixtures };
 
@@ -4157,12 +4158,25 @@ const MOCK_NOTES_V1 = "# Release notes 0.31\n\n## What is new\n\n- Ask writes do
 const MOCK_NOTES_V2 = MOCK_NOTES_V1.replace("No migration to run by hand.", "One migration runs at start-up; nothing to do by hand.");
 const MOCK_NOTES_SOURCE: Record<number, string> = { 1: MOCK_NOTES_V1, 2: MOCK_NOTES_V2 };
 const MOCK_NOTES_ID = "a-release-notes";
+/** What its discussion had read when a version was written (S95-05): references and labels, never a content. */
+const MOCK_NOTES_PROVENANCE: Artifact["provenance"] = {
+  sources: [
+    { kind: "knowledge", ref: { base: "engineering-handbook", document: "d-release-policy", version: "3" }, label: "Release policy", restricted: false },
+    { kind: "connector", ref: { connector: "github", operation: "list_pull_requests" }, label: "github · list_pull_requests", restricted: false },
+    { kind: "web", ref: { host: "semver.org" }, label: "semver.org", restricted: false },
+  ],
+  truncated: false,
+  tainted: false,
+};
 const mockNotesVersion = (version: number, minutesAgo: number): Artifact => ({
   ...artifactOf("release-notes-0-31", version, "markdown", "markdown", "text/markdown", MOCK_NOTES_SOURCE[version]!.length, "assistant:c-release-notes", "", minutesAgo),
   produced_by: { run_id: "assistant:c-release-notes", stage: null, attempt: null, agent: null, agent_version: null },
+  provenance: MOCK_NOTES_PROVENANCE,
+  restricted: false,
 });
 const mockNotes = {
   id: MOCK_NOTES_ID,
+  org: "acme",
   name: "release-notes-0-31",
   title: "Release notes 0.31",
   layout: "document" as "document" | "slides" | "sheet",
@@ -4175,11 +4189,20 @@ const mockNotes = {
   media_type: "text/markdown",
   size: MOCK_NOTES_V2.length,
   restricted: false,
+  // Shared with nobody until the demo person shares it (S95-07): the first share publishes a version.
+  shared: false,
+  published_version: null as number | null,
+  published_at: null as string | null,
   created_at: iso(60 * 50),
   updated_at: iso(60 * 49),
   versions: { items: [mockNotesVersion(2, 60 * 49), mockNotesVersion(1, 60 * 50)], meta: { has_more: false } },
+  // The ticket's output it is a copy of (S95-11): none, an assistant wrote it.
+  source: null as HeldArtifact["source"],
 };
-/** A second kept artifact (S95-04): slides whose discussion was erased since, which only a kept one outlives. */
+/**
+ * A second kept artifact (S95-04): slides whose discussion was erased since, which only a kept one outlives. Its
+ * version is restricted (S95-05): its discussion had read a restricted base, so sharing it asks twice (S95-07).
+ */
 const MOCK_REVIEW_SOURCE = "# Quarterly review\n\nWhat shipped\n\n# Next quarter\n\n- Sharing an artifact with a colleague\n";
 const mockReview: typeof mockNotes = {
   ...mockNotes,
@@ -4192,10 +4215,27 @@ const mockReview: typeof mockNotes = {
   kept_at: iso(60 * 24 * 20),
   version: 1,
   size: MOCK_REVIEW_SOURCE.length,
+  restricted: true,
   created_at: iso(60 * 24 * 21),
   updated_at: iso(60 * 24 * 21),
   versions: {
-    items: [{ ...mockNotesVersion(1, 60 * 24 * 21), name: "quarterly-review", size: MOCK_REVIEW_SOURCE.length, produced_by: { run_id: "assistant:c-erased", stage: null, attempt: null, agent: null, agent_version: null } }],
+    items: [
+      {
+        ...mockNotesVersion(1, 60 * 24 * 21),
+        name: "quarterly-review",
+        size: MOCK_REVIEW_SOURCE.length,
+        produced_by: { run_id: "assistant:c-erased", stage: null, attempt: null, agent: null, agent_version: null },
+        restricted: true,
+        provenance: {
+          sources: [
+            { kind: "knowledge", ref: { base: "board-minutes", document: "d-q3", version: "1" }, label: "Board minutes", restricted: true },
+            { kind: "file", ref: { file: "f-roadmap" }, label: "roadmap.xlsx", restricted: false },
+          ],
+          truncated: false,
+          tainted: true,
+        },
+      },
+    ],
     meta: { has_more: false },
   },
 };
@@ -4204,6 +4244,31 @@ let mockArtifacts = [mockNotes, mockReview];
 /** A head as a listing gives it: without its versions. */
 const mockHeadOf = (artifact: typeof mockNotes) => Object.fromEntries(Object.entries(artifact).filter(([key]) => key !== "versions"));
 const MOCK_ARTIFACT_SOURCE: Record<string, Record<number, string>> = { [MOCK_NOTES_ID]: MOCK_NOTES_SOURCE, [mockReview.id]: { 1: MOCK_REVIEW_SOURCE } };
+/** A copy of an output of a ticket, held by the demo person from its first share (S95-11): no version copied yet. */
+function mockCopyOf(item: string, revision: Artifact): typeof mockNotes {
+  const ticket = ticketDetaille(item);
+  const id = `a-${item}-${revision.name}`.replaceAll("_", "-");
+  const copy: typeof mockNotes = {
+    ...mockNotes,
+    id,
+    name: revision.name,
+    title: revision.name,
+    origin: `work-item:${item}`,
+    origin_exists: false,
+    kept: true,
+    kept_at: iso(0),
+    version: 0,
+    type: revision.type,
+    media_type: revision.media_type,
+    size: revision.size,
+    created_at: iso(0),
+    updated_at: iso(0),
+    versions: { items: [], meta: { has_more: false } },
+    source: { output: revision.name, readable: true, work_item_id: item, key: ticket.tracker_key, title: ticket.title, project: ticket.project_slug, latest_version: null, version: null, published_version: null, suspended: false },
+  };
+  mockArtifacts = [copy, ...mockArtifacts];
+  return copy;
+}
 const mockNotesMessages = [
   { role: "user", content: "Draft the release notes for 0.31 as a document." },
   { role: "assistant", content: "The notes are written: what is new, and how to upgrade.", response: 1, artifacts: [{ id: MOCK_NOTES_ID, name: mockNotes.name, title: mockNotes.title, version: 1, layout: mockNotes.layout }] },
@@ -4214,7 +4279,10 @@ const mockNotesMessages = [
 /** A version of the demo's artifact as a file: its Markdown for `md`, a sample Office file otherwise. */
 export async function mockArtifactExport(id: string, version: number, format?: string): Promise<Blob> {
   await new Promise((resolve) => setTimeout(resolve, 40));
-  const source = MOCK_ARTIFACT_SOURCE[id]?.[version];
+  // A copy of a ticket's output says what the ticket's version of the same digest says (S95-11).
+  const copied = mockArtifacts.find((each) => each.id === id && each.source)?.versions.items.find((each) => each.version === version)?.digest;
+  const ticket = copied && artifacts.find((each) => each.digest === copied);
+  const source = ticket ? String(ARTIFACT_CONTENT[`${ticket.name}@${ticket.version}`]?.[1]() ?? "") : (MOCK_ARTIFACT_SOURCE[id] ?? SHARED_SOURCE[id])?.[version];
   if (source === undefined) {
     const { ApiError } = await import("@/lib/api");
     throw new ApiError(404, { title: "Not found", detail: `Artifact ${id}@${version}` });
@@ -4368,6 +4436,18 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     const items = mockArtifacts.filter((a) => kept === null || String(a.kept) === kept).map(mockHeadOf);
     return structuredClone({ items, meta: { has_more: false } }) as T;
   }
+  // Sharing by grant (S95-07): who reads an artifact, the version they read, and what is shared with the person.
+  const sharing = artifactSharingApi(method, bare, body, mockArtifacts, {
+    sharing: () => (mockOrg as { artifacts_sharing?: "all" | "not_restricted" | "off" | null }).artifacts_sharing ?? "all",
+    org: mockOrg,
+    me: "u1",
+    members: memberships,
+    projects: projects.items,
+    now: () => iso(0),
+    outputs: (_item, output) => artifacts.filter((each) => each.name === output).reverse(),
+    hold: mockCopyOf,
+  });
+  if (sharing !== undefined) return structuredClone(sharing) as T;
   const myArtifact = /^\/artifacts\/([^/]+)(\/keep)?$/.exec(bare);
   const heldArtifact = myArtifact && mockArtifacts.find((a) => a.id === myArtifact[1]);
   if (heldArtifact && myArtifact) {
@@ -4376,8 +4456,15 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       mockArtifacts = mockArtifacts.filter((a) => a !== heldArtifact);
       return undefined as T;
     }
+    if (method === "DELETE" && heldArtifact.shared) {
+      // Others read it: it stays kept for them until its owner stops sharing it (S95-06).
+      throw new ApiError(409, { title: "State conflict", detail: "this artifact is shared: stop sharing it first", code: "shared" });
+    }
+    if (method === "DELETE" && heldArtifact.source) {
+      throw new ApiError(409, { title: "State conflict", detail: "this artifact is a copy of a ticket's output: it stays until you erase it", code: "from_a_work_item" });
+    }
     if (method === "DELETE" && heldArtifact.kept && !heldArtifact.origin_exists) {
-      throw new ApiError(409, { title: "State conflict", detail: "the discussion that wrote this artifact no longer exists: it stays kept until you erase it" });
+      throw new ApiError(409, { title: "State conflict", detail: "the discussion that wrote this artifact no longer exists: it stays kept until you erase it", code: "discussion_gone" });
     }
     if (method === "PUT" && !heldArtifact.kept) heldArtifact.kept_at = iso(0);
     if (method === "DELETE") heldArtifact.kept_at = null;
@@ -5944,7 +6031,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/projects\/[^/]+\/memory\/pending$/, pageOf(pendingMemories, path.split("?")[1] ?? "")],
     [/^\/work-items\/[^/]+\/timeline$/, onePage(timeline)],
     [/^\/work-items\/[^/]+\/hand-offs$/, onePage(handOffs)],
-    [/^\/work-items\/[^/]+\/artifacts$/, onePage(artifacts)],
+    [/^\/work-items\/[^/]+\/artifacts$/, { ...onePage(artifacts), org: mockOrg.slug, my_shares: mySharesOf(mockArtifacts, /^\/work-items\/([^/]+)/.exec(route ?? "")?.[1] ?? "") }],
     [/^\/work-items\/[^/]+\/runs$/, onePage(runs)],
     // A project's runs, newest first, each with its work item (OR-1204A-project-runs).
     [/^\/projects\/[^/]+\/runs$/, onePage(projectRuns())],

@@ -1,0 +1,17 @@
+{
+  "name": "legacy-second-pass-is-a-no-op",
+  "description": "The output of the mixed case, still without schema_version: now graal-only, so it is not renamed again",
+  "op": "normalise",
+  "theme": {
+    "id": "mixed",
+    "tokens": {
+      "dark": {
+        "danger-text": "#ff6363",
+        "success-text": "#35d399"
+      },
+      "light": {
+        "info-text": "#2563eb"
+      }
+    }
+  }
+}

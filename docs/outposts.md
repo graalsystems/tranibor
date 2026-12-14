@@ -436,17 +436,34 @@ before anything is reserved, and it reads the policy's `sandbox.personal_runner`
 - **`preferred`** takes the runner when one of its machines polled lately and it can honour the step,
   waiting `prefer_wait_minutes` at most for a claim; otherwise the platform, on the gateway only
   (`gateway_not_listed` when the policy lists only the subscription). **`never`** is the platform.
+- **On the platform, on a subscription its work owner lent** ([ADR 0297](adr/0297-a-person-may-lend-their-own-subscription-to-the-platform-s-executors-for-their-own-runs.md), where the
+  deployment serves it: `TRANIBOR_LENT_SUBSCRIPTIONS`). A run that stays on the platform (`never`, or
+  `preferred` when the runner cannot take it) is placed `platform`, `subscription` when `credential` lists
+  `subscription` before `gateway`, or alone, and its work owner lent a token for the step's provider in
+  their account. The order is the organisation's word on who pays first: `[gateway, subscription]` keeps
+  such a run on the gateway. The same things keep a step off a lent subscription as off a runner, except
+  the runtime class, which a platform pod has: no work owner, `project_subscriptions` off in a project
+  that is not a personal space, a step no vendor's CLI carries, `sandbox.llm_security_analyzer`, a denied
+  provider host. Then the run goes to the gateway when the policy lists it, with what was passed over in
+  its `placement.decided` line (`no_lent_subscription` among them), and is refused `gateway_not_listed`
+  when it does not. `required` is unchanged: the runner or nothing. Never the initiator's token, never a
+  teammate's. Where the deployment does not serve it, nothing of this is read or said.
 - **The personal posture** defaults to `required` and `[subscription]` where the policy holds the schema's
   defaults (`never`, `[gateway]`); every other deployment's default is `never`.
 - **A subscription run's model** is the provider's own id (`platform/standard` is `claude-sonnet-5-5`,
   `tranibor_core.models.SUBSCRIPTION_MODELS`), resolved without asking the gateway; the organisation's model
   catalogue still applies.
-- **The record.** The run's row carries `executed_at` (`platform` or `outpost:<id>`), `credential`,
+- **The record.** The run's row carries `executed_at` (`platform` or `outpost:<id>`), `credential`
+  (`subscription` on the platform too, for a lent one),
   `work_owner_user_id` and `on_behalf_of` (`initiator:<user_id>`) beside its chain, and its journal a
   `placement.decided` line (ADR 0262 §7's `run.placement`), the platform's. `start_run` starts a run
   where it was placed or not at all: one placed on a runner is refused by the platform's executor (`subscription_needs_personal_runner`), one
   placed on the platform is never offered to a runner (`placed_on_the_platform`), and a run on a runner is
-  offered in docker mode (the agent in a container of its own) for its recorded work owner.
+  offered in docker mode (the agent in a container of its own) for its recorded work owner. A run on a lent
+  subscription starts on the platform's executor with its work owner's token, opened at that moment, in the
+  run's own Secret, without a gateway key; if the person withdrew it since, or the deployment stopped
+  serving it, the start is refused (`lent_subscription_withdrawn`, `lent_subscriptions_off`), not retried
+  and never moved to the gateway.
 `/me/runners` counts the offers that wait for a runner and those each machine runs; what a machine announces
 (its modes, providers and capacity) is said in each poll and not kept, so it reads empty there.
 

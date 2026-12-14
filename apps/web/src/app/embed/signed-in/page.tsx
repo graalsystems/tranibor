@@ -49,7 +49,7 @@ function Done() {
       }
     })();
   }, [org, installation]);
-  if (failed) return <p className="p-4 text-sm text-danger">{failed}</p>;
+  if (failed) return <p className="p-4 text-sm text-danger-text">{failed}</p>;
   return (
     <p className="p-4 text-sm text-ink-muted">
       {t("assistants.embed.signedIn")}

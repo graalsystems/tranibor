@@ -273,11 +273,23 @@ class ArtifactHead(Base, PkMixin, TimestampMixin):
     is the one revision its readers read (S95-06, §9), set when it is first shared and moved by its owner;
     `published_at` is when it last moved; `published_title` and `published_layout` are the title and the
     layout it had then, which is what its readers are shown: a later write changes `title` and `layout`,
-    the owner's, and nothing a reader sees. All four are null while nobody but the owner reads it."""
+    the owner's, and nothing a reader sees. All four are null while nobody but the owner reads it.
+    `installation_id` is the assistant installation whose discussion first wrote it (S95-08, §12), kept as
+    text with no foreign key, as a discussion keeps its own: it is what the erasures of ADR 0133 §6, which
+    are an installation's, find a head by once its discussion is gone. Null for a head no discussion wrote.
+
+    `source_work_item_id` is set on a copy of a work item's output (S95-11, §14): the work item it was shared
+    from, whose output carries the head's `name`; null for what an assistant wrote. One head per owner, work
+    item and name. It goes with the work item. `owner_left_at` is when the owner of a copy lost their role in
+    the organisation, null while nobody saw them without one: the retention erases the copy once that is old
+    enough (`person_artifacts.purge_left_copies`). It says nothing while the owner holds a role."""
 
     __tablename__ = "artifact_heads"
     __table_args__ = (
         UniqueConstraint("owner_user_id", "origin", "name", name="uq_artifact_heads_owner_origin_name"),
+        UniqueConstraint(
+            "owner_user_id", "source_work_item_id", "name", name="uq_artifact_heads_owner_source_name"
+        ),
     )
 
     org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
@@ -286,11 +298,16 @@ class ArtifactHead(Base, PkMixin, TimestampMixin):
     title: Mapped[str | None] = mapped_column(String(300), nullable=True)
     layout: Mapped[str | None] = mapped_column(String(16), nullable=True)
     origin: Mapped[str] = mapped_column(String(64))
+    installation_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     published_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     published_title: Mapped[str | None] = mapped_column(String(300), nullable=True)
     published_layout: Mapped[str | None] = mapped_column(String(16), nullable=True)
     kept_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    source_work_item_id: Mapped[str | None] = mapped_column(
+        ForeignKey("work_items.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    owner_left_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ArtifactRecord(Base, PkMixin, TimestampMixin):
@@ -343,5 +360,9 @@ class ArtifactRecord(Base, PkMixin, TimestampMixin):
     #: outside the digest. Null for a work item's revision, and for one written outside a discussion.
     provenance: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
     #: Whether the discussion had made a restricted read (ADR 0114) when this revision was written. Always
-    #: false for a work item's revision: its restriction is its work item's mark.
+    #: false for a work item's revision: its restriction is its work item's mark. A copy of one (S95-11)
+    #: keeps that mark as it was when it was copied.
     restricted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    #: The version of the work item's output this revision copies (S95-11, ADR 0295 §14), the work item being
+    #: its head's `source_work_item_id`; null for any other revision. Never told to a reader.
+    source_version: Mapped[int | None] = mapped_column(Integer, nullable=True)

@@ -434,7 +434,8 @@ export type {
 export type {
   ActionPage,
   ApiTokenPage,
-  ArtifactPage,
+  MyArtifactShare,
+  WorkItemArtifactPage,
   BrowserSessionPage,
   GatewayKeyInfo,
   GatewayKeyPage,

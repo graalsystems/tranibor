@@ -248,6 +248,17 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.startWorkflows.label": "Pour qui une discussion peut lancer", // lang: fr-ok
   "admin.startWorkflows.save": "Enregistrer le lancement des workflows", // lang: fr-ok
   "admin.startWorkflows.saved": "Lancement des workflows enregistré", // lang: fr-ok
+  "admin.artifactsSharing.title": "Partage des artefacts", // lang: fr-ok
+  "admin.artifactsSharing.intro": "Ce qu’un membre peut partager, avec d’autres personnes de l’organisation, de ce qu’Ask a écrit pour lui. Le réglage est lu à chaque partage et à chaque lecture : le restreindre arrête ce qui était partagé, et la liste des lecteurs est conservée.", // lang: fr-ok
+  "admin.artifactsSharing.label": "Les membres peuvent partager", // lang: fr-ok
+  "admin.artifactsSharing.option.all": "Tous les artefacts", // lang: fr-ok
+  "admin.artifactsSharing.option.not_restricted": "Seulement les versions non restreintes", // lang: fr-ok
+  "admin.artifactsSharing.option.off": "Rien", // lang: fr-ok
+  "admin.artifactsSharing.meaning.all": "Un membre partage n’importe lequel de ses artefacts. Une version écrite après la lecture de contenu restreint par sa discussion n’est partagée qu’après une seconde confirmation qui nomme ses sources restreintes.", // lang: fr-ok
+  "admin.artifactsSharing.meaning.not_restricted": "Un membre partage un artefact, sauf si la version a été écrite après la lecture de contenu restreint par sa discussion : cette version n’est ni partagée ni lue par quelqu’un d’autre.", // lang: fr-ok
+  "admin.artifactsSharing.meaning.off": "Personne ne partage d’artefact, et personne ne lit ceux qui étaient déjà partagés.", // lang: fr-ok
+  "admin.artifactsSharing.save": "Enregistrer le partage des artefacts", // lang: fr-ok
+  "admin.artifactsSharing.saved": "Partage des artefacts enregistré", // lang: fr-ok
   "admin.toolScripts.option.default": "Valeur par défaut du déploiement", // lang: fr-ok
   "admin.toolScripts.option.enabled": "Activés", // lang: fr-ok
   "admin.toolScripts.option.disabled": "Désactivés", // lang: fr-ok

@@ -150,7 +150,7 @@ export function StepPanel({
                 className={cn(
                   "rounded-pill border px-2.5 py-0.5 text-xs pointer-coarse:min-h-11",
                   a.id === attempt?.id
-                    ? "border-accent-line bg-accent-soft text-accent-strong"
+                    ? "border-primary-line bg-primary-subtle text-primary-text"
                     : "border-line text-ink-muted hover:text-ink",
                 )}
               >
@@ -389,7 +389,7 @@ function AgentAttempt({
             className={cn(
               "-mb-px border-b-2 py-1.5",
               view === key
-                ? "border-accent font-medium text-ink"
+                ? "border-primary font-medium text-ink"
                 : "border-transparent text-ink-muted hover:text-ink",
             )}
           >

@@ -484,7 +484,7 @@ async def remove_member(
     # left: nobody else could unshare it (ADR 0295 §7).
     from ..services.artifact_grants import forget_member
 
-    await forget_member(session, principal, organization.id, user_id)
+    await forget_member(session, principal, organization.id, user_id, project_id=project_id)
     await record(
         session,
         principal,

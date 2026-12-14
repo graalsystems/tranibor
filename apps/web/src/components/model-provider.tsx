@@ -194,7 +194,7 @@ function ProviderView({
             {p.last_error && (
               <>
                 <dt className="text-ink-muted">{t("partsB.modelProviders.lastError")}</dt>
-                <dd className="text-danger">{p.last_error}</dd>
+                <dd className="text-danger-text">{p.last_error}</dd>
               </>
             )}
           </dl>
@@ -249,7 +249,7 @@ function ProviderView({
             </div>
           )}
           {result && (
-            <p className={result.ok ? "text-xs text-ok" : "text-xs text-danger"} role="status">
+            <p className={result.ok ? "text-xs text-ok" : "text-xs text-danger-text"} role="status">
               {result.text}
             </p>
           )}

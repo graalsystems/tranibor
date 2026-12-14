@@ -1548,11 +1548,11 @@
     "type": "String(length=8)"
    },
    {
-    "name": "model_choice",
-    "type": "String(length=200)",
-    "nullable": true,
     "default": null,
-    "server_default": null
+    "name": "model_choice",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=200)"
    },
    {
     "default": null,
@@ -2615,6 +2615,13 @@
     "server_default": null
    },
    {
+    "name": "installation_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "name": "published_version",
     "type": "Integer()",
     "nullable": true,
@@ -2644,6 +2651,20 @@
    },
    {
     "name": "kept_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "source_work_item_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "owner_left_at",
     "type": "DateTime(timezone=True)",
     "nullable": true,
     "default": null,
@@ -2696,6 +2717,17 @@
     "CASCADE",
     null,
     "fk_artifact_heads_owner_user_id_users"
+   ],
+   [
+    [
+     "source_work_item_id"
+    ],
+    [
+     "work_items.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_artifact_heads_source_work_item_id_work_items"
    ]
   ],
   "uniques": [
@@ -2706,10 +2738,25 @@
      "origin",
      "name"
     ]
+   ],
+   [
+    "uq_artifact_heads_owner_source_name",
+    [
+     "owner_user_id",
+     "source_work_item_id",
+     "name"
+    ]
    ]
   ],
   "checks": [],
   "indexes": [
+   [
+    "ix_artifact_heads_installation_id",
+    [
+     "artifact_heads.installation_id"
+    ],
+    false
+   ],
    [
     "ix_artifact_heads_org_id",
     [
@@ -2721,6 +2768,13 @@
     "ix_artifact_heads_owner_user_id",
     [
      "artifact_heads.owner_user_id"
+    ],
+    false
+   ],
+   [
+    "ix_artifact_heads_source_work_item_id",
+    [
+     "artifact_heads.source_work_item_id"
     ],
     false
    ]
@@ -2880,6 +2934,13 @@
     "nullable": false,
     "server_default": "<sqlalchemy.sql.elements.False_ object>",
     "type": "Boolean()"
+   },
+   {
+    "default": null,
+    "name": "source_version",
+    "nullable": true,
+    "server_default": null,
+    "type": "Integer()"
    },
    {
     "default": "<function uuid7>",

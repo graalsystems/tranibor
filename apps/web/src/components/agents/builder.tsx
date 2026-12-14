@@ -2009,7 +2009,7 @@ function NetworkSection({
         )}
       {mode === "listed" && typed.problems.length > 0 && (
         <ul
-          className="list-disc pl-5 text-xs text-danger"
+          className="list-disc pl-5 text-xs text-danger-text"
           data-testid="agent-network-problems"
         >
           {typed.problems.map((problem) => (

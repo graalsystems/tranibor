@@ -427,7 +427,7 @@ function ReaderBar({
               className={cn(
                 "h-7 px-2 font-mono text-xs pointer-coarse:min-h-11",
                 reader.speed === v
-                  ? "bg-accent-soft text-accent-strong"
+                  ? "bg-primary-subtle text-primary-text"
                   : "text-ink-muted hover:text-ink",
               )}
               onClick={() => reader.setSpeed(v)}

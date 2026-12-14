@@ -361,12 +361,60 @@ knows who shares what with whom**, not what it says.
 What ends takes its grants with it, each leaving its `artifact.unshare` row with a `reason`. An owner
 removed from the organisation, by an administrator or by a sign-in whose identity provider no longer maps
 it, could unshare nothing, and nobody else could: their artifacts there stop being shared
-(`owner_removed`) and stay, read by nobody, until the erasure of the person's data. A person removed is
+(`owner_removed`) and stay, read by nobody, until the erasure of the person's data (a copy of a ticket's
+output, whose original the ticket keeps, for thirty days). A person removed is
 named by no grant any more (`member_removed`): added back, they do not find what was shared with them. A
 group deleted, or renamed by the identity provider that pushes it, leaves its name without a grant
 (`group_removed`), so a group that takes the name later inherits nothing. An edition that ends a
 membership or a group on a path of its own calls `artifact_grants.forget_member` or `forget_group`; for a
-membership, the read refuses even if it does not.
+membership, the read refuses even if it does not. Whatever changes an artifact locks its head first, all of
+those it changes at once and by their id, then its grants and revisions, then the discussion
+(`person_artifacts.lock_heads`); whatever touches the copies of a ticket's outputs locks the ticket before any
+of it (`work_item_access.hold_for_a_copy`, `hold_for_erasure`).
+
+How it is erased (ADR 0295 §12). The erasure by user and the erasure by subject of an assistant reach the
+artifacts its discussions wrote, kept and shared included; [plugins.md](plugins.md#data-protection) says what
+each takes. The files' bytes go before any row, and a store that refuses one fails the erasure with no row
+deleted, so no object is left that nothing names. The person's own session erases their heads; the grants and
+marks that name them on other people's artifacts, the erasure by subject and the erasure asked by someone
+removed from the organisation run at the platform scope, once the right to ask is established, and every
+statement names the installation, or the organisation for the copies of tickets' outputs, which belong to no
+installation. The grants that name the erased person leave their `artifact.unshare` row
+(`reader_erased`). An auditor who erases a subject is told how many revisions went, never what
+they said. An artifact that keeps its earlier revisions loses its title and its layout, its readers' too,
+since a write made after the read may have named the subject there; it is called by its name, which its first
+version gave it. That erasure's own `artifact.erase` rows hold the artifact's id and no name. The audit rows
+written before it stay as they are, since nothing rewrites the log: `artifact.write`, `artifact.edit`,
+`artifact.keep`, `artifact.unkeep`, `artifact.share`, `artifact.unshare`, `artifact.publish`, and the
+`artifact.erase` of any other erasure, keep the artifact's name until the audit log's own retention. A name
+is a title in lower-case letters and dashes, so it may hold the subject's. A deletion of a discussion reads
+whether an artifact is kept and holds it in one statement: one kept or shared at that moment stays. What the
+platform does not reach: an earlier version a versioned bucket keeps, a backup taken
+before, and what a reader downloaded. Nothing deletes a row of `users` or of `organizations`
+(`tests/architecture/test_nothing_deletes_a_person_or_an_organisation.py`): its cascade would leave the bytes.
+
+### An output of a ticket, shared outside its project
+
+A person who reads a ticket may share one of its outputs with people who do not (ADR 0295 §14). What is shared
+is a **copy the sharer owns**, at the version they chose: an artifact of theirs like any other, under
+everything above. The ticket's own artifact keeps its project's rights, and no right on the ticket is given.
+
+| Question | Answer |
+|---|---|
+| Who may share, and publish a later version | A person (a machine account is refused, 403 `not_a_person`) with a role in the organisation (403 `organisation_role_required`) who reads the ticket **at that request**, by the function that serves the ticket's artifacts: the project's rights, then the mark of a restricted base (ADR 0114). Anyone else gets that route's 404 or 403, which says nothing of the copies |
+| What a reader learns of the origin | That it is an output of a ticket, and the output's name, which its author chose. Not the ticket's id, key, title or project, and not the run or the agent that wrote it |
+| What the owner learns of other sharers | Nothing: the ticket's list says only what the caller shares |
+| The ticket becomes restricted after the share | Its readers get 404 at the next request, until the owner confirms the version again, which publishes it as restricted. An owner the mark closes the ticket to cannot confirm: their readers read nothing. Another base added to a mark that was already confirmed asks nothing again |
+| The owner no longer reads the ticket | The published version stays shared, and the owner may withdraw or erase it. Nothing more is shared or published from it (403 `source_not_readable`), and the owner is no longer told which ticket it was. **The owner keeps what they copied**: revoking a right on a project does not reach a copy made while it was held, as it does not reach a file downloaded then |
+| The owner asks an assistant to erase everything about them | Every copy they hold in the organisation goes, bytes first, **whichever assistant is asked**: a copy belongs to none. Its readers get 404, and the grants and first-read marks that name the owner on other people's copies go too. The answer counts the copies apart (`artifact_copies`) |
+| The owner leaves the organisation | The copies stop being shared at once. The owner may still erase them through any assistant of the organisation; the retention erases them in any case thirty days later (`artifact_heads.owner_left_at`), since an organisation with no assistant would otherwise keep a copy nobody can delete. Back within the thirty days, the owner finds them, shared with nobody, and shares again. The ticket keeps the original |
+| A subject is erased from an assistant | The copies of the outputs of the task runs that read about the subject go, whoever holds them, before those outputs; the audit rows name no output |
+| The ticket or its project is deleted, or its artifacts erased | The copies go: by foreign key in the database, and through `person_artifacts.erase_copies`, bytes first, on the erasures the platform performs. A share and an erasure of the same ticket happen one after the other, so that a share made at that instant leaves no copy. A row deleted directly in the database leaves the copy's bytes in the object store, unnamed and unreadable through the API |
+
+The database enforces what it enforces for every artifact a person holds. The mark of the ticket, and the right to
+share from it, are **the application's alone**: a session that states a reader's subjects in plain SQL still
+selects the published copy of a ticket marked since. Each share and publication names the ticket in its audit
+row.
 
 ## Agents written in code
 
@@ -1421,8 +1469,11 @@ The runner keeps it on its side (`packages/runner/src/tranibor_runner/subscripti
 personal outpost's daemon started with `TRANIBOR_RUN_CREDENTIAL=subscription`, the provider in
 `TRANIBOR_RUN_PROVIDER` and the token in the runner's environment (`CLAUDE_CODE_OAUTH_TOKEN`):
 
-- **Only at an outpost.** Without `TRANIBOR_RUN_PLACE=outpost:<id>` the run stops before anything of it starts,
-  with exit code 75 (`SUBSCRIPTION_OFF_RUNNER`) and `run.failed` at the phase `credential`.
+- **Only at an outpost, or on the platform when lent to it.** Without `TRANIBOR_RUN_PLACE=outpost:<id>`, or
+  `platform` (exactly), which the platform's executor says for a run whose work owner lent their subscription
+  ([ADR 0297](adr/0297-a-person-may-lend-their-own-subscription-to-the-platform-s-executors-for-their-own-runs.md) §7), the run stops before anything of it starts, with exit code 75
+  (`SUBSCRIPTION_OFF_RUNNER`) and `run.failed` at the phase `credential`. Everything below holds at either
+  place.
 - **No gateway.** The agent gets no model listener, and none of `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`,
   `ANTHROPIC_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `GEMINI_API_KEY` and `GOOGLE_GEMINI_BASE_URL`,
   even when the runner's own environment has them: an API key would silently outrank the subscription. A gateway
@@ -1568,12 +1619,37 @@ start of a run of that person's, the executors. What holds the token, and what d
   user's, and answers nothing while the switch is off, for another user, for another provider and for another
   organisation; `lent_providers` reads the store's metadata, never a value.
 - **Withdrawn at once.** `DELETE` removes the sealed row; a second one is a 404.
+- **Placed by the policy's order, for the work owner alone** (S89-92, `tranibor_core.placement.decide`). A
+  run that stays on the platform goes on its work owner's lent subscription only where
+  `sandbox.personal_runner.credential` lists `subscription` before `gateway`, or alone; placement is told
+  which providers that person lent (the store's metadata), never the initiator's or a teammate's. A project
+  that is not a personal space also needs the organisation's `project_subscriptions`. Where the switch is
+  off placement reads nothing of it.
+- **Opened by the activity that starts the run, for its executor only.** `start_run` reads the token by the
+  run's recorded work owner and puts it in `StageJobSpec.subscription_token`, a field left out of every dump
+  and print of the specification: it is in no workflow or activity payload, not in `StageInput`, not on the
+  `runs` row, not in the specification's variables. No gateway key is minted beside it. Withdrawn, or the
+  switch turned off, since the run was placed, the start is refused (`lent_subscription_withdrawn`,
+  `lent_subscriptions_off`) and the run is not moved to the organisation's gateway.
+- **In the run's own Secret, for that run's runner.** Each executor writes it where it writes the run token
+  (`lent-subscription` in the run's Kubernetes Secret for `k8s_job`, `tekton` and `agent_sandbox`, which seals
+  it to the pod's key; a job secret for `aca`; docker's own environment for `local_docker`) and names
+  `CLAUDE_CODE_OAUTH_TOKEN` for that run's runner container, by reference: the value is in no pod, Job,
+  PipelineRun or claim, and on no command line. A run without a lent subscription names no such variable.
+  The Secret goes with the run.
+- **Then the runner's own rules.** With `TRANIBOR_RUN_PLACE=platform` the runner does what it does at an
+  outpost (the bullets of the section above): no gateway variable, the token by name to the vendor's CLI and
+  to nothing else, everything it sends scrubbed by the exact value.
 
 Test: `apps/api/tests/test_lent_subscriptions.py`; the page's card,
-`apps/web/tests/my-lent-subscription.test.tsx`.
+`apps/web/tests/my-lent-subscription.test.tsx`; the run's side,
+`packages/core/tests/test_placement_lent.py`, `apps/orchestrator/tests/test_lent_subscription_runs.py`,
+`packages/adapters/tests/test_lent_subscription_executors.py`,
+`packages/runner/tests/test_subscription_run.py::test_a_lent_run_runs_at_the_platform_s_executor_on_its_person_s_token`.
 
 Not covered: whoever holds `TRANIBOR_SECRETS_KEKS` and the database opens a lent token, as every sealed
-secret. Nothing checks that the token is of an account of the person who pasted it, nor that it is still
+secret, and whoever reads the Secrets of the runners' namespace reads it while a run of its owner lives, as
+they read that run's token and gateway key. No run on a real cluster, and no real token, proved the path. Nothing checks that the token is of an account of the person who pasted it, nor that it is still
 valid: the vendor is never called. A switch turned off again leaves the sealed rows in `org_secrets`, unread
 (`token_for` answers nothing) and out of their owners' reach (the routes are 404) until it is turned on again
 or an operator deletes the rows named `user/%/subscription/%`. The vendor's terms are read, not proven
