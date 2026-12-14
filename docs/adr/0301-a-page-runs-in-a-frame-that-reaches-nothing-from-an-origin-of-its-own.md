@@ -53,6 +53,9 @@ The console sets one `Content-Security-Policy` for every page (`apps/web/src/pro
    discussion the model could already fetch an address of its choice, so running its page opens no channel
    that was closed. Any other page is shown as its source, with its download, and the console says why. The
    revision's provenance (ADR 0295 §10) is what the rule reads.
+   **The third sentence is false, and the rule it carried was too wide**: the security review of the built code
+   found it, and S95-15 brings the correction before any page runs. A page does open a channel. By default it
+   runs only when its provenance names no outside source at all.
 3. **From an origin of its own, or not at all.** A deployment declares a content origin
    (`TRANIBOR_CONTENT_ORIGIN`): another host than the console's and the API's, on another registrable domain
    where the deployment can afford one. That host answers three things only, the shell and the page of point
