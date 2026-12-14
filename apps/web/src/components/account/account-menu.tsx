@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronUp,
   KeyRound,
+  Laptop,
   LogOut,
   MonitorSmartphone,
   UserRound,
@@ -15,6 +16,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ThemePicker } from "@/components/theme-picker";
 import { cn } from "@/lib/cn";
 import { LANGUAGE_NAMES, LOCALES, setLocale, useMessages } from "@/lib/i18n";
+import { MY_RUNNERS_PATH } from "@/lib/my-runners";
+import { usePersonalRunnersServed } from "@/lib/my-runners-query";
 import type { MeDto } from "@/lib/types";
 
 /** The name a person is shown under: their name, else their address. */
@@ -69,6 +72,10 @@ const ITEM =
  * preferences (theme, language) and signing out — under their name, in the header. The administration keeps what one
  * administers for the organisation.
  *
+ * My runner (S89-90) is linked only where the deployment serves personal runners, which `GET /me/runners`
+ * alone says (a list, or 404): it is asked when the panel opens, and the link is there once it answered a
+ * list. A 404 or an error shows no link and no message.
+ *
  * A disclosure button and a panel of links (not an ARIA `menu`: the panel also holds the theme's
  * and the language's radio groups). It closes on Escape (the focus goes back to the button), on a click outside, and
  * when the page changes.
@@ -93,6 +100,7 @@ export function AccountMenu({
   const pathname = usePathname();
   const { t } = useMessages();
   const [open, setOpen] = useState(false);
+  const runnersServed = usePersonalRunnersServed(open);
   const panelId = useId();
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -260,6 +268,22 @@ export function AccountMenu({
                 {t("shell.account.myTokens")}
               </Link>
             </li>
+            {runnersServed && (
+              <li>
+                <Link
+                  href={MY_RUNNERS_PATH}
+                  className={ITEM}
+                  onClick={() => setOpen(false)}
+                >
+                  <Laptop
+                    aria-hidden
+                    className="size-4 text-ink-muted"
+                    strokeWidth={1.75}
+                  />
+                  {t("shell.myRunners.title")}
+                </Link>
+              </li>
+            )}
           </ul>
           <div className="border-t border-line px-2 py-2">
             <p className="mb-1 text-xs text-ink-muted">

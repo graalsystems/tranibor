@@ -327,13 +327,25 @@ function Field({
     </>
   );
 
+  // What an untouched choice means: the schema's default, named, else nothing.
+  const fallback =
+    propriete.default === undefined || propriete.default === null
+      ? undefined
+      : (propriete.choices?.find((c) => Object.is(c.value, propriete.default))
+          ?.label ?? String(propriete.default));
+  const unset =
+    fallback === undefined
+      ? "—"
+      : t("partsB.schemaForm.byDefault", { value: fallback });
+
   if (propriete.type === "boolean") {
     return (
       <div className="flex items-center gap-2">
         <input
           id={id}
           type="checkbox"
-          checked={Boolean(value)}
+          // Left untouched, the default applies: the box shows what the system will do.
+          checked={Boolean(value ?? propriete.default)}
           disabled={disabled}
           aria-describedby={aide}
           onChange={(event) => onChange(event.target.checked)}
@@ -361,7 +373,7 @@ function Field({
           )
         }
       >
-        <option value="">—</option>
+        <option value="">{unset}</option>
         {choices.map((choice, index) => (
           <option key={index} value={String(index)}>
             {choice.label}
@@ -380,7 +392,7 @@ function Field({
           onChange(event.target.value === "" ? undefined : event.target.value)
         }
       >
-        <option value="">—</option>
+        <option value="">{unset}</option>
         {propriete.enum.map((choice) => (
           <option key={String(choice)} value={String(choice)}>
             {String(choice)}

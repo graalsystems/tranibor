@@ -141,7 +141,15 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // 4053 kB. No new dependency in this merge.
 // 2026-12-13 (S63-136): 4000 -> 4025 kB. Main sits on the 4000 kB line; a connector's name and link (the link
 // component, the "Rename or link" form) and their messages bring the build to 4002 kB. No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4075);
+// 2026-12-13 (org-notice-channels, ADR 0246's amendment): still 4025 kB. Administration > Notifications (one card
+// per channel, its set-up form, its test) and its English and French messages: the build measures 4008 kB. No new
+// dependency.
+// 2026-12-13 (S94-05): 4025 -> 4040 kB. 4030 measured: the editor of a project's and an organisation's notices
+// (destinations, rules, a test) and their history, 21 kB for the two pages that share them.
+// 2026-12-14 (T-1 merged with main at 342c165ca): 4075 -> 4110 kB. Main's own budget went to 4040 kB for the notices
+// (S94-05); with the design system's `toCss` and colour science (about 60 kB) the build measures 4096 kB. No new
+// dependency in this merge.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4110);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

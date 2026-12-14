@@ -101,7 +101,7 @@ from .knowledge import (
     MemoryStore,
 )
 from .memory_ingestion import MemoryIngestionRecord
-from .notices import NoticeChannel, PersonalNotice
+from .notices import NoticeChannel, PersonalNotice, PlaceNotice
 from .offered_knowledge import KnowledgeSeedTombstone
 from .outposts import Outpost, OutpostCall, OutpostEnrolment, OutpostInstance, OutpostRun
 from .passkeys import Passkey, PasskeyChallenge
@@ -163,6 +163,7 @@ ALL_TABLES = [
     Connector,
     NoticeChannel,
     PersonalNotice,
+    PlaceNotice,
     WorkflowDef,
     PolicyDef,
     ModelProfileRow,
@@ -342,6 +343,7 @@ __all__ = [
     "PasskeyChallenge",
     "PersonalNotice",
     "PkMixin",
+    "PlaceNotice",
     "PolicyDef",
     "Project",
     "ProjectAgent",

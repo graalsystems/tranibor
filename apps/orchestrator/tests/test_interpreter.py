@@ -422,7 +422,6 @@ async def test_a_failing_notifier_does_not_kill_the_human_gate(
     from tranibor_api.db.models import HumanRequest
     from tranibor_api.db.session import session_scope
 
-    setup.adapters.notify.failure = "[slack] neither `bot_token` nor `webhook_url` configured"
     scripted(setup.adapters, refine_result("spec written"))
 
     async def requests_of_the_item() -> list[Any]:
@@ -495,7 +494,6 @@ async def test_the_reminder_without_a_notifier_keeps_the_interpreter_alive(
 
     from temporalio.client import WorkflowExecutionStatus
 
-    setup.adapters.notify.failure = "[slack] neither `bot_token` nor `webhook_url` configured"
     scripted(setup.adapters, refine_result("spec written"))
 
     async with worker_factory():
