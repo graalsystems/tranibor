@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AskField } from "@/components/ask/ask-field";
 import { DiscussionsAbout } from "@/components/ask/discussions-about";
 import { GlobalSearchProvider, isSearchShortcut } from "@/components/search/global-search";
+import { setLocale } from "@/lib/i18n";
 import { hitHref } from "@/lib/search-api";
 
 /**
@@ -129,7 +130,7 @@ describe("the search dialog", () => {
           kind: "artifact",
           more: false,
           items: [
-            { kind: "artifact", key: "a/1", title: "Launch plan", detail: "slides" },
+            { kind: "artifact", key: "a/1", title: "Launch plan", detail: "slides", layout: "slides" },
             { kind: "artifact", key: "a-2", title: "Hiring plan", detail: "Lea Martin" },
           ],
         },
@@ -139,10 +140,44 @@ describe("the search dialog", () => {
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     fireEvent.change(box(), { target: { value: "plan" } });
     const artifacts = await screen.findByRole("group", { name: "Artifacts" });
-    expect(within(artifacts).getAllByRole("option").map((line) => line.textContent)).toEqual(["Launch planslides", "Hiring planLea Martin"]);
+    expect(within(artifacts).getAllByRole("option").map((line) => line.textContent)).toEqual(["Launch planSlides", "Hiring planLea Martin"]);
     fireEvent.click(within(artifacts).getByText("Hiring plan"));
     expect(nav.push).toHaveBeenLastCalledWith("/artifacts/a-2");
     expect(hitHref({ kind: "artifact", key: "a/1", title: "Launch plan" }, "northwind")).toBe("/artifacts/a%2F1");
+  });
+
+  it("names an artifact's layout in the person's language, and leaves a sharer's name as it is (S95-16)", async () => {
+    mocks.search.mockResolvedValue({
+      q: "plan",
+      groups: [
+        {
+          kind: "artifact",
+          more: false,
+          items: [
+            { kind: "artifact", key: "a-1", title: "Launch plan", detail: "slides", layout: "slides" },
+            { kind: "artifact", key: "a-2", title: "Budget plan", detail: "sheet", layout: "sheet" },
+            // Shared by people whose names are a layout's word: a name, since the hit gives no layout.
+            { kind: "artifact", key: "a-3", title: "Hiring plan", detail: "document", layout: null },
+            { kind: "artifact", key: "a-4", title: "Travel plan", detail: "slides" },
+          ],
+        },
+      ],
+    });
+    setLocale("fr");
+    try {
+      render(app());
+      fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+      fireEvent.change(screen.getByRole("combobox"), { target: { value: "plan" } });
+      const artifacts = await screen.findByRole("group", { name: "Artefacts" });
+      expect(within(artifacts).getAllByRole("option").map((line) => line.textContent)).toEqual([
+        "Launch planDiapositives",
+        "Budget planFeuille de calcul", // lang: fr-ok
+        "Hiring plandocument",
+        "Travel planslides",
+      ]);
+    } finally {
+      act(() => setLocale("en"));
+    }
   });
 
   it("finds the console's pages, the administration's only for its administrators", async () => {

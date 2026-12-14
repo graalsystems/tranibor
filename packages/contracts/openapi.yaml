@@ -15639,6 +15639,7 @@ components:
         title: { type: string }
         detail: { type: [string, "null"], description: "a second line: a work item's key and state, a description, a member's e-mail; the layout of an artifact of the caller's own, the display name of who shared one with them (null when they have none, never an address)" }
         project: { type: [string, "null"], description: "the project the item lives in (a work item, a workflow)" }
+        layout: { type: [string, "null"], enum: [document, slides, sheet, null], description: "the layout of an artifact of the caller's own, which `detail` repeats as a word: a client names it in the reader's language. Null for every other hit, one shared with the caller included, whose `detail` is a person's name" }
     SearchGroup:
       type: object
       required: [kind, items]

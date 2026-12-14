@@ -116,10 +116,28 @@ async def test_the_owner_finds_their_own_by_the_title_they_have_now(
     assert group["more"] is False
     hits = {hit.pop("key"): hit for hit in group["items"]}
     assert hits == {
-        plan: {"kind": "artifact", "title": "Launch plan", "detail": "slides", "project": None},
+        plan: {
+            "kind": "artifact",
+            "title": "Launch plan",
+            "detail": "slides",
+            "project": None,
+            "layout": "slides",
+        },
         # Without a title an artifact is shown by its name, and found by it.
-        untitled: {"kind": "artifact", "title": "launch-notes", "detail": None, "project": None},
-        emptied: {"kind": "artifact", "title": "launch-budget", "detail": "sheet", "project": None},
+        untitled: {
+            "kind": "artifact",
+            "title": "launch-notes",
+            "detail": None,
+            "project": None,
+            "layout": None,
+        },
+        emptied: {
+            "kind": "artifact",
+            "title": "launch-budget",
+            "detail": "sheet",
+            "project": None,
+            "layout": "sheet",
+        },
     }
     # Found by what it is called on the screen: not by the name a title hides.
     assert await _found(owner, "other") == []
@@ -152,6 +170,7 @@ async def test_a_reader_finds_what_is_shared_with_them_by_the_title_it_was_publi
         "title": "Launch plan",
         "detail": "dev",
         "project": None,
+        "layout": None,
     }
     # The result opens the artifact's page: its key is what that page reads it by.
     opened = await reader.get(f"{API}/artifacts/{hit['key']}")
@@ -186,6 +205,13 @@ async def test_a_reader_is_told_a_name_or_nothing_never_an_address(
     (group,) = answer.json()["groups"]
     assert [(hit["title"], hit["detail"]) for hit in group["items"]] == [("plan", None)]
     assert OWNER not in answer.text and ORIGIN not in answer.text
+    # A person named like a layout: the hit says a name and no layout, so neither is taken for the other.
+    async with session_scope(orgs="*") as session:
+        await session.execute(update(User).where(User.email == OWNER).values(display_name="document"))
+    (hit,) = (await _group(reader, "plan"))["items"]
+    assert (hit["detail"], hit["layout"]) == ("document", None)
+    (own,) = (await _group(owner, "plan"))["items"]
+    assert (own["detail"], own["layout"]) == ("document", "document")
 
 
 # ───────────────────────── who finds nothing ─────────────────────────

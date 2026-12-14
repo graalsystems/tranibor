@@ -6486,6 +6486,8 @@ export type SearchHit = {
   detail?: string | null;
   /** the project the item lives in (a work item, a workflow) */
   project?: string | null;
+  /** the layout of an artifact of the caller's own, which `detail` repeats as a word: a client names it in the reader's language. Null for every other hit, one shared with the caller included, whose `detail` is a person's name */
+  layout?: "document" | "slides" | "sheet" | null;
 };
 
 export type SearchGroup = {

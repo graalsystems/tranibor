@@ -3832,12 +3832,12 @@ function agentAccessFixture(agent: string, project: string): AgentAccess {
 function mockArtifactHits(needle: string): Omit<SearchHit, "kind">[] {
   const shared = (mockOrg as { artifacts_sharing?: string | null }).artifacts_sharing !== "off" ? [SHARED_GUIDE] : [];
   return [
-    ...mockArtifacts.filter((a) => a.kept).map((a) => ({ key: a.id, title: a.title || a.name, detail: a.layout, at: a.updated_at })),
-    ...shared.map((a) => ({ key: a.id, title: a.title, detail: a.owner.display_name, at: a.published_at ?? "" })),
+    ...mockArtifacts.filter((a) => a.kept).map((a) => ({ key: a.id, title: a.title || a.name, detail: a.layout, layout: a.layout, at: a.updated_at })),
+    ...shared.map((a) => ({ key: a.id, title: a.title, detail: a.owner.display_name, layout: null, at: a.published_at ?? "" })),
   ]
     .filter((a) => a.title.toLowerCase().includes(needle))
     .sort((a, b) => b.at.localeCompare(a.at))
-    .map(({ key, title, detail }) => ({ key, title, detail }));
+    .map(({ key, title, detail, layout }) => ({ key, title, detail, layout }));
 }
 
 /** What the demo's search finds: its projects, artifacts, agents, skills, knowledge bases and connectors. */

@@ -37,6 +37,10 @@ class SearchHit(Dto):
     detail: str | None = None
     #: The project the item lives in (a work item, a workflow); None for an organisation's item.
     project: str | None = None
+    #: The layout of an artifact of the caller's own, for a client to name in the reader's language: `detail`
+    #: alone does not tell the layout `document` from a person of that name. None for every other hit, one
+    #: shared with the caller included.
+    layout: Literal["document", "slides", "sheet"] | None = None
 
 
 class SearchGroup(Dto):

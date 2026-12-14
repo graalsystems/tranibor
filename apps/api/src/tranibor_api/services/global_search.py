@@ -163,7 +163,13 @@ async def _artifacts(
     return _cut(
         "artifact",
         [
-            SearchHit(kind="artifact", key=one.id, title=one.title, detail=one.layout or one.owner_name)
+            SearchHit(
+                kind="artifact",
+                key=one.id,
+                title=one.title,
+                detail=one.layout or one.owner_name,
+                layout=one.layout,
+            )
             for one in found
         ],
         limit,

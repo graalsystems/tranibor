@@ -112,8 +112,8 @@ describe("the demo's sharing of an artifact", () => {
   it("finds in the search the artifacts kept and the one shared, by the title each is shown under (S95-16)", async () => {
     const found = async (q: string) =>
       (await mockApi<SearchResults>(`/orgs/acme/search?q=${encodeURIComponent(q)}&limit=5`)).groups?.find((group) => group.kind === "artifact")?.items ?? [];
-    expect(await found("onboarding guide")).toEqual([{ kind: "artifact", key: "a-onboarding-guide", title: "Onboarding guide", detail: "Lea Martin" }]);
-    expect(await found("quarterly")).toEqual([{ kind: "artifact", key: "a-quarterly-review", title: "Quarterly review", detail: "slides" }]);
+    expect(await found("onboarding guide")).toEqual([{ kind: "artifact", key: "a-onboarding-guide", title: "Onboarding guide", detail: "Lea Martin", layout: null }]);
+    expect(await found("quarterly")).toEqual([{ kind: "artifact", key: "a-quarterly-review", title: "Quarterly review", detail: "slides", layout: "slides" }]);
     // By its title alone: not by who shared it, nor by its id.
     expect([await found("lea martin"), await found("a-onboarding")]).toEqual([[], []]);
     await setting("off");
