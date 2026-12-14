@@ -18,7 +18,7 @@ from httpx import AsyncClient
 from tranibor_adapters.fakes import FakeRegistryClient
 from tranibor_core.agent_catalogue import CatalogueEntry, entry
 
-from .test_agent_catalogue_service import _replace_entry
+from .kits.agent_catalogue import replace_entry
 from .test_plugin_installer import ORG, _edit, _version, _versions
 
 REPOSITORY = "ghcr.io/acme/greeter"
@@ -116,9 +116,9 @@ async def test_the_upgrade_from_the_catalogue_pins_a_hosted_agent(
         )
 
     digests = [registry.push(f"{REPOSITORY}:{tag}", tag) for tag in ("1", "2")]
-    _replace_entry(monkeypatch, hosted("1", 1))
+    replace_entry(monkeypatch, hosted("1", 1))
     assert (await client.post(f"{ORG}/agent-catalogue/triager/install")).status_code == 201
-    _replace_entry(monkeypatch, hosted("2", 2))
+    replace_entry(monkeypatch, hosted("2", 2))
     published = await client.post(f"{ORG}/agent-catalogue/triager/install", json={"upgrade": True})
     assert published.status_code == 200, published.text
     versions = published.json()["versions"]
