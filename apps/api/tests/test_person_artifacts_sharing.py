@@ -1100,10 +1100,18 @@ async def _notices() -> list[Any]:
 
 
 async def test_sharing_with_a_person_queues_one_notice_with_a_link_and_no_content(
-    client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore
+    client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from tranibor_api.services import personal_notices
 
+    asked: list[tuple[str, str]] = []
+    real = personal_notices.queue
+
+    async def counted(session: Any, **what: Any) -> bool:
+        asked.append((what["kind"], what["user_id"]))
+        return await real(session, **what)
+
+    monkeypatch.setattr(personal_notices, "queue", counted)
     owner = await enter(OWNER, org_role="contributor", groups=["writers"])
     await enter(READER, groups=["writers"])
     await _checkout(client)
@@ -1135,6 +1143,9 @@ async def test_sharing_with_a_person_queues_one_notice_with_a_link_and_no_conten
     assert [n.id for n in await _notices()] == [notice.id]
     shares = await _audited("artifact.share")
     assert len(shares) == 4, "one audit row per grant made, none for the two retries"
+    assert asked == [("artifact_shared", await _user_id(READER))], (
+        "asked once, for the person, and for no subject else"
+    )
 
 
 async def test_the_notice_is_delivered_once_and_not_at_all_when_the_share_was_undone(

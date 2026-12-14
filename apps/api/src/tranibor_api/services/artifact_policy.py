@@ -4,8 +4,9 @@
 The pure reading of the setting `artifacts.sharing` is `tranibor_core.artifact_sharing`; this is its read for
 a caller that holds an organisation id, and the one place that says what the setting means for a revision.
 
-Nothing enforces it yet: no route shares an artifact before story S95-06, which asks `sharing` for the
-organisation's choice and `may_share` for the revision it is about to publish.
+Sharing (S95-06, `services.artifact_grants`) asks `sharing` for the organisation's choice and `may_share` for
+the revision it is about to share or publish, and `artifact_access.readable` asks `may_share` again at every
+read: a setting turned down stops what was shared before.
 """
 
 from __future__ import annotations
@@ -29,7 +30,7 @@ def may_share(setting: ArtifactSharing, revision: ArtifactRecord) -> bool:
     """Whether the organisation's choice lets this revision be shared: never under `off`, and under
     `not_restricted` only a revision that is not restricted (`ArtifactRecord.restricted`, ADR 0114). Who may
     read the artifact, and the second confirmation a restricted revision takes, are decided elsewhere
-    (S95-06)."""
+    (`artifact_access.readable`, `artifact_grants`)."""
     if setting == "off":
         return False
     return setting == "all" or not revision.restricted

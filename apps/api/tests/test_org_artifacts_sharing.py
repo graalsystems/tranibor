@@ -5,7 +5,7 @@
 default. Its administrator only, audited in `org.update`, stored under the key
 `tranibor_core.artifact_sharing` reads, shown to every member in `GET /orgs`. No migration: the setting is a
 key of the organisation's existing `settings` column, so an organisation that never chose reads `all`.
-Nothing enforces it yet: `artifact_policy.may_share` is what the sharing story (S95-06) will ask.
+`artifact_policy.may_share` is what sharing asks (S95-06, `test_person_artifacts_sharing.py`).
 """
 
 from __future__ import annotations
