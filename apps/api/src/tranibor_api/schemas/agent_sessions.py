@@ -11,6 +11,7 @@ from tranibor_contracts import Effort
 
 from .base import Dto, PageMeta, absent
 from .conversation_actions import Phrase
+from .tickets import ContextBreakdownDto
 
 SLUG = r"^[a-z0-9][a-z0-9-]{0,62}$"
 
@@ -64,15 +65,23 @@ class AgentTurnUsage(Dto):
 
     #: The model the conversation calls (its profile or alias, as the gateway knows it).
     model: str | None = None
-    #: The provider's model the gateway reported for the turn, when it said one.
+    #: The provider's model behind it: the catalogue's `provider_model`, else what the gateway reported.
     provider_model: str | None = None
+    #: The prompt tokens of every call of the turn, added up; of them, the cache's reads and writes (S63-140,
+    #: null on a turn that predates them).
     input_tokens: int = 0
+    cache_read_tokens: int | None = None
+    cache_write_tokens: int | None = None
     output_tokens: int = 0
+    model_calls: int | None = None
     tool_calls: int = 0
     #: The turn's spend as the gateway booked it; null when it could not be read back.
     cost_usd: float | None = None
     #: From the turn's start to its settlement, in seconds.
     duration_s: float | None = None
+    #: What filled the context at the turn's last measured call (ADR 0141): read from the journal's
+    #: `context.breakdown` rows, never written in `turn.usage`.
+    context: ContextBreakdownDto | None = None
 
 
 class AgentCitation(BaseModel):

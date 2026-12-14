@@ -2500,15 +2500,24 @@ export type ConversationReport = {
 export type AgentTurnUsage = {
   /** The model the conversation calls (its profile or alias, as the gateway knows it). */
   model?: string | null;
-  /** The provider's model the gateway reported for the turn, when it said one. */
+  /** The provider's model behind it: what the organisation's catalogue names (`provider_model`), else what the gateway reported for the turn, when it said one. */
   provider_model?: string | null;
+  /** The prompt tokens of every model call of the turn, added up: each call sends the whole context again. */
   input_tokens?: number;
+  /** S63-140: of `input_tokens`, those the provider read from its prompt cache; null on a turn that predates it. */
+  cache_read_tokens?: number | null;
+  /** S63-140: of `input_tokens`, those the provider wrote to its prompt cache; null on a turn that predates it. */
+  cache_write_tokens?: number | null;
+  /** S63-140: how many times the turn called its model; null on a turn that predates it. */
+  model_calls?: number | null;
   output_tokens?: number;
   tool_calls?: number;
   /** The turn's spend as the gateway booked it; null when it could not be read back. */
   cost_usd?: number | null;
   /** From the turn's start to its settlement, in seconds. */
   duration_s?: number | null;
+  /** S63-140: what filled the model's context at the last call of the turn that was measured (ADR 0141); null when none was. */
+  context?: ContextBreakdown | null;
 };
 
 /** A request the assistant left a draft for in a turn (S63-64): ids only. */
