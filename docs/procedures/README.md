@@ -11,7 +11,7 @@ One procedure per connector type, knowledge source kind, MCP-door client and ext
 | Procedure | For | Applies to | Reviewed |
 | :-- | :-- | :-- | :-- |
 | [The demo badge readers (demonstration only)](connector.access_control.demo.md) | anyone | `access_control/demo` | 2026-10-16 |
-| [Promote through Argo CD](connector.cd.argocd.md) | the person who operates the platform | `cd/argocd` | 2026-10-16 |
+| [Promote through Argo CD](connector.cd.argocd.md) | the person who operates the platform | `cd/argocd` | 2026-12-13 |
 | [The demo deployment (demonstration only)](connector.cd.demo.md) | anyone | `cd/demo` | 2026-10-16 |
 | [Let Slack deliver mentions and messages to their members](connector.chat.slack.md) | an organisation administrator | `chat/slack` | 2026-12-05 |
 | [Tell members in Microsoft Teams what waits for them](connector.chat.teams.md) | an organisation administrator | `chat/teams` | 2026-12-13 |
@@ -19,7 +19,7 @@ One procedure per connector type, knowledge source kind, MCP-door client and ext
 | [Let members link their Notion account](connector.chat_account.notion-oidc.md) | an organisation administrator | `chat_account/notion-oidc` | 2026-12-05 |
 | [Let members link their Slack account](connector.chat_account.slack-oidc.md) | an organisation administrator | `chat_account/slack-oidc` | 2026-12-05 |
 | [Read and queue runs of Azure Pipelines](connector.ci.azure-pipelines.md) | a project owner | `ci/azure-pipelines` | 2026-11-20 |
-| [Dispatch and follow GitHub Actions workflows](connector.ci.github-actions.md) | a project owner | `ci/github-actions` | 2026-11-20 |
+| [Dispatch and follow GitHub Actions workflows](connector.ci.github-actions.md) | a project owner | `ci/github-actions` | 2026-12-13 |
 | [Read pipeline status from GitLab CI](connector.ci.gitlab.md) | a project owner | `ci/gitlab` | 2026-11-04 |
 | [Trigger and follow builds on Jenkins](connector.ci.jenkins.md) | a project owner | `ci/jenkins` | 2026-11-20 |
 | [Read pipeline status from Tekton](connector.ci.tekton.md) | the person who operates the platform | `ci/tekton` | 2026-10-16 |
@@ -55,11 +55,11 @@ One procedure per connector type, knowledge source kind, MCP-door client and ext
 | [Run agent stages in local Docker (development)](connector.runtime.local_docker.md) | the person who operates the platform | `runtime/local_docker` | 2026-10-16 |
 | [Run agent stages as Tekton PipelineRuns](connector.runtime.tekton.md) | the person who operates the platform | `runtime/tekton` | 2026-11-25 |
 | [Use Azure DevOps Repos for branches and pull requests](connector.scm.azure-repos.md) | a project owner | `scm/azure-repos` | 2026-11-20 |
-| [Use GitHub for branches, pull requests and checks](connector.scm.github.md) | a project owner | `scm/github` | 2026-11-12 |
+| [Use GitHub for branches, pull requests and checks](connector.scm.github.md) | a project owner | `scm/github` | 2026-12-13 |
 | [Use GitLab for branches, merge requests and auto-merge](connector.scm.gitlab.md) | a project owner | `scm/gitlab` | 2026-11-04 |
 | [The demo carrier (demonstration only)](connector.shipping.demo.md) | anyone | `shipping/demo` | 2026-10-16 |
 | [Use Azure DevOps Boards as the board](connector.tracker.azure-boards.md) | a project owner | `tracker/azure-boards` | 2026-11-20 |
-| [Use GitHub Issues and Projects v2 as the board](connector.tracker.github-issues.md) | a project owner | `tracker/github-issues` | 2026-11-12 |
+| [Use GitHub Issues and Projects v2 as the board](connector.tracker.github-issues.md) | a project owner | `tracker/github-issues` | 2026-12-13 |
 | [Use GitLab Issues as the board](connector.tracker.gitlab-issues.md) | a project owner | `tracker/gitlab-issues` | 2026-10-16 |
 | [Let Tranibor hold the work items](connector.tracker.internal.md) | a project owner | `tracker/internal` | 2026-10-16 |
 | [Use Jira Cloud as the board](connector.tracker.jira.md) | a project owner | `tracker/jira` | 2026-11-01 |

@@ -23,6 +23,7 @@ from tranibor_adapters import (
     load_extensions,
     resolved_configuration,
 )
+from tranibor_adapters.project_repository import with_project_repository
 from tranibor_api.adapter_wiring import attach_lexical_memory, attach_outposts
 from tranibor_api.db.models import Connector, Organization, OrgConnector, PolicyDef, Project, WorkItem
 from tranibor_api.db.session import ALL_ORGS, session_scope, wait_for_a_connection_up_to
@@ -150,13 +151,15 @@ async def load_project(session: AsyncSession, project_id: str) -> ProjectBundle:
     sealed = {c.kind: await _sealed_values(session, project.org_id, c) for c in connectors}
     # A GitHub connector builds with the installation its organisation claimed, injected here and
     # never stored (ADR 0073); on a multi-organisation instance an unclaimed owner raises.
+    # A connector that names no repository takes its project's (ADR 0298), here as everywhere it is read.
+    used = {c.kind: with_project_repository(c.kind, c.type, c.config, project.config) for c in connectors}
     configs = {
         c.kind: await pin_plugin_tracker(
             session,
             project.org_id,
             c.kind,
             c.type,
-            await pin_for_runtime(session, project.org_id, c.kind, c.type, dict(c.config or {})),
+            await pin_for_runtime(session, project.org_id, c.kind, c.type, used[c.kind]),
         )
         for c in connectors
     }
@@ -196,7 +199,7 @@ async def load_project(session: AsyncSession, project_id: str) -> ProjectBundle:
         stored_connectors={
             c.kind: {
                 "type": c.type,
-                "config": dict(c.config or {}),
+                "config": used[c.kind],
                 "secret_refs": c.secret_refs or {},
                 "secret_ref": c.secret_ref,
                 "resolved": sealed[c.kind],

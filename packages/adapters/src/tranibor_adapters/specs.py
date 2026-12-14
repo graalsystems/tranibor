@@ -441,12 +441,13 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
                 "repo": {
                     "type": "string",
                     "format": "github-repo",
-                    "description": "owner/repo, picked among the repositories the App can see",
+                    "description": "owner/repo, picked among the repositories the App can see; blank: the "
+                    "project's",
+                    "x-from-project": "delivery.repo.url",
                 },
                 "project_number": _INTEGER,
                 "org": _TEXT,
             },
-            ("repo",),
         ),
         ("webhook_secret",),
         github_repository="repo",

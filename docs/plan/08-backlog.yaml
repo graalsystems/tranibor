@@ -8951,6 +8951,24 @@ stories:
       - "Opened where the route answers 404, My runner says in one sentence that personal runners are not turned on for this deployment and who turns them on, not a failed read; any other failure stays a failed read with its retry"
       - "No API or contract change: the console reads the existing route only"
     notes: "PLAN-2026-11-26-personal-use, phase C. S89-54's row named the gap: My runner was reached by typing its address or from a run stopped on subscription_login_required. Its row cannot claim a link in the navigation's sections, nor that the console knows of the setting before the menu is opened."
+  - id: S89-91
+    title: "contract(api), feat(api,web): a person lends their own subscription to the platform's executors from their account"
+    stream: S89
+    sprint: 20
+    priority: 7
+    size: M
+    depends_on: [S89-89]
+    acceptance:
+      - "Off unless the operator turns it on (TRANIBOR_LENT_SUBSCRIPTIONS, off by default in every posture): nothing can be lent (404), the account page shows no card and no index entry, but a person whose token was sealed while it was on still sees it and withdraws it, token_for answers nothing and lent_providers is empty"
+      - "On, a person pastes what `claude setup-token` printed in My account, My subscription: PUT /me/lent-subscriptions/{provider}?org= takes a person's session authenticated less than 15 minutes ago, never an API token or a machine account, for an organisation the caller is a member of and a provider whose token can be lent (anthropic), 404 otherwise"
+      - "Only a whole token of that provider is taken: a refresh token, a provider API key, a credentials file, another provider's token, a token with a space or a line end around it, an empty or an over-long value are a 422 that never repeats what was sent"
+      - "The token is sealed in org_secrets under user/<user id>/subscription/<provider> by put_lent_subscription, 409 without a secrets key; put still refuses every subscription shape under every name, in both stores"
+      - "No route, log or audit entry holds the value: the answers say lent and updated_at, the audit names the provider and the version"
+      - "A person lists, replaces and withdraws their own only: a teammate's is never listed nor withdrawn; DELETE removes the row at once, a second one is a 404"
+      - "The account page's card is there only where the route answered a list (a 404 is not asked again), one row per organisation of the person; the box is a password box emptied once the token left; withdrawing asks for a confirmation"
+      - "Contract: listMyLentSubscriptions, lendMySubscription, withdrawMySubscription, with their schemas, in this PR with the routes and the console's client; no CONTRACT_ONLY and no NO_CLIENT_YET entry"
+      - "Invariants: never returned, never someone else's, never a sign-in of the platform's own, the vendor never called; every other door of ADR 0264 still refuses the shape"
+    notes: "PLAN-2026-11-26-personal-use, phase C. ADR 0297, the product owner's decision of 2026-12-13: the account's side only. Its row cannot claim that a run uses a lent token (S89-92: placement, the start, the executors, the runner off an outpost, the chart's value), nor anything seen in a real browser, nor that the vendor's terms allow it: they are read, not proven."
   - id: S92-00
     title: "docs(plan): a desk where a small team works with agents, stream S92 and its backlog stories"
     stream: S92

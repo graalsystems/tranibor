@@ -289,6 +289,7 @@ export const partsA: Record<keyof typeof english, string> = {
   "partsA.githubRepo.public": "public", // lang: fr-ok
   "partsA.githubRepo.noMatch": "Aucun dépôt ne correspond.", // lang: fr-ok
   "partsA.githubRepo.typeInstead": "Le saisir plutôt", // lang: fr-ok
+  "partsA.githubRepo.typeUrl": "Saisir une URL (GitLab, Azure DevOps…)", // lang: fr-ok
   "partsA.githubRepo.anotherAccount": "Installer sur un autre compte", // lang: fr-ok
   "partsA.glossary.agent.term": "Agent", // lang: fr-ok
   "partsA.glossary.agent.definition":

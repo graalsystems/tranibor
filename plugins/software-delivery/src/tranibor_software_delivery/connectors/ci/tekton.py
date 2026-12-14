@@ -6,6 +6,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from tranibor_adapters.errors import ConfigurationError
 from tranibor_adapters.executor.tekton import CORE_API, TEKTON_API, KubernetesClient
 from tranibor_contracts import InboundEvent
 from tranibor_contracts.wire import label_keys, read_label
@@ -88,6 +89,12 @@ class TektonCi:
         return "\n".join("\n".join(chunk.splitlines()[-tail:]) for chunk in chunks)
 
     async def trigger(self, repo: str, ref: str, pipeline: str) -> str:
+        """Start `pipeline` (the connector's when empty) on `repo`, the repository's clone URL. Tekton serves
+        no forge: a short `owner/name` does not say where to clone from, and is refused, not guessed."""
+        if "://" not in repo and not repo.startswith("git@"):
+            raise ConfigurationError(
+                f"ci/tekton: `{repo}` is not a clone URL: give the repository's full URL to trigger a run"
+            )
         body = {
             "apiVersion": "tekton.dev/v1",
             "kind": "PipelineRun",
@@ -95,7 +102,7 @@ class TektonCi:
             "spec": {
                 "pipelineRef": {"name": pipeline or self.pipeline},
                 "params": [
-                    {"name": "repo-url", "value": f"https://github.com/{repo}.git"},
+                    {"name": "repo-url", "value": repo},
                     {"name": "revision", "value": ref},
                 ],
             },

@@ -629,6 +629,12 @@ class Settings(BaseSettings):
     #: operator may set it either way. Read it through `personal_runners_on`. An enrolment token still
     #: needs outposts on (`TRANIBOR_OUTPOSTS`).
     personal_runners: bool | None = None
+    #: `TRANIBOR_LENT_SUBSCRIPTIONS` (ADR 0297 §4): whether a person may lend their own model subscription
+    #: to the platform's executors, for their own runs, through `/me/lent-subscriptions`, which answers 404
+    #: when it is off. Off by default in every posture: the operator who turns it on has read the vendor's
+    #: terms for their deployment. The workers read the same variable: off, placement reads no lent token
+    #: and a run recorded on one is refused at its start.
+    lent_subscriptions: bool = False
     #: `TRANIBOR_CHAT_SOCKET` (ADR 0273 §6): whether this replica opens a Socket Mode connection for each
     #: `slack` chat connector whose mode is `socket`. Unset, it follows the posture: on in a personal
     #: installation (no public address needed), off everywhere else; an operator may set it either way.

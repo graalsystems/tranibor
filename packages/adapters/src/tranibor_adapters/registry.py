@@ -125,6 +125,9 @@ class ConnectorTypeSpec:
     github_repository: str | None = None
     #: How its connectors carry a notice to people (ADR 0294 §1); `None` for a type that carries none.
     notifies: NoticeSpec | None = None
+    #: A new project gets this connector without asking (ADR 0298): its repository comes from the project and
+    #: the type needs no secret. Created only when the App is installed on the repository's owner.
+    from_the_start: bool = False
 
 
 #: A slot of a pooled field: `api_key.2` … `api_key.10` (ADR 0089). The first slot is the field.

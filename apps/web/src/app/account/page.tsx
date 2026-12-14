@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { UserRound } from "lucide-react";
 import { MyConnectorSecretsCard } from "@/components/accounts/my-connector-secrets";
+import { MyLentSubscriptionCard } from "@/components/accounts/my-lent-subscription";
 import { MyLinkedAccountsCard } from "@/components/accounts/my-linked-accounts";
 import { AccessTokensCard } from "@/components/account/access-tokens";
 import { AvatarEditor } from "@/components/account/avatar-editor";
@@ -19,8 +20,12 @@ import { Card } from "@/components/ui";
 import { api, IS_MOCK } from "@/lib/api";
 import { relative, shortDate } from "@/lib/format";
 import { useMessages, type MessageKey } from "@/lib/i18n";
+import { useMyLentSubscriptions } from "@/lib/lent-subscriptions-query";
 import { isMultiOrg, membershipGroups } from "@/lib/memberships";
 import { useSession } from "@/lib/session";
+
+/** My subscription (ADR 0297): a section only where the deployment lets a person lend one. */
+const LENT_SUBSCRIPTION = "lent-subscription";
 
 /** The page's sections, in order: the side index and the cards share these anchors. */
 const SECTIONS: readonly { id: string; label: MessageKey }[] = [
@@ -31,6 +36,7 @@ const SECTIONS: readonly { id: string; label: MessageKey }[] = [
   { id: "tokens", label: "shell.accountPage.tokens" },
   { id: "linked-accounts", label: "shell.accountPage.linkedAccounts" },
   { id: "connector-secrets", label: "shell.accountPage.connectorSecrets" },
+  { id: LENT_SUBSCRIPTION, label: "shell.lentSubscription.title" },
   { id: "roles", label: "shell.accountPage.roles" },
   { id: "preferences", label: "shell.accountPage.preferences" },
 ];
@@ -72,6 +78,11 @@ export default function AccountPage() {
   const organisations = [
     ...new Set((me?.memberships ?? []).map((m) => m.org)),
   ].sort();
+  // The card renders itself on the same read; the index names it once an organisation answered a list.
+  const lends = useMyLentSubscriptions(organisations).length > 0;
+  const sections = SECTIONS.filter(
+    (section) => section.id !== LENT_SUBSCRIPTION || lends,
+  );
 
   return (
     <div className="space-y-6">
@@ -86,7 +97,7 @@ export default function AccountPage() {
           className="hidden lg:block"
         >
           <ul className="sticky top-6 space-y-0.5 text-sm">
-            {SECTIONS.map((section) => (
+            {sections.map((section) => (
               <li key={section.id}>
                 <a
                   href={`#${section.id}`}
@@ -202,6 +213,11 @@ export default function AccountPage() {
           <MyLinkedAccountsCard className="scroll-mt-6" />
 
           <MyConnectorSecretsCard className="scroll-mt-6" />
+
+          <MyLentSubscriptionCard
+            organisations={organisations}
+            className="scroll-mt-6"
+          />
 
           <div className="grid gap-4 lg:grid-cols-2">
             <Card

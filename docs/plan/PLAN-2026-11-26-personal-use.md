@@ -1391,3 +1391,25 @@ Where: `apps/web/src/components/account/account-menu.tsx`, `apps/web/src/lib/my-
 The test that fails without it: `apps/web/tests/account-menu.test.tsx` (the link on a list, no link on a 404 or on another error), `apps/web/tests/my-runners.test.tsx` (the sentence on a 404).
 
 S89-54's row named the gap: My runner was reached by typing its address or from a run stopped on subscription_login_required. Its row cannot claim a link in the navigation's sections, nor that the console knows of the setting before the menu is opened.
+
+### S89-91 · contract(api), feat(api,web): a person lends their own subscription to the platform's executors from their account
+
+Phase C, wave 20, size M. Depends on: S89-89.
+
+Acceptance:
+
+- Off unless the operator turns it on (TRANIBOR_LENT_SUBSCRIPTIONS, off by default in every posture): nothing can be lent (404), the account page shows no card and no index entry, but a person whose token was sealed while it was on still sees it and withdraws it, token_for answers nothing and lent_providers is empty
+- On, a person pastes what `claude setup-token` printed in My account, My subscription: PUT /me/lent-subscriptions/{provider}?org= takes a person's session authenticated less than 15 minutes ago, never an API token or a machine account, for an organisation the caller is a member of and a provider whose token can be lent (anthropic), 404 otherwise
+- Only a whole token of that provider is taken: a refresh token, a provider API key, a credentials file, another provider's token, a token with a space or a line end around it, an empty or an over-long value are a 422 that never repeats what was sent
+- The token is sealed in org_secrets under user/<user id>/subscription/<provider> by put_lent_subscription, 409 without a secrets key; put still refuses every subscription shape under every name, in both stores
+- No route, log or audit entry holds the value: the answers say lent and updated_at, the audit names the provider and the version
+- A person lists, replaces and withdraws their own only: a teammate's is never listed nor withdrawn; DELETE removes the row at once, a second one is a 404
+- The account page's card is there only where the route answered a list (a 404 is not asked again), one row per organisation of the person; the box is a password box emptied once the token left; withdrawing asks for a confirmation
+- Contract: listMyLentSubscriptions, lendMySubscription, withdrawMySubscription, with their schemas, in this PR with the routes and the console's client; no CONTRACT_ONLY and no NO_CLIENT_YET entry
+- Invariants: never returned, never someone else's, never a sign-in of the platform's own, the vendor never called; every other door of ADR 0264 still refuses the shape
+
+Where: `packages/contracts/openapi.yaml`, `apps/api/src/tranibor_api/routers/lent_subscriptions.py`, `apps/api/src/tranibor_api/schemas/lent_subscriptions.py`, `apps/api/src/tranibor_api/services/lent_subscriptions.py`, `apps/api/src/tranibor_api/secret_store.py`, `packages/core/src/tranibor_core/subscription_credentials.py`, `apps/web/src/components/accounts/my-lent-subscription.tsx`, `apps/web/src/lib/lent-subscriptions-query.ts`, `apps/web/src/app/account/page.tsx`.
+
+The test that fails without it: `apps/api/tests/test_lent_subscriptions.py` (the switch, the person's session and its freshness, the token's shape, the organisation and the provider, the sealed row and its name, the audit, another member, both stores' `put`, the two readers), `packages/core/tests/test_subscription_credentials.py` (`is_lent_token`), `apps/web/tests/my-lent-subscription.test.tsx` and `apps/web/tests/account-page.test.tsx` (the card on a list, nothing on a 404 and no second request, the emptied box, the confirmation).
+
+ADR 0297, the product owner's decision of 2026-12-13: the account's side only. Its row cannot claim that a run uses a lent token (S89-92: placement, the start, the executors, the runner off an outpost, the chart's value), nor anything seen in a real browser, nor that the vendor's terms allow it: they are read, not proven.
