@@ -5631,11 +5631,21 @@ export type PluginUpgrade = {
   version?: string;
 };
 
+/** An agent whose new revision is saved and not in production, its conversation suites refusing it (ADR 0140). */
+export type PluginHeldAgent = {
+  agent: string;
+  version: number;
+  /** the suites below their threshold and the cases that fail, or why they could not be played */
+  reason: string;
+};
+
 export type PluginUpgradeResult = {
   plugin: InstalledPlugin;
   previous_version: string;
   /** agent slugs the organisation changed: offered the update, not overwritten (ADR 0040) */
   offered: Array<string>;
+  /** agents whose new revision is saved but not in production: the previous one still answers */
+  held: Array<PluginHeldAgent>;
 };
 
 export type RelayOutboundProxy = {
