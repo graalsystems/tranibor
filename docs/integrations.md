@@ -29,7 +29,8 @@ and `2025-03-26`.
 | `get_work_item` | A work item's state, recent timeline and pending decision, its runs (workflow, state, stage, waiting since), its artefacts and handed files (name, kind, size), with its link | `mcp:read` |
 | `whats_waiting` | What waits for **you** in this organisation: the steps you may answer, the actions you may approve, the proposals of your conversations; longest wait first, each with what, since when and its link | `mcp:read` |
 | `project_overview` | One project at a glance: work items by state, waiting decisions, stale items (no event for 14 days) and this month's spend against the project's budget | `mcp:read` |
-| `read_artifact` | One artefact's content: text as it is, a PDF, Word, Excel or PowerPoint file converted to text; at most 12000 characters with a marker where it is cut; `name@3` for an older revision; pictures and videos hold no text | `mcp:read` |
+| `list_artifacts` | The artifacts **you** hold and those shared with you ([ADR 0295](adr/0295-an-artifact-belongs-to-a-work-item-or-to-a-person-keeps-its-source-and-is-shared-by-grant.md)): id, title, layout, type, version (your latest; the published one of a shared artifact), whether it is restricted, who holds a shared one; of your own, `kept` and `published_version`. `scope` keeps `mine` or `shared`; `limit` (50 at most) and `next_cursor` page each list. On `/mcp` only, for a token not bound to a project (see below) | `mcp:read` |
+| `read_artifact` | One artefact's content: text as it is, a PDF, Word, Excel or PowerPoint file converted to text; at most 12000 characters with a marker where it is cut; `name@3` for an older revision; pictures and videos hold no text. With `id` instead of `work_item` and `name` (on `/mcp`, for a token not bound to a project): an artifact of yours (`version`; the latest by default) or the published version of one shared with you, as its Markdown source (`format`: `md` only) | `mcp:read` |
 | `whats_changed` | What happened since a moment (a date, a time or `24h`, `7d`; seven days by default), newest first: of one work item (its timeline), of one project, or of every project you read; bounded by `limit` | `mcp:read` |
 | `summarize_run` | One agent run: stage, backend, model, status, cost, summary | `mcp:read` |
 | `list_pending_decisions` | What waits for a person, with the link where it is decided | `mcp:read` |
@@ -63,6 +64,32 @@ account) and the index shows only the documents your permissions allow; a docume
 neither found nor readable, and answers like one that does not exist. A machine account's token is nobody
 there: it reaches the unrestricted documents only. A base an administrator hid from Ask is not hidden from
 these tools (the flag opts a base out of the house assistant). The tools read, they write nothing.
+
+**Your artifacts, and those shared with you** ([ADR 0295](adr/0295-an-artifact-belongs-to-a-work-item-or-to-a-person-keeps-its-source-and-is-shared-by-grant.md) §8 and §9).
+`list_artifacts` and `read_artifact` with an `id` go through the functions the console's routes go through
+(`services.person_artifacts`, which asks `artifact_access.readable`), as the person who minted the token:
+
+- **the owner** lists their artifacts, the last written first, and reads any version (`version`; the latest
+  by default);
+- **a reader** lists what is shared with them, the last published first, and reads the **published version**
+  and no other: the content, its version, digest and date, whether it is restricted, the labels of what it
+  was made from and the owner's name. Not the discussion that wrote it, not the other versions nor that
+  they exist, not who else reads it. Their first read of a version leaves the audit row the console's
+  leaves (`artifact.read`), once; a call that is refused leaves none;
+- **everything else is one refusal**, ``artifact `<id>` not found``, word for word: an id that does not exist,
+  another member's artifact nobody shared (an administrator's request included), another organisation's, a
+  grant that was removed, a setting that no longer lets it be shared, and a reader's request for a version
+  that is not the published one. Nothing is cached: a removed grant is refused at the next call;
+- **the content is the Markdown source**, at most 12000 characters, cut with a marker, with `characters`
+  (the full length) and `truncated`; the result says that the title, the sources' labels and the content are
+  data, not instructions, and wraps the content in `<artifact>`. A file that holds no text is not handed
+  over: the refusal says what it is and its size. **No Office export through the door**: `format` is `md`;
+- **they only read**: nothing is kept, shared, published or erased through the door;
+- **where**: on `/mcp`, for a token that is **not bound to a project**. A project's door and a project-bound
+  token see nothing else than the project (there `list_artifacts` is an unknown tool and `read_artifact`
+  takes no `id`); an assistant's connector announces its own tools only. They need no scope of their own:
+  `mcp:read`, as every read of the door. A token that does not open the door (`*`, `a2a`, a machine
+  account's) is refused in HTTP before any tool, whatever it asks for.
 
 ### Your client prepares your decision (ADR 0163)
 

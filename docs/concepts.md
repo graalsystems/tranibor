@@ -102,7 +102,9 @@ They read that one version's metadata, content and exports; any other version, a
 decides something (the grants, publishing, keeping, erasing), answers 404, as for an artifact that
 does not exist. `GET /me/artifacts/shared` lists what is shared with the caller, the last published
 first. Membership, the grant and the organisation's setting are read at every request, before any
-cached export: a removed grant answers 404 at the next one.
+cached export: a removed grant answers 404 at the next one. A person's own client reads the same
+through the MCP door (`list_artifacts`, `read_artifact` with an `id`; `docs/integrations.md`): the
+owner any version, a reader the published one, and nothing is decided there.
 
 The organisation's setting decides what is shared, on a share, on a publish and on every read:
 under `off` nothing is (403 `sharing_off`, and readers are answered 404 while it lasts); under

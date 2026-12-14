@@ -112,7 +112,11 @@ Claude in its public documentation):
    stated subjects (`app.current_subjects`, set by the reader's doors as `app.current_user` is) name a grant
    selects that grant, its head while a version is published, and the one revision that is published. The
    database trusts the stated subjects as it trusts the stated user; the setting and which columns of the
-   head a reader is answered are the application's.
+   head a reader is answered are the application's. As built (S95-09): the MCP door lists and reads
+   through the same functions (`list_artifacts`, and the door's existing `read_artifact`, which takes an
+   `id` beside a work item's `name`), on the root door and for a token that is not bound to a project; it
+   needs the door's read scope and no scope of its own, answers everyone who may not read with the words
+   it has for an id that does not exist, and writes nothing.
 9. **A reader sees the published version.** Sharing publishes one version (`published_version`). The versions
    the owner writes afterwards are theirs alone until they publish again. A reader gets that revision (its
    content, its exports, its digest), its producer and its provenance, and nothing else: not the discussion,

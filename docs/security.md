@@ -324,6 +324,13 @@ does (`apps/api/tests/test_person_artifacts_sharing_postgres.py`, in plain SQL):
 | The organisation's setting (`artifacts.sharing`) | — | Read on every share, every publish and every read |
 | A person, a member now | — | A machine account and a person who left hold no subject |
 
+The MCP door (`list_artifacts`, and `read_artifact` with an `id`; S95-09) is one more caller of the same
+functions, not a second rule: its session states the person the token belongs to, as a console request's
+does, and the reader's doors state their subjects. It answers every caller who may not read an artifact
+with the words it answers for an id that does not exist, hands a reader the published version and the
+labels of its sources (not their references), marks what it returns as data, and writes nothing. It serves
+them on the root door only, to a token that is not bound to a project.
+
 A session that states no subject, which is every request but a reader's read, selects no head, no revision
 and no grant of another person. SQLite, used by a personal installation and by the first run of the suites,
 has no row-level security: there the application's check is the only one, as for every other table.
