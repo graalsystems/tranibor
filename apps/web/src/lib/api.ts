@@ -186,6 +186,8 @@ import type {
   ConnectorMemberSecrets,
   MyConnectorSecretField,
   MyConnectorSecretList,
+  MyLentSubscription,
+  MyLentSubscriptionList,
   EventProposal,
   EventRule,
   EventRuleCreate,
@@ -1347,6 +1349,23 @@ export const api = {
   deleteMyConnectorSecret: (connector: string, field: string, org: string) =>
     request<void>(
       `/me/connector-secrets/${encodeURIComponent(connector)}/${encodeURIComponent(field)}?org=${encodeURIComponent(org)}`,
+      { method: "DELETE" },
+    ),
+  /**
+   * Whether I lent my own model subscription to the platform's executors in this organisation, per provider
+   * (ADR 0297): never a value. 404 where the deployment does not serve it, which is all the console knows of
+   * the setting. Lending is my own gesture, in a session younger than 15 minutes (401 `step_up_required`).
+   */
+  myLentSubscriptions: (org: string) =>
+    request<MyLentSubscriptionList>(`/me/lent-subscriptions?org=${encodeURIComponent(org)}`),
+  lendMySubscription: (provider: string, org: string, value: string) =>
+    request<MyLentSubscription>(
+      `/me/lent-subscriptions/${encodeURIComponent(provider)}?org=${encodeURIComponent(org)}`,
+      { method: "PUT", body: JSON.stringify({ value }) },
+    ),
+  withdrawMySubscription: (provider: string, org: string) =>
+    request<void>(
+      `/me/lent-subscriptions/${encodeURIComponent(provider)}?org=${encodeURIComponent(org)}`,
       { method: "DELETE" },
     ),
   /** Who has set which member secret of a connector, for its administrator: never a value. */

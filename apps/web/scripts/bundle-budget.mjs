@@ -138,10 +138,10 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // dependency.
 // 2026-12-13 (S94-05): 4025 -> 4040 kB. 4030 measured: the editor of a project's and an organisation's notices
 // (destinations, rules, a test) and their history, 21 kB for the two pages that share them.
-// 2026-12-14 (S63-140, S63-138): 4040 -> 4050 kB. 4042 measured: the details of an answer (the cache's part of the
-// tokens, the context by section), the model menu's note on what a change costs, and their messages. No new
-// dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4050);
+// 2026-12-14 (S89-91, ADR 0297): 4040 -> 4060 kB. 4045 measured: My account's My subscription card (the card, its
+// read per organisation, three client operations, its English and French messages), 5 kB. No new dependency; loading
+// it on demand would not lower a total that counts every chunk.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4060);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {
