@@ -389,7 +389,7 @@ its process busy, some runs lost one letter in Chromium and in WebKit; none did 
 browser asks a policy before an `RTCPeerConnection`, nor before the hints that open a connection in advance (Chromium,
 WebKit) or resolve a name (the same two; Firefox obeys the content host's `X-DNS-Prefetch-Control: off`), nor, in
 Chromium, before `<link rel="prerender">`: the job records what got out, it does not claim it stopped. Sent to the API, that last hint carries the reader's cookie, and the API refuses it, from a page as from any
-other site ([#3139](https://github.com/graalsystems/tranibor/issues/3139)). A page also shows what it likes inside its frame, a false
+other site (issue #3139). A page also shows what it likes inside its frame, a false
 figure or a false sign-in form included: the console writes the producer, the provenance and a warning around the
 frame, and no form in it can post. And four things a page that runs can do to its reader:
 
