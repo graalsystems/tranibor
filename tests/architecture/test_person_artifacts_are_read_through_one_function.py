@@ -145,7 +145,7 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         ),
         # the erasures by user and by subject, once the right to ask is established (S95-08)
         "services/assistant_erasure.py": frozenset(
-            {"count_of_subject", "erase_of_person", "erase_of_subject"}
+            {"BY_SUBJECT", "count_of_subject", "erase_of_person", "erase_of_subject"}
         ),
         "services/assistant_retention.py": frozenset({"BytesNotErasedError", "purge_orphans"}),
         "services/conversation_documents.py": frozenset(
