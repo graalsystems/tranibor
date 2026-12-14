@@ -216,9 +216,9 @@ def test_the_worker_that_publishes_an_output_reaches_the_object_store() -> None:
     documents = _aio()
     queue = QUEUE_BY_ACTIVITY["publish_step_output"]
     worker = _one(documents, "Deployment", f"tranibor-orchestrator-{queue}")
-    env = _env(worker)
-    assert env["TRANIBOR_OBJECT_STORE_ENDPOINT"] == "http://choregos-objectstore.choregos.svc:9000"
-    assert _secret_ref(env["TRANIBOR_OBJECT_STORE_ACCESS_KEY"]) == ("choregos-object-store", "access-key")
+    env, api = _env(worker), _env(_one(documents, "Deployment", "tranibor-api"))
+    for name in ("URL", "ENDPOINT", "ACCESS_KEY", "SECRET_KEY"):
+        assert env[f"TRANIBOR_OBJECT_STORE_{name}"] == api[f"TRANIBOR_OBJECT_STORE_{name}"], name
     policy = _one(documents, "NetworkPolicy", "tranibor-objectstore-ingress")
     admitted = policy["spec"]["ingress"][0]["from"][0]["podSelector"]["matchExpressions"][0]["values"]
     assert worker["spec"]["template"]["metadata"]["labels"]["app.kubernetes.io/name"] in admitted
