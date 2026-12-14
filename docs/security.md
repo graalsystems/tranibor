@@ -387,7 +387,8 @@ transition, ADR 0295 §14). It is the share above, **made in a person's name** a
 
 **Whoever may write a project's workflow may therefore publish its tickets' outputs in the name of those who accept or
 start them**, to audiences the writer and that person could both share with. Each person finds what was published for
-them on their Artifacts page. A person who reads the copy because its owner shared it by hand reads the versions the
+them on their Artifacts page. The orchestrator's worker copies a published file, so the chart's embedded object store
+admits the orchestrator's pods beside the API's. A person who reads the copy because its owner shared it by hand reads the versions the
 workflow publishes after it too: a head has one published version.
 
 ## Agents written in code
