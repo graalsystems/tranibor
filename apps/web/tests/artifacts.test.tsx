@@ -10,8 +10,11 @@ import type { Artifact, HandOff } from "@/lib/types";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
-  return { ...real, api: { ...real.api, artifactContent: vi.fn() } };
+  const shares = { artifactShares: vi.fn().mockResolvedValue([]), project: vi.fn().mockResolvedValue({ slug: "billing-api", org: "northwind" }) };
+  return { ...real, api: { ...real.api, ...shares, artifactContent: vi.fn() } };
 });
+// Sharing an output (S95-11) reads the person's organisations; its own tests are `share-output.test.tsx`.
+vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind", orgs: [{ slug: "northwind", name: "Northwind" }] }) }));
 
 beforeAll(() => {
   // jsdom has no object URLs.

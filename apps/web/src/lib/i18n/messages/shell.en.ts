@@ -817,7 +817,7 @@ export const shell = {
   "shell.artifacts.output.notShared": "Only people who read the ticket read it.",
   "shell.artifacts.output.shared": "You share it: its readers see version {n}.",
   "shell.artifacts.output.behind": "You share it: its readers see version {published}, the ticket is at version {n}.",
-  "shell.artifacts.output.unpublished": "You share it, and no version is published: its readers read nothing.",
+  "shell.artifacts.output.unpublished": "Nobody reads your copy.",
   "shell.artifacts.output.suspended": "You share it, but its readers read nothing: the ticket read restricted content since. Confirm it again.",
   "shell.artifacts.output.copyOf": "Copied from {output}, version {n}, of a ticket.",
   "shell.artifacts.share.ticket.fact": "A reader gets a copy of what this output says, and is told that it comes from a ticket: not which one, nor its project.",

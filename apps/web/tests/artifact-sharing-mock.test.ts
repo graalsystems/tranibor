@@ -5,11 +5,11 @@
  * version is refused until it is confirmed, the organisation's setting refuses and hides, a subject that does not
  * exist is a 422, and a reader is answered the published version only.
  */
-import type { ArtifactGrants, ArtifactHead, ArtifactHeadDetail, SharedArtifactDetail, SharedArtifactPage } from "@tranibor/contracts/api";
+import type { ArtifactGrants, ArtifactHead, ArtifactHeadDetail, SharedArtifactDetail, SharedArtifactPage, SharedOutput, WorkItemArtifactPage } from "@tranibor/contracts/api";
 import type { Artifact } from "@tranibor/contracts/schemas";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/api";
-import { mockApi } from "@/mocks/data";
+import { mockApi, mockArtifactContent, mockArtifactExport } from "@/mocks/data";
 
 const NOTES = "/artifacts/a-release-notes";
 const REVIEW = "/artifacts/a-quarterly-review";
@@ -107,5 +107,34 @@ describe("the demo's sharing of an artifact", () => {
     expect((await refusal(mockApi(GUIDE))).status).toBe(404);
     await setting(null);
     expect((await mockApi<SharedArtifactPage>("/me/artifacts/shared")).items).toHaveLength(1);
+  });
+
+  it("shares an output of a ticket from a copy, publishes a later version of the ticket, and leads back to it", async () => {
+    const TICKET = "/work-items/w1/artifacts";
+    const before = await mockApi<WorkItemArtifactPage>(TICKET);
+    expect(before.my_shares).toEqual([]);
+    expect(await refusal(send("POST", `${TICKET}/diff/share`, { subject_type: "org" }))).toMatchObject({ status: 422, code: "type" });
+    expect(await refusal(send("POST", `${TICKET}/spec_markdown/share`, { subject_type: "user", subject: "nobody@acme.dev" }))).toMatchObject({ status: 422, code: "unknown_subject" });
+    // A refused share leaves no copy behind.
+    const held = (await mockApi<{ items: ArtifactHead[] }>("/me/artifacts")).items.length;
+
+    const made = await send<SharedOutput>("POST", `${TICKET}/spec_markdown/share`, { subject_type: "user", subject: "lea@acme.dev", version: 1 });
+    expect(made.grants.grants.map((grant) => grant.display)).toEqual(["lea@acme.dev"]);
+    expect(made.artifact.source).toMatchObject({ output: "spec_markdown", work_item_id: "w1", latest_version: 2, version: 1, published_version: 1 });
+    expect((await mockApi<WorkItemArtifactPage>(TICKET)).my_shares).toEqual([{ output: "spec_markdown", artifact_id: made.artifact.id, published_version: 1, suspended: false }]);
+    expect((await mockApi<{ items: ArtifactHead[] }>("/me/artifacts?kept=true")).items).toHaveLength(held + 1);
+    // Another ticket says nothing of it.
+    expect((await mockApi<WorkItemArtifactPage>("/work-items/w2/artifacts")).my_shares).toEqual([]);
+
+    // Shared again at a later version: the one its readers read is published first, by name.
+    expect(await refusal(send("POST", `${TICKET}/spec_markdown/share`, { subject_type: "org", version: 2 }))).toMatchObject({ status: 409, code: "already_published", published_version: 1 });
+    const published = await send<ArtifactHead>("POST", `/artifacts/${made.artifact.id}/publish`, { source_version: 2 });
+    expect(published.source).toMatchObject({ version: 2, published_version: 2 });
+    expect(await (await mockArtifactExport(made.artifact.id, published.published_version!, "md")).text()).toBe(await (await mockArtifactContent("w1", "spec_markdown@2")).text());
+    expect(await refusal(send("DELETE", `/artifacts/${made.artifact.id}/keep`))).toMatchObject({ status: 409 });
+
+    for (const grant of made.grants.grants) await send("DELETE", `/artifacts/${made.artifact.id}/grants/${grant.id}`);
+    expect((await mockApi<WorkItemArtifactPage>(TICKET)).my_shares).toEqual([]);
+    expect(await refusal(send("DELETE", `/artifacts/${made.artifact.id}/keep`))).toMatchObject({ status: 409, code: "from_a_work_item" });
   });
 });

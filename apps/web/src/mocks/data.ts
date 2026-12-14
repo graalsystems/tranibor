@@ -129,7 +129,7 @@ import skillCatalogueFile from "./skill-catalogue.json";
 import { proceduresApi } from "./procedures";
 import { mockPage } from "./paging";
 import { DECK, MEMO, WORKBOOK } from "./office-samples";
-import { artifactSharingApi, SHARED_SOURCE } from "./artifact-sharing";
+import { artifactSharingApi, mySharesOf, SHARED_SOURCE, type HeldArtifact } from "./artifact-sharing";
 
 export { peopleOpsFixtures };
 
@@ -3919,6 +3919,8 @@ const mockNotes = {
   created_at: iso(60 * 50),
   updated_at: iso(60 * 49),
   versions: { items: [mockNotesVersion(2, 60 * 49), mockNotesVersion(1, 60 * 50)], meta: { has_more: false } },
+  // The ticket's output it is a copy of (S95-11): none, an assistant wrote it.
+  source: null as HeldArtifact["source"],
 };
 /**
  * A second kept artifact (S95-04): slides whose discussion was erased since, which only a kept one outlives. Its
@@ -3965,6 +3967,31 @@ let mockArtifacts = [mockNotes, mockReview];
 /** A head as a listing gives it: without its versions. */
 const mockHeadOf = (artifact: typeof mockNotes) => Object.fromEntries(Object.entries(artifact).filter(([key]) => key !== "versions"));
 const MOCK_ARTIFACT_SOURCE: Record<string, Record<number, string>> = { [MOCK_NOTES_ID]: MOCK_NOTES_SOURCE, [mockReview.id]: { 1: MOCK_REVIEW_SOURCE } };
+/** A copy of an output of a ticket, held by the demo person from its first share (S95-11): no version copied yet. */
+function mockCopyOf(item: string, revision: Artifact): typeof mockNotes {
+  const ticket = ticketDetaille(item);
+  const id = `a-${item}-${revision.name}`.replaceAll("_", "-");
+  const copy: typeof mockNotes = {
+    ...mockNotes,
+    id,
+    name: revision.name,
+    title: revision.name,
+    origin: `work-item:${item}`,
+    origin_exists: false,
+    kept: true,
+    kept_at: iso(0),
+    version: 0,
+    type: revision.type,
+    media_type: revision.media_type,
+    size: revision.size,
+    created_at: iso(0),
+    updated_at: iso(0),
+    versions: { items: [], meta: { has_more: false } },
+    source: { output: revision.name, readable: true, work_item_id: item, key: ticket.tracker_key, title: ticket.title, project: ticket.project_slug, latest_version: null, version: null, published_version: null, suspended: false },
+  };
+  mockArtifacts = [copy, ...mockArtifacts];
+  return copy;
+}
 const mockNotesMessages = [
   { role: "user", content: "Draft the release notes for 0.31 as a document." },
   { role: "assistant", content: "The notes are written: what is new, and how to upgrade.", response: 1, artifacts: [{ id: MOCK_NOTES_ID, name: mockNotes.name, title: mockNotes.title, version: 1, layout: mockNotes.layout }] },
@@ -3975,7 +4002,10 @@ const mockNotesMessages = [
 /** A version of the demo's artifact as a file: its Markdown for `md`, a sample Office file otherwise. */
 export async function mockArtifactExport(id: string, version: number, format?: string): Promise<Blob> {
   await new Promise((resolve) => setTimeout(resolve, 40));
-  const source = (MOCK_ARTIFACT_SOURCE[id] ?? SHARED_SOURCE[id])?.[version];
+  // A copy of a ticket's output says what the ticket's version of the same digest says (S95-11).
+  const copied = mockArtifacts.find((each) => each.id === id && each.source)?.versions.items.find((each) => each.version === version)?.digest;
+  const ticket = copied && artifacts.find((each) => each.digest === copied);
+  const source = ticket ? String(ARTIFACT_CONTENT[`${ticket.name}@${ticket.version}`]?.[1]() ?? "") : (MOCK_ARTIFACT_SOURCE[id] ?? SHARED_SOURCE[id])?.[version];
   if (source === undefined) {
     const { ApiError } = await import("@/lib/api");
     throw new ApiError(404, { title: "Not found", detail: `Artifact ${id}@${version}` });
@@ -4137,6 +4167,8 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     members: memberships,
     projects: projects.items,
     now: () => iso(0),
+    outputs: (_item, output) => artifacts.filter((each) => each.name === output).reverse(),
+    hold: mockCopyOf,
   });
   if (sharing !== undefined) return structuredClone(sharing) as T;
   const myArtifact = /^\/artifacts\/([^/]+)(\/keep)?$/.exec(bare);
@@ -4150,6 +4182,9 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     if (method === "DELETE" && heldArtifact.shared) {
       // Others read it: it stays kept for them until its owner stops sharing it (S95-06).
       throw new ApiError(409, { title: "State conflict", detail: "this artifact is shared: stop sharing it first", code: "shared" });
+    }
+    if (method === "DELETE" && heldArtifact.source) {
+      throw new ApiError(409, { title: "State conflict", detail: "this artifact is a copy of a ticket's output: it stays until you erase it", code: "from_a_work_item" });
     }
     if (method === "DELETE" && heldArtifact.kept && !heldArtifact.origin_exists) {
       throw new ApiError(409, { title: "State conflict", detail: "the discussion that wrote this artifact no longer exists: it stays kept until you erase it", code: "discussion_gone" });
@@ -5687,7 +5722,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/projects\/[^/]+\/memory\/pending$/, pageOf(pendingMemories, path.split("?")[1] ?? "")],
     [/^\/work-items\/[^/]+\/timeline$/, onePage(timeline)],
     [/^\/work-items\/[^/]+\/hand-offs$/, onePage(handOffs)],
-    [/^\/work-items\/[^/]+\/artifacts$/, onePage(artifacts)],
+    [/^\/work-items\/[^/]+\/artifacts$/, { ...onePage(artifacts), my_shares: mySharesOf(mockArtifacts, /^\/work-items\/([^/]+)/.exec(route ?? "")?.[1] ?? "") }],
     [/^\/work-items\/[^/]+\/runs$/, onePage(runs)],
     // A project's runs, newest first, each with its work item (OR-1204A-project-runs).
     [/^\/projects\/[^/]+\/runs$/, onePage(projectRuns())],
