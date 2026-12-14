@@ -179,7 +179,7 @@ export default function ImportAgent() {
                     )}
                   </div>
                   {item.problem && (
-                    <p className="mt-1 text-danger">{item.problem}</p>
+                    <p className="mt-1 text-danger-text">{item.problem}</p>
                   )}
                   {(item.notes ?? []).map((note) => (
                     <p key={note} className="mt-1 text-ink-muted">
@@ -275,7 +275,7 @@ function ImportResult({ result }: { result: AgentImportResult }) {
           tone="text-warn"
           rows={result.waiting ?? []}
         />
-        <Group title="Refused" tone="text-danger" rows={result.refused ?? []} />
+        <Group title="Refused" tone="text-danger-text" rows={result.refused ?? []} />
       </div>
     </Card>
   );

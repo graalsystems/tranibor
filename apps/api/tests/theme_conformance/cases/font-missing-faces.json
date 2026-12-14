@@ -1,0 +1,19 @@
+{
+  "name": "font-missing-faces",
+  "description": "family, weight and faces are all required",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "fonts": {
+          "title": {
+            "family": "Bare",
+            "weight": 600
+          }
+        }
+      }
+    }
+  ]
+}

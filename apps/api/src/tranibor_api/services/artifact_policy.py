@@ -11,11 +11,21 @@ read: a setting turned down stops what was shared before.
 
 from __future__ import annotations
 
+from typing import Protocol
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core.artifact_sharing import ArtifactSharing, artifact_sharing_of
 
-from ..db.models import ArtifactRecord, Organization
+from ..db.models import Organization
+
+
+class Restrictable(Protocol):
+    """What the setting is asked about: a revision, or what a share would publish before it is copied from a
+    work item (`artifact_grants.Candidate`, S95-11)."""
+
+    @property
+    def restricted(self) -> bool: ...
 
 
 async def sharing(session: AsyncSession, org_id: str) -> ArtifactSharing:
@@ -30,7 +40,7 @@ async def sharing(session: AsyncSession, org_id: str) -> ArtifactSharing:
     return artifact_sharing_of(found[1])
 
 
-def may_share(setting: ArtifactSharing, revision: ArtifactRecord) -> bool:
+def may_share(setting: ArtifactSharing, revision: Restrictable) -> bool:
     """Whether the organisation's choice lets this revision be shared: never under `off`, and under
     `not_restricted` only a revision that is not restricted (`ArtifactRecord.restricted`, ADR 0114). Who may
     read the artifact, and the second confirmation a restricted revision takes, are decided elsewhere

@@ -127,6 +127,23 @@ describe("the model chip in the thread's composer (S63-92)", () => {
     await waitFor(() => expect(mocks.updateConversation).toHaveBeenCalledExactlyOnceWith("c1", { model: null }));
   });
 
+  it("says what a change costs once the discussion has messages, and not before (S63-138)", async () => {
+    const note = en["ask.modelChangeCost"];
+    const { unmount } = wrap(<AskThread id="c1" conversation={{ ...thread, messages: [] } as never} />);
+    fireEvent.click(await screen.findByTestId("model-chip"));
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
+    unmount();
+
+    const messages = [
+      { role: "user", content: "What waits for me?", at: "2026-12-13T10:00:00Z" },
+      { role: "assistant", content: "Nothing.", at: "2026-12-13T10:00:05Z" },
+    ];
+    wrap(<AskThread id="c1" conversation={{ ...thread, messages } as never} />);
+    fireEvent.click(await screen.findByTestId("model-chip"));
+    expect(screen.getByRole("menu")).toHaveAccessibleDescription(note);
+  });
+
   it("chooses with Enter and never sends the message being written", async () => {
     mocks.updateConversation.mockResolvedValue(thread);
     wrap(<AskThread id="c1" conversation={thread as never} />);

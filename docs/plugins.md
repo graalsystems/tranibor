@@ -548,6 +548,11 @@ operations as `<connector>__<operation>`, at every turn, whoever the member is. 
   characters, or outside `[A-Za-z0-9_-]`) and the tools of a connector named `launch` are left out. Each
   connector's reads come before its writes in the round-robin. The
   administrator's page names every tool left out and why.
+- past `TRANIBOR_ASK_DIRECT_TOOL_TOKENS` (30000 tokens of definitions by default), or past the cap, the platform's
+  loop leaves none out: the model reads an **index** (each tool's name and the first sentence of its description)
+  and loads the definitions it needs with `load_tools`. So a server's first sentence is what gets its tool
+  chosen: say there what the tool answers
+  ([ADR 0296](adr/0296-past-a-size-ask-names-its-tools-in-an-index-and-loads-the-ones-it-needs.md));
 
 Ask's plugin 0.3.6 carries the instructions for using them. An older Ask is offered the tools too but does not
 know when to use them: upgrade the plugin. The runner of a person's own runner gets the same set as the
@@ -860,7 +865,12 @@ row-level policy.
   memories in that installation, their standing delegations (revoked first), task subscriptions, the artifacts of
   their task runs (the work item stays as the trace; the bytes of a file artifact are deleted from the object store first, the row after: a store
   that refuses fails the erasure with a 502 and nothing is erased, the person asks again) and their connected accounts at the connectors the installation binds with `user_consent`
-  (revoked at the source when it offers it), and is written in the audit log. The person's journal lines stay as
+  (revoked at the source when it offers it), and is written in the audit log. The artifacts its conversations
+  wrote for the person go first, kept or shared included, bytes before rows, with their grants; so do the grants
+  that name the person on other people's artifacts of the installation, and their first-read marks (ADR 0295 §12),
+  and every copy of a ticket's output the person holds in the organisation, whichever assistant is asked (§14).
+  `others` in the answer counts them. Someone removed from the organisation may still ask it for what they left
+  there; anyone it holds nothing of is refused (403) in the same words whatever exists. The person's journal lines stay as
   the accountability record (ADR 0133 point 6 lists no deletion of it) but lose who: their `user_id` becomes
   `erased-user:<random>`, one token per erasure, not derived from the id.
 - **Erasure and export by subject.** `POST /api/v1/orgs/{org}/assistants/{slug}/erasure` with
@@ -868,7 +878,13 @@ row-level policy.
   `by_subject`. `export` returns every person's memory of the subject, the conversations where it was
   resolved and the artifacts (inline content, or the storage key of a file) of the task runs whose reads were about
   it; `erase` deletes those memories and redacts those conversations (`conversations: delete` deletes
-  them), and deletes the artifacts of the task runs whose reads (the reads journal) were about the subject.
+  them), and deletes the artifacts of the task runs whose reads (the reads journal) were about the subject, with the
+  copies people hold of them. It
+  also deletes the revisions of people's artifacts written in a conversation from its first read about the
+  subject on, whoever keeps or shares them (ADR 0295 §12): an artifact left with none goes, and one whose
+  published version went is published to nobody; one that stays loses its title and its layout, and is called by
+  its name. `export` gives their number and nothing else
+  (`person_artifact_revisions`): an artifact is its owner's alone.
   Delegations and connected accounts belong to a person, not a subject. Both are audited, the key as a digest.
 
 ## Pack and index

@@ -30,6 +30,10 @@ class AskConnector(Dto):
     """One connector of the organisation as the "MCP servers Ask can use" table shows it."""
 
     name: str
+    #: The name people read (ADR 0292): the organisation's own, else its server's title, else `name`.
+    title: str
+    #: Where people open the application behind it (ADR 0292), when there is an address.
+    website_url: str | None = None
     description: str | None = None
     #: How Ask would call it, as the person: null when it cannot (see `not_offerable`).
     identity: ReachIdentity | None = None

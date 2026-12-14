@@ -39,6 +39,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.nav.settings": "Paramètres", // lang: fr-ok
   "shell.nav.groupAdministration": "Administration", // lang: fr-ok
   "shell.nav.groups": "Groupes", // lang: fr-ok
+  "shell.nav.notifications": "Notifications",
   "shell.nav.askReach": "Ce que Ask peut lire", // lang: fr-ok
   "shell.nav.installedConnectors": "Connecteurs installés", // lang: fr-ok
   "shell.nav.models": "Modèles", // lang: fr-ok
@@ -277,8 +278,9 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.noticeChannels.default": "C'est l'ordre par défaut de la plateforme. Changez-le et il devient le vôtre.", // lang: fr-ok
   "shell.noticeChannels.none": "Aucun canal : vous n'êtes prévenu que dans la console.", // lang: fr-ok
   "shell.noticeChannels.web_push": "Web Push (vos appareils)", // lang: fr-ok
-  "shell.noticeChannels.slack": "Slack (message direct)", // lang: fr-ok
-  "shell.noticeChannels.email": "E-mail (votre adresse)", // lang: fr-ok
+  "shell.noticeChannels.notOffered": "Votre organisation ne propose encore aucun canal : vous n'êtes prévenu que dans la console. Un administrateur les règle dans Administration, Notifications.", // lang: fr-ok
+  "shell.noticeChannels.linkAccount": "Liez votre compte pour être joint ici", // lang: fr-ok
+  "shell.noticeChannels.noDevice": "Activez les notifications sur un appareil pour être joint ici", // lang: fr-ok
   "shell.noticeChannels.up": "Monter", // lang: fr-ok
   "shell.noticeChannels.down": "Descendre", // lang: fr-ok
   "shell.noticeChannels.remove": "Retirer", // lang: fr-ok
@@ -385,6 +387,20 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.accountPage.tokens": "Jetons d'accès", // lang: fr-ok
   "shell.accountPage.connectorSecrets": "Secrets de connecteur", // lang: fr-ok
   "shell.accountPage.linkedAccounts": "Comptes liés", // lang: fr-ok
+  "shell.lentSubscription.title": "Mon abonnement", // lang: fr-ok
+  "shell.lentSubscription.intro":
+    "Les exécutions dont vous êtes responsable peuvent tourner sur les exécuteurs de la plateforme avec votre abonnement Claude. Lancez `claude setup-token` sur votre machine et collez ce qu'il affiche. Le jeton est scellé, ne s'affiche plus jamais, ne sert qu'à vos propres exécutions, et vous pouvez le retirer ici.", // lang: fr-ok
+  "shell.lentSubscription.closed":
+    "Le prêt est désactivé sur ce déploiement : le jeton est toujours scellé et aucune exécution ne démarre dessus. Vous pouvez le retirer.", // lang: fr-ok
+  "shell.lentSubscription.lentSince": "Prêté depuis le {when}", // lang: fr-ok
+  "shell.lentSubscription.notLent": "Non prêté", // lang: fr-ok
+  "shell.lentSubscription.tokenFor": "Jeton de votre abonnement {subscription}", // lang: fr-ok
+  "shell.lentSubscription.lend": "Prêter", // lang: fr-ok
+  "shell.lentSubscription.replace": "Remplacer", // lang: fr-ok
+  "shell.lentSubscription.withdraw": "Retirer", // lang: fr-ok
+  "shell.lentSubscription.sealed": "Scellé. Il ne s'affiche plus.", // lang: fr-ok
+  "shell.lentSubscription.withdrawQuestion":
+    "Retirer l'abonnement {subscription} que vous avez prêté ? Plus aucune de vos exécutions ne démarrera dessus.", // lang: fr-ok
   "shell.accountPage.roles": "Rôles", // lang: fr-ok
   "shell.accountPage.preferences": "Préférences", // lang: fr-ok
   "shell.accountPage.title": "Mon compte", // lang: fr-ok
@@ -541,7 +557,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.knowledge.scopeGroups":
     "Certains groupes (des personnes seulement, jamais une exécution)", // lang: fr-ok
   "shell.knowledge.projectsServed": "Projets servis", // lang: fr-ok
-  "shell.knowledge.idpGroups": "Groupes de l'IdP, séparés par des virgules", // lang: fr-ok
+  "shell.knowledge.idpGroups": "Groupes", // lang: fr-ok
   "shell.knowledge.servedFiles": "Fichiers : montés dans l'espace de travail", // lang: fr-ok
   "shell.knowledge.servedIndex": "Index : recherché, avec citations", // lang: fr-ok
   "shell.knowledge.projectOwn":
@@ -628,7 +644,8 @@ export const shell: Record<keyof typeof english, string> = {
     "Lettres minuscules, chiffres et tirets uniquement", // lang: fr-ok
   "shell.newProject.slugProcess": "arrivee-salarie", // lang: fr-ok
   "shell.newProject.nameProcess": "Arrivée d'un salarié", // lang: fr-ok
-  "shell.newProject.repoInvalid": "Attendu : `owner/repo` ou une URL https", // lang: fr-ok
+  "shell.newProject.repoInvalid": 
+    "Attendu : l'URL complète, comme https://github.com/acme/app ou https://gitlab.com/acme/app", // lang: fr-ok
   "shell.newProject.waitOtherRepos": "Corrigez les autres dépôts pour continuer", // lang: fr-ok
   "shell.newProject.otherRepositories": "Autres dépôts", // lang: fr-ok
   "shell.newProject.otherRepositoriesHint":
@@ -652,6 +669,14 @@ export const shell: Record<keyof typeof english, string> = {
     "D'autres connecteurs (un stockage de documents, un SIRH ou un outil de tickets, des notifications) s'ajoutent dans les paramètres du projet.", // lang: fr-ok
   "shell.newProject.otherSoftware":
     "Les autres connecteurs (SCM, CI, CD, passerelle) se règlent dans les paramètres du projet.", // lang: fr-ok
+  "shell.newProject.pickOnGitHub": "Choisir plutôt sur GitHub", // lang: fr-ok
+  "shell.newProject.change": "Changer", // lang: fr-ok
+  "shell.newProject.changeRepository": "Changer : {label}", // lang: fr-ok
+  "shell.newProject.sumScm": "Code source", // lang: fr-ok
+  "shell.newProject.scmComes": "GitHub, connecté avec le projet", // lang: fr-ok
+  "shell.newProject.scmLater": "À connecter dans les paramètres du projet", // lang: fr-ok
+  "shell.newProject.otherWithScm":
+    "GitHub est connecté avec le projet ; les autres connecteurs (CI, CD, passerelle) se règlent dans les paramètres du projet.", // lang: fr-ok
   "shell.newProject.retryNote":
     "— une nouvelle tentative reprend à partir de là, ou", // lang: fr-ok
   "shell.newProject.openProject": "ouvrez le projet", // lang: fr-ok
@@ -706,6 +731,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.myRunners.lead": "Vos propres machines, qui exécutent vos runs avec votre propre connexion. Chacune montre ce qu'elle a annoncé ; aucune page ici ne détient un jeton.", // lang: fr-ok
   "shell.myRunners.reading": "vos runners", // lang: fr-ok
   "shell.myRunners.empty": "Vous n'avez pas encore de runner. Enrôlez une machine avec `tranibor-outpost personal enrol`, puis revenez comparer son empreinte.", // lang: fr-ok
+  "shell.myRunners.notServed": "Les runners personnels ne sont pas activés sur ce déploiement ; un administrateur les active (`global.outposts.personalRunners` dans le chart).", // lang: fr-ok
   "shell.myRunners.org": "Organisation : {org}", // lang: fr-ok
   "shell.myRunners.owner": "Propriétaire {owner}", // lang: fr-ok
   "shell.myRunners.waiting": "{count} runs attendent qu'une instance interroge", // lang: fr-ok
@@ -752,7 +778,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.artifacts.col.layout": "Mise en page", // lang: fr-ok
   "shell.artifacts.col.version": "Dernière version", // lang: fr-ok
   "shell.artifacts.col.written": "Dernière écriture", // lang: fr-ok
-  "shell.artifacts.col.discussion": "Sa discussion", // lang: fr-ok
+  "shell.artifacts.col.discussion": "Vient de", // lang: fr-ok
   "shell.artifacts.open": "Ouvrir {name}", // lang: fr-ok
   "shell.artifacts.openDiscussion": "Ouvrir la discussion", // lang: fr-ok
   "shell.artifacts.discussionErased": "Effacée", // lang: fr-ok
@@ -810,6 +836,8 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.artifacts.share.who": "Qui le lit", // lang: fr-ok
   "shell.artifacts.share.nobody": "Personne d’autre ne le lit pour l’instant.", // lang: fr-ok
   "shell.artifacts.share.with": "Partager avec", // lang: fr-ok
+  "shell.artifacts.share.kindOrg": "l’organisation", // lang: fr-ok
+  "shell.artifacts.share.everyMember": "Tous les membres de l’organisation.", // lang: fr-ok
   "shell.artifacts.share.action": "Partager", // lang: fr-ok
   "shell.artifacts.share.subject.user": "personne", // lang: fr-ok
   "shell.artifacts.share.subject.group": "groupe", // lang: fr-ok
@@ -829,6 +857,26 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.artifacts.share.refused.not_shared": "Il n’est partagé avec personne : partagez-le, et cette version est publiée.", // lang: fr-ok
   "shell.artifacts.share.refused.subject_is_owner": "Il est à vous : vous le lisez déjà, il ne se partage pas avec vous.", // lang: fr-ok
   "shell.artifacts.share.refused.unknown_subject": "Il ne peut pas être partagé avec ce nom : cette personne, ce groupe ou ce projet n’existe pas dans cette organisation, ou vous ne pouvez pas le nommer.", // lang: fr-ok
+  "shell.artifacts.openTicket": "Ouvrir le ticket {key}", // lang: fr-ok
+  "shell.artifacts.ticketClosed": "Un ticket que vous ne lisez plus", // lang: fr-ok
+  "shell.artifacts.unkeepTicket": "c’est une copie d’une sortie de ticket, qu’aucune discussion n’a écrite : effacez-la plutôt", // lang: fr-ok
+  "shell.artifacts.from.ticketOutput": "Une sortie de ticket : {name}", // lang: fr-ok
+  "shell.artifacts.output.notShared": "Seules les personnes qui lisent le ticket la lisent.", // lang: fr-ok
+  "shell.artifacts.output.shared": "Vous la partagez : ses lecteurs voient la version {n}.", // lang: fr-ok
+  "shell.artifacts.output.behind": "Vous la partagez : ses lecteurs voient la version {published}, le ticket en est à la version {n}.", // lang: fr-ok
+  "shell.artifacts.output.unpublished": "Personne ne lit votre copie.", // lang: fr-ok
+  "shell.artifacts.output.suspended": "Vous la partagez, mais ses lecteurs ne lisent rien : le ticket a lu un contenu restreint depuis. Confirmez-la à nouveau.", // lang: fr-ok
+  "shell.artifacts.output.copyOf": "Copié de {output}, version {n}, d’un ticket.", // lang: fr-ok
+  "shell.artifacts.share.ticket.fact": "Un lecteur obtient une copie de ce que dit cette sortie, et apprend qu’elle vient d’un ticket : ni lequel, ni son projet.", // lang: fr-ok
+  "shell.artifacts.share.ticket.behind": "Les lecteurs voient la version {published}, le ticket en est à la version {n}.", // lang: fr-ok
+  "shell.artifacts.share.ticket.suspended": "Le ticket a lu un contenu restreint après la publication de la version {n} : ses lecteurs ne lisent rien tant que vous ne la confirmez pas.", // lang: fr-ok
+  "shell.artifacts.share.ticket.confirm": "Confirmer la version {n}", // lang: fr-ok
+  "shell.artifacts.share.ticket.sources": "Le ticket a lu un contenu restreint de :", // lang: fr-ok
+  "shell.artifacts.share.ticket.noSource": "Le ticket a lu un contenu restreint.", // lang: fr-ok
+  "shell.artifacts.share.refused.source_not_readable": "Vous ne lisez plus le ticket dont il vient : rien de plus n’en est partagé ni publié. Vous pouvez encore retirer ses lecteurs, ou l’effacer.", // lang: fr-ok
+  "shell.artifacts.share.refused.organisation_role_required": "Vous n’avez un rôle que dans ce projet : demandez à un administrateur un rôle dans l’organisation pour partager ce qu’un ticket a produit.", // lang: fr-ok
+  "shell.artifacts.share.refused.too_large": "C’est trop volumineux pour être partagé : 10 Mo au plus.", // lang: fr-ok
+  "shell.artifacts.share.refused.too_many": "Vous avez déjà une copie d’autant de sorties de ce ticket qu’une personne peut en avoir : effacez-en d’abord une depuis votre page Artefacts.", // lang: fr-ok
   "shell.artifacts.share.failed": "Action impossible : {reason}", // lang: fr-ok
   "shell.eventRules.title": "Règles d'événements", // lang: fr-ok
   "shell.eventRules.lead": "Ce que fait un événement qui vous est adressé dans Slack, Teams ou Notion, essayé dans cet ordre : la première règle qui correspond agit, et ne fait qu'une chose. Seuls vos propres gestes peuvent lancer une tâche ou créer un élément ; ce qu'un autre a écrit ne peut que vous prévenir ou proposer.", // lang: fr-ok

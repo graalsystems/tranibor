@@ -108,7 +108,9 @@ only. An artifact whose owner left the organisation has no reader: the removal t
 organisation's search (`GET /orgs/{org}/search`, ADR 0266) finds an artifact under the same rule: the
 caller's own kept ones by their title, and those shared with them by the title they were published under.
 Membership, the grant and the organisation's setting are read at every request, before any cached
-export: a removed grant answers 404 at the next one.
+export: a removed grant answers 404 at the next one. A person's own client reads the same through the
+MCP door (`list_my_artifacts`, `read_my_artifact`; `docs/integrations.md`): the owner any
+version, a reader the published one, and nothing is decided there.
 
 The organisation's setting decides what is shared, on a share, on a publish and on every read: under
 `off` nothing is (403 `sharing_off`, and readers are answered 404 while it lasts); under
@@ -125,6 +127,22 @@ gesture leaves one audit row without content (`artifact.share`, `artifact.unshar
 read of a version (`artifact.read`); the owner's own reads are not audited. Erasing the artifact
 removes its grants, and deleting one of the organisation's groups removes the grants that named it.
 A shared artifact stays kept (409 `shared`): the owner stops sharing it first.
+
+A person's artifacts are **erased with them** (ADR 0295 §12). A head remembers the assistant
+installation whose discussion wrote it (`artifact_heads.installation_id`), so the erasures find it
+once the discussion is gone. The erasure by user (`DELETE /me/assistants/{org}/{slug}`) erases every
+artifact that installation's discussions wrote for the person, kept or not, shared or not, then the
+grants that name them on other people's artifacts and their first-read marks. The copies of tickets'
+outputs a person shares belong to no assistant: the erasure by user of any of them takes them all.
+Someone removed from the organisation may still ask it. The erasure by subject erases the revisions a discussion wrote
+once it had read about the subject (the reads journal says when), and the copies of the outputs of
+the task runs that read about it; an artifact left with no revision
+goes, and one whose published version went is published to nobody until its owner publishes another.
+One that stays loses its title and its layout, which a later write may have given it, and is called by
+its name. The retention erases an artifact nobody kept whose discussion is gone, thirty days after its last
+write. Always the files' bytes first and the rows after: a store that refuses one fails the erasure
+(502) with no row deleted, and it is asked again. An export is never stored, so there is none to
+erase.
 
 A workflow also says, from its YAML alone, how documents travel between its steps (the artifact
 flow, `graph.artifacts`): for each name, the transitions that output it, the ones that list it in

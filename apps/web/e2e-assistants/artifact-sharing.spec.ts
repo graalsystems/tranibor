@@ -203,7 +203,15 @@ test("the owner shares an artifact with a colleague from its viewer, after readi
   await expect(dialog.getByTestId("share-nobody")).toBeVisible();
   expect(asked).toEqual([]);
 
-  await dialog.getByLabel("Member", { exact: true }).selectOption({ label: "lea@acme.test" });
+  // The list of suggestions is in view, and its Escape is its own.
+  const member = dialog.getByRole("combobox", { name: "Member" });
+  await member.click();
+  await expect(dialog.getByRole("option", { name: "lea@acme.test" })).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(dialog.getByRole("listbox")).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await member.fill("lea@acme.test");
+  await dialog.getByRole("option", { name: "lea@acme.test" }).click();
   await dialog.getByRole("button", { name: "Share", exact: true }).click();
   await expect(dialog.getByTestId("share-grants")).toContainText("Lea Martin");
   await expect(dialog.getByTestId("share-reads")).toContainText("Its readers read version 2, published on");
@@ -239,7 +247,8 @@ test("a restricted version is shared only after a second confirmation that names
 
   // An unknown subject is refused before anything is asked to be confirmed.
   await dialog.getByLabel("Share with").selectOption({ label: "a group" });
-  await dialog.getByLabel("Group").fill("nobody-s");
+  await dialog.getByRole("combobox", { name: "Group" }).fill("nobody-s");
+  await dialog.getByRole("option", { name: /nobody-s/ }).click();
   await dialog.getByRole("button", { name: "Share", exact: true }).click();
   await expect(dialog.getByText(/^It cannot be shared with that name/)).toBeVisible();
   await expect(dialog.getByTestId("share-confirm")).toHaveCount(0);
@@ -312,7 +321,13 @@ test("on a phone, the dialog and the reader's page stay inside the screen", asyn
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(390);
   expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  // The suggestions hang below the last field of a dialog that scrolls: opened, they are in view.
+  await dialog.getByRole("combobox", { name: "Member" }).click();
+  await expect(dialog.getByRole("option", { name: "lea@acme.test" })).toBeInViewport({ ratio: 1 });
+  expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
 
   await page.goto("/artifacts/s1");
   await expect(page.getByTestId("shared-artifact")).toBeVisible();

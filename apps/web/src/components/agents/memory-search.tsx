@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { ProjectPicker } from "@/components/pickers/directory";
+import { useAllProjects } from "@/lib/all-projects";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
@@ -50,12 +52,8 @@ export function AgentMemorySearch({ org, agent }: { org: string; agent: Agent })
     retry: false,
     enabled: bindings.some((b) => b.scope === "global"),
   });
-  const projects = useQuery({
-    queryKey: ["projects", org],
-    queryFn: () => api.projects(org),
-    enabled: needsProject,
-  });
-  const slugs = (projects.data?.items ?? []).map((p) => p.slug);
+  const projects = useAllProjects(org, needsProject);
+  const slugs = (projects.data ?? []).map((p) => p.slug);
   const inProject = project && slugs.includes(project) ? project : (slugs[0] ?? "");
   const ready = binding != null && (!needsProject || inProject !== "");
   const results = useQuery({
@@ -113,19 +111,14 @@ export function AgentMemorySearch({ org, agent }: { org: string; agent: Agent })
               {needsProject && (
                 <label className="flex min-w-0 flex-col gap-1">
                   <span className="text-xs text-ink-muted">{t("agents.trial.project")}</span>
-                  <Select
-                    value={inProject}
-                    disabled={slugs.length === 0}
-                    onChange={(e) => setProject(e.target.value)}
+                  <ProjectPicker
+                    org={org}
+                    always
                     aria-label={t("agents.trial.project")}
-                  >
-                    {slugs.length === 0 && <option value="">—</option>}
-                    {(projects.data?.items ?? []).map((p) => (
-                      <option key={p.slug} value={p.slug}>
-                        {p.name ? `${p.name} (${p.slug})` : p.slug}
-                      </option>
-                    ))}
-                  </Select>
+                    disabled={slugs.length === 0}
+                    value={inProject}
+                    onChange={setProject}
+                  />
                 </label>
               )}
               <label className="flex min-w-0 flex-1 basis-48 flex-col gap-1">

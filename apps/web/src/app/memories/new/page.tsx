@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ProjectsPicker } from "@/components/pickers/directory";
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -9,6 +10,7 @@ import {
   Button,
   Card,
   ErrorNote,
+  Field,
   Input,
   Select,
   buttonClasses,
@@ -32,11 +34,6 @@ export default function NewMemoryPage() {
   const admin = (me?.memberships ?? []).some(
     (m) => m.org === org && !m.project_slug && m.role === "org_admin",
   );
-  const projects = useQuery({
-    queryKey: ["projects", org, "all"],
-    queryFn: () => api.allProjects(org),
-    enabled: admin,
-  });
   const [form, setForm] = useState<{
     slug: string;
     name: string;
@@ -145,28 +142,11 @@ export default function NewMemoryPage() {
               </Select>
             </label>
             {form.reach === "projects" && (
-              <fieldset className="space-y-1">
-                <legend className="text-xs text-ink-muted">
-                  {t("shell.memories.projectsReading")}
-                </legend>
-                {(projects.data ?? []).map((p) => (
-                  <label key={p.slug} className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={form.chosen.includes(p.slug)}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          chosen: e.target.checked
-                            ? [...form.chosen, p.slug]
-                            : form.chosen.filter((s) => s !== p.slug),
-                        })
-                      }
-                    />
-                    {p.name ?? p.slug}
-                  </label>
-                ))}
-              </fieldset>
+              <Field label={t("shell.memories.projectsReading")}>
+                {(props) => (
+                  <ProjectsPicker {...props} org={org} value={form.chosen} onChange={(chosen) => setForm({ ...form, chosen })} />
+                )}
+              </Field>
             )}
             <Button type="submit" tone="primary" disabled={busy}>
               {t("shell.memories.create")}

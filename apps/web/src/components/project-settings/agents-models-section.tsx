@@ -319,7 +319,7 @@ function BackendForm({
           </fieldset>
         </div>
         {failed && <ErrorNote>{failed}</ErrorNote>}
-        {problem && <p className="mt-2 text-xs text-danger">{problem}</p>}
+        {problem && <p className="mt-2 text-xs text-danger-text">{problem}</p>}
         <div className="mt-3 flex flex-wrap items-center justify-end gap-3">
           {message && (
             <p className="text-sm text-ok" role="status">

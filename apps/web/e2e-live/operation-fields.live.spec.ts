@@ -57,13 +57,15 @@ test("the policy, groups and approver set in the console are the ones the API ke
   // Project groups: the API keeps them sorted and once each.
   await open("order_status");
   const groups = row("order_status").getByLabel("Project groups of order_status");
-  await groups.fill("ops, finance, ops");
+  // A comma keeps what is typed as a chip, each group once.
+  await groups.fill("ops, finance, ops,");
   await setIn("order_status", "Project groups of order_status").click();
   await expect.poll(async () => (await stored("order_status")).groups).toEqual(["finance", "ops"]);
   await page.reload();
   await open("order_status");
-  await expect(row("order_status").getByLabel("Project groups of order_status")).toHaveValue("finance, ops");
-  await row("order_status").getByLabel("Project groups of order_status").fill("");
+  await expect(row("order_status").getByTestId("picked")).toHaveText(["finance", "ops"]);
+  await row("order_status").getByRole("button", { name: "Remove finance" }).click();
+  await row("order_status").getByRole("button", { name: "Remove ops" }).click();
   await setIn("order_status", "Project groups of order_status").click();
   await expect.poll(async () => (await stored("order_status")).groups).toEqual([]);
 

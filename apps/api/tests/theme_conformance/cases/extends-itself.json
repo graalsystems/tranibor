@@ -1,0 +1,21 @@
+{
+  "name": "extends-itself",
+  "description": "A theme that extends itself",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "ouroboros",
+        "extends": "self"
+      }
+    }
+  ],
+  "shipped": {
+    "self": {
+      "schema_version": 1,
+      "id": "self",
+      "extends": "self"
+    }
+  }
+}

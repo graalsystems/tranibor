@@ -124,14 +124,18 @@ describe("pills follow the theme, dots stay round (S39-03d)", () => {
     expect(readFileSync(join(SRC, file), "utf8")).toMatch(pattern);
   });
 
-  it("declares the utility's variable, round by default", () => {
-    const css = readFileSync(join(SRC, "app/globals.css"), "utf8");
-    expect(css).toMatch(/--radius-pill:\s*9999px;/);
+  it("takes the utility's variable from the design system, round by default", () => {
+    const graal = join(__dirname, "..", "node_modules", "@graalsystems");
+    // `rounded-pill` reads `--g-radius-pill`, which a served theme sets (`radius.pill`) and which is round by default.
+    expect(readFileSync(join(graal, "tailwind", "preset.css"), "utf8")).toMatch(/--radius-pill:\s*var\(--g-radius-pill\);/);
+    expect(readFileSync(join(graal, "tokens", "dist", "tokens.css"), "utf8")).toMatch(/--g-radius-pill:\s*9999px;/);
+    // And the console does not declare a pill radius of its own to drift from it.
+    expect(readFileSync(join(SRC, "app/globals.css"), "utf8")).not.toMatch(/--radius-pill\s*:/);
   });
 
   it("has the running halo of a flow node follow the pill radius", () => {
     const css = readFileSync(join(SRC, "app/globals.css"), "utf8");
     const ring = css.match(/\.flow-ring \{[^}]*\}/)?.[0] ?? "";
-    expect(ring).toMatch(/border-radius:\s*calc\(var\(--radius-pill\)/);
+    expect(ring).toMatch(/border-radius:\s*calc\(var\(--g-radius-pill\)/);
   });
 });

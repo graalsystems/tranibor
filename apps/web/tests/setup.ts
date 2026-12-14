@@ -15,6 +15,6 @@ afterEach(() => {
   // The chosen theme and the collapsed sidebar (ADR 0043) do not carry over from one test to the next either.
   window.localStorage.removeItem("tranibor.theme");
   window.localStorage.removeItem("tranibor.sidebar");
-  delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.mode;
   delete document.documentElement.dataset.sidebar;
 });

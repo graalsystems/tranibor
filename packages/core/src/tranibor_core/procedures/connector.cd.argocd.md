@@ -3,15 +3,15 @@ id: connector.cd.argocd
 title: Promote through Argo CD
 applies_to: {connector: cd/argocd}
 audience: operator
-version: 1
-reviewed: 2026-10-16
+version: 2
+reviewed: 2026-12-13
 vendor_docs:
   - {title: "Argo CD user management (API tokens)", url: "https://argo-cd.readthedocs.io/en/stable/operator-manual/user-management/"}
   - {title: "Argo CD webhooks and notifications", url: "https://argo-cd.readthedocs.io/en/stable/operator-manual/notifications/"}
 egress: []
 values: ["webhook_url:argocd"]
 fields:
-  gitops_repo: "owner/repo of the GitOps repository the promotions are written to"
+  gitops_repo: "owner/repo of the GitOps repository the promotions are written to; blank for the one the project declares"
   base_url: "the Argo CD server's address"
   app_pattern: "how an application is named, {app}-{env} by default"
   path_prefix: "the directory of the applications in the GitOps repository, apps by default"
@@ -43,7 +43,7 @@ fields:
 ## In Tranibor
 
 1. Project settings, Connectors, **CD**, type **Argo CD**.
-2. `gitops_repo`: `owner/repo`. `base_url`: the Argo CD server's address. `path_prefix` and `app_pattern`
+2. `gitops_repo`: `owner/repo`, or nothing when the project declares its GitOps repository. `base_url`: the Argo CD server's address. `path_prefix` and `app_pattern`
    if your layout differs from `apps/` and `{app}-{env}`.
 3. `token`: the API token, in the password field.
 

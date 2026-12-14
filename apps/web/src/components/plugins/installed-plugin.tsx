@@ -645,7 +645,7 @@ function InstanceLine({
         </span>
       )}
       {instance.state === "failing" && instance.last_error && (
-        <span className="text-xs text-danger" data-verbatim>
+        <span className="text-xs text-danger-text" data-verbatim>
           {instance.last_error}
         </span>
       )}

@@ -7,6 +7,10 @@ may offer a run at that run door and nowhere else (`TRANIBOR_RUN_DOOR_HOSTS`), t
 the outposts' door served alone holds the run-token key it mints each claimed run's token with. Off, which
 the staging and prod presets keep, none of that is rendered.
 
+The address written in a runner's offer is the first run door over TLS (`TRANIBOR_RUNNER_API_URL`, S89-89):
+`global.internalApiUrl` stays what the platform's own pods call, the cluster's address by default, and is
+never offered to a laptop.
+
 Each test renders the chart with `helm template`; where the chart hands a process its settings, the API's own
 `Settings` and `run_door_refusal` read them back. Proving the run door on a real ingress stays S65-02's job.
 """
@@ -33,14 +37,13 @@ ON = (
 RUNNERS = (
     "global.outposts.personalRunners.enabled=true",
     f'global.outposts.personalRunners.runDoorHostnames=["{RUNS}"]',
-    f'global.internalApiUrl="https://{RUNS}"',
 )
 DEDICATED = "global.outposts.door.dedicated=true"
 DOOR = "tranibor-outposts-door"
 DOOR_KEY = f"Deployment/{DOOR}"
 RUN_TOKEN_KEY = "TRANIBOR_RUN_TOKEN_PRIVATE_KEY"
 #: What the chart sets only for personal runners.
-OF_RUNNERS = ("TRANIBOR_PERSONAL_RUNNERS",)
+OF_RUNNERS = ("TRANIBOR_PERSONAL_RUNNERS", "TRANIBOR_RUNNER_API_URL")
 
 pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm absent")
 
@@ -156,9 +159,8 @@ def test_off_a_switch_alone_or_a_hostname_alone_changes_not_a_byte() -> None:
 
 def test_runs_are_enabled_only_with_a_run_door_hostname() -> None:
     switch = "global.outposts.personalRunners.enabled=true"
-    refusal = _refusal(*ON, switch, f'global.internalApiUrl="https://{RUNS}"')
+    refusal = _refusal(*ON, switch)
     assert "global.outposts.personalRunners.runDoorHostnames" in refusal
-    # The dedicated message (the callback check also names the value, so the phrase tells them apart).
     assert "no_run_door" in refusal
     refusal = _refusal(*ON, switch, "global.outposts.personalRunners.runDoorHostnames=[]")
     assert "no_run_door" in refusal
@@ -176,36 +178,35 @@ def test_a_run_door_hostname_that_is_no_bare_name_fails_the_render(hostname: str
         *ON,
         "global.outposts.personalRunners.enabled=true",
         f"global.outposts.personalRunners.runDoorHostnames={json.dumps([hostname])}",
-        f'global.internalApiUrl="https://{RUNS}"',
-    )
-    # The regex's own message: the callback check, which also names the value, cannot stand for it.
-    assert "is not a bare lower-case DNS name" in refusal
-
-
-@pytest.mark.parametrize("hostname", ["runs", "Runs.Example.com"])
-def test_a_bad_hostname_is_refused_even_when_it_is_the_callback(hostname: str) -> None:
-    """Only the hostname check can reject it: the callback is that very name, over TLS."""
-    refusal = _refusal(
-        *ON,
-        "global.outposts.personalRunners.enabled=true",
-        f"global.outposts.personalRunners.runDoorHostnames={json.dumps([hostname])}",
-        f'global.internalApiUrl="https://{hostname}"',
     )
     assert "is not a bare lower-case DNS name" in refusal
 
 
 @pytest.mark.parametrize(
-    "callback", ["", "http://tranibor-api:8000", f"http://{RUNS}", "https://other.example.com"]
+    ("internal", "rendered"),
+    [
+        ("", "http://tranibor-api:8000"),
+        ("http://tranibor-api:8000", "http://tranibor-api:8000"),
+        ("https://api.internal.example.com", "https://api.internal.example.com"),
+        (f"https://{RUNS}", f"https://{RUNS}"),
+    ],
 )
-def test_the_address_the_workers_offer_must_be_the_run_door_over_tls(callback: str) -> None:
-    """The cluster's own address, a run door over plain HTTP or another name is never written in an offer."""
-    refusal = _refusal(
+def test_a_runner_is_offered_the_first_run_door_over_tls_whatever_the_cluster_s_own_address(
+    internal: str, rendered: str
+) -> None:
+    """The address of a runner's offer (`TRANIBOR_RUNNER_API_URL`) is the first run door over TLS; what the
+    platform's own pods call (`TRANIBOR_INTERNAL_API_URL`) is left as the operator wrote it, the cluster's
+    address by default, and is no longer asked to be a run door (S89-89)."""
+    documents = _documents(
         *ON,
         "global.outposts.personalRunners.enabled=true",
-        f'global.outposts.personalRunners.runDoorHostnames=["{RUNS}"]',
-        f"global.internalApiUrl={json.dumps(callback)}",
+        f'global.outposts.personalRunners.runDoorHostnames=["{RUNS}", "runs-2.example.com"]',
+        f"global.internalApiUrl={json.dumps(internal)}",
     )
-    assert "global.internalApiUrl" in refusal
+    told = {"Deployment/tranibor-api": _env(documents, "Deployment/tranibor-api"), **_workers(documents)}
+    for name, env in told.items():
+        assert env["TRANIBOR_RUNNER_API_URL"]["value"] == f"https://{RUNS}", name
+        assert env["TRANIBOR_INTERNAL_API_URL"]["value"] == rendered, name
 
 
 @pytest.mark.parametrize(
@@ -287,21 +288,31 @@ def test_the_personal_run_door_adds_to_the_api_s_own_run_doors() -> None:
 
 
 def test_on_the_api_and_the_workers_read_what_the_chart_wrote(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The API serves `/me/runners`; the workers' `offer_run` accepts the address the chart gives every run
-    (the run door over TLS) and still refuses the cluster's own address."""
+    """The API serves `/me/runners`; the workers write the run door in the offer of a run placed on a runner
+    and the cluster's own address in every other run's callback, put the outpost executor beside the
+    platform's, and `offer_run` accepts the first and still refuses the second."""
+    from tranibor_adapters.registry import personal_runners_served
     from tranibor_api.config import Settings, reset_settings_cache
+    from tranibor_api.services import runner_turns
     from tranibor_api.services.outpost_runs import run_door_refusal
+    from tranibor_orchestrator.config import OrchestratorSettings
 
     documents = _documents(*ON, *RUNNERS)
     api = _env(documents, "Deployment/tranibor-api")
     assert api["TRANIBOR_PERSONAL_RUNNERS"]["value"] == "true"
     worker_env = next(iter(_workers(documents).values()))
-    callback = worker_env["TRANIBOR_INTERNAL_API_URL"]["value"]
-    assert callback == f"https://{RUNS}"
+    assert worker_env["TRANIBOR_INTERNAL_API_URL"]["value"] == "http://tranibor-api:8000"
+    assert worker_env["TRANIBOR_RUNNER_API_URL"]["value"] == f"https://{RUNS}"
     assert worker_env["TRANIBOR_PERSONAL_RUNNERS"]["value"] == "true"
 
+    told = {
+        "TRANIBOR_RUN_DOOR_HOSTS",
+        "TRANIBOR_PERSONAL_RUNNERS",
+        "TRANIBOR_RUNNER_API_URL",
+        "TRANIBOR_INTERNAL_API_URL",
+    }
     for name, entry in worker_env.items():
-        if name in {"TRANIBOR_RUN_DOOR_HOSTS", "TRANIBOR_PERSONAL_RUNNERS"}:
+        if name in told:
             monkeypatch.setenv(name, entry["value"])
     monkeypatch.setenv("TRANIBOR_DATABASE_URL", "sqlite+aiosqlite:///:memory:")
     reset_settings_cache()
@@ -309,10 +320,14 @@ def test_on_the_api_and_the_workers_read_what_the_chart_wrote(monkeypatch: pytes
         settings = Settings()
         assert settings.personal_runners_on is True
         assert settings.run_door_hosts == [RUNS]
-        offered = f"{callback}/api/v1/internal"
+        assert personal_runners_served(), "the workers put the outpost executor beside the platform's"
+        workers = OrchestratorSettings()
+        assert workers.callback_url == "http://tranibor-api:8000", "what the platform's pods call"
+        offered = f"{workers.runner_callback_url}/api/v1/internal"
+        assert offered == f"https://{RUNS}/api/v1/internal" == runner_turns.api_url()
         assert run_door_refusal(offered, doors=settings.run_door_hosts, environment="prod") is None
         refused = run_door_refusal(
-            "http://tranibor-api:8000/api/v1/internal", doors=settings.run_door_hosts, environment="prod"
+            f"{workers.callback_url}/api/v1/internal", doors=settings.run_door_hosts, environment="prod"
         )
         assert refused is not None and "no run door" in refused
     finally:
@@ -340,11 +355,13 @@ def test_only_the_door_served_alone_gets_the_run_token_key_and_only_then() -> No
     }
 
 
-@pytest.mark.parametrize("name", ["TRANIBOR_PERSONAL_RUNNERS", "TRANIBOR_RUN_DOOR_HOSTS"])
+@pytest.mark.parametrize(
+    "name", ["TRANIBOR_PERSONAL_RUNNERS", "TRANIBOR_RUN_DOOR_HOSTS", "TRANIBOR_RUNNER_API_URL"]
+)
 def test_extra_env_cannot_shadow_what_the_chart_sets_for_personal_runners(name: str) -> None:
     former = f'global.extraEnv=[{{"name":"{name}","value":"x"}}]'
     assert name in _refusal(*ON, *RUNNERS, former)
-    if name == "TRANIBOR_PERSONAL_RUNNERS":
+    if name != "TRANIBOR_RUN_DOOR_HOSTS":
         # Off, the former way still renders (the API has always owned the run doors' name).
         assert _render(*ON, former).returncode == 0
 

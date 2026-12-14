@@ -721,7 +721,7 @@ function RunOutcomeChip({ run }: { run: Parameters<typeof runOutcome>[0] }) {
     tone === "ok"
       ? "border-ok text-ok"
       : tone === "bad"
-        ? "border-danger text-danger"
+        ? "border-danger text-danger-text"
         : "border-line text-ink-muted";
   return (
     <span

@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { Suspense } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AgentPage from "@/app/agents/[slug]/page";
 import { api } from "@/lib/api";
 import type { Agent, AgentAccess } from "@/lib/types";
+import { pick } from "./pick";
 
 /**
  * The Access tab (S60-03, ADR 0127): what a version reaches in one project, as the five components of
@@ -27,7 +28,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       ...real.api,
       agent: vi.fn(),
       agentAccess: vi.fn(),
-      projects: vi.fn(),
+      projects: vi.fn(), allProjects: vi.fn(),
       agentCredentials: vi.fn().mockResolvedValue({ items: [], meta: { has_more: false } }),
       myTokens: vi.fn().mockResolvedValue({ items: [], meta: { has_more: false, next_cursor: null } }),
     },
@@ -89,6 +90,10 @@ beforeEach(() => {
     ],
     meta: { has_more: false },
   } as never);
+  vi.mocked(api.allProjects).mockResolvedValue([
+      { slug: "billing-api", name: "Billing API" },
+      { slug: "hr-portal", name: "HR portal" },
+    ] as never);
   vi.mocked(api.agentAccess).mockResolvedValue(ACCESS);
 });
 
@@ -137,7 +142,7 @@ describe("the Access tab", () => {
     await open();
     await screen.findByTestId("agent-access");
     expect(api.agentAccess).toHaveBeenCalledWith("acme", "developer", "hr-portal", undefined);
-    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "billing-api" } });
+    await pick(screen.getByLabelText("Project"), "billing-api");
     expect(nav.replace).toHaveBeenCalledWith("/agents/developer?tab=access&project=billing-api");
   });
 
@@ -216,6 +221,7 @@ describe("the Access tab", () => {
 
   it("says so when the person reads no project", async () => {
     vi.mocked(api.projects).mockResolvedValue({ items: [], meta: { has_more: false } } as never);
+    vi.mocked(api.allProjects).mockResolvedValue([] as never);
     await open();
     expect(await screen.findByText(/No project you can read/)).toBeTruthy();
     expect(api.agentAccess).not.toHaveBeenCalled();

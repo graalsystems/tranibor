@@ -142,6 +142,24 @@ describe("the Artifacts page", () => {
     expect(deck).toHaveTextContent("Erased");
   });
 
+  it("lists a copy of a ticket's output with the way back to its ticket, and to none its owner no longer reads (S95-11)", async () => {
+    const source = { output: "spec", readable: true, work_item_id: "w1", key: "PAY-42", title: "Refunds", project: "billing-api", latest_version: 2, version: 1, published_version: 1, suspended: false };
+    const copy = { origin: "work-item:w1", origin_exists: false };
+    mocks.myArtifacts.mockResolvedValue(
+      page(kept("a3", "Spec", { ...copy, source }), kept("a4", "Report", { ...copy, source: { ...source, readable: false, work_item_id: null, key: null, title: null, project: null } })),
+    );
+    view();
+    expect(within(await row("a3")).getByRole("link", { name: "Open ticket PAY-42" })).toHaveAttribute("href", "/p/billing-api/items/w1");
+    expect(await row("a4")).toHaveTextContent("A ticket you no longer read");
+    expect(within(await row("a4")).queryByRole("link")).toBeNull();
+    // Nothing says that a discussion was erased: none wrote it.
+    expect(await row("a3")).not.toHaveTextContent("Its discussion");
+    mocks.unkeepArtifact.mockRejectedValue(new ApiError(409, { title: "State conflict", detail: "a copy", code: "from_a_work_item" }));
+    await tick("a3");
+    fireEvent.click(screen.getByRole("button", { name: "Stop keeping" }));
+    expect(await screen.findByTestId("artifacts-outcome")).toHaveTextContent("it is a copy of a ticket's output, which no discussion wrote: erase it instead");
+  });
+
   it("says how an artifact gets here when nothing is kept", async () => {
     mocks.myArtifacts.mockResolvedValue(page());
     view();

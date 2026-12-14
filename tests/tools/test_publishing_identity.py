@@ -116,6 +116,30 @@ def test_a_literal_in_code_is_refused(small: pathlib.Path) -> None:
     assert "tranibor_core.publishing" in issue
 
 
+def test_the_design_system_packages_are_a_dependency_not_the_identity(small: pathlib.Path) -> None:
+    """ADR 0299: their npm names pass in code; every other name under the same owner is still refused."""
+    scope = pi.DESIGN_SYSTEM_SCOPE
+    packages = "".join(f'import "{scope}/{name}/x.css";\n' for name in pi.DESIGN_SYSTEM_PACKAGES)
+    _write(small, "apps/web/src/x.ts", packages + f"// `{scope}/*`, https://example.org/{scope}/theme@0.1\n")
+    assert pi.problems(small, derived=["charts/tranibor/values.yaml"]) == []
+    for other in ("human-review", "theme-x", "themes_x", "tranibor", "api"):
+        _write(small, "apps/web/src/x.ts", f'import "{scope}/{other}";\n')
+        (issue,) = pi.problems(small, derived=["charts/tranibor/values.yaml"])
+        assert issue.startswith("apps/web/src/x.ts: spells the publishing identity (1: "), other
+    _write(small, "apps/web/src/x.ts", f'const R = "{scope[1:]}/theme";\n')
+    assert pi.problems(small, derived=["charts/tranibor/values.yaml"]), "a repository, not an npm package"
+
+
+def test_a_move_leaves_the_design_system_packages_where_they_are(small: pathlib.Path) -> None:
+    scope = pi.DESIGN_SYSTEM_SCOPE
+    kept, moved = f"`{scope}/theme` and `{scope}/*`", f"{scope}/human-review"
+    _write(small, "docs/x.md", f"{kept}, reviewed by {moved}\n")
+    old = pi.current_identity(small)
+    pi.rewrite(small, old, {**old, "owner": "ExampleOrg"}, derived=["docs/x.md"])
+    text = (small / "docs/x.md").read_text(encoding="utf-8")
+    assert text == f"{kept}, reviewed by @ExampleOrg/human-review\n"
+
+
 def test_code_cannot_be_listed_as_derived(small: pathlib.Path) -> None:
     _write(small, "apps/web/src/x.ts", f'export const R = "{PUBLISHING.source_repository}";\n')
     issues = pi.problems(small, derived=["charts/tranibor/values.yaml", "apps/web/src/x.ts"])

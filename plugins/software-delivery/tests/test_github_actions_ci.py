@@ -342,4 +342,4 @@ def test_the_app_is_asked_for_what_this_connector_needs() -> None:
 def test_the_type_is_registered_and_its_egress_is_the_github_api() -> None:
     specs = {(kind, name): spec for kind, name, spec in connector_types()}
     spec = specs[("ci", "github-actions")]
-    assert spec.secret_fields == () and spec.config_schema["required"] == ["repo"]
+    assert spec.secret_fields == () and "required" not in spec.config_schema

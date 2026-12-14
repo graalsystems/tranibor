@@ -10,8 +10,11 @@ import type { Artifact, HandOff } from "@/lib/types";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
-  return { ...real, api: { ...real.api, artifactContent: vi.fn() } };
+  const shares = { artifactShares: vi.fn().mockResolvedValue({ org: "northwind", shares: [] }) };
+  return { ...real, api: { ...real.api, ...shares, artifactContent: vi.fn() } };
 });
+// Sharing an output (S95-11) reads the person's organisations; its own tests are `share-output.test.tsx`.
+vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind", orgs: [{ slug: "northwind", name: "Northwind" }] }) }));
 
 beforeAll(() => {
   // jsdom has no object URLs.
@@ -174,6 +177,15 @@ describe("the artifacts of a work item (S31-04)", () => {
     renderArtifacts([artifact("severity", 1, { value: "S", display: facts }), artifact("notes", 1, { size: 900, display: hidden })]);
     expect(screen.queryByTestId("artifact-values")).toBeNull();
     expect(screen.queryByRole("tab")).toBeNull();
+  });
+
+  it("offers to share an output from its tab, and not the diff, which is read on the ticket (S95-11)", async () => {
+    vi.mocked(api.artifactContent).mockResolvedValue(new Blob(["x"], { type: "text/plain" }));
+    renderArtifacts([artifact("spec_markdown", 1), artifact("diff", 1, { type: "diff", kind: "diff", media_type: "text/x-diff" })]);
+    fireEvent.click(screen.getByRole("tab", { name: "spec_markdown" }));
+    await waitFor(() => expect(within(screen.getByTestId("share-output")).getByRole("button", { name: "Share" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("tab", { name: "diff" }));
+    expect(screen.queryByTestId("share-output")).toBeNull();
   });
 
   it("opens the tab a fact of the ticket asked for", async () => {

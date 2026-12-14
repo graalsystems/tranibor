@@ -104,7 +104,7 @@ export function OperationStatements({
           </span>
           {refused?.fields.platform_arguments && (
             <span
-              className="block text-xs text-danger"
+              className="block text-xs text-danger-text"
               data-testid={`refused-platform_arguments-${operation.name}`}
             >
               <EngineSentence text={refused.fields.platform_arguments} />
@@ -136,7 +136,7 @@ export function OperationStatements({
           </span>
           {refused?.fields.in_doubt_accepted && (
             <span
-              className="block text-xs text-danger"
+              className="block text-xs text-danger-text"
               data-testid={`refused-in_doubt_accepted-${operation.name}`}
             >
               <EngineSentence text={refused.fields.in_doubt_accepted} />

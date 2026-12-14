@@ -47,10 +47,11 @@ from ..db.models import (
 from ..errors import upstream
 from ..logging import get_logger
 from ..object_store import object_store
+from ..rbac import Principal
 from ..schemas.assistant_memory import MemorySubject
 from ..schemas.assistant_reads import SubjectArtifact
 from ..secret_store import SecretStoreUnavailable, get_secret_store
-from . import assistants
+from . import assistants, person_artifacts
 from .assistant_erasure import USER_ERASERS
 from .assistant_retention import PURGERS
 from .connected_accounts import refresh_secret_name, revoke_at_source
@@ -106,11 +107,15 @@ async def _delete_bytes(session: AsyncSession, rows: list[ArtifactRecord]) -> se
     return {r.id for r in rows if r.storage_key in failed_keys}
 
 
-async def _delete_artifacts(session: AsyncSession, item_ids: list[str]) -> int:
+async def _delete_artifacts(
+    session: AsyncSession, item_ids: list[str], principal: Principal | None = None, *, why: str = "erased"
+) -> int:
     """The bytes first, then the rows; all or nothing: one object the store refuses to delete fails the call
-    before any row goes."""
+    before any row goes. What people copied from these work items to share it (S95-11, ADR 0295 §14) goes
+    first: a copy left behind would go on being read. The answer counts the work items' own rows."""
     if not item_ids:
         return 0
+    await person_artifacts.erase_copies(session, object_store(), principal, work_items=item_ids, why=why)
     rows = list(
         (await session.execute(select(ArtifactRecord).where(ArtifactRecord.work_item_id.in_(item_ids))))
         .scalars()
@@ -125,6 +130,14 @@ async def _delete_artifacts(session: AsyncSession, item_ids: list[str]) -> int:
 # -- by user -----------------------------------------------------------------------------------------------
 
 
+async def items_of_person(
+    session: AsyncSession, installation: AssistantInstallation, user_id: str
+) -> list[str]:
+    """The ids of the person's task work items of the installation, whose artifacts an erasure by user
+    deletes: it holds them before anything else (`person_artifacts.erase_of_person`)."""
+    return [item.id for item in await _personal_items(session, installation.id, user_id=user_id)]
+
+
 async def _erase_subscriptions(
     session: AsyncSession, installation: AssistantInstallation, user_id: str
 ) -> int:
@@ -137,8 +150,7 @@ async def _erase_subscriptions(
 
 
 async def _erase_artifacts(session: AsyncSession, installation: AssistantInstallation, user_id: str) -> int:
-    items = await _personal_items(session, installation.id, user_id=user_id)
-    return await _delete_artifacts(session, [i.id for i in items])
+    return await _delete_artifacts(session, await items_of_person(session, installation, user_id))
 
 
 async def _erase_accounts(session: AsyncSession, installation: AssistantInstallation, user_id: str) -> int:
@@ -216,13 +228,19 @@ async def _items_about(
     return [i for i in await _personal_items(session, installation.id) if i.tracker_key in keys]
 
 
-async def erase_subject_artifacts(
+async def items_about(
     session: AsyncSession, installation: AssistantInstallation, subject: MemorySubject
-) -> int:
-    """Deletes the artifacts of the task work items whose reads were about `subject`; how many rows went.
-    Runs in the platform scope, once the caller's right is checked."""
-    items = await _items_about(session, installation, subject)
-    return await _delete_artifacts(session, [i.id for i in items])
+) -> list[str]:
+    """The ids of the task work items whose reads were about `subject`: the ones whose artifacts, and whose
+    copies, an erasure by subject deletes, and the ones it holds before anything else."""
+    return [item.id for item in await _items_about(session, installation, subject)]
+
+
+async def erase_subject_artifacts(session: AsyncSession, item_ids: list[str], principal: Principal) -> int:
+    """Deletes the artifacts of these task work items, whose reads were about a subject (`items_about`); how
+    many rows went. Runs in the platform scope, once the caller's right is checked. What was copied from them
+    went already with the other artifacts of people (`person_artifacts.erase_of_subject`), which counts it."""
+    return await _delete_artifacts(session, item_ids, principal, why=person_artifacts.BY_SUBJECT)
 
 
 async def export_subject_artifacts(

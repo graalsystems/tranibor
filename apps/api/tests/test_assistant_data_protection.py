@@ -8,7 +8,6 @@ lists `by_subject` among its erasure modes in the test's copy.
 
 from __future__ import annotations
 
-import shutil
 from collections.abc import Iterator
 from datetime import timedelta
 from pathlib import Path
@@ -22,9 +21,16 @@ from tranibor_core.domain import aware
 
 from .agent_scopes_kit import as_user
 from .conftest import without_postgres
-from .kits.assistant_install import FIXTURE, NEWS, ORG, _bind, _connector
+from .kits.assistant_data import (
+    _conversation,
+    _discussion_artifact,
+    _heads,
+    _resolved,
+    plugin_copy,
+    store,  # noqa: F401
+)
+from .kits.assistant_install import NEWS, ORG, _bind, _connector
 from .kits.assistant_memory import (
-    EXTRA,
     ISIN,
     SUBJECT,
     _agent,
@@ -41,32 +47,15 @@ ME = "/api/v1/me/assistants/northwind/investment-assistant"
 BY_SUBJECT = {"subject": SUBJECT}
 
 
-def _plugin_copy(tmp_path: Path, erasure: str) -> Iterator[Path]:
-    from tranibor_api.services.plugin_supply import OfflineDirectory, use_plugin_supply
-
-    root = tmp_path / "plugins"
-    target = root / "investment-assistant" / "0.1.0"
-    shutil.copytree(FIXTURE, target)
-    manifest = target / "assistants" / "investment-assistant.yaml"
-    text = manifest.read_text(encoding="utf-8")
-    marker = "  - { name: preferred_sources"
-    assert marker in text and "erasure: [by_user]" in text
-    text = text.replace(marker, EXTRA + marker, 1)
-    manifest.write_text(text.replace("erasure: [by_user]", f"erasure: [{erasure}]"), encoding="utf-8")
-    use_plugin_supply(OfflineDirectory(root))
-    yield root
-    use_plugin_supply(None)
-
-
 @pytest.fixture
 def offline(tmp_path: Path) -> Iterator[Path]:
     """The manifest lists `by_subject` besides `by_user`."""
-    yield from _plugin_copy(tmp_path, "by_user, by_subject")
+    yield from plugin_copy(tmp_path, "by_user, by_subject")
 
 
 @pytest.fixture
 def offline_by_user_only(tmp_path: Path) -> Iterator[Path]:
-    yield from _plugin_copy(tmp_path, "by_user")
+    yield from plugin_copy(tmp_path, "by_user")
 
 
 async def _audience(email: str) -> None:
@@ -81,24 +70,6 @@ async def _audience(email: str) -> None:
         user.groups = ["investors"]
 
 
-async def _resolved(conversation: str, *, messages: bool = False) -> None:
-    """Marks the subject as resolved in the conversation, as a resolver tool would have."""
-    from tranibor_api.db.models import AgentSessionRecord
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs="*") as session:
-        record = await session.get(AgentSessionRecord, conversation)
-        assert record is not None
-        record.resolved_subjects = [{**SUBJECT, "need": "market_data"}]
-        record.title = f"About {ISIN}"
-        if messages:
-            record.messages = [
-                {"role": "system", "content": "Be helpful."},
-                {"role": "user", "content": f"What about {ISIN}?"},
-                {"role": "assistant", "content": f"{ISIN} is Apple."},
-            ]
-
-
 async def _remember(conversation: str, content: str) -> None:
     written = await _tool(
         conversation,
@@ -109,17 +80,6 @@ async def _remember(conversation: str, content: str) -> None:
         reason="said so",
     )
     assert written["status"] == "active", written
-
-
-async def _conversation(conversation: str) -> Any:
-    from tranibor_api.db.models import AgentSessionRecord
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs="*") as session:
-        record = await session.get(AgentSessionRecord, conversation)
-        if record is not None:
-            session.expunge(record)
-        return record
 
 
 async def _events(conversation: str) -> list[Any]:
@@ -424,18 +384,6 @@ async def test_the_reads_journal_stays_in_its_organisation_on_postgresql(pg_app:
 
 
 # ───────────────────────── tasks, accounts and delegations (E3) ─────────────────────────
-
-
-@pytest.fixture
-def store() -> Iterator[Any]:
-    """A fresh in-memory object store, the platform's for the test (S63-24)."""
-    from tranibor_adapters.fakes.storage import FakeObjectStore
-    from tranibor_api.object_store import use_object_store
-
-    fake = FakeObjectStore()
-    use_object_store(fake)
-    yield fake
-    use_object_store(None)
 
 
 async def _task_artifact(
@@ -903,35 +851,6 @@ async def test_a_missing_object_does_not_fail_the_purge(
 # ───────────────────────── the artifacts a discussion wrote (S95-02, ADR 0295 §6) ─────────────────────────
 
 
-async def _discussion_artifact(store: Any, conversation: str, data: bytes | None, **what: Any) -> str:
-    """A file artifact the discussion's owner holds, as the assistant's tools write it; its head's id. With
-    `what`, another revision than the file `report` (a name, a type, a content)."""
-    from tranibor_api.db.models import AgentSessionRecord
-    from tranibor_api.db.session import session_scope
-    from tranibor_api.services import person_artifacts
-
-    async with session_scope(orgs="*") as session:
-        record = await session.get(AgentSessionRecord, conversation)
-        assert record is not None
-        head, _ = await person_artifacts.write_revision(
-            session,
-            store,
-            org_id=record.org_id,
-            owner_user_id=record.user_id,
-            origin=conversation,
-            **{"name": "report", "type_": "pdf", "data": data, **what},
-        )
-        return head.id
-
-
-async def _heads() -> list[str]:
-    from tranibor_api.db.models import ArtifactHead
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs="*") as session:
-        return sorted((await session.execute(select(ArtifactHead.id))).scalars())
-
-
 async def test_the_erasures_by_user_and_by_subject_erase_the_artifacts_of_the_discussions_they_delete(
     client: AsyncClient, admin: str, upstream: Upstream, offline: Path, store: Any
 ) -> None:
@@ -960,12 +879,14 @@ async def test_the_erasures_by_user_and_by_subject_erase_the_artifacts_of_the_di
     assert await _heads() == [] and store.objects == {}, "a discussion deleted for its subject takes its own"
 
 
-async def test_the_erasures_by_user_and_by_subject_leave_a_kept_artifact_read_exported_and_listed(
+async def test_a_kept_artifact_outlives_its_discussion_and_is_erased_with_its_owner_or_its_subject(
     client: AsyncClient, admin: str, upstream: Upstream, offline: Path, store: Any
 ) -> None:
     """S95-04, ADR 0295 §6: in one discussion, an artifact the person kept and one nobody kept. The discussion
-    is erased by its person's erasure, then a colleague's by the subject's: what nobody kept goes, bytes
-    first; what was kept is still read, exported and listed by its owner, with what it was made from."""
+    is deleted: what nobody kept goes, bytes first; what was kept is still read, exported and listed by its
+    owner, with what it was made from. S95-08, §12: the person's erasure then takes what they kept, and the
+    subject's takes what a colleague kept of a discussion that resolved it
+    (`test_person_artifacts_erasure.py` is the whole proof)."""
     from tranibor_api.services import artifact_exports
 
     artifact_exports.CACHE.clear()
@@ -984,11 +905,10 @@ async def test_the_erasures_by_user_and_by_subject_leave_a_kept_artifact_read_ex
     await as_user(client, "admin@northwind.dev")
 
     store.fail_next("store down")  # the file nobody kept: nothing goes
-    assert (await client.delete(ME)).status_code == 502
+    assert (await client.delete(f"/api/v1/me/conversations/{mine}")).status_code == 502
     assert len(await _heads()) == 5 and await _conversation(mine) is not None
 
-    gone = await client.delete(ME)
-    assert gone.status_code == 200 and gone.json()["conversations"] == 2, gone.text
+    assert (await client.delete(f"/api/v1/me/conversations/{mine}")).status_code == 204
     assert await _conversation(mine) is None
     assert await _heads() == sorted([kept, kept_file, their_dropped, their_kept])
     assert sorted(key.split("/")[5] for key in store.objects) == sorted([kept_file, their_dropped])
@@ -1005,17 +925,23 @@ async def test_the_erasures_by_user_and_by_subject_leave_a_kept_artifact_read_ex
     listed = (await client.get("/api/v1/me/artifacts", params={"kept": "true"})).json()["items"]
     assert sorted(item["id"] for item in listed) == sorted([kept, kept_file])
 
+    # Erased with its owner: the discussion that wrote them is gone, and the erasure still finds them.
+    gone = await client.delete(ME)
+    assert gone.status_code == 200 and gone.json()["conversations"] == 1, gone.text
+    assert (gone.json()["others"]["artifacts"], gone.json()["others"]["artifact_files"]) == (2, 1)
+    assert await _heads() == sorted([their_dropped, their_kept])
+    assert [key.split("/")[5] for key in store.objects] == [their_dropped]
+    assert (await client.get(f"/api/v1/artifacts/{kept}")).status_code == 404
+
+    # Erased with its subject: the colleague's discussion resolved it, so what it wrote goes, kept or not.
     erased = await client.post(
         f"{ORG}/assistants/investment-assistant/erasure",
         json={**BY_SUBJECT, "mode": "erase", "conversations": "delete"},
     )
     assert erased.json()["conversations_deleted"] == 1, erased.text
+    assert erased.json()["person_artifact_revisions_erased"] == 2, erased.text
     assert await _conversation(theirs) is None
-    assert await _heads() == sorted([kept, kept_file, their_kept]), "the colleague's kept one stays too"
-    assert [key.split("/")[5] for key in store.objects] == [kept_file]
+    assert await _heads() == [] and store.objects == {}
     await as_user(client, "colleague@northwind.dev")
-    read = await client.get(f"/api/v1/artifacts/{their_kept}/versions/1/content")
-    assert read.status_code == 200 and read.text == "# Plan\n\nKept.\n"
-    listed = (await client.get("/api/v1/me/artifacts", params={"kept": "true"})).json()["items"]
-    assert [item["id"] for item in listed] == [their_kept]
+    assert (await client.get(f"/api/v1/artifacts/{their_kept}")).status_code == 404
     artifact_exports.CACHE.clear()

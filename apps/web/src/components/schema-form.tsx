@@ -35,6 +35,9 @@ export type JsonSchema = {
   "x-upload"?: string;
   "x-accept"?: string[];
   "x-max-bytes"?: number;
+  /** Where the project's configuration declares this repository, and the others it also covers (ADR 0298). */
+  "x-from-project"?: string;
+  "x-covers"?: string;
   /** One line under the field (S86-05): what to put there, in a word the person who fills it knows. */
   "x-help"?: string;
   /** A documentation link under the field: an `https:` URL, or `{ href, label }`; any other scheme is not drawn. */
@@ -327,13 +330,25 @@ function Field({
     </>
   );
 
+  // What an untouched choice means: the schema's default, named, else nothing.
+  const fallback =
+    propriete.default === undefined || propriete.default === null
+      ? undefined
+      : (propriete.choices?.find((c) => Object.is(c.value, propriete.default))
+          ?.label ?? String(propriete.default));
+  const unset =
+    fallback === undefined
+      ? "—"
+      : t("partsB.schemaForm.byDefault", { value: fallback });
+
   if (propriete.type === "boolean") {
     return (
       <div className="flex items-center gap-2">
         <input
           id={id}
           type="checkbox"
-          checked={Boolean(value)}
+          // Left untouched, the default applies: the box shows what the system will do.
+          checked={Boolean(value ?? propriete.default)}
           disabled={disabled}
           aria-describedby={aide}
           onChange={(event) => onChange(event.target.checked)}
@@ -361,7 +376,7 @@ function Field({
           )
         }
       >
-        <option value="">—</option>
+        <option value="">{unset}</option>
         {choices.map((choice, index) => (
           <option key={index} value={String(index)}>
             {choice.label}
@@ -380,7 +395,7 @@ function Field({
           onChange(event.target.value === "" ? undefined : event.target.value)
         }
       >
-        <option value="">—</option>
+        <option value="">{unset}</option>
         {propriete.enum.map((choice) => (
           <option key={String(choice)} value={String(choice)}>
             {String(choice)}
@@ -818,7 +833,7 @@ function Correspondance({
         }}
       />
       {unreadable.length > 0 && (
-        <p className="text-xs text-danger" role="alert">
+        <p className="text-xs text-danger-text" role="alert">
           {t(
             unreadable.length > 1
               ? "partsB.schemaForm.unreadableMany"
@@ -966,7 +981,7 @@ function AssetField({
         )}
       </div>
       {erreur && (
-        <p className="text-xs text-danger" role="alert">
+        <p className="text-xs text-danger-text" role="alert">
           {erreur}
         </p>
       )}

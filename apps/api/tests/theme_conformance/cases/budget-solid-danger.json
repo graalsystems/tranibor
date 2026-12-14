@@ -1,0 +1,19 @@
+{
+  "name": "budget-solid-danger",
+  "description": "Text on the danger fill",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "tokens": {
+          "dark": {
+            "danger": "#2a2a2a",
+            "danger-foreground": "#303030"
+          }
+        }
+      }
+    }
+  ]
+}

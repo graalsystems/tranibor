@@ -10,13 +10,38 @@ from __future__ import annotations
 
 import unicodedata
 from datetime import datetime
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from tranibor_contracts import Artifact
 
 from .base import Dto, PageMeta
 from .tickets import ArtifactPage
+
+
+class ArtifactTicketSource(Dto):
+    """The ticket's output an artifact was copied from (S95-11, ADR 0295 §14), as its OWNER is told: a
+    reader is told "an output of a ticket" and nothing of this. The ticket is named while the owner reads
+    it, asked at every answer; its versions are the ticket's, which the artifact's do not follow."""
+
+    #: The output's name on the ticket.
+    output: str
+    #: Whether the owner reads the ticket now. When they no longer do, the five fields that name it are
+    #: null, what is published stays shared, and nothing more is shared or published from it.
+    readable: bool
+    work_item_id: str | None = None
+    key: str | None = None
+    title: str | None = None
+    #: The slug of the ticket's project.
+    project: str | None = None
+    #: The ticket's latest version of this output.
+    latest_version: int | None = None
+    #: The ticket's version the artifact's latest revision copies, and the one its readers read.
+    version: int | None = None
+    published_version: int | None = None
+    #: Whether its readers read nothing since the ticket was marked by a restricted base (ADR 0114): the
+    #: owner confirms the version again, or publishes another.
+    suspended: bool = False
 
 
 class ArtifactHeadDto(Dto):
@@ -32,8 +57,11 @@ class ArtifactHeadDto(Dto):
     title: str | None = None
     #: How the content is laid out: a fact of display, not a type (ADR 0295 §4).
     layout: Literal["document", "slides", "sheet"] | None = None
-    #: The id of the discussion that first wrote it; it may name a discussion that no longer exists.
+    #: The id of the discussion that first wrote it; it may name a discussion that no longer exists. Of a
+    #: copy of a ticket's output, `work-item:<id>`: `source` says which.
     origin: str
+    #: The ticket's output it was copied from; null for what an assistant wrote (S95-11).
+    source: ArtifactTicketSource | None = None
     #: Whether that discussion still exists (S95-04): false once it was erased, which only a kept artifact
     #: outlives. Nothing opens the discussion then.
     origin_exists: bool = False
@@ -163,7 +191,47 @@ class ArtifactGrantCreate(Dto):
 
 
 class ArtifactPublish(Dto):
-    """The version the readers read from now on."""
+    """The version the readers read from now on: one of the artifact's own (`version`), or, for a copy of a
+    ticket's output, one of the TICKET's (`source_version`, S95-11), copied first. One of the two."""
 
-    version: int = Field(ge=1)
+    version: int | None = Field(default=None, ge=1)
+    source_version: int | None = Field(default=None, ge=1)
     confirm_restricted: bool = False
+
+    @model_validator(mode="after")
+    def _one_version(self) -> Self:
+        if (self.version is None) == (self.source_version is None):
+            raise ValueError("give one of `version` and `source_version`")
+        return self
+
+
+class MyArtifactShare(Dto):
+    """The caller's OWN share of a ticket's output (S95-11, ADR 0295 §14): never that another person shares
+    it, nor with whom."""
+
+    #: The output's name, as the ticket's artifacts carry it.
+    output: str
+    #: The caller's artifact: everything after the first share goes through `/artifacts/{artifact_id}`.
+    artifact_id: str
+    #: The ticket's version its readers read; null when none is published.
+    published_version: int | None = None
+    #: Whether its readers read nothing since the ticket was marked by a restricted base (ADR 0114).
+    suspended: bool = False
+
+
+class WorkItemArtifactPage(Dto):
+    """One page of the revisions of a work item's artifacts, by name then version (ADR 0206), and which of
+    the outputs on it the caller shares (S95-11)."""
+
+    items: list[Artifact]
+    my_shares: list[MyArtifactShare] = Field(default_factory=list)
+    #: The slug of the work item's organisation: whose members and projects an output is shared with.
+    org: str
+    meta: PageMeta
+
+
+class SharedOutput(Dto):
+    """What sharing a ticket's output made (S95-11): the caller's artifact, and who reads it."""
+
+    artifact: ArtifactHeadDto
+    grants: ArtifactGrants
