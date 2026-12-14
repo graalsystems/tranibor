@@ -361,7 +361,15 @@ marks that name them on other people's artifacts, the erasure by subject and the
 removed from the organisation run at the platform scope, once the right to ask is established, and every
 statement names the installation. The grants that name the erased person leave their `artifact.unshare` row
 (`reader_erased`). An auditor who erases a subject is told how many revisions went, never what
-they said. What the platform does not reach: an earlier version a versioned bucket keeps, a backup taken
+they said. An artifact that keeps its earlier revisions loses its title and its layout, its readers' too,
+since a write made after the read may have named the subject there; it is called by its name, which its first
+version gave it. That erasure's own `artifact.erase` rows hold the artifact's id and no name. The audit rows
+written before it stay as they are, since nothing rewrites the log: `artifact.write`, `artifact.edit`,
+`artifact.keep`, `artifact.unkeep`, `artifact.share`, `artifact.unshare`, `artifact.publish`, and the
+`artifact.erase` of any other erasure, keep the artifact's name until the audit log's own retention. A name
+is a title in lower-case letters and dashes, so it may hold the subject's. A deletion of a discussion reads
+whether an artifact is kept and holds it in one statement: one kept or shared at that moment stays. What the
+platform does not reach: an earlier version a versioned bucket keeps, a backup taken
 before, and what a reader downloaded. Nothing deletes a row of `users` or of `organizations`
 (`tests/architecture/test_nothing_deletes_a_person_or_an_organisation.py`): its cascade would leave the bytes.
 

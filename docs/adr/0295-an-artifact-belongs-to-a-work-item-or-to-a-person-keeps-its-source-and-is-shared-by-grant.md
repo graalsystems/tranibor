@@ -174,7 +174,9 @@ Claude in its public documentation):
     theirs. The snapshot of §10 holds references and never a subject, so a revision names the subject when its
     discussion had read about it by the time it was written, which the reads journal says. A head left with no
     revision goes; one whose published revision went is published to nobody, and no other version is published
-    in its place. The retention erases a head nobody kept whose discussion is gone, thirty days after its last
+    in its place. A head that stays loses its title and its layout, the published ones too: a revision records
+    neither, so nothing says what an earlier one was called, and what a later write said must not stay. It is
+    then called by its name, which its first version gave it, before the read. The retention erases a head nobody kept whose discussion is gone, thirty days after its last
     write.
 13. **Ask still runs no code.** A deliverable that needs data crunched, a chart computed or an existing file
     edited is the work of a run (`run_task`, ADR 0239's pattern): the run writes its files in

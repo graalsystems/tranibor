@@ -5600,7 +5600,9 @@ paths:
         once it had read about the subject (the reads journal names the discussion and the moment; a discussion that
         resolved the subject with no line in the journal loses every revision it wrote), the bytes of their files
         first. An artifact left with no revision goes with its grants; one whose published version went is published
-        to nobody until its owner publishes another; one written before the read stays. `export` says how many
+        to nobody until its owner publishes another; one written before the read stays. An artifact that keeps
+        earlier revisions loses its title and its layout, the published ones too, and is called by its name until it
+        is written again. `export` says how many
         revisions an erasure would delete and lists none: an artifact is its owner's alone. 502 when the object
         store refuses to delete a file: nothing was erased, ask again.
       requestBody:

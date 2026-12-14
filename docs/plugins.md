@@ -875,7 +875,8 @@ row-level policy.
   them), and deletes the artifacts of the task runs whose reads (the reads journal) were about the subject. It
   also deletes the revisions of people's artifacts written in a conversation from its first read about the
   subject on, whoever keeps or shares them (ADR 0295 §12): an artifact left with none goes, and one whose
-  published version went is published to nobody. `export` gives their number and nothing else
+  published version went is published to nobody; one that stays loses its title and its layout, and is called by
+  its name. `export` gives their number and nothing else
   (`person_artifact_revisions`): an artifact is its owner's alone.
   Delegations and connected accounts belong to a person, not a subject. Both are audited, the key as a digest.
 

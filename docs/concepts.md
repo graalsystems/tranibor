@@ -132,7 +132,8 @@ grants that name them on other people's artifacts and their first-read marks; so
 the organisation may still ask it. The erasure by subject erases the revisions a discussion wrote
 once it had read about the subject (the reads journal says when); an artifact left with no revision
 goes, and one whose published version went is published to nobody until its owner publishes another.
-The retention erases an artifact nobody kept whose discussion is gone, thirty days after its last
+One that stays loses its title and its layout, which a later write may have given it, and is called by
+its name. The retention erases an artifact nobody kept whose discussion is gone, thirty days after its last
 write. Always the files' bytes first and the rows after: a store that refuses one fails the erasure
 (502) with no row deleted, and it is asked again. An export is never stored, so there is none to
 erase.

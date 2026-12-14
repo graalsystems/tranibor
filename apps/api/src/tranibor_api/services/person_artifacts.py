@@ -109,6 +109,8 @@ TITLE_CHARS = 300
 ORPHAN_AFTER_DAYS = 30
 #: How many such heads one pass of the retention erases.
 ORPHAN_BATCH = 500
+#: Why an erasure by subject erased: its audit rows name no artifact.
+BY_SUBJECT = "erasure by subject"
 #: Types that say what a ticket's value is, or that the platform measures: never a person's output.
 _NOT_A_PERSONS = CHECKED_TYPES | {DIFF_ARTIFACT}
 _NAME = re.compile(ARTIFACT_NAME_PATTERN)
@@ -1035,7 +1037,8 @@ async def _erase(
     """The bytes first, then the rows, all or nothing: one object the store will not delete fails the call
     before any row goes (bytes already gone are not an error: the caller asks again). The grants go with
     their head, and so do the first-read marks (the foreign key's cascade: a mark is its reader's own row).
-    One audit row per head: who, which head and name, never the content. What went, in numbers.
+    One audit row per head: who, which head and name, never the content. The name is left out of an erasure
+    by subject: it may be what names them, and an audit row is never rewritten. What went, in numbers.
 
     The heads are held before their revisions are read: a revision being written is waited for and its bytes
     go with the others; a write that comes later waits in its turn and finds no head (`_named`)."""
@@ -1051,6 +1054,7 @@ async def _erase(
     # A key holds its head's id: no revision of another head, and none of a work item, names it.
     files = await _delete_bytes(store, {key for _, key in revisions if key})
     for head in heads:
+        named = {} if why == BY_SUBJECT else {"name": head.name}
         await audit(
             session,
             principal,
@@ -1058,10 +1062,10 @@ async def _erase(
             org_id=head.org_id,
             target_type="artifact",
             target_id=head.id,
-            name=head.name,
             origin=head.origin,
             versions=sum(1 for head_id, _ in revisions if head_id == head.id),
             why=why,
+            **named,
         )
     grants = await session.execute(delete(ArtifactGrant).where(ArtifactGrant.head_id.in_(ids)))
     await session.execute(delete(ArtifactRecord).where(ArtifactRecord.head_id.in_(ids)))
@@ -1102,7 +1106,11 @@ async def erase_of_conversation(
     """Erases every head the discussion wrote that nobody kept (ADR 0295 §6); how many went. `principal` is
     `None` for the retention loop, whose audit rows are the system's. A head whose `kept_at` is set outlives
     its discussion. `BytesNotErasedError` when the store refuses: nothing was erased, and the discussion
-    must not go without them."""
+    must not go without them.
+
+    The heads are read and held by ONE statement: one its owner is keeping (or sharing, which keeps) at this
+    moment is waited for, and PostgreSQL then reads `kept_at` again before it answers the row. Read first
+    and held after, an artifact kept in between would go all the same."""
     heads = list(
         (
             await session.execute(
@@ -1112,7 +1120,9 @@ async def erase_of_conversation(
                     ArtifactHead.origin == conversation.id,
                     ArtifactHead.kept_at.is_(None),
                 )
-                .order_by(ArtifactHead.created_at, ArtifactHead.id)
+                .order_by(ArtifactHead.id)  # the one order of the locks (`lock_heads`)
+                .with_for_update()
+                .execution_options(populate_existing=True)
             )
         ).scalars()
     )
@@ -1212,6 +1222,33 @@ async def erase_of_person(
 # -- erased with a subject (S95-08, ADR 0295 §12) -----------------------------------------------------------
 
 
+async def _forget_titles(session: AsyncSession, head: ArtifactHead) -> None:
+    """Clears what a head's later writes said of it: its title and its layout, and the ones its readers are
+    shown. A revision records neither, so nothing says which of them an earlier revision had: a title or a
+    layout given before the subject was read goes too, and the artifact is called by its `name` until it is
+    written again (for its readers: until another version is published). `updated_at` is handed back as it
+    was: this is no write."""
+    await session.execute(
+        update(ArtifactHead)
+        .where(ArtifactHead.id == head.id)
+        .values(
+            title=None,
+            layout=None,
+            published_title=None,
+            published_layout=None,
+            updated_at=ArtifactHead.updated_at,
+        )
+        .execution_options(synchronize_session=False)
+    )
+    await session.refresh(head)
+
+
+def _since(written: datetime | None, moment: datetime | None) -> bool:
+    """Whether something written then may hold what was read at `moment`: yes when either is not known."""
+    written = aware(written)
+    return moment is None or written is None or written >= moment
+
+
 async def _written_since(
     session: AsyncSession,
     installation: AssistantInstallation,
@@ -1221,9 +1258,10 @@ async def _written_since(
 ) -> list[tuple[ArtifactHead, list[ArtifactRecord], list[ArtifactRecord]]]:
     """For each head a discussion of `since` wrote in the installation: the head, its revisions written
     at or after that discussion's moment (every one of them when the moment is `None`), and those written
-    before, which stay. Heads with nothing to erase are left out. Columns only, never a content. `lock` is
-    an erasure's: the heads are held first, so that a revision being written, or a version being published,
-    is waited for and seen."""
+    before, which stay. A head last written before that moment is left out; one written since with no
+    revision of it is not: the same content again, under another title, makes no revision and changes the
+    head (`write_revision`). Columns only, never a content. `lock` is an erasure's: the heads are held
+    first, so that a revision being written, or a version being published, is waited for and seen."""
     if not since:
         return []
     query = (
@@ -1248,13 +1286,10 @@ async def _written_since(
     found: list[tuple[ArtifactHead, list[ArtifactRecord], list[ArtifactRecord]]] = []
     for head in heads:
         moment = aware(since[head.origin])
-        doomed = [
-            row
-            for row in held.get(head.id, [])
-            if moment is None or (written := aware(row.created_at)) is None or written >= moment
-        ]
-        if doomed:
-            found.append((head, doomed, [row for row in held.get(head.id, []) if row not in doomed]))
+        revisions = held.get(head.id, [])
+        doomed = [row for row in revisions if _since(row.created_at, moment)]
+        if doomed or (revisions and _since(head.updated_at, moment)):
+            found.append((head, doomed, [row for row in revisions if row not in doomed]))
     return found
 
 
@@ -1289,11 +1324,15 @@ async def erase_of_subject(
       the owner publishes a version that stays. No other version is published in its place: the owner
       chose that one, and nobody chose another. Its grants stay;
     - otherwise it keeps its earlier revisions, and what it publishes.
+    Whatever stays of it, its title and its layout go, the published ones too (`_forget_titles`): a write
+    made after the read may have named the subject there. Its `name` stays, and cannot hold what was read:
+    it is given once, by the write that makes version 1, and a head that keeps any revision keeps that one,
+    written before the read. A head named after the read loses every revision, and goes.
 
     The bytes first, the rows after: `BytesNotErasedError` (502) when the store refuses one object, and
     then no row was deleted. An object a revision that stays still names is kept (the same content under
-    two versions). One audit row per head: which head, how many versions, never the subject, never a
-    content. The caller is at the platform scope: these are other people's rows."""
+    two versions). One audit row per head: which head, how many versions, never the subject, never a name,
+    never a content. The caller is at the platform scope: these are other people's rows."""
     found = await _written_since(session, installation, since, lock=True)
     if not found:
         return Erased()
@@ -1301,10 +1340,11 @@ async def erase_of_subject(
     kept = {row.storage_key for _, _, stays in found for row in stays if row.storage_key}
     files = await _delete_bytes(store, keys - kept)
     whole = [head for head, _, stays in found if not stays]
-    gone = await _erase(session, store, whole, principal, "erasure by subject")
+    gone = await _erase(session, store, whole, principal, BY_SUBJECT)
     revisions = gone.revisions
     for head, doomed, stays in found:
-        if not stays:
+        said = (head.title, head.layout, head.published_title, head.published_layout)
+        if not stays or not (doomed or any(said)):
             continue
         versions = [row.version for row in doomed]
         unpublished = head.published_version in versions
@@ -1314,6 +1354,7 @@ async def erase_of_subject(
         )
         if unpublished:
             await set_published(session, head, None)
+        await _forget_titles(session, head)
         await audit(
             session,
             principal,
@@ -1321,12 +1362,11 @@ async def erase_of_subject(
             org_id=head.org_id,
             target_type="artifact",
             target_id=head.id,
-            name=head.name,
             origin=head.origin,
             versions=len(doomed),
             remaining=len(stays),
             unpublished=unpublished,
-            why="erasure by subject",
+            why=BY_SUBJECT,
         )
         revisions += len(doomed)
     await session.flush()

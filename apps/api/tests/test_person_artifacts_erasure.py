@@ -575,6 +575,7 @@ async def _erased_with_a_subject(client: AsyncClient, enter: Enter, store: Refus
     rows = {row.target_id: row.payload for row in await _audited("artifact.erase")}
     assert sorted(rows) == sorted([report, summary, view, relic])
     assert {payload["why"] for payload in rows.values()} == {"erasure by subject"}
+    assert not any("name" in payload for payload in rows.values()), "a name may be what names the subject"
     assert (rows[report]["versions"], rows[report]["remaining"], rows[report]["unpublished"]) == (2, 1, True)
     said = json.dumps(list(rows.values()))
     assert ISIN not in said and not any(secret in said for secret in SECRETS)
@@ -596,6 +597,32 @@ async def test_the_erasure_by_subject_erases_the_revisions_under_row_level_secur
     client: AsyncClient, admin: str, upstream: Upstream, offline: Path, enter: Enter, store: Refusing
 ) -> None:
     await _erased_with_a_subject(client, enter, store)
+
+
+async def test_a_discussion_deleted_with_a_subject_takes_what_nobody_kept_and_names_none_of_it(
+    client: AsyncClient, admin: str, upstream: Upstream, offline: Path, store: Refusing
+) -> None:
+    """`conversations: delete`: what is left of the discussion's artifacts goes with it unless its owner
+    keeps it, and its audit row says who erased it and why, as the erasure's others do, without its name."""
+    installation = await _assistant(client)
+    discussion = await _open(installation)
+    await _resolved(discussion)
+    draft = await _discussion_artifact(store, discussion, b"%PDF-draft", name="zorblatt-draft")
+    kept = await _discussion_artifact(store, discussion, b"%PDF-kept", name="kept")
+    for head in (draft, kept):
+        await _written_at(head, utcnow() - timedelta(hours=2))
+    await _kept(client, kept)
+    await _journaled(installation, ADMIN, discussion, ISIN, utcnow() - timedelta(hours=1))
+
+    body = {"subject": SUBJECT, "mode": "erase", "conversations": "delete"}
+    erased = await client.post(ERASURE, json=body)
+    assert erased.status_code == 200, erased.text
+    assert erased.json()["person_artifact_revisions_erased"] == 0, "both were written before the read"
+    assert await _conversation(discussion) is None
+    assert await _heads() == [kept] and _files(store) == [kept]
+    (row,) = await _audited("artifact.erase")
+    assert (row.target_id, row.actor_id) == (draft, await _user_id(ADMIN))
+    assert row.payload == {"origin": discussion, "versions": 1, "why": "erasure by subject"}
 
 
 async def test_a_subject_a_resolver_answered_among_others_is_erased_from_that_read_on(
@@ -629,6 +656,117 @@ async def test_a_subject_a_resolver_answered_among_others_is_erased_from_that_re
     assert erased.status_code == 200, erased.text
     assert erased.json()["person_artifact_revisions_erased"] == 2
     assert await _heads() == [before] and _files(store) == [before]
+
+
+async def _called_nothing_by_an_erased_revision(client: AsyncClient, enter: Enter, store: Refusing) -> None:
+    """The colleague's discussion read about the subject an hour ago. Version 1 of each of its three artifacts
+    is from before, under a neutral title. Since then: `late` got a version 2 titled with the subject, which
+    was published, then version 1 again, under that same title; `unread` got the same version 2, and its
+    readers were left with the title version 1 was published under; `again` got no version, only its first
+    content under a title that names the subject, and was shared then. `named` was written after, under
+    the subject's name. Nobody reads a word of those titles again, and what is left of the artifacts is
+    still there."""
+    from tranibor_api.db.models import ArtifactHead
+
+    installation = await _assistant(client)
+    colleague = await enter(COLLEAGUE, org_role="contributor")
+    about = await _open(installation, COLLEAGUE)
+    told = "Dismissal of ZORBLATT"
+
+    async def written(name: str, content: str, title: str, layout: str) -> str:
+        return await _discussion_artifact(
+            store, about, None, name=name, type_="markdown", content=content, title=title, layout=layout
+        )
+
+    heads = [await written(name, PLAN, "Neutral", "document") for name in ("late", "unread", "again")]
+    late, unread, again = heads
+    for head in heads:
+        await _written_at(head, utcnow() - timedelta(hours=2))
+    for head in (late, unread):
+        await _shared(colleague, head)
+    await _journaled(installation, COLLEAGUE, about, ISIN, utcnow() - timedelta(hours=1))
+    for name in ("late", "unread"):
+        await written(name, MEMO, told, "slides")
+    await written("again", PLAN, told, "slides")
+    named = await written("dismissal-of-zorblatt", MEMO, told, "document")
+    await _shared(colleague, again)
+    for version in (2, 1):
+        published = await colleague.post(f"{API}/artifacts/{late}/publish", json={"version": version})
+        assert published.status_code == 200, published.text
+    last_written = {head.id: head.updated_at for head in await _rows(ArtifactHead)}
+
+    paths = [f"/artifacts/{head}" for head in heads]
+    exports = [f"/artifacts/{head}/versions/1/export?format=md" for head in heads]
+
+    async def what_they_are_told() -> str:
+        said: list[str] = []
+        for person, listing in ((colleague, "/me/artifacts"), (client, "/me/artifacts/shared")):
+            for path in (listing, *paths, *exports):
+                answer = await person.get(f"{API}{path}")
+                assert answer.status_code == 200, answer.text
+                said += [answer.text, answer.headers.get("content-disposition", "")]
+        return "\n".join(said)
+
+    for head, title in ((late, told), (unread, "Neutral"), (again, told)):
+        shown = (await client.get(f"{API}/artifacts/{head}")).json()
+        assert (shown["title"], shown["published_version"]) == (title, 1)
+    before = await what_they_are_told()
+    assert before.count(told) > 6 and "Dismissal%20of%20ZORBLATT.md" in before, "what is to go was there"
+
+    erased = await client.post(ERASURE, json={"subject": SUBJECT, "mode": "erase"})
+    assert erased.status_code == 200, erased.text
+    report = erased.json()
+    assert (report["person_artifact_revisions_erased"], report["person_artifacts_erased"]) == (3, 1)
+
+    assert await _heads() == sorted(heads), "a head named after the read went whole"
+    assert "zorblatt" not in (await what_they_are_told()).lower()
+    for head, name in zip(heads, ("late", "unread", "again"), strict=True):
+        assert [r.version for r in await _revisions(head)] == [1]
+        owners = (await colleague.get(f"{API}/artifacts/{head}")).json()
+        assert (owners["name"], owners["title"], owners["layout"]) == (name, None, None)
+        assert (owners["version"], owners["published_version"]) == (1, 1), "still published"
+        readers = (await client.get(f"{API}/artifacts/{head}")).json()
+        assert (readers["title"], readers["layout"]) == (name, None), "called by its name"
+        assert (await client.get(f"{API}/artifacts/{head}/versions/1/content")).text == PLAN
+    for row in await _rows(ArtifactHead):
+        kept = (row.title, row.layout, row.published_title, row.published_layout)
+        assert kept == (None, None, None, None), "in the rows too, whoever is shown them"
+        assert row.updated_at == last_written[row.id], "an erasure is no write"
+
+    # The erasure's own audit rows name no artifact. (The rows written before it are never rewritten.)
+    rows = {row.target_id: row.payload for row in await _audited("artifact.erase")}
+    assert {head: payload["versions"] for head, payload in rows.items()} == {
+        late: 1, unread: 1, again: 0, named: 1
+    }  # fmt: skip
+    assert "zorblatt" not in json.dumps(list(rows.values())).lower()
+    assert not any("name" in payload for payload in rows.values())
+
+    # Read about again and erased again: nothing is left to take, and no audit row says otherwise.
+    await _journaled(installation, COLLEAGUE, about, ISIN, utcnow() - timedelta(hours=1))
+    twice = await client.post(ERASURE, json={"subject": SUBJECT, "mode": "erase"})
+    assert twice.json()["person_artifact_revisions_erased"] == 0, twice.text
+    assert len(await _audited("artifact.erase")) == 4
+
+    # Written again, it has a title again, which its readers are told once that version is published.
+    await written("late", MEMO, "Neutral again", "sheet")
+    assert (await client.get(f"{API}/artifacts/{late}")).json()["title"] == "late"
+    await colleague.post(f"{API}/artifacts/{late}/publish", json={"version": 2})
+    shown = (await client.get(f"{API}/artifacts/{late}")).json()
+    assert (shown["title"], shown["layout"]) == ("Neutral again", "sheet")
+
+
+async def test_the_erasure_by_subject_leaves_no_title_an_erased_revision_gave(
+    client: AsyncClient, admin: str, upstream: Upstream, offline: Path, enter: Enter, store: Refusing
+) -> None:
+    await _called_nothing_by_an_erased_revision(client, enter, store)
+
+
+@without_postgres
+@pytest.mark.usefixtures("on_postgres")
+async def test_the_erasure_by_subject_leaves_no_title_under_row_level_security(
+    client: AsyncClient, admin: str, upstream: Upstream, offline: Path, enter: Enter, store: Refusing
+) -> None:
+    await _called_nothing_by_an_erased_revision(client, enter, store)
 
 
 # ───────────────────────── an erasure while somebody writes ─────────────────────────
@@ -697,6 +835,39 @@ async def test_a_write_waits_for_an_erasure_under_way_and_leaves_no_bytes_withou
     fresh = await asyncio.wait_for(write, 30)
     assert waited and fresh != deck
     assert await _heads() == [fresh] and _files(store) == [fresh]
+
+
+@without_postgres
+@pytest.mark.usefixtures("on_postgres")
+@pytest.mark.parametrize("gesture", ["keep", "share"])
+async def test_an_artifact_kept_while_its_discussion_is_being_deleted_stays(
+    client: AsyncClient, admin: str, upstream: Upstream, offline: Path, store: Refusing, gesture: str
+) -> None:
+    """The deletion looks for what nobody kept while the owner's gesture is not committed yet: it waits for
+    it, and what it then finds kept stays, its row and its bytes. What nobody kept goes all the same."""
+    from tranibor_api.db.models import ArtifactHead
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import person_artifacts
+
+    installation = await _assistant(client)
+    discussion = await _open(installation)
+    deck = await _discussion_artifact(store, discussion, b"%PDF-deck", name="deck")
+    await _discussion_artifact(store, discussion, b"%PDF-draft", name="draft")
+    async with session_scope(orgs="*") as session:
+        if gesture == "share":  # which holds the head first, and keeps
+            await person_artifacts.lock_heads(session, [deck])
+        await session.execute(
+            update(ArtifactHead)
+            .where(ArtifactHead.id == deck)
+            .values(kept_at=utcnow(), updated_at=ArtifactHead.updated_at)
+        )
+        deletion = asyncio.create_task(client.delete(f"{conversations.ME}/{discussion}"))
+        assert not await _soon(deletion), "the deletion waits for the owner's gesture"
+    assert (await asyncio.wait_for(deletion, 30)).status_code == 204
+    assert await _conversation(discussion) is None
+    assert await _heads() == [deck] and _files(store) == [deck]
+    assert (await client.get(f"{API}/artifacts/{deck}/versions/1/content")).content == b"%PDF-deck"
+    assert (await client.get(f"{API}/artifacts/{deck}")).json()["kept"] is True
 
 
 @without_postgres

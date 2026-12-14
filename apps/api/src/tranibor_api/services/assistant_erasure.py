@@ -434,7 +434,9 @@ async def by_subject(
             report.task_artifacts_erased = await erase_subject_artifacts(session, installation, subject)
             for conversation in conversations:
                 if request.conversations == "delete":
-                    await delete_conversation(session, conversation)
+                    await delete_conversation(
+                        session, conversation, principal, why=person_artifacts.BY_SUBJECT
+                    )
                     report.conversations_deleted += 1
                 else:
                     await _redact(session, conversation, subject)
