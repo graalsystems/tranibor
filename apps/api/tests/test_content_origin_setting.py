@@ -10,6 +10,8 @@ from typing import Any
 import pytest
 from tranibor_api import tenant_host
 from tranibor_api.config import Settings, reset_settings_cache
+from tranibor_api.content import headers as policy
+from tranibor_api.content.origin import console_origin
 
 CONSOLE = "https://app.example.com"
 API = "https://api.example.com"
@@ -21,6 +23,7 @@ def deployed(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setenv("TRANIBOR_PUBLIC_URL", CONSOLE)
     monkeypatch.setenv("TRANIBOR_API_URL", API)
     monkeypatch.setenv("TRANIBOR_CORS_ORIGINS", CONSOLE)
+    monkeypatch.setenv("TRANIBOR_OIDC_ISSUER", "https://idp.example.com/realms/acme")
     reset_settings_cache()
     yield
     tenant_host.reset()
@@ -121,6 +124,17 @@ def test_plain_http_is_for_this_machine_only(monkeypatch: pytest.MonkeyPatch, va
         ),
         (CONTENT, "TRANIBOR_OUTPOSTS_DOOR_URL", {"TRANIBOR_OUTPOSTS_DOOR_URL": CONTENT}),
         (CONTENT, "TRANIBOR_INTERNAL_API_URL", {"TRANIBOR_INTERNAL_API_URL": f"{CONTENT}/api"}),
+        (CONTENT, "TRANIBOR_OIDC_ISSUER", {"TRANIBOR_OIDC_ISSUER": f"{CONTENT}/realms/acme"}),
+        (
+            CONTENT,
+            "TRANIBOR_OIDC_AUTHORIZATION_ENDPOINT",
+            {
+                "TRANIBOR_OIDC_AUTHORIZATION_ENDPOINT": f"{CONTENT}/authorize",
+                "TRANIBOR_OIDC_TOKEN_ENDPOINT": "https://idp.example.com/token",
+                "TRANIBOR_OIDC_USERINFO_ENDPOINT": "https://idp.example.com/userinfo",
+            },
+        ),
+        (CONTENT, "TRANIBOR_MCP_OAUTH_ISSUER", {"TRANIBOR_MCP_OAUTH_ISSUER": f"{CONTENT}/realms/acme"}),
         (
             "http://127.0.0.1:8001",
             "TRANIBOR_LOOPBACK_URL",
@@ -134,6 +148,102 @@ def test_a_host_the_platform_is_reached_by_is_refused_by_name(
     """Whatever the port: a browser sends a host's cookies to each of its ports."""
     with pytest.raises(ValueError, match=f"TRANIBOR_CONTENT_ORIGIN.*shares its host with {setting}"):
         _settings(monkeypatch, content, **more)
+
+
+@pytest.mark.parametrize(
+    ("content", "api"),
+    [
+        (CONTENT, "content.example.com"),
+        (CONTENT, "content.example.com:8000"),
+        (CONTENT, "https://content.example.com./api"),
+        (CONTENT, "https://CONTENT.example.com:8443"),
+        (CONTENT, "https://someone@content.example.com"),
+        (CONTENT, "https://content%2Eexample.com"),
+        (CONTENT, "https://\uff43ontent.example\u3002com"),
+        (
+            "https://xn--contnt-eva.example.com",
+            "https://cont\u00e9nt.example.com",
+        ),
+        (
+            "https://xn--contnt-eva.example.com",
+            "https://CONT\u00c9NT.example.com.",
+        ),
+        (
+            "https://xn--contnt-eva.example.com",
+            "https://XN--contnt-eva.example.com",
+        ),
+        ("https://xn--strae-oqa.example.com", "https://stra\u00dfe.example.com"),
+        ("http://127.0.0.1:8000", "http://127.1:3000"),
+    ],
+)
+def test_a_host_is_recognised_in_its_other_spellings(
+    monkeypatch: pytest.MonkeyPatch, content: str, api: str
+) -> None:
+    """Each is the same host to a browser, and so receives the same cookies."""
+    with pytest.raises(ValueError, match="shares its host with TRANIBOR_API_URL"):
+        _settings(monkeypatch, content, TRANIBOR_API_URL=api)
+
+
+def test_a_wildcard_in_other_letters_is_recognised(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The host guards check `*.` names; the CORS list is where one can still be written in other letters."""
+    with pytest.raises(ValueError, match="shares its host with TRANIBOR_CORS_ORIGINS"):
+        _settings(
+            monkeypatch,
+            "https://pages.xn--exmple-cua.net",
+            TRANIBOR_CORS_ORIGINS="https://*.ex\u00e4mple.net",
+        )
+
+
+def test_a_name_that_cannot_be_compared_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ValueError, match=r"TRANIBOR_API_URL .* cannot be compared with it.*xn--"):
+        _settings(monkeypatch, CONTENT, TRANIBOR_API_URL="https://\U0001f4a9.example.com")
+
+
+@pytest.mark.parametrize(
+    ("address", "origin"),
+    [
+        ("https://app.example.com", "https://app.example.com"),
+        ("https://App.Example.com:443/console/", "https://app.example.com"),
+        ("https://app.example.com:8443", "https://app.example.com:8443"),
+        ("http://localhost:3000", "http://localhost:3000"),
+        ("https://\u00e9quipe.example.com", "https://xn--quipe-9ra.example.com"),
+        ("http://192.168.1.4:3000", "http://192.168.1.4:3000"),
+    ],
+)
+def test_the_consoles_origin_is_written_as_a_browser_writes_it(
+    monkeypatch: pytest.MonkeyPatch, address: str, origin: str
+) -> None:
+    assert console_origin(address) == origin
+    assert policy.shell_headers(CONTENT, origin)["Content-Security-Policy"].endswith(
+        f"frame-ancestors {origin}"
+    )
+    assert _settings(monkeypatch, CONTENT, TRANIBOR_PUBLIC_URL=address).content_origin_declared is not None
+
+
+NAMELESS = [
+    "http://[::1]:3000",
+    "https://my_app.example.com",
+    "https://app.example.com.",
+    "https://-app.example.com",
+    "https://\U0001f4a9.example.com",
+    "https://app.example.com:99999",
+    "app.example.com",
+    "https://",
+]
+
+
+@pytest.mark.parametrize("address", NAMELESS)
+def test_a_console_no_policy_can_name_stops_the_start(monkeypatch: pytest.MonkeyPatch, address: str) -> None:
+    """Otherwise every answer of the content host is a bare 500, without the headers that are its wall."""
+    with pytest.raises(ValueError, match="TRANIBOR_PUBLIC_URL"):
+        _settings(monkeypatch, CONTENT, TRANIBOR_PUBLIC_URL=address)
+
+
+@pytest.mark.parametrize("address", NAMELESS[:4])
+def test_such_a_console_still_starts_where_no_page_runs(
+    monkeypatch: pytest.MonkeyPatch, address: str
+) -> None:
+    assert _settings(monkeypatch, "", TRANIBOR_PUBLIC_URL=address).public_url == address
 
 
 def test_a_sibling_and_a_wildcard_beside_it_are_accepted(monkeypatch: pytest.MonkeyPatch) -> None:

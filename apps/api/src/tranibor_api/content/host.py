@@ -41,11 +41,11 @@ from ..config import Settings, get_settings
 from ..internal_api_guard import hostname
 from ..logging import get_logger
 from ..metrics import http_requests
-from ..origin_guard import origin_of
 from . import headers as policy
 from . import libraries
+from .address import keep_addresses_out_of_server_logs
 from .libraries import Library
-from .origin import ContentOrigin
+from .origin import ContentOrigin, console_origin
 
 logger = get_logger("tranibor.content")
 
@@ -131,7 +131,7 @@ class ContentHost:
         if scope["type"] == "websocket":
             await WebSocketClose()(scope, receive, send)
             return
-        family, response = await self._answer(scope, origin, origin_of(settings.public_url))
+        family, response = await self._answer(scope, origin, console_origin(settings.public_url))
         # The family, never the path: a page's address opens it for as long as it lives.
         logger.info("content.request", path=family, method=scope["method"], status=response.status_code)
         http_requests.labels(scope["method"], f"content:{family}", str(response.status_code)).inc()
@@ -196,5 +196,7 @@ def _response(status: int, body: bytes, media_type: str, headers: dict[str, str]
 
 def install_content_host(app: FastAPI, pages: PageResolver = no_page) -> None:
     """Add the content host to the API. Call it LAST: the middleware added last is the outermost, and this
-    one must meet a request before the session, CORS or the request log do."""
+    one must meet a request before the session, CORS or the request log do. The server's own log is kept from
+    the addresses too, whether or not an origin is declared."""
+    keep_addresses_out_of_server_logs()
     app.add_middleware(ContentHost, pages=pages, library=libraries.load())

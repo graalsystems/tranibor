@@ -38,6 +38,7 @@ from .audit_retention import Pruner
 from .audit_retention import retention_loop as audit_retention_loop
 from .bootstrap import bootstrap_installation
 from .config import DEFAULT_DOCS_URL, Settings, get_settings
+from .content.address import redact as redact_page_addresses
 from .content.host import announce as announce_the_content_origin
 from .content.host import install_content_host, pages_availability
 from .db.session import create_all, dispose_engine
@@ -613,7 +614,7 @@ def create_app() -> FastAPI:
         duration_ms = round((time.perf_counter() - start) * 1000, 2)
         response.headers["X-Response-Time-Ms"] = str(duration_ms)
         response.headers["X-Request-Id"] = request_id
-        route = getattr(request.scope.get("route"), "path", request.url.path)
+        route = getattr(request.scope.get("route"), "path", redact_page_addresses(request.url.path))
         http_requests.labels(request.method, route, str(response.status_code)).inc()
         if not request.url.path.startswith(("/healthz", "/readyz")):
             logger.info("request", status=response.status_code, duration_ms=duration_ms)

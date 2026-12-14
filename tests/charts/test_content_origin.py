@@ -223,6 +223,20 @@ def test_the_variable_is_not_set_behind_the_charts_back() -> None:
         ),
         ([SET, f"global.outposts.door.hostnames={{{HOST}}}"], "global.outposts.door.hostnames"),
         ([SET, f"global.outposts.door.url={ORIGIN}"], "global.outposts.door.url"),
+        ([SET, f"global.publicUrl=https://{HOST}."], "global.publicUrl"),
+        ([SET, f"tranibor-web.ingress.hostnames={{{HOST}.}}"], "tranibor-web.ingress.hostnames"),
+        ([SET, f"global.apiUrl={HOST}:8443"], "global.apiUrl"),
+        ([SET, f"global.oidc.issuer=https://{HOST}/realms/acme"], "global.oidc.issuer"),
+        (
+            [
+                SET,
+                f"tranibor-api.oidcEndpoints.authorization=https://{HOST}/authorize",
+                "tranibor-api.oidcEndpoints.token=https://idp.example.com/token",
+                "tranibor-api.oidcEndpoints.userinfo=https://idp.example.com/userinfo",
+            ],
+            "tranibor-api.oidcEndpoints.authorization",
+        ),
+        ([SET, f"global.mcp.oauth.issuer=https://{HOST}/realms/acme"], "global.mcp.oauth.issuer"),
     ],
 )
 def test_a_host_the_platform_is_reached_by_is_refused_by_name(overrides: list[str], named: str) -> None:
@@ -230,6 +244,36 @@ def test_a_host_the_platform_is_reached_by_is_refused_by_name(overrides: list[st
     assert rendered.returncode != 0
     assert "global.contentOrigin: the host" in rendered.stderr, rendered.stderr
     assert named in rendered.stderr, rendered.stderr
+
+
+@pytest.mark.parametrize(
+    ("override", "named"),
+    [
+        ("global.publicUrl=https://\u00e9quipe.example.com", "global.publicUrl"),
+        ("tranibor-web.ingress.hostnames={\u00e9quipe.example.com}", "tranibor-web.ingress.hostnames"),
+        ("global.oidc.issuer=https://identit\u00e9.example.com/realms/x", "global.oidc.issuer"),
+        ("global.apiUrl=https://api%2Eexample.com", "global.apiUrl"),
+    ],
+)
+def test_a_name_in_other_letters_is_refused_not_let_through(override: str, named: str) -> None:
+    """Helm has no IDNA: it cannot tell such a name from its `xn--` form, so it asks for that form."""
+    rendered = _run("global.contentOrigin=https://xn--quipe-9ra.example.com", override)
+    assert rendered.returncode != 0
+    assert named in rendered.stderr and "in its xn-- form" in rendered.stderr, rendered.stderr
+    assert _run(override).returncode == 0, "and only when a content origin is declared"
+
+
+def test_other_letters_in_a_path_are_not_a_name() -> None:
+    assert _run(SET, "global.oidc.issuer=https://idp.example.com/realms/soci%C3%A9t%C3%A9").returncode == 0
+
+
+@pytest.mark.parametrize("console", ["http://[::1]:3000", "https://my_app.example.com"])
+def test_a_console_no_policy_can_name_is_refused(console: str) -> None:
+    """The API would refuse to start on it: said before anything is applied."""
+    rendered = _run(SET, f"global.publicUrl={console}")
+    assert rendered.returncode != 0
+    assert "cannot be named in the policy" in rendered.stderr, rendered.stderr
+    assert _run(f"global.publicUrl={console}").returncode == 0
 
 
 def test_the_embedded_identity_providers_host_is_refused() -> None:
