@@ -5236,6 +5236,14 @@ stories:
     size: M
     depends_on: [S63-117]
     notes: "org_connectors.offered_to_ask; the house assistant is offered the allowed reads of an opened connector as the person; SignInAgain becomes account_not_connected with a connect URL; three admin paths and GET /me/conversations/sources."
+  - id: S63-143
+    title: "fix(adapters,orchestrator): Jira shows no marker, and a request for a person links its work item"
+    stream: S63
+    sprint: 8
+    priority: 2
+    size: XS
+    depends_on: []
+    notes: "The marker of a rewritten comment is its last line, `[tranibor:status]`; the link was the console's home."
   - id: S63-119
     title: "feat(web): the Sources chip, the member's table and the administrator's table (ADR 0277)"
     stream: S63

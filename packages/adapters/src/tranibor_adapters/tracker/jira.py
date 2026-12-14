@@ -19,6 +19,7 @@ goes through the gateway, `api.atlassian.com/ex/jira/<cloud_id>` (`JiraGatewayCl
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from datetime import datetime
 from typing import Any, Literal
@@ -37,11 +38,23 @@ from .wiki import markdown_to_wiki, text_of_wiki
 
 #: `[tranibor:status]`; a comment written under the former `[choregos:status]` is found too.
 STATUS_COMMENT_MARKER = wire.marker("status", html=False)
+#: A marker as the platform writes it for a Markdown tracker, with what separates it from the text.
+_HTML_MARKER = re.compile(rf"{wire.ANY_MARKER.pattern}\s*")
 GATEWAY = "https://api.atlassian.com"
 AGENT_READY_LABEL = "agent-ready"
 Flavor = Literal["cloud", "datacenter"]
 #: The oldest Jira Data Center / Server the DC flavour is written for (9.0, REST API v2 with PAT).
 MIN_DC_VERSION = (9, 0)
+
+
+def _without_markers(markdown: str) -> str:
+    """The text without its `<!-- tranibor:... -->`: Jira hides no HTML comment, it prints it."""
+    return _HTML_MARKER.sub("", markdown)
+
+
+def _plain_marker(marker: str) -> str:
+    """`[tranibor:status]` for `<!-- tranibor:status -->`; a marker already plain is itself."""
+    return f"[{marker.removeprefix('<!--').removesuffix('-->').strip()}]" if marker[:1] == "<" else marker
 
 
 # Jira's three status categories have keys that are stable in every language; their names, on the
@@ -206,7 +219,7 @@ class JiraTracker:
             "fields": {
                 "project": {"key": self.project_key},
                 "summary": data.title,
-                "description": self._body(data.body),
+                "description": self._body(_without_markers(data.body)),
                 "issuetype": {"name": data.fields.get("issue_type", "Task")},
                 "labels": list(data.labels),
             }
@@ -304,14 +317,18 @@ class JiraTracker:
     async def upsert_status_comment(
         self, key: str, markdown: str, marker: str = STATUS_COMMENT_MARKER
     ) -> None:
-        """A single status comment, rewritten at every stage (§4.3)."""
-        body = markdown if marker in markdown else f"{marker}\n{markdown}"
-        document = self._body(body)
+        """A single status comment, rewritten at every stage (§4.3). Its marker is the last line, in the
+        plain form: the one thing that finds the comment again, and a person reads the text first."""
+        plain = _plain_marker(marker)
+        text = _without_markers(markdown).replace(plain, "").strip()
+        document = self._body(f"{text}\n\n{plain}")
         comments = await self.client.request(
             "GET", f"{self._api}/issue/{key}/comment", params={"maxResults": 100}
         )
         for comment in comments.get("comments", []):
-            if wire.carries_marker(self._text(comment.get("body")), marker):
+            written = self._text(comment.get("body"))
+            # The HTML form is what the comments written before this one carry.
+            if wire.carries_marker(written, plain) or wire.carries_marker(written, marker):
                 await self.client.request(
                     "PUT",
                     f"{self._api}/issue/{key}/comment/{comment['id']}",
@@ -322,7 +339,7 @@ class JiraTracker:
 
     async def comment(self, key: str, markdown: str) -> str:
         created = await self.client.request(
-            "POST", f"{self._api}/issue/{key}/comment", json={"body": self._body(markdown)}
+            "POST", f"{self._api}/issue/{key}/comment", json={"body": self._body(_without_markers(markdown))}
         )
         return str(created.get("id", ""))
 
