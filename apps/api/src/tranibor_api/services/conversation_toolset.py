@@ -111,6 +111,12 @@ class TurnToolset:
         ]
         return [announced for _, _, announced in sorted(listed, key=lambda item: item[:2])]
 
+    def connector_names(self) -> dict[str, str]:
+        """The name people read of each connector the turn's tools come from (ADR 0292), for its steps."""
+        from .connector_view import title_of
+
+        return {t.connector.name: title_of(t.connector)[0] for t in self.tools.values()}
+
     def names(self) -> set[str]:
         return {*self.tools, *(t.name for t in self.extras.loop_tools)}
 
