@@ -26,8 +26,8 @@ from sqlalchemy import select
 from tranibor_adapters.fakes import FakeObjectStore
 
 from .conftest import login
+from .kits.person_artifacts import DECK, _digest, _ids, _revisions, _rows, _write
 from .test_knowledge_rights import _checkout, _shape
-from .test_person_artifacts import DECK, _digest, _ids, _revisions, _rows, _write
 
 API = "/api/v1"
 OWNER = "dev@northwind.dev"
@@ -1148,13 +1148,24 @@ async def test_sharing_with_a_person_queues_one_notice_with_a_link_and_no_conten
     )
 
 
+class _Channel:
+    """A channel that answers what it is told to, and keeps what it was sent."""
+
+    def __init__(self, answer: str) -> None:
+        self.answer = answer
+        self.sent: list[dict[str, Any]] = []
+
+    async def send(self, session: Any, who: Any, payload: dict[str, Any]) -> str:
+        if self.answer == "sent":
+            self.sent.append({"to": who.user.email, **payload})
+        return self.answer
+
+
 async def test_the_notice_is_delivered_once_and_not_at_all_when_the_share_was_undone(
     client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore
 ) -> None:
     from tranibor_api.db.session import session_scope
     from tranibor_api.services import personal_notices
-
-    from .test_personal_notices import Recorder
 
     owner = await enter(OWNER, org_role="contributor")
     await enter(READER)
@@ -1163,9 +1174,9 @@ async def test_the_notice_is_delivered_once_and_not_at_all_when_the_share_was_un
     await _shared_with(owner, head, READER)
     undone = await _shared_with(owner, head, OTHER)
     assert (await owner.delete(f"{API}/artifacts/{head}/grants/{undone}")).status_code == 204
-    email = Recorder("sent")
+    email = _Channel("sent")
     personal_notices.set_channels(
-        {name: email if name == "email" else Recorder("not_reachable") for name in personal_notices.CHANNELS}
+        {name: email if name == "email" else _Channel("not_reachable") for name in personal_notices.CHANNELS}
     )
     try:
         async with session_scope(orgs="*") as session:

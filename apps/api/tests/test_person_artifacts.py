@@ -16,27 +16,23 @@ from typing import Any
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select, update
+from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 from tranibor_adapters.fakes import FakeObjectStore
 from tranibor_core import utcnow
 
 from .egress_support import as_person
 from .kits.conversations import ME, _open
+from .kits.person_artifacts import DECK, _digest, _ids, _revisions, _rows, _write
 from .test_agent_sessions import _agent
 
 API = "/api/v1"
 PLAN = "# Launch plan\n\nShip on the first Tuesday of March.\n"
 PLAN_2 = "# Launch plan\n\nShip on the second Tuesday of March.\n"
-DECK = b"PK\x03\x04" + b"slides" * 50
 DECK_2 = b"PK\x03\x04" + b"more slides" * 50
 PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 DEV = "dev@northwind.dev"
 SANDBOX = "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'"
-
-
-def _digest(data: bytes) -> str:
-    return "sha256:" + hashlib.sha256(data).hexdigest()
 
 
 @pytest.fixture
@@ -47,51 +43,6 @@ def store() -> Iterator[FakeObjectStore]:
     use_object_store(fake)
     yield fake
     use_object_store(None)
-
-
-async def _ids(email: str) -> tuple[str, str]:
-    """(organisation id, user id)."""
-    from tranibor_api.db.models import Organization, User
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs="*") as session:
-        organisation = (
-            await session.execute(select(Organization).where(Organization.slug == "northwind"))
-        ).scalar_one()
-        user = (await session.execute(select(User).where(User.email == email))).scalar_one()
-        return organisation.id, user.id
-
-
-async def _write(
-    store: FakeObjectStore, email: str, origin: str, name: str = "plan", **what: Any
-) -> tuple[str, int]:
-    """Writes one revision as the assistant's tools will; (head id, version)."""
-    from tranibor_api.db.session import session_scope
-    from tranibor_api.services import person_artifacts
-
-    org_id, user_id = await _ids(email)
-    what.setdefault("type_", "markdown")
-    async with session_scope(orgs="*") as session:
-        head, row = await person_artifacts.write_revision(
-            session, store, org_id=org_id, owner_user_id=user_id, origin=origin, name=name, **what
-        )
-        return head.id, row.version
-
-
-async def _rows(model: Any, **where: Any) -> list[Any]:
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs="*") as session:
-        query = select(model)
-        for key, value in where.items():
-            query = query.where(getattr(model, key) == value)
-        return list((await session.execute(query)).scalars())
-
-
-async def _revisions(head_id: str) -> list[Any]:
-    from tranibor_api.db.models import ArtifactRecord
-
-    return sorted(await _rows(ArtifactRecord, head_id=head_id), key=lambda row: row.version)
 
 
 async def _erasures() -> list[Any]:
