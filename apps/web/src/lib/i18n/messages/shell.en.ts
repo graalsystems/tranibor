@@ -629,7 +629,8 @@ export const shell = {
   "shell.newProject.slugInvalid": "Lowercase letters, digits and dashes only",
   "shell.newProject.slugProcess": "employee-onboarding",
   "shell.newProject.nameProcess": "Employee onboarding",
-  "shell.newProject.repoInvalid": "Expected: `owner/repo` or an https URL",
+  "shell.newProject.repoInvalid": 
+    "Expected: the full URL, such as https://github.com/acme/app or https://gitlab.com/acme/app",
   "shell.newProject.waitOtherRepos": "Fix the other repositories to go on",
   "shell.newProject.otherRepositories": "Other repositories",
   "shell.newProject.otherRepositoriesHint":
@@ -651,6 +652,14 @@ export const shell = {
     "Other connectors (a document store, an HR or ticketing system, notifications) are added in the project settings.",
   "shell.newProject.otherSoftware":
     "The other connectors (SCM, CI, CD, gateway) are set in the project settings.",
+  "shell.newProject.pickOnGitHub": "Pick on GitHub instead",
+  "shell.newProject.change": "Change",
+  "shell.newProject.changeRepository": "Change: {label}",
+  "shell.newProject.sumScm": "Source code",
+  "shell.newProject.scmComes": "GitHub, connected with the project",
+  "shell.newProject.scmLater": "To connect in the project settings",
+  "shell.newProject.otherWithScm":
+    "GitHub is connected with the project; the other connectors (CI, CD, gateway) are set in the project settings.",
   "shell.newProject.retryNote": "— retrying goes on from there, or",
   "shell.newProject.openProject": "open the project",
   "shell.newProject.previous": "Previous",

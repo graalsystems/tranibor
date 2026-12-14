@@ -24,6 +24,7 @@ from .definitions import ensure_defaults, require_active_workflows
 from .organisations import organisation_by_slug
 from .personal_spaces import is_reserved_slug
 from .plugin_tracker import wire_template_tracker
+from .project_connectors import connect_repositories
 from .projects import project_dto
 from .templates import apply_template_start_rules
 
@@ -109,4 +110,6 @@ async def create_project_as(
         target_id=project.id,
         slug=body.slug,
     )
+    # The repositories are declared: the connector that reaches them is not asked for again (ADR 0298).
+    await connect_repositories(session, project, org, principal)
     return await project_dto(session, project, org)
