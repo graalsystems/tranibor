@@ -1459,6 +1459,51 @@ turn reopens that session only when the platform's history matches, and recaps i
 as numbered deltas, scrubbed of the token, with the end of the text held back until the turn ends so that no copy of
 the token is cut between two of them. Test: `packages/runner/tests/test_serve_turn.py`.
 
+### A subscription a person lends to the platform's executors ([ADR 0297](adr/0297-a-person-may-lend-their-own-subscription-to-the-platform-s-executors-for-their-own-runs.md))
+
+Off unless the operator turns it on (`TRANIBOR_LENT_SUBSCRIPTIONS`, off by default in every posture). On, a
+person may paste what `claude setup-token` printed on a machine of theirs in *My account, My subscription*,
+so that the runs they are the work owner of may run on the platform's executors with it. The account's side
+is S89-91: it seals the token and opens it for nothing. S89-92, the run's side, opens it: placement, the
+start of a run of that person's, the executors. What holds the token, and what does not:
+
+- **Three routes, the person's own** (`apps/api/src/tranibor_api/routers/lent_subscriptions.py`):
+  `GET /me/lent-subscriptions?org=`, `PUT` and `DELETE /me/lent-subscriptions/{provider}?org=`. While the
+  switch is off `PUT` answers 404, and so do the two others for whoever has nothing sealed; a person whose
+  token was sealed while it was on sees it (`open: false`) and withdraws it, no operator needed. Lending and withdrawing take a person's session (403
+  `decision_requires_session` for an API token; a machine account is never a person in a session), and lending
+  an authentication less than 15 minutes old (401 `step_up_required`). An organisation the caller is not a
+  member of is a 404, and so is a provider whose token cannot be lent (`LENT_TOKEN_SHAPES`: `anthropic` only).
+- **A whole token of that provider, and nothing else** (`is_lent_token`). A refresh token, a credentials
+  file, a provider API key, another provider's token, two tokens, and a token with a space or a line end
+  around it are a 422 that names the provider and never repeats what was sent; a body that is not the
+  contract's is a 422 that names the field, never its value.
+- **Sealed under the person's own name, by one write.** `SecretStore.put_lent_subscription` seals it in
+  `org_secrets` (the envelope encryption of [ADR 0058](adr/0058-connector-secrets-are-write-only-values.md),
+  `TRANIBOR_SECRETS_KEKS`) as `user/<user id>/subscription/<provider>`; without a secrets key it is a 409 and
+  nothing is kept. `put` goes on refusing every subscription shape under every name, that one included, so a
+  connector's secret, a member's secret or any other write still cannot hold one.
+- **Never returned, logged or audited by value.** The answers say `lent` and `updated_at`; the audit entries
+  (`subscription.lent` with the provider and the version, `subscription.withdrawn`) name the provider; the
+  request body's model leaves the value out of its representation.
+- **Never someone else's.** The routes read and write under the caller's own id: no route says who lent one,
+  and neither a teammate nor an administrator can list or withdraw another person's. The one read of the
+  value, `services.lent_subscriptions.token_for(org, user, provider)`, is for the start of a run of that
+  user's, and answers nothing while the switch is off, for another user, for another provider and for another
+  organisation; `lent_providers` reads the store's metadata, never a value.
+- **Withdrawn at once.** `DELETE` removes the sealed row; a second one is a 404.
+
+Test: `apps/api/tests/test_lent_subscriptions.py`; the page's card,
+`apps/web/tests/my-lent-subscription.test.tsx`.
+
+Not covered: whoever holds `TRANIBOR_SECRETS_KEKS` and the database opens a lent token, as every sealed
+secret. Nothing checks that the token is of an account of the person who pasted it, nor that it is still
+valid: the vendor is never called. A switch turned off again leaves the sealed rows in `org_secrets`, unread
+(`token_for` answers nothing) and out of their owners' reach (the routes are 404) until it is turned on again
+or an operator deletes the rows named `user/%/subscription/%`. The vendor's terms are read, not proven
+(ADR 0297, "Recorded, and not prevented"): the operator who turns the switch on has read them for their
+deployment.
+
 ## Temporal: TLS and encrypted payloads ([ADR 0183](adr/0183-temporal-over-tls-payloads-encrypted.md))
 
 Temporal's histories hold what the workflows carry: ticket text, agents' results, people's decisions, on an

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { MemberPicker } from "@/components/pickers/directory";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
@@ -9,7 +10,6 @@ import {
   Button,
   ErrorNote,
   Field,
-  Input,
   type Tone,
 } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
@@ -298,12 +298,14 @@ export function LifecyclePanel({
             className="min-w-0 flex-1"
           >
             {(props) => (
-              <Input
+              <MemberPicker
                 {...props}
-                type="email"
+                org={org}
+                by="email"
+                free
                 placeholder="member@org"
                 value={owner}
-                onChange={(e) => setOwner(e.target.value)}
+                onChange={setOwner}
                 disabled={disabled}
               />
             )}

@@ -171,7 +171,11 @@ test("members: a person appears once; a project has its members; org_admin is no
   // The scope of an invitation is picked among the projects; a project leaves org_admin out. Inviting has
   // its own page since OR-1204-14.
   await page.goto("/admin/members/new");
-  await page.getByLabel("Scope").selectOption("billing-api");
+  // Picked with autocompletion, like every project, group or person of a form (OR-1213-01).
+  const scope = page.getByRole("combobox", { name: "Scope" });
+  await scope.fill("billing");
+  await page.getByRole("option", { name: /billing-api/ }).click();
+  await expect(scope).toHaveValue("Billing API");
   await expect(page.getByLabel("Role", { exact: true }).locator("option[value=org_admin]")).toHaveCount(0);
 
   await page.goto("/p/billing-api/members");
@@ -582,7 +586,8 @@ test("organisation connectors: every operation carries its policy; a project can
   await expect(policy.getByRole("radio", { name: "Approval" })).toBeChecked();
   await expect(operations.getByTestId("customised-create_account")).toBeVisible();
   await operations.getByRole("button", { name: "Settings of create_account" }).click();
-  await expect(page.getByLabel("Project groups of create_account")).toHaveValue("hr");
+  await expect(page.getByLabel("Project groups of create_account")).toBeVisible();
+  await expect(operations.locator('[data-testid=picked][data-value="hr"]')).toBeVisible();
 
   await page.goto("/p/billing-api/settings/security");
   const projectBox = page.getByTestId("project-operations");

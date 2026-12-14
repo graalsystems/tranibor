@@ -14,6 +14,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     api: {
       ...real.api,
       projects: vi.fn().mockResolvedValue({ items: [{ slug: "dev", name: "Dev" }], meta: { has_more: false } }),
+      allProjects: vi.fn().mockResolvedValue([{ slug: "dev", name: "Dev" }]),
       startAgentTrial: vi.fn(),
       agentTrialConversation: vi.fn(),
       run: vi.fn(),
@@ -58,6 +59,7 @@ async function say(message: string, button: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(api.projects).mockResolvedValue({ items: [{ slug: "dev", name: "Dev" }], meta: { has_more: false } } as never);
+  vi.mocked(api.allProjects).mockResolvedValue([{ slug: "dev", name: "Dev" }] as never);
   vi.mocked(api.run).mockImplementation(
     async (id: string) => ({ id, status: "succeeded", cost_usd: 0.04, result: { status: "done", summary: `Answer to ${id}` } }) as never,
   );

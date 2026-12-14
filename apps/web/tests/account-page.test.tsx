@@ -39,6 +39,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
       mySessions: vi.fn().mockResolvedValue({ items: [], meta: { has_more: false, next_cursor: null } }),
       myLinkedAccounts: vi.fn().mockResolvedValue({ items: [], instances: [] }),
       myConnectorSecrets: vi.fn().mockResolvedValue({ items: [] }),
+      // Off unless the operator turned it on (ADR 0297): the route is a 404, and the page shows nothing of it.
+      myLentSubscriptions: vi.fn().mockRejectedValue(new real.ApiError(404, { title: "Not Found" })),
       myPushSubscriptions: vi.fn().mockResolvedValue({ items: [] }),
       endSession: vi.fn().mockResolvedValue(undefined),
       endOtherSessions: vi.fn().mockResolvedValue({ ended: 1 }),
@@ -133,6 +135,30 @@ describe("my account, your roles", () => {
     // An expired token says so.
     const old = within(tokens).getByText("old-ci").closest("tr")!;
     expect(within(old).getByText("Expired")).toBeTruthy();
+    // My subscription is not served here (the route answered 404): no card, no index entry, no error.
+    await waitFor(() => expect(api.myLentSubscriptions).toHaveBeenCalledWith("northwind"));
+    expect(screen.queryByRole("heading", { name: "My subscription" })).toBeNull();
+    expect(document.getElementById("lent-subscription")).toBeNull();
+  });
+
+  it("adds My subscription, after the connector secrets, where the deployment lets a person lend one (ADR 0297)", async () => {
+    vi.mocked(api.edition).mockResolvedValue({ edition: "community", features: [] } as never);
+    listSessions([]);
+    const notServed = vi.mocked(api.myLentSubscriptions).getMockImplementation();
+    vi.mocked(api.myLentSubscriptions).mockResolvedValue({ open: true, items: [{ provider: "anthropic", lent: false, updated_at: null }] });
+    try {
+      wrap();
+      const card = (await screen.findByRole("heading", { level: 2, name: "My subscription" })).closest("section")!;
+      expect(card.id).toBe("lent-subscription");
+      const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+      expect(titles.slice(titles.indexOf("Your secrets for connectors"))).toEqual(["Your secrets for connectors", "My subscription", "Roles", "Preferences"]);
+      const index = screen.getByRole("navigation", { name: "Account sections" });
+      const links = within(index).getAllByRole("link").map((a) => a.getAttribute("href"));
+      expect(links.slice(links.indexOf("#connector-secrets"))).toEqual(["#connector-secrets", "#lent-subscription", "#roles", "#preferences"]);
+      expect(within(index).getByRole("link", { name: "My subscription" })).toBeTruthy();
+    } finally {
+      vi.mocked(api.myLentSubscriptions).mockImplementation(notServed!);
+    }
   });
 });
 

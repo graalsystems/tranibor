@@ -477,7 +477,11 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
             else forced_context(plan.eval_cell["context"], allowed_by_deployment=settings.context_reduction),
             # The run token is minted by `start_run`, for the run's Secret only: neither this row
             # nor a Temporal payload holds it (#519).
-            callbacks=Callbacks(api_url=f"{settings.callback_url}/api/v1/internal", run_token=REDACTED),
+            # A run placed on its work owner's runner calls back at a run door, from that person's network
+            # (ADR 0262 §12); every other run at the cluster's own address.
+            callbacks=Callbacks(
+                api_url=f"{_callback_url(settings, placement)}/api/v1/internal", run_token=REDACTED
+            ),
         )
 
         payload = stage_input_payload(stage_input)
@@ -572,6 +576,12 @@ def _stage_budget(engine: Any, plan: StagePlan, item: Any, resolved: Any) -> Bud
     if plan.max_minutes:
         budget = Budget(usd=budget.usd, max_turns=budget.max_turns, max_minutes=plan.max_minutes)
     return budget
+
+
+def _callback_url(settings: Any, placement: Placement) -> str:
+    """Where the run calls back, without the internal API suffix: the runner's run door for a run placed on a
+    person's runner (`TRANIBOR_RUNNER_API_URL`), the address the platform's pods call for every other."""
+    return str(settings.runner_callback_url if placement.subscription else settings.callback_url)
 
 
 async def _model_resolver(session: Any, bundle: Any, settings: Any, placement: Placement) -> ModelResolver:

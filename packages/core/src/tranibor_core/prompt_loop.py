@@ -116,8 +116,8 @@ async def run_loop(  # noqa: PLR0913 - the loop and its four hooks
     on_call: OnCall | None = None,
 ) -> LoopOutcome:
     """Runs the model on `messages` (extended in place) until it answers, `stop_when` holds, or it has
-    used `request.max_turns` model calls."""
-    offered = {tool.name for tool in tools}
+    used `request.max_turns` model calls. `tools` is read again before each call: `call_tool` may extend it in
+    place, and what it adds is offered from the next call on (ADR 0296)."""
     outcome = LoopOutcome(status="max_turns")
 
     async def emit(type_: str, payload: dict[str, Any]) -> None:
@@ -125,6 +125,7 @@ async def run_loop(  # noqa: PLR0913 - the loop and its four hooks
             await on_event(type_, payload)
 
     while outcome.turns < request.max_turns:
+        offered = {tool.name for tool in tools}
         body = request.body(messages, tools)
         answer = await complete(body)
         outcome.turns += 1

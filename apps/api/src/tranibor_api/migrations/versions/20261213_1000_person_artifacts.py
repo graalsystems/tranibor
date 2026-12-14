@@ -15,7 +15,7 @@ the former schema. The bytes of their files stay in the object store, under `org
 runs the instance to remove.
 
 Revision ID: de5dfdbf3083
-Revises: a4c8e2f61b57
+Revises: d2f7a9c40b18
 Create Date: 2026-12-13 10:00:00+00:00
 """
 
@@ -27,7 +27,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "de5dfdbf3083"
-down_revision: str | Sequence[str] | None = "a4c8e2f61b57"
+down_revision: str | Sequence[str] | None = "d2f7a9c40b18"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

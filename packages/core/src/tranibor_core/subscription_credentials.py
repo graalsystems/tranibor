@@ -41,6 +41,10 @@ SUBSCRIPTION_SHAPES: tuple[tuple[str, str], ...] = (
 TOKEN_SHAPES: tuple[tuple[str, str], ...] = SUBSCRIPTION_SHAPES[:3]
 #: The environment variables that hold a subscription by name, whatever their value looks like.
 SUBSCRIPTION_VARIABLES = frozenset({"CLAUDE_CODE_OAUTH_TOKEN"})
+#: The whole value a person may lend to the platform's executors, per provider (ADR 0297 §3): what
+#: `claude setup-token` prints, an access token and nothing around it. A refresh token, a credentials file
+#: and every other provider's token are not lent.
+LENT_TOKEN_SHAPES: dict[str, str] = {"anthropic": r"sk-ant-oat\d{2}-[A-Za-z0-9_-]{20,}"}
 #: What a scrubbed token becomes.
 SCRUBBED = "[SUBSCRIPTION CREDENTIAL REMOVED]"
 #: The problem code of every refusal, as the API answers it.
@@ -68,6 +72,12 @@ def shapes_in(text: str) -> list[str]:
     if not text:
         return []
     return [label for label, pattern in _COMPILED if pattern.search(text)]
+
+
+def is_lent_token(provider: str, value: str) -> bool:
+    """Whether `value` is, whole, a token of `provider` that a person may lend (`LENT_TOKEN_SHAPES`)."""
+    shape = LENT_TOKEN_SHAPES.get(provider)
+    return shape is not None and re.fullmatch(shape, value) is not None
 
 
 def scrub(text: str) -> tuple[str, int]:
