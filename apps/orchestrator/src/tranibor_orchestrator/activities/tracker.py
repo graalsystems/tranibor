@@ -27,7 +27,7 @@ from tranibor_api.services import (
 from tranibor_api.services.initiator import initiator
 from tranibor_contracts import EventType, HumanActor, HumanRequestKind, StageResult, wire
 from tranibor_contracts.open_lists import STORED
-from tranibor_core import Message, TrackerStateMapping, elapsed_seconds, utcnow
+from tranibor_core import Message, TrackerStateMapping, elapsed_seconds, notice_events, utcnow
 from tranibor_core.domain import TRACKER_FIELD, TRIAL_STATE
 from tranibor_core.gates import ALREADY_FIXED_GATE
 from tranibor_core.restricted import WITHHELD, is_marked
@@ -39,9 +39,8 @@ from .base import (
     console_base,
     db,
     load_work_item,
-    notification_target,
     project_bundle,
-    send_courtesy,
+    tell_project,
     tracker_for,
     tracker_owns_items,
     work_item_workflow,
@@ -375,37 +374,21 @@ async def create_human_request(payload: dict[str, Any]) -> dict[str, Any]:
         console = await console_base(bundle)
         markdown = render_human_request(payload["kind"], outward, console, item.tracker_key)
         await tracker_for(bundle, item).comment(item.tracker_key, markdown)
-        channel = notification_target(bundle)
-        # The notification is a COURTESY, not the request. The request exists (in the database)
-        # and can be read (comment on the work item, front-end screen, API) without it.
-        #
-        # Before 2026-09-27 it was in the critical path, and the flaw was brutal: on a deployment
-        # without Slack (the dev tenant) `notify.send` raises, the exception rolls back the
-        # TRANSACTION (hence the request just written), the five attempts fail at the same place,
-        # and the work item dies on "[slack] neither bot_token nor webhook_url configured".
-        # In other words: the human gate was unreachable on any installation without a notifier,
-        # and the message blamed Slack instead of saying "the request is there, nobody was told".
-        #
-        # `notified` goes in the event and in the return value: a silence shows instead of being
-        # guessed. Saying nothing would have replaced a noisy failure with a silent one.
-        notified = True
-        try:
-            await bundle.adapters.notify.send(
-                channel,
-                Message(
-                    title=f"Tranibor — {payload['kind']} on {item.tracker_key}",
-                    body=WITHHELD if is_marked(item) else item.title,
-                    url=f"{console}/p/{bundle.slug}/items/{item.id}",
-                    severity="warning",
-                    # A message carries a link, never a decision (ADR 0246, S89-69).
-                ),
-            )
-        # Deliberately broad: no notifier failure may kill a work item.
-        except Exception as exc:
-            notified = False
-            activity.logger.warning(
-                "human request %s created but NOT notified on %s: %s", row.id, channel, exc
-            )
+        # A courtesy, not the request: the request exists (in the database) and can be read (comment, console,
+        # API) without it. A row of the project's outbox is written beside it; nothing is sent from here.
+        # `notified` goes in the event and in the return value: a silence shows instead of being guessed.
+        notified = await tell_project(
+            session,
+            bundle,
+            notice_events.DECISION_NEEDED,
+            row.id,
+            title=f"Tranibor — {payload['kind']} on {item.tracker_key}",
+            line=item.title,
+            path=f"items/{item.id}",
+            severity="warning",
+            item=item,
+            request_id=row.id,
+        )
         # The person it is addressed to is told in person (ADR 0246): a row of the outbox written beside the
         # request, in a savepoint, never sent from here. Its failure never reaches the act.
         await personal_notices.tell_the_step(session, item=item, row=row)
@@ -505,6 +488,7 @@ async def notify(payload: dict[str, Any]) -> dict[str, Any]:
     a courtesy; the request it reminds of lives on without it."""
     async with db() as session:
         bundle = await project_bundle(session, payload["project_id"])
+        item: WorkItem | None = None
         # The reminder of a request tells the person it waits for, in person, once (ADR 0246 §1).
         if payload.get("request_id"):
             request = await session.get(HumanRequest, payload["request_id"])
@@ -513,9 +497,20 @@ async def notify(payload: dict[str, Any]) -> dict[str, Any]:
                 await personal_notices.tell_the_step(
                     session, item=item, row=request, kind=personal_notices.HUMAN_STEP_REMINDER
                 )
-        channel = payload.get("channel") or notification_target(bundle)
-        sent = await send_courtesy(
-            bundle.adapters.notify, channel, Message.model_validate(payload["message"])
+        message = Message.model_validate(payload["message"])
+        request_id = str(payload.get("request_id") or "")
+        sent = await tell_project(
+            session,
+            bundle,
+            notice_events.DECISION_REMINDER,
+            # A history written before ADR 0246 names no request: its title names the work item.
+            (request_id or message.title)[:200],
+            title=message.title,
+            line=message.body,
+            path=f"items/{item.id}" if item is not None else "",
+            severity="warning",
+            item=item,
+            request_id=request_id or None,
         )
         return {"notified": sent}
 

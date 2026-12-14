@@ -1353,8 +1353,11 @@ The runner keeps it on its side (`packages/runner/src/tranibor_runner/subscripti
 personal outpost's daemon started with `TRANIBOR_RUN_CREDENTIAL=subscription`, the provider in
 `TRANIBOR_RUN_PROVIDER` and the token in the runner's environment (`CLAUDE_CODE_OAUTH_TOKEN`):
 
-- **Only at an outpost.** Without `TRANIBOR_RUN_PLACE=outpost:<id>` the run stops before anything of it starts,
-  with exit code 75 (`SUBSCRIPTION_OFF_RUNNER`) and `run.failed` at the phase `credential`.
+- **Only at an outpost, or on the platform when lent to it.** Without `TRANIBOR_RUN_PLACE=outpost:<id>`, or
+  `platform` (exactly), which the platform's executor says for a run whose work owner lent their subscription
+  ([ADR 0297](adr/0297-a-person-may-lend-their-own-subscription-to-the-platform-s-executors-for-their-own-runs.md) §7), the run stops before anything of it starts, with exit code 75
+  (`SUBSCRIPTION_OFF_RUNNER`) and `run.failed` at the phase `credential`. Everything below holds at either
+  place.
 - **No gateway.** The agent gets no model listener, and none of `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`,
   `ANTHROPIC_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `GEMINI_API_KEY` and `GOOGLE_GEMINI_BASE_URL`,
   even when the runner's own environment has them: an API key would silently outrank the subscription. A gateway
@@ -1466,6 +1469,76 @@ runner keeps the CLI's session id, the last turn it recorded and two digests, no
 turn reopens that session only when the platform's history matches, and recaps it otherwise. What the CLI says leaves
 as numbered deltas, scrubbed of the token, with the end of the text held back until the turn ends so that no copy of
 the token is cut between two of them. Test: `packages/runner/tests/test_serve_turn.py`.
+
+### A subscription a person lends to the platform's executors ([ADR 0297](adr/0297-a-person-may-lend-their-own-subscription-to-the-platform-s-executors-for-their-own-runs.md))
+
+Off unless the operator turns it on (`TRANIBOR_LENT_SUBSCRIPTIONS`, off by default in every posture). On, a
+person may paste what `claude setup-token` printed on a machine of theirs in *My account, My subscription*,
+so that the runs they are the work owner of may run on the platform's executors with it. The account's side
+is S89-91: it seals the token and opens it for nothing. S89-92, the run's side, opens it: placement, the
+start of a run of that person's, the executors. What holds the token, and what does not:
+
+- **Three routes, the person's own** (`apps/api/src/tranibor_api/routers/lent_subscriptions.py`):
+  `GET /me/lent-subscriptions?org=`, `PUT` and `DELETE /me/lent-subscriptions/{provider}?org=`. While the
+  switch is off `PUT` answers 404, and so do the two others for whoever has nothing sealed; a person whose
+  token was sealed while it was on sees it (`open: false`) and withdraws it, no operator needed. Lending and withdrawing take a person's session (403
+  `decision_requires_session` for an API token; a machine account is never a person in a session), and lending
+  an authentication less than 15 minutes old (401 `step_up_required`). An organisation the caller is not a
+  member of is a 404, and so is a provider whose token cannot be lent (`LENT_TOKEN_SHAPES`: `anthropic` only).
+- **A whole token of that provider, and nothing else** (`is_lent_token`). A refresh token, a credentials
+  file, a provider API key, another provider's token, two tokens, and a token with a space or a line end
+  around it are a 422 that names the provider and never repeats what was sent; a body that is not the
+  contract's is a 422 that names the field, never its value.
+- **Sealed under the person's own name, by one write.** `SecretStore.put_lent_subscription` seals it in
+  `org_secrets` (the envelope encryption of [ADR 0058](adr/0058-connector-secrets-are-write-only-values.md),
+  `TRANIBOR_SECRETS_KEKS`) as `user/<user id>/subscription/<provider>`; without a secrets key it is a 409 and
+  nothing is kept. `put` goes on refusing every subscription shape under every name, that one included, so a
+  connector's secret, a member's secret or any other write still cannot hold one.
+- **Never returned, logged or audited by value.** The answers say `lent` and `updated_at`; the audit entries
+  (`subscription.lent` with the provider and the version, `subscription.withdrawn`) name the provider; the
+  request body's model leaves the value out of its representation.
+- **Never someone else's.** The routes read and write under the caller's own id: no route says who lent one,
+  and neither a teammate nor an administrator can list or withdraw another person's. The one read of the
+  value, `services.lent_subscriptions.token_for(org, user, provider)`, is for the start of a run of that
+  user's, and answers nothing while the switch is off, for another user, for another provider and for another
+  organisation; `lent_providers` reads the store's metadata, never a value.
+- **Withdrawn at once.** `DELETE` removes the sealed row; a second one is a 404.
+- **Placed by the policy's order, for the work owner alone** (S89-92, `tranibor_core.placement.decide`). A
+  run that stays on the platform goes on its work owner's lent subscription only where
+  `sandbox.personal_runner.credential` lists `subscription` before `gateway`, or alone; placement is told
+  which providers that person lent (the store's metadata), never the initiator's or a teammate's. A project
+  that is not a personal space also needs the organisation's `project_subscriptions`. Where the switch is
+  off placement reads nothing of it.
+- **Opened by the activity that starts the run, for its executor only.** `start_run` reads the token by the
+  run's recorded work owner and puts it in `StageJobSpec.subscription_token`, a field left out of every dump
+  and print of the specification: it is in no workflow or activity payload, not in `StageInput`, not on the
+  `runs` row, not in the specification's variables. No gateway key is minted beside it. Withdrawn, or the
+  switch turned off, since the run was placed, the start is refused (`lent_subscription_withdrawn`,
+  `lent_subscriptions_off`) and the run is not moved to the organisation's gateway.
+- **In the run's own Secret, for that run's runner.** Each executor writes it where it writes the run token
+  (`lent-subscription` in the run's Kubernetes Secret for `k8s_job`, `tekton` and `agent_sandbox`, which seals
+  it to the pod's key; a job secret for `aca`; docker's own environment for `local_docker`) and names
+  `CLAUDE_CODE_OAUTH_TOKEN` for that run's runner container, by reference: the value is in no pod, Job,
+  PipelineRun or claim, and on no command line. A run without a lent subscription names no such variable.
+  The Secret goes with the run.
+- **Then the runner's own rules.** With `TRANIBOR_RUN_PLACE=platform` the runner does what it does at an
+  outpost (the bullets of the section above): no gateway variable, the token by name to the vendor's CLI and
+  to nothing else, everything it sends scrubbed by the exact value.
+
+Test: `apps/api/tests/test_lent_subscriptions.py`; the page's card,
+`apps/web/tests/my-lent-subscription.test.tsx`; the run's side,
+`packages/core/tests/test_placement_lent.py`, `apps/orchestrator/tests/test_lent_subscription_runs.py`,
+`packages/adapters/tests/test_lent_subscription_executors.py`,
+`packages/runner/tests/test_subscription_run.py::test_a_lent_run_runs_at_the_platform_s_executor_on_its_person_s_token`.
+
+Not covered: whoever holds `TRANIBOR_SECRETS_KEKS` and the database opens a lent token, as every sealed
+secret, and whoever reads the Secrets of the runners' namespace reads it while a run of its owner lives, as
+they read that run's token and gateway key. No run on a real cluster, and no real token, proved the path. Nothing checks that the token is of an account of the person who pasted it, nor that it is still
+valid: the vendor is never called. A switch turned off again leaves the sealed rows in `org_secrets`, unread
+(`token_for` answers nothing) and out of their owners' reach (the routes are 404) until it is turned on again
+or an operator deletes the rows named `user/%/subscription/%`. The vendor's terms are read, not proven
+(ADR 0297, "Recorded, and not prevented"): the operator who turns the switch on has read them for their
+deployment.
 
 ## Temporal: TLS and encrypted payloads ([ADR 0183](adr/0183-temporal-over-tls-payloads-encrypted.md))
 

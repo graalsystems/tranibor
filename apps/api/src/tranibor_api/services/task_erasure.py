@@ -247,8 +247,8 @@ async def export_subject_artifacts(
     return [
         SubjectArtifact(
             id=a.id,
-            work_item_key=items[a.work_item_id].tracker_key,
-            task=str((_task_of(items[a.work_item_id]) or {}).get("task") or ""),
+            work_item_key=item.tracker_key,
+            task=str((_task_of(item) or {}).get("task") or ""),
             name=a.name,
             version=a.version,
             media_type=a.media_type,
@@ -257,6 +257,8 @@ async def export_subject_artifacts(
             created_at=a.created_at,
         )
         for a in rows
+        # selected by work item: a revision a person's head holds (ADR 0295) has none and is not among them
+        if (item := items.get(a.work_item_id or "")) is not None
     ]
 
 

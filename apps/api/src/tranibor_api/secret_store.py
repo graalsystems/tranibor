@@ -41,6 +41,7 @@ from tranibor_core.secrets import (
     SecretNotFound,
     is_store_reference,
 )
+from tranibor_core.subscription_credentials import is_lent_token
 from tranibor_core.subscription_credentials import refuse as refuse_subscription
 
 from .db.models import OrgSecret
@@ -247,6 +248,23 @@ def check_name(name: str) -> str:
     return name
 
 
+def lent_subscription_name(user_id: str, provider: str) -> str:
+    """Where a person's lent subscription is sealed (ADR 0297 §5): under the person, never a project's or
+    an organisation's name."""
+    return check_name(f"user/{user_id}/subscription/{provider}")
+
+
+class NotALentSubscription(ValueError):  # noqa: N818 - a refusal, not a failure
+    """The value is not, whole, a token of that provider a person may lend. Never holds the value."""
+
+    def __init__(self, provider: str) -> None:
+        self.provider = provider
+        super().__init__(
+            f"not a `{provider}` subscription token: give exactly what the provider's own sign-in printed "
+            "(`claude setup-token` for `anthropic`), with nothing around it"
+        )
+
+
 class SealedDbSecretStore:
     """The default: AES-256-GCM envelopes in `org_secrets`, KEKs from the deployment."""
 
@@ -275,6 +293,31 @@ class SealedDbSecretStore:
             raise SecretStoreUnavailable(NO_KEY_MESSAGE)
         check_name(name)
         refuse_subscription(value, where=f"the secret {name}")
+        return await self._seal(session, wrapper, org_id, name, value, actor)
+
+    async def put_lent_subscription(
+        self, session: AsyncSession, org_id: str, user_id: str, provider: str, value: str
+    ) -> SecretMeta:
+        """Seal the subscription token a person lends to the platform's executors (ADR 0297 §5), under that
+        person's own name. The one write that holds a subscription shape: it takes a whole token of
+        `provider` and nothing else, and `put` goes on refusing every one."""
+        wrapper = self._wrapper()
+        if wrapper is None:
+            raise SecretStoreUnavailable(NO_KEY_MESSAGE)
+        if not is_lent_token(provider, value):
+            raise NotALentSubscription(provider)
+        name = lent_subscription_name(user_id, provider)
+        return await self._seal(session, wrapper, org_id, name, value, user_id)
+
+    async def _seal(
+        self,
+        session: AsyncSession,
+        wrapper: KeyWrapper,
+        org_id: str,
+        name: str,
+        value: str,
+        actor: str | None,
+    ) -> SecretMeta:
         row = await _row(session, org_id, name)
         now = utcnow()
         version = row.version + 1 if row is not None else 1
@@ -375,6 +418,18 @@ class FakeSecretStore:
             raise SecretStoreUnavailable(NO_KEY_MESSAGE)
         check_name(name)
         refuse_subscription(value, where=f"the secret {name}")
+        return self._keep(org_id, name, value, actor)
+
+    async def put_lent_subscription(
+        self, session: AsyncSession, org_id: str, user_id: str, provider: str, value: str
+    ) -> SecretMeta:
+        if not self._available:
+            raise SecretStoreUnavailable(NO_KEY_MESSAGE)
+        if not is_lent_token(provider, value):
+            raise NotALentSubscription(provider)
+        return self._keep(org_id, lent_subscription_name(user_id, provider), value, user_id)
+
+    def _keep(self, org_id: str, name: str, value: str, actor: str | None) -> SecretMeta:
         version = self.values[(org_id, name)][1] + 1 if (org_id, name) in self.values else 1
         now = utcnow()
         self.values[(org_id, name)] = (value, version, now, actor)

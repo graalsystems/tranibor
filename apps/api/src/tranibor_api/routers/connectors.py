@@ -7,6 +7,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core.production import is_production
 
@@ -113,6 +114,32 @@ async def list_connectors(ctx: ProjectCtx, session: Db) -> list[ConnectorDto]:
     return [await _dto(session, ctx, row) for row in rows]
 
 
+async def _found(session: AsyncSession, project_id: str, kind: str) -> Connector | None:
+    return (
+        await session.execute(
+            select(Connector).where(Connector.project_id == project_id, Connector.kind == kind)
+        )
+    ).scalar_one_or_none()
+
+
+async def _row_to_write(session: AsyncSession, project_id: str, kind: str, type_name: str) -> Connector:
+    """The project's connector of this kind, created when it has none. Two first saves at once (a double
+    click) both find none: the second waits on the unique key, then writes the row the first one left."""
+    row = await _found(session, project_id, kind)
+    if row is not None:
+        return row
+    row = Connector(project_id=project_id, kind=kind, type=type_name)
+    try:
+        async with session.begin_nested():
+            session.add(row)
+    except IntegrityError:
+        raced = await _found(session, project_id, kind)
+        if raced is None:
+            raise
+        return raced
+    return row
+
+
 @router.put("/projects/{id}/connectors/{kind}", response_model=ConnectorDto, operation_id="putConnector")
 async def put_connector(
     ctx: ProjectCtx,
@@ -131,6 +158,8 @@ async def put_connector(
             "the `direct` gateway is refused in this environment: it measures no cost and "
             "enforces no cap. Use `litellm`."
         )
+    from tranibor_adapters.project_repository import needs_a_repository, with_project_repository
+
     from ..services.connectors import (
         a_field_of,
         check_runtime_allowed,
@@ -139,7 +168,7 @@ async def put_connector(
         type_spec,
         verify_secrets,
     )
-    from ..services.github_app import checked_config
+    from ..services.github_app import checked_config, without_installation
     from ..services.platform_network import check_connector_declaration
 
     check_type_config(kind, body.type, body.config)
@@ -154,9 +183,16 @@ async def put_connector(
         )
         if problem is not None:
             raise unprocessable(problem)
-    body = body.model_copy(
-        update={"config": await checked_config(session, ctx.project.org_id, kind, body.type, body.config)}
-    )
+    # The repository the connector names, else its project's (ADR 0298): checked as it is used, stored as
+    # it was sent, so that a connector that names none follows its project.
+    used = with_project_repository(kind, body.type, body.config, ctx.project.config)
+    if needs_a_repository(kind, body.type, used):
+        raise unprocessable(
+            f"the `{body.type}` connector names no repository, and the project declares no GitHub one it "
+            "could take: set the project's repository (Settings, General), or name one here."
+        )
+    await checked_config(session, ctx.project.org_id, kind, body.type, used)
+    body = body.model_copy(update={"config": without_installation(body.config)})
     prefix = _prefix(ctx, kind)
     verify_secrets(
         spec_to_declare(kind, body.type),
@@ -170,12 +206,7 @@ async def put_connector(
         store_prefix=prefix,
     )
     store = require_store(body.secret_values)
-    row = (
-        await session.execute(select(Connector).where(Connector.project_id == ctx.id, Connector.kind == kind))
-    ).scalar_one_or_none()
-    if row is None:
-        row = Connector(project_id=ctx.id, kind=kind, type=body.type)
-        session.add(row)
+    row = await _row_to_write(session, ctx.id, kind, body.type)
     spec = type_spec(kind, body.type)
     before = dict(row.secret_refs or {})
     # A PUT replaces the references, but a sealed value is kept unless this body overrides its field
@@ -211,9 +242,7 @@ async def put_connector(
 
 
 async def _connector_row(ctx: ProjectContext, kind: str, session: AsyncSession) -> Connector:
-    row = (
-        await session.execute(select(Connector).where(Connector.project_id == ctx.id, Connector.kind == kind))
-    ).scalar_one_or_none()
+    row = await _found(session, ctx.id, kind)
     if row is None:
         raise not_found("Connector", kind)
     return row

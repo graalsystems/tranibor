@@ -5,7 +5,13 @@ import { cn } from "@/lib/cn";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {
+  hasInstallationOn,
+  ownerOf,
+  useGitHubStatus,
+} from "@/components/github-repo-field";
+import { RepositoryChoice } from "@/components/new-project/repository-choice";
 import {
   ConnectorForm,
   type ConnectorBody,
@@ -21,12 +27,16 @@ import {
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useSession } from "@/lib/session";
+import {
+  githubName,
+  type ProjectConfigLike,
+} from "@/lib/connector-repository";
 import { needsWorkspace } from "@/lib/neutral-names";
+import { keepDraft, takeDraft } from "@/lib/new-project-draft";
 import {
   looksLikeRepository,
   namedRepositories,
   otherRepositoriesProblem,
-  repositoryUrl,
   type RepositoryRow,
 } from "@/lib/repositories";
 import { useMessages, type MessageKey } from "@/lib/i18n";
@@ -44,9 +54,9 @@ const TRACKERS: { value: string; label: string; key?: MessageKey }[] = [
     label: "Tranibor (requests are filed here)",
     key: "shell.newProject.trackerInternal",
   },
-  { value: "github", label: "GitHub Issues / Projects" },
+  { value: "github-issues", label: "GitHub Issues / Projects" },
   { value: "jira", label: "Jira" },
-  { value: "gitlab", label: "GitLab" },
+  { value: "gitlab-issues", label: "GitLab" },
   { value: "servicenow", label: "ServiceNow" },
 ];
 
@@ -110,6 +120,24 @@ export default function NewProjectPage() {
     channel: "",
   });
 
+  const draft = { step, form, others };
+  const latest = useRef(draft);
+  useEffect(() => {
+    latest.current = draft;
+  });
+  useEffect(() => {
+    const kept = takeDraft<typeof draft>();
+    if (kept) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- read once, at mount, outside server rendering
+      setForm(kept.form);
+      setOthers(kept.others);
+      setStep(kept.step);
+    }
+    const leaving = () => keepDraft(latest.current);
+    window.addEventListener("pagehide", leaving);
+    return () => window.removeEventListener("pagehide", leaving);
+  }, []);
+
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((current) => ({ ...current, [key]: value }));
   }
@@ -118,7 +146,7 @@ export default function NewProjectPage() {
   const primaryValid = looksLikeRepository(form.repo);
   const othersProblem = form.sansDepot
     ? null
-    : otherRepositoriesProblem({ url: repositoryUrl(form.repo) }, others);
+    : otherRepositoriesProblem({ url: form.repo.trim() }, others);
   const repoValid = form.sansDepot || (primaryValid && othersProblem === null);
   const withTemplate = !form.sansDepot && form.template !== "";
   // The workflow the platform gives a project without a template (ADR 0110): adopting it again is moot.
@@ -136,6 +164,28 @@ export default function NewProjectPage() {
   );
   const trackerToSet = form.tracker !== "internal" && trackerType !== undefined;
 
+  const github = useGitHubStatus();
+  // What the API does with the project's repository: its connector is created with it, or waits for the App.
+  const onGitHub =
+    !form.sansDepot && primaryValid
+      ? githubName(form.repo)
+      : null;
+  const scmComes =
+    onGitHub !== null &&
+    github.data?.configured === true &&
+    hasInstallationOn(github.data, ownerOf(onGitHub));
+  const delivery = {
+    repo: {
+      url: form.repo.trim(),
+      default_branch: "main",
+      language: form.language,
+    },
+    ...(others.length > 0 ? { repositories: namedRepositories(others) } : {}),
+    ...(form.gitops
+      ? { gitops: { repo_url: form.gitops, apps: [form.slug] } }
+      : {}),
+  };
+
   async function create() {
     setBusy(true);
     setError(null);
@@ -144,19 +194,7 @@ export default function NewProjectPage() {
       const config: Record<string, unknown> = { slug: form.slug, org };
       if (!form.sansDepot) {
         // The software-delivery section (ADR 0181 C2): the repository and the GitOps live in it only.
-        config.delivery = {
-          repo: {
-            url: repositoryUrl(form.repo),
-            default_branch: "main",
-            language: form.language,
-          },
-          ...(others.length > 0
-            ? { repositories: namedRepositories(others) }
-            : {}),
-          ...(form.gitops
-            ? { gitops: { repo_url: form.gitops, apps: [form.slug] } }
-            : {}),
-        };
+        config.delivery = delivery;
       }
       if (form.channel) config.notify = { slack_channel: form.channel };
       if (!project) {
@@ -257,7 +295,7 @@ export default function NewProjectPage() {
           [
             t("shell.newProject.otherRepositories"),
             namedRepositories(others)
-              .map((r) => r.name)
+              .map((r) => r.url)
               .join(", "),
           ],
         ] as [string, string][])),
@@ -267,6 +305,16 @@ export default function NewProjectPage() {
           string,
           string,
         ][])),
+    ...(form.sansDepot
+      ? []
+      : ([
+          [
+            t("shell.newProject.sumScm"),
+            scmComes
+              ? t("shell.newProject.scmComes")
+              : t("shell.newProject.scmLater"),
+          ],
+        ] as [string, string][])),
     [
       t("shell.newProject.sumTracker"),
       trackerEntry ? trackerLabel(trackerEntry) : form.tracker,
@@ -440,12 +488,15 @@ export default function NewProjectPage() {
             />
             {!form.sansDepot && (
               <>
-                <Field
-                  label={t("shell.newProject.sumRepository")}
-                  value={form.repo}
-                  onChange={(value) => set("repo", value)}
-                  placeholder="acme/billing-api"
-                />
+                <div className="space-y-1">
+                  <span>{t("shell.newProject.sumRepository")}</span>
+                  <RepositoryChoice
+                    label={t("shell.newProject.sumRepository")}
+                    value={form.repo}
+                    onChange={(value) => set("repo", value)}
+                    placeholder="https://github.com/acme/billing-api.git"
+                  />
+                </div>
                 {!primaryValid && form.repo && (
                   <ErrorNote>{t("shell.newProject.repoInvalid")}</ErrorNote>
                 )}
@@ -455,7 +506,11 @@ export default function NewProjectPage() {
                     {t("shell.newProject.otherRepositoriesHint")}
                   </p>
                   {others.map((row, index) => (
-                    <div key={index} className="flex flex-wrap gap-2">
+                    <div
+                      // Adding or removing a row folds the lists of the others.
+                      key={`${others.length}-${index}`}
+                      className="flex flex-wrap items-start gap-2"
+                    >
                       <Input
                         aria-label={t("shell.newProject.otherRepoName", {
                           n: index + 2,
@@ -473,23 +528,22 @@ export default function NewProjectPage() {
                         }
                         className="w-40"
                       />
-                      <Input
-                        aria-label={t("shell.newProject.otherRepoUrl", {
-                          n: index + 2,
-                        })}
-                        value={row.url}
-                        placeholder="acme/billing-ui"
-                        onChange={(event) =>
-                          setOthers(
-                            others.map((r, i) =>
-                              i === index
-                                ? { ...r, url: event.target.value }
-                                : r,
-                            ),
-                          )
-                        }
-                        className="min-w-0 flex-1"
-                      />
+                      <div className="min-w-0 flex-1">
+                        <RepositoryChoice
+                          label={t("shell.newProject.otherRepoUrl", {
+                            n: index + 2,
+                          })}
+                          value={row.url}
+                          placeholder="https://github.com/acme/billing-ui.git"
+                          onChange={(url) =>
+                            setOthers(
+                              others.map((r, i) =>
+                                i === index ? { ...r, url } : r,
+                              ),
+                            )
+                          }
+                        />
+                      </div>
                       <Button
                         size="sm"
                         aria-label={t("shell.newProject.otherRepoRemove", {
@@ -511,7 +565,8 @@ export default function NewProjectPage() {
                   >
                     {t("shell.newProject.addRepository")}
                   </Button>
-                  {othersProblem && (
+                  {/* A row just added is blank, not wrong: what is awaited is said beside Next. */}
+                  {othersProblem && others.every((row) => row.url) && (
                     <ErrorNote>
                       {othersProblem.kind === "invalidUrl"
                         ? t("shell.newProject.repoInvalid")
@@ -572,6 +627,11 @@ export default function NewProjectPage() {
                 <ConnectorForm
                   key={form.tracker}
                   types={[trackerType]}
+                  project={
+                    form.sansDepot
+                      ? undefined
+                      : { config: { delivery } as ProjectConfigLike }
+                  }
                   onSave={async (body) => setTrackerBody(body)}
                   onSecret={async () => undefined}
                   onClearSecret={async () => undefined}
@@ -604,7 +664,11 @@ export default function NewProjectPage() {
               {t("shell.newProject.secretsNote")}
               {form.sansDepot
                 ? t("shell.newProject.otherProcess")
-                : t("shell.newProject.otherSoftware")}
+                : t(
+                    scmComes
+                      ? "shell.newProject.otherWithScm"
+                      : "shell.newProject.otherSoftware",
+                  )}
             </p>
           </div>
         )}

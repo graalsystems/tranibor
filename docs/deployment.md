@@ -113,7 +113,7 @@ agent pod is scheduled beside it. The `cluster-proof` CI job runs both, on kind 
 
 ```bash
 helm upgrade --install tranibor oci://ghcr.io/graalsystems/charts/tranibor \
-  --version 0.32.0 --namespace tranibor --create-namespace \
+  --version 0.32.2 --namespace tranibor --create-namespace \
   -f my-values.yaml
 ```
 
@@ -1232,6 +1232,12 @@ opened to the house assistant offer to one discussion turn, over all of them, ta
 connectors (ADR 0282). The ones left out are named on *Administration ›
 Ask* ([plugins](plugins.md#the-house-assistant-and-the-organisations-mcp-servers), [ADR 0277](adr/0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md)).
 
+`TRANIBOR_ASK_DIRECT_TOOL_TOKENS` (30000 by default; 0 switches it off) is the estimated weight above which those
+tools are no longer sent whole with every model call: the turn is offered one tool, `load_tools`, that names each
+of them with one sentence, and the model loads the ones it needs. The same happens when there are more tools than
+the cap, so none is left out. It concerns the platform's own loop; a personal runner's turn keeps the list and the
+cap ([ADR 0296](adr/0296-past-a-size-ask-names-its-tools-in-an-index-and-loads-the-ones-it-needs.md)).
+
 `TRANIBOR_TURN_SPEND_READBACK_TIMEOUT_S` (30 by default; 0 books at once what the loop measured) and
 `TRANIBOR_TURN_SPEND_READBACK_STEP_S` (1.5 by default) bound how long a discussion turn's settlement waits for
 the gateway to have written the turn's spend (LiteLLM writes it in batches, after the call), and the pause
@@ -1691,6 +1697,7 @@ guide for whoever runs an outpost in their own network is [Running an outpost](o
 | `TRANIBOR_OUTPOSTS_CALLS_PER_MINUTE_PER_OUTPOST` | `600` | the most calls one outpost is handed in a minute: the calls placed in the last sixty seconds, counted from their rows where the next one is admitted, so every replica reads the same number. One more is refused before anything is written, and the caller is told to come back (a tool error `outpost_not_admitted`, 429) |
 | `TRANIBOR_OUTPOSTS_CALLS_PER_MINUTE_PER_ORGANISATION` | `2400` | the same bound over all the outposts of one organisation |
 | `TRANIBOR_PERSONAL_RUNNERS` | unset | whether a person may enrol their own machines as their personal runner, through `/api/v1/me/runners` ([ADR 0262](adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md) §2; [Outposts](outposts.md#a-persons-own-runner)). Unset, it follows the posture: on in a personal installation (`TRANIBOR_ENV=personal`), off everywhere else; `on` or `off` overrides it. Off, every route of `/me/runners` answers 404, and so does a device sign-in of kind `runner` (`tranibor-outpost personal enrol`, [ADR 0248](adr/0248-a-responsible-person-s-step-runs-at-their-runner.md) §10), which a personal installation also answers 404, on either door: its runner enrols with an owner ticket on the loopback door. An enrolment token still needs `TRANIBOR_OUTPOSTS` on and the door's signing key |
+| `TRANIBOR_LENT_SUBSCRIPTIONS` | `false` | whether a person may lend their own model subscription to the platform's executors, for their own runs, by pasting what `claude setup-token` printed in *My account, My subscription* ([ADR 0297](adr/0297-a-person-may-lend-their-own-subscription-to-the-platform-s-executors-for-their-own-runs.md); [Security](security.md#a-subscription-a-person-lends-to-the-platforms-executors-adr-0297)). Off by default in every posture, a personal installation included. Off, nothing can be lent (`/api/v1/me/lent-subscriptions` answers 404), the account page shows no *My subscription* card and no lent token is read; a person whose token was sealed while it was on still sees it there and withdraws it. On, the token is sealed in `org_secrets` under the person's own name, which needs `TRANIBOR_SECRETS_KEKS` (409 without it). **Read the vendor's terms for your deployment before you turn it on**: the vendor's legal page says a developer may not collect, store or intermediate subscription credentials, while its authentication and GitHub Actions pages tell a person to keep the same token in a CI system's secret store; ADR 0297 reads a deployment as that secret store, for the person's own runs only, and records that this is a reading. An operator who hosts the platform for other organisations takes it with their own counsel. The API reads the variable today; the workers read it and the chart renders it (`global.lentSubscriptions.enabled`) with the run's side (S89-92), which is what opens a lent token for a run: without it the variable is set by hand in the API's environment, and no run uses a lent token |
 | `TRANIBOR_CHAT_SOCKET` | unset | whether this replica holds a Slack Socket Mode connection for each `slack` chat connector whose `mode` is `socket` ([ADR 0273](adr/0273-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §6): it opens `apps.connections.open` with the connector's sealed `app_token`, acknowledges each envelope before processing it and hands it to the chat door's intake, so no public address is needed. Unset, it follows the posture: on in a personal installation (`TRANIBOR_ENV=personal`), off everywhere else; `on` or `off` overrides it. Off, no loop starts. Several replicas each hold a connection and an event is still routed once (the intake deduplicates on the vendor's event id). `TRANIBOR_CHAT_SOCKET_SCAN_S` (default 30) is how often connectors are looked at |
 
 **With the chart.** `global.outposts` renders these settings, the door's route and, if you ask for it,
@@ -1740,7 +1747,6 @@ A hosted deployment leaves it off: `tranibor-api` answers `/me/runners` and the 
 
 ```yaml
 global:
-  internalApiUrl: https://runs.example.com   # the run door, over TLS
   outposts:
     enabled: true
     door: { hostnames: [outposts.example.com] }
@@ -1751,18 +1757,65 @@ global:
 
 | Value (under `global.outposts.personalRunners`) | Default | What it renders |
 | :-- | :-- | :-- |
-| `enabled` | `false` | `TRANIBOR_PERSONAL_RUNNERS=true` for the API, the workers and the door; the run doors for the workers (`TRANIBOR_RUN_DOOR_HOSTS`); and, with `door.dedicated`, `TRANIBOR_RUN_TOKEN_PRIVATE_KEY` for the door's Deployment, which mints the token of each run a runner claims (ADR 0262 §4). Off, the door's Deployment holds no run-token key |
+| `enabled` | `false` | `TRANIBOR_PERSONAL_RUNNERS=true` for the API, the workers and the door; the run doors for the workers (`TRANIBOR_RUN_DOOR_HOSTS`); `TRANIBOR_RUNNER_API_URL` for the API and the workers (`https://` and the first run door: the address written in the offer of a run or a conversation turn placed on a runner); and, with `door.dedicated`, `TRANIBOR_RUN_TOKEN_PRIVATE_KEY` for the door's Deployment, which mints the token of each run a runner claims (ADR 0262 §4). Off, the door's Deployment holds no run-token key |
 | `runDoorHostnames` | `[]` | bare lower-case DNS names routed to the run's API alone (`tranibor-run-door`, as `tranibor-api.runDoor.hostnames`, which they add to) and written in `TRANIBOR_RUN_DOOR_HOSTS` of the API and the workers. A name the console, the API or the outposts' door has fails the render |
 
-Enabled, the render stops and names the value unless `global.outposts.enabled` is true, a run door hostname is
-given, and `global.internalApiUrl` is `https://` and one of those hostnames: it is the address the workers write
-in each offer, and `offer_run` refuses any other (`no_run_door`), the cluster's own address first, which a
-laptop's network may resolve to anyone. Every run, the in-cluster ones included, then calls that address.
-`global.extraEnv` may not set `TRANIBOR_PERSONAL_RUNNERS` or `TRANIBOR_RUN_DOOR_HOSTS`.
+Enabled, the render stops and names the value unless `global.outposts.enabled` is true and a run door hostname
+is given. The address written in each offer is the first run door over TLS (`TRANIBOR_RUNNER_API_URL`), and
+`offer_run` refuses any other (`no_run_door`), the cluster's own address first, which a laptop's network may
+resolve to anyone. `global.internalApiUrl` stays what the platform's own pods call, the in-cluster Service by
+default: it is never written in a runner's offer, and need not be a run door. (Up to 0.31.13 the chart asked for
+`global.internalApiUrl` to be the run door, which sent every in-cluster run through it; a deployment that set it
+so may set it back.) `global.extraEnv` may not set `TRANIBOR_PERSONAL_RUNNERS`, `TRANIBOR_RUN_DOOR_HOSTS` or
+`TRANIBOR_RUNNER_API_URL`.
 
-The chart does not prove the run door on a real ingress (S65-02), and does not route a hosted deployment's runs
-to a runner: its executor stays the platform's, and a run placed on a runner is refused at its start
-(`subscription_needs_personal_runner`).
+**Where a run goes.** With the switch on, the workers put the outpost executor beside the platform's
+(ADR 0262 §6, S89-89): a run placed on its work owner's runner, on their own subscription, is offered to that
+runner, minted no token and no gateway key, and never started on the platform; every other run starts on the
+platform's executor as before. Placement decides, per run, from the project's policy
+(`sandbox.personal_runner`: `placement` `preferred` or `required`, `credential` listing `subscription`): a
+project that says nothing keeps `never`, and nothing changes for it. With the switch off, a run a policy places
+on a runner is still refused at its start (`subscription_needs_personal_runner`).
+
+The chart does not prove the run door on a real ingress (S65-02).
+
+**A subscription lent to the platform's executors** ([ADR 0297](adr/0297-a-person-may-lend-their-own-subscription-to-the-platform-s-executors-for-their-own-runs.md)). A person with no machine that
+stays on may lend their own subscription instead, for their own runs:
+
+```yaml
+global:
+  lentSubscriptions:
+    enabled: true
+```
+
+| Value (under `global.lentSubscriptions`) | Default | What it renders |
+| :-- | :-- | :-- |
+| `enabled` | `false` | `TRANIBOR_LENT_SUBSCRIPTIONS=true` for the API (the account's "My subscription" and `/me/lent-subscriptions`) and for every worker (placement, and the start of a run). Off, the variable is not rendered |
+
+It needs the secrets key (`TRANIBOR_SECRETS_KEKS`) and nothing else: no door, no hostname, and it does not
+need personal runners. The staging and prod presets leave it off, and `global.extraEnv` may not set
+`TRANIBOR_LENT_SUBSCRIPTIONS` once the chart does. What follows, for whoever turns it on:
+
+- **Read the vendor's terms for your deployment first.** The token is the person's, made by the vendor's own
+  `claude setup-token` for a machine that is not theirs, and it serves that person's runs only; the vendor's
+  legal page also says a developer may not collect or store subscription credentials. ADR 0297 records how the
+  two are read here, and that an operator who hosts the platform for other organisations takes that reading
+  with their own counsel.
+- **A project opts in by its policy.** `sandbox.personal_runner.credential` lists `subscription` before
+  `gateway` (or alone), and `sandbox.llm_security_analyzer` is `false`; `placement` may stay `never`. A
+  project that says nothing keeps the gateway. In a project that is not a personal space the organisation's
+  switch `project_subscriptions` is needed too, as for a runner.
+- **The run's pod reaches the vendor itself.** The model calls do not cross the gateway: the provider's hosts
+  (`api.anthropic.com` among them) are added to that run's allowed hosts, and the cluster's own egress
+  (network policies, an egress proxy) must let the runners' namespace reach them.
+- **Where the token is.** Sealed in `org_secrets` under the person's name, and, while one of their runs lives,
+  in that run's Secret in the runners' namespace, beside its run token; whoever can read that namespace's
+  Secrets can read it. It is in no payload, no row, no log and no pod specification
+  ([Security](security.md)).
+- **Turning it off** stops placement from reading any lent token; a run already placed on one is refused at
+  its start (`lent_subscriptions_off`). The sealed values stay until each person withdraws theirs.
+
+Not proved: a run on a real cluster with the vendor's real CLI and a real token.
 
 **The workers read the switch too.** A governed action's effect that calls a connector at an outpost
 is played by the orchestrator, which places the call itself: with the switch off there, such an effect
@@ -2612,7 +2665,7 @@ and Ecphoria the chart already carried, the two pieces a bare cluster lacked:
 | The egress proxy and NetworkPolicies | **On**, with the egress gate; the object store and Keycloak are walled like the PostgreSQL (the store admits only the API, the backup and its bucket Job; a runner reaches neither) |
 
 ```bash
-helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.32.0 \
+helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.32.2 \
   -n tranibor --create-namespace \
   -f values/all-in-one.yaml -f my-site.yaml     # all-in-one.yaml is in charts/tranibor/values/ of the chart
 ```
@@ -3146,7 +3199,7 @@ being killed by its liveness probe (#2139) can return to the defaults.
 
 ```bash
 curl -s https://<api-host>/edition
-{"edition":"community","features":[],"version":"0.32.0","publisher":null,"edition_version":null}
+{"edition":"community","features":[],"version":"0.32.2","publisher":null,"edition_version":null}
 ```
 
 `version` is the core's. `publisher` and `edition_version` are announced by the edition's plugin:
@@ -3273,6 +3326,24 @@ Left empty, the chart renders what it rendered before and no pod restarts for it
 | Pages (`html`) and diagrams (`mermaid`) | Nothing runs yet, declared or not: this version ships the host and its walls, the viewer follows (S95-15). Without the origin they will stay a download and a text. | Choose a name, its DNS record and its certificate now if you want pages when they come. |
 | `docker compose up` | The API answers under `127.0.0.1:8000` as the content host: three paths, and a 404 to the rest. | Call it as `http://localhost:8000`, the address the documentation has always given. A health check of yours inside the API's container uses `localhost` too. |
 | `global.extraEnv` | `TRANIBOR_CONTENT_ORIGIN` there fails the render: the route and the console need it as well. | Set `global.contentOrigin`. |
+
+## Upgrading past 0.32.2: each project routes its own notices
+
+([ADR 0294](adr/0294-notices-go-through-open-providers-and-each-project-routes-its-own.md).) A project that names a
+channel or addresses keeps them. Five things change.
+
+- **No channel is invented.** A Slack connector with a bot token posted to `#choregos` when neither the project nor the
+  connector named a channel. It now posts nowhere, and the notice is recorded `unrouted`. Set `channel` on the
+  connector, or `notify.slack_channel` on the project.
+- **The organisation's events leave the projects.** An agent's monthly budget and the memory's weekly report go
+  nowhere until an administrator gives them a destination (`PUT /orgs/{org}/notice-rules`). The inbox still shows the budget.
+- **A message carries a title and a link.** A finding's excerpt of evidence, a rollback's reason and a
+  deployment's list of work items stay in the console.
+- **Notices leave from the API's pods**, no longer from the orchestrator's, within a minute or so. A network policy
+  that opened Slack, Teams or the SMTP relay for the orchestrator alone must open it for the API. The organisation's
+  egress list applies to the Teams webhook.
+- **The connector is what sends.** `TRANIBOR_SLACK_TOKEN` or `TRANIBOR_SLACK_WEBHOOK` on the orchestrator, without a
+  `notify` connector on the project, sends nothing any more: declare the connector.
 
 ## Upgrading past 0.30.1: a standing task's run is `subscriber:<email>`, and reads a restricted base only under its delegation
 
@@ -3652,7 +3723,7 @@ protocol's `typ`, `Upgrade` token and nonce label (inputs to a hash or a signatu
 holds that user with its memberships: renaming the default would sign a returning person in as a new user with none
 of their projects); the Claude Code plugin and its marketplace, `choregos@choregos` (published from this public
 repository: each user's Claude Code stored the install under that key, a marketplace has one name, and renaming it
-orphans every install; it moves in 0.32.0 with a re-install named in those notes); the Slack notifier's default channel `#choregos` (a channel in your workspace: a renamed default would post where no channel exists; set `channel` to move); the database, its role, the
+orphans every install; it moves in 0.32.0 with a re-install named in those notes); the database, its role, the
 Keycloak realm and clients, the Temporal names (ADR 0226 §6). The run's workspace directory, the stage schema ids,
 the chart's labels, environment variables and metrics move in their own rounds (R9a, R9b).
 
@@ -4405,6 +4476,7 @@ you changed it. The API therefore guards these routes by the name a request arri
 | `TRANIBOR_RUN_DOOR_HOSTS` | `tranibor-api.runDoor.hostnames` | `[]` | run doors: hostnames the run's API answers under although they are public. The chart renders their route, `tranibor-run-door` |
 | — | `tranibor-api.runDoor.annotations` | `{}` | the door Ingress's own annotations (`ingress.kind: ingress`) |
 | `TRANIBOR_INTERNAL_API_URL` | `global.internalApiUrl` | `http://tranibor-api:8000` | where runs call back: the workers hand it to each run, the per-run egress proxy uses it, and the API reads it so that the guard never refuses that address |
+| `TRANIBOR_RUNNER_API_URL` | `global.outposts.personalRunners` (`https://` and its first run door) | empty: `TRANIBOR_INTERNAL_API_URL` | where a run or a conversation turn placed on a person's own runner calls back: a run door, written in that offer only ([Personal runners on a hosted deployment](#personal-runners-on-a-hosted-deployment)) |
 
 A request *arrives under* the name in its `Host` header and under every name in `X-Forwarded-Host`
 (a reverse proxy that rewrites `Host`, as the console's relay of `/api/v1` does, writes where the

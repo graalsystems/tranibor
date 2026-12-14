@@ -533,7 +533,7 @@ export function AskThread({
         tools={
           <>
             <EffortChip value={effortOf(conversation?.effort)} disabled={!idle} onChange={(effort) => void chooseEffort(effort)} />
-            <ModelChip models={models.data} value={conversation?.model ?? null} disabled={!idle} onChange={(model) => void chooseModel(model)} />
+            <ModelChip models={models.data} value={conversation?.model ?? null} started={messages.length > 0} disabled={!idle} onChange={(model) => void chooseModel(model)} />
             <SourcesChip conversation={id} returnTo={`/ask/${id}`} disabled={!idle} />
           </>
         }

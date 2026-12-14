@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { scopeLabel, statusSummary, stillConverting } from "@/lib/knowledge";
 import { documentsServer } from "./page";
 import type { KnowledgeBase } from "@/lib/types";
+import { pick } from "./pick";
 
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind" }) }));
 const push = vi.hoisted(() => vi.fn());
@@ -25,7 +26,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       knowledgeBases: vi.fn(),
       updateKnowledgeBase: vi.fn(),
       syncKnowledgeBase: vi.fn(),
-      projects: vi.fn(),
+      projects: vi.fn(), allProjects: vi.fn(),
       knowledgeBase: vi.fn(),
       knowledgeDocuments: vi.fn(),
       createKnowledgeBase: vi.fn(),
@@ -155,6 +156,10 @@ describe("the registry's scope (S39-14)", () => {
         { slug: "checkout-web", name: "Checkout web" },
       ],
     } as never);
+    vi.mocked(api.allProjects).mockResolvedValue([
+      { slug: "billing-api", name: "Billing API" },
+      { slug: "checkout-web", name: "Checkout web" },
+    ] as never);
     vi.mocked(api.knowledgeBases).mockResolvedValue([org, base, people].map((b) => ({ ...b, documents: null })));
     vi.mocked(api.createKnowledgeBase).mockResolvedValue(base);
     window.history.replaceState(null, "", "/knowledge");
@@ -178,7 +183,7 @@ describe("the registry's scope (S39-14)", () => {
     wrap(<NewKnowledgeBasePage />);
     fireEvent.change(screen.getByRole("combobox", { name: "Scope" }), { target: { value: "projects" } });
     expect(screen.queryByText(/comma-separated/)).toBeNull();
-    fireEvent.click(await screen.findByRole("checkbox", { name: /Checkout web/ }));
+    await pick(screen.getByLabelText("Projects served"), "checkout-web");
     fireEvent.change(screen.getByPlaceholderText("architecture-framework"), { target: { value: "checkout-docs" } });
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(api.createKnowledgeBase).toHaveBeenCalled());
@@ -193,6 +198,7 @@ describe("the knowledge base creation page (OR-1204-24)", () => {
     push.mockClear();
     vi.mocked(api.createKnowledgeBase).mockReset();
     vi.mocked(api.projects).mockResolvedValue({ items: [] } as never);
+    vi.mocked(api.allProjects).mockResolvedValue([] as never);
   });
 
   it("creates an organisation-wide base with its description and opens it", async () => {
@@ -240,6 +246,7 @@ describe("the knowledge list is the console's table (OR-1204-24, ADR 0265)", () 
   beforeEach(() => {
     push.mockClear();
     vi.mocked(api.projects).mockResolvedValue({ items: [] } as never);
+    vi.mocked(api.allProjects).mockResolvedValue([] as never);
     vi.mocked(api.updateKnowledgeBase).mockReset();
     vi.mocked(api.syncKnowledgeBase).mockReset();
     window.history.replaceState(null, "", "/knowledge");

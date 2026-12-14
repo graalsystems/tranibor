@@ -5,8 +5,9 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Annotated, Any, Literal, Self
+from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import AfterValidator, Field, field_validator, model_validator
 from tranibor_contracts import ProjectConfig
 from tranibor_core.subscription_credentials import refuse_in_values as refuse_subscription_in_values
 
@@ -328,6 +329,24 @@ ConnectorAuthMode = Literal[
 
 #: The longest description of an installed connector: one or two sentences.
 DESCRIPTION_MAX = 500
+#: The longest name people read of a connector (ADR 0292).
+TITLE_MAX = 80
+
+
+def _web_address(value: str | None) -> str | None:
+    """A link people follow: `http` or `https` with a host; an empty text stays empty (it clears the link)."""
+    text = (value or "").strip()
+    if not text:
+        return value if value is None else ""
+    parsed = urlsplit(text)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError(
+            "a web address starts with `https://` (or `http://`), names a host and no credential"
+        )
+    return text
+
+
+WebAddress = Annotated[str, Field(max_length=500), AfterValidator(_web_address)]
 
 
 class OrgConnectorDto(Dto):
@@ -352,6 +371,12 @@ class OrgConnectorDto(Dto):
     description: str | None = None
     #: where `description` comes from; `None` when there is none
     description_source: Literal["organisation", "plugin", "server"] | None = None
+    #: the name people read (ADR 0292): the organisation's own, else its server's title, else `name`
+    title: str = ""
+    title_source: Literal["organisation", "server", "name"] = "name"
+    #: where people open the application behind it (ADR 0292): the organisation's own, else its server's
+    website_url: str | None = None
+    website_url_source: Literal["organisation", "server"] | None = None
     #: when it was declared or installed (`created_by` says by whom)
     created_at: datetime | None = None
     #: its operations (an MCP server's tools), counted even when the list leaves them out (`summary`)
@@ -372,6 +397,11 @@ class OrgConnectorDto(Dto):
     def _without_references(cls, value: Any) -> Any:
         return value or {}
 
+    @field_validator("title", mode="before")
+    @classmethod
+    def _without_title(cls, value: Any) -> Any:
+        return value or ""
+
 
 class OrgConnectorCreate(Dto):
     name: str = Field(pattern=r"^[a-z][a-z0-9-]{1,62}$")
@@ -385,6 +415,10 @@ class OrgConnectorCreate(Dto):
     availability: Literal["all_projects", "selected_projects"] = "all_projects"
     #: what it is for, in one sentence (OR-1204-22)
     description: str | None = Field(default=None, max_length=DESCRIPTION_MAX)
+    #: the name people read (ADR 0292); without it, its server's title or `name`
+    title: str | None = Field(default=None, max_length=TITLE_MAX)
+    #: where people open the application behind it (ADR 0292); without it, its server's `websiteUrl`
+    website_url: WebAddress | None = None
     #: Open the connector's hosts in the organisation's egress allowlist in the same call (S39-22):
     #: without it a missing host is a 409 `egress_required`. Needs `tools:grant`.
     allow_egress: bool = False
@@ -409,6 +443,10 @@ class OrgConnectorUpdate(Dto):
     availability: Literal["all_projects", "selected_projects"] | None = None
     #: what it is for, in one sentence (OR-1204-22); an empty text clears it
     description: str | None = Field(default=None, max_length=DESCRIPTION_MAX)
+    #: the name people read (ADR 0292); an empty text clears it, and its server's title or `name` shows
+    title: str | None = Field(default=None, max_length=TITLE_MAX)
+    #: where people open the application behind it (ADR 0292); an empty text clears it
+    website_url: WebAddress | None = None
     allow_egress: bool = False
     #: the groups whose members may configure it; the organisation's administrator only (ADR 0279)
     manager_groups: list[GroupSlug] | None = None
