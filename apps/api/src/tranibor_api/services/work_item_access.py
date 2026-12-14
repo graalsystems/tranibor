@@ -53,6 +53,28 @@ async def readable_item(session: AsyncSession, principal: Principal, item_id: st
     return item
 
 
+async def hold_for_a_copy(session: AsyncSession, item: WorkItem) -> None:
+    """Holds the work item's row until the transaction ends, against its erasure and nothing else (FOR KEY
+    SHARE: the work item goes on, and so do other copies). Asked before what will be copied is read, so that
+    an erasure under way is waited for and what it took is not found: 404 for the work item itself. The
+    order is this row, then the head of the copy, for a copy as for `hold_for_erasure`."""
+    held = await session.execute(
+        select(WorkItem.id).where(WorkItem.id == item.id).with_for_update(read=True, key_share=True)
+    )
+    if held.first() is None:
+        raise not_found("Work item", item.id)
+
+
+async def hold_for_erasure(session: AsyncSession, item_ids: Iterable[str]) -> None:
+    """Holds these work items until the transaction ends, for whoever erases what was copied from them: the
+    copies being made are waited for, and no other starts. In the platform scope, which the caller set."""
+    wanted = sorted(set(item_ids))
+    if wanted:
+        await session.execute(
+            select(WorkItem.id).where(WorkItem.id.in_(wanted)).order_by(WorkItem.id).with_for_update()
+        )
+
+
 async def reads_now(session: AsyncSession, principal: Principal, item_id: str) -> WorkItem | None:
     """`readable_item` for a caller that goes on without it: the work item, or `None` for any refusal."""
     try:

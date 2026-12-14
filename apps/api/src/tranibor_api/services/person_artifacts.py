@@ -50,10 +50,10 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import and_, delete, func, or_, select, tuple_, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
-from tranibor_adapters.storage import ObjectStore, ObjectStoreError
+from tranibor_adapters.storage import ObjectNotFoundError, ObjectStore, ObjectStoreError
 from tranibor_contracts import (
     ARTIFACT_NAME_PATTERN,
     ARTIFACT_TYPES,
@@ -139,10 +139,12 @@ class Source:
 @dataclass(frozen=True, slots=True)
 class Copied:
     """A copy of a work item's output: its head, the revision that copies the version asked for, and the key
-    of the object written for it when no other revision of the head names it (`forget_bytes`)."""
+    of the object written for it when no other revision of the head named it (`forget_bytes`, which reads
+    `head_id`: a head whose transaction went back holds no id any more)."""
 
     head: ArtifactHead
     revision: ArtifactRecord
+    head_id: str
     stored: str | None = None
 
 
@@ -262,16 +264,20 @@ def _checked_bytes(name: str, type_: str, layout: str | None, content: Any, data
     return raw
 
 
-async def _named(session: AsyncSession, owner_user_id: str, origin: str, name: str) -> ArtifactHead | None:
-    return (
-        await session.execute(
-            select(ArtifactHead).where(
-                ArtifactHead.owner_user_id == owner_user_id,
-                ArtifactHead.origin == origin,
-                ArtifactHead.name == name,
-            )
-        )
-    ).scalar_one_or_none()
+async def _named(
+    session: AsyncSession, owner_user_id: str, origin: str, name: str, *, lock: bool = False
+) -> ArtifactHead | None:
+    """The head of this name. `lock` holds it as `lock_head` does, in the statement that finds it: whoever
+    will change what the head publishes asks for it here, since two transactions that both held a weaker lock
+    first would each wait for the other."""
+    query = select(ArtifactHead).where(
+        ArtifactHead.owner_user_id == owner_user_id,
+        ArtifactHead.origin == origin,
+        ArtifactHead.name == name,
+    )
+    if lock:
+        query = query.with_for_update().execution_options(populate_existing=True)
+    return (await session.execute(query)).scalar_one_or_none()
 
 
 async def _head_for_write(
@@ -286,8 +292,10 @@ async def _head_for_write(
     source_work_item_id: str | None = None,
 ) -> ArtifactHead:
     """The head of this name in this discussion, or copied from this work item, created on the first write.
-    Two first writes that race keep one: the unique constraint decides."""
-    head = await _named(session, owner_user_id, origin, name)
+    Two first writes that race keep one: the unique constraint decides. A copy's head is returned held
+    (`_named`), by the lookup and after a lost race alike: a copy is published in the same transaction."""
+    lock = source_work_item_id is not None
+    head = await _named(session, owner_user_id, origin, name, lock=lock)
     if head is not None:
         if layout is not None:
             head.layout = layout
@@ -322,7 +330,7 @@ async def _head_for_write(
             session.add(head)
             await session.flush()
     except IntegrityError:
-        raced = await _named(session, owner_user_id, origin, name)
+        raced = await _named(session, owner_user_id, origin, name, lock=lock)
         if raced is None:
             raise
         return raced
@@ -466,43 +474,73 @@ async def copy_output(
 ) -> Copied:
     """Copies one version of a work item's output to the head `owner_user_id` has for it, created on the
     first copy: the same content, type and digest, its bytes under the head's own key. `restricted` is the
-    work item's mark now. A version already copied under the same mark is answered as it is.
+    work item's mark now. A version already copied under the same mark is answered as it is, its file written
+    again when the store no longer has it. The head is held until the transaction ends.
 
     The source's digest is checked again first (409 as its own content route): what was altered behind the
     platform is not copied. Who may share it was decided by the caller (`services.shared_outputs`)."""
     refuse_what_is_not_shared(row)
     data = await content_or_conflict(store, row)
-    origin = f"{COPIED_FROM_ITEM}{work_item_id}"
-    head = await _named(session, owner_user_id, origin, row.name)
-    before: set[str] = set()
-    if head is not None:
-        await lock_head(session, head)
-        before = await _keys_of(session, head)
-        held = await _copy_of(session, head, row.version, row.digest, restricted)
-        if held is not None:
-            return Copied(head, held)
     inline = ARTIFACT_TYPES[row.type].inline
     # An assistant's note is Markdown kept in the object store: its copy is a value, like any Markdown.
     try:
         value = row.content if row.storage_key is None or not inline else data.decode("utf-8")
     except UnicodeDecodeError as error:
         raise ArtifactRefusedError("content", f"`{row.name}` is not text: it is not shared") from error
-    head, copy = await write_revision(
-        session,
-        store,
-        org_id=row.org_id,
-        owner_user_id=owner_user_id,
-        origin=origin,
-        name=row.name,
-        type_=row.type,
-        content=value if inline else None,
-        data=None if inline else data,
-        provenance=_made_from_an_output(row.name, restricted),
-        restricted=restricted,
-        source=Source(work_item_id, row.version),
-    )
+    origin = f"{COPIED_FROM_ITEM}{work_item_id}"
+    async with session.begin_nested():  # a head made for a copy that is not written goes with it
+        head = await _head_for_write(
+            session,
+            org_id=row.org_id,
+            owner_user_id=owner_user_id,
+            origin=origin,
+            name=row.name,
+            layout=None,
+            title=None,
+            source_work_item_id=work_item_id,
+        )
+        # Read once the head is held: what another request was writing is committed or gone.
+        before = await _keys_of(session, head)
+        held = await _copy_of(session, head, row.version, row.digest, restricted)
+        if held is not None:
+            if await misses_its_file(store, held):
+                await put_back(store, held, data)
+            return Copied(head, held, head.id)
+        _, copy = await write_revision(
+            session,
+            store,
+            org_id=row.org_id,
+            owner_user_id=owner_user_id,
+            origin=origin,
+            name=row.name,
+            type_=row.type,
+            content=value if inline else None,
+            data=None if inline else data,
+            provenance=_made_from_an_output(row.name, restricted),
+            restricted=restricted,
+            source=Source(work_item_id, row.version),
+        )
     fresh = copy.storage_key is not None and copy.storage_key not in before
-    return Copied(head, copy, copy.storage_key if fresh else None)
+    return Copied(head, copy, head.id, copy.storage_key if fresh else None)
+
+
+async def misses_its_file(store: ObjectStore, copy: ArtifactRecord) -> bool:
+    """Whether the store no longer has the object a revision names: there is a row, and nothing to read. An
+    object that is there and was altered is not one that is missing: its readers are refused (409)."""
+    if copy.storage_key is None:
+        return False
+    try:
+        await store.get(copy.storage_key)
+    except ObjectNotFoundError:
+        return True
+    return False
+
+
+async def put_back(store: ObjectStore, copy: ArtifactRecord, data: bytes) -> None:
+    """Writes again the object a copy names, from the bytes of the version it copies: the same digest, which
+    the caller has just checked (`content_or_conflict`)."""
+    if copy.storage_key is not None:
+        await store.put(copy.storage_key, data, copy.media_type)
 
 
 async def _copy_of(
@@ -554,14 +592,26 @@ async def restated(session: AsyncSession, head: ArtifactHead, revision: Artifact
     return row
 
 
-async def forget_bytes(store: ObjectStore, copied: Copied) -> None:
-    """Deletes the object a copy wrote, when what it was written for is refused after all: its row goes with
-    the transaction, and nothing would ever name the object again. Never hides the refusal."""
+async def forget_bytes(session: AsyncSession, store: ObjectStore, copied: Copied) -> None:
+    """Deletes the object a copy wrote, when what it was written for is refused after all and the rows of it
+    are gone, unless a revision names it. Two versions of one output that say the same thing are ONE object,
+    and the rollback gave the head back: another request may have published those bytes since. So the head is
+    held again, and whoever comes to write them waits until they are deleted. A head that went back too was
+    nobody else's, and nor is its key. Never hides the refusal; in doubt, the object stays."""
     if copied.stored is None:
         return
     try:
-        await store.delete(copied.stored)
-    except ObjectStoreError as error:
+        await session.execute(
+            select(ArtifactHead.id).where(ArtifactHead.id == copied.head_id).with_for_update()
+        )
+        named = await session.execute(
+            select(ArtifactRecord.id)
+            .where(ArtifactRecord.head_id == copied.head_id, ArtifactRecord.storage_key == copied.stored)
+            .limit(1)
+        )
+        if named.first() is None:
+            await store.delete(copied.stored)
+    except (ObjectStoreError, SQLAlchemyError) as error:
         log.warning("person_artifacts.copy_not_forgotten", error=str(error)[:200])
 
 
@@ -1104,9 +1154,15 @@ async def keep_head(
 async def lock_head(session: AsyncSession, head: ArtifactHead) -> None:
     """Holds the head until the transaction ends, and reads it again: sharing, unsharing and publishing one
     artifact happen one after the other, so that a share and the removal of the last grant cannot leave a
-    grant with nothing published. SQLite has one writer already."""
-    await session.execute(select(ArtifactHead.id).where(ArtifactHead.id == head.id).with_for_update())
-    await session.refresh(head)
+    grant with nothing published. 404 for one that was erased meanwhile. SQLite has one writer already."""
+    held = await session.execute(
+        select(ArtifactHead)
+        .where(ArtifactHead.id == head.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if held.scalar_one_or_none() is None:
+        raise not_found("Artifact", head.id)
 
 
 async def set_published(session: AsyncSession, head: ArtifactHead, version: int | None) -> None:
@@ -1317,8 +1373,12 @@ async def erase_copies(
     publishes nothing when the published one was among them: its readers read nothing until its owner
     publishes again. At the platform scope: the copies are their owners', and whoever erases reads none of
     them. `BytesNotErasedError` (502) when the store refuses, before any row goes: call it BEFORE the rows of
-    the work item are deleted, since deleting the work item itself takes the heads with it."""
+    the work item are deleted, since deleting the work item itself takes the heads with it.
+
+    The work items are held first (`work_item_access.hold_for_erasure`), then the heads: a copy being made is
+    waited for, and is seen; one that comes later waits for this transaction, and finds what it left."""
     async with in_platform_scope(session):
+        await work_item_access.hold_for_erasure(session, [*work_items, *(item for item, _, _ in revisions)])
         whole = await _copies(session, ArtifactHead.source_work_item_id.in_(sorted(set(work_items))))
         gone = await _erase(session, store, whole, principal, why)
         wanted = {each for each in revisions if each[0] not in set(work_items)}
@@ -1334,9 +1394,9 @@ async def erase_copies(
 
 
 async def _copies(session: AsyncSession, named: Any) -> list[ArtifactHead]:
-    return list(
-        (await session.execute(select(ArtifactHead).where(named).order_by(ArtifactHead.id))).scalars()
-    )
+    """Those heads, held: a publication that is under way ends before their revisions are read."""
+    query = select(ArtifactHead).where(named).order_by(ArtifactHead.id).with_for_update()
+    return list((await session.execute(query.execution_options(populate_existing=True))).scalars())
 
 
 async def _erase_versions(

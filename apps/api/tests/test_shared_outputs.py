@@ -17,12 +17,12 @@ from __future__ import annotations
 import io
 import json
 import zipfile
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Awaitable, Iterator
 from contextlib import AsyncExitStack
 from typing import Any
 
 import pytest
-from httpx import ASGITransport, AsyncClient
+from httpx import ASGITransport, AsyncClient, Response
 from sqlalchemy import delete, select, update
 from tranibor_adapters.fakes import FakeObjectStore
 from tranibor_adapters.storage import ObjectStoreError
@@ -746,6 +746,67 @@ async def test_a_share_that_fails_after_the_copy_leaves_no_bytes_behind(
     refused = await owner.post(f"{API}/artifacts/{head}/publish", json={"source_version": 2})
     assert refused.status_code == 409
     assert {key for key in store.objects if "/people/" in key} == {k for k in before if "/people/" in k}
+
+
+async def test_a_share_writes_again_the_file_the_store_lost(
+    enter: Enter, ticket: Ticket, store: FakeObjectStore
+) -> None:
+    """A copy whose object is gone from the store is not answered 200 over nothing: the same share asked
+    again, one more reader, a publication and a share after the last reader left each write it again, from
+    the ticket's own file. An object that is there is left as it is; one the ticket lost too is said so."""
+    from tranibor_api.db.models import ArtifactRecord
+    from tranibor_api.db.session import session_scope
+
+    owner = await enter(OWNER)
+    reader = await enter(READER, **OUTSIDE)
+    await enter(OTHER)
+    await file_output(ticket, store)
+    await file_output(ticket, store, DECK + b"2")
+    (first, _) = store.objects
+    head = await shared(owner, ticket, READER, "deck", version=1)
+    (key,) = [each for each in store.objects if "/people/" in each]
+
+    async def lost_then(status: int, gesture: Awaitable[Response]) -> None:
+        store.forget(key)
+        answered = await gesture
+        assert answered.status_code == status, answered.text
+        assert store.objects[key] == (DECK, store.objects[first][1])
+        assert (await reader.get(f"{API}/artifacts/{head}/versions/1/content")).content == DECK
+
+    # The latest version of the ticket is 2, and 1 is what its readers read: 1 is what is written again.
+    await lost_then(200, share(owner, ticket, READER, "deck"))
+    await lost_then(201, share(owner, ticket, OTHER, "deck"))
+    await lost_then(200, owner.post(f"{API}/artifacts/{head}/publish", json={"source_version": 1}))
+    grants = (await owner.get(f"{API}/artifacts/{head}/grants")).json()["grants"]
+    for grant in grants:
+        assert (await owner.delete(f"{API}/artifacts/{head}/grants/{grant['id']}")).status_code == 204
+    await lost_then(201, share(owner, ticket, READER, "deck", version=1))
+    assert [row.version for row in await _revisions(head)] == [1], "nothing was copied twice"
+
+    puts = store.puts
+    assert (await share(owner, ticket, READER, "deck")).status_code == 200 and store.puts == puts
+    store.tamper(key, b"altered")
+    assert (await share(owner, ticket, READER, "deck")).status_code == 200
+    assert store.objects[key][0] == b"altered", "an altered object is refused to its readers, not replaced"
+    store.forget(key)
+    store.fail_next()
+    unread = await share(owner, ticket, READER, "deck")
+    assert unread.status_code == 502, unread.text
+    there = store.objects[first]
+    store.forget(first)
+    refused = await share(owner, ticket, OTHER, "deck")
+    assert refused.status_code == 409 and key not in store.objects, refused.text
+    # The ticket lost that version, and gave its number to another content: that one is not the copy's.
+    store.objects[first] = there
+    async with session_scope(orgs="*") as session:
+        of_the_ticket = ArtifactRecord.work_item_id == ticket.id
+        await session.execute(delete(ArtifactRecord).where(of_the_ticket, ArtifactRecord.version == 1))
+    gone = await share(owner, ticket, OTHER, "deck")
+    assert gone.status_code == 409 and "does not hold that version" in gone.text, gone.text
+    async with session_scope(orgs="*") as session:
+        await session.execute(update(ArtifactRecord).where(of_the_ticket).values(version=1))
+    other = await share(owner, ticket, OTHER, "deck")
+    assert other.status_code == 409 and key not in store.objects, other.text
 
 
 # ───────────────────────── what is erased is not left in a copy ─────────────────────────

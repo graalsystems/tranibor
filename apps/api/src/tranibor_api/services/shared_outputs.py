@@ -34,7 +34,7 @@ from ..db.models import ArtifactRecord, Organization, Project, WorkItem
 from ..errors import ApiError, conflict, forbidden, not_found, unprocessable, upstream
 from ..rbac import Principal
 from . import artifact_grants, person_artifacts, work_item_access
-from .artifacts import revision
+from .artifacts import content_or_conflict, revision
 from .person_artifacts import ArtifactRefusedError, Listed
 
 #: The codes of the refusals that are this module's, for a dialog that names the reason.
@@ -164,6 +164,7 @@ async def share_output(
     another one, which `publish_version` publishes."""
     item = await work_item_access.readable_item(session, principal, item_id)
     organisation = await _organisation_of(session, principal, item)
+    await work_item_access.hold_for_a_copy(session, item)
     asked = await _chosen(session, item, ref, share.version)
     held = [
         each
@@ -204,21 +205,24 @@ async def share_output(
     fresh: person_artifacts.Copied | None = None
     try:
         async with session.begin_nested():  # the copy and its share, or neither
-            if not (held and published is not None):
+            if held and published is not None:
+                head, version = held[0].head, held[0].head.published_version
+                await _put_back(session, store, item, held[0])
+            else:
                 fresh = await _copy(session, store, principal, item, asked)
-            head = fresh.head if fresh else held[0].head
+                head, version = fresh.head, fresh.revision.version
             _, made = await artifact_grants.share(
                 session,
                 head,
                 principal,
                 subject_type=share.subject_type,
                 subject=share.subject,
-                version=fresh.revision.version if fresh else head.published_version,
+                version=version,
                 confirm_restricted=share.confirm_restricted,
             )
     except Exception:
         if fresh is not None:
-            await person_artifacts.forget_bytes(store, fresh)
+            await person_artifacts.forget_bytes(session, store, fresh)
         raise
     return head.id, made
 
@@ -250,6 +254,34 @@ async def _copy(
         raise upstream("object-store", "the copy could not be written; nothing was shared") from error
 
 
+async def _revision_or_none(session: AsyncSession, item_id: str, ref: str) -> ArtifactRecord | None:
+    try:
+        return await revision(session, item_id, ref)
+    except ApiError:
+        return None
+
+
+async def _put_back(session: AsyncSession, store: ObjectStore, item: WorkItem, listed: Listed) -> None:
+    """Writes the file of the published copy again when the store no longer has it, from the version of the
+    work item it copies: one more reader is not given an artifact that cannot be read."""
+    head, version = listed.head, listed.head.published_version
+    await person_artifacts.lock_head(session, head)  # which reads it again
+    copied = await person_artifacts.revision_of(session, head, version or 0)
+    try:
+        if not await person_artifacts.misses_its_file(store, copied):
+            return
+        # Its ticket may have lost that version to a retention, and given the number to another content.
+        source = await _revision_or_none(session, item.id, f"{head.name}@{copied.source_version}")
+        if source is None or source.digest != copied.digest:
+            raise conflict(
+                f"the file of version {copied.source_version} is no longer in the object store, and the "
+                "ticket does not hold that version any more: publish another one"
+            )
+        await person_artifacts.put_back(store, copied, await content_or_conflict(store, source))
+    except ObjectStoreError as error:
+        raise upstream("object-store", "the copy could not be written; nothing was shared") from error
+
+
 async def publish_version(
     session: AsyncSession,
     store: ObjectStore,
@@ -277,6 +309,7 @@ async def publish_version(
     await _organisation_of(session, principal, item)
     if not (await person_artifacts.shown(session, head)).shared:
         raise artifact_grants.shared_with_nobody()
+    await work_item_access.hold_for_a_copy(session, item)
     row = await revision(session, item.id, f"{head.name}@{version}")
     _refuse_what_is_not_shared(row)
     await artifact_grants.refuse_before_copying(
@@ -300,7 +333,7 @@ async def publish_version(
             )
     except Exception:
         if copied is not None:
-            await person_artifacts.forget_bytes(store, copied)
+            await person_artifacts.forget_bytes(session, store, copied)
         raise
     return copied.head.id
 
