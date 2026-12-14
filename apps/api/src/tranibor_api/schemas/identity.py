@@ -206,9 +206,10 @@ class OrgDto(Dto):
     #: `not_restricted` (never a revision written after a restricted read) or `off`. Its administrator
     #: changes it.
     artifacts_sharing: ArtifactSharing = "all"
-    #: Whether a page or a diagram a model wrote runs in the console (S95-15, ADR 0296 point 11): `on` (the
-    #: default, where the deployment declares a content origin) or `off`. Its administrator changes it.
-    artifacts_pages: ArtifactPages = "on"
+    #: Which pages and diagrams a model wrote run in the console, where the deployment declares a content
+    #: origin (S95-15, ADR 0296 points 2 and 11): `not_sourced` (the default: those written from no source
+    #: outside the discussion), `all` or `off`. Its administrator changes it.
+    artifacts_pages: ArtifactPages = "not_sourced"
 
 
 class OrgPage(Dto):
@@ -249,8 +250,8 @@ class OrgUpdate(Dto):
     #: Absent: unchanged. `all`, `not_restricted` or `off`: the organisation's choice (ADR 0295 §10).
     #: `null`: back to the default (`all`), like `tool_scripts`.
     artifacts_sharing: ArtifactSharing | None = None
-    #: Absent: unchanged. `on` or `off`: whether pages run (ADR 0296 point 11). `null`: back to the default
-    #: (`on`), like `tool_scripts`.
+    #: Absent: unchanged. `all`, `not_sourced` or `off`: which pages run (ADR 0296 point 11). `null`: back
+    #: to the default (`not_sourced`), like `tool_scripts`.
     artifacts_pages: ArtifactPages | None = None
 
 

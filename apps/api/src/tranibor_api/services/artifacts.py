@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.storage import ObjectStore, ObjectStoreError
@@ -675,6 +675,13 @@ async def artifacts_of(session: AsyncSession, work_item_id: str) -> list[Artifac
         .scalars()
         .all()
     )
+
+
+async def holds_handed(session: AsyncSession, work_item_id: str) -> bool:
+    """Whether a person or an application handed the work item any file, in any version still kept."""
+    sent = (ArtifactRecord.run_id.startswith(by, autoescape=True) for by in (SENT_BY_PERSON, SENT_BY_A2A))
+    held = select(ArtifactRecord.id).where(ArtifactRecord.work_item_id == work_item_id, or_(*sent)).limit(1)
+    return (await session.execute(held)).first() is not None
 
 
 async def handed_artifacts(session: AsyncSession, work_item_id: str) -> list[ArtifactRecord]:

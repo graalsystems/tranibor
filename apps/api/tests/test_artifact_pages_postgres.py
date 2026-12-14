@@ -31,6 +31,7 @@ from .kits.artifact_pages import (
     ask,
     ask_item,
     opened,
+    pages_run,
     shape,
     token_of,
 )
@@ -67,6 +68,7 @@ async def test_a_member_of_the_project_opens_a_runs_page(
     client: AsyncClient, admin: str, project: dict[str, Any], people: Enter, page_store: FakeObjectStore
 ) -> None:
     item = await _work_item(client, project)
+    await pages_run("all")
     await a_runs_output(page_store, project, item)
     member = await people(READER, org_role=None, projects={project["slug"]: "viewer"})
     token = token_of(await ask_item(member, item["id"]))

@@ -5760,8 +5760,8 @@ export type Org = {
   start_workflows?: "person" | "bound";
   /** which revisions of an artifact a person holds may be shared (S95-05, ADR 0295 §10), the organisation setting `artifacts.sharing`: `all` (the default), `not_restricted` (only a revision that is not restricted) or `off` (none). Read on every share, every publish and every read of a shared artifact (S95-06): turning it down stops what was shared before, and the grants stay. */
   artifacts_sharing?: "all" | "not_restricted" | "off";
-  /** whether a page or a diagram a model wrote runs in the console's frame (S95-15, ADR 0296 point 11), the organisation setting `artifacts.pages`: `on` (the default, where the deployment declares a content origin) or `off` (an `html` artifact is a download and a `mermaid` one is text). Read when a page's address is asked for and at every request for the page: turning it off stops an address already given. A stored value that is neither is `off`. */
-  artifacts_pages?: "on" | "off";
+  /** which pages and diagrams a model wrote run in the console's frame, where the deployment declares a content origin (S95-15, ADR 0296 points 2 and 11), the organisation setting `artifacts.pages`: `not_sourced` (the default: only a version whose recorded provenance names no source outside the discussion; an output of a run counts as made from one), `all` (those made from such sources as well: a page that runs can send out what it shows) or `off` (none: an `html` artifact is a download and a `mermaid` one is text). A restricted, tainted, handed or unrecorded one runs with none of them. Read when a page's address is asked for and at every request for the page: turning it down stops an address already given. A stored value that is none of the three is `off`. */
+  artifacts_pages?: "all" | "not_sourced" | "off";
   /** the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins. */
   language?: "en" | "fr" | null;
   /** how often the organisation's MCP connectors are discovered again without a person, in seconds, when it chose longer than the deployment (ADR 0254 §4); null follows the deployment's `TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S`. */
@@ -5789,8 +5789,8 @@ export type OrgUpdate = {
   start_workflows?: "person" | "bound" | null;
   /** which revisions of a person's artifacts may be shared (S95-05, ADR 0295 §10); org_admin only (403 otherwise). Absent: unchanged; `all`, `not_restricted` or `off`: the choice; null: back to the default, `all`. Audited in `org.update`. */
   artifacts_sharing?: "all" | "not_restricted" | "off" | null;
-  /** whether a page or a diagram runs in the console's frame (S95-15, ADR 0296 point 11); org_admin only (403 otherwise). Absent: unchanged; `on` or `off`: the choice; null: back to the default, `on`. Audited in `org.update`. */
-  artifacts_pages?: "on" | "off" | null;
+  /** which pages and diagrams run in the console's frame (S95-15, ADR 0296 point 11); org_admin only (403 otherwise). Absent: unchanged; `all`, `not_sourced` or `off`: the choice; null: back to the default, `not_sourced`. Audited in `org.update`. */
+  artifacts_pages?: "all" | "not_sourced" | "off" | null;
   /** the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`. */
   language?: "en" | "fr" | null;
   /** how often its MCP connectors are discovered again without a person, in seconds (ADR 0254 §4); org_admin only (403 otherwise). Shorter than the deployment's interval changes nothing: the deployment's holds. Absent: unchanged; null: back to the deployment's. Audited in `org.update`. */
@@ -8902,7 +8902,7 @@ export type ArtifactPageRefused = {
   status: number;
   detail?: string;
   instance?: string;
-  code?: "not_a_page" | "no_content_origin" | "pages_off" | "restricted" | "tainted" | "provenance_unknown" | "handed_file" | "too_large" | "no_browser_session" | "altered";
+  code?: "not_a_page" | "no_content_origin" | "pages_off" | "restricted" | "tainted" | "provenance_unknown" | "handed_file" | "sourced" | "too_large" | "no_browser_session" | "altered" | "too_many";
 };
 
 /** The body of a refused share or publish (S95-06, ADR 0295 §10): `code` says why, for a dialog that names the reason. */

@@ -2,10 +2,13 @@
 """The page that draws a diagram (ADR 0296 point 1): the platform's own, a `mermaid` artifact its data.
 
 The diagram's text travels as JSON in a `<script type="application/json">`, with the characters that could end
-that element escaped: no parser of the page reads it as markup. Mermaid draws it with `securityLevel: strict`,
-which the text cannot change (Mermaid ignores its own `secure` keys in a diagram's directives), so labels are
-text and links are not clickable. The drawing is inserted in the same frame, under the same walls as a page
-a model wrote (`headers.page_headers`).
+that element escaped: no parser of the page reads it as markup. Mermaid draws it under settings the text
+cannot change (`LOCKED`, which Mermaid ignores in a diagram's own directives): `securityLevel: strict`, which
+refuses script, and no HTML in labels, which `strict` alone allows, links included. Mermaid still draws an
+`<a>` for a diagram's `click`, `link` and `ticket`, so the drawing is parsed aside and every address is taken
+out of it before it is shown: nothing in it can be followed. A browser may resolve a link's host name as soon
+as the link exists, and Mermaid measures its drawing in the page, so the document turns that off first. The
+drawing is inserted in the same frame, under the same walls as a page a model wrote (`headers.page_headers`).
 """
 
 from __future__ import annotations
@@ -20,8 +23,15 @@ from .libraries import Library
 MERMAID = "@mermaid-js/tiny"
 #: Mermaid's own limit on a diagram's text (its default): past it the platform does not ask for a drawing.
 MAX_CHARS = 50_000
+#: The settings a diagram's own text does not change: Mermaid's own list, then what decides whether a label is
+#: HTML and what CSS the drawing carries. `flowchart` and `class` are whole: `htmlLabels` has a twin in each.
+LOCKED = (
+    *("secure", "securityLevel", "startOnLoad", "maxTextSize", "suppressErrorRendering", "maxEdges"),
+    *("htmlLabels", "flowchart", "class", "themeCSS"),
+)
 
-_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Diagram</title>
+_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="x-dns-prefetch-control" content="off"><title>Diagram</title>
 <style>
 :root{color-scheme:light dark}
 body{margin:0;padding:16px;background:#fff;color:#1a1a1a;font:14px/1.5 system-ui,sans-serif}
@@ -39,9 +49,15 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}
   try {
     mermaid.initialize({
       startOnLoad: false, securityLevel: "strict", maxTextSize: @MAX@, suppressErrorRendering: true,
+      secure: @LOCKED@, htmlLabels: false, flowchart: {htmlLabels: false}, class: {htmlLabels: false},
       theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "default",
     });
-    drawing.innerHTML = (await mermaid.render("diagram", source)).svg;
+    const aside = document.createElement("template");
+    aside.innerHTML = (await mermaid.render("diagram", source)).svg;
+    for (const link of aside.content.querySelectorAll("a, area"))
+      for (const name of link.getAttributeNames())
+        if (/^(.*:)?(href|ping|target)$/i.test(name)) link.removeAttribute(name);
+    drawing.replaceChildren(aside.content);
   } catch (error) {
     const why = document.createElement("p"), text = document.createElement("pre");
     why.textContent = "This diagram cannot be drawn: " + (error && error.message || error);
@@ -67,4 +83,5 @@ def library_of(libraries: Mapping[str, Library]) -> str:
 def diagram_document(text: str, library: str) -> bytes:
     # The source goes last: what it holds is never searched for the other marks.
     page = _PAGE.replace("@LIBRARY@", library).replace("@MAX@", str(MAX_CHARS))
+    page = page.replace("@LOCKED@", json.dumps(LOCKED))
     return page.replace("@SOURCE@", _inert(text)).encode()

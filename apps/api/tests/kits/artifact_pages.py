@@ -115,6 +115,19 @@ async def an_organisation(slug: str) -> None:
         session.add(Organization(slug=slug, name=slug.title()))
 
 
+async def pages_run(value: object) -> None:
+    """The organisation's `artifacts.pages`, as stored. An output of a run needs `all`."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import Organization
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        organisation = (
+            await session.execute(select(Organization).where(Organization.slug == "northwind"))
+        ).scalar_one()
+        organisation.settings = {**(organisation.settings or {}), "artifacts.pages": value}
+
+
 async def a_page(store: FakeObjectStore, email: str = OWNER, **what: Any) -> str:
     """The person's artifact `sales`, a page written as the assistant's tool writes one; its head's id."""
     what = {"type_": "html", "data": PAGE, "layout": "page", "title": "Sales", "provenance": CLEAN, **what}

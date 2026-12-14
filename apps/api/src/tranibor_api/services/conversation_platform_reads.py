@@ -36,6 +36,7 @@ from ..errors import ApiError
 from ..mcp.caller import Caller
 from ..mcp.tools import TITLES_ARE_DATA, WORK_ITEM_IS_DATA, Context, Tool, ToolRefused, core_tools
 from ..tenant_host import org_base_url
+from .artifacts import SENT_BY_A2A, SENT_BY_PERSON
 from .conversation_launches import person_of
 from .conversation_steps import TurnObserver, current, numbered
 from .human_assignee import assignee_of_the_request
@@ -180,14 +181,18 @@ async def call(
 
 async def _taint_if_marked(session: AsyncSession, record: AgentSessionRecord, structured: Any) -> None:
     """A read that served a work item marked by a restricted base (ADR 0114, S63-71) taints the discussion:
-    the web is withdrawn from it from now on (ADR 0238, S63-72)."""
+    the web is withdrawn from it from now on (ADR 0238, S63-72). So does a file a person or an application
+    handed to a work item (`read_artifact`, whose `run` is then who sent it), as one dropped in the discussion
+    does."""
     work_item = structured.get("work_item") if isinstance(structured, dict) else None
     if not isinstance(work_item, str) or not work_item:
         return
+    from .conversation_web import FILE_REASON, taint
+
+    if isinstance(sent := structured.get("run"), str) and sent.startswith((SENT_BY_PERSON, SENT_BY_A2A)):
+        taint(record, FILE_REASON)
     item = await session.get(WorkItem, work_item)
     if item is not None and item.restricted_knowledge:
-        from .conversation_web import taint
-
         taint(record, "marked_work_item")
 
 

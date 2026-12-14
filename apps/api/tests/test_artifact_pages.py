@@ -22,7 +22,7 @@ from typing import Any
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select, update
+from sqlalchemy import update
 from starlette.requests import Request
 from tranibor_adapters.fakes import FakeObjectStore
 from tranibor_api.config import get_settings, reset_settings_cache
@@ -48,6 +48,7 @@ from .kits.artifact_pages import (
     ask,
     ask_item,
     opened,
+    pages_run,
     shape,
     token_of,
 )
@@ -65,17 +66,6 @@ async def _change(model: Any, where: Any, **values: Any) -> None:
 
     async with session_scope(orgs="*") as session:
         await session.execute(update(model).where(where).values(**values))
-
-
-async def _organisation(value: object) -> None:
-    from tranibor_api.db.models import Organization
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs="*") as session:
-        organisation = (
-            await session.execute(select(Organization).where(Organization.slug == "northwind"))
-        ).scalar_one()
-        organisation.settings = {**(organisation.settings or {}), "artifacts.pages": value}
 
 
 async def _share(owner: AsyncClient, head: str, email: str) -> str:
@@ -130,6 +120,12 @@ async def test_a_diagram_is_drawn_by_the_platforms_page_and_its_text_is_never_ma
     assert 'src="/libs/mermaid-tiny-12.4.1.min.js"' in page.text
     held = page.text.partition('<script type="application/json" id="source">')[2].partition("</script>")[0]
     assert json.loads(held) == hostile
+    # What a diagram's own text may not change, and what is taken out of the drawing (played in browsers by
+    # `e2e-pages/hostile-page.spec.ts`).
+    locked = json.loads(page.text.partition("secure: ")[2].partition("]")[0] + "]")
+    assert {"secure", "securityLevel", "htmlLabels", "flowchart", "class", "themeCSS"} <= set(locked)
+    assert "htmlLabels: false, flowchart: {htmlLabels: false}, class: {htmlLabels: false}" in page.text
+    assert page.text.index('"x-dns-prefetch-control" content="off"') < page.text.index("<script")
     assert not {"<", ">", "&"} & set(held), "no parser of HTML ends the element early"
     library = await opened(client, "x", part="libs/mermaid-tiny-12.4.1.min.js?")
     assert library.status_code == 200 and library.headers["content-type"].startswith("text/javascript")
@@ -207,6 +203,7 @@ async def test_the_matrix_of_a_runs_page(
 ) -> None:
     """Whoever reads the project's work items; nobody else."""
     item = await _work_item(client, project)
+    await pages_run("all")
     await a_runs_output(page_store, project, item)
     await a_runs_output(page_store, project, item, name="flow", type_="mermaid", data=DIAGRAM)
     member = await people(READER, org_role=None, projects={project["slug"]: "viewer"})
@@ -231,6 +228,7 @@ async def test_an_api_token_gets_no_address(
     """It reads the artifact; it has no browser session to bind an address to."""
     head = await a_page(page_store, "admin@northwind.dev")
     item = await _work_item(client, project)
+    await pages_run("all")
     await a_runs_output(page_store, project, item)
     made = await client.post(f"{API}/me/tokens", json={"name": "ci", "expires_in_days": 1})
     bearer = {"Authorization": f"Bearer {made.json()['token']}"}
@@ -261,7 +259,8 @@ async def test_an_api_token_gets_no_address(
         ({"provenance": {**CLEAN, "sources": [FILE]}}, "tainted"),
         ({"provenance": {**CLEAN, "sources": [{**WEB, "restricted": True}]}}, "restricted"),
         ({"provenance": {**CLEAN, "sources": [{"kind": "web"}]}}, "restricted"),
-        ({"provenance": {**CLEAN, "sources": [WEB]}}, None),
+        ({"provenance": {**CLEAN, "sources": [WEB]}}, "sourced"),
+        ({}, None),
         ({"type_": "svg", "data": b"<svg xmlns='http://www.w3.org/2000/svg'/>"}, "not_a_page"),
     ],
 )
@@ -269,18 +268,60 @@ async def test_an_api_token_gets_no_address(
 async def test_what_a_persons_revision_records_decides(
     people: Enter, page_store: FakeObjectStore, written: dict[str, Any], code: str | None, type_: str
 ) -> None:
-    """Fail closed (point 2): a revision runs when its provenance proves that the discussion had read no
-    restricted source and no file, and one that records nothing (written before S95-05) does not."""
+    """Fail closed (point 2): under the default, a revision runs when its provenance proves that the
+    discussion had read nothing, and one that records nothing (written before S95-05) does not. Where the
+    organisation chose `all`, a source no longer stops it, and every other reason still does."""
     owner = await people(OWNER)
     data = PAGE if type_ == "html" else DIAGRAM
     head = await a_page(page_store, **{"type_": type_, "data": data, **written})
-    asked = await ask(owner, head)
-    if code is None:
-        token_of(asked)
-        return
-    status = artifact_pages.REFUSALS[code][0]
-    assert (asked.status_code, asked.json().get("code")) == (status, code), asked.text
-    assert asked.json()["detail"] == artifact_pages.REFUSALS[code][1]
+    for setting, expected in (
+        (None, code),
+        ("not_sourced", code),
+        ("all", None if code == "sourced" else code),
+    ):
+        await pages_run(setting)
+        asked = await ask(owner, head)
+        if expected is None:
+            token_of(asked)
+            continue
+        status = artifact_pages.REFUSALS[expected][0]
+        assert (asked.status_code, asked.json().get("code")) == (status, expected), asked.text
+        assert asked.json()["detail"] == artifact_pages.REFUSALS[expected][1]
+
+
+@pytest.mark.parametrize("kind", ["connector", "knowledge", "web", "platform", "anything"])
+async def test_every_source_outside_the_discussion_stops_a_page_until_an_administrator_chooses_it(
+    client: AsyncClient, people: Enter, page_store: FakeObjectStore, kind: str
+) -> None:
+    """A page that runs can send out what it shows, whatever the web tools may do in the discussion: so the
+    default runs none that holds what the discussion read. Asked again at each opening, both ways."""
+    owner = await people(OWNER)
+    read = {"kind": kind, "ref": {"id": "x"}, "label": "Mail", "restricted": False}
+    head = await a_page(page_store, provenance={**CLEAN, "sources": [read]})
+    refused = await ask(owner, head)
+    assert (refused.status_code, refused.json()["code"]) == (403, "sourced")
+    await pages_run("all")
+    token = token_of(await ask(owner, head))
+    assert (await opened(client, token)).status_code == 200
+    await pages_run("not_sourced")
+    await _refused(client, token)
+    await pages_run("off")
+    assert (await ask(owner, head)).json()["code"] == "pages_off"
+
+
+async def test_an_output_of_a_run_counts_as_made_from_a_source(
+    client: AsyncClient, admin: str, project: dict[str, Any], page_store: FakeObjectStore
+) -> None:
+    """Nothing says what a step read, so only `all` runs what it left."""
+    item = await _work_item(client, project)
+    await a_runs_output(page_store, project, item)
+    refused = await ask_item(client, item["id"])
+    assert (refused.status_code, refused.json()["code"]) == (403, "sourced")
+    await pages_run("all")
+    token = token_of(await ask_item(client, item["id"]))
+    assert (await opened(client, token)).status_code == 200
+    await pages_run("not_sourced")
+    await _refused(client, token)
 
 
 async def test_markdown_is_not_a_page(people: Enter, page_store: FakeObjectStore) -> None:
@@ -328,6 +369,7 @@ async def test_a_page_is_at_most_two_mebibytes(
         await people(OWNER)
         await a_page(page_store, data=heavy)
     item = await _work_item(client, project)
+    await pages_run("all")
     await a_runs_output(page_store, project, item, data=heavy)
     refused = await ask_item(client, item["id"])
     assert (refused.status_code, refused.json()["code"]) == (422, "too_large")
@@ -339,6 +381,7 @@ async def test_a_restricted_work_item_and_a_file_handed_to_it_do_not_run(
     from tranibor_api.db.models import ArtifactRecord, WorkItem
 
     item = await _work_item(client, project)
+    await pages_run("all")
     await a_runs_output(page_store, project, item)
     token = token_of(await ask_item(client, item["id"]))
     assert (await opened(client, token)).status_code == 200
@@ -349,6 +392,16 @@ async def test_a_restricted_work_item_and_a_file_handed_to_it_do_not_run(
         await _refused(client, token)
     await _change(ArtifactRecord, ArtifactRecord.work_item_id == item["id"], run_id="run-pages")
     assert (await opened(client, token)).status_code == 200, "the same address, once it is an output again"
+    # A step writes a handed file back: another name, a run as its producer, and the bytes of the file.
+    await a_runs_output(page_store, project, item, name="brief", type_="markdown", data=b"# Brief")
+    brief = (ArtifactRecord.work_item_id == item["id"]) & (ArtifactRecord.name == "brief")
+    for producer in ("person:u1", "a2a:t1"):
+        await _change(ArtifactRecord, brief, run_id=producer)
+        copied = await ask_item(client, item["id"])
+        assert (copied.status_code, copied.json()["code"]) == (403, "handed_file"), producer
+        await _refused(client, token)
+    await _change(ArtifactRecord, brief, run_id="run-pages")
+    assert (await opened(client, token)).status_code == 200
     await _change(WorkItem, WorkItem.id == item["id"], restricted_knowledge=["salaries"])
     marked = await ask_item(client, item["id"])
     assert (marked.status_code, marked.json()["code"]) == (403, "restricted"), "its reader still reads it"
@@ -356,10 +409,6 @@ async def test_a_restricted_work_item_and_a_file_handed_to_it_do_not_run(
 
 
 # ───────────────────────── asked again when the address is opened ─────────────────────────
-
-
-async def _stop(value: object) -> None:
-    await _organisation(value)
 
 
 async def _of(head: str, **values: Any) -> None:
@@ -403,8 +452,8 @@ CLOSES: dict[str, Act] = {
     "its provenance is tainted": lambda o, r, head, g, s: _of(head, provenance={**CLEAN, "tainted": True}),
     "its provenance is lost": lambda o, r, head, g, s: _of(head, provenance=None),
     "its type changed": lambda o, r, head, g, s: _of(head, type="svg"),
-    "the organisation turned pages off": lambda *_: _stop("off"),
-    "the setting is not a value it knows": lambda *_: _stop("anything"),
+    "the organisation turned pages off": lambda *_: pages_run("off"),
+    "the setting is not a value it knows": lambda *_: pages_run("anything"),
 }
 
 
@@ -457,13 +506,14 @@ async def test_an_address_of_a_runs_page_ends_with_the_right_to_read_it(
     client: AsyncClient, admin: str, project: dict[str, Any], people: Enter, page_store: FakeObjectStore
 ) -> None:
     item = await _work_item(client, project)
+    await pages_run("all")
     await a_runs_output(page_store, project, item)
     member = await people(READER, org_role=None, projects={project["slug"]: "viewer"})
     token = token_of(await ask_item(member, item["id"]))
     assert (await opened(client, token)).content == PAGE
-    await _organisation("off")
+    await pages_run("off")
     await _refused(client, token)
-    await _organisation("on")
+    await pages_run("all")
     assert (await opened(client, token)).status_code == 200
     await shape(READER, None, {}, "northwind")
     await _refused(client, token)
@@ -474,6 +524,7 @@ async def test_a_later_version_does_not_change_what_an_address_opens(
 ) -> None:
     """Asked by the name alone, it is for the version the name meant then."""
     item = await _work_item(client, project)
+    await pages_run("all")
     await a_runs_output(page_store, project, item)
     token = token_of(await ask_item(client, item["id"], "dashboard"))
     await a_runs_output(page_store, project, item, data=PAGE + b"<!-- 2 -->")
@@ -501,25 +552,38 @@ async def test_only_a_frame_opens_a_page(
 async def test_only_the_token_of_an_address_opens_a_page(
     client: AsyncClient, people: Enter, page_store: FakeObjectStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The session's cookie, a value signed for something else, one signed elsewhere and one that was touched
-    open nothing; and an address is no session."""
-    from tranibor_api.security import read_session, sign_session
+    """The session's cookie, a value signed for something else, one sealed elsewhere or for something else and
+    one that was touched open nothing; and an address is no session."""
+    from dataclasses import asdict
+
+    from tranibor_api.security import sign_session
 
     owner = await people(OWNER)
     token = token_of(await ask(owner, await a_page(page_store)))
     settings = get_settings()
-    claims = read_session(token, settings, purpose=tokens.PURPOSE)
-    assert claims is not None and (await opened(client, token)).status_code == 200
+    page = tokens.read(token, settings)
+    assert page is not None and (await opened(client, token)).status_code == 200
+    claims = {**asdict(page), "exp": int(time.time()) + 300}
     cookie = owner.cookies["tranibor_session"]
-    body, _, signature = token.rpartition(".")
+    with monkeypatch.context() as patch:
+        patch.setattr(tokens, "PURPOSE", b"tranibor/something-else")
+        for_something_else = tokens.mint(page, settings)[0]
     foreign = [
         cookie,
         sign_session(claims, settings),
         sign_session(claims, settings, purpose="embed-frame"),
-        sign_session({k: v for k, v in claims.items() if k != "digest"}, settings, purpose=tokens.PURPOSE),
-        f"{body}.{signature[:-2]}{'AA' if signature[-2:] != 'AA' else 'BB'}",
-        f"{body[:-2]}{'AA' if body[-2:] != 'AA' else 'BB'}.{signature}",
+        for_something_else,
+        tokens._sealed({k: v for k, v in claims.items() if k != "digest"}, settings),
+        tokens._sealed({k: v for k, v in claims.items() if k != "exp"}, settings),
+        *(
+            token[:at] + ("A" if token[at] != "A" else "B") + token[at + 1 :]
+            for at in (0, 20, len(token) - 2)
+        ),
+        *(token[:-1], token[:8], f"{token}A", f"{token[:30]}.{token[30:]}", "A"),
     ]
+    assert tokens.read(tokens._sealed(claims, settings), settings) == page, (
+        "what the others lack is the reason"
+    )
     for other in foreign:
         await _refused(client, other)
     async with another_browser(client) as thief:
@@ -531,6 +595,71 @@ async def test_only_the_token_of_an_address_opens_a_page(
     monkeypatch.setenv("TRANIBOR_SESSION_SECRET", elsewhere)
     reset_settings_cache()
     await _refused(client, token)
+
+
+async def test_an_address_tells_the_page_nothing_about_who_reads_it(
+    people: Enter, page_store: FakeObjectStore
+) -> None:
+    """The page reads its own address: no part of it decodes to the person, their session, the artifact or the
+    console, and two addresses for the same page share nothing."""
+    import base64
+
+    owner = await people(OWNER)
+    org_id, user_id = await _ids(OWNER)
+    head = await a_page(page_store)
+    first, second = token_of(await ask(owner, head)), token_of(await ask(owner, head))
+    page = tokens.read(first, get_settings())
+    assert page is not None and page.user_id == user_id and page.holder_id == head
+    raw = base64.urlsafe_b64decode(first + "=" * (-len(first) % 4))
+    for said in (user_id, org_id, head, page.session_id, page.digest, CONSOLE, "user_id", "session", "exp"):
+        assert said not in first and said.encode() not in raw, said
+    assert first[:12] != second[:12] and first[-24:] != second[-24:]
+
+
+async def test_the_previous_session_secret_still_opens_what_it_sealed(
+    client: AsyncClient, people: Enter, page_store: FakeObjectStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A rotation closes no page before its five minutes, as it ends no session. An empty one opens none."""
+    from dataclasses import replace
+
+    owner = await people(OWNER)
+    token = token_of(await ask(owner, await a_page(page_store)))
+    settings = get_settings()
+    page = tokens.read(token, settings)
+    assert page is not None
+    rotated = settings.model_copy(
+        update={"session_secret": "rotated-" * 8, "session_secret_previous": settings.session_secret}
+    )
+    assert tokens.read(token, rotated) == page
+    assert tokens.read(token, rotated.model_copy(update={"session_secret_previous": ""})) is None
+    empty = settings.model_copy(update={"session_secret": ""})
+    assert tokens.read(tokens.mint(replace(page, version=2), empty)[0], settings) is None
+
+
+async def test_a_session_asks_for_so_many_addresses_and_opens_so_many_pages_in_a_minute(
+    client: AsyncClient, people: Enter, page_store: FakeObjectStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A page that loads itself again and again, or a console that asks in a loop: bounded for the session,
+    and for nobody else's. A refusal counts for nothing."""
+    from tranibor_api.rate_limit import RateLimiter
+
+    monkeypatch.setattr(artifact_pages, "ASKED", RateLimiter(3))
+    monkeypatch.setattr(artifact_pages, "OPENED", RateLimiter(4))
+    owner, other = await people(OWNER), await people(READER)
+    head, theirs = await a_page(page_store), await a_page(page_store, READER)
+    assert await a_page(page_store, data=PAGE + b"<!-- 2 -->", provenance=None) == head
+    assert {(await ask(owner, head, 2)).status_code for _ in range(4)} == {403}
+    tokens_given = [token_of(await ask(owner, theirs_or_mine)) for theirs_or_mine in (head, head, head)]
+    refused = await ask(owner, head)
+    assert (refused.status_code, refused.json()["code"]) == (429, "too_many")
+    assert 1 <= int(refused.headers["retry-after"]) <= 61
+    opened_so = [(await opened(client, token)).status_code for token in [*tokens_given, *tokens_given]]
+    assert opened_so == [200, 200, 200, 200, 404, 404], "counted for the session, whichever address"
+    assert (await opened(client, token_of(await ask(other, theirs)))).status_code == 200
+
+
+def test_the_limits_are_the_records() -> None:
+    assert (artifact_pages.ASKED.per_minute, artifact_pages.OPENED.per_minute) == (30, 120)
 
 
 async def test_opening_a_page_says_nothing_to_a_log_and_is_not_a_first_read(
@@ -587,7 +716,7 @@ async def test_the_token_of_an_address_is_written_nowhere_by_the_platform(
         await _refused(client, token)
         with pytest.raises(RuntimeError) as failed:
             await artifact_pages.resolve(token)
-    await _organisation("off")
+    await pages_run("off")
     await _refused(client, token)
 
     printed = capsys.readouterr().out
@@ -600,8 +729,7 @@ async def test_the_token_of_an_address_is_written_nowhere_by_the_platform(
     measured = [str(sample.labels) for metric in http_requests.collect() for sample in metric.samples]
     assert any("content:/p/{token}" in labels for labels in measured)
     written = "\n".join([printed, str(failed.value), repr(failed.value), *lines, *audited, *measured])
-    for piece in token.split("."):
-        assert piece not in written
+    assert token not in written
 
 
 # ───────────────────────── its source, and no Office file ─────────────────────────

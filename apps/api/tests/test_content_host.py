@@ -444,6 +444,7 @@ def test_what_every_framed_answer_carries(headers: dict[str, str]) -> None:
     assert headers["Referrer-Policy"] == "no-referrer"
     assert headers["Cache-Control"] == "no-store"
     assert headers["Vary"] == "Sec-Fetch-Dest"
+    assert headers["X-DNS-Prefetch-Control"] == "off"
     denied = headers["Permissions-Policy"].split(", ")
     assert {"camera=()", "microphone=()", "geolocation=()", "clipboard-read=()", "usb=()"} <= set(denied)
     assert all(entry.endswith("=()") for entry in denied)

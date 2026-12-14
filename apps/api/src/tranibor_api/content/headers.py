@@ -70,6 +70,8 @@ def _answer(policy: tuple[str, ...], *, frame_only: bool) -> dict[str, str]:
         "Referrer-Policy": "no-referrer",
         "Cache-Control": "no-store",
         "Permissions-Policy": PERMISSIONS_POLICY,
+        # Firefox then resolves no name in advance, whatever the page asks; the two others do not read it.
+        "X-DNS-Prefetch-Control": "off",
     }
     if frame_only:
         headers["Vary"] = "Sec-Fetch-Dest"
