@@ -9033,7 +9033,7 @@ export interface Operations {
     /** the source revision the image was built from; null when the build did not record it */
     revision: string | null;
   };
-  /** whether a page written by a model (an `html` or `mermaid` artifact) can run on this deployment (ADR 0296 point 3), and what is missing when it cannot */
+  /** whether a page written by a model (an `html` or `mermaid` artifact) can run on this deployment (ADR 0301 point 3), and what is missing when it cannot */
   pages?: {
     /** the deployment declares a content origin */
     available: boolean;

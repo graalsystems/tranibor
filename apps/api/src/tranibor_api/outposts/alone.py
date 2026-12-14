@@ -152,7 +152,7 @@ def create_app() -> FastAPI:
         title="Tranibor, the outposts' door", version=__version__, lifespan=lifespan, openapi_url=None
     )
     install_error_handlers(app)
-    # A page's address sent here by a misrouted host is no more this log's than the API's (ADR 0296).
+    # A page's address sent here by a misrouted host is no more this log's than the API's (ADR 0301).
     keep_addresses_out_of_server_logs()
 
     @app.middleware("http")

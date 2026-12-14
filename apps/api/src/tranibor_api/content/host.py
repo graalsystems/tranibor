@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The content host (ADR 0296 points 3 to 7): what answers under `TRANIBOR_CONTENT_ORIGIN`.
+"""The content host (ADR 0301 points 3 to 7): what answers under `TRANIBOR_CONTENT_ORIGIN`.
 
 The same process serves the API and the content host, told apart by the `Host` header alone and before any
 other middleware: a request for the content host never reaches the API's routes, its CORS, its session or
@@ -67,7 +67,7 @@ class ContentPage:
 
 
 #: A token to what it opens, `None` for anything it does not open. It is given the token and nothing else of
-#: the request: what it needs to know of the person and their session is signed in it (ADR 0296 point 6).
+#: the request: what it needs to know of the person and their session is signed in it (ADR 0301 point 6).
 PageResolver = Callable[[str], Awaitable[ContentPage | None]]
 
 

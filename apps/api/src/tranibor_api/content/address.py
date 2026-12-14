@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A page's address stays out of what this process writes (ADR 0296 point 6, finding 8).
+"""A page's address stays out of what this process writes (ADR 0301 point 6, finding 8).
 
 `/s/<token>` and `/p/<token>` open a page for as long as the token lives, so a line that holds one hands the
 page to whoever reads the logs. The content host logs the family of a path and never the path, but it is not

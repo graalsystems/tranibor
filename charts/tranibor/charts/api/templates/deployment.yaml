@@ -330,7 +330,7 @@ spec:
             - name: TRANIBOR_CORS_ORIGINS
               value: {{ if .Values.corsOrigins }}{{ join "," .Values.corsOrigins | quote }}{{ else }}{{ .Values.global.publicUrl | default (printf "https://app.%s" .Values.global.domain) | quote }}{{ end }}
             {{- with .Values.global.contentOrigin }}
-            # The host a model's pages are served from (ADR 0296): the API answers three paths there.
+            # The host a model's pages are served from (ADR 0301): the API answers three paths there.
             - name: TRANIBOR_CONTENT_ORIGIN
               value: {{ . | quote }}
             {{- end }}

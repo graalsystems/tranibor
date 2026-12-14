@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A page's address opens it, so nothing this process writes holds one (S95-14, ADR 0296 finding 8): the
+"""A page's address opens it, so nothing this process writes holds one (S95-14, ADR 0301 finding 8): the
 server's access line, the API's `request` line behind a proxy that rewrites `Host`, the metrics."""
 
 from __future__ import annotations

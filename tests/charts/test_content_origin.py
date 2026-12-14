@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The content host in the chart (S95-14, ADR 0296 point 3): `global.contentOrigin`.
+"""The content host in the chart (S95-14, ADR 0301 point 3): `global.contentOrigin`.
 
 One value gives the host a page written by a model is served from: its route to the API, its TLS, and what
 the API and the console are told. The render refuses a host anything else of the platform is reached by,

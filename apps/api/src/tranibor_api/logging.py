@@ -15,7 +15,7 @@ from .content.address import redact as redact_page_addresses
 def redact_known_secrets(_logger: Any, _method: str, event_dict: dict[str, Any]) -> dict[str, Any]:
     """Mask, in every string of a log line, the secret values this process resolved (ADR 0058):
     a connector secret that an exception text or a debug line would carry out of the process. The address
-    of a page a model wrote is cut too (ADR 0296): behind a proxy that rewrites `Host`, it is a path like any
+    of a page a model wrote is cut too (ADR 0301): behind a proxy that rewrites `Host`, it is a path like any
     other."""
     from tranibor_core.redaction import redact_known
 

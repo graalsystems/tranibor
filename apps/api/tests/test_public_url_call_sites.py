@@ -37,11 +37,11 @@ INSTANCE = {
     "apps/api/src/tranibor_api/config.py": (
         5,
         "the setting itself, its https check, a host the content origin may not take and who may frame it "
-        "(ADR 0296)",
+        "(ADR 0301)",
     ),
     "apps/api/src/tranibor_api/content/host.py": (
         1,
-        "who may frame a refusal: it knows no page, so no organisation (ADR 0296)",
+        "who may frame a refusal: it knows no page, so no organisation (ADR 0301)",
     ),
     "apps/api/src/tranibor_api/internal_api_guard.py": (3, "the guard's own hosts (public by declaration)"),
     "apps/api/src/tranibor_api/origin_guard.py": (

@@ -80,7 +80,7 @@ async def test_no_cookie_of_a_sign_in_or_a_sign_out_names_a_domain(
     client: AsyncClient, org: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A cookie without a `Domain` is its host's alone: the content host, a sibling where a page written by a
-    model is served from, never receives the session (ADR 0296 point 3). The source is read as a whole by
+    model is served from, never receives the session (ADR 0301 point 3). The source is read as a whole by
     `tests/architecture/test_no_cookie_has_a_domain.py`; here, what a browser is told."""
     from tranibor_api.former_cookies import SESSION
 

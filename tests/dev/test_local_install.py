@@ -70,7 +70,7 @@ def test_the_console_is_on_3000_by_default() -> None:
 
 
 def test_pages_are_served_by_the_apis_other_name() -> None:
-    """S95-14, ADR 0296 point 3: the console is `localhost`, the pages a model writes are `127.0.0.1` on the
+    """S95-14, ADR 0301 point 3: the console is `localhost`, the pages a model writes are `127.0.0.1` on the
     API's own port. Two hosts of one listener: a browser keeps the session of the first from the second."""
     services = _services()
     api, web = _env(services["api"]), _env(services["web"])

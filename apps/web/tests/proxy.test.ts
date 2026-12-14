@@ -45,7 +45,7 @@ describe("the content security policy (S21-05)", () => {
   });
 });
 
-describe("the content origin in the policy (S95-14, ADR 0296 point 3)", () => {
+describe("the content origin in the policy (S95-14, ADR 0301 point 3)", () => {
   afterEach(() => vi.unstubAllEnvs());
 
   const without = ["'self'", "blob:"];

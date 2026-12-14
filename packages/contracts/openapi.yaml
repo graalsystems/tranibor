@@ -9002,7 +9002,7 @@ paths:
                     required: [available, reason]
                     description: >-
                       whether a page written by a model (an `html` or `mermaid` artifact) can run on this
-                      deployment (ADR 0296 point 3), and what is missing when it cannot
+                      deployment (ADR 0301 point 3), and what is missing when it cannot
                     properties:
                       available: { type: boolean, description: the deployment declares a content origin }
                       reason:

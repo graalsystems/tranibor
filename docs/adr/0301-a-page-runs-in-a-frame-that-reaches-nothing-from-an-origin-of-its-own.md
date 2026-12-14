@@ -1,4 +1,4 @@
-# 0296 — A page runs in a frame that reaches nothing, from an origin of its own
+# 0301 — A page runs in a frame that reaches nothing, from an origin of its own
 
 - **Status**: proposed, 2026-12-13 (story S95-10, asked for by
   [ADR 0295](0295-an-artifact-belongs-to-a-work-item-or-to-a-person-keeps-its-source-and-is-shared-by-grant.md)

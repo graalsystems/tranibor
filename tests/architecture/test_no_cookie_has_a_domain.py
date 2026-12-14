@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""S95-14: no cookie of the platform has a `Domain` (ADR 0296 point 3).
+"""S95-14: no cookie of the platform has a `Domain` (ADR 0301 point 3).
 
 A cookie without a `Domain` belongs to the host that set it. With one, a browser sends it to every
 sub-domain, the content host included when it is a sibling (`content.example.com` beside
@@ -81,7 +81,7 @@ def test_no_cookie_the_python_code_sets_has_a_domain() -> None:
             if "cookie" not in source.lower():
                 continue
             found = _python_domains(source)
-            assert not found, f"{path.relative_to(ROOT)}:{found[0]} gives a cookie a Domain (ADR 0296)"
+            assert not found, f"{path.relative_to(ROOT)}:{found[0]} gives a cookie a Domain (ADR 0301)"
             if _calls(ast.parse(source)):
                 callers.append(path.name)
     # The places known on 2026-12-14: the rule would be vacuous if the calls were no longer seen.
@@ -93,7 +93,7 @@ def test_no_cookie_the_console_sets_has_a_domain() -> None:
     for path in sorted([*CONSOLE.rglob("*.ts"), *CONSOLE.rglob("*.tsx")]):
         source = path.read_text(encoding="utf-8")
         found = _console_domains(source)
-        assert not found, f"{path.relative_to(ROOT)}:{found[0]} gives a cookie a Domain (ADR 0296)"
+        assert not found, f"{path.relative_to(ROOT)}:{found[0]} gives a cookie a Domain (ADR 0301)"
         if re.search(r"document\.cookie\s*=[^=]", source):
             writers.append(path.name)
     assert "remembered-org.ts" in writers
