@@ -22,5 +22,5 @@ RUN useradd -m -u 1001 runner && mkdir /runner && cd /runner \
  && curl -fsSL -o r.tgz https://github.com/actions/runner/releases/download/v$RUNNER/actions-runner-linux-x64-$RUNNER.tar.gz \
  && echo "$RUNNER_SHA  r.tgz" | sha256sum -c && tar xzf r.tgz && rm r.tgz && chown -R runner /runner
 COPY entrypoint.sh /entrypoint.sh
-ENV POSTGRES_USER=choregos POSTGRES_PASSWORD=choregos POSTGRES_DB=choregos_test PGDATA=/pgdata
+ENV POSTGRES_USER=tranibor POSTGRES_PASSWORD=tranibor POSTGRES_DB=tranibor_test PGDATA=/pgdata
 ENTRYPOINT ["tini", "-g", "--", "/entrypoint.sh"]

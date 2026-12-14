@@ -5,7 +5,7 @@
 set -eu
 docker-entrypoint.sh postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off \
   -c max_connections=300 -c shared_buffers=512MB -c max_locks_per_transaction=256 >/tmp/postgres.log 2>&1 &
-until pg_isready -q -h 127.0.0.1 -U choregos -d choregos_test; do sleep 0.5; done
+until pg_isready -q -h 127.0.0.1 -U tranibor -d tranibor_test; do sleep 0.5; done
 cd /runner
 jit="$JITCONFIG"; unset JITCONFIG
 export HOME=/home/runner

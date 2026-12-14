@@ -383,12 +383,12 @@ jobs:
         # PostgreSQL 16 with pgvector: the knowledge index's hybrid ranking runs in CI (ADR 0051).
         # Empty on our own runner, which has this very image's server: the service is then not started.
         image: ${{ needs.changes.outputs.python-runner == 'ubuntu-latest' && 'pgvector/pgvector:0.8.1-pg16@sha256:33198da2828a14c30348d2ccb4750833d5ed9a44c88d840a0e523d7417120337' || '' }}
-        env: { POSTGRES_USER: choregos, POSTGRES_PASSWORD: choregos, POSTGRES_DB: choregos_test }
+        env: { POSTGRES_USER: tranibor, POSTGRES_PASSWORD: tranibor, POSTGRES_DB: tranibor_test }
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U choregos" --health-interval 5s --health-timeout 5s --health-retries 10
+          --health-cmd "pg_isready -U tranibor" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      TRANIBOR_TEST_DATABASE_URL: postgresql+asyncpg://choregos:choregos@localhost:5432/choregos_test
+      TRANIBOR_TEST_DATABASE_URL: postgresql+asyncpg://tranibor:tranibor@localhost:5432/tranibor_test
       # The image carries pgvector: the knowledge index test then requires the hybrid ranking.
       TRANIBOR_TEST_EXPECT_PGVECTOR: "1"
     steps:
@@ -402,9 +402,9 @@ jobs:
         run: uv run mypy packages/*/src apps/api/src apps/orchestrator/src plugins/*/src tools
       - name: no durability for a throwaway database
         # A test's database dies with the job: nothing of it has to reach the disk.
-        env: { PGPASSWORD: choregos }
+        env: { PGPASSWORD: tranibor }
         run: >-
-          psql -q -h localhost -U choregos -d choregos_test -c "ALTER SYSTEM SET fsync = off"
+          psql -q -h localhost -U tranibor -d tranibor_test -c "ALTER SYSTEM SET fsync = off"
           -c "ALTER SYSTEM SET synchronous_commit = off" -c "ALTER SYSTEM SET full_page_writes = off"
           -c "SELECT pg_reload_conf()"
       - name: tests and coverage
@@ -446,12 +446,12 @@ jobs:
       postgres:
         # Empty on our own runner, which has this very image's server: the service is then not started.
         image: ${{ needs.changes.outputs.python-runner == 'ubuntu-latest' && 'pgvector/pgvector:0.8.1-pg16@sha256:33198da2828a14c30348d2ccb4750833d5ed9a44c88d840a0e523d7417120337' || '' }}
-        env: { POSTGRES_USER: choregos, POSTGRES_PASSWORD: choregos, POSTGRES_DB: choregos_test }
+        env: { POSTGRES_USER: tranibor, POSTGRES_PASSWORD: tranibor, POSTGRES_DB: tranibor_test }
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U choregos" --health-interval 5s --health-timeout 5s --health-retries 10
+          --health-cmd "pg_isready -U tranibor" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      TRANIBOR_TEST_DATABASE_URL: postgresql+asyncpg://choregos:choregos@localhost:5432/choregos_test
+      TRANIBOR_TEST_DATABASE_URL: postgresql+asyncpg://tranibor:tranibor@localhost:5432/tranibor_test
       TRANIBOR_TEST_EXPECT_PGVECTOR: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -460,9 +460,9 @@ jobs:
       - run: uv sync --frozen
       - name: no durability for a throwaway database
         # A test's database dies with the job: nothing of it has to reach the disk.
-        env: { PGPASSWORD: choregos }
+        env: { PGPASSWORD: tranibor }
         run: >-
-          psql -q -h localhost -U choregos -d choregos_test -c "ALTER SYSTEM SET fsync = off"
+          psql -q -h localhost -U tranibor -d tranibor_test -c "ALTER SYSTEM SET fsync = off"
           -c "ALTER SYSTEM SET synchronous_commit = off" -c "ALTER SYSTEM SET full_page_writes = off"
           -c "SELECT pg_reload_conf()"
       # The WHOLE API suite, a second time, on PostgreSQL under RLS (migrated schema, non-
