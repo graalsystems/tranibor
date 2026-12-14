@@ -3178,6 +3178,18 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
+## Upgrading past 0.32.2: a person's MCP client lists and reads their artifacts
+
+([ADR 0295](adr/0295-an-artifact-belongs-to-a-work-item-or-to-a-person-keeps-its-source-and-is-shared-by-grant.md) §8, S95-09.)
+The MCP door gains two reads, `list_my_artifacts` and `read_my_artifact`: the documents, slides and sheets a
+person holds, and the published version of those shared with them ([integrations.md](integrations.md)).
+
+| What | What happens | What to do |
+| :-- | :-- | :-- |
+| A person's token with `mcp:read`, `mcp:write` or `mcp:admin`, not bound to a project | **Tokens already issued gain the two reads**: the client that holds one lists and reads that person's artifacts, private ones included. | A person who does not want a client to read them binds its token to a project (a bound token has neither tool), or revokes it. |
+| An external agent attached to such a token (ADR 0033) | Nothing: it has neither tool, whatever patterns its version holds (`*`, `list_*`, `read_*`), and also when its version names no tool of the door. | To give them, name each in full in the version's `choregos` entry: `list_my_artifacts`, `read_my_artifact`. |
+| `read_artifact` (a work item's artefact) | The same arguments and the same structured result. In the text, the tags around the content carry a marker drawn for each answer (`<artifact-9f2c…>` in place of `<artifact>`), so that the content cannot close them. | A script that cut the text at `<artifact>` reads `content` in the structured result instead. |
+
 ## Upgrading past 0.30.1: a standing task's run is `subscriber:<email>`, and reads a restricted base only under its delegation
 
 ([ADR 0273](adr/0273-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §12, S89-59.)

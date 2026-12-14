@@ -107,7 +107,7 @@ only. An artifact whose owner left the organisation has no reader: the removal t
 `GET /me/artifacts/shared` lists what is shared with the caller, the last published first.
 Membership, the grant and the organisation's setting are read at every request, before any cached
 export: a removed grant answers 404 at the next one. A person's own client reads the same through the
-MCP door (`list_artifacts`, `read_artifact` with an `id`; `docs/integrations.md`): the owner any
+MCP door (`list_my_artifacts`, `read_my_artifact`; `docs/integrations.md`): the owner any
 version, a reader the published one, and nothing is decided there.
 
 The organisation's setting decides what is shared, on a share, on a publish and on every read: under

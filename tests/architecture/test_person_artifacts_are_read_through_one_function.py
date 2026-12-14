@@ -189,8 +189,9 @@ THE_MCP_DOOR_READS = frozenset(
     }
 )
 #: What it may import of the API, besides the one service: the page a listing takes, the error a door raises,
-#: and the MCP door's own module. No model, no session, no other service.
-THE_MCP_DOOR_IMPORTS = frozenset({"deps", "errors", "tools"})
+#: and the MCP door's own modules (`fence`: how it marks text as data). No model, no session, no other
+#: service.
+THE_MCP_DOOR_IMPORTS = frozenset({"deps", "errors", "fence", "tools"})
 
 Function = ast.FunctionDef | ast.AsyncFunctionDef
 

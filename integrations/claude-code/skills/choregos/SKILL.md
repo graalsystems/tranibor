@@ -21,7 +21,7 @@ hold — never more.
 | What is happening on ABC-12? | `get_work_item` — state, recent timeline, pending decision |
 | What did that agent run do? | `summarize_run` |
 | What waits for me? | `list_pending_decisions` |
-| What did an assistant write for me? What was shared with me? | `list_artifacts`, then `read_artifact` with the `id` — the person's own documents, slides and sheets (any version) and the published version of those shared with them, as Markdown |
+| What did an assistant write for me? What was shared with me? | `list_my_artifacts`, then `read_my_artifact` with the `id` — the person's own documents, slides and sheets (any version) and the published version of those shared with them, as Markdown |
 | How does Tranibor do X? How do I set up Y? | `docs_search`, then `docs_read` with the slug — the documentation of the version this platform runs |
 | What does our organisation's knowledge say about Z? | `knowledge_search`, then `knowledge_read` with the `base` and `document_id` of a passage — only what the person may read; cite the base, the title and the link |
 
