@@ -72,6 +72,7 @@ export const fr: Messages = {
   "ask.modelProfile.fast": "Rapide et léger : des réponses vives, le coût le plus bas.", // lang: fr-ok
   "ask.modelProfile.balanced": "Équilibré : de bonnes réponses à un coût raisonnable.", // lang: fr-ok
   "ask.modelProfile.most_capable": "Le plus capable : les questions les plus difficiles, plus lent et plus cher.", // lang: fr-ok
+  "ask.modelChangeCost": "En changer maintenant fait relire toute la discussion : la prochaine réponse coûte plus cher.", // lang: fr-ok
   "ask.modelRefused": "Celui-ci ne peut pas servir dans cette discussion : choisissez-en un autre, ou celui par défaut.", // lang: fr-ok
   "effort.auto": "Auto", // lang: fr-ok
   "effort.low": "Faible", // lang: fr-ok

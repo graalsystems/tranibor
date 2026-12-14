@@ -898,3 +898,64 @@ async def test_a_missing_object_does_not_fail_the_purge(
     async with session_scope(orgs="*") as session:
         assert (await purge_once(session))["task_artifacts"] == 1
     assert await _artifacts() == []
+
+
+# ───────────────────────── the artifacts a discussion wrote (S95-02, ADR 0295 §6) ─────────────────────────
+
+
+async def _discussion_artifact(store: Any, conversation: str, data: bytes) -> str:
+    """A file artifact the discussion's owner holds, as the assistant's tools write it; its head's id."""
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import person_artifacts
+
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, conversation)
+        assert record is not None
+        head, _ = await person_artifacts.write_revision(
+            session,
+            store,
+            org_id=record.org_id,
+            owner_user_id=record.user_id,
+            origin=conversation,
+            name="report",
+            type_="pdf",
+            data=data,
+        )
+        return head.id
+
+
+async def _heads() -> list[str]:
+    from tranibor_api.db.models import ArtifactHead
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        return sorted((await session.execute(select(ArtifactHead.id))).scalars())
+
+
+async def test_the_erasures_by_user_and_by_subject_erase_the_artifacts_of_the_discussions_they_delete(
+    client: AsyncClient, admin: str, upstream: Upstream, offline: Path, store: Any
+) -> None:
+    mine, theirs, other = await _two_people(client)
+    first = await _discussion_artifact(store, mine, b"%PDF-mine")
+    colleagues = await _discussion_artifact(store, theirs, b"%PDF-theirs")
+    second = await _discussion_artifact(store, other, b"%PDF-other")
+    assert len(store.objects) == 3
+
+    store.fail_next("store down")  # the first delete is refused: nothing is erased
+    refused = await client.delete(ME)
+    assert refused.status_code == 502, refused.text
+    assert await _heads() == sorted([first, colleagues, second]), "no row goes ahead of its bytes"
+    assert await _conversation(mine) is not None, "nor does the discussion that wrote it"
+
+    gone = await client.delete(ME)
+    assert gone.status_code == 200 and gone.json()["conversations"] == 2, gone.text
+    assert await _heads() == [colleagues], "the caller's artifacts went with their discussions"
+    assert [key.split("/")[5] for key in store.objects] == [colleagues], "and their bytes"
+
+    erased = await client.post(
+        f"{ORG}/assistants/investment-assistant/erasure",
+        json={**BY_SUBJECT, "mode": "erase", "conversations": "delete"},
+    )
+    assert erased.json()["conversations_deleted"] == 1, erased.text
+    assert await _heads() == [] and store.objects == {}, "a discussion deleted for its subject takes its own"

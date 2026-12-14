@@ -74,6 +74,7 @@ from .agent_catalogue import DIVERGE, kept_knowledge, kept_note
 from .agent_evals import evaluate as evaluate_cases
 from .agent_releases import after_publish
 from .agents import digest, require_complete, version_errors
+from .hosted_images import pin_hosted_runtime
 from .installation import install_skills_and_agents
 from .network import check_agent_network
 from .plugin_files import (
@@ -526,6 +527,10 @@ async def _upgrade_agent(
     kept_by_org: list[str] = []
     if kept is not None:  # the organisation only added knowledge bases (ADR 0127): they stay
         spec, kept_by_org = kept
+    # A hosted agent's image (ADR 0080 §8): pinned where the version is written, as at install. Unpinned,
+    # the upgraded agent's every step is refused (`hosted_image_unpinned`); and the version of an unchanged
+    # one never compares equal to the installed, pinned one.
+    spec = await pin_hosted_runtime(session, org_id, spec)
     new_tags = [t for t in entry.tags if t not in (agent.tags or [])]
     agent.tags = [*(agent.tags or []), *new_tags][:MAX_TAGS]
     if versions[-1].checksum == digest(spec):

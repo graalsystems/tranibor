@@ -774,10 +774,18 @@ async def delete_conversation(
     """Erases the conversation and its transcript, and the files given to it (documents, chunks, rows: one
     audit row per file, S63-69). Its ledger lines stay (the money was spent) and lose their `session_id`, as
     the foreign key's `SET NULL` says; done here too for a database without it. `principal` is `None` when
-    the retention loop erases it."""
+    the retention loop erases it.
+
+    The artifacts it wrote that nobody kept go first (S95-02, ADR 0295 §6), their bytes before their rows:
+    an object store that refuses (`person_artifacts.BytesNotErasedError`, 502) erases nothing, and the
+    conversation stays for the person, or the next pass, to ask again."""
+    from ..object_store import object_store
+    from . import person_artifacts
     from .discussion_files import erase_all
 
-    await erase_all(session, record, principal, why="conversation deleted" if principal else "retention")
+    why = "conversation deleted" if principal else "retention"
+    await person_artifacts.erase_of_conversation(session, object_store(), record, principal, why=why)
+    await erase_all(session, record, principal, why=why)
     await session.execute(
         update(CostLedger).where(CostLedger.session_id == record.id).values(session_id=None)
     )

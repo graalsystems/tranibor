@@ -45,6 +45,16 @@ version). Markdown and JSON values stay in the platform's database; files go to 
 The digest is checked again on every read: content altered behind the platform is not served. The
 same content produced again makes no new version.
 
+An artifact belongs to a work item or to a person, never to both (ADR 0295). A person's artifact
+has a head (`artifact_heads`: its name, its title, its layout, the discussion it was made in) and
+revisions stored the same way, files under `orgs/<org>/people/<user>/artifacts/<head>/<sha256>`.
+It is its owner's alone: another member and an organisation administrator get 404 on
+`GET /me/artifacts`, `GET /artifacts/{id}` and its versions, the database refuses the rows to any
+session that does not name the owner, and every route asks one function
+(`artifact_access.readable`). A person holds at most 50 artifacts per discussion and a revision at
+most 10 MiB. Deleting the discussion, by hand, by retention or by an erasure, erases its artifacts
+and their bytes; when the object store refuses, nothing is erased and the discussion stays.
+
 A workflow also says, from its YAML alone, how documents travel between its steps (the artifact
 flow, `graph.artifacts`): for each name, the transitions that output it, the ones that list it in
 `inputs`, and where it comes from. `step`: some transition outputs it; `feedback`: `human_feedback`,

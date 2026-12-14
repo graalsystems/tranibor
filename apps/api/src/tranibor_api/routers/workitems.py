@@ -9,9 +9,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Query, Request, Response, status
 from sqlalchemy import or_, select
 from starlette.datastructures import UploadFile
-from tranibor_adapters.storage import ObjectStoreError
 from tranibor_contracts import Artifact, Control, EventType, HumanDecision, HumanRequestKind, Role
-from tranibor_contracts.wire import both_headers
 from tranibor_core import WorkflowEngine, utcnow
 from tranibor_core.dsl.groups import group_for
 from tranibor_core.temporal_connection import organisation_scope
@@ -62,13 +60,7 @@ from ..services import (
 from ..services import (
     timeline_page as timeline_of,
 )
-from ..services.artifacts import (
-    ArtifactCorruptedError,
-    filename_of,
-    read_content,
-    revision,
-    to_contract,
-)
+from ..services.artifacts import content_headers, content_or_conflict, revision, to_contract
 from ..services.capabilities import GRANTED, REFUSED, grant
 from ..services.decision_drafts import compared, may_answer
 from ..services.handed_files import (
@@ -351,27 +343,8 @@ async def get_artifact_content(
     content altered behind the platform is refused (409), never served."""
     item = await _readable(session, principal, id)
     row = await revision(session, item.id, ref)
-    try:
-        data = await read_content(object_store(), row)
-    except ArtifactCorruptedError as exc:
-        raise conflict(str(exc)) from exc
-    except ObjectStoreError as exc:
-        raise conflict(
-            f"artifact `{row.name}` v{row.version} cannot be read from the object store: {exc}"
-        ) from exc
-    disposition = "attachment" if download else "inline"
-    return Response(
-        content=data,
-        media_type=row.media_type,
-        headers={
-            "Content-Disposition": f'{disposition}; filename="{filename_of(row)}"',
-            "ETag": f'"{row.digest}"',
-            **both_headers("Digest", row.digest),
-            "X-Content-Type-Options": "nosniff",
-            # An HTML or SVG artifact is an agent's content: it must never run as the console's page.
-            "Content-Security-Policy": "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'",
-        },
-    )
+    data = await content_or_conflict(object_store(), row)
+    return Response(content=data, media_type=row.media_type, headers=content_headers(row, download=download))
 
 
 @router.get("/work-items/{id}/journey", response_model=WorkItemJourney, operation_id="getWorkItemJourney")
