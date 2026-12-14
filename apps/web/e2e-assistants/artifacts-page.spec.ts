@@ -16,6 +16,7 @@ const head = (id: string, title: string, more: Record<string, unknown> = {}) => 
   name: title.toLowerCase(),
   title,
   layout: "document",
+  org: "acme",
   origin: "c1",
   origin_exists: true,
   kept: true,
@@ -53,7 +54,7 @@ async function serve(page: Page) {
       if (method !== "GET") asked.push(`${method} ${id}${what ? `/${what}` : ""}`);
       if (what === "keep") {
         if (method === "DELETE" && !artifact.origin_exists)
-          return route.fulfill({ status: 409, contentType: "application/problem+json", body: JSON.stringify({ title: "State conflict", status: 409, detail: "the discussion that wrote this artifact no longer exists" }) });
+          return route.fulfill({ status: 409, contentType: "application/problem+json", body: JSON.stringify({ title: "State conflict", status: 409, detail: "the discussion that wrote this artifact no longer exists", code: "discussion_gone" }) });
         artifact.kept = method === "PUT";
         return route.fulfill({ json: artifact });
       }

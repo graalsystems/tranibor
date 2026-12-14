@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * The Artifacts page (S95-04, ADR 0295 §6): the artifacts the person kept, each with its layout, its latest version
- * and when it was last written, opened in the viewer the Ask panel uses; stopping to keep and erasing.
+ * and when it was last written, opened in the viewer the Ask panel uses; stopping to keep and erasing. Beside them
+ * (S95-07, ADR 0295 §9), in a second tab, what others shared with the person.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -13,11 +14,13 @@ import { GROUPS, NAV, orgSection } from "@/components/shell/navigation";
 import { ApiError } from "@/lib/api";
 import { shortDate } from "@/lib/format";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/artifacts" }));
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/artifacts", useSearchParams: () => new URLSearchParams(window.location.search) }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind", me: { memberships: [] } }) }));
 
 const mocks = vi.hoisted(() => ({
   myArtifacts: vi.fn(),
+  sharedArtifacts: vi.fn(),
   artifact: vi.fn(),
   artifactExport: vi.fn(),
   artifactContent: vi.fn(),
@@ -35,6 +38,7 @@ const kept = (id: string, title: string, more: Record<string, unknown> = {}) => 
   name: title.toLowerCase(),
   title,
   layout: "document",
+  org: "northwind",
   origin: `c-${id}`,
   origin_exists: true,
   kept: true,
@@ -75,9 +79,30 @@ const table = () => screen.findByRole("table", { name: "Artifacts you kept" });
 const row = async (id: string) => within(await table()).getByTestId(`artifact-${id}`);
 const tick = async (id: string) => fireEvent.click(within(await row(id)).getByRole("checkbox", { name: "Select this row" }));
 
+/** An artifact a colleague shared, as `GET /me/artifacts/shared` lists it: the reader's view, never a head. */
+const shared = (id: string, title: string, more: Record<string, unknown> = {}) => ({
+  id,
+  access: "reader",
+  title,
+  layout: "document",
+  owner: { id: "u2", display_name: "Lea Martin" },
+  published_version: 3,
+  published_at: "2026-12-12T15:00:00Z",
+  type: "markdown",
+  media_type: "text/markdown",
+  size: 42,
+  restricted: false,
+  ...more,
+});
+const GUIDE = shared("s1", "Onboarding guide");
+const FIGURES = shared("s2", "Figures", { layout: "sheet", restricted: true, owner: { id: "u3", display_name: "Marc Petit" }, published_at: "2026-12-11T09:00:00Z" });
+const tab = (name: string) => screen.getByRole("tab", { name });
+
 beforeEach(() => {
   vi.clearAllMocks();
+  window.history.replaceState(null, "", "/artifacts");
   mocks.myArtifacts.mockResolvedValue(page(PLAN, DECK));
+  mocks.sharedArtifacts.mockResolvedValue(page(GUIDE, FIGURES));
   mocks.artifact.mockImplementation(async (id: string) => detail(id === "a1" ? PLAN : DECK));
   mocks.artifactExport.mockImplementation(async (_id: string, _version: number, format: string) =>
     format === "md" ? new Blob(["# The source"], { type: "text/markdown" }) : new Blob([fixture(format === "pptx" ? "deck.pptx" : "memo.docx")]),
@@ -156,9 +181,24 @@ describe("the Artifacts page", () => {
     expect(within(opened).queryByRole("tab")).not.toBeInTheDocument();
   });
 
+  it("says which of the ticked ones stays kept because others read it", async () => {
+    mocks.unkeepArtifact.mockImplementation(async (id: string) => {
+      if (id === "a2") throw new ApiError(409, { title: "State conflict", detail: "this artifact is shared", code: "shared" });
+      return { ...PLAN, kept: false, kept_at: null };
+    });
+    view();
+    await tick("a1");
+    await tick("a2");
+    mocks.myArtifacts.mockResolvedValue(page(DECK));
+    fireEvent.click(screen.getByRole("button", { name: "Stop keeping" }));
+    const outcome = await screen.findByTestId("artifacts-outcome");
+    expect(outcome).toHaveTextContent("Deck: others read it, so it stays kept: stop sharing it first");
+    expect(outcome).not.toHaveTextContent("its discussion no longer exists");
+  });
+
   it("stops keeping the ticked ones, and says which the server refused because its discussion is gone", async () => {
     mocks.unkeepArtifact.mockImplementation(async (id: string) => {
-      if (id === "a2") throw new ApiError(409, { title: "State conflict", detail: "the discussion that wrote this artifact no longer exists" });
+      if (id === "a2") throw new ApiError(409, { title: "State conflict", detail: "the discussion that wrote this artifact no longer exists", code: "discussion_gone" });
       return { ...PLAN, kept: false, kept_at: null };
     });
     view();
@@ -206,5 +246,79 @@ describe("the Artifacts page", () => {
     await waitFor(() => expect(within(screen.getByRole("table", { name: "Artifacts you kept" })).queryByTestId("artifact-a2")).not.toBeInTheDocument());
     expect(screen.queryByRole("complementary", { name: /Preview/ })).not.toBeInTheDocument();
     expect(mocks.unkeepArtifact).not.toHaveBeenCalled();
+  });
+});
+
+describe("the two lists of the Artifacts page", () => {
+  it("opens on the person's own, and asks for what is shared with them only when they choose that tab", async () => {
+    view();
+    expect(screen.getByRole("tablist", { name: "Whose artifacts" })).toBeInTheDocument();
+    expect(screen.getAllByRole("tab").map((each) => each.textContent)).toEqual(["Mine", "Shared with me"]);
+    expect(tab("Mine")).toHaveAttribute("aria-selected", "true");
+    expect(await table()).toBeInTheDocument();
+    expect(mocks.sharedArtifacts).not.toHaveBeenCalled();
+
+    fireEvent.click(tab("Shared with me"));
+    expect(tab("Shared with me")).toHaveAttribute("aria-selected", "true");
+    expect(tab("Mine")).toHaveAttribute("aria-selected", "false");
+    const list = await screen.findByRole("table", { name: "Artifacts shared with you" });
+    expect(mocks.sharedArtifacts).toHaveBeenCalledWith({ cursor: undefined, limit: 50 });
+    expect(screen.queryByRole("table", { name: "Artifacts you kept" })).not.toBeInTheDocument();
+    // The address follows the tab, so that it can be given to someone.
+    expect(window.location.search).toBe("?tab=shared");
+
+    const guide = within(list).getByTestId("shared-s1");
+    expect(guide).toHaveTextContent("Onboarding guide");
+    expect(guide).toHaveTextContent("Lea Martin");
+    expect(guide).toHaveTextContent("Document");
+    expect(guide).toHaveTextContent(shortDate(GUIDE.published_at as string));
+    expect(within(guide).queryByText("Restricted")).not.toBeInTheDocument();
+    // A row opens the artifact's own page.
+    expect(within(guide).getByRole("link", { name: "Onboarding guide" })).toHaveAttribute("href", "/artifacts/s1");
+    const figures = within(list).getByTestId("shared-s2");
+    expect(figures).toHaveTextContent("Marc Petit");
+    expect(figures).toHaveTextContent("Sheet");
+    expect(within(figures).getByText("Restricted")).toBeInTheDocument();
+    expect(within(figures).getByRole("link")).toHaveAttribute("href", "/artifacts/s2");
+    // A reader decides nothing: no row is ticked, nothing is kept or erased from here.
+    expect(within(list).queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Erase" })).not.toBeInTheDocument();
+
+    fireEvent.click(tab("Mine"));
+    expect(await table()).toBeInTheDocument();
+    expect(window.location.search).toBe("");
+  });
+
+  it("says that a member shared an artifact whose owner the server does not name", async () => {
+    mocks.sharedArtifacts.mockResolvedValue(page({ ...GUIDE, owner: { id: "u2", display_name: null } }));
+    window.history.replaceState(null, "", "/artifacts?tab=shared");
+    view();
+    const list = await screen.findByRole("table", { name: "Artifacts shared with you" });
+    expect(within(list).getByTestId("shared-s1")).toHaveTextContent("A member of your organisation");
+  });
+
+  it("opens on what is shared when the address asks for it", async () => {
+    window.history.replaceState(null, "", "/artifacts?tab=shared");
+    view();
+    expect(tab("Shared with me")).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("table", { name: "Artifacts shared with you" })).toBeInTheDocument();
+    expect(mocks.myArtifacts).not.toHaveBeenCalled();
+  });
+
+  it("says how an artifact gets among those shared when none is", async () => {
+    mocks.sharedArtifacts.mockResolvedValue(page());
+    view();
+    fireEvent.click(tab("Shared with me"));
+    expect(await screen.findByText("Nothing is shared with you yet")).toBeInTheDocument();
+    expect(screen.getByText(/An artifact a colleague shares with you, with one of your groups, with one of your projects or with the whole organisation is listed here\./)).toBeInTheDocument();
+    // The other list's words are not these: each tab says its own.
+    expect(screen.queryByText("Nothing kept yet")).not.toBeInTheDocument();
+  });
+
+  it("says that what is shared could not be read", async () => {
+    mocks.sharedArtifacts.mockRejectedValue(new ApiError(500, { title: "Server error", detail: "the list is down" }));
+    view();
+    fireEvent.click(tab("Shared with me"));
+    expect(await screen.findByText(/the list is down/)).toBeInTheDocument();
   });
 });

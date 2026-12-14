@@ -138,6 +138,7 @@ import skillCatalogueFile from "./skill-catalogue.json";
 import { proceduresApi } from "./procedures";
 import { mockPage } from "./paging";
 import { DECK, MEMO, WORKBOOK } from "./office-samples";
+import { artifactSharingApi, SHARED_SOURCE } from "./artifact-sharing";
 
 export { peopleOpsFixtures };
 
@@ -4157,12 +4158,25 @@ const MOCK_NOTES_V1 = "# Release notes 0.31\n\n## What is new\n\n- Ask writes do
 const MOCK_NOTES_V2 = MOCK_NOTES_V1.replace("No migration to run by hand.", "One migration runs at start-up; nothing to do by hand.");
 const MOCK_NOTES_SOURCE: Record<number, string> = { 1: MOCK_NOTES_V1, 2: MOCK_NOTES_V2 };
 const MOCK_NOTES_ID = "a-release-notes";
+/** What its discussion had read when a version was written (S95-05): references and labels, never a content. */
+const MOCK_NOTES_PROVENANCE: Artifact["provenance"] = {
+  sources: [
+    { kind: "knowledge", ref: { base: "engineering-handbook", document: "d-release-policy", version: "3" }, label: "Release policy", restricted: false },
+    { kind: "connector", ref: { connector: "github", operation: "list_pull_requests" }, label: "github · list_pull_requests", restricted: false },
+    { kind: "web", ref: { host: "semver.org" }, label: "semver.org", restricted: false },
+  ],
+  truncated: false,
+  tainted: false,
+};
 const mockNotesVersion = (version: number, minutesAgo: number): Artifact => ({
   ...artifactOf("release-notes-0-31", version, "markdown", "markdown", "text/markdown", MOCK_NOTES_SOURCE[version]!.length, "assistant:c-release-notes", "", minutesAgo),
   produced_by: { run_id: "assistant:c-release-notes", stage: null, attempt: null, agent: null, agent_version: null },
+  provenance: MOCK_NOTES_PROVENANCE,
+  restricted: false,
 });
 const mockNotes = {
   id: MOCK_NOTES_ID,
+  org: "acme",
   name: "release-notes-0-31",
   title: "Release notes 0.31",
   layout: "document" as "document" | "slides" | "sheet",
@@ -4175,11 +4189,18 @@ const mockNotes = {
   media_type: "text/markdown",
   size: MOCK_NOTES_V2.length,
   restricted: false,
+  // Shared with nobody until the demo person shares it (S95-07): the first share publishes a version.
+  shared: false,
+  published_version: null as number | null,
+  published_at: null as string | null,
   created_at: iso(60 * 50),
   updated_at: iso(60 * 49),
   versions: { items: [mockNotesVersion(2, 60 * 49), mockNotesVersion(1, 60 * 50)], meta: { has_more: false } },
 };
-/** A second kept artifact (S95-04): slides whose discussion was erased since, which only a kept one outlives. */
+/**
+ * A second kept artifact (S95-04): slides whose discussion was erased since, which only a kept one outlives. Its
+ * version is restricted (S95-05): its discussion had read a restricted base, so sharing it asks twice (S95-07).
+ */
 const MOCK_REVIEW_SOURCE = "# Quarterly review\n\nWhat shipped\n\n# Next quarter\n\n- Sharing an artifact with a colleague\n";
 const mockReview: typeof mockNotes = {
   ...mockNotes,
@@ -4192,10 +4213,27 @@ const mockReview: typeof mockNotes = {
   kept_at: iso(60 * 24 * 20),
   version: 1,
   size: MOCK_REVIEW_SOURCE.length,
+  restricted: true,
   created_at: iso(60 * 24 * 21),
   updated_at: iso(60 * 24 * 21),
   versions: {
-    items: [{ ...mockNotesVersion(1, 60 * 24 * 21), name: "quarterly-review", size: MOCK_REVIEW_SOURCE.length, produced_by: { run_id: "assistant:c-erased", stage: null, attempt: null, agent: null, agent_version: null } }],
+    items: [
+      {
+        ...mockNotesVersion(1, 60 * 24 * 21),
+        name: "quarterly-review",
+        size: MOCK_REVIEW_SOURCE.length,
+        produced_by: { run_id: "assistant:c-erased", stage: null, attempt: null, agent: null, agent_version: null },
+        restricted: true,
+        provenance: {
+          sources: [
+            { kind: "knowledge", ref: { base: "board-minutes", document: "d-q3", version: "1" }, label: "Board minutes", restricted: true },
+            { kind: "file", ref: { file: "f-roadmap" }, label: "roadmap.xlsx", restricted: false },
+          ],
+          truncated: false,
+          tainted: true,
+        },
+      },
+    ],
     meta: { has_more: false },
   },
 };
@@ -4214,7 +4252,7 @@ const mockNotesMessages = [
 /** A version of the demo's artifact as a file: its Markdown for `md`, a sample Office file otherwise. */
 export async function mockArtifactExport(id: string, version: number, format?: string): Promise<Blob> {
   await new Promise((resolve) => setTimeout(resolve, 40));
-  const source = MOCK_ARTIFACT_SOURCE[id]?.[version];
+  const source = (MOCK_ARTIFACT_SOURCE[id] ?? SHARED_SOURCE[id])?.[version];
   if (source === undefined) {
     const { ApiError } = await import("@/lib/api");
     throw new ApiError(404, { title: "Not found", detail: `Artifact ${id}@${version}` });
@@ -4368,6 +4406,16 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     const items = mockArtifacts.filter((a) => kept === null || String(a.kept) === kept).map(mockHeadOf);
     return structuredClone({ items, meta: { has_more: false } }) as T;
   }
+  // Sharing by grant (S95-07): who reads an artifact, the version they read, and what is shared with the person.
+  const sharing = artifactSharingApi(method, bare, body, mockArtifacts, {
+    sharing: () => (mockOrg as { artifacts_sharing?: "all" | "not_restricted" | "off" | null }).artifacts_sharing ?? "all",
+    org: mockOrg,
+    me: "u1",
+    members: memberships,
+    projects: projects.items,
+    now: () => iso(0),
+  });
+  if (sharing !== undefined) return structuredClone(sharing) as T;
   const myArtifact = /^\/artifacts\/([^/]+)(\/keep)?$/.exec(bare);
   const heldArtifact = myArtifact && mockArtifacts.find((a) => a.id === myArtifact[1]);
   if (heldArtifact && myArtifact) {
@@ -4376,8 +4424,12 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       mockArtifacts = mockArtifacts.filter((a) => a !== heldArtifact);
       return undefined as T;
     }
+    if (method === "DELETE" && heldArtifact.shared) {
+      // Others read it: it stays kept for them until its owner stops sharing it (S95-06).
+      throw new ApiError(409, { title: "State conflict", detail: "this artifact is shared: stop sharing it first", code: "shared" });
+    }
     if (method === "DELETE" && heldArtifact.kept && !heldArtifact.origin_exists) {
-      throw new ApiError(409, { title: "State conflict", detail: "the discussion that wrote this artifact no longer exists: it stays kept until you erase it" });
+      throw new ApiError(409, { title: "State conflict", detail: "the discussion that wrote this artifact no longer exists: it stays kept until you erase it", code: "discussion_gone" });
     }
     if (method === "PUT" && !heldArtifact.kept) heldArtifact.kept_at = iso(0);
     if (method === "DELETE") heldArtifact.kept_at = null;

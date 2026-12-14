@@ -76,6 +76,10 @@ const PAGES = [
   "/activity",
   // What the person kept of what Ask wrote (S95-04).
   "/artifacts",
+  // What is shared with them, an artifact's own page as a reader reads it and as its owner does (S95-07).
+  "/artifacts?tab=shared",
+  "/artifacts/a-onboarding-guide",
+  "/artifacts/a-release-notes",
   "/skills/onboarding-procedure",
   "/p/billing-api/agents",
   "/p/billing-api/agents/pin",

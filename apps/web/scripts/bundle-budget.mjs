@@ -143,7 +143,10 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // it on demand would not lower a total that counts every chunk.
 // 2026-12-14 (S95-03, ADR 0293 and 0295): 4060 -> 4085 kB. 4072 measured on the merge with main: the artifact cards
 // and the preview panel of Ask, on the viewers already shipped, with their messages. No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4085);
+// 2026-12-14 (S95-07, ADR 0295 §7 to §11): 4085 -> 4130 kB. 4117 measured on the merge with main: the share dialog (on
+// the pickers every form uses), the artifact's own page, what is shared with the person, the organisation's sharing
+// card and their English and French messages, 32 kB when they were written. No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4130);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

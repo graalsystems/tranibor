@@ -79,7 +79,7 @@ at the end of its retention, the artifact is erased with it. To hold on to one, 
 
 1. Open the artifact's preview and press **Keep**. The button stays pressed, and the line beside it says that
    the artifact is kept.
-2. Open **Artifacts** in the navigation, under Ask. The page lists what you kept, the last written first, with
+2. Open **Artifacts** in the navigation, under Ask. Its **Mine** tab lists what you kept, the last written first, with
    its layout, its latest version and when it was last written. A **Restricted** mark says that its latest
    version was written after the discussion read restricted content.
 3. Press an artifact's title to open it in the same preview: its versions, its source and its downloads.
@@ -92,6 +92,49 @@ at the end of its retention, the artifact is erased with it. To hold on to one, 
 
 A kept artifact stays until you erase it, or until you press **Erase everything about me** in that assistant,
 which erases every artifact it wrote for you, kept or not. Keeping does not share it: nobody else reads it.
+
+#### Share an artifact
+
+You share an artifact with people of your organisation, one version of it at a time. Only you share it, only you
+change it, and its readers never see the discussion that wrote it.
+
+1. Open the artifact's preview, choose the version others should read, and press **Share**.
+2. Read what the dialog says first: which version will be read, and, under **Made from**, the knowledge bases,
+   connectors, files, websites and tickets the discussion had read when that version was written. A reader gets
+   what the artifact says, whatever their own rights at those sources.
+3. Choose who reads it under **Share with**: a member (type a part of their name or address), a group, a project or
+   the whole organisation. Press **Share**. A person you name is told by a message with a link, where your
+   organisation set a channel up for it (Slack, Teams or e-mail); the message does not say the artifact's title. A
+   group, a project and the organisation are not told.
+4. **Who reads it** lists them. **Remove** stops it at once for the one you remove.
+
+**A restricted version is asked for twice.** When the discussion had read restricted content before it wrote the
+version, the dialog names the restricted sources and asks again: press **Share anyway** only if its readers may
+know what it says. Your organisation may let nothing restricted be shared, or nothing at all: the dialog says so.
+
+**A later version is yours alone until you publish it.** When you ask for a change after sharing, your readers
+still see the version you published. Open **Share** on the new version: the dialog says which one they see and what
+the new one was made from. Press **Publish version** to show them that one instead.
+
+A shared artifact stays kept. To stop keeping it, remove everyone who reads it first.
+
+#### Read what others shared with you
+
+Open **Artifacts**, then **Shared with me**. The list gives each artifact's title, who shared it, its layout, when
+it was published and a **Restricted** mark. Press one, or the link of the message you received, to open its page:
+who shared it, the version they published and its date, what it was made from, its content and its downloads. You
+read that version only: its other versions and who else reads it are its owner's alone.
+
+When an artifact is no longer shared with you, its page says that it **does not exist or is not shared with you**,
+which is also what it says of an address that never existed. The console's search box does not find artifacts yet:
+search in the two lists of this page.
+
+#### Decide what your organisation may share
+
+An administrator of the organisation chooses it in **Admin**, on the **Sharing artifacts** card: every artifact (a
+restricted version after its second confirmation), only versions that are not restricted, or nothing. The choice is
+read each time an artifact is shared and each time one is opened, so turning it down also stops what was shared
+before.
 
 ### Thumbs and feedback
 

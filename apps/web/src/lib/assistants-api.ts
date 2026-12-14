@@ -22,9 +22,12 @@ import type {
   AssistantReadiness,
   AssistantStopResult,
   AssistantUpdate,
+  ArtifactGrantCreate,
+  ArtifactGrants,
   ArtifactHead,
   ArtifactHeadDetail,
   ArtifactHeadPage,
+  ArtifactPublish,
   ConnectedAccountConnect,
   ConnectedAccountList,
   Conversation,
@@ -62,6 +65,8 @@ import type {
   SuggestionList,
   WaitingList,
   PluginAssistantList,
+  SharedArtifactDetail,
+  SharedArtifactPage,
   SubjectErasure,
   StopRequest,
   SubjectErasureRequest,
@@ -74,13 +79,33 @@ import type {
   UserErasure,
   WebhookSecret,
 } from "@tranibor/contracts/api";
+import type { Artifact } from "@tranibor/contracts/schemas";
 import { API_BASE, ApiError, fileAt, IS_MOCK, problemOf, request } from "./api";
 import { embedHeaders } from "./embed-token";
 
 /** The formats a version of an artifact is exported to (S95-03, `GET /artifacts/{id}/versions/{version}/export`). */
 export type ExportFormat = "pptx" | "docx" | "xlsx" | "md";
 
-export type { ArtifactHead, ArtifactHeadDetail, ArtifactHeadPage, MessageArtifact } from "@tranibor/contracts/api";
+export type {
+  ArtifactGrant,
+  ArtifactGrantCreate,
+  ArtifactGrants,
+  ArtifactHead,
+  ArtifactHeadDetail,
+  ArtifactHeadPage,
+  ArtifactSharingRefused,
+  MessageArtifact,
+  SharedArtifact,
+  SharedArtifactDetail,
+  SharedArtifactPage,
+} from "@tranibor/contracts/api";
+
+/** What `GET /artifacts/{id}` answers (S95-06): its owner's view, or the view of a reader of its published version. */
+export type ArtifactRead = ArtifactHeadDetail | SharedArtifactDetail;
+/** Whether the caller is a reader of the artifact, who is shown its published version and decides nothing. */
+export const isShared = (read: ArtifactRead): read is SharedArtifactDetail => read.access === "reader";
+/** The name of who shared an artifact, when the server gives one: it gives no address in its place, so a reader may be told none. */
+export const ownerName = (owner: { display_name?: string | null }): string | null => owner.display_name?.trim() || null;
 
 export type {
   AgentReach,
@@ -376,8 +401,13 @@ export const assistantsApi = {
    * API re-encoded it (no metadata). A document has no such address (404).
    */
   conversationImageUrl: (id: string, file: string) => `${API_BASE}/me/conversations/${enc(id)}/files/${enc(file)}/content`,
-  /** An artifact the person holds (ADR 0295) and its versions, the newest first, as the server numbered them. */
-  artifact: (id: string) => request<ArtifactHeadDetail>(`/artifacts/${enc(id)}`),
+  /**
+   * An artifact (ADR 0295), as the server shows it to the caller (`access`): to its owner, the head and its
+   * versions, the newest first, as the server numbered them; to a reader, its published version and who holds it.
+   */
+  artifact: (id: string) => request<ArtifactRead>(`/artifacts/${enc(id)}`),
+  /** One version: what it is, what it was made from (`provenance`) and whether it is restricted; never its content. */
+  artifactVersion: (id: string, version: number) => request<Artifact>(`/artifacts/${enc(id)}/versions/${version}`),
   /**
    * Where a version is served as a file (S95-03), for a download link: a pptx, docx or xlsx laid out from its
    * Markdown, or `md`, the source; without `format`, the layout's own.
@@ -412,6 +442,20 @@ export const assistantsApi = {
   unkeepArtifact: (id: string) => request<ArtifactHead>(`/artifacts/${enc(id)}/keep`, { method: "DELETE" }),
   /** Erases the artifact, every version of it. */
   deleteArtifact: (id: string) => request<void>(`/artifacts/${enc(id)}`, { method: "DELETE" }),
+  /** What others shared with the person (S95-06, ADR 0295 §9), the last published first: never their own. */
+  sharedArtifacts: (page: { cursor?: string; limit?: number } = {}) =>
+    request<SharedArtifactPage>(`/me/artifacts/shared${query({ cursor: page.cursor, limit: page.limit?.toString() })}`),
+  /** Who the artifact is shared with, the version they read and what the organisation lets be shared: its owner's. */
+  artifactGrants: (id: string) => request<ArtifactGrants>(`/artifacts/${enc(id)}/grants`),
+  /**
+   * Shares it with one subject. The first share publishes a version and keeps the artifact; a restricted version is
+   * refused (409 `restricted_confirmation_required`) until `confirm_restricted` is given.
+   */
+  shareArtifact: (id: string, body: ArtifactGrantCreate) => request<ArtifactGrants>(`/artifacts/${enc(id)}/grants`, post(body)),
+  /** Removes one grant: its subject is answered 404 at the next request. */
+  unshareArtifact: (id: string, grant: string) => request<void>(`/artifacts/${enc(id)}/grants/${enc(grant)}`, { method: "DELETE" }),
+  /** The version its readers read from now on; the same confirmation as a share for a restricted one. */
+  publishArtifact: (id: string, body: ArtifactPublish) => request<ArtifactHead>(`/artifacts/${enc(id)}/publish`, post(body)),
   deleteConversationFile: (id: string, file: string) =>
     request<void>(`/me/conversations/${enc(id)}/files/${enc(file)}`, { method: "DELETE" }),
   /** The Research switch (S63-77, ADR 0239): starts the research run, the person's own session only. */

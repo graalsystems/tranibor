@@ -126,8 +126,10 @@ export function KeptArtifacts() {
               run: async (chosen) => {
                 const done = await onEach(chosen, titleOf, (head) =>
                   assistantsApi.unkeepArtifact(head.id).catch((error: unknown) => {
-                    // The server refuses once the discussion is gone: said in the person's language.
-                    if (error instanceof ApiError && error.status === 409) throw new Error(t("shell.artifacts.unkeepRefused"));
+                    // The server refuses while others read it, and once the discussion is gone: said in the person's language.
+                    const code = error instanceof ApiError ? error.problem.code : undefined;
+                    if (code === "shared") throw new Error(t("shell.artifacts.unkeepShared"));
+                    if (code === "discussion_gone") throw new Error(t("shell.artifacts.unkeepRefused"));
                     throw error;
                   }),
                 );
