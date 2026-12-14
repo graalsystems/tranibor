@@ -111,6 +111,17 @@ def _own(ctx: Context, listed: person_artifacts.Listed) -> dict[str, Any]:
     }
 
 
+def _told_to_a_reader(head: Any, owner_name: str | None) -> dict[str, Any]:
+    """What a READER is told of the head itself, in a listing and in a read: its title, its layout and who
+    holds it. The one place this module takes them from. An owner with no name is `null`: an address is
+    never put in its place."""
+    return {
+        "title": head.title or head.name,
+        "layout": _layout(head.layout),
+        "owner": owner_name or None,
+    }
+
+
 def _shared(ctx: Context, shown: person_artifacts.SharedListed) -> dict[str, Any]:
     """An artifact shared with the caller (ADR 0295 §9): its PUBLISHED version and who holds it, built from
     named fields. Nothing else of the head: not its name's discussion, its other versions or whether it has
@@ -119,13 +130,11 @@ def _shared(ctx: Context, shown: person_artifacts.SharedListed) -> dict[str, Any
     return {
         "id": head.id,
         "access": "reader",
-        "title": head.title or head.name,
-        "layout": _layout(head.layout),
+        **_told_to_a_reader(head, shown.owner_name),
         "type": published.type,
         "version": published.version,
         "size": published.size,
         "restricted": bool(published.restricted),
-        "owner": shown.owner_name,
         "published_at": _moment(head.published_at),
         "console_url": _url(ctx, head.id),
     }
@@ -262,8 +271,6 @@ async def _read_a_persons(ctx: Context, arguments: dict[str, Any]) -> tuple[str,
     structured: dict[str, Any] = {
         "id": head.id,
         "access": opened.access.value,
-        "title": head.title or head.name,
-        "layout": _layout(head.layout),
         "version": row.version,
         "type": row.type,
         "media_type": row.media_type,
@@ -282,14 +289,16 @@ async def _read_a_persons(ctx: Context, arguments: dict[str, Any]) -> tuple[str,
     if opened.is_owner:
         structured |= {
             "name": head.name,
+            "title": head.title or head.name,
+            "layout": _layout(head.layout),
             "latest_version": latest,
             "kept": head.kept_at is not None,
             "published_version": head.published_version,
         }
         whose = "yours"
     else:
-        structured["owner"] = opened.owner_name
-        whose = f"shared by {opened.owner_name or 'a member'}, its published version"
+        structured |= _told_to_a_reader(head, opened.owner_name)
+        whose = f"shared by {structured['owner'] or 'a member'}, its published version"
     marks = [
         row.type,
         "converted to text" if converted else "",

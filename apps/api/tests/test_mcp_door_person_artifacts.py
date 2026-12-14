@@ -404,7 +404,7 @@ async def test_a_reader_lists_and_reads_the_published_version_and_no_other(
         1,
         "Launch plan",
     )
-    assert shared["owner"] == (holder.display_name or holder.email)
+    assert holder.display_name and shared["owner"] == holder.display_name
     assert (await _listed(door, token, scope="mine"))["artifacts"] == []
     assert (await _listed(door, token, scope="shared"))["artifacts"] == [shared]
 
@@ -423,7 +423,15 @@ async def test_a_reader_lists_and_reads_the_published_version_and_no_other(
     assert [source["label"] for source in read["made_from"]] == ["example.org handbook", "CRM: deals"]
     assert (await _read(door, token, id=head, version=1))["structuredContent"] == read
     everything = json.dumps([listing, answer])
-    for word in ("OCELOTHERON", ORIGIN, grant, "list_deals", "Notes", (await _revisions(head))[1].digest):
+    for word in (
+        "OCELOTHERON",
+        ORIGIN,
+        grant,
+        "list_deals",
+        "Notes",
+        (await _revisions(head))[1].digest,
+        OWNER,
+    ):
         assert word not in everything, word
 
     # The first read of the version left the row the console's leaves, once (ADR 0295 §11).
@@ -438,6 +446,39 @@ async def test_a_reader_lists_and_reads_the_published_version_and_no_other(
     assert [row.id for row in await _rows(ArtifactGrant, head_id=head)] == [grant]
     (kept,) = await _rows(ArtifactHead, id=head)
     assert kept.published_version == 1
+
+
+@pytest.mark.parametrize("nameless", [None, ""])
+async def test_an_owner_with_no_name_is_null_to_a_reader(
+    client: AsyncClient,
+    admin: str,
+    enter: Enter,
+    door: AsyncClient,
+    store: FakeObjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+    nameless: str | None,
+) -> None:
+    """What the door says when the service has no name to give for the owner: `null`, and "a member" in the
+    text. It puts no address in its place."""
+    from tranibor_api.services import person_artifacts
+
+    async def no_names(_session: Any, heads: list[Any]) -> dict[str, str | None]:
+        return {head.owner_user_id: nameless for head in heads}
+
+    owner = await enter(OWNER, org_role="contributor")
+    reader = await enter(READER)
+    head = await _plan(store)
+    await _shared_with(owner, head, READER)
+    token = await _token(reader, "mcp:read")
+    monkeypatch.setattr(person_artifacts, "_names", no_names)
+
+    listed = (await _tool(door, token, "list_artifacts"))["result"]
+    (shared,) = listed["structuredContent"]["artifacts"]
+    read = await _read(door, token, id=head)
+    assert shared["owner"] is None and read["structuredContent"]["owner"] is None
+    for answer in (listed, read):
+        assert "shared by a member" in answer["content"][0]["text"]
+        assert OWNER not in json.dumps(answer)
 
 
 async def test_everyone_else_is_answered_as_for_an_artifact_that_does_not_exist(
