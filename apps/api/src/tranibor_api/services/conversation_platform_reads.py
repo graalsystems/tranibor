@@ -287,9 +287,17 @@ SOURCE_PHRASES: dict[str, str] = {
     "ask.source.whats_waiting": "What waits for you",
     "ask.source.decisions_waiting": "Decisions waiting for you",
     "ask.source.tickets_found": "Tickets found",
+    "ask.source.tickets_found_in": "Tickets found in {project}",
+    "ask.source.ticket_found": "Ticket found: {key}",
+    "ask.source.no_ticket_found": "No ticket found",
+    "ask.source.no_ticket_found_in": "No ticket found in {project}",
     "ask.source.tickets_waiting": "Tickets waiting for a person",
+    "ask.source.tickets_waiting_in": "Tickets waiting for a person in {project}",
     "ask.source.projects": "Your projects",
     "ask.source.workflows_found": "Workflows found",
+    "ask.source.workflows_in": "Workflows of {project}",
+    "ask.source.workflow_found": "Workflow {workflow} of {project}",
+    "ask.source.no_workflow_found": "No workflow found",
     "ask.source.project": "Project {project}",
     "ask.source.workflow_of": "How {project} works",
     "ask.source.changes_since": "What changed since {since}",
@@ -310,24 +318,58 @@ def _run_title(structured: dict[str, Any]) -> tuple[str, dict[str, str]]:
     return "ask.source.run_no_stage", {"status": status}
 
 
+def _tickets_title(
+    structured: dict[str, Any], waiting: bool, projects: str
+) -> tuple[str, dict[str, str], str]:
+    """A ticket search's source: what it found and where, never the words searched. The source is journaled
+    (`turn.source`) and a journal row holds labels, never the words of the person's question (ADR 0235 §5,
+    ADR 0236 §3), which may carry an address or a secret. It opens the one ticket found, else the searched
+    project's tickets, else the projects (S63-144)."""
+    found = [r for r in structured.get("work_items") or [] if isinstance(r, dict) and not r.get("restricted")]
+    project = str(structured.get("project_name") or "")
+    where = {"project": project} if project else {}
+    suffix = "_in" if project else ""
+    url = _path(structured) or projects
+    if waiting:
+        return f"ask.source.tickets_waiting{suffix}", where, url
+    if not found:
+        return f"ask.source.no_ticket_found{suffix}", where, url
+    if len(found) == 1 and found[0].get("key"):
+        return "ask.source.ticket_found", {"key": str(found[0]["key"])}, _path(found[0]) or url
+    return f"ask.source.tickets_found{suffix}", where, url
+
+
+def _workflows_title(structured: dict[str, Any], projects: str) -> tuple[str, dict[str, str], str]:
+    """A workflow search's source (S63-103), without its words for the same reason: it opens the one workflow
+    found, else the workflows of the project they all belong to, else the projects (S63-144)."""
+    found = [w for w in structured.get("workflows") or [] if isinstance(w, dict)]
+    if not found:
+        phrase = "workflows_found" if structured.get("templates") else "no_workflow_found"
+        return f"ask.source.{phrase}", {}, projects
+    project, url = str(found[0].get("project_name") or ""), _path(found[0])
+    if project and len(found) == 1:
+        return "ask.source.workflow_found", {"workflow": str(found[0]["name"]), "project": project}, url
+    if project and len({w.get("project") for w in found}) == 1:
+        return "ask.source.workflows_in", {"project": project}, url.rpartition("/")[0]
+    return "ask.source.workflows_found", {}, projects
+
+
 def _list_title(
     tool: str, structured: dict[str, Any], arguments: Mapping[str, Any], console: str
 ) -> tuple[str, dict[str, str], str] | None:
     """The source line of a list read, in words a person knows, as a catalogue key and what fills it, and the
     console page that shows the same."""
+    projects = f"{console}/projects" if console else ""
     if tool == "whats_waiting":
         return "ask.source.whats_waiting", {}, f"{console}/inbox" if console else ""
     if tool == "get_pending_decision":  # the list form: the single one is a ticket's own source
         return "ask.source.decisions_waiting", {}, f"{console}/inbox" if console else ""
     if tool == "search_work_items":
-        # A fixed title: the source is journaled (`turn.source`) and a journal row holds labels, never the
-        # words of the person's question (ADR 0235 §5, ADR 0236 §3), which may carry an address or a secret.
-        waiting = arguments.get("waiting_for_human")
-        return ("ask.source.tickets_waiting" if waiting else "ask.source.tickets_found"), {}, ""
+        return _tickets_title(structured, bool(arguments.get("waiting_for_human")), projects)
     if tool == "list_projects":
-        return "ask.source.projects", {}, f"{console}/projects" if console else ""
-    if tool == "list_workflows":  # S63-103's reader; fixed title, for the same reason as a ticket search
-        return "ask.source.workflows_found", {}, ""
+        return "ask.source.projects", {}, projects
+    if tool == "list_workflows":
+        return _workflows_title(structured, projects)
     project = structured.get("project_name") or structured.get("project")  # the slug only without a name
     if tool == "project_overview" and project:
         return "ask.source.project", {"project": str(project)}, _path(structured)
@@ -335,7 +377,10 @@ def _list_title(
         return "ask.source.workflow_of", {"project": str(project)}, _path(structured)
     if tool == "whats_changed":
         since = str(structured.get("since") or "")[:10]
-        return ("ask.source.changes_since", {"since": since}, "") if since else ("ask.source.changes", {}, "")
+        url = _path(structured) or projects
+        return (
+            ("ask.source.changes_since", {"since": since}, url) if since else ("ask.source.changes", {}, url)
+        )
     return None
 
 

@@ -20,6 +20,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
+from urllib.parse import quote
 
 from pydantic import ValidationError
 from sqlalchemy import exists, func, or_, select
@@ -460,8 +461,10 @@ async def _list_workflows(ctx: Context, arguments: dict[str, Any]) -> tuple[str,
         workflows.append(
             {
                 "project": _name(org, project),
+                "project_name": project.name,
                 "name": row.name,
                 "version": row.version,
+                "console_url": _url(ctx, project, f"/workflows/{quote(row.name, safe='')}"),
                 "description": description,
                 "default": row.name == project.default_workflow,
             }
@@ -642,7 +645,15 @@ async def _search_work_items(ctx: Context, arguments: dict[str, Any]) -> tuple[s
             for t in found
         ],
     )
-    return text, {"work_items": found}
+    # The one project searched, and the page that lists its tickets (S63-144).
+    one: dict[str, str] = {}
+    if len(targets) == 1:
+        one = {
+            "project": label,
+            "project_name": targets[0][0].name,
+            "console_url": _url(ctx, targets[0][0], "/items"),
+        }
+    return text, {**one, "work_items": found}
 
 
 async def _get_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
@@ -1331,7 +1342,11 @@ async def _whats_changed(ctx: Context, arguments: dict[str, Any]) -> tuple[str, 
         shown, total = await _changes_of_item(ctx, item, project, org, since, limit)
         scope = f"work item {item.tracker_key}"
         total_known: int | None = total
-        one: dict[str, str] = {"project": _name(org, project), "project_name": project.name}
+        one: dict[str, str] = {
+            "project": _name(org, project),
+            "project_name": project.name,
+            "console_url": _url(ctx, project, f"/items/{item.id}"),
+        }
     else:
         if arguments.get("project") or ctx.project is not None:
             projects = [await _project(ctx, arguments)]
@@ -1339,7 +1354,13 @@ async def _whats_changed(ctx: Context, arguments: dict[str, Any]) -> tuple[str, 
             projects = await _visible_projects(ctx)
         shown, total_known = await _changes_of_projects(ctx, projects, since, limit)
         scope = f"{len(projects)} project(s)" if len(projects) != 1 else _name(projects[0][1], projects[0][0])
-        one = {"project": scope, "project_name": projects[0][0].name} if len(projects) == 1 else {}
+        one = {}
+        if len(projects) == 1:
+            one = {
+                "project": scope,
+                "project_name": projects[0][0].name,
+                "console_url": _url(ctx, projects[0][0]),
+            }
     truncated = total_known is None or total_known > len(shown)
     text = _lines(
         f"{len(shown)} change(s) in {scope} since {since.isoformat()} (newest first"
