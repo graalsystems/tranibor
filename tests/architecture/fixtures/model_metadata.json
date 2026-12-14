@@ -14427,6 +14427,152 @@
    ]
   ]
  },
+ "output_publications": {
+  "columns": [
+   {
+    "name": "org_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "owner_user_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "work_item_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "name",
+    "type": "String(length=128)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "workflow",
+    "type": "String(length=128)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "version",
+    "type": "Integer()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "withdrawn",
+    "type": "Json()",
+    "nullable": false,
+    "default": "<function list>",
+    "server_default": null
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   },
+   {
+    "name": "created_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   },
+   {
+    "name": "updated_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_output_publications_org_id_organizations"
+   ],
+   [
+    [
+     "owner_user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_output_publications_owner_user_id_users"
+   ],
+   [
+    [
+     "work_item_id"
+    ],
+    [
+     "work_items.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_output_publications_work_item_id_work_items"
+   ]
+  ],
+  "uniques": [
+   [
+    "uq_output_publications_owner",
+    [
+     "work_item_id",
+     "name",
+     "owner_user_id"
+    ]
+   ]
+  ],
+  "checks": [],
+  "indexes": [
+   [
+    "ix_output_publications_org_id",
+    [
+     "output_publications.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_output_publications_owner_user_id",
+    [
+     "output_publications.owner_user_id"
+    ],
+    false
+   ],
+   [
+    "ix_output_publications_work_item_id",
+    [
+     "output_publications.work_item_id"
+    ],
+    false
+   ]
+  ]
+ },
  "owner_tickets": {
   "checks": [],
   "columns": [
