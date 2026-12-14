@@ -80,6 +80,14 @@ function ProjectRouting({
       events={options.events}
       connectors={options.connectors}
       noConnector={t("project.notices.noConnector")}
+      webhooks={{
+        signed: options.signed_webhooks ?? [],
+        mint: async (destination) => {
+          const { key } = await api.mintNoticeSigningKey(slug, destination);
+          void client.invalidateQueries({ queryKey: ["notice-options", slug] });
+          return key;
+        },
+      }}
       onSave={async (routing) => {
         await write((latest) => ({ notify: { ...latest.notify, ...routing } }));
         await client.invalidateQueries({ queryKey: ["notice-options", slug] });

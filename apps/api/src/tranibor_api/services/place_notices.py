@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters import build
 from tranibor_adapters.errors import NotReachableError
 from tranibor_core import Message, utcnow
+from tranibor_core.domain import NoticeReference
 from tranibor_core.restricted import WITHHELD, is_marked
 
 from ..db.models import HumanRequest, Organization, PlaceNotice, Project, WorkItem
@@ -95,6 +96,7 @@ async def tell_project(  # noqa: PLR0913 - a notice, field by field, keyword-onl
             "line": WITHHELD if item is not None and is_marked(item) else line,
             "url": url,
             "severity": severity,
+            "level": level,
             "refs": {name: value for name, value in refs.items() if value},
         }
         async with session.begin_nested(), in_platform_scope(session):
@@ -223,19 +225,18 @@ async def send(session: AsyncSession, organisation: Organization, route: Route, 
     from ..secret_store import resolved_configuration
     from .egress import egress_scope
 
-    connector = route.connector
     configuration = await resolved_configuration(
         session,
         organisation.id,
-        connector.kind,
-        connector.type,
-        connector.config,
-        connector.secret_refs,
+        route.kind,
+        route.type,
+        route.config,
+        route.secret_refs,
         route.secret_ref,
     )
     sender = _SENDERS[0] if _SENDERS else _send
     async with egress_scope(session, organisation, "api", "project.notice"):
-        await sender(connector.kind, connector.type, configuration, route.address, message)
+        await sender(route.kind, route.type, configuration, route.address, message)
 
 
 async def _deliver(session: AsyncSession, notice: PlaceNotice, now: datetime) -> str:
@@ -253,6 +254,15 @@ async def _deliver(session: AsyncSession, notice: PlaceNotice, now: datetime) ->
     if organisation is None or route is None:
         _outcome(notice, "withdrawn", now)
         return UNDELIVERED
+    message.notice = NoticeReference(
+        id=notice.id,
+        event=notice.event,
+        organisation=organisation.slug,
+        project=project.slug if project is not None else None,
+        finding_severity=level if (level := notice.payload.get("level")) in notice_routes.LEVELS else None,
+        refs=notice.payload.get("refs") or {},
+        created_at=notice.created_at,
+    )
     try:
         await send(session, organisation, route, message)
     except NotReachableError:

@@ -295,6 +295,131 @@ async def test_a_destination_is_tried_as_it_is_saved(
     assert answer["outcome"] == "failed" and "channel_not_found" in answer["detail"]
 
 
+HOOK = {"name": "hook", "webhook": "https://hooks.partner.example/in"}
+
+
+async def _open_host(project: dict[str, Any], status: str = "allowed") -> None:
+    from tranibor_api.db.models import OrgEgressRule
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        session.add(OrgEgressRule(org_id=project["org_id"], host="hooks.partner.example", status=status))
+
+
+@pytest.mark.parametrize("mode", ["enforce", "warn", "off"])
+async def test_a_project_s_webhook_needs_a_host_the_organisation_opened(
+    client: AsyncClient, project: dict[str, Any], mode: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Whatever the mode of the list: it is the one word an administrator has on this URL."""
+    from tranibor_api.services import egress
+
+    monkeypatch.setattr(egress, "mode_of", lambda *_: mode)
+    refused = await _save(client, project, destinations=[HOOK])
+    assert refused.status_code == 422 and "hooks.partner.example:443" in refused.text
+    await _open_host(project)
+    assert (await _save(client, project, destinations=[HOOK])).status_code == 200
+    other_port = {**HOOK, "webhook": "https://hooks.partner.example:8443/in"}
+    assert (await _save(client, project, destinations=[other_port])).status_code == 422
+
+
+async def test_a_project_s_webhook_is_signed_by_a_key_shown_once(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    """The whole way: the notice queued, then one signed document at the receiver, under the key minted."""
+    import httpx
+    from tranibor_adapters.http.signature import signature
+    from tranibor_adapters.notify.webhook import WebhookNotifier
+    from tranibor_api.db.models import AuditLog
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import place_notices
+
+    posts: list[httpx.Request] = []
+
+    def receive(request: httpx.Request) -> httpx.Response:
+        posts.append(request)
+        return httpx.Response(204)
+
+    async def sender(
+        kind: str, type_name: str, config: dict[str, Any], address: str, message: Message
+    ) -> None:
+        assert (kind, type_name, config.pop("public_only")) == ("notify", "webhook", True)
+        notifier = WebhookNotifier(
+            url=config["url"],
+            signing_key=config.get("signing_key", ""),
+            transport=httpx.MockTransport(receive),
+        )
+        await notifier.send(address, message)
+
+    place_notices.set_sender(sender)
+    try:
+        await _open_host(project)
+        path = f"/api/v1/projects/{project['id']}"
+        mint = f"{path}/notice-destinations/hook/signing-key"
+        assert (await client.post(mint)).status_code == 422, "not saved yet"
+        rules = [{"events": ["finding.*"], "to": ["hook"]}]
+        assert (await _save(client, project, destinations=[HOOK, TEAM], rules=rules)).status_code == 200
+        unsigned = (await client.post(f"{path}/notice-destinations/hook/test")).json()
+        assert unsigned["outcome"] == "failed" and "signing key" in unsigned["detail"]
+        assert posts == []
+
+        first = (await client.post(mint)).json()
+        minted = (await client.post(mint)).json()
+        assert (first["version"], minted["version"]) == (1, 2) and first["key"] != minted["key"]
+        assert (await client.post(f"{path}/notice-destinations/team/signing-key")).status_code == 422
+        options = await client.get(f"{path}/notice-options")
+        assert options.json()["signed_webhooks"] == ["hook"]
+        assert minted["key"] not in options.text + (await client.get(path)).text
+
+        await _tell(project, notice_events.FINDING_RECORDED, level="critical")
+        await _deliver()
+        (post,) = posts
+        sent = post.headers["X-Tranibor-Signature"]
+        stamp = float(sent.split(",")[0].removeprefix("t="))
+        assert sent == signature(minted["key"], post.content, now=stamp)
+        (notice,) = await _history(client, project)
+        assert post.headers["Idempotency-Key"] == notice["id"] and notice["status"] == "sent"
+        assert b'"project":"routed"' in post.content and b'"finding_severity":"critical"' in post.content
+
+        async with session_scope(orgs="*") as session:
+            audited = (await session.execute(select(AuditLog))).scalars().all()
+            assert minted["key"] not in str([vars(row) for row in audited])
+
+        await _save(client, project, destinations=[TEAM])
+        await _save(client, project, destinations=[HOOK])
+        options = await client.get(f"{path}/notice-options")
+        assert options.json()["signed_webhooks"] == [], "declared again, it waits for a key of its own"
+    finally:
+        place_notices.set_sender(None)
+
+
+async def test_a_host_closed_since_receives_nothing_more(
+    client: AsyncClient, project: dict[str, Any], tool: list[Any]
+) -> None:
+    from tranibor_api.db.models import OrgEgressRule
+    from tranibor_api.db.session import session_scope
+
+    await _open_host(project)
+    await _save(client, project, destinations=[HOOK], rules=[{"events": ["*"], "to": ["hook"]}])
+    async with session_scope(orgs="*") as session:
+        for rule in (await session.execute(select(OrgEgressRule))).scalars():
+            rule.status = "requested"
+    await _tell(project, notice_events.DECISION_NEEDED)
+    await _deliver()
+    assert tool == []
+    (notice,) = await _history(client, project)
+    assert (notice["status"], notice["outcome"]) == ("undelivered", "withdrawn")
+
+
+async def test_the_organisation_declares_its_webhook_as_a_connector(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    await _open_host(project)
+    refused = await client.put(RULES, json={"destinations": [HOOK]})
+    assert refused.status_code == 422 and "as a connector" in refused.text
+    both = await _save(client, project, destinations=[{**HOOK, "connector": "slack-acme"}])
+    assert both.status_code == 422 and "one of the two" in both.text
+
+
 async def test_a_title_restricted_since_leaves_the_history(
     client: AsyncClient, project: dict[str, Any], tool: list[Any]
 ) -> None:
@@ -329,6 +454,7 @@ async def test_the_organisation_s_rules_are_its_administrator_s(
             await lea.get(f"{ORG}/notices"),
             await lea.post(f"{ORG}/notice-destinations/team/test"),
             await lea.post(f"/api/v1/projects/{project['id']}/notice-destinations/team/test"),
+            await lea.post(f"/api/v1/projects/{project['id']}/notice-destinations/hook/signing-key"),
         ]
     finally:
         await lea.aclose()

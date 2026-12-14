@@ -828,6 +828,36 @@ export type LocalStatus = {
   open_url?: string | null;
 };
 
+/** What the platform posts to a `notify/webhook` (ADR 0294 §5). It is signed: `X-Tranibor-Signature: t=<unix>,v1=<hex HMAC-SHA256 of "<t>.<body>">`. It holds references, a title and a link: no evidence, no question, no log. A decision is taken in the console, never from an answer to this document. */
+export type NoticeWebhook = {
+  /** The shape's version: a field removed or given another meaning is another one; a receiver ignores a field it does not know. */
+  version: 1;
+  /** The notice's identity, also in `Idempotency-Key`. A delivery is at least once: a second document with this id is the same notice. */
+  id: string;
+  /** `work_item.decision_needed`, `finding.recorded`, a plugin's own, or `notice.test` for the console's test. */
+  event: string;
+  /** The organisation's slug. */
+  organisation: string;
+  /** The project's slug; null for the organisation's own events. */
+  project: string | null;
+  /** The tone of the notice. */
+  severity: "info" | "success" | "warning" | "error";
+  /** The severity of the finding the notice is about; null for any other event. */
+  finding_severity: "low" | "medium" | "high" | "critical" | null;
+  /** Words the platform chose, and references. */
+  title: string;
+  /** The one free text: the title of a work item or of a finding, `Withheld` when its work item is restricted. */
+  line: string;
+  /** Identifiers the API reads: `work_item_id`, `request_id`. */
+  refs: {
+    [key: string]: string;
+  };
+  /** The page of the console. */
+  url: string | null;
+  /** When the event happened, whatever the attempt. */
+  created_at: string;
+};
+
 /** A tool as the MCP client reads a `tools/list` entry. */
 export type OutpostAnswerTool = {
   name: string;
@@ -1827,10 +1857,12 @@ export type Project = {
   /** Cluster reference (executor). */
   cluster?: string;
   notify?: {
-    /** Places several people read, each through a connector of the organisation available to the project (ADR 0294). Empty: the project's own `notify` connector, with `slack_channel` or `emails`, takes every event. */
+    /** Places several people read, each through a connector of the organisation available to the project, or a webhook of the project's own (ADR 0294). Empty: the project's own `notify` connector, with `slack_channel` or `emails`, takes every event. */
     destinations?: Array<{
       name: string;
-      connector: string;
+      connector?: string;
+      /** One of `connector` and `webhook` is given, never both. A URL that takes the signed document of `notice-webhook.schema.json`, in place of a connector. A project only, and only to a host the organisation's egress list opens. */
+      webhook?: string;
       /** What the connector's type asks to know where to post: a channel, a list of addresses, or nothing. */
       target?: {
         [key: string]: unknown;
@@ -2941,6 +2973,7 @@ export type ChoregosContract =
   | HumanDecision
   | InboundEvent
   | LocalStatus
+  | NoticeWebhook
   | OutpostAnswer
   | OutpostAuditLine
   | OutpostCall

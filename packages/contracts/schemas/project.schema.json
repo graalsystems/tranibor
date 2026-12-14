@@ -90,13 +90,13 @@
       "additionalProperties": false,
       "properties": {
         "destinations": {
-          "description": "Places several people read, each through a connector of the organisation available to the project (ADR 0294). Empty: the project's own `notify` connector, with `slack_channel` or `emails`, takes every event.",
+          "description": "Places several people read, each through a connector of the organisation available to the project, or a webhook of the project's own (ADR 0294). Empty: the project's own `notify` connector, with `slack_channel` or `emails`, takes every event.",
           "type": "array",
           "maxItems": 20,
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["name", "connector"],
+            "required": ["name"],
             "properties": {
               "name": {
                 "type": "string",
@@ -106,6 +106,12 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 64
+              },
+              "webhook": {
+                "description": "One of `connector` and `webhook` is given, never both. A URL that takes the signed document of `notice-webhook.schema.json`, in place of a connector. A project only, and only to a host the organisation's egress list opens.",
+                "type": "string",
+                "pattern": "^https://[^\\s]+$",
+                "maxLength": 500
               },
               "target": {
                 "description": "What the connector's type asks to know where to post: a channel, a list of addresses, or nothing.",

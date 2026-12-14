@@ -56,6 +56,7 @@ export type {
   NoticeConnectors,
   NoticeDestinationTest,
   NoticeOptions,
+  NoticeSigningKey,
   NoticeRecordList,
   OrgNoticeRules,
   OrgNoticeRulesPut,

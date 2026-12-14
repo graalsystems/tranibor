@@ -9,44 +9,66 @@ kept in `organizations.settings["notices"]`.
 A project that declares no destination keeps what it had: its own `notify` connector, with `notify.emails` or
 `notify.slack_channel`, read as one destination, `DEFAULT`, that takes every event, provided something names
 where it posts: the project, or the connector itself.
+
+A project may give the URL of a WEBHOOK instead of a connector, when the organisation's egress list already
+opens its host (§4). The platform mints the key it signs with (`mint_key`), keeps it sealed, and shows it
+once.
 """
 
 from __future__ import annotations
 
+import secrets
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Final
+from urllib.parse import urlsplit
 
 from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters import spec_of
+from tranibor_adapters.errors import AdapterError
 from tranibor_adapters.notices import NoticeSpec
+from tranibor_adapters.notify.webhook import check_url
 from tranibor_contracts import ProjectConfig
 from tranibor_contracts.project import NoticeDestination, NoticeRouting, NotifyConfig
+from tranibor_core.egress import normalize_host
 from tranibor_core.notice_events import FINDING_RECORDED, Scope, matches, notice_events
+from tranibor_core.redaction import remember_secret
 
 from ..db.models import Connector, Organization, OrgConnector, Project
-from ..errors import unprocessable
+from ..errors import conflict, unprocessable
+from ..secret_store import NO_KEY_MESSAGE, get_secret_store, store_ref
 from .catalogue_rights import connector_enabled_for
 
 #: The destination of a project that declares none: its own `notify` connector.
 DEFAULT: Final = "default"
 SETTING: Final = "notices"
-_LEVELS: Final = ("low", "medium", "high", "critical")
+LEVELS: Final = ("low", "medium", "high", "critical")
 
 
 @dataclass(frozen=True, slots=True)
 class Route:
-    """A destination that can be told now: its connector as stored, and the address there."""
+    """A destination that can be told now: what carries it, as stored, and the address there."""
 
-    connector: Connector | OrgConnector
+    kind: str
+    type: str
+    config: dict[str, Any]
+    secret_refs: dict[str, str]
     address: str
+    secret_ref: str | None = None
 
-    @property
-    def secret_ref(self) -> str | None:
-        return self.connector.secret_ref if isinstance(self.connector, Connector) else None
+
+def _through(connector: Connector | OrgConnector, address: str) -> Route:
+    return Route(
+        str(connector.kind),
+        connector.type,
+        dict(connector.config or {}),
+        dict(connector.secret_refs or {}),
+        address,
+        connector.secret_ref if isinstance(connector, Connector) else None,
+    )
 
 
 def routing_of_project(project: Project) -> NotifyConfig:
@@ -76,7 +98,7 @@ def destinations_for(routing: NoticeRouting, event: str, level: str | None) -> l
 
 
 def _rank(level: str | None) -> int:
-    return _LEVELS.index(level) if level in _LEVELS else -1
+    return LEVELS.index(level) if level in LEVELS else -1
 
 
 # ───────────────────────────────── a project that declares none ─────────────────
@@ -104,7 +126,7 @@ async def _own_route(session: AsyncSession, project_id: str, notify: NotifyConfi
         named = bool(address or config.get("channel") or "webhook_url" in refs or connector.secret_ref)
     else:  # a webhook, an extension's: where it posts is its own business
         address, named = notify.slack_channel or "", True
-    return Route(connector, address) if named else None
+    return _through(connector, address) if named else None
 
 
 async def has_own_route(session: AsyncSession, project: Project) -> bool:
@@ -163,9 +185,83 @@ async def route_of(
     declared = next((d for d in routing.destinations if d.name == destination), None)
     if declared is None:
         return None
-    connector = (await connectors_for(session, organisation.id, project)).get(declared.connector)
+    if declared.webhook is not None:
+        return await _webhook_route(session, organisation, project, declared)
+    connector = (await connectors_for(session, organisation.id, project)).get(declared.connector or "")
     address = _address(connector, declared.target) if connector is not None else None
-    return Route(connector, address) if connector is not None and address is not None else None
+    return _through(connector, address) if connector is not None and address is not None else None
+
+
+# ───────────────────────────────── a project's own webhook ──────────────────────
+
+
+def key_name(project_id: str, destination: str) -> str:
+    """Where the signing key of a project's webhook is sealed, in the organisation's store."""
+    return f"notices/{project_id}/{destination}"
+
+
+async def mint_key(
+    session: AsyncSession, organisation: Organization, project: Project, destination: str, actor: str
+) -> tuple[str, int]:
+    """A new signing key for a project's webhook, and its version. The one before stops signing at once;
+    nothing reads this one back."""
+    declared = next((d for d in routing_of_project(project).destinations if d.name == destination), None)
+    if declared is None or declared.webhook is None:
+        raise unprocessable(f"`{destination}` is not a webhook of this project: save it first")
+    store = get_secret_store()
+    if not store.available():
+        raise conflict(NO_KEY_MESSAGE)
+    key = "trnotice_" + secrets.token_hex(32)
+    remember_secret(key)
+    meta = await store.put(session, organisation.id, key_name(project.id, destination), key, actor)
+    return key, meta.version
+
+
+async def signed_webhooks(session: AsyncSession, project: Project) -> list[str]:
+    """The webhooks of the project that have their key."""
+    names = {
+        key_name(project.id, d.name): d.name for d in routing_of_project(project).destinations if d.webhook
+    }
+    found = await get_secret_store().meta(session, project.org_id, list(names)) if names else {}
+    return sorted(names[name] for name in found)
+
+
+async def forget_keys(
+    session: AsyncSession, project: Project, before: NoticeRouting, after: NoticeRouting
+) -> None:
+    """Delete the key of each webhook that left: one declared again under its name gets a key of its own."""
+    kept = {d.name for d in after.destinations if d.webhook}
+    for gone in {d.name for d in before.destinations if d.webhook} - kept:
+        await get_secret_store().delete(session, project.org_id, key_name(project.id, gone))
+
+
+async def _webhook_route(
+    session: AsyncSession, organisation: Organization, project: Project | None, declared: NoticeDestination
+) -> Route | None:
+    if project is None or await _webhook_problem(session, organisation, declared.webhook or "") is not None:
+        return None
+    name = key_name(project.id, declared.name)
+    refs = (
+        {"signing_key": store_ref(name)} if declared.name in await signed_webhooks(session, project) else {}
+    )
+    return Route("notify", "webhook", {"url": declared.webhook, "public_only": True}, refs, "")
+
+
+async def _webhook_problem(session: AsyncSession, organisation: Organization, url: str) -> str | None:
+    """Why a project may not post to this URL, or `None`. The egress list must OPEN the host, whatever the
+    mode of its enforcement: that list is the only word an administrator has here."""
+    from .egress import load_policy
+
+    try:
+        parts = urlsplit(check_url(url))
+        host, port = normalize_host(parts.hostname or ""), parts.port or 443
+    except (AdapterError, ValueError) as refusal:
+        return str(refusal)
+    policy = await load_policy(session, organisation)
+    closed = policy.bounds is not None and policy.bounds.refusal(host) is not None
+    if closed or not policy.verdict(host, port, "api").ok:
+        return f"`{host}:{port}` is not open in the organisation's egress list: an administrator opens it"
+    return None
 
 
 # ───────────────────────────────── saving ───────────────────────────────────────
@@ -183,6 +279,16 @@ async def require_valid(
     part of the settings is not held hostage by a connector an administrator withdrew."""
     kept = {d.name: d for d in before.destinations} if before is not None else {}
     changed = [d for d in routing.destinations if kept.get(d.name) != d]
+    for destination in [d for d in changed if d.webhook is not None]:
+        if project is None:
+            raise unprocessable(
+                f"destination `{destination.name}`: the organisation declares its webhook as a connector"
+            )
+        organisation = await session.get(Organization, org_id)
+        assert organisation is not None
+        if (problem := await _webhook_problem(session, organisation, destination.webhook or "")) is not None:
+            raise unprocessable(f"destination `{destination.name}`: {problem}")
+    changed = [d for d in changed if d.webhook is None]
     connectors = await connectors_for(session, org_id, project) if changed else {}
     for destination in changed:
         _require_destination(destination, connectors)
@@ -195,7 +301,7 @@ async def require_valid(
 
 
 def _require_destination(destination: NoticeDestination, connectors: dict[str, OrgConnector]) -> None:
-    connector = connectors.get(destination.connector)
+    connector = connectors.get(destination.connector or "")
     if connector is None:
         raise unprocessable(
             f"destination `{destination.name}`: `{destination.connector}` is not a connector of the "

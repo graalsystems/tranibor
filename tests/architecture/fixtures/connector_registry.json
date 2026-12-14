@@ -2926,6 +2926,37 @@
   },
   {
     "capabilities": [
+      "notify"
+    ],
+    "config_schema": {
+      "properties": {
+        "url": {
+          "format": "uri",
+          "title": "URL",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "deprecated": false,
+    "dev_only": false,
+    "display": "Webhook (one signed JSON document)",
+    "has_check_config": true,
+    "has_egress": false,
+    "has_factory": true,
+    "kind": "notify",
+    "operations": [],
+    "pooled_fields": [],
+    "secret_fields": [
+      "signing_key"
+    ],
+    "type": "webhook"
+  },
+  {
+    "capabilities": [
       "chat"
     ],
     "config_schema": {

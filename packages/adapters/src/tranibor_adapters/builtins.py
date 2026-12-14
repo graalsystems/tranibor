@@ -314,6 +314,16 @@ def _teams_notifier(cfg: dict[str, Any]) -> Any:
     return TeamsNotifier(webhook_url=url)
 
 
+def _webhook_notifier(cfg: dict[str, Any]) -> Any:
+    from .notify.webhook import WebhookNotifier
+
+    return WebhookNotifier(
+        url=str(cfg.get("url") or ""),
+        signing_key=str(cfg.get("signing_key") or ""),
+        public_only=bool(cfg.get("public_only")),
+    )
+
+
 def _teams_bot(cfg: dict[str, Any]) -> Any:
     """The organisation's Teams bot. Under `TRANIBOR_FAKES=1` the real notifier runs over the process-wide
     `FakeTeamsBot`, as the webhook notifier does."""
@@ -874,6 +884,7 @@ def _register_mcp_and_notifiers() -> None:
         )
     )
     register("notify", "teams", _SHIPPED_SPECS[("notify", "teams")])(_teams_notifier)
+    register("notify", "webhook", _SHIPPED_SPECS[("notify", "webhook")])(_webhook_notifier)
     register("chat", "teams", _SHIPPED_SPECS[("chat", "teams")])(_teams_bot)
     register("notify", "email", _SHIPPED_SPECS[("notify", "email")])(
         lambda cfg: EmailNotifier(

@@ -2,6 +2,7 @@
 "use client";
 
 import { useState } from "react";
+import { CopyableValue } from "@/components/admin/copyable-value";
 import { SchemaForm, defaultValues, missingFields, type JsonSchema } from "@/components/schema-form";
 import { Button, Card, ErrorNote, Input, Select } from "@/components/ui";
 import { useMessages, type MessageKey } from "@/lib/i18n";
@@ -12,9 +13,9 @@ type NoticeEvent = NoticeOptions["events"][number];
 type Declared = Required<Pick<OrgNoticeRulesPut, "destinations" | "rules">>;
 type Rule = Declared["rules"][number];
 type Severity = NonNullable<Rule["min_severity"]>;
-/** What is saved: a rule without a severity names none. */
+/** What is saved: what is absent is left out, never null. */
 type Routing = {
-  destinations: Declared["destinations"];
+  destinations: ({ name: string } & ({ connector: string; target: Record<string, unknown> } | { webhook: string }))[];
   rules: (Omit<Rule, "min_severity"> & { min_severity?: Severity })[];
 };
 
@@ -38,6 +39,12 @@ const EVENTS: Record<string, MessageKey> = {
   "memory.report": "project.notices.event.memoryReport",
 };
 
+/** The choice of a webhook among the connectors, whose names never hold this character. */
+const OWN_WEBHOOK = "@webhook";
+
+/** A project's own webhooks: the ones that have their signing key, and how to mint one (ADR 0294 §4). */
+export type OwnWebhooks = { signed: string[]; mint: (destination: string) => Promise<string> };
+
 /** What an event is called, from the list the API gives. */
 export function useEventLabel(events: NoticeEvent[]) {
   const { t } = useMessages();
@@ -49,7 +56,14 @@ export function useEventLabel(events: NoticeEvent[]) {
 }
 
 /** A rule names its destinations by identity while it is edited, so that a name may be retyped freely. */
-type DestinationDraft = { id: number; name: string; connector: string; target: Record<string, unknown> };
+type DestinationDraft = {
+  id: number;
+  name: string;
+  connector: string;
+  target: Record<string, unknown>;
+  /** The URL of a webhook of the project's own, in place of a connector; null for a connector. */
+  webhook: string | null;
+};
 type RuleDraft = { id: number; events: string[]; severity: Severity | ""; to: number[] };
 type Draft = { destinations: DestinationDraft[]; rules: RuleDraft[]; next: number };
 
@@ -57,8 +71,9 @@ function draftOf(routing: Declared): Draft {
   const destinations = routing.destinations.map((d, id) => ({
     id,
     name: d.name,
-    connector: d.connector,
+    connector: d.connector ?? "",
     target: d.target ?? {},
+    webhook: d.webhook ?? null,
   }));
   const base = destinations.length;
   const rules = routing.rules.map((rule, at) => ({
@@ -72,7 +87,9 @@ function draftOf(routing: Declared): Draft {
 
 function routingOf(draft: Draft): Routing {
   return {
-    destinations: draft.destinations.map(({ name, connector, target }) => ({ name, connector, target })),
+    destinations: draft.destinations.map(({ name, connector, target, webhook }) =>
+      webhook === null ? { name, connector, target } : { name, webhook: webhook.trim() },
+    ),
     rules: draft.rules.map((rule) => ({
       events: rule.events,
       ...(rule.severity ? { min_severity: rule.severity } : {}),
@@ -97,6 +114,7 @@ export function NoticeRoutingEditor({
   events,
   connectors,
   noConnector,
+  webhooks,
   onSave,
   onTest,
 }: {
@@ -105,6 +123,8 @@ export function NoticeRoutingEditor({
   connectors: Connector[];
   /** What to read when nothing can carry a notice here. */
   noConnector: string;
+  /** Absent for the organisation, which declares its webhook as a connector. */
+  webhooks?: OwnWebhooks;
   /** Throws when the API refuses. */
   onSave: (routing: Routing) => Promise<void>;
   onTest: (destination: string) => Promise<NoticeDestinationTest>;
@@ -126,6 +146,8 @@ export function NoticeRoutingEditor({
   const problemOf = (d: DestinationDraft): MessageKey | null => {
     if (!NAME.test(d.name)) return "project.notices.badName";
     if (names.filter((n) => n === d.name).length > 1) return "project.notices.nameTwice";
+    if (d.webhook !== null)
+      return /^https:\/\/\S+$/.test(d.webhook.trim()) ? null : "project.notices.webhookUrlMissing";
     if (!d.connector) return "project.notices.chooseConnector";
     return missingFields(schemaOf(d.connector), d.target).length > 0 ? "project.notices.targetMissing" : null;
   };
@@ -141,7 +163,7 @@ export function NoticeRoutingEditor({
     const id = draft.next;
     const ready = connectors.filter((c) => c.ready);
     const only = ready.length === 1 ? ready[0]!.connector : "";
-    const added = { id, name: freeName(names), connector: only, target: defaultValues(schemaOf(only)) };
+    const added = { id, name: freeName(names), connector: only, target: defaultValues(schemaOf(only)), webhook: null };
     // Without a rule a destination receives nothing: the first one takes every event until somebody narrows it.
     const rules =
       draft.rules.length > 0
@@ -183,7 +205,7 @@ export function NoticeRoutingEditor({
     >
       <Card title={t("project.notices.destinations")}>
         <div className="space-y-4 text-sm">
-          {connectors.length === 0 && <p className="text-ink-muted">{noConnector}</p>}
+          {connectors.length === 0 && draft.destinations.length === 0 && <p className="text-ink-muted">{noConnector}</p>}
           {connectors.length > 0 && draft.destinations.length === 0 && (
             <p className="text-ink-muted">{t("project.notices.noDestination")}</p>
           )}
@@ -193,6 +215,7 @@ export function NoticeRoutingEditor({
               value={d}
               connectors={connectors}
               schema={schemaOf(d.connector)}
+              webhooks={webhooks}
               problem={problemOf(d)}
               // A test goes to what is saved: an edited destination is saved first.
               tries={
@@ -206,7 +229,7 @@ export function NoticeRoutingEditor({
               onRemove={() => removeDestination(d.id)}
             />
           ))}
-          {connectors.length > 0 && (
+          {(connectors.length > 0 || webhooks) && (
             <Button type="button" size="sm" onClick={addDestination}>
               {t("project.notices.addDestination")}
             </Button>
@@ -268,6 +291,7 @@ function DestinationRow({
   value,
   connectors,
   schema,
+  webhooks,
   problem,
   tries,
   onChange,
@@ -276,6 +300,7 @@ function DestinationRow({
   value: DestinationDraft;
   connectors: Connector[];
   schema: JsonSchema;
+  webhooks?: OwnWebhooks;
   problem: MessageKey | null;
   tries: (() => Promise<NoticeDestinationTest>) | null;
   onChange: (next: DestinationDraft) => void;
@@ -321,16 +346,20 @@ function DestinationRow({
           <span className="text-xs text-ink-muted">{t("project.notices.connector")}</span>
           <Select
             className="w-full"
-            value={value.connector}
+            value={value.webhook === null ? value.connector : OWN_WEBHOOK}
             onChange={(event) => {
               const connector = event.target.value;
+              if (connector === OWN_WEBHOOK) {
+                onChange({ ...value, connector: "", target: {}, webhook: "" });
+                return;
+              }
               const next = connectors.find((c) => c.connector === connector);
               // Two connectors of one type take the same target: it is kept.
               const target =
                 next?.connector_type === known?.connector_type
                   ? value.target
                   : defaultValues((next?.target_schema ?? {}) as JsonSchema);
-              onChange({ ...value, connector, target });
+              onChange({ ...value, connector, target, webhook: null });
             }}
           >
             <option value="">{t("project.notices.choose")}</option>
@@ -347,9 +376,23 @@ function DestinationRow({
                 })}
               </option>
             ))}
+            {webhooks && <option value={OWN_WEBHOOK}>{t("project.notices.ownWebhook")}</option>}
           </Select>
         </label>
       </div>
+      {value.webhook !== null && (
+        <label className="block space-y-1">
+          <span className="text-xs text-ink-muted">{t("project.notices.webhookUrl")}</span>
+          <Input
+            className="w-full"
+            type="url"
+            value={value.webhook}
+            onChange={(event) => onChange({ ...value, webhook: event.target.value })}
+          />
+          <span className="block text-xs text-ink-muted">{t("project.notices.webhookHint")}</span>
+        </label>
+      )}
+      {value.webhook !== null && webhooks && tries && <SigningKey destination={value.name} webhooks={webhooks} />}
       <SchemaForm schema={schema} value={value.target} onChange={(target) => onChange({ ...value, target })} />
       {known && Object.keys(schema.properties ?? {}).length === 0 && (
         <p className="text-xs text-ink-muted">{t("project.notices.noTargetNeeded")}</p>
@@ -362,7 +405,7 @@ function DestinationRow({
         <Button
           type="button"
           size="sm"
-          disabled={!tries || !known || trying}
+          disabled={!tries || !(known || value.webhook !== null) || trying}
           title={tries ? undefined : t("project.notices.saveFirst")}
           onClick={() => void tryIt()}
         >
@@ -374,6 +417,44 @@ function DestinationRow({
         {tried && <span role="status">{tried}</span>}
       </div>
     </fieldset>
+  );
+}
+
+/** The key a project's webhook is signed with: minted here, and shown by that answer alone. */
+function SigningKey({ destination, webhooks }: { destination: string; webhooks: OwnWebhooks }) {
+  const { t } = useMessages();
+  const [minted, setMinted] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const signed = webhooks.signed.includes(destination);
+
+  async function mint() {
+    setPending(true);
+    setError(null);
+    try {
+      setMinted(await webhooks.mint(destination));
+    } catch (cause) {
+      setError(cause instanceof Error && cause.message ? cause.message : t("project.section.refused"));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="space-y-2" data-testid={`notice-key-${destination}`}>
+      {!signed && !minted && <p className="text-waiting-ink">{t("project.notices.keyMissing")}</p>}
+      {minted && (
+        <p role="status">
+          {t("project.notices.keyOnce")}{" "}
+          <CopyableValue value={minted} label={t("project.notices.key")} />
+        </p>
+      )}
+      <Button type="button" size="sm" disabled={pending} onClick={() => void mint()}>
+        {t(signed || minted ? "project.notices.keyReplace" : "project.notices.keyCreate")}
+      </Button>
+      {signed && !minted && <p className="text-xs text-ink-muted">{t("project.notices.keyReplaceWhy")}</p>}
+      {error && <ErrorNote>{error}</ErrorNote>}
+    </div>
   );
 }
 

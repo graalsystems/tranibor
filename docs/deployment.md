@@ -3186,7 +3186,7 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
-## Upgrading past 0.32.0: each project routes its own notices
+## Upgrading past 0.32.2: each project routes its own notices
 
 ([ADR 0294](adr/0294-notices-go-through-open-providers-and-each-project-routes-its-own.md).) A project that names a
 channel or addresses keeps them. Five things change.

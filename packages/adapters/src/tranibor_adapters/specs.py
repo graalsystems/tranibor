@@ -238,6 +238,12 @@ _OUTPOST_CONFIGURATION: dict[str, Any] = {
 }
 
 
+def _check_webhook(config: dict[str, Any]) -> None:
+    from .notify.webhook import check_config
+
+    check_config(config)
+
+
 def _mcp_outpost_check(config: dict[str, Any]) -> None:
     """A stored configuration: an outpost's name, an endpoint alias and a timeout, nothing else. The
     address and the credential are the outpost's and exist in its policy file only (ADR 0147 §7)."""
@@ -1245,6 +1251,16 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
         notifies=NoticeSpec(
             "Microsoft Teams channel", needs="webhook_url", place=_NOTHING, address=lambda target: ""
         ),
+    ),
+    # The URL is a setting, read by whoever reads the connector: the signature authenticates the call, so a
+    # URL that is itself a credential has no place here.
+    ("notify", "webhook"): ConnectorTypeSpec(
+        "Webhook (one signed JSON document)",
+        ("notify",),
+        _object_schema({"url": {"type": "string", "title": "URL", "format": "uri"}}, ("url",)),
+        ("signing_key",),
+        check_config=_check_webhook,
+        notifies=NoticeSpec("Webhook", needs="signing_key", place=_NOTHING, address=lambda target: ""),
     ),
     # SMTP does not go through the httpx egress guard: the spec declares its egress, and the
     # operator's network policy must open it.
