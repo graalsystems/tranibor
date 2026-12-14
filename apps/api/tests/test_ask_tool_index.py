@@ -28,7 +28,15 @@ from tranibor_api.services.conversation_tool_index import (
 from tranibor_core.prompt_loop import LoopTool
 
 from .agent_scopes_kit import as_user
-from .kits.ask_sources import ASK_CONNECTORS, SUPPLIER, _ask_turn, _exchange_connector, _open_to_ask, _told
+from .kits.ask_sources import (
+    ASK_CONNECTORS,
+    ORG,
+    SUPPLIER,
+    _ask_turn,
+    _exchange_connector,
+    _open_to_ask,
+    _told,
+)
 from .kits.assistant_rights import ME
 from .kits.discussion_offers import ADMIN, _house, _runner_lists, plugins  # noqa: F401
 from .kits.user_exchange import _calls, _declare, _sign_in_sealed, idp, source  # noqa: F401
@@ -70,7 +78,7 @@ def test_a_line_is_the_first_sentence_on_one_line() -> None:
 
 def test_loading_answers_what_is_ready_and_what_does_not_exist() -> None:
     tools = {n: LoopTool(n, "d", {"type": "object"}) for n in ("a__x", "a__y")}
-    index = ToolIndex(tools, ["a__x", "a__y"])
+    index = ToolIndex(tools, {"a": ["a__x", "a__y"]})
     said, added = index.load({"names": ["a__x", "a__x", "a__nope"]})
     assert [t.name for t in added] == ["a__x"] and added[0].tier == 3
     assert "a__x" in said and "No such tool: a__nope" in said
@@ -78,6 +86,26 @@ def test_loading_answers_what_is_ready_and_what_does_not_exist() -> None:
     for bad in ({}, {"names": "a__y"}, {"names": []}, {"names": [f"n{i}" for i in range(MAX_PER_CALL + 1)]}):
         assert index.load(bad)[1] == []
     assert index.loaded == {"a__x"}
+
+
+async def test_the_index_says_the_organisations_name_for_a_connector(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    plugins: Path,
+    upstream: Upstream,
+    source: Any,
+    idp: Any,
+    small_limit: None,
+) -> None:
+    """A question that says "Keystone" finds the tools of the connector the organisation calls so (ADR 0292)."""
+    await _house(client)
+    await _declare(client)
+    renamed = await client.patch(f"{ORG}/connectors/{SUPPLIER}", json={"title": "Keystone"})
+    assert renamed.status_code == 200, renamed.text
+    await _open_to_ask(client)
+    await _ask_turn(client, upstream)
+    assert f"[Keystone, {SUPPLIER}]\n{SUPPLIER}__" in _sent(upstream, 0)[TOOL_NAME]["description"]
 
 
 async def test_under_the_limit_every_tool_is_sent(

@@ -5,6 +5,8 @@
  * (`rounded-[1.25rem]`) or a circle (`rounded-full`) ignores it and leaves a round chat in a square console.
  * jsdom has no layout, so this proves the classes (theme-driven utilities only), not the pixels.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -44,5 +46,12 @@ describe("the Ask composers follow the theme's radius", () => {
       expect(classOf(el)).not.toMatch(FIXED);
     }
     expect(classOf(send)).toMatch(/(?:^|\s)rounded(?:\s|$)/);
+  });
+
+  it.each(["sources-chip", "model-chip", "effort-chip", "composer"])("%s draws its buttons as controls, not pills", (file) => {
+    // A square theme sets the controls' radius; the pills have their own (ADR 0210), and one left in the box stays round.
+    const source = readFileSync(join(process.cwd(), `src/components/ask/${file}.tsx`), "utf8");
+    expect(source).not.toMatch(/\bh-8 [^"]*rounded-pill/);
+    expect(source).toMatch(/\bh-8 [^"]*\brounded[ "]/);
   });
 });

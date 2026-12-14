@@ -594,6 +594,12 @@ def item_notifications(f: Facts) -> list[ReadinessItem]:
         return [
             _item("notifications", "notifications", title, "not_needed", "nothing announces itself.", fix)
         ]
+    if f.config.notify.destinations:
+        told = ", ".join(d.name for d in f.config.notify.destinations)
+        if not f.config.notify.rules:
+            silent = f"destinations {told}, but no rule sends them anything."
+            return [_item("notifications", "notifications", title, "todo", silent, fix)]
+        return [_item("notifications", "notifications", title, "done", f"Announcements go to {told}.", fix)]
     strong = f.has_release_train
     notify = f.connectors.get("notify")
     channel = f.config.notify.slack_channel

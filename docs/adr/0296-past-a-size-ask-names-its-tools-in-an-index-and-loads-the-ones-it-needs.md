@@ -25,7 +25,7 @@ discussion. Two things happen as connectors are opened:
    they are sent whole: no extra call, no choice made on less information.
 2. **Above it, or above the cap, one tool names them all.** `load_tools` carries an index in its description: each
    tool's name, `(write)` when it only proposes, and the first sentence of its description (100 characters at
-   most). The model names what it needs, 15 at most a call. The cap then leaves nothing out.
+   most), under the name the organisation gave its connector (ADR 0292). The model names what it needs, 15 at most a call. The cap then leaves nothing out.
 3. **A loaded tool is the tool.** Its definition joins the loop's list from the next call on, under its own name,
    and goes through the same code: the broker's checks, the person's identity, the proposal and its
    confirmation, the taint, the journal, the steps shown. The index lists exactly what would have been offered

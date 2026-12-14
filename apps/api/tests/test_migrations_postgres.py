@@ -642,3 +642,69 @@ async def test_the_catalogue_agents_get_their_plugin_under_rls(monkeypatch: pyte
         assert authors == BEFORE_AUTHORS and plugins == [], "the downgrade ran under the same scope"
     finally:
         await _clean()
+
+
+#: The notice channels become connectors' names (S94-02, ADR 0294 §2): settings, orders and what was sent.
+NOTICES_BEFORE = "a4c8e2f61b57"
+NOTICES = "b7e3c95d1a24"
+NOTICES_SEED: tuple[tuple[str, dict[str, Any]], ...] = (
+    (
+        "organizations",
+        {"id": "o1", "slug": "northwind", "name": "Northwind"}
+        | {"settings": '{"notice_connectors": {"teams": "bot", "email": "relay"}}'},
+    ),
+    ("users", {"id": "u1", "email": "ada@example.org", "display_name": "Ada", "is_service": False}),
+    *(
+        (
+            "org_connectors",
+            {"id": name, "org_id": "o1", "name": name, "kind": kind, "type": type_, "config": "{}"}
+            | {"status": "ok", "created_at": NOW, "updated_at": NOW},
+        )
+        for name, kind, type_ in (("bot", "chat", "teams"), ("relay", "notify", "email"))
+    ),
+    (
+        "notice_channels",
+        {"id": "nc1", "org_id": "o1", "user_id": "u1", "channels": '["email", "slack", "web_push"]'},
+    ),
+    (
+        "personal_notices",
+        {"id": "n1", "org_id": "o1", "user_id": "u1", "kind": "human_step", "reference": "r1"}
+        | {"payload": "{}", "status": "sent", "channel": "email", "next_attempt_at": NOW, "outcomes": "[]"},
+    ),
+)
+
+
+async def test_the_notice_channels_become_connectors_and_back_under_rls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = await _migrate_as_the_job(monkeypatch)
+    read = (
+        "SELECT settings::text FROM organizations",
+        "SELECT channels::text FROM notice_channels",
+        "SELECT channel FROM personal_notices",
+    )
+    try:
+        await asyncio.to_thread(command.upgrade, config, NOTICES_BEFORE)
+        await _seed(NOTICES_SEED)
+        await asyncio.to_thread(command.upgrade, config, NOTICES)
+        assert await _fetch(*read[:2]) == [
+            [('{"notice_connectors": ["bot", "relay"]}',)],
+            [('["relay", "web_push"]',)],
+        ]
+        longer = "a-relay-named-with-more-than-sixteen-letters"
+        await _administer(
+            PG_URL,
+            f"UPDATE org_connectors SET name = '{longer}' WHERE id = 'relay'",
+            f'UPDATE organizations SET settings = \'{{"notice_connectors": ["{longer}"]}}\'',
+            f"UPDATE notice_channels SET channels = '[\"{longer}\"]'",
+            f"UPDATE personal_notices SET channel = '{longer}'",
+        )
+        await asyncio.to_thread(command.downgrade, config, NOTICES_BEFORE)
+        assert await _fetch(*read) == [
+            [(f'{{"notice_connectors": {{"email": "{longer}"}}}}',)],
+            [('["email"]',)],
+            [("email",)],
+        ]
+        await asyncio.to_thread(command.upgrade, config, "heads")
+    finally:
+        await _clean()

@@ -145,6 +145,12 @@ class TurnToolset:
         ]
         return [announced for _, _, announced in sorted(listed, key=lambda item: item[:2])]
 
+    def connector_names(self) -> dict[str, str]:
+        """The name people read of each connector the turn's tools come from (ADR 0292), for its steps."""
+        from .connector_view import title_of
+
+        return {t.connector.name: title_of(t.connector)[0] for t in self.tools.values()}
+
     def names(self) -> set[str]:
         return {*self.tools, *(t.name for t in self.extras.loop_tools)}
 
@@ -249,6 +255,7 @@ async def turn_toolset(
     load a tool between two calls (ADR 0296); a runner's client lists once, so its turn keeps the list."""
     from .agent_sessions import session_tools
     from .ask_sources import reach
+    from .broker import announced_name
     from .connector_persons import groups_of_user
     from .conversation_actions import offered_writes, reached_proposable
     from .conversation_extras import conversation_extras
@@ -268,25 +275,32 @@ async def turn_toolset(
     # turn already serves (a need's tool, a proposal) is never replaced.
     found = await reach(session, record, project, by_index=by_index)
     shared: set[str] = set()
-    lines: dict[str, str] = {}
+    named: set[str] = set()
+    lines: dict[str, list[str]] = {}
+
+    def name_it(name: str, tool: Any, *, write: bool = False) -> None:
+        named.add(name)
+        line = index_line(name, tool.operation.description, write=write)
+        lines.setdefault(announced_name(tool.connector), []).append(line)
+
     for name, tool in found.reads.items():
         if name not in tools and not extras.serves(name):
             tools[name] = tool
-            lines[name] = index_line(name, tool.operation.description)
+            name_it(name, tool)
             identities.setdefault(tool.connector.name, found.identities[tool.connector.name])
             if is_shared(tool.connector):
                 shared.add(name)
     for name, entry in reached_proposable(found).items():
         if name not in tools and not extras.serves(name):
             extras.actions[name] = entry
-            lines[name] = index_line(name, entry.tool.operation.description, write=True)
+            name_it(name, entry.tool, write=True)
             identities.setdefault(entry.tool.connector.name, entry.reached_as or "")
             if is_shared(entry.tool.connector):
                 shared.add(name)
     toolset = TurnToolset(tools, extras, identities, frozenset(shared))
-    if found.indexed and lines:
-        whole = {t.name: t for t in toolset.loop_tools if t.name in lines}
-        toolset.index = ToolIndex(whole, list(lines.values()), await loaded_before(session, record, whole))
+    if found.indexed and named:
+        whole = {t.name: t for t in toolset.loop_tools if t.name in named}
+        toolset.index = ToolIndex(whole, lines, await loaded_before(session, record, whole))
     return toolset
 
 

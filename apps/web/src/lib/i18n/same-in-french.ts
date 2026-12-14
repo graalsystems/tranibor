@@ -7,6 +7,7 @@
  * chunk, about 5 kB that no reader uses (bundle budget, `scripts/bundle-budget.mjs`).
  */
 export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
+  "shell.nav.notifications",
   "partsA.knowledgeExternal.sources",
   "partsA.knowledgeExternal.documents",
   "partsA.knowledgeExternal.sections",

@@ -313,7 +313,8 @@ guarantee (ADR 0101).
 the executor is the personal installation's only one (ADR 0242) or a project's `runtime: outpost` connector,
 and a run placed on a runner where the deployment's executor is the platform's is refused at its start
 (`subscription_needs_personal_runner`), never run there. Routing a hosted deployment's runs between the two
-waits for personal runners on a hosted deployment (S89-86) and the run door they call (12, S65-02). What 6
+waited for personal runners on a hosted deployment (S89-86) and the run door they call (12, S65-02), and is
+built since (the amendment of 2026-12-13, S89-89). What 6
 asks of a routing executor holds already: `start_run` asks it which of its two would take the run
 (`capabilities_to_start`), and mints no token and no key when that one claims. Held by
 `apps/orchestrator/tests/test_start_run_on_outpost.py::test_behind_a_routing_executor_the_executor_that_takes_the_run_decides`.
@@ -337,3 +338,37 @@ A personal installation answers a runner's device sign-in 404 on either door, it
 ticket of §2. Held by `apps/api/tests/test_device_runner_enrolment.py`
 (`::test_a_developer_surface_session_neither_enrols_nor_approves_a_runner`,
 `::test_a_personal_installation_serves_no_runner_grant`).
+
+## Amendment, 2026-12-13: on a hosted deployment the outpost executor stands beside the platform's (S89-89)
+
+The amendment of 2026-12-01 left 6's "behind `RoutingExecutor` beside the platform's" unbuilt: a hosted
+deployment could enrol a person's runner (S89-85, S89-86, S89-88) and no run ever reached it. It is built, as a
+wrapper of its own and not as a case of `RoutingExecutor`, whose choice is a step's image (ADR 0072):
+
+- **`PlacedRunExecutor`** (`packages/adapters/src/tranibor_adapters/executor/placed.py`) holds the platform's
+  executor, which may itself route, and the outpost executor. A run goes to the second when, and only when, its
+  spec says it was placed on a runner (`StageJobSpec.placed_on_a_runner`, written by `start_facts` from the
+  run's recorded placement); nothing else of a spec sends it there. What follows the start is routed by the
+  kind the run's row keeps (`runs.executor_kind`). `start_run`'s two refusals are unchanged
+  (`refusal_at_start`): a run placed on a runner whose taker does not claim, and a run placed on the platform
+  whose taker claims, start nowhere.
+- **Built where personal runners are served.** `AdapterSet.from_connectors` wraps the deployment's executor
+  when `TRANIBOR_PERSONAL_RUNNERS` is written true (`with_personal_runner_executor`), and leaves it alone when
+  it is the outpost's already (a personal installation, a project's `runtime: outpost`). Off, a run a policy
+  places on a runner is refused at its start (`subscription_needs_personal_runner`), as before.
+- **12's run door has an address of its own.** A run or a conversation turn placed on a runner is told to call
+  back at `TRANIBOR_RUNNER_API_URL` (the chart: `https://` and the first hostname of
+  `global.outposts.personalRunners.runDoorHostnames`); every other run keeps `TRANIBOR_INTERNAL_API_URL`, the
+  cluster's own address, which is never written in an offer. S89-86 had asked for `global.internalApiUrl`
+  itself to be the run door, which sent every in-cluster run of the deployment through a public hostname; the
+  chart no longer asks for it. Empty, the setting falls back to the internal address, which is right where the
+  two are one (a personal installation's `runs` network).
+
+A policy still decides, per run: `sandbox.personal_runner` is `never` by default outside the personal posture
+(9), so a hosted deployment that turns the switch on changes nothing for a project that says nothing.
+
+Held by `packages/adapters/tests/test_placed_run_executor.py`,
+`apps/orchestrator/tests/test_hosted_personal_runner.py`,
+`apps/api/tests/test_conversation_on_runner.py::test_a_hosted_deployment_offers_a_turn_at_the_runner_s_run_door_never_at_the_cluster_s_address`
+and `tests/charts/test_personal_runners_chart.py`. Not proved: a run executed on a real laptop against a real
+hosted deployment, and the run door on a real ingress (S65-02).

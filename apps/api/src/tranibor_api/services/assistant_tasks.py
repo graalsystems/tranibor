@@ -71,7 +71,7 @@ from ..errors import ApiError, conflict, not_found, unprocessable
 from ..rbac import SYSTEM, Permission, Principal
 from ..schemas import WorkItemCreate
 from ..schemas.tasks import TaskSubscriptionPut
-from . import assistant_delegations, assistants, personal_notices, plugin_files
+from . import assistant_delegations, assistants, personal_notices, place_notices, plugin_files
 from .assistant_access import caps_of, holds, month_spend
 from .assistant_conversations import audience_installation
 from .assistant_memory import subjects_in
@@ -812,6 +812,7 @@ async def task_loop(interval_s: float = INTERVAL_S) -> None:
             async with session_scope(orgs="*") as session:
                 await assistant_delegations.remind_expiring(session)
             await personal_notices.run_pass()
+            await place_notices.run_pass()
         except asyncio.CancelledError:
             raise
         except Exception as error:

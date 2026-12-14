@@ -77,17 +77,21 @@ def index_line(name: str, description: str | None, *, write: bool = False) -> st
 
 @dataclass
 class ToolIndex:
-    """The tools of a turn that are named and not sent: their definitions, their lines, what is loaded."""
+    """The tools of a turn that are named and not sent: their definitions, their lines, what is loaded.
+    `lines` is by connector, under the name a discussion knows it by (`announced_name`, ADR 0292)."""
 
     tools: dict[str, LoopTool]
-    lines: list[str]
+    lines: dict[str, list[str]]
     loaded: set[str] = field(default_factory=set)
 
     def loader(self) -> LoopTool:
         """`load_tools`, in the same bytes from one turn to the next while the connectors do not change."""
         return LoopTool(
             TOOL_NAME,
-            _INTRO + "\n".join(sorted(self.lines)),
+            _INTRO
+            + "\n".join(
+                f"[{service}]\n" + "\n".join(sorted(self.lines[service])) for service in sorted(self.lines)
+            ),
             {
                 "type": "object",
                 "properties": {
