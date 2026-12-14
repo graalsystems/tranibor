@@ -3,8 +3,9 @@
 
 `GET /me/lent-subscriptions`, `PUT` and `DELETE /me/lent-subscriptions/{provider}`: the person says, in their
 own account, that their own runs may run on the platform's executors with their own subscription, and takes
-it back there. Every route answers 404 where the operator did not turn it on
-(`TRANIBOR_LENT_SUBSCRIPTIONS`), before it reads a body. No route returns, logs or repeats the value, a
+it back there. Where the operator did not turn it on (`TRANIBOR_LENT_SUBSCRIPTIONS`) lending answers 404
+before it reads a body, and so do the two others, but for a person whose token is still sealed from a time
+it was on: they are told so and may take it back (ADR 0297 §4). No route returns, logs or repeats the value, a
 refusal included.
 """
 
@@ -23,14 +24,14 @@ from ..services import lent_subscriptions as service
 
 
 def _served(principal: Me) -> None:
-    """Asked of every route before its body is read: where the operator did not turn it on, a caller who is
-    signed in is told 404 whatever they sent, a malformed body included, and never a 422 that would say the
-    route is there."""
+    """Asked of lending before its body is read: where the operator did not turn it on, a caller who is signed
+    in is told 404 whatever they sent, a malformed body included, and never a 422 that would say a
+    subscription can be lent here."""
     del principal
     service.require_served()
 
 
-router = APIRouter(tags=["session"], dependencies=[Depends(_served)])
+router = APIRouter(tags=["session"])
 
 Provider = Annotated[str, Path(pattern=r"^[a-z][a-z0-9-]{0,62}$")]
 Org = Annotated[str, Query(min_length=1, max_length=63)]
@@ -51,15 +52,16 @@ def _state(state: service.LentState) -> MyLentSubscription:
     "/me/lent-subscriptions", response_model=MyLentSubscriptionList, operation_id="listMyLentSubscriptions"
 )
 async def list_my_lent_subscriptions(org: Org, session: Db, principal: Me) -> MyLentSubscriptionList:
-    return MyLentSubscriptionList(
-        items=[_state(state) for state in await service.mine(session, principal, org)]
-    )
+    """Switched off, only what the caller still has sealed here, and 404 when that is nothing."""
+    states = await service.mine(session, principal, org)
+    return MyLentSubscriptionList(open=service.served(), items=[_state(state) for state in states])
 
 
 @router.put(
     "/me/lent-subscriptions/{provider}",
     response_model=MyLentSubscription,
     operation_id="lendMySubscription",
+    dependencies=[Depends(_served)],
 )
 async def lend_my_subscription(
     provider: Provider, org: Org, body: LentSubscriptionValue, session: Db, principal: Me
@@ -77,6 +79,7 @@ async def lend_my_subscription(
     operation_id="withdrawMySubscription",
 )
 async def withdraw_my_subscription(provider: Provider, org: Org, session: Db, principal: Me) -> Response:
+    """Whatever the switch says: what a person lent stays theirs to take back."""
     require_person_session(principal, WITHDRAWING)
     await service.withdraw(session, principal, org, provider)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

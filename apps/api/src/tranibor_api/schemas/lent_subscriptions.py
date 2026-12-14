@@ -25,4 +25,6 @@ class MyLentSubscription(Dto):
 
 
 class MyLentSubscriptionList(Dto):
+    #: Whether a subscription can be lent here now; false: what is listed can only be withdrawn.
+    open: bool
     items: list[MyLentSubscription]

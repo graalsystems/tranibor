@@ -5246,7 +5246,7 @@ paths:
     get:
       tags: [session]
       operationId: listMyLentSubscriptions
-      description: "The model subscriptions the caller may lend to the platform's executors for their own runs in this organisation (ADR 0297): for each provider whose token can be lent, whether the caller lent one and when. Never a value. 404 when the deployment does not serve it (`TRANIBOR_LENT_SUBSCRIPTIONS`, off by default), and for an organisation the caller is not a member of."
+      description: "The model subscriptions the caller may lend to the platform's executors for their own runs in this organisation (ADR 0297): for each provider whose token can be lent, whether the caller lent one and when. Never a value. Where the deployment does not serve it (`TRANIBOR_LENT_SUBSCRIPTIONS`, off by default) it answers `open: false` with only what the caller lent while it was on, which they may withdraw, and 404 when that is nothing. 404 for an organisation the caller is not a member of."
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MyLentSubscriptionList" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -5273,7 +5273,7 @@ paths:
     delete:
       tags: [session]
       operationId: withdrawMySubscription
-      description: "The caller withdraws the subscription they lent for this provider, at once (ADR 0297 §3): no later run starts on it. A person's session only; no fresh authentication, since withdrawing reveals nothing. 404 when nothing is lent, when the deployment does not serve it and for an organisation the caller is not a member of."
+      description: "The caller withdraws the subscription they lent for this provider, at once (ADR 0297 §3): no later run starts on it. A person's session only; no fresh authentication, since withdrawing reveals nothing. It works where the deployment no longer serves lending too: what is sealed stays its owner's to take back. 404 when nothing is lent and for an organisation the caller is not a member of."
       responses:
         "204": { description: Withdrawn }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -10133,8 +10133,9 @@ components:
         updated_at: { type: [string, "null"], format: date-time, description: "When the caller last lent or replaced it; null when none is lent." }
     MyLentSubscriptionList:
       type: object
-      required: [items]
+      required: [open, items]
       properties:
+        open: { type: boolean, description: "Whether a subscription can be lent here now. False: the operator turned it off, and what is listed serves no run and can only be withdrawn." }
         items: { type: array, items: { $ref: "#/components/schemas/MyLentSubscription" } }
     ConnectorMemberSecretHolder:
       type: object

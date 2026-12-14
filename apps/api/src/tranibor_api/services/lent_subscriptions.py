@@ -10,8 +10,8 @@ Two readers, both on the workers' side: placement asks which providers a run's w
 (`lent_providers`, the store's metadata, never a value), and the activity that starts a run opens the token
 of that run's work owner (`token_for`). Never the initiator's, never another member's, never a project's.
 
-Off unless the operator turns it on (`TRANIBOR_LENT_SUBSCRIPTIONS`): the routes answer 404, `lent_providers`
-is empty and `token_for` is None.
+Off unless the operator turns it on (`TRANIBOR_LENT_SUBSCRIPTIONS`): nothing can be lent, `lent_providers` is
+empty and `token_for` is None. A token sealed while it was on stays its owner's to see and to withdraw.
 """
 
 from __future__ import annotations
@@ -94,9 +94,16 @@ async def _states(session: AsyncSession, org_id: str, user_id: str) -> list[Lent
 
 
 async def mine(session: AsyncSession, principal: Principal, org: str) -> list[LentState]:
-    """Each provider, and whether the caller lent their subscription of it in this organisation."""
+    """Each provider, and whether the caller lent their subscription of it in this organisation. Switched
+    off, only those still sealed, which the caller may withdraw; 404 when there is none."""
     organisation = await _own_organisation(session, principal, org)
-    return await _states(session, organisation.id, principal.user_id)
+    states = await _states(session, organisation.id, principal.user_id)
+    if served():
+        return states
+    kept = [state for state in states if state.lent]
+    if not kept:
+        require_served()
+    return kept
 
 
 async def lend(session: AsyncSession, principal: Principal, org: str, provider: str, value: str) -> LentState:
@@ -130,10 +137,12 @@ async def lend(session: AsyncSession, principal: Principal, org: str, provider: 
 
 
 async def withdraw(session: AsyncSession, principal: Principal, org: str, provider: str) -> None:
-    """The caller takes their token back: no later run starts on it. Withdrawing what is not lent is a 404."""
+    """The caller takes their token back: no later run starts on it. Withdrawing what is not lent is a 404.
+    Never refused because the switch is off: the sealed token is still there, and still theirs."""
     organisation = await _own_organisation(session, principal, org)
     name = lent_subscription_name(principal.user_id, _known(provider))
     if not await get_secret_store().delete(session, organisation.id, name):
+        require_served()
         raise not_found("Lent subscription", provider)
     await record(
         session,

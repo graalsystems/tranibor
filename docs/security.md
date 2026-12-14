@@ -1468,8 +1468,9 @@ is S89-91: it seals the token and opens it for nothing. S89-92, the run's side, 
 start of a run of that person's, the executors. What holds the token, and what does not:
 
 - **Three routes, the person's own** (`apps/api/src/tranibor_api/routers/lent_subscriptions.py`):
-  `GET /me/lent-subscriptions?org=`, `PUT` and `DELETE /me/lent-subscriptions/{provider}?org=`. Each answers
-  404 while the switch is off. Lending and withdrawing take a person's session (403
+  `GET /me/lent-subscriptions?org=`, `PUT` and `DELETE /me/lent-subscriptions/{provider}?org=`. While the
+  switch is off `PUT` answers 404, and so do the two others for whoever has nothing sealed; a person whose
+  token was sealed while it was on sees it (`open: false`) and withdraws it, no operator needed. Lending and withdrawing take a person's session (403
   `decision_requires_session` for an API token; a machine account is never a person in a session), and lending
   an authentication less than 15 minutes old (401 `step_up_required`). An organisation the caller is not a
   member of is a 404, and so is a provider whose token cannot be lent (`LENT_TOKEN_SHAPES`: `anthropic` only).

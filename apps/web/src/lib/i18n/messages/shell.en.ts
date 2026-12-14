@@ -378,6 +378,8 @@ export const shell = {
   "shell.lentSubscription.title": "My subscription",
   "shell.lentSubscription.intro":
     "Runs you are responsible for may run on the platform's own runners with your Claude subscription. Run `claude setup-token` on your machine and paste what it prints. The token is sealed, never shown again, used only for your own runs, and you can withdraw it here.",
+  "shell.lentSubscription.closed":
+    "Lending is turned off on this deployment: the token is still sealed and no run starts on it. You can withdraw it.",
   "shell.lentSubscription.lentSince": "Lent since {when}",
   "shell.lentSubscription.notLent": "Not lent",
   "shell.lentSubscription.tokenFor": "Token of your {subscription} subscription",

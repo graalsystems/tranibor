@@ -26,8 +26,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
 const TOKEN = "sk-ant-oat01-" + "Lq4".repeat(30); // gitleaks:allow
 const SINCE = "2026-12-13T09:00:00Z";
 
-function mine(lent: boolean): MyLentSubscriptionList {
-  return { items: [{ provider: "anthropic", lent, updated_at: lent ? SINCE : null }] };
+function mine(lent: boolean, open = true): MyLentSubscriptionList {
+  return { open, items: [{ provider: "anthropic", lent, updated_at: lent ? SINCE : null }] };
 }
 
 /** The console's own defaults but for the delay: a retry, if one is asked, happens within the test. */
@@ -153,6 +153,31 @@ describe("my subscription", () => {
     fireEvent.click(confirm[confirm.length - 1]!);
     await waitFor(() => expect(api.withdrawMySubscription).toHaveBeenCalledWith("anthropic", "acme"));
     expect(await screen.findByText("Not lent")).toBeTruthy();
+  });
+
+  it("leaves only Withdraw where lending was turned off again, and goes once the last one is withdrawn", async () => {
+    vi.mocked(api.myLentSubscriptions)
+      .mockResolvedValueOnce(mine(true, false))
+      .mockRejectedValue(new ApiError(404, { title: "Not Found" }));
+    vi.mocked(api.withdrawMySubscription).mockResolvedValue(undefined);
+    wrap();
+    const row = await screen.findByTestId("lent-subscription-acme-anthropic");
+    expect(
+      within(row).getByText(
+        "Lending is turned off on this deployment: the token is still sealed and no run starts on it. You can withdraw it.",
+      ),
+    ).toBeTruthy();
+    expect(within(row).queryByLabelText("Token of your Claude subscription")).toBeNull();
+    expect(within(row).queryByRole("button", { name: "Replace" })).toBeNull();
+    fireEvent.click(within(row).getByRole("button", { name: "Withdraw" }));
+    const confirm = await waitFor(() => {
+      const found = screen.getAllByRole("button", { name: "Withdraw" });
+      expect(screen.getByText(/^Withdraw the Claude subscription you lent\?/)).toBeTruthy();
+      return found[found.length - 1]!;
+    });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(api.withdrawMySubscription).toHaveBeenCalledWith("anthropic", "acme"));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "My subscription" })).toBeNull());
   });
 
   it("has a row per organisation that answered, each named, and none for one that does not serve it", async () => {

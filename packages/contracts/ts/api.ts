@@ -1075,6 +1075,8 @@ export type MyLentSubscription = {
 };
 
 export type MyLentSubscriptionList = {
+  /** Whether a subscription can be lent here now. False: the operator turned it off, and what is listed serves no run and can only be withdrawn. */
+  open: boolean;
   items: Array<MyLentSubscription>;
 };
 
