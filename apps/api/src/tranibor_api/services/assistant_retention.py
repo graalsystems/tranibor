@@ -9,7 +9,9 @@ every replica; the work is idempotent, so no lock). `retention_loop` is one more
   one whose artifacts the object store will not delete is kept whole for the next pass (S95-02);
 - the memory facts of a `user`, `user_subject` or `installation` store older than the store's
   `retention_days`, pinned ones excepted as in `assistant_memory._expire`;
-- the old versions of a profile past the newest ten (the live ones stay), `purge_profile_versions`.
+- the old versions of a profile past the newest ten (the live ones stay), `purge_profile_versions`;
+- the artifacts of people that nobody kept and whose discussion is gone, thirty days after their last
+  write (`person_artifacts.purge_orphans`, S95-08): they belong to nothing, and nothing else erases them.
 
 `PURGERS` is where later stories register what else expires (task artifacts, S63-13): each is
 `(session, now) -> rows deleted`.
@@ -29,6 +31,7 @@ from tranibor_core.domain import aware
 from ..db.models import AgentSessionRecord, AssistantInstallation, MemoryFact, MemoryProfile, MemoryStore
 from ..db.session import ALL_ORGS, session_scope
 from ..logging import get_logger
+from . import person_artifacts
 from .conversation_turns import retention_until
 from .conversations import delete_conversation
 from .person_artifacts import BytesNotErasedError
@@ -152,11 +155,14 @@ async def purge_profile_versions(session: AsyncSession, now: datetime) -> int:
 
 async def purge_once(session: AsyncSession, now: datetime | None = None) -> dict[str, int]:
     """One pass, in the platform scope of `session`; what each step deleted."""
+    from ..object_store import object_store
     from . import task_erasure  # noqa: F401 - registers the purge of task artifacts
 
     moment = now or utcnow()
     done = {
         "conversations": await purge_conversations(session, moment),
+        # After the discussions: a head left by one that just went is not an orphan of this pass.
+        "orphan_artifacts": await person_artifacts.purge_orphans(session, object_store, moment),
         "memory_facts": await purge_memory(session, moment),
         "profile_versions": await purge_profile_versions(session, moment),
     }

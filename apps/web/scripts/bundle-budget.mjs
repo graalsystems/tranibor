@@ -131,13 +131,22 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // and a page per plugin, the Identity page's summaries, the audit log's entry page and its renderers by action
 // (#2951, #2953, #2954), and Ask's sources (the composer chip, the admin and member tables, #2959), with their
 // English and French messages: the build measures 3904 kB with main at 663bb861f. No new dependency.
-// 2026-12-13 (S95-03, ADR 0293 and 0295): 4000 -> 4025 kB. Main sits at the 4000 kB line; the artifact cards and
-// the preview panel of Ask, on the viewers already shipped, tip it over: the build measures 4009 kB, with no new
+// 2026-12-13 (S63-136): 4000 -> 4025 kB. Main sits on the 4000 kB line; a connector's name and link (the link
+// component, the "Rename or link" form) and their messages bring the build to 4002 kB. No new dependency.
+// 2026-12-13 (org-notice-channels, ADR 0246's amendment): still 4025 kB. Administration > Notifications (one card
+// per channel, its set-up form, its test) and its English and French messages: the build measures 4008 kB. No new
 // dependency.
-// 2026-12-14 (S95-07, ADR 0295 §7 to §11): 4025 -> 4075 kB. The stack under it measured 4020 kB (S95-06); the share
-// dialog, the artifact's own page, what is shared with the person, the organisation's sharing card and their English
-// and French messages bring 32 kB: the build measures 4052 kB, with no new dependency. 4050 would not hold it.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4075);
+// 2026-12-13 (S94-05): 4025 -> 4040 kB. 4030 measured: the editor of a project's and an organisation's notices
+// (destinations, rules, a test) and their history, 21 kB for the two pages that share them.
+// 2026-12-14 (S89-91, ADR 0297): 4040 -> 4060 kB. 4045 measured: My account's My subscription card (the card, its
+// read per organisation, three client operations, its English and French messages), 5 kB. No new dependency; loading
+// it on demand would not lower a total that counts every chunk.
+// 2026-12-14 (S95-03, ADR 0293 and 0295): 4060 -> 4085 kB. 4072 measured on the merge with main: the artifact cards
+// and the preview panel of Ask, on the viewers already shipped, with their messages. No new dependency.
+// 2026-12-14 (S95-07, ADR 0295 §7 to §11): 4085 -> 4130 kB. 4117 measured on the merge with main: the share dialog (on
+// the pickers every form uses), the artifact's own page, what is shared with the person, the organisation's sharing
+// card and their English and French messages, 32 kB when they were written. No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4130);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

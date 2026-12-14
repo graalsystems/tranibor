@@ -350,7 +350,28 @@ named by no grant any more (`member_removed`): added back, they do not find what
 group deleted, or renamed by the identity provider that pushes it, leaves its name without a grant
 (`group_removed`), so a group that takes the name later inherits nothing. An edition that ends a
 membership or a group on a path of its own calls `artifact_grants.forget_member` or `forget_group`; for a
-membership, the read refuses even if it does not.
+membership, the read refuses even if it does not. Whatever changes an artifact locks its head first, several
+by their id, then its grants and revisions, then the discussion (`person_artifacts.lock_heads`).
+
+How it is erased (ADR 0295 §12). The erasure by user and the erasure by subject of an assistant reach the
+artifacts its discussions wrote, kept and shared included; [plugins.md](plugins.md#data-protection) says what
+each takes. The files' bytes go before any row, and a store that refuses one fails the erasure with no row
+deleted, so no object is left that nothing names. The person's own session erases their heads; the grants and
+marks that name them on other people's artifacts, the erasure by subject and the erasure asked by someone
+removed from the organisation run at the platform scope, once the right to ask is established, and every
+statement names the installation. The grants that name the erased person leave their `artifact.unshare` row
+(`reader_erased`). An auditor who erases a subject is told how many revisions went, never what
+they said. An artifact that keeps its earlier revisions loses its title and its layout, its readers' too,
+since a write made after the read may have named the subject there; it is called by its name, which its first
+version gave it. That erasure's own `artifact.erase` rows hold the artifact's id and no name. The audit rows
+written before it stay as they are, since nothing rewrites the log: `artifact.write`, `artifact.edit`,
+`artifact.keep`, `artifact.unkeep`, `artifact.share`, `artifact.unshare`, `artifact.publish`, and the
+`artifact.erase` of any other erasure, keep the artifact's name until the audit log's own retention. A name
+is a title in lower-case letters and dashes, so it may hold the subject's. A deletion of a discussion reads
+whether an artifact is kept and holds it in one statement: one kept or shared at that moment stays. What the
+platform does not reach: an earlier version a versioned bucket keeps, a backup taken
+before, and what a reader downloaded. Nothing deletes a row of `users` or of `organizations`
+(`tests/architecture/test_nothing_deletes_a_person_or_an_organisation.py`): its cascade would leave the bytes.
 
 ### An output of a ticket, shared outside its project
 
@@ -1538,6 +1559,51 @@ runner keeps the CLI's session id, the last turn it recorded and two digests, no
 turn reopens that session only when the platform's history matches, and recaps it otherwise. What the CLI says leaves
 as numbered deltas, scrubbed of the token, with the end of the text held back until the turn ends so that no copy of
 the token is cut between two of them. Test: `packages/runner/tests/test_serve_turn.py`.
+
+### A subscription a person lends to the platform's executors ([ADR 0297](adr/0297-a-person-may-lend-their-own-subscription-to-the-platform-s-executors-for-their-own-runs.md))
+
+Off unless the operator turns it on (`TRANIBOR_LENT_SUBSCRIPTIONS`, off by default in every posture). On, a
+person may paste what `claude setup-token` printed on a machine of theirs in *My account, My subscription*,
+so that the runs they are the work owner of may run on the platform's executors with it. The account's side
+is S89-91: it seals the token and opens it for nothing. S89-92, the run's side, opens it: placement, the
+start of a run of that person's, the executors. What holds the token, and what does not:
+
+- **Three routes, the person's own** (`apps/api/src/tranibor_api/routers/lent_subscriptions.py`):
+  `GET /me/lent-subscriptions?org=`, `PUT` and `DELETE /me/lent-subscriptions/{provider}?org=`. While the
+  switch is off `PUT` answers 404, and so do the two others for whoever has nothing sealed; a person whose
+  token was sealed while it was on sees it (`open: false`) and withdraws it, no operator needed. Lending and withdrawing take a person's session (403
+  `decision_requires_session` for an API token; a machine account is never a person in a session), and lending
+  an authentication less than 15 minutes old (401 `step_up_required`). An organisation the caller is not a
+  member of is a 404, and so is a provider whose token cannot be lent (`LENT_TOKEN_SHAPES`: `anthropic` only).
+- **A whole token of that provider, and nothing else** (`is_lent_token`). A refresh token, a credentials
+  file, a provider API key, another provider's token, two tokens, and a token with a space or a line end
+  around it are a 422 that names the provider and never repeats what was sent; a body that is not the
+  contract's is a 422 that names the field, never its value.
+- **Sealed under the person's own name, by one write.** `SecretStore.put_lent_subscription` seals it in
+  `org_secrets` (the envelope encryption of [ADR 0058](adr/0058-connector-secrets-are-write-only-values.md),
+  `TRANIBOR_SECRETS_KEKS`) as `user/<user id>/subscription/<provider>`; without a secrets key it is a 409 and
+  nothing is kept. `put` goes on refusing every subscription shape under every name, that one included, so a
+  connector's secret, a member's secret or any other write still cannot hold one.
+- **Never returned, logged or audited by value.** The answers say `lent` and `updated_at`; the audit entries
+  (`subscription.lent` with the provider and the version, `subscription.withdrawn`) name the provider; the
+  request body's model leaves the value out of its representation.
+- **Never someone else's.** The routes read and write under the caller's own id: no route says who lent one,
+  and neither a teammate nor an administrator can list or withdraw another person's. The one read of the
+  value, `services.lent_subscriptions.token_for(org, user, provider)`, is for the start of a run of that
+  user's, and answers nothing while the switch is off, for another user, for another provider and for another
+  organisation; `lent_providers` reads the store's metadata, never a value.
+- **Withdrawn at once.** `DELETE` removes the sealed row; a second one is a 404.
+
+Test: `apps/api/tests/test_lent_subscriptions.py`; the page's card,
+`apps/web/tests/my-lent-subscription.test.tsx`.
+
+Not covered: whoever holds `TRANIBOR_SECRETS_KEKS` and the database opens a lent token, as every sealed
+secret. Nothing checks that the token is of an account of the person who pasted it, nor that it is still
+valid: the vendor is never called. A switch turned off again leaves the sealed rows in `org_secrets`, unread
+(`token_for` answers nothing) and out of their owners' reach (the routes are 404) until it is turned on again
+or an operator deletes the rows named `user/%/subscription/%`. The vendor's terms are read, not proven
+(ADR 0297, "Recorded, and not prevented"): the operator who turns the switch on has read them for their
+deployment.
 
 ## Temporal: TLS and encrypted payloads ([ADR 0183](adr/0183-temporal-over-tls-payloads-encrypted.md))
 

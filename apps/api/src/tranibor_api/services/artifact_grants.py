@@ -95,11 +95,12 @@ VERSION_REQUIRED: Final = "confirmation_names_no_version"
 UNKNOWN_SUBJECT: Final = "unknown_subject"
 THE_OWNER: Final = "subject_is_owner"
 SOURCE_NOT_READABLE: Final = "source_not_readable"
-#: Why a grant went without its owner's gesture: what the `artifact.unshare` rows of `forget_member` and
-#: `forget_group` say.
+#: Why a grant went without its owner's gesture: what the `artifact.unshare` rows of `forget_member`,
+#: `forget_group` and `forget_reader` say.
 OWNER_REMOVED: Final = "owner_removed"
 MEMBER_REMOVED: Final = "member_removed"
 GROUP_REMOVED: Final = "group_removed"
+READER_ERASED: Final = "reader_erased"
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
@@ -649,10 +650,18 @@ async def _forget(
 ) -> int:
     """Removes `grants` without their owners' gesture, at the platform scope the caller set: one
     `artifact.unshare` row each, which says `reason`, and a head left with no grant publishes nothing any
-    more. How many went."""
+    more. How many went. The heads are held first, like every other change (`person_artifacts.lock_heads`),
+    and a grant its owner removed meanwhile is not removed twice."""
     if not grants:
         return 0
     heads = sorted({grant.head_id for grant in grants})
+    await person_artifacts.lock_heads(session, heads)
+    still = await session.execute(
+        select(ArtifactGrant)
+        .where(ArtifactGrant.id.in_([grant.id for grant in grants]))
+        .order_by(ArtifactGrant.created_at, ArtifactGrant.id)
+    )
+    grants = list(still.scalars())
     for grant in grants:
         await session.delete(grant)
     await session.flush()
@@ -699,6 +708,25 @@ async def forget_group(session: AsyncSession, org_id: str, group: str) -> int:
             )
         )
         return await _forget(session, None, list(naming.scalars()), reason=GROUP_REMOVED)
+
+
+async def forget_reader(
+    session: AsyncSession, by: Principal, org_id: str, user_id: str, head_ids: list[str]
+) -> int:
+    """Removes the grants that name a person who is being erased (S95-08, ADR 0295 §12) on the heads
+    `head_ids`, other people's: how many went. The erasure is an assistant installation's, so its caller
+    (`person_artifacts.erase_of_person`, at the platform scope) says which heads are that installation's.
+    Each grant leaves its `artifact.unshare` row (`reader_erased`), and an artifact left with no grant
+    publishes nothing."""
+    naming = await session.execute(
+        select(ArtifactGrant).where(
+            ArtifactGrant.org_id == org_id,
+            ArtifactGrant.subject_type == "user",
+            ArtifactGrant.subject == user_id,
+            ArtifactGrant.head_id.in_(head_ids),
+        )
+    )
+    return await _forget(session, by, list(naming.scalars()), reason=READER_ERASED)
 
 
 async def forget_member(session: AsyncSession, by: Principal | None, org_id: str, user_id: str) -> int:

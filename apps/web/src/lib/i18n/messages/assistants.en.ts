@@ -60,7 +60,7 @@ export const assistants = {
   "assistants.install.noAssistant": "This plugin ships no assistant.",
   "assistants.install.chooseAssistant": "Choose an assistant",
   "assistants.install.audienceGroups": "Audience groups",
-  "assistants.install.audienceHint": "Who may talk to it, comma separated.",
+  "assistants.install.audienceHint": "Who may talk to it.",
   "assistants.install.ownerGroups": "Owner groups",
   "assistants.install.ownerHint": "Who configures and binds it.",
   "assistants.install.channel": "Channel",
@@ -153,10 +153,10 @@ export const assistants = {
   "assistants.workspace.reading": "this assistant",
   "assistants.workspace.unavailable": "This assistant is not available to you.",
   "assistants.workspace.eraseQuestion":
-    "Erase every conversation and memory this assistant holds about you? This cannot be undone.",
+    "Erase every conversation and memory this assistant holds about you, and every artifact it wrote for you, the ones you kept or shared included? Those you shared them with can no longer open them. This cannot be undone.",
   "assistants.workspace.eraseConfirm": "Erase my data",
   "assistants.workspace.erased":
-    "Erased {conversations} conversations and {facts} remembered facts.",
+    "Erased {conversations} conversations, {facts} remembered facts and {artifacts} artifacts.",
   "assistants.workspace.erase": "Erase everything about me",
   "assistants.workspace.tabMemory": "Memory",
   "assistants.workspace.tabAccounts": "Connected accounts",
@@ -284,8 +284,7 @@ export const assistants = {
   "assistants.detail.bindNeed": "Bind {need}",
   "assistants.detail.updateRefused": "Update refused",
   "assistants.detail.settingsTitle": "Settings",
-  "assistants.detail.audienceHint":
-    "Now: {audience}. Write @members for every member of the organisation.",
+  "assistants.detail.audienceHint": "Now: {audience}.",
   "assistants.detail.ownerHint": "Changing owners is the administrator's.",
   "assistants.detail.perUser": "Per user, per month (USD)",
   "assistants.detail.perConversation": "Per conversation (USD)",

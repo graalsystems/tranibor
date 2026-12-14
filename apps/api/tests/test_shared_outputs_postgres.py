@@ -28,7 +28,7 @@ from .conftest import PG_URL, _administer, _app_url, _prepare_postgres, without_
 pytestmark = [without_postgres, pytest.mark.filterwarnings("ignore:Did not recognize type 'vector'")]
 
 REVISION = "8d4b2f6e1a35"
-BEFORE = "3b9d5f7a1c84"
+BEFORE = "5e2a8c4d9f17"
 
 
 async def _scene() -> dict[str, str]:

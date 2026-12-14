@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { GroupPicker, MemberPicker, ProjectPicker } from "@/components/pickers/directory";
 import { useState } from "react";
 import { Lock } from "lucide-react";
-import { SubjectPicker } from "@/components/subject-picker";
 import {
   Badge,
   Card,
@@ -26,8 +26,6 @@ import {
 import type { KnowledgeBase, KnowledgeGrant } from "@/lib/types";
 
 type Kind = KnowledgeGrant["subject_type"] | "email";
-/** Who a base's grant may name; the picker is the one every grant uses (`SubjectPicker`). */
-const KINDS: readonly Kind[] = ["user", "email", "group", "project"];
 
 /** A role's pill: reading is plain, feeding is informational blue, owning is the accent. */
 const ROLE_TONE: Record<KnowledgeGrant["role"], Tone> = {
@@ -285,19 +283,67 @@ export function KnowledgeAccess({
               </table>
             )}
             <div className="flex flex-wrap items-end gap-2">
-              <SubjectPicker
-                org={org}
-                kinds={KINDS}
-                kind={kind}
-                subject={subject}
-                label={t("partsA.knowledgeAccess.grantTo")}
-                enabled={can.share}
-                onKind={(next) => {
-                  setKind(next as Kind);
+              <Select
+                aria-label={t("partsA.knowledgeAccess.grantTo")}
+                value={kind}
+                onChange={(event) => {
+                  setKind(event.target.value as Kind);
                   setSubject("");
                 }}
-                onSubject={setSubject}
-              />
+                className="w-36"
+              >
+                <option value="user">
+                  {t("partsA.knowledgeAccess.kind.user")}
+                </option>
+                <option value="email">
+                  {t("partsA.knowledgeAccess.kind.email")}
+                </option>
+                <option value="group">
+                  {t("partsA.knowledgeAccess.kind.group")}
+                </option>
+                <option value="project">
+                  {t("partsA.knowledgeAccess.kind.project")}
+                </option>
+              </Select>
+              {kind === "user" || kind === "email" ? (
+                <MemberPicker
+                  key={kind}
+                  org={org}
+                  by={kind === "user" ? "user_id" : "email"}
+                  free={kind === "email"}
+                  aria-label={t(
+                    kind === "user"
+                      ? "partsA.knowledgeAccess.member"
+                      : "partsA.knowledgeAccess.email",
+                  )}
+                  value={subject}
+                  onChange={setSubject}
+                  placeholder={
+                    kind === "user"
+                      ? t("partsA.knowledgeAccess.chooseMember")
+                      : "ana@example.com"
+                  }
+                  className="w-64"
+                />
+              ) : kind === "project" ? (
+                <ProjectPicker
+                  org={org}
+                  aria-label={t("partsA.knowledgeAccess.project")}
+                  value={subject}
+                  onChange={setSubject}
+                  placeholder={t("partsA.knowledgeAccess.chooseProject")}
+                  className="w-64"
+                />
+              ) : (
+                <GroupPicker
+                  org={org}
+                  aria-label={t("partsA.knowledgeAccess.group")}
+                  value={subject}
+                  onChange={setSubject}
+                  placeholder={t("partsA.knowledgeAccess.chooseGroup")}
+                  className="w-64"
+                />
+              )}
               <Select
                 aria-label={t("partsA.knowledgeAccess.role")}
                 value={role}

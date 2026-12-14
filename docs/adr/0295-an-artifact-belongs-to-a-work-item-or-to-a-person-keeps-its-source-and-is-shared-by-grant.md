@@ -168,7 +168,16 @@ Claude in its public documentation):
 12. **Erased with its owner.** The erasure by user (ADR 0133 §6) deletes the person's heads, revisions
     and grants (an export is never stored, point 4), bytes first and rows after, as task artifacts are; their readers then get 404. Grants
     that name an erased person go with them. The erasure by subject deletes the revisions whose provenance
-    names the subject.
+    names the subject. As built (S95-08): the erasures of ADR 0133 §6 are an installation's, so a head
+    remembers the installation whose discussion wrote it (`artifact_heads.installation_id`), and each erasure
+    reaches that installation's artifacts and no other's. A person removed from the organisation still asks
+    theirs. The snapshot of §10 holds references and never a subject, so a revision names the subject when its
+    discussion had read about it by the time it was written, which the reads journal says. A head left with no
+    revision goes; one whose published revision went is published to nobody, and no other version is published
+    in its place. A head that stays loses its title and its layout, the published ones too: a revision records
+    neither, so nothing says what an earlier one was called, and what a later write said must not stay. It is
+    then called by its name, which its first version gave it, before the read. The retention erases a head nobody kept whose discussion is gone, thirty days after its last
+    write.
 13. **Ask still runs no code.** A deliverable that needs data crunched, a chart computed or an existing file
     edited is the work of a run (`run_task`, ADR 0239's pattern): the run writes its files in
     `.tranibor/outputs/`, they are artifacts of its work item, and the same panel shows them.

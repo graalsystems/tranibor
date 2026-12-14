@@ -88,7 +88,8 @@ test("an administrator decides what agents proposed to an organisation memory, a
   await proposals.getByRole("button", { name: "Accept" }).click();
   await expect(page.getByText("Nothing waits for a decision")).toBeVisible();
   await page.getByLabel("Reach").selectOption("projects");
-  await page.getByLabel("Billing API").check();
+  await page.getByRole("combobox", { name: "Projects" }).fill("billing");
+  await page.getByRole("option", { name: /billing-api/ }).click();
   await page.getByRole("button", { name: "Save the reach" }).click();
   await expect(page.getByText("projects billing-api")).toBeVisible();
 });

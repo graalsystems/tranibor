@@ -1205,6 +1205,20 @@ class _Channel:
         return self.answer
 
 
+async def _told_by_email() -> _Channel:
+    """The organisation offers one connector that carries notices (ADR 0294), which takes everything."""
+    from tranibor_api.db.models import Organization
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import personal_notices
+
+    async with session_scope(orgs="*") as session:
+        for organisation in (await session.execute(select(Organization))).scalars():
+            organisation.settings = {**(organisation.settings or {}), personal_notices.SETTING: ["email"]}
+    email = _Channel("sent")
+    personal_notices.set_channels({personal_notices.WEB_PUSH: _Channel("not_reachable"), "email": email})
+    return email
+
+
 async def test_the_notice_is_delivered_once_and_not_at_all_when_the_share_was_undone(
     client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore
 ) -> None:
@@ -1218,10 +1232,7 @@ async def test_the_notice_is_delivered_once_and_not_at_all_when_the_share_was_un
     await _shared_with(owner, head, READER)
     undone = await _shared_with(owner, head, OTHER)
     assert (await owner.delete(f"{API}/artifacts/{head}/grants/{undone}")).status_code == 204
-    email = _Channel("sent")
-    personal_notices.set_channels(
-        {name: email if name == "email" else _Channel("not_reachable") for name in personal_notices.CHANNELS}
-    )
+    email = await _told_by_email()
     try:
         async with session_scope(orgs="*") as session:
             counts = await personal_notices.deliver_due(session)
@@ -1848,10 +1859,7 @@ async def _delivered() -> tuple[dict[str, int], list[dict[str, Any]]]:
     from tranibor_api.db.session import session_scope
     from tranibor_api.services import personal_notices
 
-    email = _Channel("sent")
-    personal_notices.set_channels(
-        {name: email if name == "email" else _Channel("not_reachable") for name in personal_notices.CHANNELS}
-    )
+    email = await _told_by_email()
     try:
         async with session_scope(orgs="*") as session:
             counts = await personal_notices.deliver_due(session)

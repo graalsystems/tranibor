@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 """Erasure and export of an assistant's personal data (S63-16, ADR 0133 point 6, ADR 0136).
 
-- `by_user` (`DELETE /me/assistants/{org}/{slug}`): everything of the caller's in one installation: their
-  conversations with the transcripts, their `user` and `user_subject` memories (stores, facts, profiles),
-  and whatever the holders registered in `USER_ERASERS` hold of a person: standing delegations (S63-14), task
-  subscriptions, task artifacts and connected accounts (`task_erasure`, S63-16). Always open to the person: it
-  is their right, and the
-  manifest cannot take it away.
+- `by_user` (`DELETE /me/assistants/{org}/{slug}`): everything of the caller's in one installation: the
+  artifacts its discussions wrote for them, kept or not, shared or not, with the grants that name them on
+  other people's (S95-08, ADR 0295 §12, `person_artifacts.erase_of_person`: first, so that the receipt
+  counts every one of them), their conversations with the transcripts, their `user` and `user_subject`
+  memories (stores, facts, profiles), and whatever the holders registered in `USER_ERASERS` hold of a
+  person: standing delegations (S63-14), task subscriptions, task artifacts and connected accounts
+  (`task_erasure`, S63-16). Always open to the person: it is their right, and the manifest cannot take it
+  away. Nor can their removal from the organisation (`erase_as_former_member`): what they left behind is
+  still theirs to erase, and the artifacts they kept wait for exactly that.
 - `by_subject` (`POST /orgs/{org}/assistants/{slug}/erasure`, `assistant:audit`, only when the manifest's
   `policy.data.erasure` lists `by_subject`): `export` returns every memory of the subject across every user of
   the installation and the conversations where it was resolved; `erase` deletes those memories and redacts
   those conversations (their messages and transcript events replaced by a marker, their metadata kept) or
-  deletes them, and deletes the artifacts of the task runs whose reads (the reads journal) were about it. The
-  rows of other people are under row-level security, so this runs in the platform scope
-  once the caller's right is checked, and every statement names the installation.
+  deletes them, deletes the artifacts of the task runs whose reads (the reads journal) were about it, and
+  deletes the revisions of people's artifacts written in a discussion once it had read about it (S95-08,
+  ADR 0295 §12, `discussions_about`). The rows of other people are under row-level security, so this runs
+  in the platform scope once the caller's right is checked, and every statement names the installation.
 
 Both are written in the audit log: who, which installation, how many rows. The subject's key is recorded as a
 digest, never in clear. The reads journal keeps its lines (it is the accountability record) but loses the key
@@ -25,9 +29,10 @@ from __future__ import annotations
 import hashlib
 import secrets
 from collections.abc import Awaitable, Callable
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..audit import record as audit
@@ -41,7 +46,8 @@ from ..db.models import (
     MemoryStore,
 )
 from ..db.session import in_platform_scope
-from ..errors import conflict
+from ..errors import ApiError, conflict, forbidden
+from ..object_store import object_store
 from ..rbac import Principal
 from ..schemas.assistant_memory import MemorySubject
 from ..schemas.assistant_reads import (
@@ -52,9 +58,10 @@ from ..schemas.assistant_reads import (
     SubjectMemoryFact,
     UserErasure,
 )
-from . import assistants
+from . import assistants, person_artifacts
 from .assistant_reads import ERASED
 from .conversations import delete_conversation
+from .organisations import organisation_by_slug
 
 REDACTED = "[redacted]"
 
@@ -104,14 +111,18 @@ async def _delete_stores(session: AsyncSession, stores: list[MemoryStore]) -> tu
     return len(ids), int(facts.rowcount or 0), int(profiles.rowcount or 0)  # type: ignore[attr-defined]
 
 
-async def erase_user(
-    session: AsyncSession, principal: Principal, org: str, installation: AssistantInstallation
-) -> UserErasure:
-    """Removes what belongs to the caller in the installation, and journals it."""
+async def _erase_user(
+    session: AsyncSession, principal: Principal, installation: AssistantInstallation
+) -> tuple[UserErasure, int]:
+    """Removes what belongs to the caller in the installation: the receipt, and how many lines of the
+    reads journal lost their name (the receipt does not count them)."""
     from . import assistant_delegations, task_erasure  # noqa: F401 - they register their erasers on import
 
     user_id = principal.user_id
-    await pseudonymise_reads(session, installation, user_id)
+    # Before the discussions go: each would take the artifacts nobody kept with it, and the receipt
+    # would count the kept ones only. The object store refusing one object fails the whole erasure (502).
+    artifacts = await person_artifacts.erase_of_person(session, object_store(), installation, principal)
+    lines = await pseudonymise_reads(session, installation, user_id)
     conversations = list(
         (
             await session.execute(
@@ -136,6 +147,7 @@ async def erase_user(
     )
     n_stores, n_facts, n_profiles = await _delete_stores(session, stores)
     others = {name: await eraser(session, installation, user_id) for name, eraser in USER_ERASERS.items()}
+    others.update(artifacts)
     report = UserErasure(
         conversations=len(conversations),
         memory_stores=n_stores,
@@ -143,6 +155,16 @@ async def erase_user(
         memory_profiles=n_profiles,
         others=others,
     )
+    return report, lines
+
+
+async def _journal(
+    session: AsyncSession,
+    principal: Principal,
+    org: str,
+    installation: AssistantInstallation,
+    report: UserErasure,
+) -> None:
     await audit(
         session,
         principal,
@@ -153,6 +175,51 @@ async def erase_user(
         organisation=org,
         **report.model_dump(),
     )
+
+
+async def erase_user(
+    session: AsyncSession, principal: Principal, org: str, installation: AssistantInstallation
+) -> UserErasure:
+    """Removes what belongs to the caller in the installation, and journals it."""
+    report, _ = await _erase_user(session, principal, installation)
+    await _journal(session, principal, org, installation, report)
+    return report
+
+
+def not_a_members(org: str) -> ApiError:
+    """What the person's own erasure answers someone the organisation holds nothing of."""
+    return forbidden(f"the data of an assistant of {org} is its members'")
+
+
+async def erase_as_former_member(
+    session: AsyncSession, principal: Principal, org: str, slug: str
+) -> UserErasure:
+    """The erasure by user of someone who holds no role in the organisation any more (S95-08): removed
+    from it first, erased later. What they left in the installation is still theirs, and nobody else's
+    request erases it: the artifacts they kept stay until this (ADR 0295 §12).
+
+    Their session sees nothing of the organisation (row-level security), so this runs at the platform
+    scope, and every statement names the installation and the caller. It answers the SAME refusal whether
+    the organisation does not exist, the assistant does not exist, or nothing of the caller's is held
+    there: someone who never was a member learns nothing of an organisation by asking, not even which
+    assistants it installed. Asked again once everything went, it therefore refuses: there is nothing left
+    to say yes to."""
+    async with in_platform_scope(session):
+        try:
+            organisation = await organisation_by_slug(session, org)
+            installation = await assistants.installation(session, organisation.id, slug)
+        except ApiError as missing:
+            if missing.status_code != 404:
+                raise
+            raise not_a_members(org) from None
+        report, lines = await _erase_user(session, principal, installation)
+        held = lines + sum(report.model_dump(exclude={"others"}).values()) + sum(report.others.values())
+        if not held:
+            raise not_a_members(org)
+        await _journal(session, principal, org, installation, report)
+        # Written here, not at the commit: the audit row is the organisation's, and the caller's own scope
+        # names no organisation once this block is left.
+        await session.flush()
     return report
 
 
@@ -231,6 +298,60 @@ async def _redact(session: AsyncSession, record: AgentSessionRecord, subject: Me
         } | {"redacted": True}
 
 
+async def discussions_about(
+    session: AsyncSession,
+    installation: AssistantInstallation,
+    subject: MemorySubject,
+    resolved: list[AgentSessionRecord],
+) -> dict[str, datetime | None]:
+    """The discussions of the installation that read about `subject`, each with the moment of its first
+    such read: what `person_artifacts.erase_of_subject` erases the revisions from (ADR 0295 §12).
+
+    A revision's provenance holds references (a base, a document, a connector's operation, a host), never
+    a subject: the subject of a read is in the reads journal alone, which names the discussion and the
+    moment and outlives the discussion. So a revision "names the subject" when its discussion had read
+    about it by the time it was written.
+
+    A line of the journal names ONE subject, the first its result carried, while a resolver may answer
+    several. So for a discussion that resolved the subject (`resolved`, what this erasure redacts or
+    deletes) the moment is the earlier of its first line about the subject and its first line under the need
+    that resolved it, whatever subject that line names. Without any line of that need there is no moment
+    (`None`): every revision the discussion wrote goes."""
+    rows = await session.execute(
+        select(AssistantRead.conversation_id, func.min(AssistantRead.at))
+        .where(
+            AssistantRead.installation_id == installation.id,
+            AssistantRead.subject_type == subject.type,
+            AssistantRead.subject_key == subject.key,
+            AssistantRead.conversation_id.is_not(None),
+        )
+        .group_by(AssistantRead.conversation_id)
+    )
+    since: dict[str, datetime | None] = {str(conversation): first for conversation, first in rows.tuples()}
+    if not resolved:
+        return since
+    under = await session.execute(
+        select(AssistantRead.conversation_id, AssistantRead.need, func.min(AssistantRead.at))
+        .where(
+            AssistantRead.installation_id == installation.id,
+            AssistantRead.conversation_id.in_([conversation.id for conversation in resolved]),
+        )
+        .group_by(AssistantRead.conversation_id, AssistantRead.need)
+    )
+    first_under = {(str(conversation), need): first for conversation, need, first in under.tuples()}
+    for conversation in resolved:
+        moments = [
+            first_under.get((conversation.id, str(entry.get("need"))))
+            for entry in conversation.resolved_subjects or []
+            if _is_subject(entry, subject)
+        ]
+        if conversation.id in since:
+            moments.append(since[conversation.id])
+        known = [moment for moment in moments if moment is not None]
+        since[conversation.id] = min(known) if len(known) == len(moments) else None
+    return since
+
+
 async def _export(
     session: AsyncSession, stores: list[MemoryStore], conversations: list[AgentSessionRecord]
 ) -> tuple[list[SubjectMemory], list[SubjectConversation]]:
@@ -290,19 +411,32 @@ async def by_subject(
     async with in_platform_scope(session):
         stores = await _stores_of(session, installation, subject)
         conversations = await _conversations_of(session, installation, subject)
+        since = await discussions_about(session, installation, subject, conversations)
         if request.mode == "export":
             report.memories, report.conversations = await _export(session, stores, conversations)
             from .task_erasure import export_subject_artifacts
 
             report.task_artifacts = await export_subject_artifacts(session, installation, subject)
+            report.person_artifact_revisions = await person_artifacts.count_of_subject(
+                session, installation, since
+            )
         else:
+            # Before anything else goes: the object store refusing one object fails the erasure (502)
+            # with no row deleted, and before the discussions, which would take what nobody kept whole.
+            artifacts = await person_artifacts.erase_of_subject(
+                session, object_store(), installation, since, principal
+            )
+            report.person_artifact_revisions_erased = artifacts.revisions
+            report.person_artifacts_erased = artifacts.heads
             report.memories_erased = (await _delete_stores(session, stores))[0]
             from .task_erasure import erase_subject_artifacts
 
             report.task_artifacts_erased = await erase_subject_artifacts(session, installation, subject)
             for conversation in conversations:
                 if request.conversations == "delete":
-                    await delete_conversation(session, conversation)
+                    await delete_conversation(
+                        session, conversation, principal, why=person_artifacts.BY_SUBJECT
+                    )
                     report.conversations_deleted += 1
                 else:
                     await _redact(session, conversation, subject)
@@ -333,5 +467,9 @@ async def by_subject(
         task_artifacts=len(report.task_artifacts)
         if request.mode == "export"
         else report.task_artifacts_erased,
+        person_artifact_revisions=report.person_artifact_revisions
+        if request.mode == "export"
+        else report.person_artifact_revisions_erased,
+        person_artifacts=report.person_artifacts_erased,
     )
     return report

@@ -346,6 +346,7 @@ export function AssistantWorkspace({
                     t("assistants.workspace.erased", {
                       conversations: done.conversations,
                       facts: done.memory_facts,
+                      artifacts: done.others?.artifacts ?? 0,
                     }),
                   );
                 }}

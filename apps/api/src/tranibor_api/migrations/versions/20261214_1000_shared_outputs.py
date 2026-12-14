@@ -20,8 +20,8 @@ release before knows nothing of the mark of the work item, and would go on servi
 read. The bytes of their files stay in the object store, under `orgs/<org>/people/`.
 
 Revision ID: 8d4b2f6e1a35
-Revises: 3b9d5f7a1c84
-Create Date: 2026-12-14 10:00:00+00:00
+Revises: 5e2a8c4d9f17
+Create Date: 2026-12-14 11:00:00+00:00
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "8d4b2f6e1a35"
-down_revision: str | Sequence[str] | None = "3b9d5f7a1c84"
+down_revision: str | Sequence[str] | None = "5e2a8c4d9f17"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
