@@ -69,8 +69,42 @@ tables. For example: "Write a three-slide presentation of our billing process". 
    **Version** in the preview goes back to an earlier one.
 
 The preview is approximate: download the file for the exact layout. The layout is a plain one in your
-organisation's colour: Ask does not use a company template, and writes no chart, image, PDF or spreadsheet
-formula.
+organisation's colour: Ask does not use a company template, and writes no image, PDF or spreadsheet formula.
+For a chart, ask for a page.
+
+#### Pages and diagrams
+
+Ask can also write a **page** ("make a small dashboard of these figures", with charts, filters or a calculator)
+and a **diagram** ("draw the approval process"). They are artifacts like the others: versions, **Keep** and
+**Share** work the same, and people you share one with open it under the same rules.
+
+1. A diagram is drawn as soon as you open it. A page waits: the console shows its name, who wrote it and what it
+   was made from, and runs it when you press **Run the page**.
+2. Set the frame's **Height** with the slider above it. **Stop the page** removes it. With a keyboard, **Skip past
+   the page** goes to what follows.
+3. **Source** shows the HTML or the Mermaid text, and the link at the top downloads it. A page has no PowerPoint,
+   Word or Excel file.
+
+A page runs apart from the console. It cannot read your session, open a window, post a form or call another
+site, so it shows the figures it was written with: it does not refresh them. Its content was generated. Check it
+before you rely on it, and **never type a password in a page**, whatever it looks like.
+
+Some pages do not run. The console then says why and shows the source, which you can still download:
+
+| What the console says | Why |
+| --- | --- |
+| It was written after restricted content, or a file, was read | a page that runs can send out what it shows, and no browser can prevent it entirely; such a page never runs |
+| What it was made from is not fully recorded | it was written before this was recorded, or its discussion read more sources than are kept; ask Ask to write it again in a new discussion |
+| Your organisation does not run pages | an administrator turned them off |
+| This deployment has no host to run pages from | the people who operate the platform have not declared one |
+| A page over 2 MiB does not run | ask for a smaller one |
+| The page did not open, or was closed | its address lasts five minutes: press **Try again** |
+
+A page or a diagram that a workflow left on a ticket opens the same way, in the ticket's artifacts. It does not
+run when the ticket is restricted, or when the file was handed to the ticket rather than written by a step.
+
+A diagram is a flowchart, a sequence, a class, state or entity diagram, a Gantt chart, a pie or another of
+Mermaid's usual kinds; mind maps and architecture diagrams are not drawn.
 
 #### Keep an artifact
 
@@ -134,6 +168,9 @@ An administrator of the organisation chooses it in **Admin**, on the **Sharing a
 restricted version after its second confirmation), only versions that are not restricted, or nothing. The choice is
 read each time an artifact is shared and each time one is opened, so turning it down also stops what was shared
 before.
+
+The **Running pages** card, under it, decides whether pages and diagrams run in the console at all. Set to
+**Never run**, every one is shown as its source and can be downloaded, the ones already shared included.
 
 ### Thumbs and feedback
 

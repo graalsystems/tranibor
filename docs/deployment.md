@@ -3263,7 +3263,7 @@ Left empty, the chart renders what it rendered before and no pod restarts for it
 
 | What | What happens | What to do |
 | :-- | :-- | :-- |
-| Pages (`html`) and diagrams (`mermaid`) | Nothing runs yet, declared or not: this version ships the host and its walls, the viewer follows (S95-15). Without the origin they will stay a download and a text. | Choose a name, its DNS record and its certificate now if you want pages when they come. |
+| Pages (`html`) and diagrams (`mermaid`) | With the origin declared, they run in the console, in a frame, for every organisation: the setting `artifacts.pages` is `on` until an administrator turns it off in **Admin**. Without it, a page stays a download and a diagram stays text. | Choose a name, its DNS record and its certificate. Read [what a page that runs can do](security.md#a-page-a-model-wrote-and-what-it-can-do) first; an organisation that does not want it sets **Running pages** to *Never run*. |
 | `docker compose up` | The API answers under `127.0.0.1:8000` as the content host: three paths, and a 404 to the rest. | Call it as `http://localhost:8000`, the address the documentation has always given. A health check of yours inside the API's container uses `localhost` too. |
 | `global.extraEnv` | `TRANIBOR_CONTENT_ORIGIN` there fails the render: the route and the console need it as well. | Set `global.contentOrigin`. |
 

@@ -45,7 +45,7 @@ organisations must assume **a member of one will try to read another**.
 | a governed action running without a kept approval, or an approval never run | its workflow starts only after the approval commits, a relay in every API replica starts an action left `approved` (every `TRANIBOR_ACTION_RELAY_INTERVAL_S`, 30 s by default; two API processes relaying it still run it once, S40-23j), and the workflow's first activity runs nothing for an action that is not `approved` (a failed commit, a hand-made start, a finished action); an audit row and an event commit with the change they record, or not at all ([ADR 0085](adr/0085-the-approved-row-is-the-outbox-of-a-governed-action.md)) | `db/session.py`, `services/action_relay.py`, `activities/actions.py` |
 | an imported demonstration action playing its effects | an action a demonstration history import proposed is marked `imported`; approving it records the decision and starts no `ActionWorkflow`, and the relay never starts one, so none of its effects is sent ([ADR 0216](adr/0216-a-demonstration-history-is-taken-in-through-the-api-and-marked-imported.md), point 14) | `services/actions.py` (`decide`), `services/action_relay.py`, `apps/api/tests/test_demo_history_actions.py` |
 | an extension running code in the console | an extension's screens are **data** — forms, tables, actions, secrets shown once — rendered by the console's own blocks; the CSP stays `script-src 'self'`; a section naming a path no route serves stops start-up | `extensions.py`, `routers/ui.py`, `main.py`, ADR 0032 |
-| the script of a page a model wrote reaching the console, its session or the API | such a page is served from a host of its own (`TRANIBOR_CONTENT_ORIGIN`, [ADR 0296](adr/0296-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md)), or not at all: without a declared origin nothing runs. Under that host the API's process answers the shell, the page and a closed list of libraries, before any other middleware, and a 404 to everything else; it reads no cookie, sets none and never redirects. No cookie of the platform has a `Domain`, so a browser does not send the session to it, sibling sub-domain or not. The chart and the API refuse a content host that is the console's, the API's or another name of the platform, whatever the port. The answers carry the policies of ADR 0296 points 4 and 5 (`sandbox`, `default-src 'none'`, `nosniff`, `no-referrer`, `no-store`). **Not delivered yet**: the page itself (S95-15), so no browser test of these walls exists | `content/`, `config.py`, `charts/tranibor/templates/content-origin.yaml`, `tests/architecture/test_no_cookie_has_a_domain.py` |
+| the script of a page a model wrote reaching the console, its session or the API | such a page is served from a host of its own (`TRANIBOR_CONTENT_ORIGIN`, [ADR 0296](adr/0296-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md)), or not at all: without a declared origin nothing runs. Under that host the API's process answers the shell, the page and a closed list of libraries, before any other middleware, and a 404 to everything else; it reads no cookie, sets none and never redirects. No cookie of the platform has a `Domain`, so a browser does not send the session to it, sibling sub-domain or not. The chart and the API refuse a content host that is the console's, the API's or another name of the platform, whatever the port. The answers carry the policies of ADR 0296 points 4 and 5 (`sandbox`, `default-src 'none'`, `nosniff`, `no-referrer`, `no-store`). A page is opened by an address signed for one person, one browser session, one version and its digest, for five minutes, in a frame only, and everything that let it be made is asked again when it is opened ([below](#a-page-a-model-wrote-and-what-it-can-do)). A hostile page is played against these walls in three browsers by the `web-pages` job | `content/`, `services/artifact_pages.py`, `config.py`, `charts/tranibor/templates/content-origin.yaml`, `tests/architecture/test_no_cookie_has_a_domain.py`, `apps/web/e2e-pages/hostile-page.spec.ts` |
 | an organisation left without an administrator | the last `org_admin` of an organisation cannot be removed (409) | `routers/admin.py` |
 | keeping a role the identity provider withdrew | at each IdP sign-in, the organisation roles the IdP granted (`memberships.source = idp`) and no longer maps are removed and audited (`member.revoke`); the last `org_admin` is kept, with a warning. A tenant's sign-in revokes in its own organisation only. Roles granted by people stay, and are never converted. Rows that existed before this release are manual, so roles withdrawn at the IdP before the upgrade are not revoked. Bearer tokens and open sessions keep their roles until that sign-in (finding filed) (ADR 0100) | `routers/auth.py`, `db/models.py`, `apps/api/tests/test_idp_membership_revocation.py` |
 | logging in without an identity | OIDC with mandatory discovery (issuer checked, 503 otherwise, never cached), PKCE, a `nonce` and a signed single-use `state`; the ID token's `iss`, `aud`, `nonce` and `sub` (equal to userinfo's) are checked; the console identity is bound to the provider's `sub`, and an e-mail only links an unbound account the provider does not call unverified (ADR 0100); development login off by default and refused in staging/prod | `routers/auth.py`, `config.py` |
@@ -154,7 +154,7 @@ or another organisation.
 - **The content host does not keep in what a page shows.** It separates a page written by a model from the
   session, the console and the API; it does not stop a script that runs from sending out what the page itself
   holds: no browser enforces a policy on WebRTC or on DNS hints today (ADR 0296, finding 5). Which pages may
-  run at all is the answer to that, and it comes with the viewer (S95-15). It also relies on the ingress
+  run at all is the answer to that ([below](#a-page-a-model-wrote-and-what-it-can-do)). It also relies on the ingress
   handing over `Host` unchanged, and on the cookies of your **other** applications: one set for all of
   `example.com` reaches a content host under `example.com`, which another registrable domain avoids
   ([deployment](deployment.md#the-content-host-where-a-page-written-by-a-model-runs-adr-0296)).
@@ -359,6 +359,51 @@ group deleted, or renamed by the identity provider that pushes it, leaves its na
 (`group_removed`), so a group that takes the name later inherits nothing. An edition that ends a
 membership or a group on a path of its own calls `artifact_grants.forget_member` or `forget_group`; for a
 membership, the read refuses even if it does not.
+
+## A page a model wrote, and what it can do
+
+Ask and the steps of a workflow write pages (`html`) and diagrams (`mermaid`)
+([ADR 0296](adr/0296-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md)). Their script is
+hostile until proven otherwise: a model that read a hostile document writes what that document asked for.
+
+**What is guaranteed**, and played in Chromium, Firefox and WebKit by `apps/web/e2e-pages/hostile-page.spec.ts`,
+which counts what other servers received and first checks that they hear the same script when nothing holds it:
+
+- it reads no cookie, no storage and nothing of the console's page, and opens no window, dialog, download,
+  camera, clipboard or notification;
+- none of the requests a document can make reaches another server, the console or the API;
+- it navigates nowhere but to the content host, and does not move the console;
+- its address opens nothing in a tab, nor in another site's frame.
+
+**What is not guaranteed, and cannot be.** A page that runs can send out what it shows. `RTCPeerConnection`
+answers to no policy any browser enforces today, and so do the hints that resolve a name in advance: the job
+records what got out, it does not claim it stopped. A page also shows what it likes inside its frame, a false
+figure or a false sign-in form included: the console writes the producer, the provenance and a warning around the
+frame, and no form in it can post.
+
+**So what decides is which pages run** (`services/artifact_pages.py`). A person's page runs when its version is not
+restricted, and was written in a discussion that read no file and nothing restricted: in such a discussion the model
+could already fetch an address of its choice, so running its page opens no channel that was closed. A version whose
+provenance is missing, cut short or not understood does not run, which includes every version written before
+provenance was recorded. A step's page runs when its ticket is not restricted and the file was not handed to the
+ticket. A page over 2 MiB does not run. The organisation's setting `artifacts.pages` (`on` by default, `off`; a value
+it does not know reads as `off`) turns all of them back into downloads.
+
+| When | What is asked |
+| :-- | :-- |
+| The console asks for an address (`POST /artifacts/{id}/versions/{n}/page`, `POST /work-items/{id}/artifacts/{ref}/page`) | the caller is a person signed in to the console with a browser session (not an API token, an embedded page or a run), reads that version today, and the rule above holds; the stored bytes are those of the recorded digest |
+| The browser opens it (`/s/…`, `/p/…`) | the request is a frame's; the token is signed, unexpired and of this purpose; the browser session still lives and the person still reads that version (a grant removed, another version published, a member who left, a role withdrawn); the digest is the one signed; the organisation's setting and the rule above still hold; for `/p/`, the bytes match the digest again |
+
+Each refusal of the first row has a code (`no_content_origin`, `pages_off`, `restricted`, `tainted`,
+`provenance_unknown`, `handed_file`, `too_large`, `no_browser_session`, `altered`, `not_a_page`) and the console a
+sentence for it. Every refusal of the second row is the same 404: an address tells nothing about why it is closed.
+
+A page already open keeps running until the person closes it: ending a session, removing a grant or turning the
+setting off closes the address, not the document a browser already holds.
+
+The only scripts a page may load are the two the platform ships (`content/libs/`): Chart.js and Mermaid, in the
+versions of `manifest.json`, whose digests are checked at start-up. An old version stays served after an upgrade,
+since the pages written with it name it.
 
 ## Agents written in code
 

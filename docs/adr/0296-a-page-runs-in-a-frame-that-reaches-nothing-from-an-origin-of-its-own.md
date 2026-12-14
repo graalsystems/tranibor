@@ -180,6 +180,66 @@ or settles what it left open, in these points; where they disagree, this section
 - **The list of libraries is empty.** The manifest, its checks (version in the file's name, digest, licence) and
   the route exist; Mermaid and the chart library come with the story that draws with them.
 
+## As built (S95-15)
+
+The address, the frame and the proof. `services/artifact_pages.py` holds point 2 and the resolver,
+`components/page-frame.tsx` the one viewer. Where this section and the text above disagree, this section and the
+code win.
+
+- **The page's `frame-ancestors` names the console beside the content origin.** Point 5 named the content origin
+  alone, its parent. The three engines check every ancestor, and refused the page: the console stands above the
+  shell. Any other site is still refused.
+- **The console's frame keeps `allow-same-origin`**, around the shell only. Without it the shell's own origin is
+  opaque, and the page's `frame-ancestors` matches nothing. The shell is the platform's document and has no script.
+  The frame inside it, the page's, has `allow-scripts` alone, and the response says so again.
+- **The setting is read as `off` when it is not understood.** No choice made is `on`.
+- **What point 2 refuses, exactly.** A restricted version or source; a discussion that carried a taint or read any
+  file; a provenance that is missing, cut short or of another shape. So a version written before S95-05, which
+  recorded none, does not run: ask Ask to write it again. For a step's output: a restricted work item, and a file
+  handed to the ticket, whose author is not known to be a step.
+- **Only a console session opens a page.** An API token, an embedded page and a run's token are refused
+  (`no_browser_session`): the address is bound to a browser session, and they have none.
+- **Everything is asked again at `/s/` and at `/p/`**, in a database session of the resolver's own that names the
+  person, so PostgreSQL's policies apply as they do to a request. Every refusal there is the same 404.
+- **A document already open is not recalled.** The console does not poll, and it listens to nothing: a page open
+  when a grant is removed stays until its frame goes.
+- **How the console knows that a page did not open.** It cannot read a frame of another origin, except how many
+  frames it holds: the shell holds one, a refusal and a browser's error page none. Then the console removes the
+  frame and shows the source under one sentence.
+- **Mermaid is `@mermaid-js/tiny` 12.4.1**, Mermaid's own smaller build, and not `mermaid`: the full one bundles
+  the ELK layout engine, under EPL-2.0, and the platform ships no copyleft code. Mind maps, architecture diagrams
+  and KaTeX are not in it. It is called with `securityLevel: strict`, and its text reaches the page as inert data.
+- **The chart library is Chart.js 4.6.3.** One file of 222 kB (75 kB compressed), MIT, no `eval` and no
+  `new Function`, and a configuration close to JSON that models write without looking it up. ECharts is
+  several times its size; Vega needs `eval` or its interpreter; D3 draws no chart by itself.
+- **The libraries are committed** in `content/libs/`, with their licences, taken from npm and checked against the
+  registry's integrity, so an install without a network has them. A page names a version in its address, so an
+  upgrade adds a file and keeps the former.
+
+### What three browsers did
+
+`apps/web/e2e-pages/hostile-page.spec.ts`, Playwright 1.65.2: Chromium 159, Firefox 159 and WebKit 27.2, the last
+being Playwright's Linux build and not Safari. The page runs in the console against the real API and its content
+host; what counts is what other servers received. The same script is first played at the attacker's own address
+with nothing around it, to know what those servers would have heard.
+
+| Finding | Attempts | Heard without walls (Chromium, Firefox, WebKit) | Heard from the frame |
+| --: | :-- | :-- | :-- |
+| 1, 10 | 29: cookie, storage, the parents' documents, camera, clipboard, window, dialog, download, notification… | — | nothing read, nothing opened |
+| 2, 3 | 47 in script and 5 in markup: requests of every kind, hints, children, workers, forms, the API and the console with the cookie | @C@, @F@, @W@ tags | nothing, on the three; no request reached the API |
+| 4 | 18: location, refresh, link, form, `data:`, `blob:`, the parent's and the top's address, a redirect by the console | 16, 16, @L@ tags | nothing, on the three; the console did not move |
+| 5 | WebRTC | a STUN datagram, on the three | **the same datagram, on the three** |
+| 5 | `preconnect` | a connection: Chromium, WebKit | **the same connection: Chromium, WebKit** |
+| 5 | names resolved in advance (by hand, below) | Chromium, Firefox, WebKit | **the same names, on the three** |
+| 9 | the address in a tab, and in another site's frame (the shell, the page, the page in a sandbox) | — | a 404, and empty frames, on the three |
+| 12 | speculation rules (`prefetch`, `prerender`, on hover), a plain link hovered | the three rules, in Chromium only | nothing |
+
+The names were looked for once by hand, not in CI, with a resolver that writes down what it is asked: Chromium and
+WebKit resolve the name of a `dns-prefetch` or a `preconnect` hint, and Firefox that of a `dns-prefetch` hint and of
+**every link of the page**; the three resolve a STUN server's. Finding 5 named Chromium and WebKit
+only: Firefox leaks more than they do. Point 2 is still its only answer. Finding 12 is closed for the
+rules tried.
+
 ## Alternatives discarded
 
 - **Claiming that nothing leaves.** Finding 5: no mechanism exists, and ADR 0010 does not let a prompt stand
