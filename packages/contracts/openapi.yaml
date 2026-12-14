@@ -4468,7 +4468,7 @@ paths:
       description: >-
         The organisation's memberships — to its members only; with `project`, that project's memberships, to the
         project's members (S30-06). One page at a time, ordered by e-mail then id, so one person's memberships are
-        neighbours (ADR 0206); `q` matches a substring of the e-mail.
+        neighbours (ADR 0206); `q` matches a substring of the e-mail or of the person's name.
       parameters:
         - { name: project, in: query, required: false, schema: { type: string } }
         - { name: q, in: query, required: false, schema: { type: string, maxLength: 200 } }

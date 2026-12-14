@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { ProjectsPicker } from "@/components/pickers/directory";
 import {
   useInfiniteQuery,
   useQuery,
@@ -14,6 +15,7 @@ import {
   Card,
   Empty,
   ErrorNote,
+  Field,
   ReadState,
   Input,
   LEGENDE,
@@ -40,10 +42,6 @@ export default function MemoryPage({
   const memory = useQuery({
     queryKey: ["memory-store", org, slug],
     queryFn: () => api.memory(org, slug),
-  });
-  const projects = useQuery({
-    queryKey: ["projects", org],
-    queryFn: () => api.projects(org),
   });
   const admin = (me?.memberships ?? []).some(
     (m) => m.org === org && !m.project_slug && m.role === "org_admin",
@@ -273,27 +271,11 @@ export default function MemoryPage({
                 </Select>
               </label>
               {effectiveReach === "projects" && (
-                <fieldset className="space-y-1">
-                  <legend className="text-xs text-ink-muted">
-                    {t("shell.memories.projectsReading")}
-                  </legend>
-                  {(projects.data?.items ?? []).map((p) => (
-                    <label key={p.slug} className="flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={effectiveProjects.includes(p.slug)}
-                        onChange={(e) =>
-                          setChosen(
-                            e.target.checked
-                              ? [...effectiveProjects, p.slug]
-                              : effectiveProjects.filter((s) => s !== p.slug),
-                          )
-                        }
-                      />
-                      {p.name ?? p.slug}
-                    </label>
-                  ))}
-                </fieldset>
+                <Field label={t("shell.memories.projectsReading")}>
+                  {(props) => (
+                    <ProjectsPicker {...props} org={org} value={effectiveProjects} onChange={setChosen} />
+                  )}
+                </Field>
               )}
               <div className="flex gap-2">
                 <Button
