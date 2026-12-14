@@ -24,6 +24,7 @@ from sqlalchemy import event, select, update
 from tranibor_adapters.fakes import FakeObjectStore
 
 from .kits.person_artifacts import _ids, _rows, _write
+from .kits.shared_outputs import KEY, OUTSIDE, a_ticket, mark, output, restricted_base, shared
 from .test_knowledge_rights import _as, _checkout, _shape
 
 API = "/api/v1"
@@ -449,3 +450,24 @@ async def test_finding_notes_no_read_and_costs_the_same_whatever_is_found(
     assert one > 0 and await statements(6) == one
     assert await _rows(ArtifactRead) == []
     assert [row for row in await _rows(AuditLog) if row.action == "artifact.read"] == []
+
+
+async def test_the_copy_of_a_work_items_output_is_found_by_its_name_until_its_work_item_is_marked(
+    client: AsyncClient, project: dict[str, Any], enter: Enter, store: FakeObjectStore
+) -> None:
+    """A copied output has no title (S95-11): its name is what the page shows and what the search finds. A
+    restricted mark put on its work item since closes it to its readers here as it does on its page."""
+    await _checkout(client)
+    ticket = await a_ticket(project)
+    await output(ticket, name="heronledger-report")
+    owner = await enter(OWNER)
+    reader = await enter(READER, **OUTSIDE)
+    head = await shared(owner, ticket, READER, "heronledger-report")
+    (hit,) = (await _group(reader, "heronledger"))["items"]
+    assert (hit["key"], hit["title"], hit["project"]) == (head, "heronledger-report", None)
+    assert await _found(reader, KEY) == [], "a reader is told nothing of the work item"
+
+    await restricted_base(client, OWNER)
+    await mark(ticket, "hr")
+    assert await _found(reader, "heronledger") == []
+    assert (await reader.get(f"{API}/artifacts/{head}")).status_code == 404
