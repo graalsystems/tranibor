@@ -25,6 +25,7 @@ from .base import (
     TrackerAdapter,
 )
 from .errors import ConfigurationError
+from .notices import NoticeSpec
 
 Factory = Callable[[dict[str, Any]], Any]
 
@@ -122,6 +123,8 @@ class ConnectorTypeSpec:
     #: deployment's GitHub App (ADR 0073): the API pins its connectors to the installation the
     #: organisation claimed on that owner. `None` for a type the App does not serve.
     github_repository: str | None = None
+    #: How its connectors carry a notice to people (ADR 0294 §1); `None` for a type that carries none.
+    notifies: NoticeSpec | None = None
 
 
 #: A slot of a pooled field: `api_key.2` … `api_key.10` (ADR 0089). The first slot is the field.
@@ -492,6 +495,27 @@ def with_custom_image_executor(executor: Any) -> Any:
     return RoutingExecutor(executor, build("runtime", secondary, {}), pool_image)
 
 
+def personal_runners_served() -> bool:
+    """True when the deployment says it serves personal runners (`TRANIBOR_PERSONAL_RUNNERS`, the chart's
+    `global.outposts.personalRunners.enabled`). Unset, a personal installation serves them too (ADR 0242),
+    but its executor is the outpost's alone and nothing stands beside it: only the written switch counts
+    here."""
+    return os.environ.get("TRANIBOR_PERSONAL_RUNNERS", "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def with_personal_runner_executor(executor: Any) -> Any:
+    """Puts the outpost executor beside the platform's on a deployment that serves personal runners
+    (ADR 0262 §6): a run placed on its work owner's runner is offered there, every other run starts where it
+    did. Off (`TRANIBOR_PERSONAL_RUNNERS` unset or false), or when the executor is the outpost's already (a
+    personal installation, a project's `runtime: outpost`), the executor is left as it is, and a run placed
+    on a runner is still refused at its start (`subscription_needs_personal_runner`)."""
+    if not personal_runners_served() or str(getattr(executor, "kind", "")) == "outpost":
+        return executor
+    from .executor.placed import PlacedRunExecutor
+
+    return PlacedRunExecutor(executor, build("runtime", "outpost", {}))
+
+
 def available(kind: ConnectorKind | str) -> list[str]:
     return sorted(type_name for (k, type_name) in _REGISTRY if k == str(kind))
 
@@ -500,13 +524,14 @@ def available(kind: ConnectorKind | str) -> list[str]:
 #: plugin tracker (S43-07) under fakes talks to the in-memory server of the tracker profile
 #: (`FakePluginTrackerServer`, the transport the API injects), so the profile mapping is what runs.
 #: The Teams notifier (S63-25) stays itself too: under fakes it posts its real card to `FakeTeamsWebhook`,
-#: so the guarded transport and the egress allowlist are what run.
+#: so the guarded transport and the egress allowlist are what run. The Teams bot (`chat/teams`) does the
+#: same over `FakeTeamsBot`.
 #: A connector at an outpost (S65-13, ADR 0149) stays itself as well: its client opens no connection, it
 #: places a call at a rendezvous only the platform supplies, and it is the platform that hands it the
 #: scriptable `FakeOutpost` where it has no door to meet an outpost at. Built as the fake `mcp` client,
 #: it would call the fake MCP server directly, as if the outpost were not there.
 BUILT_UNDER_FAKES: frozenset[tuple[str, str]] = frozenset(
-    {("tracker", "plugin"), ("notify", "teams"), ("mcp", "mcp-outpost")}
+    {("tracker", "plugin"), ("notify", "teams"), ("chat", "teams"), ("mcp", "mcp-outpost")}
 )
 
 
@@ -628,7 +653,9 @@ class AdapterSet:
 
         return cls(
             tracker=get("tracker", DEFAULT_TYPES["tracker"]),
-            executor=with_custom_image_executor(get("runtime", default_executor_kind())),
+            executor=with_personal_runner_executor(
+                with_custom_image_executor(get("runtime", default_executor_kind()))
+            ),
             memory=get("memory", DEFAULT_TYPES["memory"]),
             gateway=get("gateway", default_gateway_type()),
             notify=get("notify", DEFAULT_TYPES["notify"]),

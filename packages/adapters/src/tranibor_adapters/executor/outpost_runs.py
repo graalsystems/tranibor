@@ -28,12 +28,11 @@ and `start` refuses all of it, for a run that reaches it unplaced (a job is neve
 changed since its placement.
 
 The port is the platform's (`tranibor_api.services.outpost_run_offers.DatabaseRunOffers`, over the door's
-`outpost_runs`) or the scriptable `FakeRunOffers`: the adapters know nothing of the API's tables. In phase A
-the executor is a deployment's own (the personal installation's, ADR 0242) or a project's runtime: no build
-path puts it behind `RoutingExecutor` beside the platform's executor, and a run placed on a runner where the
-executor is the platform's is refused at its start (`subscription_needs_personal_runner`), never run there.
-`RoutingExecutor` delegates to it by its kind (`outpost`) when a test builds one; routing a hosted
-deployment's runs between the two waits for personal runners on a hosted deployment (S89-86).
+`outpost_runs`) or the scriptable `FakeRunOffers`: the adapters know nothing of the API's tables. The
+executor is a deployment's own (the personal installation's, ADR 0242), a project's runtime, or, on a hosted
+deployment that serves personal runners, the one `PlacedRunExecutor` holds beside the platform's
+(`executor/placed.py`, S89-89): a run placed on a runner is offered here, and where no such executor stands
+beside the platform's it is refused at its start (`subscription_needs_personal_runner`), never run there.
 """
 
 from __future__ import annotations

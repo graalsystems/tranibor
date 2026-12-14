@@ -1827,6 +1827,23 @@ export type Project = {
   /** Cluster reference (executor). */
   cluster?: string;
   notify?: {
+    /** Places several people read, each through a connector of the organisation available to the project (ADR 0294). Empty: the project's own `notify` connector, with `slack_channel` or `emails`, takes every event. */
+    destinations?: Array<{
+      name: string;
+      connector: string;
+      /** What the connector's type asks to know where to post: a channel, a list of addresses, or nothing. */
+      target?: {
+        [key: string]: unknown;
+      };
+    }>;
+    /** Every rule that matches applies, and a destination named by two is told once. An event no rule matches is sent nowhere and recorded as `unrouted`. */
+    rules?: Array<{
+      /** An event (`finding.recorded`), a family (`finding.*`), or every event (`*`). */
+      events: Array<string>;
+      /** Narrows `finding.recorded` to this severity and above. */
+      min_severity?: "low" | "medium" | "high" | "critical";
+      to: Array<string>;
+    }>;
     slack_channel?: string;
     emails?: Array<string>;
   };

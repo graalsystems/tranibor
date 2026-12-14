@@ -4,12 +4,13 @@
 from __future__ import annotations
 
 import re
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import AnyUrl, Field, field_validator, model_validator
 
 from . import delivery as _delivery
 from .delivery import ProjectDelivery
+from .enums import Severity
 from .workflow import Slug, Strict
 
 
@@ -64,7 +65,48 @@ class ModelsConfig(Strict):
         return {k: ({"litellm_model": v} if isinstance(v, str) else v) for k, v in value.items()}
 
 
-class NotifyConfig(Strict):
+class NoticeDestination(Strict):
+    """A place several people read, reached through one of the organisation's connectors (ADR 0294 §3)."""
+
+    name: Slug
+    #: The name of an organisation connector available to the project.
+    connector: str = Field(min_length=1, max_length=64)
+    #: What the connector's type asks to know where to post: `{channel}`, `{to}`, or nothing.
+    target: dict[str, Any] = Field(default_factory=dict)
+
+
+#: An event (`finding.recorded`), all of a family (`finding.*`), or every event (`*`).
+EventPattern = Annotated[str, Field(pattern=r"^(\*|[a-z][a-z_]{0,30}\.(\*|[a-z][a-z_]{0,30}))$")]
+
+
+class NoticeRule(Strict):
+    """Every rule that matches applies; a destination named by two is told once."""
+
+    events: list[EventPattern] = Field(min_length=1, max_length=20)
+    #: Narrows `finding.recorded` to this severity and above; an event without a severity is not concerned.
+    min_severity: Severity | None = None
+    to: list[Slug] = Field(min_length=1, max_length=20)
+
+
+class NoticeRouting(Strict):
+    """Where notices go: a project's, or the organisation's for its own events."""
+
+    destinations: list[NoticeDestination] = Field(default_factory=list, max_length=20)
+    rules: list[NoticeRule] = Field(default_factory=list, max_length=50)
+
+    @model_validator(mode="after")
+    def _rules_name_destinations(self) -> Self:
+        names = [destination.name for destination in self.destinations]
+        if twice := sorted({name for name in names if names.count(name) > 1}):
+            raise ValueError(f"destination named twice: {', '.join(twice)}")
+        if unknown := sorted({name for rule in self.rules for name in rule.to} - set(names)):
+            raise ValueError(f"a rule names an unknown destination: {', '.join(unknown)}")
+        return self
+
+
+class NotifyConfig(NoticeRouting):
+    #: Read when `destinations` is empty: the project's own `notify` connector, as one destination that takes
+    #: every event (ADR 0294 §3).
     slack_channel: str | None = None
     emails: list[str] = Field(default_factory=list)
 
@@ -329,6 +371,9 @@ __all__ = [
     "AnyUrl",
     "ModelProfile",
     "ModelsConfig",
+    "NoticeDestination",
+    "NoticeRouting",
+    "NoticeRule",
     "NotifyConfig",
     "ProjectConfig",
     "ScheduleConfig",

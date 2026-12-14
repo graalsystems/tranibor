@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 from tranibor_api import tenant_host
+from tranibor_testkit.orchestrator import project_notices
 
 from .conftest import Fixture
 
@@ -46,10 +47,9 @@ async def _ask(setup: Fixture) -> tuple[list[str], list[str]]:
             "payload": {"question": "Which currency?"},
         }
     )
-    notifier: Any = setup.adapters.notify
     tracker: Any = setup.adapters.tracker
     comments = [comment.body for item in tracker.items.values() for comment in item.comments]
-    return [str(message.url) for _, message in notifier.sent], comments
+    return [str(n.payload["url"]) for n in await project_notices(setup.project_id)], comments
 
 
 async def test_a_question_links_the_work_item_on_the_organisations_host(setup: Fixture) -> None:
@@ -68,6 +68,6 @@ async def test_without_a_verified_host_the_link_is_the_instances(setup: Fixture)
 
 async def test_a_human_request_message_carries_a_link_and_no_decision_action(setup: Fixture) -> None:
     await _ask(setup)
-    notifier: Any = setup.adapters.notify
-    assert notifier.sent
-    assert all(message.url and not message.actions for _, message in notifier.sent)
+    notices = await project_notices(setup.project_id)
+    assert notices
+    assert all(n.payload["url"] and "actions" not in n.payload for n in notices)

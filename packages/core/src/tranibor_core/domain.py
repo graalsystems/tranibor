@@ -361,6 +361,11 @@ class StageJobSpec(Model):
     #: `sandbox.personal_runner.native: accepted` (ADR 0262 §10, S89-51), still the policy's at its start.
     #: Only the outpost executor reads it; the deployment's `TRANIBOR_AGENT_ISOLATION` never stands for it.
     native_accepted: bool = False
+    #: The run was placed on its work owner's own runner, on their subscription (ADR 0262 §7), as its row
+    #: records it (`runs.executed_at`, `runs.credential`). On a hosted deployment that serves personal runners
+    #: the platform's executor and the outpost's stand side by side, and this is what sends the run to the
+    #: second (`tranibor_adapters.executor.placed.PlacedRunExecutor`): never guessed from another field.
+    placed_on_a_runner: bool = False
     #: The vendor whose sign-in a run placed on a person's runner uses (ADR 0264 §2), as placement chose it
     #: from the run's backend (`tranibor_core.placement.provider_of`). None: no subscription, or a run
     #: placed before placement named it. Only the outpost executor reads it.

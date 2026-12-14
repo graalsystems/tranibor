@@ -34,6 +34,18 @@ from .identity.entra import OPERATIONS_ENTRA as _OPERATIONS_ENTRA
 from .netops.cilium import CiliumNetwork as _CiliumNetwork
 from .netops.nginx import NginxConfig as _NginxConfig
 from .netops.pfsense import PfSenseFirewall as _PfSenseFirewall
+from .notices import ADDRESSES as _ADDRESSES
+from .notices import CHANNEL as _CHANNEL
+from .notices import EMAIL as _EMAIL
+from .notices import NOTHING as _NOTHING
+from .notices import NoticeSpec
+from .notify.slack import direct_messages as _slack_sender
+from .notify.slack import instance_of_config as _slack_instance
+from .notify.teams_bot import EGRESS as _TEAMS_BOT_EGRESS
+from .notify.teams_bot import KIND as _TEAMS_BOT_KIND
+from .notify.teams_bot import TYPE as _TEAMS_BOT_TYPE
+from .notify.teams_bot import check_config as _check_teams_bot
+from .notify.teams_bot import instance_of_config as _teams_instance
 from .registry import ConnectorTypeSpec, OperationSpec
 
 
@@ -949,9 +961,44 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
             ("signing_secret", "bot_token", "app_token"),
             egress=_chat_door_egress_of(source),
             check_config=_chat_door_check_of(source),
+            notifies=NoticeSpec(
+                "Slack",
+                "account:slack",
+                instance=_slack_instance,
+                needs="bot_token",
+                elsewhere=("mode", "signing_secret", "app_token"),
+                sender=_slack_sender,
+                place=_CHANNEL,
+                address=lambda target: str(target["channel"]),
+            ),
         )
         for source, display in (("slack", "Slack events (a member's mentions and messages reach them)"),)
     },
+    # The organisation's own Teams bot, which tells one member at a time (ADR 0246 §4). It sends only: no
+    # delivery from Teams is received through it, and an agent calls nothing.
+    (_TEAMS_BOT_KIND, _TEAMS_BOT_TYPE): ConnectorTypeSpec(
+        "Microsoft Teams bot (tells a member in person)",
+        (_TEAMS_BOT_KIND,),
+        _object_schema(
+            {
+                "app_id": {
+                    "type": "string",
+                    "description": "the bot's application (client) id, a GUID",
+                },
+                "tenant_id": {
+                    "type": "string",
+                    "description": "the directory (tenant) id of the organisation, a GUID",
+                },
+            },
+            ("app_id", "tenant_id"),
+        ),
+        ("client_secret",),
+        egress=lambda cfg: list(_TEAMS_BOT_EGRESS),
+        check_config=_check_teams_bot,
+        notifies=NoticeSpec(
+            "Microsoft Teams", "account:entra", instance=_teams_instance, needs="client_secret"
+        ),
+    ),
     # The business families (S20-04) have no real type yet: `demo` holds them in memory, each
     # process for itself: a demonstration, refused in staging and prod.
     ("mdm", "demo"): ConnectorTypeSpec(
@@ -1183,8 +1230,9 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
     ("notify", "slack"): ConnectorTypeSpec(
         "Slack",
         ("notify",),
-        _object_schema({"channel": {"type": "string", "default": "#choregos"}, "public_url": _TEXT}),
+        _object_schema({"channel": _TEXT, "public_url": _TEXT}),
         ("webhook_url", "bot_token"),
+        notifies=NoticeSpec("Slack", place=_CHANNEL, address=lambda target: str(target["channel"])),
     ),
     # The URL is the credential: a sealed secret, never a configuration value. The host is not known
     # until it is resolved, so the organisation's list opens it when the first card is refused.
@@ -1194,6 +1242,9 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
         _object_schema({}),
         ("webhook_url",),
         egress=lambda cfg: [],
+        notifies=NoticeSpec(
+            "Microsoft Teams channel", needs="webhook_url", place=_NOTHING, address=lambda target: ""
+        ),
     ),
     # SMTP does not go through the httpx egress guard: the spec declares its egress, and the
     # operator's network policy must open it.
@@ -1214,5 +1265,12 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
         ),
         ("password",),
         egress=lambda cfg: [(str(cfg["host"]), int(cfg.get("port", 587)))],
+        notifies=NoticeSpec(
+            "E-mail",
+            _EMAIL,
+            elsewhere=("to",),
+            place=_ADDRESSES,
+            address=lambda target: ",".join(target["to"]),
+        ),
     ),
 }

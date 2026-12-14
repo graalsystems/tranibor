@@ -632,7 +632,7 @@ export const project: Record<keyof typeof english, string> = {
   "project.events.older": "Événements plus anciens", // lang: fr-ok
   "project.notifications.title": "Notifications", // lang: fr-ok
   "project.notifications.lead":
-    "Où les trains de livraison, les constats et les revues de mémoire s'annoncent, et demandent une décision.", // lang: fr-ok
+    "Quels canaux ou quelles adresses sont prévenus, et de quoi.", // lang: fr-ok
   "project.notifications.connector": "Connecteur de notification", // lang: fr-ok
   "project.notifications.noConnector":
     "Aucun connecteur de notification n'est configuré.", // lang: fr-ok
@@ -647,6 +647,69 @@ export const project: Record<keyof typeof english, string> = {
   "project.notifications.emailsHint": "Séparées par des virgules.", // lang: fr-ok
   "project.notifications.notAddress": "Adresse invalide : {list}", // lang: fr-ok
   "project.notifications.save": "Enregistrer les paramètres de notification", // lang: fr-ok
+  "project.notices.destinations": "Où l'on prévient", // lang: fr-ok
+  "project.notices.noConnector": "Aucun connecteur de votre organisation ne peut porter les notifications de ce projet. Un administrateur en ajoute un dans Administration, Connecteurs.", // lang: fr-ok
+  "project.notices.noDestination": "Aucune destination pour l'instant. Ajoutez-en une pour choisir où prévenir : un canal, ou une liste d'adresses.", // lang: fr-ok
+  "project.notices.addDestination": "Ajouter une destination", // lang: fr-ok
+  "project.notices.destinationNamed": "Destination « {name} »", // lang: fr-ok
+  "project.notices.name": "Nom", // lang: fr-ok
+  "project.notices.connector": "Connecteur", // lang: fr-ok
+  "project.notices.choose": "Choisir un connecteur", // lang: fr-ok
+  "project.notices.connectorNamed": "{label} : {name}", // lang: fr-ok
+  "project.notices.connectorNotReady": "{label} : {name}, secret manquant", // lang: fr-ok
+  "project.notices.withdrawn": "{name} : plus disponible", // lang: fr-ok
+  "project.notices.withdrawnWhy": "Ce connecteur a été supprimé, ou n'est plus ouvert à votre projet : rien n'y est envoyé.", // lang: fr-ok
+  "project.notices.noTargetNeeded": "Elle publie là où son connecteur l'indique : rien d'autre à régler.", // lang: fr-ok
+  "project.notices.badName": "Le nom se compose de minuscules, de chiffres et de tirets.", // lang: fr-ok
+  "project.notices.nameTwice": "Une autre destination porte déjà ce nom.", // lang: fr-ok
+  "project.notices.chooseConnector": "Choisissez le connecteur qui la porte.", // lang: fr-ok
+  "project.notices.targetMissing": "Indiquez où elle publie.", // lang: fr-ok
+  "project.notices.test": "Envoyer un test", // lang: fr-ok
+  "project.notices.saveFirst": "Enregistrez d'abord : le test part vers ce qui est enregistré.", // lang: fr-ok
+  "project.notices.test.sent": "Envoyé : regardez la destination.", // lang: fr-ok
+  "project.notices.test.failed": "Non envoyé : {reason}", // lang: fr-ok
+  "project.notices.remove": "Retirer", // lang: fr-ok
+  "project.notices.rules": "Règles", // lang: fr-ok
+  "project.notices.rulesLead": "Toutes les règles qui correspondent s'appliquent, et une destination n'est prévenue qu'une fois. Ce qu'aucune règle ne retient apparaît plus bas, sans destination.", // lang: fr-ok
+  "project.notices.noRule": "Aucune règle : ces destinations ne reçoivent rien.", // lang: fr-ok
+  "project.notices.addRule": "Ajouter une règle", // lang: fr-ok
+  "project.notices.removeRule": "Retirer cette règle", // lang: fr-ok
+  "project.notices.ruleNumber": "Règle {n}", // lang: fr-ok
+  "project.notices.when": "Quand", // lang: fr-ok
+  "project.notices.tell": "Prévenir", // lang: fr-ok
+  "project.notices.everyEvent": "N'importe quel événement", // lang: fr-ok
+  "project.notices.noEvent": "Choisissez au moins un événement.", // lang: fr-ok
+  "project.notices.noTarget": "Choisissez au moins une destination.", // lang: fr-ok
+  "project.notices.severity": "Constats, à partir de cette gravité", // lang: fr-ok
+  "project.notices.severity.any": "Toutes les gravités", // lang: fr-ok
+  "project.notices.severity.low": "Faible", // lang: fr-ok
+  "project.notices.severity.medium": "Moyenne", // lang: fr-ok
+  "project.notices.severity.high": "Élevée", // lang: fr-ok
+  "project.notices.severity.critical": "Critique", // lang: fr-ok
+  "project.notices.event.decisionNeeded": "Une décision ou une tâche attend quelqu'un", // lang: fr-ok
+  "project.notices.event.decisionReminder": "Une décision attend toujours", // lang: fr-ok
+  "project.notices.event.findingRecorded": "Un agent a relevé un constat", // lang: fr-ok
+  "project.notices.event.falsePositives": "Trop de constats sont jugés sans intérêt", // lang: fr-ok
+  "project.notices.event.agentBudget": "Un agent approche ou atteint son budget mensuel", // lang: fr-ok
+  "project.notices.event.memoryReport": "Le rapport hebdomadaire sur la mémoire", // lang: fr-ok
+  "project.notices.save": "Enregistrer les destinations et les règles", // lang: fr-ok
+  "project.notices.saved": "Destinations et règles enregistrées", // lang: fr-ok
+  "project.notices.ownConnector": "Tant que le projet ne déclare aucune destination ci-dessus, ce connecteur porte toutes les notifications.", // lang: fr-ok
+  "project.notices.history": "Dernières notifications", // lang: fr-ok
+  "project.notices.reading": "les notifications", // lang: fr-ok
+  "project.notices.nothingYet": "Rien n'a encore été annoncé.", // lang: fr-ok
+  "project.notices.lostOnly": "Seulement celles qui n'ont prévenu personne ({n})", // lang: fr-ok
+  "project.notices.col.when": "Date", // lang: fr-ok
+  "project.notices.col.event": "Événement", // lang: fr-ok
+  "project.notices.col.subject": "Sujet", // lang: fr-ok
+  "project.notices.col.destination": "Destinataire", // lang: fr-ok
+  "project.notices.col.outcome": "État", // lang: fr-ok
+  "project.notices.status.queued": "En cours d'envoi", // lang: fr-ok
+  "project.notices.status.sent": "Envoyée", // lang: fr-ok
+  "project.notices.status.moot": "Devenue inutile", // lang: fr-ok
+  "project.notices.status.undelivered": "Non remise", // lang: fr-ok
+  "project.notices.status.unrouted": "Sans destination", // lang: fr-ok
+  "project.notices.attempts": "Tentative {n} : {error}", // lang: fr-ok
   "project.tools.saved": "Outils enregistrés", // lang: fr-ok
   "project.tools.title": "Outils", // lang: fr-ok
   "project.tools.lead":

@@ -198,7 +198,7 @@ describe("the thread", () => {
     expect(screen.queryByRole("button", { name: "Details of this answer" })).not.toBeInTheDocument();
   });
 
-  it("splits the tokens in by what the cache served, and shows what filled the context (S63-136)", () => {
+  it("splits the tokens in by what the cache served, and shows what filled the context (S63-140)", () => {
     const sections = { system: 1650, "tools.platform": 7175, "tools.mcp": 67217, skills: 0, knowledge: 0, memory: 0, messages: 33492, backend: 0 };
     const usage = {
       model: "platform/claude-opus", provider_model: "anthropic/claude-opus-5-5", input_tokens: 443665, cache_read_tokens: 334307,

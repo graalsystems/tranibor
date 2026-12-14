@@ -106,7 +106,7 @@ async def test_an_answer_shows_the_last_context_of_its_turn_and_the_providers_mo
     upstream: Upstream,  # noqa: F811
     ledger: Any,
 ) -> None:
-    """S63-136: the turn's last `context.breakdown` row reaches the answer, and the model is the one the
+    """S63-140: the turn's last `context.breakdown` row reaches the answer, and the model is the one the
     operator states behind the gateway's alias, not the alias another gateway gave it."""
     from sqlalchemy import select
     from tranibor_api.db.models import AgentSessionRecord, ModelCatalogueRow
@@ -164,6 +164,11 @@ def test_a_need_tool_and_a_connector_tool_are_titled_by_their_two_names() -> Non
         family="connector",
     )
     assert (done.kind, done.text) == ("read", "Read finance · get_unpaid_invoices")
+
+
+def test_a_connector_tool_is_titled_by_the_name_people_read() -> None:
+    titles = connector_titles(["ophelie__whoami", "finance__pay"], {"ophelie": "Keystone"})
+    assert titles == {"ophelie__whoami": "Keystone · whoami", "finance__pay": "finance · pay"}
 
 
 async def test_each_message_says_when_it_was_written(

@@ -16,6 +16,10 @@
   "type": "slack"
  },
  {
+  "kind": "chat",
+  "type": "teams"
+ },
+ {
   "kind": "chat_account",
   "type": "entra-oidc"
  },

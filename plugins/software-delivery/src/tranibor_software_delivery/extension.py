@@ -50,6 +50,7 @@ from .facts import judged, read_delivery_facts
 from .gates import PROVIDER, register_gates
 from .lists import declare_values
 from .names import NAME
+from .notices import declare_notice_events
 from .roles import declare_roles
 
 
@@ -140,6 +141,7 @@ def register() -> None:
     context_provider(PROVIDER, plugin=NAME, judged=judged)(read_delivery_facts)
     register_gates()
     register_effects()
+    declare_notice_events()
     declare_values()
     declare_roles()
     declare_worker_parts(NAME, provide_worker_parts)

@@ -99,7 +99,7 @@ def _side_job_only(c: _Candidate) -> bool:
 
 def _alias_label(c: _Candidate) -> str:
     """What the person reads: the administrator's display name; else the provider's model when the gateway's
-    operator states it (`model_info.provider_model`: the upstream may be another gateway's alias, S63-136),
+    operator states it (`model_info.provider_model`: the upstream may be another gateway's alias, S63-140),
     so `platform/standard` and `platform/claude-opus` read `Claude Sonnet 5.5` and `Claude Opus 5.5` alike;
     else, for a tier alias, the upstream it calls, never the tier's word."""
     if c.named:

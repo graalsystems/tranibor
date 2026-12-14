@@ -117,7 +117,7 @@ async def test_the_tier_aliases_read_as_their_model_once_each_and_the_side_job_o
 
 
 def test_a_label_names_the_providers_model_behind_a_chained_gateway() -> None:
-    """S63-136: behind a second gateway the upstream is an alias; the operator states the model."""
+    """S63-140: behind a second gateway the upstream is an alias; the operator states the model."""
     from tranibor_api.services.conversation_models import _alias_label, _Candidate, label_of
 
     def label(name: str, upstream: str, stated: str = "", display: str | None = None) -> str:
