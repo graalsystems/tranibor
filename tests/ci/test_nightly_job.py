@@ -16,6 +16,11 @@ from tranibor_core.publishing import PUBLISHING
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 NIGHTLY = ROOT / ".github" / "workflows" / "nightly.yml"
+#: The other nightly workflows, which build the example agents: outside the blocking CI, never silent.
+EXAMPLES = [
+    ROOT / ".github" / "workflows" / f"{name}.yml"
+    for name in ("code-agent-examples", "hosted-agent-examples")
+]
 LIVE_TESTS = ROOT / "tests" / "live"
 # Opt-in switches of the local stacks (a collector, an LLM Guard, a decision model), run by their own
 # jobs in ci.yml.
@@ -77,3 +82,13 @@ def test_the_live_job_passes_every_variable_the_live_tests_require() -> None:
     passed = set().union(*(set(job.get("env") or {}) for job in _jobs().values()))
     missing = sorted(asked - passed)
     assert not missing, f"asked by tests/live, passed by no step of the live job: {missing}"
+
+
+def test_no_example_agent_hides_a_failure() -> None:
+    """`continue-on-error` on the jobs kept `code-agent-examples` green while its three images failed the
+    conformance suite every night: "non-blocking" is the schedule's, not the verdict's."""
+    for workflow in EXAMPLES:
+        for name, job in yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"].items():
+            marks = [job.get("continue-on-error", False)]
+            marks += [step.get("continue-on-error", False) for step in job.get("steps", [])]
+            assert not any(map(_hides_a_failure, marks)), f"{workflow.name}: `{name}` hides a failure"
