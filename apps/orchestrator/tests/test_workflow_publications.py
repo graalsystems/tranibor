@@ -345,7 +345,7 @@ async def test_the_outcome_of_a_run_names_the_versions_it_produced(ready: Fixtur
     from tranibor_api.db.models import Project, Run, WorkItem
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.artifacts import record_inline_outputs, store_file
-    from tranibor_api.services.receipts import PRODUCED, record_digests
+    from tranibor_api.services.receipts import PRODUCED, READ, record_digests
     from tranibor_orchestrator.activities.outcome import record_run_outcome
 
     store = FakeObjectStore()
@@ -385,11 +385,31 @@ async def test_the_outcome_of_a_run_names_the_versions_it_produced(ready: Fixtur
         )
         return dict(done["outputs"])
 
+    async def read_notes(run_id: str) -> None:
+        """The run reads a file of the work item, named like an output it did not write."""
+        async with session_scope() as session:
+            item = await session.get(WorkItem, ready.work_item_id)
+            project = await session.get(Project, ready.project_id)
+            run = await session.get(Run, "run-1")
+            assert item is not None and project is not None and run is not None
+            of = {"org_id": project.org_id, "item": item, "run": run}
+            row = await store_file(session, store, **of, name="notes", type_="docx", data=b"the notes")
+            await record_digests(
+                session,
+                org_id=project.org_id,
+                work_item_id=item.id,
+                run_id=run_id,
+                stage="refine",
+                digests={"notes": row.digest},
+                genre=READ,
+            )
+
     month = "# Report\n\nThe month.\n"
     await wrote("run-1", b"the deck", report=month)
     await wrote("run-2", b"a draft")
     await wrote("run-3", b"the deck")
     await wrote("run-4", b"the deck")  # the bytes run-3 wrote: no new version
+    await read_notes("run-4")
     assert await outcome("run-4", _report(month)) == {"report": 1, "deck": 3}
     await wrote("run-5", b"another deck")  # later than run-4's
     assert await outcome("run-4", _report(month)) == {"report": 1, "deck": 3}

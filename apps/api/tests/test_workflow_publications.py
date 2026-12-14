@@ -307,6 +307,19 @@ async def test_a_version_the_owner_chose_by_hand_is_given_to_nobody_else(
     assert len(done["published"]) == 2 and (await _the_copy()).published_version == 2
 
 
+async def test_a_version_published_of_another_output_says_nothing_of_this_one(
+    enter: Enter, ticket: Ticket, store: FakeObjectStore
+) -> None:
+    owner = await enter(OWNER, **ACTS)
+    await responsible(ticket, OWNER)
+    for text in ("one", "two"):
+        await output(ticket, text, name="minutes")
+    assert len((await step(ticket, store, name="minutes", version=2))["published"]) == 1
+    await output(ticket, V2)
+    await shared(owner, ticket, None, version=2)
+    assert list((await step(ticket, store, "project", version=1))["refused"]) == ["chosen_by_hand"]
+
+
 @pytest.mark.parametrize("decided", ["approve", "reject"])
 async def test_an_approval_keeps_the_versions_the_person_approved(
     client: AsyncClient, ticket: Ticket, decided: str

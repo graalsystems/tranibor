@@ -118,8 +118,8 @@ async def record_digests(
 
 async def produced_files(session: AsyncSession, run: Run, names: list[str]) -> dict[str, int]:
     """The version each of these file outputs had when `run` wrote it, by name, once the run is closed: the
-    revision it made, or the one that already held the same bytes, which its receipt names (ADR 0049 §6).
-    A later revision of somebody else's is not the run's."""
+    revision it made, or the one that already held the same bytes (ADR 0049 §6): its receipt names both. A
+    later revision of somebody else's is not the run's."""
     if not names:
         return {}
     receipts = await session.execute(
@@ -132,13 +132,13 @@ async def produced_files(session: AsyncSession, run: Run, names: list[str]) -> d
     )
     written = set(receipts.tuples())
     rows = await session.execute(
-        select(
-            ArtifactRecord.name, ArtifactRecord.version, ArtifactRecord.digest, ArtifactRecord.run_id
-        ).where(ArtifactRecord.work_item_id == run.work_item_id, ArtifactRecord.name.in_(names))
+        select(ArtifactRecord.name, ArtifactRecord.version, ArtifactRecord.digest).where(
+            ArtifactRecord.work_item_id == run.work_item_id, ArtifactRecord.name.in_(names)
+        )
     )
     found: dict[str, int] = {}
-    for name, version, held, producer in rows.tuples():
-        if producer == run.id or (name, held) in written:
+    for name, version, held in rows.tuples():
+        if (name, held) in written:
             found[name] = max(version, found.get(name, 0))
     return found
 
