@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from tranibor_contracts import Transition, Workflow
+    from tranibor_contracts import StageResult, Transition, Workflow
 
 
 def state_name(wf: Workflow, state: str) -> str:
@@ -49,3 +49,22 @@ def approval_payload(wf: Workflow, transition: Transition) -> dict[str, object]:
 def task_summary(wf: Workflow, transition: Transition) -> str:
     """The summary of a task with no title: the state it leads to, by its `display` name."""
     return f"Task before {state_name(wf, transition.to)}"
+
+
+def question_payload(result: StageResult) -> dict[str, object]:
+    """What a step that ended `needs_human` asks the person.
+
+    One question keeps its options beside it. Several are asked together, numbered, each with its options
+    under it: the request carried the first alone, the person answered that one, and the agent resumed
+    without the others (FON-346's asked three)."""
+    questions = result.questions
+    if len(questions) < 2:
+        return {
+            "question": questions[0].text if questions else result.summary,
+            "options": list(questions[0].options) if questions else [],
+        }
+    asked = [
+        "\n".join([f"{number}. {question.text}", *(f"   - {option}" for option in question.options)])
+        for number, question in enumerate(questions, 1)
+    ]
+    return {"question": "\n\n".join(asked), "options": []}

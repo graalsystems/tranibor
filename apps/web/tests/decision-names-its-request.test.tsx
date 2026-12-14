@@ -36,3 +36,16 @@ describe("a decision names the request it was shown with", () => {
     await waitFor(() => expect(api.decide).toHaveBeenLastCalledWith("w1", { kind: "approve" }));
   });
 });
+
+// FON-346 (2026-12-14): the agent's question offered four answers, and the console showed none of them.
+it("an option the agent offers fills the answer, which the person sends", async () => {
+  vi.mocked(api.decide).mockClear().mockResolvedValue({});
+  const payload = { question: "Which mechanism?", options: ["A header", "A route /v2"] };
+  render(<DecisionBar itemId="w1" kind="question" request={{ id: "hr-q", payload }} />);
+  fireEvent.click(screen.getByRole("button", { name: "A route /v2" }));
+  expect(api.decide).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Answer" }));
+  await waitFor(() =>
+    expect(api.decide).toHaveBeenLastCalledWith("w1", { request_id: "hr-q", kind: "answer", answer: "A route /v2" }),
+  );
+});

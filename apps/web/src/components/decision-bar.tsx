@@ -8,7 +8,7 @@ import { useMessages } from "@/lib/i18n";
 import type { DecisionDraft, HumanRequest } from "@/lib/types";
 import { ConfirmedGesture } from "./confirmed-gesture";
 import { missingFields, SchemaForm, type JsonSchema } from "./schema-form";
-import { Button, ErrorNote, Input } from "./ui";
+import { Button, ErrorNote, Input, Textarea } from "./ui";
 
 export function DecisionBar({
   itemId,
@@ -39,6 +39,10 @@ export function DecisionBar({
 
   // Approve ends the work item without its result (#2401: "Approve the move to Abandoned?"): that
   // gesture comes last, in the danger tone, and is confirmed; sending back comes first.
+  // What the agent offers for its one question: a click fills the answer, which the person still sends.
+  const options = Array.isArray(request?.payload?.options)
+    ? request.payload.options.map(String)
+    : [];
   const givesUp = kind === "approval" && request?.payload?.gives_up === true;
 
   function decide(decision: "approve" | "reject" | "answer") {
@@ -80,15 +84,30 @@ export function DecisionBar({
       {taken && <TakenNote draft={taken} />}
       {kind === "question" ? (
         <>
+          {options.length > 0 && (
+            <div
+              className="flex basis-full flex-wrap gap-2"
+              data-testid="answer-options"
+            >
+              {options.map((option) => (
+                <Button
+                  key={option}
+                  disabled={busy}
+                  onClick={() => setAnswer(option)}
+                >
+                  {option}
+                </Button>
+              ))}
+            </div>
+          )}
           <label className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
             <span className="text-xs text-ink-muted">
               {t("decision.answerLabel")}
             </span>
-            <Input
+            <Textarea
               value={answer}
               onChange={(event) => setAnswer(event.target.value)}
               placeholder={t("decision.answerPlaceholder")}
-              className="w-auto"
             />
           </label>
           <Button

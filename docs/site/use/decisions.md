@@ -69,7 +69,9 @@ When an agent is blocked, it does not guess: it asks. The work item moves to a w
 **Needs a human**) and the people of the step's group are notified.
 
 1. Open the work item. The question is in **Decision awaited**.
-2. Type your reply in **Answer** and press **Answer**.
+   When the agent asks several, they are all there, numbered: answer them in one reply.
+2. Type your reply in **Answer**, or press one of the answers the agent offers to fill it in, and press
+   **Answer**.
 
 The agent's stage resumes where it stopped, with your answer and one more attempt. The question comes
 before the step that would abandon the work item, which is closed once you answer. A question sent back
