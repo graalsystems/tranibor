@@ -8,7 +8,6 @@ lists `by_subject` among its erasure modes in the test's copy.
 
 from __future__ import annotations
 
-import shutil
 from collections.abc import Iterator
 from datetime import timedelta
 from pathlib import Path
@@ -22,9 +21,16 @@ from tranibor_core.domain import aware
 
 from .agent_scopes_kit import as_user
 from .conftest import without_postgres
-from .kits.assistant_install import FIXTURE, NEWS, ORG, _bind, _connector
+from .kits.assistant_data import (
+    _conversation,
+    _discussion_artifact,
+    _heads,
+    _resolved,
+    plugin_copy,
+    store,  # noqa: F401
+)
+from .kits.assistant_install import NEWS, ORG, _bind, _connector
 from .kits.assistant_memory import (
-    EXTRA,
     ISIN,
     SUBJECT,
     _agent,
@@ -41,32 +47,15 @@ ME = "/api/v1/me/assistants/northwind/investment-assistant"
 BY_SUBJECT = {"subject": SUBJECT}
 
 
-def _plugin_copy(tmp_path: Path, erasure: str) -> Iterator[Path]:
-    from tranibor_api.services.plugin_supply import OfflineDirectory, use_plugin_supply
-
-    root = tmp_path / "plugins"
-    target = root / "investment-assistant" / "0.1.0"
-    shutil.copytree(FIXTURE, target)
-    manifest = target / "assistants" / "investment-assistant.yaml"
-    text = manifest.read_text(encoding="utf-8")
-    marker = "  - { name: preferred_sources"
-    assert marker in text and "erasure: [by_user]" in text
-    text = text.replace(marker, EXTRA + marker, 1)
-    manifest.write_text(text.replace("erasure: [by_user]", f"erasure: [{erasure}]"), encoding="utf-8")
-    use_plugin_supply(OfflineDirectory(root))
-    yield root
-    use_plugin_supply(None)
-
-
 @pytest.fixture
 def offline(tmp_path: Path) -> Iterator[Path]:
     """The manifest lists `by_subject` besides `by_user`."""
-    yield from _plugin_copy(tmp_path, "by_user, by_subject")
+    yield from plugin_copy(tmp_path, "by_user, by_subject")
 
 
 @pytest.fixture
 def offline_by_user_only(tmp_path: Path) -> Iterator[Path]:
-    yield from _plugin_copy(tmp_path, "by_user")
+    yield from plugin_copy(tmp_path, "by_user")
 
 
 async def _audience(email: str) -> None:
@@ -81,24 +70,6 @@ async def _audience(email: str) -> None:
         user.groups = ["investors"]
 
 
-async def _resolved(conversation: str, *, messages: bool = False) -> None:
-    """Marks the subject as resolved in the conversation, as a resolver tool would have."""
-    from tranibor_api.db.models import AgentSessionRecord
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs="*") as session:
-        record = await session.get(AgentSessionRecord, conversation)
-        assert record is not None
-        record.resolved_subjects = [{**SUBJECT, "need": "market_data"}]
-        record.title = f"About {ISIN}"
-        if messages:
-            record.messages = [
-                {"role": "system", "content": "Be helpful."},
-                {"role": "user", "content": f"What about {ISIN}?"},
-                {"role": "assistant", "content": f"{ISIN} is Apple."},
-            ]
-
-
 async def _remember(conversation: str, content: str) -> None:
     written = await _tool(
         conversation,
@@ -109,17 +80,6 @@ async def _remember(conversation: str, content: str) -> None:
         reason="said so",
     )
     assert written["status"] == "active", written
-
-
-async def _conversation(conversation: str) -> Any:
-    from tranibor_api.db.models import AgentSessionRecord
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs="*") as session:
-        record = await session.get(AgentSessionRecord, conversation)
-        if record is not None:
-            session.expunge(record)
-        return record
 
 
 async def _events(conversation: str) -> list[Any]:
@@ -424,18 +384,6 @@ async def test_the_reads_journal_stays_in_its_organisation_on_postgresql(pg_app:
 
 
 # ───────────────────────── tasks, accounts and delegations (E3) ─────────────────────────
-
-
-@pytest.fixture
-def store() -> Iterator[Any]:
-    """A fresh in-memory object store, the platform's for the test (S63-24)."""
-    from tranibor_adapters.fakes.storage import FakeObjectStore
-    from tranibor_api.object_store import use_object_store
-
-    fake = FakeObjectStore()
-    use_object_store(fake)
-    yield fake
-    use_object_store(None)
 
 
 async def _task_artifact(
@@ -901,35 +849,6 @@ async def test_a_missing_object_does_not_fail_the_purge(
 
 
 # ───────────────────────── the artifacts a discussion wrote (S95-02, ADR 0295 §6) ─────────────────────────
-
-
-async def _discussion_artifact(store: Any, conversation: str, data: bytes | None, **what: Any) -> str:
-    """A file artifact the discussion's owner holds, as the assistant's tools write it; its head's id. With
-    `what`, another revision than the file `report` (a name, a type, a content)."""
-    from tranibor_api.db.models import AgentSessionRecord
-    from tranibor_api.db.session import session_scope
-    from tranibor_api.services import person_artifacts
-
-    async with session_scope(orgs="*") as session:
-        record = await session.get(AgentSessionRecord, conversation)
-        assert record is not None
-        head, _ = await person_artifacts.write_revision(
-            session,
-            store,
-            org_id=record.org_id,
-            owner_user_id=record.user_id,
-            origin=conversation,
-            **{"name": "report", "type_": "pdf", "data": data, **what},
-        )
-        return head.id
-
-
-async def _heads() -> list[str]:
-    from tranibor_api.db.models import ArtifactHead
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs="*") as session:
-        return sorted((await session.execute(select(ArtifactHead.id))).scalars())
 
 
 async def test_the_erasures_by_user_and_by_subject_erase_the_artifacts_of_the_discussions_they_delete(
