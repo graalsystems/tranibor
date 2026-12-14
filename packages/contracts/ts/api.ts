@@ -978,15 +978,166 @@ export type PushKeys = {
   auth: string;
 };
 
-/** A channel a personal notice may go to (ADR 0246 §4). */
-export type NoticeChannel = "web_push" | "slack" | "email";
+/** A channel a personal notice may go to: `web_push`, the installation's own, or the name of one of the organisation's connectors (ADR 0294 §2). */
+export type NoticeChannel = string;
 
 export type NoticeChannels = {
   org: string;
-  /** First to try first; empty tells the person nothing outside the console. */
+  /** First to try first, among the channels offered; empty tells the person nothing outside the console. */
   channels: Array<NoticeChannel>;
+  /** Every channel the organisation offers its members, in the organisation's order. */
+  offered: Array<NoticeChannelOffer>;
   /** True while the person has written no order of their own. */
   is_default: boolean;
+};
+
+export type NoticeChannelOffer = {
+  channel: NoticeChannel;
+  /** What its type calls itself to a member, for example `Microsoft Teams`; null for Web Push. */
+  label: string | null;
+  /** What the channel still needs from the person: nothing, their account in the chat tool linked and verified, or a device registered for Web Push. */
+  reach: "ready" | "link_account" | "no_device";
+};
+
+export type NoticeConnectorSetting = {
+  /** The organisation's connector, by name. */
+  connector: string;
+  /** `missing`: it no longer exists; `incomplete`: it lacks the secret it sends with. Only a `ready` one is offered to the members. */
+  state: "ready" | "missing" | "incomplete";
+  /** `<kind>/<type>`, for example `chat/teams`; null when it no longer exists. */
+  connector_type: string | null;
+  /** What its type calls itself to a member. */
+  label: string | null;
+  /** The connector type through which a member proves their account in the tool; null for one that needs no account. */
+  sign_in_type: string | null;
+  /** Whether the organisation has such a sign-in connector; null where none is needed. */
+  members_can_link: boolean | null;
+};
+
+/** A connector type of the installation that can tell a person (ADR 0294 §1). */
+export type NoticeProvider = {
+  connector_type: string;
+  label: string;
+  /** The secret it cannot send without; null when it may send without one. */
+  needs: string | null;
+  /** The fields of the type that play no part in a notice. */
+  elsewhere: Array<string>;
+  /** `email`: the address the member signs in with; `account`: their own verified linked account. */
+  reaches: "email" | "account";
+};
+
+export type NoticeConnectors = {
+  org: string;
+  /** Whether the installation sends Web Push; the operator's setting, not the organisation's. */
+  web_push: boolean;
+  /** In the order a member with no order of their own is told. */
+  offered: Array<NoticeConnectorSetting>;
+  /** The organisation's other connectors that can tell a person. */
+  available: Array<NoticeConnectorSetting>;
+  providers: Array<NoticeProvider>;
+};
+
+/** The connectors offered, whole and in order, each once: one left out is no longer offered. */
+export type NoticeConnectorsPut = {
+  connectors: Array<string>;
+};
+
+/** A place several people read: one of the organisation's connectors, or a project's own webhook. One of the two. */
+export type NoticeDestination = {
+  name: string;
+  connector?: string | null;
+  /** A URL that takes the signed document of `notice-webhook.schema.json`, in place of a connector. A project only, and only to a host the organisation's egress list opens. */
+  webhook?: string | null;
+  /** what the connector's type asks to know where to post (`target_schema`) */
+  target?: {
+    [key: string]: unknown;
+  };
+};
+
+/** Every rule that matches applies; a destination named by two is told once. */
+export type NoticeRule = {
+  /** an event (`finding.recorded`), a family (`finding.*`) or every event (`*`) */
+  events: Array<string>;
+  /** narrows `finding.recorded` to this severity and above */
+  min_severity?: "low" | "medium" | "high" | "critical" | null;
+  to: Array<string>;
+};
+
+export type NoticeEventView = {
+  name: string;
+  label: string;
+};
+
+export type NoticePlaceConnector = {
+  connector: string;
+  connector_type: string;
+  label: string;
+  /** the JSON Schema of a destination's `target` */
+  target_schema: {
+    [key: string]: unknown;
+  };
+  /** false while it lacks the secret it sends with: a destination that names it is refused */
+  ready: boolean;
+};
+
+export type NoticeOptions = {
+  events: Array<NoticeEventView>;
+  connectors: Array<NoticePlaceConnector>;
+  own_connector: boolean;
+  /** the project's webhooks that have their signing key; nothing leaves for another */
+  signed_webhooks?: Array<string>;
+};
+
+/** Shown once, by the call that minted it. */
+export type NoticeSigningKey = {
+  key: string;
+  version: number;
+};
+
+export type OrgNoticeRules = {
+  destinations: Array<NoticeDestination>;
+  rules: Array<NoticeRule>;
+  events: Array<NoticeEventView>;
+  connectors: Array<NoticePlaceConnector>;
+};
+
+export type OrgNoticeRulesPut = {
+  destinations?: Array<NoticeDestination>;
+  rules?: Array<NoticeRule>;
+};
+
+export type NoticeRecord = {
+  id: string;
+  event: string;
+  /** empty when no rule chose one */
+  destination: string;
+  title: string;
+  line: string;
+  url: string;
+  /** `moot`: the decision it asked for was taken first; `unrouted`: no rule chose a destination */
+  status: "queued" | "sent" | "moot" | "undelivered" | "unrouted";
+  attempts: number;
+  outcome: string | null;
+  /** the class of the last error, never a body */
+  error: string | null;
+  created_at: string;
+  closed_at: string | null;
+};
+
+export type NoticeRecordList = {
+  items: Array<NoticeRecord>;
+};
+
+export type NoticeDestinationTest = {
+  outcome: "sent" | "not_reachable" | "failed";
+  /** why it did not leave; never a secret */
+  detail?: string | null;
+};
+
+export type NoticeConnectorTest = {
+  /** `link_account`: the caller has no verified account in the tool; `not_reachable`: the tool refuses them, for example a Teams bot not installed for them; `failed`: refused or unreachable. `detail` says why. */
+  outcome: "sent" | "link_account" | "not_reachable" | "failed";
+  detail?: string | null;
 };
 
 export type NoticeChannelsPut = {
@@ -9152,6 +9303,8 @@ export interface Operations {
   getOrgEgress: { method: "GET"; path: "/orgs/{org}/egress"; body: never; response: EgressOverview };
   getOrgGroup: { method: "GET"; path: "/orgs/{org}/groups/{slug}"; body: never; response: OrgGroup };
   getOrgModelProvider: { method: "GET"; path: "/orgs/{org}/providers/{name}"; body: never; response: ModelProvider };
+  getOrgNoticeConnectors: { method: "GET"; path: "/orgs/{org}/notice-connectors"; body: never; response: NoticeConnectors };
+  getOrgNoticeRules: { method: "GET"; path: "/orgs/{org}/notice-rules"; body: never; response: OrgNoticeRules };
   getOrgSaml: { method: "GET"; path: "/orgs/{org}/saml"; body: never; response: SamlProvider };
   getOrgSecurity: { method: "GET"; path: "/orgs/{org}/security"; body: never; response: OrgSecurity };
   getOutboundProxy: { method: "GET"; path: "/orgs/{org}/outbound-proxy"; body: never; response: OutboundProxyState };
@@ -9174,6 +9327,7 @@ export interface Operations {
   getProjectMemoryOverview: { method: "GET"; path: "/orgs/{org}/memory/projects"; body: never; response: MemoryOverview };
   getProjectModels: { method: "GET"; path: "/projects/{id}/models"; body: never; response: ProjectModels };
   getProjectNetwork: { method: "GET"; path: "/projects/{id}/network"; body: never; response: ProjectNetwork };
+  getProjectNoticeOptions: { method: "GET"; path: "/projects/{id}/notice-options"; body: never; response: NoticeOptions };
   getProjectReadiness: { method: "GET"; path: "/projects/{id}/readiness"; body: never; response: ProjectReadiness };
   getProjectTools: { method: "GET"; path: "/projects/{id}/tools"; body: never; response: {
   allows_all: boolean;
@@ -9367,6 +9521,7 @@ export interface Operations {
   listOrgGroupMembers: { method: "GET"; path: "/orgs/{org}/groups/{slug}/members"; body: never; response: OrgGroupMemberList };
   listOrgGroups: { method: "GET"; path: "/orgs/{org}/groups"; body: never; response: OrgGroupList };
   listOrgModelProviders: { method: "GET"; path: "/orgs/{org}/providers"; body: never; response: ModelProviderPage };
+  listOrgNotices: { method: "GET"; path: "/orgs/{org}/notices"; body: never; response: NoticeRecordList };
   listOrgs: { method: "GET"; path: "/orgs"; body: never; response: OrgPage };
   listOutpostCalls: { method: "GET"; path: "/orgs/{org}/outposts/{slug}/calls"; body: never; response: OutpostCallPage };
   listOutpostEnrolments: { method: "GET"; path: "/orgs/{org}/outposts/{slug}/enrolments"; body: never; response: OutpostEnrolmentList };
@@ -9384,6 +9539,7 @@ export interface Operations {
   listProcedures: { method: "GET"; path: "/procedures"; body: never; response: Array<ProcedureSummary> };
   listProjectAgents: { method: "GET"; path: "/projects/{id}/agents"; body: never; response: ProjectAgentPage };
   listProjectMemories: { method: "GET"; path: "/projects/{id}/memories"; body: never; response: MemoryStorePage };
+  listProjectNotices: { method: "GET"; path: "/projects/{id}/notices"; body: never; response: NoticeRecordList };
   listProjectOperations: { method: "GET"; path: "/projects/{id}/operations"; body: never; response: ProjectOperationPage };
   listProjectOrgConnectors: { method: "GET"; path: "/projects/{id}/org-connectors"; body: never; response: ProjectOrgConnectorPage };
   listProjectRequirements: { method: "GET"; path: "/projects/{id}/requirements"; body: never; response: Array<ProjectRequirement> };
@@ -9411,6 +9567,7 @@ export interface Operations {
   listWorkflowVersions: { method: "GET"; path: "/projects/{id}/workflows/{name}/versions"; body: never; response: WorkflowDefPage };
   listWorkflows: { method: "GET"; path: "/projects/{id}/workflows"; body: never; response: WorkflowSummaryPage };
   mintMyEmbedToken: { method: "POST"; path: "/me/assistants/{org}/{slug}/embed-token"; body: never; response: EmbedToken };
+  mintNoticeSigningKey: { method: "POST"; path: "/projects/{id}/notice-destinations/{destination}/signing-key"; body: never; response: NoticeSigningKey };
   nextAgentSessionSocketFrames: { method: "GET"; path: "/internal/agent-sessions/{id}/socket/next"; body: never; response: AgentSessionSocketNext };
   nextAgentSessionTurn: { method: "GET"; path: "/internal/agent-sessions/{id}/turns/next"; body: never; response: AgentSessionTurn };
   offerAskConnector: { method: "PUT"; path: "/orgs/{org}/ask/connectors/{name}"; body: AskConnectorOffer; response: AskConnector };
@@ -9473,6 +9630,8 @@ export interface Operations {
   putMyNoticeChannels: { method: "PUT"; path: "/me/notice-channels"; body: NoticeChannelsPut; response: NoticeChannels };
   putMyTaskSubscription: { method: "PUT"; path: "/me/assistants/{org}/{slug}/tasks/{task}"; body: TaskSubscriptionPut; response: TaskSubscription };
   putNamedWorkflow: { method: "PUT"; path: "/projects/{id}/workflows/{name}"; body: WorkflowPut; response: WorkflowDef };
+  putOrgNoticeConnectors: { method: "PUT"; path: "/orgs/{org}/notice-connectors"; body: NoticeConnectorsPut; response: NoticeConnectors };
+  putOrgNoticeRules: { method: "PUT"; path: "/orgs/{org}/notice-rules"; body: OrgNoticeRulesPut; response: OrgNoticeRules };
   putOutboundProxy: { method: "PUT"; path: "/orgs/{org}/outbound-proxy"; body: OutboundProxyPut; response: OutboundProxyState };
   putPolicy: { method: "PUT"; path: "/projects/{id}/policy"; body: PolicyPut; response: PolicyDef };
   putPolicyCeiling: { method: "PUT"; path: "/orgs/{org}/policy-ceiling"; body: PolicyCeilingPut; response: PolicyCeilingState };
@@ -9598,8 +9757,11 @@ export interface Operations {
   testMcpGateway: { method: "POST"; path: "/orgs/{org}/mcp-gateway/test"; body: McpGatewayTestRequest; response: McpGatewayTest };
   testMyPushSubscription: { method: "POST"; path: "/me/push-subscriptions/{id}/test"; body: never; response: void };
   testOrgModelProvider: { method: "POST"; path: "/orgs/{org}/providers/{name}/test"; body: never; response: ModelProviderTest };
+  testOrgNoticeConnector: { method: "POST"; path: "/orgs/{org}/notice-connectors/{connector}/test"; body: never; response: NoticeConnectorTest };
+  testOrgNoticeDestination: { method: "POST"; path: "/orgs/{org}/notice-destinations/{destination}/test"; body: never; response: NoticeDestinationTest };
   testOutboundProxy: { method: "POST"; path: "/orgs/{org}/outbound-proxy/test"; body: never; response: OutboundProxyTest };
   testPlatformModelProvider: { method: "POST"; path: "/platform/providers/{name}/test"; body: never; response: ModelProviderTest };
+  testProjectNoticeDestination: { method: "POST"; path: "/projects/{id}/notice-destinations/{destination}/test"; body: never; response: NoticeDestinationTest };
   theme: { method: "GET"; path: "/theme"; body: never; response: Theme };
   tightenProjectOperation: { method: "PUT"; path: "/projects/{id}/operations/{connector}/{operation}"; body: ProjectOperationPut; response: ProjectOperation };
   transferAgentOwnership: { method: "POST"; path: "/orgs/{org}/agents/{slug}/owner"; body: AgentOwnerChange; response: Agent };

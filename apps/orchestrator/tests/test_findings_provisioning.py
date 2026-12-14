@@ -6,6 +6,7 @@ import asyncio
 from typing import Any
 
 import pytest
+from tranibor_testkit.orchestrator import project_notices, with_a_notifier
 
 from .conftest import Fixture
 
@@ -163,8 +164,6 @@ async def test_provisioning_dry_run_lists_steps(
 
 # ──────── a notifier failure never undoes a finding (#497) ────────
 
-NO_SLACK = "[slack] ni `bot_token` ni `webhook_url` configurés"  # lang: fr-ok (the verbatim upstream error)
-
 
 async def test_a_critical_finding_without_a_notifier_is_still_filed(setup: Fixture) -> None:
     """Raising from the notification rolled back the finding after its ticket was created."""
@@ -172,7 +171,6 @@ async def test_a_critical_finding_without_a_notifier_is_still_filed(setup: Fixtu
     from tranibor_api.db.session import session_scope
     from tranibor_orchestrator.activities import findings as findings_activities
 
-    setup.adapters.notify.failure = NO_SLACK
     finding_id = await _add_finding(
         setup, "Secret in a log line", "src/auth/login.py:12 — token logged", severity="critical"
     )
@@ -199,12 +197,31 @@ async def test_the_false_positive_alert_without_a_notifier_still_answers(setup: 
             row = await session.get(Finding, finding_id)
             assert row is not None
             row.relevant = False
-    setup.adapters.notify.failure = NO_SLACK
 
     outcome = await findings_activities.finding_quality_ratio({"project_slug": setup.project_slug})
 
     assert outcome["alert"] is True, outcome
     assert outcome["notified"] is False, outcome
+
+
+async def test_a_finding_s_notice_carries_no_evidence(setup: Fixture) -> None:
+    """Queued beside the ticket, once, with the title and the link (ADR 0294 §8)."""
+    from tranibor_orchestrator.activities import findings as findings_activities
+
+    await with_a_notifier(setup.project_id)
+    evidence = "src/auth/login.py:12 — token logged"
+    finding_id = await _add_finding(setup, "Secret in a log line", evidence, severity="critical")
+    triage = {"project_slug": setup.project_slug, "finding_id": finding_id}
+
+    assert (await findings_activities.triage_finding(triage))["notified"] is True
+    await findings_activities.triage_finding(triage)  # replayed
+
+    (notice,) = await project_notices(setup.project_id)
+    assert (notice.event, notice.reference, notice.status) == ("finding.recorded", finding_id, "queued")
+    assert notice.payload["line"] == "Secret in a log line"
+    assert notice.payload["url"].endswith("/p/billing-api/findings")
+    assert "login.py" not in str(notice.payload)
+    assert setup.adapters.notify.sent == [], "nothing leaves from the activity"
 
 
 # ──────── a memory failure never files a finding twice (S22-35b) ────────

@@ -108,7 +108,10 @@ async def test_broken_canary_triggers_rollback_and_freeze(platform: Platform, wo
 
     findings = (await platform.client.get(f"/api/v1/projects/{platform.project_id}/findings")).json()
     assert any(item["severity"] == "critical" for item in findings["items"]), "the incident is tracked"
-    assert any("Rollback" in message.title for _, message in platform.adapters.notify.sent)
+    from tranibor_testkit.orchestrator import project_notices
+
+    notices = await project_notices(platform.project_id)
+    assert any("Rollback" in notice.payload["title"] for notice in notices)
 
     dora = (await platform.client.get(f"/api/v1/projects/{platform.project_id}/metrics/dora")).json()
     assert dora["deployments"] == 0, "a rollback is not a production release"
