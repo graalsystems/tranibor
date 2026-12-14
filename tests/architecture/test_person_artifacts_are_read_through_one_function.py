@@ -79,7 +79,16 @@ SKIPPED = ("migrations/",)
 #: The functions of `services/person_artifacts.py` that answer a caller who holds a principal about a head:
 #: each asks `artifact_access.readable`, itself or through a private function of the module that does.
 DOORS = frozenset(
-    {"readable_head", "owned_head", "list_heads", "list_shared", "heads_of_conversation", "reads_now"}
+    {
+        "readable_head",
+        "owned_head",
+        "list_heads",
+        "list_shared",
+        "heads_of_conversation",
+        "reads_now",
+        # S95-11: the caller's own copies of a work item's outputs
+        "copies_of",
+    }
 )
 #: What the owner decides: each asks `artifact_access.owns` of the head a door returned.
 GESTURES: dict[str, frozenset[str]] = {
@@ -103,9 +112,21 @@ INTERNAL: dict[str, dict[str, str]] = {
         "unpublish": "a write by ids at the platform scope, when a membership or a group ends",
         "erase_head": "erases the head a door returned",
         "erase_of_conversation": "erases with the discussion, which its own door returned",
+        "shown_all": "the latest revision's version, type and size, of the heads a door returned",
+        "refuse_what_is_not_shared": "looks at the work item's revision it is handed; it reads nothing",
+        "copy_output": "a write under the owner the caller names: `shared_outputs` asked whether they read "
+        "the work item",
+        "restated": "the same content again, of the head a door returned; `artifact_grants` asked who owns it",
+        "copied_versions": "version numbers of the heads a door returned to their owner",
+        "forget_bytes": "deletes the one object a refused copy wrote; it reads nothing",
+        "erase_copies": "erases by work item at the platform scope; answers a count",
     },
     "services/artifact_grants.py": {
         "restricted_sources": "labels of the revision it is handed",
+        "source_now": "asks whether the caller reads the WORK ITEM the head was copied from",
+        "candidate_of": "a number and the restricted bases of the revision and the work item it is handed",
+        "shared_with_nobody": "a refusal; it reads nothing",
+        "refuse_before_copying": "the refusals of a share, before there is a head to own",
         "forget_group": "removes the grants of a group that ends, at the platform scope; answers a count",
         "forget_member": "removes the grants of a membership that ends; answers a count",
     },
@@ -134,7 +155,7 @@ USES: dict[str, dict[str, frozenset[str]]] = {
             }
         ),
         "services/artifact_grants.py": frozenset(
-            {"keep_head", "latest_of", "lock_head", "revision_of", "set_published", "unpublish"}
+            {"keep_head", "latest_of", "lock_head", "restated", "revision_of", "set_published", "unpublish"}
         ),
         "services/assistant_retention.py": frozenset({"BytesNotErasedError"}),
         "services/conversation_documents.py": frozenset(
@@ -143,12 +164,43 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         "services/conversation_steps.py": frozenset({"LAYOUTS", "heads_of_conversation"}),
         "services/conversations.py": frozenset({"erase_of_conversation"}),
         "services/personal_notices.py": frozenset({"reads_now"}),
+        # S95-11: what was copied from a work item goes before the work item's own rows
+        "services/demo_history.py": frozenset({"erase_copies"}),
+        "services/task_erasure.py": frozenset({"erase_copies"}),
+        # S95-11: from a work item its caller reads to the copies that are the caller's own
+        "services/shared_outputs.py": frozenset(
+            {
+                "ArtifactRefusedError",
+                "Copied",
+                "Listed",
+                "copied_versions",
+                "copies_of",
+                "copy_output",
+                "forget_bytes",
+                "owned_head",
+                "refuse_what_is_not_shared",
+                "revision_of",
+                "shown",
+                "shown_all",
+            }
+        ),
     },
     "services/artifact_grants.py": {
         "routers/admin.py": frozenset({"forget_member"}),
         "routers/auth.py": frozenset({"forget_member"}),
         "routers/person_artifacts.py": frozenset({"grants_of", "publish", "share", "unshare"}),
         "services/org_groups.py": frozenset({"forget_group"}),
+        "services/shared_outputs.py": frozenset(
+            {
+                "ALREADY_PUBLISHED",
+                "candidate_of",
+                "publish",
+                "refuse_before_copying",
+                "share",
+                "shared_with_nobody",
+                "source_now",
+            }
+        ),
     },
 }
 

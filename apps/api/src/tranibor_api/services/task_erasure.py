@@ -50,7 +50,7 @@ from ..object_store import object_store
 from ..schemas.assistant_memory import MemorySubject
 from ..schemas.assistant_reads import SubjectArtifact
 from ..secret_store import SecretStoreUnavailable, get_secret_store
-from . import assistants
+from . import assistants, person_artifacts
 from .assistant_erasure import USER_ERASERS
 from .assistant_retention import PURGERS
 from .connected_accounts import refresh_secret_name, revoke_at_source
@@ -108,9 +108,11 @@ async def _delete_bytes(session: AsyncSession, rows: list[ArtifactRecord]) -> se
 
 async def _delete_artifacts(session: AsyncSession, item_ids: list[str]) -> int:
     """The bytes first, then the rows; all or nothing: one object the store refuses to delete fails the call
-    before any row goes."""
+    before any row goes. What people copied from these work items to share it (S95-11, ADR 0295 §14) goes
+    first: a copy left behind would go on being read. The answer counts the work items' own rows."""
     if not item_ids:
         return 0
+    await person_artifacts.erase_copies(session, object_store(), work_items=item_ids, why="erased")
     rows = list(
         (await session.execute(select(ArtifactRecord).where(ArtifactRecord.work_item_id.in_(item_ids))))
         .scalars()
