@@ -346,6 +346,9 @@ export function AssistantWorkspace({
                     t("assistants.workspace.erased", {
                       conversations: done.conversations,
                       facts: done.memory_facts,
+                      artifacts: done.others?.artifacts ?? 0,
+                      // Copies belong to no assistant: the person's, whichever one is asked (ADR 0295 §14).
+                      copies: done.others?.artifact_copies ?? 0,
                     }),
                   );
                 }}

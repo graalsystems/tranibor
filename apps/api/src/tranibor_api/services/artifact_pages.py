@@ -13,7 +13,9 @@ and, whatever that setting:
   a page that holds a file's content never runs (finding 5);
 - an output of a run: its work item is not marked restricted (ADR 0114), and nobody handed it a file. What a
   step read is not recorded file by file, so a file handed to the ticket may be in each of its outputs, and
-  the file itself is no output at all.
+  the file itself is no output at all;
+- a person's copy of a run's output (ADR 0295 §14): both. It runs where the output it was copied from would,
+  asked of the work item as it is now: sharing an output does not make a page run that did not.
 
 A page that runs can send out what it shows, and no browser prevents it. So `not_sourced`, the default of
 `artifacts.pages`, also refuses (`sourced`) every page made from something outside the discussion: a
@@ -141,8 +143,9 @@ def refusal(
     holds_a_file: bool,
 ) -> str | None:
     """Why this revision does not run, as a code of `REFUSALS`; `None` when it does. `item` is the work item
-    whose output it is, and `holds_a_file` whether anybody handed it one (`holds_handed`); without an `item`
-    it is a person's, and its provenance decides."""
+    whose output it is or was copied from, and `holds_a_file` whether anybody handed it one (`holds_handed`);
+    a person's revision is also decided by its provenance. A copy whose work item was not read does not
+    run."""
     if row.type not in TYPES:
         return NOT_A_PAGE
     if settings.content_origin_declared is None:
@@ -150,13 +153,16 @@ def refusal(
     runs = artifact_pages_of(organisation.settings) if organisation is not None else "off"
     if runs == "off":
         return PAGES_OFF
+    if row.work_item_id is None and (why := _by_its_provenance(row)) is not None:
+        return why
     if item is None:
-        if (why := _by_its_provenance(row)) is not None:
-            return why
+        if row.work_item_id is not None or row.source_version is not None:
+            return PROVENANCE_UNKNOWN
     elif item.restricted_knowledge:
         return RESTRICTED
     elif holds_a_file:
-        return HANDED
+        # Who reads a copy may not read its work item: they are told what a page of theirs would be.
+        return HANDED if row.work_item_id is not None else TAINTED
     if runs != "all" and (item is not None or (row.provenance or {}).get("sources") != []):
         return SOURCED
     return TOO_LARGE if row.size > person_artifacts.MAX_PAGE_BYTES else None
@@ -189,8 +195,9 @@ async def ask(
     console: str,
     item: WorkItem | None = None,
 ) -> Address:
-    """An address for the revision `row`, which the caller's door let `principal` read. `ApiError` with a
-    `code` of `REFUSALS` when it does not run."""
+    """An address for the revision `row`, which the caller's door let `principal` read; `item` is the work
+    item whose output it is or was copied from (`person_artifacts.copied_from`). `ApiError` with a `code` of
+    `REFUSALS` when it does not run."""
     settings = get_settings()
     why = await _why_not(session, row, org_id, settings, item)
     origin = settings.content_origin_declared
@@ -209,9 +216,9 @@ async def ask(
         PageToken(
             user_id=principal.user_id,
             session_id=principal.session_id,
-            holder=HEAD if item is None else WORK_ITEM,
+            holder=WORK_ITEM if row.work_item_id is not None else HEAD,
             holder_id=holder_id,
-            name="" if item is None else row.name,
+            name=row.name if row.work_item_id is not None else "",
             version=row.version,
             digest=row.digest,
             console=console,
@@ -227,7 +234,8 @@ async def _a_persons(
     opened = await person_artifacts.read_again(session, principal, page.holder_id)
     if opened is None:
         return None
-    return await person_artifacts.revision_for(session, opened, page.version), opened.head.org_id, None
+    row = await person_artifacts.revision_for(session, opened, page.version)
+    return row, opened.head.org_id, await person_artifacts.copied_from(session, opened)
 
 
 async def _a_work_items(

@@ -18,13 +18,17 @@ story that changes the rule would not reach it. So:
    parameters: `head_by_id(session, head_id)` has no `principal` to give it away;
 4. every other module says which of these functions it uses (`USES`): a router that calls a helper which
    asks nobody fails, and so does one that reaches for a private function;
-5. sharing (`services/artifact_grants.py`) never looks a head up: its gestures take a head a door returned.
+5. sharing (`services/artifact_grants.py`) never looks a head up: its gestures take a head a door returned;
+6. the MCP door's module for a person's artifacts (S95-09, `mcp/artifact_tools.py`) only reads, and holds no
+   query and no rule of its own: what it uses (`USES`) is no gesture, no write and not `owned_head`, and it
+   imports no model, no SQL and no other service.
 
 What this cannot see: a door that asks, and then does not heed the answer (`answer = readable(...)`, and the
 head handed over all the same). A call whose answer is thrown away on the spot is refused here; the rest is
 held by the matrices of `apps/api/tests/test_person_artifacts_sharing.py`, where every reading route answers
 404 to whoever is not covered, and by `test_person_artifacts.py::test_every_route_asks_the_one_function`:
-with the function answering no, every route that serves a person's artifact answers 404 to the owner.
+with the function answering no, every route that serves a person's artifact answers 404 to the owner; and
+`test_mcp_door_person_artifacts.py::test_both_tools_ask_the_one_function` is the MCP door's.
 """
 
 from __future__ import annotations
@@ -62,9 +66,11 @@ NAMES_THE_COLUMN: dict[str, frozenset[str] | None] = {
     "services/person_artifacts.py": None,
     # the rule itself: a grant and a published revision count only for the head they belong to
     "services/artifact_access.py": frozenset({"readable"}),
-    # the grants of the head it was handed, read and written by a share; and what a group or a membership
-    # that ends takes with it, found from the grants
-    "services/artifact_grants.py": frozenset({"_grants", "share", "_forget"}),
+    # the grants of the head it was handed, read and written by a share; and what a group, a membership or a
+    # person's data that ends takes with it, found from the grants
+    "services/artifact_grants.py": frozenset(
+        {"_grants", "share", "_forget", "forget_member", "forget_reader"}
+    ),
     # recording a revision numbers it after the head's latest: a write, called by `person_artifacts` only
     "services/artifacts.py": frozenset({"_latest_held", "_record", "record_for_head"}),
 }
@@ -84,8 +90,12 @@ DOORS = frozenset(
         "owned_head",
         "list_heads",
         "list_shared",
+        # S95-16: the organisation's search, over the same two selections as the two listings
+        "search_heads",
         "heads_of_conversation",
         "reads_now",
+        # S95-11: the caller's own copies of a work item's outputs
+        "copies_of",
         # S95-15: a page's address asks again, for the person it was given to
         "read_again",
     }
@@ -107,27 +117,70 @@ INTERNAL: dict[str, dict[str, str]] = {
         "versions_of": "the revisions of the head a door returned to its owner",
         "revision_for": "the revision the `Opened` of a door lets be read: the published one for a reader",
         "revision_of": "one revision of the head a door returned",
+        "copied_from": "the work item the head a door returned was copied from, for the rules that ask it",
         "lock_head": "holds and reads again the head a door returned",
+        "lock_heads": "holds rows by ids for the removals and the erasures; answers nothing",
         "set_published": "writes the head a door returned; `artifact_grants` asked who owns it",
         "unpublish": "a write by ids at the platform scope, when a membership or a group ends",
         "erase_head": "erases the head a door returned",
         "erase_of_conversation": "erases with the discussion, which its own door returned",
+        "shown_all": "the latest revision's version, type and size, of the heads a door returned",
+        "refuse_what_is_not_shared": "looks at the work item's revision it is handed; it reads nothing",
+        "copy_output": "a write under the owner the caller names: `shared_outputs` asked whether they read "
+        "the work item",
+        "restated": "the same content again, of a head a door returned; `artifact_grants` asked whose it is",
+        "copied_versions": "version numbers of the heads a door returned to their owner",
+        "forget_bytes": "deletes the one object a refused copy wrote, once no revision of its head names it",
+        "misses_its_file": "whether the store has the object of the revision it is handed: yes or no",
+        "put_back": "writes to the store the bytes it is handed, under the key of the revision it is handed",
+        "erase_copies": "erases by work item at the platform scope; answers numbers",
+        # S95-08: what an installation's discussions wrote; each answers numbers, never a head
+        "erase_of_person": "the caller's own heads of an installation, and what names the caller; counts",
+        "erase_of_subject": "by the discussions an auditor's erasure found, at the platform scope; counts",
+        "count_of_subject": "how many revisions that erasure would take: a count",
+        "purge_orphans": "the retention's: heads nobody kept whose discussion is gone; a count",
+        "purge_left_copies": "the retention's: copies whose owner left the organisation; a count",
+        "copies_held_for_their_owner": "ids of the copies of whoever leaves the organisation, held; no head",
+        "owner_left": "writes a date by ids at the platform scope, when a membership ends",
     },
     "services/artifact_grants.py": {
         "restricted_sources": "labels of the revision it is handed",
+        "source_now": "asks whether the caller reads the WORK ITEM the head was copied from",
+        "candidate_of": "a number and the restricted bases of the revision and the work item it is handed",
+        "shared_with_nobody": "a refusal; it reads nothing",
+        "refuse_before_copying": "the refusals of a share, before there is a head to own",
         "forget_group": "removes the grants of a group that ends, at the platform scope; answers a count",
         "forget_member": "removes the grants of a membership that ends; answers a count",
+        "forget_reader": "removes the grants that name a person being erased; answers a count",
     },
 }
 #: Which public names of the two modules each other module uses. A new user is a decision written here: what
 #: asks nobody (`INTERNAL`) is used on a head a door returned.
 USES: dict[str, dict[str, frozenset[str]]] = {
     "services/person_artifacts.py": {
+        # S95-09: what the MCP door reads (see THE_MCP_DOOR_READS)
+        "mcp/artifact_tools.py": frozenset(
+            {
+                "LAYOUTS",
+                "Listed",
+                "Opened",
+                "SharedListed",
+                "list_heads",
+                "list_shared",
+                "published_layout",
+                "published_title",
+                "readable_head",
+                "revision_for",
+                "shown",
+            }
+        ),
         "routers/person_artifacts.py": frozenset(
             {
                 "LAYOUTS",
                 "Listed",
                 "SharedListed",
+                # S95-15: handed to `artifact_pages`, which asks the work item whether the page runs
+                "copied_from",
                 "erase_head",
                 "keep_head",
                 "list_heads",
@@ -143,25 +196,102 @@ USES: dict[str, dict[str, frozenset[str]]] = {
             }
         ),
         "services/artifact_grants.py": frozenset(
-            {"keep_head", "latest_of", "lock_head", "revision_of", "set_published", "unpublish"}
+            {
+                "copies_held_for_their_owner",
+                "keep_head",
+                "latest_of",
+                "lock_head",
+                "lock_heads",
+                "owner_left",
+                "restated",
+                "revision_of",
+                "set_published",
+                "unpublish",
+            }
+        ),
+        # the erasures by user and by subject, once the right to ask is established (S95-08)
+        "services/assistant_erasure.py": frozenset(
+            {"BY_SUBJECT", "count_of_subject", "erase_of_person", "erase_of_subject"}
+        ),
+        "services/assistant_retention.py": frozenset(
+            {"BytesNotErasedError", "purge_left_copies", "purge_orphans"}
         ),
         # S95-15: whether a page runs, and the read asked again when its address is opened
-        "services/artifact_pages.py": frozenset({"MAX_PAGE_BYTES", "read_again", "revision_for"}),
-        "services/assistant_retention.py": frozenset({"BytesNotErasedError"}),
+        "services/artifact_pages.py": frozenset(
+            {"MAX_PAGE_BYTES", "copied_from", "read_again", "revision_for"}
+        ),
         "services/conversation_documents.py": frozenset(
             {"ArtifactRefusedError", "LAYOUTS", "heads_of_conversation", "latest_of", "write_revision"}
         ),
         "services/conversation_steps.py": frozenset({"LAYOUTS", "heads_of_conversation"}),
         "services/conversations.py": frozenset({"erase_of_conversation"}),
+        # S95-16: the search's own door, and no other read of a head
+        "services/global_search.py": frozenset({"search_heads"}),
         "services/personal_notices.py": frozenset({"reads_now"}),
+        # S95-11: what was copied from a work item goes before the work item's own rows
+        "services/demo_history.py": frozenset({"erase_copies"}),
+        "services/task_erasure.py": frozenset({"BY_SUBJECT", "erase_copies"}),
+        # S95-11: from a work item its caller reads to the copies that are the caller's own
+        "services/shared_outputs.py": frozenset(
+            {
+                "ArtifactRefusedError",
+                "Copied",
+                "Listed",
+                "copied_versions",
+                "copies_of",
+                "copy_output",
+                "forget_bytes",
+                "lock_head",
+                "misses_its_file",
+                "owned_head",
+                "put_back",
+                "refuse_what_is_not_shared",
+                "revision_of",
+                "shown",
+                "shown_all",
+            }
+        ),
     },
     "services/artifact_grants.py": {
         "routers/admin.py": frozenset({"forget_member"}),
         "routers/auth.py": frozenset({"forget_member"}),
         "routers/person_artifacts.py": frozenset({"grants_of", "publish", "share", "unshare"}),
         "services/org_groups.py": frozenset({"forget_group"}),
+        "services/shared_outputs.py": frozenset(
+            {
+                "ALREADY_PUBLISHED",
+                "candidate_of",
+                "publish",
+                "refuse_before_copying",
+                "share",
+                "shared_with_nobody",
+                "source_now",
+            }
+        ),
+        "services/person_artifacts.py": frozenset({"forget_reader"}),
     },
 }
+
+#: The MCP door's module for a person's artifacts (S95-09).
+MCP_DOOR = "mcp/artifact_tools.py"
+#: The functions it may ever use: the doors that read, the one way to a revision that keeps a reader to the
+#: published version, and the fields of a head a door returned. A gesture or a write added to its `USES` is
+#: refused: nothing is kept, shared, published or erased through MCP (ADR 0295 §8).
+THE_MCP_DOOR_READS = frozenset(
+    {
+        "list_heads",
+        "list_shared",
+        "published_layout",
+        "published_title",
+        "readable_head",
+        "revision_for",
+        "shown",
+    }
+)
+#: What it may import of the API, besides the one service: the page a listing takes, the error a door raises,
+#: and the MCP door's own modules (`fence`: how it marks text as data). No model, no session, no other
+#: service.
+THE_MCP_DOOR_IMPORTS = frozenset({"deps", "errors", "fence", "tools"})
 
 Function = ast.FunctionDef | ast.AsyncFunctionDef
 
@@ -376,10 +506,10 @@ def _declared(module: str) -> dict[str, frozenset[str]]:
 # -- who uses them ------------------------------------------------------------------------------------------
 
 
-def _names_used(tree: ast.Module, module: str) -> set[str]:
+def _names_used(tree: ast.Module, module: str, *, among_services: bool) -> set[str]:
     """The names of the service `module` (`person_artifacts`, `artifact_grants`) another module uses: what
     it imports from it, and what it reads of it once imported. A router or a schema of the same name is not
-    it."""
+    it: nor is `.person_artifacts` to a module that is not among the services itself."""
     used: set[str] = set()
     aliases: set[str] = set()
     for node in ast.walk(tree):
@@ -390,7 +520,7 @@ def _names_used(tree: ast.Module, module: str) -> set[str]:
             source = node.module or ""
             if source.split(".")[0] in ("routers", "schemas") or ".routers" in source or ".schemas" in source:
                 continue
-            if source == module or source.endswith(f"services.{module}"):
+            if (source == module and among_services) or source.endswith(f"services.{module}"):
                 used |= {alias.name for alias in node.names}
             elif source in ("", "services") or source.endswith(".services"):
                 aliases |= {alias.asname or alias.name for alias in node.names if alias.name == module}
@@ -415,10 +545,31 @@ def undeclared_uses(package: Path) -> list[str]:
         for module, users in USES.items():
             if relative == module:
                 continue
-            used = _names_used(tree, Path(module).stem)
+            used = _names_used(tree, Path(module).stem, among_services=relative.startswith("services/"))
             if surplus := used - users.get(relative, frozenset()):
                 found.append(f"{relative}: uses {sorted(surplus)} of {module}")
     return found
+
+
+def imports_a_query_or_a_rule(source: str) -> list[str]:
+    """What the MCP door's module imports that could hold a query or a rule of its own."""
+    wrong: list[str] = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            wrong += [f"imports `{alias.name}` (line {node.lineno})" for alias in node.names]
+        if not isinstance(node, ast.ImportFrom):
+            continue
+        module = node.module or ""
+        if node.level == 0:
+            allowed = module in {"__future__", "dataclasses", "datetime", "typing"}
+        elif module == "services":
+            allowed = {alias.name for alias in node.names} == {"person_artifacts"}
+        else:
+            allowed = module in THE_MCP_DOOR_IMPORTS
+        if not allowed:
+            names = ", ".join(sorted(alias.name for alias in node.names))
+            wrong.append(f"imports {names} from `{'.' * node.level}{module}` (line {node.lineno})")
+    return wrong
 
 
 # -- the code as it is --------------------------------------------------------------------------------------
@@ -457,7 +608,8 @@ def test_the_allowlists_name_files_and_functions_that_exist() -> None:
             assert functions <= where, f"{relative}: {sorted(functions - where)} no longer name `{COLUMN}`"
     for module, users in USES.items():
         for relative, names in users.items():
-            used = _names_used(ast.parse((API / relative).read_text(encoding="utf-8")), Path(module).stem)
+            tree = ast.parse((API / relative).read_text(encoding="utf-8"))
+            used = _names_used(tree, Path(module).stem, among_services=relative.startswith("services/"))
             assert names <= used, f"{relative} no longer uses {sorted(names - used)} of {module}"
 
 
@@ -478,6 +630,14 @@ def test_every_other_module_says_what_it_uses() -> None:
         "a head is got from a door of `services.person_artifacts` (ADR 0295 §8): a module that uses another "
         f"of its functions, or one more, says so in USES: {found}"
     )
+
+
+def test_the_mcp_door_only_reads_and_holds_no_query_of_its_own() -> None:
+    doors = DOORS | frozenset().union(*GESTURES.values(), *INTERNAL.values())
+    declared = USES["services/person_artifacts.py"][MCP_DOOR]
+    assert declared & doors == THE_MCP_DOOR_READS, "the MCP door reads, and decides and writes nothing"
+    assert MCP_DOOR not in USES["services/artifact_grants.py"]
+    assert not imports_a_query_or_a_rule((API / MCP_DOOR).read_text(encoding="utf-8"))
 
 
 # -- what the detectors see ---------------------------------------------------------------------------------
@@ -610,6 +770,8 @@ def test_the_detector_sees_a_module_that_uses_a_helper_nobody_declared(tmp_path:
             "services/org_groups.py": "from . import artifact_grants\n\n"
             "async def gone(session):\n    await artifact_grants.forget_group(session, 1, 2)\n"
             "    return await getattr(artifact_grants, 'sh' + 'are')(session)\n",
+            "schemas/search.py": "from .person_artifacts import ArtifactLayout\n",
+            "services/late.py": "from .person_artifacts import latest\n",
             "services/whole.py": "import tranibor_api.services.person_artifacts\n",
         },
     )
@@ -617,6 +779,28 @@ def test_the_detector_sees_a_module_that_uses_a_helper_nobody_declared(tmp_path:
         "routers/conversations.py: uses ['head_by_id'] of services/person_artifacts.py",
         "routers/items.py: uses ['_asked'] of services/person_artifacts.py",
         "routers/person_artifacts.py: uses ['unpublish'] of services/person_artifacts.py",
+        "services/late.py: uses ['latest'] of services/person_artifacts.py",
         "services/org_groups.py: uses ['a name computed at run time'] of services/artifact_grants.py",
         "services/whole.py: uses ['the whole module, by its dotted name'] of services/person_artifacts.py",
+    ]
+
+
+def test_the_detector_sees_an_mcp_door_that_holds_a_query_or_a_rule() -> None:
+    fine = (
+        "from typing import Any\nfrom ..deps import Page\nfrom ..errors import ApiError\n"
+        "from ..services import person_artifacts\nfrom .tools import Tool\n"
+    )
+    assert imports_a_query_or_a_rule(fine) == []
+    another_way = (
+        "import sqlalchemy\nfrom sqlalchemy import select\n"
+        "from ..db.models import ArtifactRecord\n"
+        "from ..services import artifact_grants, person_artifacts\n"
+        "from ..services.artifact_access import readable\n"
+    )
+    assert imports_a_query_or_a_rule(another_way) == [
+        "imports `sqlalchemy` (line 1)",
+        "imports select from `sqlalchemy` (line 2)",
+        "imports ArtifactRecord from `..db.models` (line 3)",
+        "imports artifact_grants, person_artifacts from `..services` (line 4)",
+        "imports readable from `..services.artifact_access` (line 5)",
     ]

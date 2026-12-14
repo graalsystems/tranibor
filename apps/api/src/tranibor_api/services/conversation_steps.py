@@ -40,6 +40,7 @@ from urllib.parse import quote, urlparse
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
+from tranibor_core.context_breakdown import EVENT as CONTEXT_EVENT
 from tranibor_core.redaction import redact
 
 from ..db.models import AgentSessionEvent
@@ -56,6 +57,7 @@ from ..schemas.agent_sessions import (
     StepKind,
 )
 from ..schemas.conversation_actions import Phrase
+from .context_breakdown import breakdown_of
 
 if TYPE_CHECKING:
     from ..db.models import AgentSessionRecord
@@ -575,27 +577,29 @@ def note_proposal(action_id: str, summary: str, phrase: Phrase | None = None) ->
         observer.proposed(action_id, summary, phrase)
 
 
-def connector_titles(names: Iterable[str]) -> dict[str, str]:
+def connector_titles(names: Iterable[str], shown: Mapping[str, str] | None = None) -> dict[str, str]:
     """`<need or connector> · <operation>` for each connector tool the turn offers (S63-87): the step of a
     call to `finance__get_unpaid_invoices` reads "Read finance · get_unpaid_invoices", not "Looking
-    something up". A name without the separator is not a connector's and gets no title here."""
+    something up". A name without the separator is not a connector's and gets no title here. `shown` is the
+    name people read of each connector (ADR 0292): "Read Keystone · whoami" for `ophelie__whoami`."""
     from .broker import SEPARATOR
 
     titles: dict[str, str] = {}
     for name in names:
         prefix, separator, operation = name.partition(SEPARATOR)
         if separator and prefix and operation:
-            titles[name] = f"{prefix}{_BETWEEN}{operation}"
+            titles[name] = f"{(shown or {}).get(prefix, prefix)}{_BETWEEN}{operation}"
     return titles
 
 
 def connector_read_of(step: Mapping[str, Any]) -> tuple[str, str] | None:
-    """The need or connector, and the operation, a journaled `turn.step` row says were read: what
-    `connector_titles` joined, taken apart. `None` for a step that is not a connector's, and for one that did
-    not end (`failed`: the person's account was not connected, nothing was read)."""
+    """The need or connector, by the name people read, and the operation, a journaled `turn.step` row says
+    were read: what `connector_titles` joined, taken apart at its last joint, since a name an organisation
+    gave its connector may hold one and an operation does not. `None` for a step that is not a connector's,
+    and for one that did not end (`failed`: the person's account was not connected, nothing was read)."""
     if step.get("label_key") != CONNECTOR_READ or step.get("state") != "done":
         return None
-    prefix, separator, operation = str((step.get("params") or {}).get("what") or "").partition(_BETWEEN)
+    prefix, separator, operation = str((step.get("params") or {}).get("what") or "").rpartition(_BETWEEN)
     return (prefix, operation) if separator and prefix and operation else None
 
 
@@ -606,12 +610,14 @@ def observing(
     emit: Emit | None,
     wants: frozenset[str],
     connector_tools: Iterable[str] = (),
+    connector_names: Mapping[str, str] | None = None,
 ) -> TurnObserver | None:
     """The observer of a conversation's turn (any other session shows no work). `connector_tools` are the
-    names of the connector tools the turn offers (its `mcp_servers` and its needs)."""
+    names of the connector tools the turn offers (its `mcp_servers` and its needs), `connector_names` the
+    name people read of each connector they come from."""
     if record.kind != "conversation":
         return None
-    by_connector = connector_titles(connector_tools)
+    by_connector = connector_titles(connector_tools, connector_names)
     families = {
         **dict.fromkeys(by_connector, "connector"),
         **dict.fromkeys(extras.memory, "memory"),
@@ -758,13 +764,38 @@ def _date_questions(
             message.at = _aware(when)
 
 
-#: The journal rows a turn collects: where each goes, and how it is read.
-_COLLECTED: dict[str, tuple[str, Callable[[Any], Any]]] = {
-    JOURNAL_STEP: ("steps", AgentStep.model_validate),
-    JOURNAL_SOURCE: ("sources", AgentSource.model_validate),
-    JOURNAL_DRAFT: ("decisions", AgentDecision.model_validate),
-    JOURNAL_ARTIFACT: ("artifacts", lambda payload: dict(payload or {})),
-}
+#: The journal rows that say something of the turn they were written in.
+_TURN_ROWS = frozenset(
+    {
+        JOURNAL_STEP,
+        JOURNAL_SOURCE,
+        JOURNAL_REACH,
+        JOURNAL_DRAFT,
+        JOURNAL_ARTIFACT,
+        JOURNAL_USAGE,
+        CONTEXT_EVENT,
+    }
+)
+
+
+def _keep_row(turn: dict[str, Any], type_: str, payload: Any) -> None:
+    """One of `_TURN_ROWS`, kept on its turn."""
+    if type_ == JOURNAL_STEP:
+        turn["steps"].append(AgentStep.model_validate(payload))
+    elif type_ == JOURNAL_SOURCE:
+        turn["sources"].append(AgentSource.model_validate(payload))
+    elif type_ == JOURNAL_DRAFT:
+        turn["decisions"].append(AgentDecision.model_validate(payload))
+    elif type_ == JOURNAL_ARTIFACT:
+        turn["artifacts"].append(dict(payload or {}))
+    elif type_ == JOURNAL_REACH:
+        turn["reach"] = AgentReach.model_validate(payload)
+    elif type_ == JOURNAL_USAGE:
+        # Written when the turn settles, after its answer: it still belongs to that turn.
+        turn["usage"] = AgentTurnUsage.model_validate(payload)
+    elif type_ == CONTEXT_EVENT:
+        # The meter keeps the last call of a response: the last row is the context the answer left.
+        turn["context"] = breakdown_of(payload) or turn["context"]
 
 
 async def _give_artifacts(
@@ -820,12 +851,7 @@ async def attach_to_messages(
                         [
                             "turn.started",
                             "input.text",
-                            JOURNAL_STEP,
-                            JOURNAL_SOURCE,
-                            JOURNAL_REACH,
-                            JOURNAL_DRAFT,
-                            JOURNAL_ARTIFACT,
-                            JOURNAL_USAGE,
+                            *_TURN_ROWS,
                         ]
                     ),
                     AgentSessionEvent.type.like("response.%"),
@@ -855,16 +881,12 @@ async def attach_to_messages(
                 "text": None,
                 "response": None,
                 "usage": None,
+                "context": None,
             }
             turns.append(current_turn)
-        elif type_ in _COLLECTED and current_turn is not None:
-            name, read = _COLLECTED[type_]
-            current_turn[name].append(read(payload))
-        elif type_ == JOURNAL_REACH and current_turn is not None:
-            current_turn["reach"] = AgentReach.model_validate(payload)
-        elif type_ == JOURNAL_USAGE and current_turn is not None:
-            # Written when the turn settles, after its answer: it still belongs to that turn.
-            current_turn["usage"] = AgentTurnUsage.model_validate(payload)
+        elif type_ in _TURN_ROWS:
+            if current_turn is not None:
+                _keep_row(current_turn, type_, payload)
         elif type_.startswith("response."):
             responses += 1
             if type_ == "response.completed" and current_turn is not None:
@@ -892,6 +914,8 @@ async def attach_to_messages(
             message.reach = turn["reach"]
             message.decisions = turn["decisions"]
             message.usage = turn["usage"]
+            if message.usage is not None:
+                message.usage.context = turn["context"]
             message.at = _aware(turn["answered_at"])
             position = found + 1
             matched[index] = turn

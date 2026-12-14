@@ -111,6 +111,10 @@ class LocalDockerExecutor:
             secrets[RUN_GATEWAY_KEY_ENV] = spec.gateway_key
         if spec.remote_token:
             secrets[RUN_REMOTE_TOKEN_ENV] = spec.remote_token
+        # The subscription its work owner lent to the platform (ADR 0297 §5): named like the others, its
+        # value in docker's own environment, never in `spec.env`, which is on the command line.
+        if lent := spec.lent_subscription:
+            secrets[lent[0]] = lent[1]
         return with_legacy(secrets)  # the job's image may still read the former names (ADR 0176 R4)
 
     def run_arguments(self, spec: StageJobSpec) -> list[str]:

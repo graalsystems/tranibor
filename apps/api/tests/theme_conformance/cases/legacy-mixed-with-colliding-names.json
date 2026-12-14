@@ -1,0 +1,17 @@
+{
+  "name": "legacy-mixed-with-colliding-names",
+  "description": "A name that exists only in the legacy table (ok) makes the whole document legacy: danger is the text colour",
+  "op": "normalise",
+  "theme": {
+    "id": "mixed",
+    "tokens": {
+      "dark": {
+        "danger": "#ff6363",
+        "ok": "#35d399"
+      },
+      "light": {
+        "info": "#2563EB"
+      }
+    }
+  }
+}

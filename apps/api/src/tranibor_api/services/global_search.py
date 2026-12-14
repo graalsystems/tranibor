@@ -5,9 +5,10 @@ Each kind is read under the SAME rule as its own list route, so the search never
 not show: the projects of `listProjects`, the work items and workflows of the projects the caller reads, the
 agents of `listAgents` (`visible_clause`), the assistants of `listMyAssistants` (their audience), the skills
 and connectors of the organisation's readers, the knowledge bases `visible_to` the caller (a personal base to
-its holder alone), and the members to who reads them organisation-wide. A kind the caller may not read is
-left out, not refused: the search answers what it may. The rows are under the session's row-level security
-as everywhere.
+its holder alone), the artifacts of the console's Artifacts page (those the caller kept, and those shared
+with them, by the door of `person_artifacts`: an administrator finds nobody else's), and the members to who
+reads them organisation-wide. A kind the caller may not read is left out, not refused: the search answers
+what it may. The rows are under the session's row-level security as everywhere.
 
 A kind is matched with `ILIKE` on its names (a slug, a title, a key, an e-mail), one more row than the limit
 is read to say `more`, and nothing else is loaded: no DTO of a list route is built here.
@@ -38,6 +39,7 @@ from ..db.models import (
 from ..knowledge.access import visible_to
 from ..rbac import Permission, Principal
 from ..schemas.search import SearchGroup, SearchHit, SearchKind, SearchResults
+from . import person_artifacts
 from .agent_governance import is_member, visible_clause
 from .assistant_access import holds
 from .personal_spaces import listed
@@ -146,6 +148,29 @@ async def _workflows(
         [
             SearchHit(kind="workflow", key=name, title=name, detail=slug, project=slug)
             for name, slug in rows.all()
+        ],
+        limit,
+    )
+
+
+async def _artifacts(
+    session: AsyncSession, principal: Principal, organisation: Organization, needle: str, limit: int
+) -> SearchGroup | None:
+    """A person's artifacts (S95-16, ADR 0295 §8): the caller's own under the title they have now, with their
+    layout; those shared with them under the title they were published under, with the name of who shared
+    them, when they have one."""
+    found = await person_artifacts.search_heads(session, principal, organisation, needle, limit + 1)
+    return _cut(
+        "artifact",
+        [
+            SearchHit(
+                kind="artifact",
+                key=one.id,
+                title=one.title,
+                detail=one.layout or one.owner_name,
+                layout=one.layout,
+            )
+            for one in found
         ],
         limit,
     )
@@ -324,6 +349,7 @@ Reader = Callable[[AsyncSession, Principal, Organization, str, int], Awaitable[S
 READERS: tuple[Reader, ...] = (
     _projects,
     _work_items,
+    _artifacts,
     _agents,
     _assistants,
     _workflows,

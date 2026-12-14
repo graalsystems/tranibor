@@ -4,10 +4,13 @@
 The daemon of a personal outpost starts the runner for a run it claimed with
 `TRANIBOR_RUN_PLACE=outpost:<id>`, `TRANIBOR_RUN_CREDENTIAL=subscription`, `TRANIBOR_RUN_PROVIDER`
 (`anthropic`, `google`) and the vendor's token in the runner's own environment (`CLAUDE_CODE_OAUTH_TOKEN` for
-`anthropic`). What the runner does about it:
+`anthropic`). The platform's executor does the same for a run whose work owner lent their subscription to it
+(ADR 0297), with `TRANIBOR_RUN_PLACE=platform` and that person's token from the run's own Secret. What the
+runner does about it, at either place:
 
-- such a run anywhere but at an outpost stops before anything of it starts (`at_an_outpost`): the
-  orchestrator refuses first (`start_run`), the runner repeats it on its own;
+- such a run anywhere but at an outpost or, lent, on the platform stops before anything of it starts
+  (`placed_for_a_subscription`): the orchestrator refuses first (`start_run`), the runner repeats it on its
+  own; a conversation's turn stays at an outpost (`serve_turn`, `at_an_outpost`);
 - its agent gets no model listener and none of the gateway's variables (`GATEWAY_VARIABLES`): an API key
   outranks a subscription in Claude Code (the S89-07 fixture, `fixtures/subscription/from_source.json`), and
   the run was placed for the subscription;
@@ -57,13 +60,16 @@ import httpx
 from tranibor_contracts.enums import SubscriptionProvider
 from tranibor_core.offer_environment import NO_PROXY_VARIABLE, PROXY_VARIABLES, offer_variable_problem
 from tranibor_core.subscription_credentials import SCRUBBED, SUBSCRIPTION_VARIABLES, scrub, shapes_in
-from tranibor_core.subscription_stop import SIGN_IN
+from tranibor_core.subscription_stop import LEND_AGAIN, LENT_SIGNED_OUT, SIGN_IN
 
 from .client import InternalClient
 from .config import RunnerSettings
 
 #: What the daemon of a personal outpost puts before the outpost's id in `TRANIBOR_RUN_PLACE`.
 OUTPOST_PLACE = "outpost:"
+#: What the platform's executor puts in `TRANIBOR_RUN_PLACE` for a run on a subscription its work owner lent
+#: to it (ADR 0297 §5): `tranibor_core.placement.PLATFORM`.
+PLATFORM_PLACE = "platform"
 #: The variable of the runner's environment that holds each provider's token.
 TOKEN_VARIABLES: Mapping[SubscriptionProvider, tuple[str, ...]] = MappingProxyType(
     {
@@ -129,9 +135,21 @@ def at_an_outpost(place: str) -> bool:
     return place.startswith(OUTPOST_PLACE) and bool(place[len(OUTPOST_PLACE) :].strip())
 
 
-def signed_out_summary(said: str, provider: SubscriptionProvider | None) -> str:
+def placed_for_a_subscription(place: str) -> bool:
+    """Whether `TRANIBOR_RUN_PLACE` is a place a subscription run may run at: its person's outpost
+    (ADR 0264 §2), or the platform's executor for a subscription that person lent to it (ADR 0297 §5)."""
+    return at_an_outpost(place) or place == PLATFORM_PLACE
+
+
+def signed_out_summary(said: str, provider: SubscriptionProvider | None, place: str = "") -> str:
     """What a `subscription_login_required` result tells its person: their CLI is signed out (what said so,
-    the CLI's words or ACP's error), and how they sign in again on their own runner."""
+    the CLI's words or ACP's error), and how they sign in again on their own runner or, for a subscription
+    they lent to the platform (`place`), how they lend it again."""
+    if place == PLATFORM_PLACE:
+        how = LEND_AGAIN.get(provider) if provider else None
+        return f"{LENT_SIGNED_OUT} ({said[:200]}): lend it again from your account" + (
+            f", with {how}" if how else ""
+        )
     how = SIGN_IN.get(provider) if provider else None
     return (
         f"the vendor's CLI is signed out of your subscription ({said[:200]}): sign in again on your runner"

@@ -415,6 +415,50 @@ async def test_a_restricted_work_item_and_a_file_handed_to_it_do_not_run(
     await _refused(client, token)
 
 
+async def test_the_copy_of_a_runs_page_runs_where_the_output_would(
+    client: AsyncClient, people: Enter, project: dict[str, Any], page_store: FakeObjectStore
+) -> None:
+    """Sharing an output of a ticket (S95-11) makes no page run that did not: the copy counts as made from a
+    source, and a file handed to the ticket, before or after, closes it, for its owner and for its reader."""
+    from tranibor_api.db.models import ArtifactRecord, WorkItem
+
+    owner, reader = await people(OWNER), await people(READER)
+    item = await _work_item(client, project)
+    await a_runs_output(page_store, project, item)
+    _, reader_id = await _ids(READER)
+    made = await owner.post(
+        f"{API}/work-items/{item['id']}/artifacts/dashboard/share",
+        json={"subject_type": "user", "subject": reader_id},
+    )
+    assert made.status_code == 201, made.text
+    head = str(made.json()["artifact"]["id"])
+    sourced = await ask(owner, head)
+    assert (sourced.status_code, sourced.json()["code"]) == (403, "sourced")
+    await pages_run("all")
+    held = [token_of(await ask(who, head)) for who in (owner, reader)]
+    for token in held:
+        assert (await opened(client, token)).content == PAGE
+
+    await a_runs_output(page_store, project, item, name="brief", type_="markdown", data=b"# Brief")
+    brief = (ArtifactRecord.work_item_id == item["id"]) & (ArtifactRecord.name == "brief")
+    for producer in ("person:u1", "a2a:t1"):
+        await _change(ArtifactRecord, brief, run_id=producer)
+        for who, token in zip((owner, reader), held, strict=True):
+            handed = await ask(who, head)
+            assert (handed.status_code, handed.json()["code"]) == (403, "tainted"), producer
+            assert "work item" not in handed.text, "a reader is told nothing of the ticket"
+            await _refused(client, token)
+    await _change(ArtifactRecord, brief, run_id="run-pages")
+    assert (await opened(client, held[0])).status_code == 200, "the same address, once it is an output again"
+
+    await _change(WorkItem, WorkItem.id == item["id"], restricted_knowledge=["salaries"])
+    marked = await ask(owner, head)
+    assert (marked.status_code, marked.json()["code"]) == (403, "restricted"), "its owner still reads it"
+    assert (await ask(reader, head)).status_code == 404
+    for token in held:
+        await _refused(client, token)
+
+
 # ───────────────────────── asked again when the address is opened ─────────────────────────
 
 

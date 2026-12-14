@@ -54,7 +54,7 @@ export function BuildBadge({ build }: { build: HostedBuild }) {
         </span>
       )}
       {build.status === "failed" && build.error && (
-        <span className="mt-1 block text-danger">{build.error}</span>
+        <span className="mt-1 block text-danger-text">{build.error}</span>
       )}
     </span>
   );

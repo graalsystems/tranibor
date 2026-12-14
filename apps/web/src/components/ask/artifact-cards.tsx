@@ -80,7 +80,7 @@ export function ArtifactCards({
         return (
           <li
             key={`${artifact.id}@${artifact.version}`}
-            className={cn("flex max-w-md items-center gap-1 rounded-md border bg-surface pr-1", previewed ? "border-accent-line" : "border-line")}
+            className={cn("flex max-w-md items-center gap-1 rounded-md border bg-surface pr-1", previewed ? "border-primary-line" : "border-line")}
           >
             {onOpen ? (
               <button

@@ -7,6 +7,7 @@ import { Bookmark, BookmarkCheck, Download, Share2 } from "lucide-react";
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { FileViewer, useObjectUrl, type Shown } from "@/components/file-viewer";
 import { PageFrame } from "@/components/page-frame";
+import { copiedOutputOf, CopiedFrom, sharedStateOf } from "@/components/person-artifacts/copied-from";
 import { MadeFrom } from "@/components/person-artifacts/made-from";
 import { ShareDialog } from "@/components/person-artifacts/share-dialog";
 import { Badge, Empty, ErrorNote, Select } from "@/components/ui";
@@ -138,7 +139,7 @@ export function ArtifactVersionView({
                 href={assistantsApi.artifactExportUrl(artifact.id, version, f)}
                 download={`${name}.${f}`}
                 aria-label={t("ask.artifactDownload", { name, format: f.toUpperCase() })}
-                className="text-accent-strong"
+                className="text-primary-text"
               >
                 {f.toUpperCase()}
               </a>
@@ -147,12 +148,12 @@ export function ArtifactVersionView({
             <a
               href={assistantsApi.artifactExportUrl(artifact.id, version, "md")}
               download={`${name}.${PAGE_EXTENSION[page]}`}
-              className="text-accent-strong"
+              className="text-primary-text"
             >
               {t("ask.artifactDownloadFile", { name })}
             </a>
           ) : (
-            <a href={assistantsApi.artifactContentUrl(artifact.id, version)} download className="text-accent-strong">
+            <a href={assistantsApi.artifactContentUrl(artifact.id, version)} download className="text-primary-text">
               {t("ask.artifactDownloadFile", { name })}
             </a>
           )}
@@ -171,7 +172,7 @@ export function ArtifactVersionView({
                 aria-selected={each === tab}
                 aria-controls="artifact-tabpanel"
                 onClick={() => setTab(each)}
-                className={"inline-flex min-h-9 items-center px-3 text-xs " + (each === tab ? "border-b-2 border-accent text-ink" : "text-ink-muted hover:text-ink")}
+                className={"inline-flex min-h-9 items-center px-3 text-xs " + (each === tab ? "border-b-2 border-primary text-ink" : "text-ink-muted hover:text-ink")}
               >
                 {t(`ask.artifactTab.${each}`)}
               </button>
@@ -254,6 +255,7 @@ export function ArtifactViewer({
         </Select>
       }
     >
+      {head?.source && <CopiedFrom source={head.source} />}
       <KeepToggle id={artifact.id} latest={latest} head={head} />
       <ShareGesture id={artifact.id} name={titleOf(artifact)} version={version} head={head} />
     </ArtifactVersionView>
@@ -272,7 +274,9 @@ function KeepToggle({ id, latest, head }: { id: string; latest: number; head: Ar
   const hint = useId();
   const kept = head?.kept === true;
   // Others read it: the server keeps it for them and refuses to stop (409 `shared`), so the gesture is not offered.
-  const held = kept && head?.shared === true;
+  // A copy of a ticket's output belongs to no discussion: it is kept until its owner erases it (409 `from_a_work_item`).
+  const copied = kept && head?.source != null;
+  const held = kept && (head?.shared === true || copied);
   const change = useMutation({
     mutationFn: (keep: boolean): Promise<ArtifactHead> => (keep ? assistantsApi.keepArtifact(id) : assistantsApi.unkeepArtifact(id)),
     onSuccess: (now) => {
@@ -292,13 +296,13 @@ function KeepToggle({ id, latest, head }: { id: string; latest: number; head: Ar
           aria-describedby={hint}
           disabled={!head || held || change.isPending}
           onClick={() => change.mutate(!kept)}
-          className={cn(GESTURE, kept ? "border-accent-line bg-accent-soft text-accent-strong" : AT_REST)}
+          className={cn(GESTURE, kept ? "border-primary-line bg-primary-subtle text-primary-text" : AT_REST)}
         >
           <Icon size={14} aria-hidden />
           {t("ask.artifactKeep")}
         </button>
         <span id={hint} className="min-w-0 flex-1">
-          {t(held ? "ask.artifactKeptShared" : kept ? "ask.artifactKeptHint" : "ask.artifactKeepHint")}
+          {t(copied ? "ask.artifactKeptTicket" : held ? "ask.artifactKeptShared" : kept ? "ask.artifactKeptHint" : "ask.artifactKeepHint")}
         </span>
       </div>
       {change.error && (
@@ -337,6 +341,8 @@ function ShareGesture({ id, name, version, head }: { id: string; name: string; v
   const [open, setOpen] = useState(false);
   const shared = head?.shared === true;
   const published = head?.published_version ?? null;
+  // A copy of a ticket's output: what is shared, and what may be published, is said in the ticket's versions.
+  const ticket = head?.source ? copiedOutputOf(head.source) : undefined;
   // What is shared already stays reachable: its owner may still remove who reads it.
   const off = !shared && organisation?.artifacts_sharing === "off";
   return (
@@ -350,11 +356,13 @@ function ShareGesture({ id, name, version, head }: { id: string; name: string; v
           ? t("ask.artifactShareOff")
           : !shared || published === null
             ? t("ask.artifactShareHint")
-            : published === version
+            : ticket
+              ? sharedStateOf(ticket, t)
+              : published === version
               ? t("ask.artifactSharedThis")
               : t("ask.artifactSharedOther", { n: published })}
       </span>
-      {open && head && <ShareDialog id={id} org={head.org} name={name} version={version} onClose={() => setOpen(false)} />}
+      {open && head && <ShareDialog id={id} org={head.org} name={name} version={ticket ? (ticket.latest ?? ticket.published ?? version) : version} ticket={ticket} onClose={() => setOpen(false)} />}
     </div>
   );
 }

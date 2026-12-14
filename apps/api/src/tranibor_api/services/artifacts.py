@@ -127,6 +127,21 @@ async def _latest_held(
     ).scalar_one_or_none()
 
 
+def is_same_revision(
+    previous: ArtifactRecord, digest: str, source_version: int | None, restricted: bool
+) -> bool:
+    """Whether writing `digest` after `previous` makes no new version: the same content (ADR 0049 §6). A copy
+    of a work item's output (`source_version`, S95-11) also says which version it copies and whether the work
+    item was marked: the same bytes copied from another version, or copied again once the work item is
+    marked, are another revision, since a row never changes."""
+    if previous.digest != digest:
+        return False
+    return source_version is None or (previous.source_version, previous.restricted) == (
+        source_version,
+        restricted,
+    )
+
+
 async def _record(  # noqa: PLR0913 - one row, field by field, keyword-only
     session: AsyncSession,
     *,
@@ -145,6 +160,7 @@ async def _record(  # noqa: PLR0913 - one row, field by field, keyword-only
     head_id: str | None = None,
     provenance: dict[str, Any] | None = None,
     restricted: bool = False,
+    source_version: int | None = None,
 ) -> ArtifactRecord:
     entry = artifact_type(type_)
     produced_by = run.id if run is not None else producer
@@ -155,8 +171,8 @@ async def _record(  # noqa: PLR0913 - one row, field by field, keyword-only
     for _ in range(_ROUNDS):
         previous = await _latest_held(session, item=item, head_id=head_id, name=name)
         # A person's text written as a document, then as a diagram, is two versions (S95-15): one is drawn.
-        same = item is not None or (previous is not None and previous.type == type_)
-        if previous is not None and previous.digest == digest and same:
+        typed = item is not None or (previous is not None and previous.type == type_)
+        if previous is not None and typed and is_same_revision(previous, digest, source_version, restricted):
             return previous
         row = ArtifactRecord(
             org_id=org_id,
@@ -180,6 +196,7 @@ async def _record(  # noqa: PLR0913 - one row, field by field, keyword-only
             display=display.model_dump(mode="json", exclude_none=True) if display is not None else None,
             provenance=provenance,
             restricted=restricted,
+            source_version=source_version,
         )
         try:
             async with session.begin_nested():
@@ -541,12 +558,14 @@ async def record_for_head(  # noqa: PLR0913 - one row, field by field, keyword-o
     url: str | None = None,
     provenance: dict[str, Any] | None = None,
     restricted: bool = False,
+    source_version: int | None = None,
 ) -> ArtifactRecord:
     """A revision of a person's output (ADR 0295 §2), by the rules of any revision: the same content as the
     head's latest makes no new version, a different one makes the next, and the row never changes. A file's
     bytes are already in the object store under `key`; an inline value is `content`. `provenance` and
     `restricted` are what the revision records of where it comes from (ADR 0295 §10): kept on a new row,
     ignored when the content is the latest revision's, whose own are the ones taken when it was written.
+    `source_version` is the version of a work item's output the revision copies (S95-11).
 
     Called by `services.person_artifacts` only, which checks the name, the type and the bounds first. The
     revision snapshots that it is shown as its type: what a well-known name means on a ticket (ADR 0129 §9)
@@ -568,6 +587,7 @@ async def record_for_head(  # noqa: PLR0913 - one row, field by field, keyword-o
         display=ArtifactDisplay(type=type_),
         provenance=provenance,
         restricted=restricted,
+        source_version=source_version,
     )
 
 

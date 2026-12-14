@@ -16,7 +16,7 @@ describe("composants transverses", () => {
 
   it("marks the budget overrun", () => {
     const { container } = render(<CostChip costUsd={30} budgetUsd={25} />);
-    expect(container.querySelector(".text-danger")).not.toBeNull();
+    expect(container.querySelector(".text-danger-text")).not.toBeNull();
   });
 
   it("a tab bar receives the pixel that the active tab overflows: no vertical scroll", () => {

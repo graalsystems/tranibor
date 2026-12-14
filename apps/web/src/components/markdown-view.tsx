@@ -132,7 +132,7 @@ function inline(text: string, context: Context): ReactNode[] {
               aria-label={sourceLabel(n)}
               className={
                 prose
-                  ? "ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-pill bg-surface-muted px-1 font-mono text-[10px] leading-none text-ink-muted no-underline hover:bg-accent-soft hover:text-accent-strong"
+                  ? "ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-pill bg-surface-muted px-1 font-mono text-[10px] leading-none text-ink-muted no-underline hover:bg-primary-subtle hover:text-primary-text"
                   : undefined
               }
             >

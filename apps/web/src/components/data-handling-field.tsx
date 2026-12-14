@@ -151,7 +151,7 @@ export function DataHandlingField({
         </label>
       </div>
       {problems.length > 0 && (
-        <ul className="list-disc pl-5 text-xs text-danger" role="alert">
+        <ul className="list-disc pl-5 text-xs text-danger-text" role="alert">
           {problems.map((problem) => (
             <li key={problem}>{problem}</li>
           ))}

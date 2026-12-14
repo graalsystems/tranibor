@@ -1,0 +1,15 @@
+{
+  "name": "legacy-graal-name-beats-its-alias",
+  "description": "accent (legacy alias of primary) and primary both set: the graal name wins, with a conflict warning",
+  "op": "normalise",
+  "theme": {
+    "id": "tie",
+    "tokens": {
+      "dark": {
+        "accent": "#111111",
+        "primary": "#222222"
+      },
+      "light": {}
+    }
+  }
+}

@@ -9,6 +9,7 @@ import ProjectMemoryPage from "@/app/p/[slug]/memory/page";
 import { api } from "@/lib/api";
 import { reachLabel } from "@/lib/memories";
 import type { Memory, MemoryStore, ProjectMemorySummary } from "@/lib/types";
+import { pick } from "./pick";
 
 /** The memories pages (S40-11, ADR 0075): the organisation's registry and page, and the project's selector. */
 const push = vi.hoisted(() => vi.fn());
@@ -82,6 +83,7 @@ beforeEach(() => {
   vi.mocked(api.memories).mockResolvedValue([SECURITY, ARCH]);
   vi.mocked(api.memoriesPage).mockResolvedValue({ items: [SECURITY, ARCH], meta: { has_more: false, next_cursor: null } });
   vi.mocked(api.projects).mockResolvedValue({ items: [{ slug: "billing-api", name: "Billing API" }, { slug: "checkout-web", name: "Checkout Web" }], meta: { has_more: false } } as never);
+  vi.mocked(api.allProjects).mockResolvedValue([{ slug: "billing-api", name: "Billing API" }, { slug: "checkout-web", name: "Checkout Web" }] as never);
   vi.mocked(api.agents).mockResolvedValue([{ slug: "architect", display_name: "Architect" }] as never);
   vi.mocked(api.projectMemoryOverview).mockResolvedValue({ org: "acme", weeks: 4, projects: [] });
   vi.mocked(api.projectMemoryHealth).mockResolvedValue(summary({}));
@@ -195,7 +197,7 @@ describe("the organisation's registry (ADR 0265)", () => {
     await show(<NewMemoryPage />);
     fireEvent.change(screen.getByLabelText("Slug"), { target: { value: "lessons-two" } });
     fireEvent.change(screen.getByLabelText("Reach"), { target: { value: "projects" } });
-    fireEvent.click(await screen.findByLabelText("Checkout Web"));
+    await pick(screen.getByLabelText("Projects that read it"), "checkout-web");
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() =>
       expect(api.createGlobalMemory).toHaveBeenCalledWith("acme", {
@@ -265,7 +267,7 @@ describe("one global memory", () => {
   it("edits its reach with a project picker, and archives it", async () => {
     await open();
     fireEvent.change(await screen.findByLabelText("Reach"), { target: { value: "projects" } });
-    fireEvent.click(screen.getByLabelText("Billing API"));
+    await pick(screen.getByLabelText("Projects that read it"), "billing-api");
     fireEvent.click(screen.getByRole("button", { name: "Save the reach" }));
     await waitFor(() => expect(api.updateMemory).toHaveBeenCalledWith("acme", "security-lessons", { reach: "projects", projects: ["billing-api"] }));
     fireEvent.click(screen.getByRole("button", { name: "Archive" }));

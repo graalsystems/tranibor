@@ -16,7 +16,8 @@ artifact that exists from one that does not.
 A reader is a person (not a machine account), a member of the artifact's organisation now, named by a grant
 now, of an artifact that has a published version, in an organisation whose setting still lets that version
 be shared (`artifact_policy.may_share`: an administrator who turns sharing off, or restricted sharing off,
-stops the reads, not only the next share), and whose owner still holds a role in that organisation: an
+stops the reads, not only the next share), that is not a copy of a work item's output marked since
+(S95-11), and whose owner still holds a role in that organisation: an
 artifact whose owner left could be unshared by nobody, so nobody reads it (the paths that end a membership
 remove its grants as well, `artifact_grants.forget_member`; this is the second lock). Nothing is cached
 between the grant and the read.
@@ -65,6 +66,9 @@ class Shared:
     #: Whether the head's owner still holds a role in the head's organisation: `False` unless the door
     #: read that they do.
     owner_is_member: bool = False
+    #: For a copy of a work item's output (S95-11): whether that work item is marked by a restricted base
+    #: NOW (ADR 0114); `None` when the door did not read it, or the work item is gone. Nobody reads then.
+    source_marked: bool | None = None
 
 
 def _a_member(principal: Principal, org: str) -> bool:
@@ -105,11 +109,23 @@ def readable(principal: Principal, head: ArtifactHead, shared: Shared | None = N
         return None
     if not shared.owner_is_member:
         return None
+    if head.source_work_item_id is not None and not _as_the_work_item_is_now(shared):
+        return None
     held = subjects(principal, shared.org, head.org_id)
     named = any(
         grant.head_id == head.id and (grant.subject_type, grant.subject) in held for grant in shared.grants
     )
     return Access.READER if named else None
+
+
+def _as_the_work_item_is_now(shared: Shared) -> bool:
+    """Whether the published copy of a work item's output says what its work item says now (ADR 0295 §14). A
+    mark covers everything under the work item, what was written before it included (ADR 0114 §1), and is
+    read as it is now (§2): a copy published while the work item was not marked is read by nobody once it
+    is, until its owner confirms it, which publishes a restricted revision (`person_artifacts.restated`)."""
+    if shared.source_marked is None or shared.published is None:
+        return False
+    return not shared.source_marked or bool(shared.published.restricted)
 
 
 def owns(principal: Principal, head: ArtifactHead) -> bool:

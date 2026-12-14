@@ -110,6 +110,7 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
 const KIND_LABELS: Record<SearchKind, MessageKey> = {
   project: "shell.search.kindProject",
   work_item: "shell.search.kindWorkItem",
+  artifact: "shell.search.kindArtifact",
   agent: "shell.search.kindAgent",
   assistant: "shell.search.kindAssistant",
   workflow: "shell.search.kindWorkflow",
@@ -213,7 +214,8 @@ export function GlobalSearchDialog({ onClose }: { onClose: () => void }) {
           type: "link",
           href: hitHref(hit, org),
           title: hit.title,
-          detail: hit.detail,
+          // A layout has its name in the person's language; a sharer's name is shown as it is, "document" included.
+          detail: hit.layout ? t(`ask.artifactLayout.${hit.layout}`) : hit.detail,
         })),
       });
     }
@@ -344,12 +346,12 @@ export function GlobalSearchDialog({ onClose }: { onClose: () => void }) {
                         onKeyDown={(event) => event.key === "Enter" && choose(option)}
                         className={cn(
                           "flex cursor-pointer items-center gap-3 rounded px-3 py-2 text-sm",
-                          selected ? "bg-accent-soft text-ink" : "text-ink",
+                          selected ? "bg-primary-subtle text-ink" : "text-ink",
                         )}
                       >
                         {option.type === "ask" ? (
                           <>
-                            <MessageSquareText aria-hidden className="size-4 shrink-0 text-accent" strokeWidth={1.75} />
+                            <MessageSquareText aria-hidden className="size-4 shrink-0 text-primary" strokeWidth={1.75} />
                             <span className="min-w-0 flex-1 truncate">
                               {t("shell.search.ask", { question: option.question })}
                             </span>
@@ -380,9 +382,9 @@ export function GlobalSearchDialog({ onClose }: { onClose: () => void }) {
           </div>
           {loading && <p className="px-3 py-2 text-xs text-ink-muted">{t("shell.search.searching")}</p>}
           {nothing && <p className="px-3 py-2 text-xs text-ink-muted">{t("shell.search.nothing")}</p>}
-          {found.error && <p className="px-3 py-2 text-xs text-danger">{t("shell.search.failed")}</p>}
+          {found.error && <p className="px-3 py-2 text-xs text-danger-text">{t("shell.search.failed")}</p>}
           {failure && (
-            <p role="alert" className="px-3 py-2 text-xs text-danger">
+            <p role="alert" className="px-3 py-2 text-xs text-danger-text">
               {failure}
             </p>
           )}

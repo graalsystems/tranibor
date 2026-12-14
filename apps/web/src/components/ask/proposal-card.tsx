@@ -7,7 +7,8 @@ import { useState } from "react";
 import { ChangeList } from "@/components/ask/change-list";
 import { sayLabel, sayPhrase, sayTitle, unmarked } from "@/components/ask/phrase";
 import { Alert, Badge, Button, Card, ErrorNote, Field, Input, Select, Textarea, buttonClasses } from "@/components/ui";
-import { serviceName, unsentForAccount } from "@/lib/assistants";
+import { useSourceTitle } from "@/components/source-name";
+import { unsentForAccount } from "@/lib/assistants";
 import { connectHref } from "@/lib/connect-return";
 import { CATALOGUES, useMessages, type MessageKey } from "@/lib/i18n";
 import type { ActionFormField } from "@tranibor/contracts/api";
@@ -114,6 +115,7 @@ export function ProposalCard({
   const preview = action.preview;
   const form = preview?.form ?? null;
   const unsent = unsentForAccount(action);
+  const titleOf = useSourceTitle();
   const here = pathname ? `${pathname}${typeof window === "undefined" ? "" : window.location.search}` : null;
   const [formTitle, setFormTitle] = useState(form?.title ?? "");
   const [values, setValues] = useState<Record<string, unknown>>(() => Object.fromEntries((form?.fields ?? []).map((f) => [f.name, f.value])));
@@ -194,9 +196,9 @@ export function ProposalCard({
       {unsent && (
         <Alert tone="warn" className="mt-2">
           <div data-testid="proposal-not-connected" className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm">{t("proposal.notSentConnect", { name: serviceName(unsent.connector) })}</p>
+            <p className="text-sm">{t("proposal.notSentConnect", { name: titleOf(unsent.connector) })}</p>
             <Link href={connectHref(unsent.href, here)} className={buttonClasses("secondary", "sm")}>
-              {t("ask.connectAction", { name: serviceName(unsent.connector) })}
+              {t("ask.connectAction", { name: titleOf(unsent.connector) })}
             </Link>
           </div>
         </Alert>

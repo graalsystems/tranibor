@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "id": "01a2484f-d43a-7893-a3e8-0df48f30370a",
+  "event": "finding.recorded",
+  "organisation": "northwind",
+  "project": "billing-api",
+  "severity": "error",
+  "finding_severity": "critical",
+  "title": "Critical finding recorded on BIL-12",
+  "line": "A token is written to the log",
+  "refs": {
+    "work_item_id": "01a2484f-d28c-772e-a19d-dea867301244"
+  },
+  "url": "https://tranibor.example/p/billing-api/items/01a2484f-d28c-772e-a19d-dea867301244",
+  "created_at": "2026-12-13T10:00:00+00:00"
+}

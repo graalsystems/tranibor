@@ -98,6 +98,13 @@ class SubjectErasure(Dto):
     conversations_deleted: int = 0
     #: The artifacts of the task runs whose reads were about the subject, deleted.
     task_artifacts_erased: int = 0
+    #: How many revisions of people's artifacts an erasure would delete (export): those written in a
+    #: discussion once it had read about the subject, and the copies of the outputs of the task runs whose
+    #: reads were about it. A number: an artifact is its owner's alone.
+    person_artifact_revisions: int = 0
+    #: Those revisions, deleted; and the artifacts left with no revision, deleted with their grants.
+    person_artifact_revisions_erased: int = 0
+    person_artifacts_erased: int = 0
 
 
 class UserErasure(Dto):
@@ -108,5 +115,9 @@ class UserErasure(Dto):
     memory_facts: int
     memory_profiles: int
     #: What the other holders of a person's data removed (connected accounts, delegations, task subscriptions
-    #: and artifacts), by name.
+    #: and artifacts), by name; and what went of the artifacts the installation's discussions wrote for the
+    #: person (`artifacts`) and of the copies of work items' outputs they held in the organisation, whichever
+    #: assistant is asked (`artifact_copies`), both together in `artifact_revisions`, `artifact_files` and
+    #: `artifact_grants`, with what named them on other people's (`artifact_grants_received`,
+    #: `artifact_reads`).
     others: dict[str, int] = Field(default_factory=dict)

@@ -21,8 +21,8 @@ import type { FindingPage } from "@/lib/types";
 type FindingDto = FindingPage["items"][number];
 
 const SEVERITY_TONE: Record<string, string> = {
-  critical: "text-danger font-semibold",
-  high: "text-danger",
+  critical: "text-danger-text font-semibold",
+  high: "text-danger-text",
   medium: "text-warn",
   low: "text-ink-muted",
 };

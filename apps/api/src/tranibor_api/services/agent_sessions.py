@@ -639,7 +639,7 @@ async def respond(  # noqa: PLR0913 - the turn's terms, one by one
     from .conversation_toolset import turn_toolset
 
     messages = list(record.messages or [])
-    toolset = await turn_toolset(session, record, spec, project, messages)
+    toolset = await turn_toolset(session, record, spec, project, messages, by_index=True)
     tools, extras = toolset.tools, toolset.extras
     for text in inputs:
         messages.append({"role": "user", "content": text})
@@ -696,9 +696,12 @@ async def respond(  # noqa: PLR0913 - the turn's terms, one by one
         return parsed
 
     # S63-52: a conversation shows its work (steps, numbered sources, proposals) and journals it as labels.
-    observer = observing(record, session, extras, emit, wants, connector_tools=tools)
+    observer = observing(
+        record, session, extras, emit, wants, connector_tools=tools, connector_names=toolset.connector_names()
+    )
 
     dispatch = _dispatcher(session, record, project, toolset)
+    offered = toolset.loop_tools
 
     async def call_tool(name: str, arguments: dict[str, Any]) -> str:
         await cancel_if_requested(session, record)
@@ -734,9 +737,9 @@ async def respond(  # noqa: PLR0913 - the turn's terms, one by one
                     cache_history=True,
                 ),
                 messages,
-                toolset.loop_tools,
+                offered,
                 complete,
-                call_tool,
+                toolset.loading(session, record, offered, call_tool),
                 on_event=on_event,
                 on_call=meter.observe,
             )

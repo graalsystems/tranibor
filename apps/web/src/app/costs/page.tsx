@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { ProjectPicker } from "@/components/pickers/directory";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -16,7 +17,6 @@ import { ToolCallsByDoorCard } from "@/components/spend/doors";
 import { MonthPanel } from "@/components/spend/month";
 import { Card, Empty, ErrorNote, ReadState, Select } from "@/components/ui";
 import { OrgPageHeader } from "@/components/org-page-header";
-import { api } from "@/lib/api";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import type { CostReport } from "@/lib/types";
@@ -69,10 +69,6 @@ function Spend() {
   // Fixed once per mount: the forecast must not move under the reader's eyes.
   const [now] = useState(() => new Date());
   const filtre = { since: depuis(periode, now) };
-  const projects = useQuery({
-    queryKey: ["projects", org],
-    queryFn: () => api.projects(org),
-  });
   const byDay = useQuery({
     queryKey: reportKey(scope, "day", filtre),
     queryFn: () => fetchReport(scope, "day", filtre),
@@ -90,23 +86,18 @@ function Spend() {
       <div className="flex flex-wrap items-end gap-4">
         <label className="space-y-1 text-xs text-ink-muted">
           <span>{t("shell.scope.label")}</span>
-          <Select
+          <ProjectPicker
+            org={org}
             aria-label={t("shell.scope.label")}
-            className="w-auto"
+            emptyLabel={t("shell.scope.wholeOrg")}
+            className="w-64"
             value={project ?? ""}
-            onChange={(e) =>
+            onChange={(slug) =>
               router.replace(
-                e.target.value ? `/costs?project=${e.target.value}` : "/costs",
+                slug ? `/costs?project=${encodeURIComponent(slug)}` : "/costs",
               )
             }
-          >
-            <option value="">{t("shell.scope.wholeOrg")}</option>
-            {(projects.data?.items ?? []).map((p) => (
-              <option key={p.slug} value={p.slug}>
-                {p.slug}
-              </option>
-            ))}
-          </Select>
+          />
         </label>
         <label className="space-y-1 text-xs text-ink-muted">
           <span>{t("shell.costs.period")}</span>

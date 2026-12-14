@@ -121,7 +121,7 @@ export function PageFrame({
               <>
                 {" "}
                 {org && isOrgAdminOf(me?.memberships ?? [], org) ? (
-                  <Link href="/admin#running-pages" className="text-accent-strong underline">
+                  <Link href="/admin#running-pages" className="text-primary-text underline">
                     {t("pages.setting")}
                   </Link>
                 ) : (
@@ -161,7 +161,7 @@ export function PageFrame({
     <div className="space-y-2" data-testid="page-running">
       <div className="flex flex-wrap items-center gap-3 text-xs text-ink-muted">
         {/* A page may keep the Tab key for itself: the way past it stands before it. */}
-        <a href={`#${after}`} className="sr-only focus:not-sr-only focus:text-accent-strong">
+        <a href={`#${after}`} className="sr-only focus:not-sr-only focus:text-primary-text">
           {t("pages.skip")}
         </a>
         <span className="min-w-0 flex-1">{t("pages.generatedShort")}</span>

@@ -132,7 +132,9 @@ at the end of its retention, the artifact is erased with it. To hold on to one, 
    would belong to nothing: the page says so, and you erase it instead.
 5. To erase one for good, tick it and press **Erase**, then confirm. Every version of it is erased.
 
-A kept artifact stays until you erase it. Keeping does not share it: nobody else reads it.
+A kept artifact stays until you erase it, or until you press **Erase everything about me** in that assistant,
+which erases every artifact it wrote for you, kept or not, and every output of a ticket you shared, whichever
+assistant you ask. Keeping does not share it: nobody else reads it.
 
 #### Share an artifact
 
@@ -143,10 +145,10 @@ change it, and its readers never see the discussion that wrote it.
 2. Read what the dialog says first: which version will be read, and, under **Made from**, the knowledge bases,
    connectors, files, websites and tickets the discussion had read when that version was written. A reader gets
    what the artifact says, whatever their own rights at those sources.
-3. Choose who reads it under **Share with**: a member, an e-mail address of a member, a group, a project or the whole
-   organisation. Press **Share**. A person you name is told by a message with a link, in Slack or by e-mail where
-   your organisation set one up; the message does not say the artifact's title. A group, a project and the
-   organisation are not told.
+3. Choose who reads it under **Share with**: a member (type a part of their name or address), a group, a project or
+   the whole organisation. Press **Share**. A person you name is told by a message with a link, where your
+   organisation set a channel up for it (Slack, Teams or e-mail); the message does not say the artifact's title. A
+   group, a project and the organisation are not told.
 4. **Who reads it** lists them. **Remove** stops it at once for the one you remove.
 
 **A restricted version is asked for twice.** When the discussion had read restricted content before it wrote the
@@ -159,6 +161,10 @@ the new one was made from. Press **Publish version** to show them that one inste
 
 A shared artifact stays kept. To stop keeping it, remove everyone who reads it first.
 
+An output of a ticket is shared the same way, from the ticket: see
+[Share an output outside the project](work-items.md#share-an-output-outside-the-project). Your copy of it is on your
+**Artifacts** page, with a link back to the ticket.
+
 #### Read what others shared with you
 
 Open **Artifacts**, then **Shared with me**. The list gives each artifact's title, who shared it, its layout, when
@@ -167,8 +173,11 @@ who shared it, the version they published and its date, what it was made from, i
 read that version only: its other versions and who else reads it are its owner's alone.
 
 When an artifact is no longer shared with you, its page says that it **does not exist or is not shared with you**,
-which is also what it says of an address that never existed. The console's search box does not find artifacts yet:
-search in the two lists of this page.
+which is also what it says of an address that never existed.
+
+The console's search box (**Ctrl+K**) finds what is in these two lists: what you kept by its title, and what is
+shared with you by the title it was published under. A title its owner wrote since is found once they publish it.
+An artifact of yours that you have not kept is in its discussion, not in the search.
 
 #### Decide what your organisation may share
 
@@ -238,7 +247,8 @@ per memory space the assistant keeps about you.
 - **Export** downloads one space as a file. **Export everything** at the top downloads all of them.
 - **Forget all** empties one space, after a confirmation.
 - **Erase everything about me**, under the cards, removes every conversation and every remembered fact
-  this assistant holds about you, after a confirmation. This cannot be undone.
+  this assistant holds about you, and every artifact it wrote for you, the ones you kept or shared included,
+  after a confirmation. This cannot be undone.
 
 Each card says who may write to the space, under its name (`writes: agent_proposes`, for example, means
 the assistant proposes and you decide).

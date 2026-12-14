@@ -1355,3 +1355,82 @@ Where: `apps/desktop/src-tauri/src/runner_only.rs`, `packages/outpost/src/tranib
 The test that fails without it: `apps/desktop/src-tauri/tests/runner_only.rs` (a fake outpost sidecar records argv, environment and standard input: no tranibor sidecar and no docker or compose argv; an http URL refused except on the loopback; the policy pins the keys of the enrol output; a canary token on standard input only, absent from the log, the settings and the data directory).
 
 Scenario 3, decided by the product owner on 2026-11-30: a person of an organisation, the runner on their laptop. S89-86 is what lets that runner receive runs. Its row cannot claim a run executed on a hosted deployment, nor signed builds (S89-50).
+
+### S89-89 · feat(adapters,orchestrator,charts): a hosted deployment's runs reach their work owner's runner
+
+Phase C, wave 20, size M. Depends on: S89-17, S89-18, S89-86.
+
+Acceptance:
+
+- On a deployment that serves personal runners (TRANIBOR_PERSONAL_RUNNERS written true) the workers put the outpost executor beside the platform's: a run placed on its work owner's runner is offered there, minted no token and no gateway key, and never started on the platform; every other run starts on the platform's executor as before
+- Only the run's recorded placement sends it to a runner (StageJobSpec.placed_on_a_runner); what follows the start reaches the executor that took the run
+- A run or a conversation turn placed on a runner calls back at TRANIBOR_RUNNER_API_URL, a run door; every other run keeps the cluster's own address, which is never written in an offer
+- The chart renders TRANIBOR_RUNNER_API_URL from the first run door and no longer asks for global.internalApiUrl to be a run door
+- Off, nothing changes: a run a policy places on a runner is still refused at its start (subscription_needs_personal_runner)
+- Invariants: never downgraded to the platform, never another person's runner, no subscription credential on the platform side, no contract change
+
+Where: `packages/adapters/src/tranibor_adapters/executor/placed.py`, `packages/adapters/src/tranibor_adapters/registry.py`, `apps/orchestrator/src/tranibor_orchestrator/activities/{placement,stage}.py`, `apps/api/src/tranibor_api/services/runner_turns.py`, `charts/tranibor/templates/_helpers.tpl`.
+
+The test that fails without it: `apps/orchestrator/tests/test_hosted_personal_runner.py` (the real offers port beside a fake platform executor: a run placed on Ada's runner is offered to it at the run door and starts nothing on the platform, a run placed on the platform starts there and is offered to nobody), `packages/adapters/tests/test_placed_run_executor.py`, `tests/charts/test_personal_runners_chart.py`.
+
+Found on 2026-12-13 on a hosted deployment whose owner asked where to give their Claude sign-in: S89-85, S89-86 and S89-88 let a person enrol a machine there, and no run could reach it. Its row cannot claim a run executed on a real laptop against a real hosted deployment.
+
+### S89-90 · feat(web): the console links to My runner where personal runners are served
+
+Phase C, wave 20, size S. Depends on: S89-54, S89-86.
+
+Acceptance:
+
+- The account menu, under the person's name in the header and at the bottom of the sidebar, links to My runner (/me/runners) with the page's own name, after the person's access tokens
+- The link is shown only where the deployment serves personal runners, which GET /me/runners alone says (a list, or 404): it is asked when the menu opens, a 404 is not asked again on its own, and a 404 or any other error shows no link and no message
+- Opened where the route answers 404, My runner says in one sentence that personal runners are not turned on for this deployment and who turns them on, not a failed read; any other failure stays a failed read with its retry
+- No API or contract change: the console reads the existing route only
+
+Where: `apps/web/src/components/account/account-menu.tsx`, `apps/web/src/lib/my-runners-query.ts`, `apps/web/src/components/runners/my-runners.tsx`.
+
+The test that fails without it: `apps/web/tests/account-menu.test.tsx` (the link on a list, no link on a 404 or on another error), `apps/web/tests/my-runners.test.tsx` (the sentence on a 404).
+
+S89-54's row named the gap: My runner was reached by typing its address or from a run stopped on subscription_login_required. Its row cannot claim a link in the navigation's sections, nor that the console knows of the setting before the menu is opened.
+
+### S89-91 · contract(api), feat(api,web): a person lends their own subscription to the platform's executors from their account
+
+Phase C, wave 20, size M. Depends on: S89-89.
+
+Acceptance:
+
+- Off unless the operator turns it on (TRANIBOR_LENT_SUBSCRIPTIONS, off by default in every posture): nothing can be lent (404), the account page shows no card and no index entry, but a person whose token was sealed while it was on still sees it and withdraws it, token_for answers nothing and lent_providers is empty
+- On, a person pastes what `claude setup-token` printed in My account, My subscription: PUT /me/lent-subscriptions/{provider}?org= takes a person's session authenticated less than 15 minutes ago, never an API token or a machine account, for an organisation the caller is a member of and a provider whose token can be lent (anthropic), 404 otherwise
+- Only a whole token of that provider is taken: a refresh token, a provider API key, a credentials file, another provider's token, a token with a space or a line end around it, an empty or an over-long value are a 422 that never repeats what was sent
+- The token is sealed in org_secrets under user/<user id>/subscription/<provider> by put_lent_subscription, 409 without a secrets key; put still refuses every subscription shape under every name, in both stores
+- No route, log or audit entry holds the value: the answers say lent and updated_at, the audit names the provider and the version
+- A person lists, replaces and withdraws their own only: a teammate's is never listed nor withdrawn; DELETE removes the row at once, a second one is a 404
+- The account page's card is there only where the route answered a list (a 404 is not asked again), one row per organisation of the person; the box is a password box emptied once the token left; withdrawing asks for a confirmation
+- Contract: listMyLentSubscriptions, lendMySubscription, withdrawMySubscription, with their schemas, in this PR with the routes and the console's client; no CONTRACT_ONLY and no NO_CLIENT_YET entry
+- Invariants: never returned, never someone else's, never a sign-in of the platform's own, the vendor never called; every other door of ADR 0264 still refuses the shape
+
+Where: `packages/contracts/openapi.yaml`, `apps/api/src/tranibor_api/routers/lent_subscriptions.py`, `apps/api/src/tranibor_api/schemas/lent_subscriptions.py`, `apps/api/src/tranibor_api/services/lent_subscriptions.py`, `apps/api/src/tranibor_api/secret_store.py`, `packages/core/src/tranibor_core/subscription_credentials.py`, `apps/web/src/components/accounts/my-lent-subscription.tsx`, `apps/web/src/lib/lent-subscriptions-query.ts`, `apps/web/src/app/account/page.tsx`.
+
+The test that fails without it: `apps/api/tests/test_lent_subscriptions.py` (the switch, the person's session and its freshness, the token's shape, the organisation and the provider, the sealed row and its name, the audit, another member, both stores' `put`, the two readers), `packages/core/tests/test_subscription_credentials.py` (`is_lent_token`), `apps/web/tests/my-lent-subscription.test.tsx` and `apps/web/tests/account-page.test.tsx` (the card on a list, nothing on a 404 and no second request, the emptied box, the confirmation).
+
+ADR 0297, the product owner's decision of 2026-12-13: the account's side only. Its row cannot claim that a run uses a lent token (S89-92: placement, the start, the executors, the runner off an outpost, the chart's value), nor anything seen in a real browser, nor that the vendor's terms allow it: they are read, not proven.
+
+### S89-92 · feat(core,orchestrator,adapters,runner,charts): a run on a lent subscription starts on the platform's executor
+
+Phase C, wave 20, size L. Depends on: S89-91.
+
+Acceptance:
+
+- On a deployment that serves lent subscriptions (TRANIBOR_LENT_SUBSCRIPTIONS, chart value global.lentSubscriptions.enabled, off by default and in the staging and prod presets), a run that stays on the platform is placed `platform`, `subscription` when sandbox.personal_runner.credential lists `subscription` before `gateway` (or alone) and its work owner lent a token for the step's provider; the gateway listed first, or alone, keeps it on the gateway
+- The token is the run's work owner's and nobody else's: what the initiator or a teammate lent is never read; no work owner, project_subscriptions off in a project that is not a personal space, a step no vendor's CLI carries, sandbox.llm_security_analyzer or a denied provider host keep the run off it, the runtime class does not; `required` is unchanged
+- Where the deployment does not serve it, placement reads and says nothing of a lent subscription: every run is placed and every refusal worded as before
+- start_run opens the token inside the activity, for the specification handed to the executor only (StageJobSpec.subscription_token, in no dump and no print of it), mints no gateway key, and sets TRANIBOR_RUN_PLACE=platform, TRANIBOR_RUN_CREDENTIAL and TRANIBOR_RUN_PROVIDER; a token withdrawn, or a switch turned off, since the placement refuses the start (lent_subscription_withdrawn, lent_subscriptions_off), not retried and never on the gateway
+- agent_sandbox, k8s_job, tekton, aca and local_docker write the token where they write the run token (the run's Secret, a job secret, docker's own environment) and name the vendor's variable for that run's runner alone; a run without one names no such variable
+- The runner takes a subscription at an outpost or at `platform`, exactly, and nowhere else; a lent token its vendor refuses ends the run subscription_login_required with a summary and a question that say to lend it again from the account
+- A lent run calls back at the cluster's own address, and is never offered to a person's runner
+- Invariants: no contract change, never someone else's token, never in a payload, a row, a log or a pod specification, never moved to the organisation's gateway
+
+Where: `packages/core/src/tranibor_core/{placement,domain,subscription_stop,exit_codes}.py`, `apps/orchestrator/src/tranibor_orchestrator/activities/{placement,execution,stage}.py`, `packages/adapters/src/tranibor_adapters/executor/{tekton,agent_sandbox,local_docker,aca}.py`, `packages/runner/src/tranibor_runner/{subscription,runner,config}.py`, `charts/tranibor/templates/_helpers.tpl`, `charts/tranibor/values.yaml`.
+
+The test that fails without it: `packages/core/tests/test_placement_lent.py` (the decision: the order of `credential`, nothing lent, nobody's run, a shared project, each step no subscription carries, `required`, a deployment that serves none; the start's two refusals; the token out of the specification's dump and print; the question that says to lend it again), `apps/orchestrator/tests/test_lent_subscription_runs.py` (prepare and start against the suite's fakes and the real secret store seam: Ada's token and never Bob's, no gateway key, the three variables, no token in the payload or the row, withdrawn or switched off since the placement, never offered to a runner, the cluster's address beside the outpost's executor), `packages/adapters/tests/test_lent_subscription_executors.py` (each of the five executors), `packages/runner/tests/test_subscription_run.py` and `test_claude_subscription.py` (the place `platform`, seven refused places, the sign-out's words), `tests/charts/test_lent_subscriptions_chart.py` (the switch, off in the presets, nothing else rendered).
+
+ADR 0297, the product owner's decision of 2026-12-13: the run's side, after S89-91's account side. Its row cannot claim a run on a real cluster, the vendor's real CLI accepting a real token, the cluster's egress to the provider, nor that the vendor's terms allow it: they are read, not proven. In a project that is not a personal space the organisation's switch project_subscriptions is still needed, and nothing writes it yet (ADR 0248 §7).

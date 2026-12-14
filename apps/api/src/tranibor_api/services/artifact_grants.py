@@ -31,6 +31,14 @@ Sharing with a person queues one personal notice (`artifact_shared`, ADR 0246): 
 never the title or the content. Its reference is the artifact, so sharing it with the same person again
 tells them once. A group, a project or the organisation is not told member by member.
 
+An artifact copied from a work item's output (S95-11, §14) follows all of this, and two rules more. Sharing it
+and publishing it are asked of the WORK ITEM too, each time: its owner must read it now, by the function that
+serves its artifacts (`work_item_access.readable_item`; 403 `source_not_readable` otherwise); unsharing and
+erasing never are. And a work item marked by a restricted base since the copy was made makes the copy
+restricted: the owner confirms it again, and what is published is the same content as a restricted revision
+(`person_artifacts.restated`). The first version is copied after the checks (`refuse_before_copying`), by
+`services.shared_outputs`.
+
 What ends elsewhere takes its grants with it, at the platform scope: a group that is deleted or renamed
 (`forget_group`), and a membership that ends (`forget_member`: the artifacts of an owner who no longer
 holds a role in the organisation are unshared, and the grants that name a person who left are removed).
@@ -40,13 +48,14 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Final
+from typing import Any, Final
 
 from fastapi import status as http
-from sqlalchemy import func, select
+from sqlalchemy import and_, false, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import wire
+from tranibor_core import utcnow
 from tranibor_core.artifact_sharing import ArtifactSharing
 
 from ..audit import record as audit
@@ -59,13 +68,14 @@ from ..db.models import (
     OrgGroup,
     Project,
     User,
+    WorkItem,
 )
 from ..db.models.artifact_sharing import SUBJECT_TYPES, VIEWER
 from ..db.session import in_platform_scope
 from ..errors import ApiError, conflict, not_found, unprocessable
 from ..rbac import Permission, Principal
 from ..tenant_host import org_base_url
-from . import artifact_access, artifact_policy, person_artifacts, personal_notices
+from . import artifact_access, artifact_policy, person_artifacts, personal_notices, work_item_access
 from .human_groups import groups_for_org
 from .personal_spaces import listed as not_a_personal_space
 
@@ -85,11 +95,13 @@ NOTHING_TO_SHARE: Final = "nothing_to_share"
 VERSION_REQUIRED: Final = "confirmation_names_no_version"
 UNKNOWN_SUBJECT: Final = "unknown_subject"
 THE_OWNER: Final = "subject_is_owner"
-#: Why a grant went without its owner's gesture: what the `artifact.unshare` rows of `forget_member` and
-#: `forget_group` say.
+SOURCE_NOT_READABLE: Final = "source_not_readable"
+#: Why a grant went without its owner's gesture: what the `artifact.unshare` rows of `forget_member`,
+#: `forget_group` and `forget_reader` say.
 OWNER_REMOVED: Final = "owner_removed"
 MEMBER_REMOVED: Final = "member_removed"
 GROUP_REMOVED: Final = "group_removed"
+READER_ERASED: Final = "reader_erased"
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
@@ -99,6 +111,17 @@ class Shown:
 
     grant: ArtifactGrant
     display: str
+
+
+@dataclass(frozen=True, slots=True)
+class Candidate:
+    """What a share or a publish would let be read: the number the caller knows it by (the artifact's own, or
+    the work item's when it is asked from there), whether it is restricted NOW, and the restricted sources
+    the second confirmation names."""
+
+    version: int
+    restricted: bool
+    sources: tuple[str, ...] = ()
 
 
 def _the_owners(principal: Principal, head: ArtifactHead) -> None:
@@ -122,6 +145,47 @@ def restricted_sources(revision: ArtifactRecord) -> list[str]:
     ]
 
 
+async def source_now(session: AsyncSession, head: ArtifactHead, principal: Principal) -> WorkItem | None:
+    """The work item the artifact was copied from, which its owner must read NOW to share or publish it (403,
+    `source_not_readable`); `None` for an artifact that is no such copy."""
+    if head.source_work_item_id is None:
+        return None
+    item = await work_item_access.reads_now(session, principal, head.source_work_item_id)
+    if item is None:
+        raise ApiError(
+            http.HTTP_403_FORBIDDEN,
+            "Forbidden",
+            "this artifact is a copy of a ticket's output, and you no longer read that ticket: those it is "
+            "shared with go on reading the published version; you may stop sharing it or erase it",
+            extra={"code": SOURCE_NOT_READABLE},
+        )
+    return item
+
+
+async def candidate_of(
+    session: AsyncSession, revision: ArtifactRecord, item: WorkItem | None, *, version: int | None = None
+) -> Candidate:
+    """What publishing `revision` would let be read, as it is NOW: a copy of a work item's output is
+    restricted once its work item is marked, whenever the copy was made (ADR 0114 §1 and §2), and what its
+    owner confirms is then the restricted bases the work item was marked with. `version` is the number to
+    name in a refusal, the revision's own by default."""
+    marked = item is not None and bool(item.restricted_knowledge)
+    bases = await work_item_access.bases_of_the_mark(session, item) if item is not None and marked else []
+    return Candidate(
+        version=version if version is not None else revision.version,
+        restricted=bool(revision.restricted) or marked,
+        sources=tuple(bases or restricted_sources(revision)),
+    )
+
+
+def shared_with_nobody() -> ApiError:
+    """The refusal of a publish nobody would read (409): sharing is what publishes first."""
+    return conflict(
+        "this artifact is shared with nobody: share it, and its latest version is published",
+        extra={"code": NOT_SHARED},
+    )
+
+
 def _confirms_a_named_version(version: int | None, confirm_restricted: bool) -> None:
     """The second confirmation is for a version the caller names: without one, a share would publish
     whatever is latest and confirm sources its owner may never have seen."""
@@ -132,7 +196,7 @@ def _confirms_a_named_version(version: int | None, confirm_restricted: bool) -> 
         )
 
 
-def _let_by_the_organisation(setting: ArtifactSharing, revision: ArtifactRecord) -> None:
+def _let_by_the_organisation(setting: ArtifactSharing, revision: Candidate) -> None:
     """Refuses what the organisation's setting does not let be shared (403)."""
     if setting == "off":
         raise ApiError(
@@ -151,7 +215,7 @@ def _let_by_the_organisation(setting: ArtifactSharing, revision: ArtifactRecord)
         )
 
 
-def _confirmed(revision: ArtifactRecord, confirm_restricted: bool) -> None:
+def _confirmed(revision: Candidate, confirm_restricted: bool) -> None:
     """Refuses a restricted revision nobody confirmed (409). Asked last, once everything else would pass: a
     person confirms a share that happens, not one that is then refused for its subject."""
     if revision.restricted and not confirm_restricted:
@@ -161,7 +225,7 @@ def _confirmed(revision: ArtifactRecord, confirm_restricted: bool) -> None:
             extra={
                 "code": CONFIRMATION_REQUIRED,
                 "version": revision.version,
-                "restricted_sources": restricted_sources(revision),
+                "restricted_sources": list(revision.sources),
             },
         )
 
@@ -329,6 +393,29 @@ async def grants_of(
     return setting, [Shown(grant, displays[grant.id]) for grant in grants]
 
 
+async def refuse_before_copying(
+    session: AsyncSession,
+    org_id: str,
+    principal: Principal,
+    candidate: Candidate,
+    *,
+    subject: tuple[str, str | None] | None,
+    names_a_version: bool = True,
+    confirm_restricted: bool = False,
+) -> None:
+    """Everything a share (with its `subject`) or a publish (without) refuses of a version that is not copied
+    yet, in the same order and with the same answers, naming the WORK ITEM's version: asked before a byte of
+    the copy is written, so that a refusal leaves no object behind. `share` and `publish` ask it all again."""
+    _confirms_a_named_version(candidate.version if names_a_version else None, confirm_restricted)
+    organisation = await session.get(Organization, org_id)
+    if organisation is None:
+        raise not_found("Organisation", org_id)
+    _let_by_the_organisation(await artifact_policy.sharing(session, org_id), candidate)
+    if subject is not None:
+        await _checked_subject(session, principal, organisation, *subject)
+    _confirmed(candidate, confirm_restricted)
+
+
 # -- the three gestures -------------------------------------------------------------------------------------
 
 
@@ -380,6 +467,7 @@ async def share(
     _the_owners(principal, head)
     _confirms_a_named_version(version, confirm_restricted)
     await person_artifacts.lock_head(session, head)
+    item = await source_now(session, head, principal)
     organisation = await session.get(Organization, head.org_id)
     if organisation is None:
         raise not_found("Artifact", head.id)
@@ -397,9 +485,14 @@ async def share(
         )
     else:
         revision = await person_artifacts.revision_of(session, head, head.published_version or 0)
-    _let_by_the_organisation(setting, revision)
+    candidate = await candidate_of(session, revision, item)
+    _let_by_the_organisation(setting, candidate)
     kind, named = await _checked_subject(session, principal, organisation, subject_type, subject)
-    _confirmed(revision, confirm_restricted)
+    _confirmed(candidate, confirm_restricted)
+    if candidate.restricted and not revision.restricted:  # a copy whose work item was marked since
+        revision = await person_artifacts.restated(session, head, revision)
+        if not first:  # it is already shared: its readers, who read nothing since the mark, read it again
+            await _move_to(session, head, principal, revision, item, confirm_restricted=confirm_restricted)
     for grant in held:
         if (grant.subject_type, grant.subject) == (kind, named):
             return grant, False
@@ -445,6 +538,7 @@ async def share(
         published=first,
         restricted=bool(revision.restricted),
         restricted_confirmed=bool(revision.restricted and confirm_restricted),
+        **_from_the_work_item(item, revision),
     )
     if kind == "user":
         await _tell(session, organisation, head, grant)
@@ -496,17 +590,32 @@ async def publish(
     _the_owners(principal, head)
     await person_artifacts.lock_head(session, head)
     if not await _grants(session, head):
-        raise conflict(
-            "this artifact is shared with nobody: share it, and its latest version is published",
-            extra={"code": NOT_SHARED},
-        )
+        raise shared_with_nobody()
+    item = await source_now(session, head, principal)
     revision = await person_artifacts.revision_of(session, head, version)
-    _let_by_the_organisation(await artifact_policy.sharing(session, head.org_id), revision)
-    _confirmed(revision, confirm_restricted)
-    previous = head.published_version
-    if previous == version:
+    candidate = await candidate_of(session, revision, item)
+    _let_by_the_organisation(await artifact_policy.sharing(session, head.org_id), candidate)
+    _confirmed(candidate, confirm_restricted)
+    if candidate.restricted and not revision.restricted:  # a copy whose work item was marked since
+        revision = await person_artifacts.restated(session, head, revision)
+    if head.published_version == revision.version:
         return False
-    await person_artifacts.set_published(session, head, version)
+    await _move_to(session, head, principal, revision, item, confirm_restricted=confirm_restricted)
+    return True
+
+
+async def _move_to(
+    session: AsyncSession,
+    head: ArtifactHead,
+    principal: Principal,
+    revision: ArtifactRecord,
+    item: WorkItem | None,
+    *,
+    confirm_restricted: bool,
+) -> None:
+    """Publishes `revision`, once it was let and confirmed, and leaves the audit row of it."""
+    previous = head.published_version
+    await person_artifacts.set_published(session, head, revision.version)
     await audit(
         session,
         principal,
@@ -515,12 +624,23 @@ async def publish(
         target_type="artifact",
         target_id=head.id,
         name=head.name,
-        version=version,
+        version=revision.version,
         previous=previous,
         restricted=bool(revision.restricted),
         restricted_confirmed=bool(revision.restricted and confirm_restricted),
+        **_from_the_work_item(item, revision),
     )
-    return True
+
+
+def _from_the_work_item(item: WorkItem | None, revision: ArtifactRecord) -> dict[str, object]:
+    """What an audit row says of a copy of a work item's output: which one, and which version of it."""
+    if item is None:
+        return {}
+    return {
+        "work_item": item.tracker_key,
+        "work_item_id": item.id,
+        "source_version": revision.source_version,
+    }
 
 
 # -- what a deletion elsewhere takes with it ----------------------------------------------------------------
@@ -531,10 +651,18 @@ async def _forget(
 ) -> int:
     """Removes `grants` without their owners' gesture, at the platform scope the caller set: one
     `artifact.unshare` row each, which says `reason`, and a head left with no grant publishes nothing any
-    more. How many went."""
+    more. How many went. The heads are held first, like every other change (`person_artifacts.lock_heads`),
+    and a grant its owner removed meanwhile is not removed twice."""
     if not grants:
         return 0
     heads = sorted({grant.head_id for grant in grants})
+    await person_artifacts.lock_heads(session, heads)
+    still = await session.execute(
+        select(ArtifactGrant)
+        .where(ArtifactGrant.id.in_([grant.id for grant in grants]))
+        .order_by(ArtifactGrant.created_at, ArtifactGrant.id)
+    )
+    grants = list(still.scalars())
     for grant in grants:
         await session.delete(grant)
     await session.flush()
@@ -583,7 +711,34 @@ async def forget_group(session: AsyncSession, org_id: str, group: str) -> int:
         return await _forget(session, None, list(naming.scalars()), reason=GROUP_REMOVED)
 
 
-async def forget_member(session: AsyncSession, by: Principal | None, org_id: str, user_id: str) -> int:
+async def forget_reader(
+    session: AsyncSession, by: Principal, org_id: str, user_id: str, head_ids: list[str]
+) -> int:
+    """Removes the grants that name a person who is being erased (S95-08, ADR 0295 §12) on the heads
+    `head_ids`, other people's: how many went. The erasure is an assistant installation's, so its caller
+    (`person_artifacts.erase_of_person`, at the platform scope) says which heads it reaches:
+    that installation's, and the copies of work items' outputs (S95-11).
+    Each grant leaves its `artifact.unshare` row (`reader_erased`), and an artifact left with no grant
+    publishes nothing."""
+    naming = await session.execute(
+        select(ArtifactGrant).where(
+            ArtifactGrant.org_id == org_id,
+            ArtifactGrant.subject_type == "user",
+            ArtifactGrant.subject == user_id,
+            ArtifactGrant.head_id.in_(head_ids),
+        )
+    )
+    return await _forget(session, by, list(naming.scalars()), reason=READER_ERASED)
+
+
+async def forget_member(
+    session: AsyncSession,
+    by: Principal | None,
+    org_id: str,
+    user_id: str,
+    *,
+    project_id: str | None = None,
+) -> int:
     """What a membership that just ended takes with it, in the same transaction; how many grants went.
     Called by every path that removes a membership (an administrator's gesture, a sign-in whose identity
     provider no longer maps the organisation), after the row is gone.
@@ -594,8 +749,11 @@ async def forget_member(session: AsyncSession, by: Principal | None, org_id: str
     - A person who is no longer a member at any level is named by no grant (`member_removed`): added back
       later, they do not find what was shared with whoever they were.
 
-    The artifacts themselves stay, kept, until their owner's data is erased (S95-08). `by` is who ended the
-    membership, `None` for a sign-in. Each grant leaves its `artifact.unshare` row."""
+    The artifacts themselves stay, kept, until their owner's data is erased (S95-08); a copy of a work item's
+    output for thirty days from here (`person_artifacts.purge_left_copies`), in case they come back. `by` is
+    who ended the membership, `None` for a sign-in; `project_id` the project whose membership it was, `None`
+    for the organisation's. A role in a project that ends later does not start the thirty days again.
+    Each grant leaves its `artifact.unshare` row."""
     await session.flush()
     async with in_platform_scope(session):
         levels = list(
@@ -607,21 +765,27 @@ async def forget_member(session: AsyncSession, by: Principal | None, org_id: str
                 )
             ).scalars()
         )
-        gone = 0
+        ended: list[tuple[Any, str]] = []
         if None not in levels:
-            theirs = await session.execute(
-                select(ArtifactGrant).where(
-                    ArtifactGrant.org_id == org_id, ArtifactGrant.owner_user_id == user_id
-                )
-            )
-            gone += await _forget(session, by, list(theirs.scalars()), reason=OWNER_REMOVED)
+            ended.append((ArtifactGrant.owner_user_id == user_id, OWNER_REMOVED))
         if not levels:
-            naming = await session.execute(
-                select(ArtifactGrant).where(
-                    ArtifactGrant.org_id == org_id,
-                    ArtifactGrant.subject_type == "user",
-                    ArtifactGrant.subject == user_id,
-                )
+            named = and_(ArtifactGrant.subject_type == "user", ArtifactGrant.subject == user_id)
+            ended.append((named, MEMBER_REMOVED))
+        # Every head of both at once, by id: held one kind after the other, an erasure that meets this one
+        # in between would hold what it wants and want what it holds.
+        touched = await session.execute(
+            select(ArtifactGrant.head_id)
+            .where(ArtifactGrant.org_id == org_id, or_(*(naming for naming, _ in ended), false()))
+            .distinct()
+        )
+        left = None not in levels and project_id is None
+        copies = await person_artifacts.copies_held_for_their_owner(session, org_id, user_id) if left else []
+        await person_artifacts.lock_heads(session, [*touched.scalars(), *copies])
+        gone = 0
+        for naming, reason in ended:
+            grants = await session.execute(
+                select(ArtifactGrant).where(ArtifactGrant.org_id == org_id, naming)
             )
-            gone += await _forget(session, by, list(naming.scalars()), reason=MEMBER_REMOVED)
+            gone += await _forget(session, by, list(grants.scalars()), reason=reason)
+        await person_artifacts.owner_left(session, copies, utcnow())
     return gone

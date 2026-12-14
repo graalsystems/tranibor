@@ -22,7 +22,7 @@ def test_an_email_notifier_gets_the_project_addresses() -> None:
     assert notification_target(_bundle("email", ["a@x.dev", "b@y.dev"])) == "a@x.dev,b@y.dev"
     assert notification_target(_bundle("email", [], "#ops")) == "#ops"
     assert notification_target(_bundle("", ["a@x.dev"], "#ops")) == "#ops"
-    assert notification_target(_bundle("", [])) == "#choregos"
+    assert notification_target(_bundle("", [])) == "", "no channel is invented"
 
 
 def test_no_activity_reads_the_slack_channel_directly() -> None:
