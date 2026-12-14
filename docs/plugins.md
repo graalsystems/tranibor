@@ -548,6 +548,11 @@ operations as `<connector>__<operation>`, at every turn, whoever the member is. 
   characters, or outside `[A-Za-z0-9_-]`) and the tools of a connector named `launch` are left out. Each
   connector's reads come before its writes in the round-robin. The
   administrator's page names every tool left out and why.
+- past `TRANIBOR_ASK_DIRECT_TOOL_TOKENS` (30000 tokens of definitions by default), or past the cap, the platform's
+  loop leaves none out: the model reads an **index** (each tool's name and the first sentence of its description)
+  and loads the definitions it needs with `load_tools`. So a server's first sentence is what gets its tool
+  chosen: say there what the tool answers
+  ([ADR 0296](adr/0296-past-a-size-ask-names-its-tools-in-an-index-and-loads-the-ones-it-needs.md));
 
 Ask's plugin 0.3.6 carries the instructions for using them. An older Ask is offered the tools too but does not
 know when to use them: upgrade the plugin. The runner of a person's own runner gets the same set as the

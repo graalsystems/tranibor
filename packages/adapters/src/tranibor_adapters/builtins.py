@@ -314,6 +314,36 @@ def _teams_notifier(cfg: dict[str, Any]) -> Any:
     return TeamsNotifier(webhook_url=url)
 
 
+def _webhook_notifier(cfg: dict[str, Any]) -> Any:
+    from .notify.webhook import WebhookNotifier
+
+    return WebhookNotifier(
+        url=str(cfg.get("url") or ""),
+        signing_key=str(cfg.get("signing_key") or ""),
+        public_only=bool(cfg.get("public_only")),
+    )
+
+
+def _teams_bot(cfg: dict[str, Any]) -> Any:
+    """The organisation's Teams bot. Under `TRANIBOR_FAKES=1` the real notifier runs over the process-wide
+    `FakeTeamsBot`, as the webhook notifier does."""
+    from .notify.teams_bot import TeamsBotNotifier
+
+    transport = None
+    if fakes_enabled():
+        from .fakes.teams import FakeTeamsBot
+
+        if _package.FAKE_TEAMS_BOT is None:
+            _package.FAKE_TEAMS_BOT = FakeTeamsBot()
+        transport = _package.FAKE_TEAMS_BOT.transport()
+    return TeamsBotNotifier(
+        app_id=str(cfg.get("app_id") or ""),
+        tenant_id=str(cfg.get("tenant_id") or ""),
+        client_secret=str(cfg.get("client_secret") or ""),
+        transport=transport,
+    )
+
+
 def _mcp_gateway_client(cfg: dict[str, Any]) -> Any:
     _gateway_server_check(cfg.get("server"))
     if cfg.get("route") != "gateway" or not cfg.get("gateway_url"):
@@ -559,15 +589,18 @@ def _register_forges() -> None:
     from .tracker.gitlab_instance import build_client as build_gitlab_client
     from .tracker.internal import InternalTracker
 
-    register("tracker", "github-issues", _SHIPPED_SPECS[("tracker", "github-issues")])(
-        lambda cfg: GitHubTracker(
+    def github_issues(cfg: dict[str, Any]) -> GitHubTracker:
+        if not cfg.get("repo"):
+            raise ConfigurationError("tracker `github-issues`: neither it nor its project names a repository")
+        return GitHubTracker(
             _github_client(cfg),
             cfg["repo"],
             project_number=cfg.get("project_number"),
             org=cfg.get("org"),
             webhook_secret=cfg.get("webhook_secret", ""),
         )
-    )
+
+    register("tracker", "github-issues", _SHIPPED_SPECS[("tracker", "github-issues")])(github_issues)
     register("tracker", "internal", _SHIPPED_SPECS[("tracker", "internal")])(lambda cfg: InternalTracker())
     register("tracker", "jira", _SHIPPED_SPECS[("tracker", "jira")])(_jira_tracker)
     register("tracker", "azure-boards", _SHIPPED_SPECS[("tracker", "azure-boards")])(_azure_boards_tracker)
@@ -849,11 +882,13 @@ def _register_mcp_and_notifiers() -> None:
         lambda cfg: SlackNotifier(
             webhook_url=cfg.get("webhook_url", _env("TRANIBOR_SLACK_WEBHOOK", "")),
             bot_token=cfg.get("bot_token", _env("TRANIBOR_SLACK_TOKEN", "")),
-            default_channel=cfg.get("channel", "#choregos"),
+            default_channel=cfg.get("channel", ""),
             public_url=cfg.get("public_url", _env("TRANIBOR_PUBLIC_URL", "")),
         )
     )
     register("notify", "teams", _SHIPPED_SPECS[("notify", "teams")])(_teams_notifier)
+    register("notify", "webhook", _SHIPPED_SPECS[("notify", "webhook")])(_webhook_notifier)
+    register("chat", "teams", _SHIPPED_SPECS[("chat", "teams")])(_teams_bot)
     register("notify", "email", _SHIPPED_SPECS[("notify", "email")])(
         lambda cfg: EmailNotifier(
             host=str(cfg["host"]),

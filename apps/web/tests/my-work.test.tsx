@@ -129,18 +129,18 @@ describe("who carries a work item, and what the caller may do (ADR 0247 §11)", 
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Hand over" })));
     const confirm = () => screen.getByTestId("confirmation").querySelectorAll("button")[0]! as HTMLButtonElement;
     expect(confirm().disabled).toBe(true);
-    fireEvent.change(screen.getAllByRole("textbox")[0]!, { target: { value: "grace@acme.dev" } });
-    fireEvent.change(screen.getAllByRole("textbox")[1]!, { target: { value: "your turn" } });
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "grace@acme.dev" } });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "your turn" } });
     await act(async () => fireEvent.click(confirm()));
     expect(api.offerWorkItem).toHaveBeenCalledWith("w1", { to: "grace@acme.dev", reason: "your turn" });
     document.body.innerHTML = "";
     vi.mocked(api.offerWorkItem).mockClear();
     await show(boss, item({ responsible: holder("accepted", "u9") }));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Assign" })));
-    fireEvent.change(screen.getAllByRole("textbox")[1]!, { target: { value: "cover" } });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "cover" } });
     await act(async () => fireEvent.click(confirm()));
     expect(api.offerWorkItem).not.toHaveBeenCalled(); // nobody named: nothing is sent
-    fireEvent.change(screen.getAllByRole("textbox")[0]!, { target: { value: " grace@acme.dev " } });
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: " grace@acme.dev " } });
     await act(async () => fireEvent.click(confirm()));
     expect(api.offerWorkItem).toHaveBeenCalledWith("w1", { to: "grace@acme.dev", reason: "cover" });
   });

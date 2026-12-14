@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { ProjectPicker } from "@/components/pickers/directory";
+import { useAllProjects } from "@/lib/all-projects";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -19,8 +21,7 @@ import {
   Field,
   LEGENDE,
   ReadState,
-  Select,
-} from "@/components/ui";
+  } from "@/components/ui";
 import { canEdit, currentVersion, versionOf } from "@/lib/agent-versions";
 import { api } from "@/lib/api";
 import { useMessages, type MessageKey } from "@/lib/i18n";
@@ -166,11 +167,8 @@ export function AgentGuardrailsTab({
   const { t } = useMessages();
   const router = useRouter();
   const pathname = usePathname();
-  const projects = useQuery({
-    queryKey: ["projects", org],
-    queryFn: () => api.projects(org),
-  });
-  const slugs = (projects.data?.items ?? []).map((p) => p.slug);
+  const projects = useAllProjects(org);
+  const slugs = (projects.data ?? []).map((p) => p.slug);
   const chosen =
     project && slugs.includes(project) ? project : (slugs[0] ?? null);
   // The same request, and the same cache, as the Access tab.
@@ -215,19 +213,14 @@ export function AgentGuardrailsTab({
             hint={t("agents.guardrails.projectHint")}
           >
             {(props) => (
-              <Select
+              <ProjectPicker
                 {...props}
-                value={chosen ?? ""}
+                org={org}
+                always
                 disabled={slugs.length === 0}
-                onChange={(e) => choose(e.target.value)}
-              >
-                {slugs.length === 0 && <option value="">—</option>}
-                {(projects.data?.items ?? []).map((p) => (
-                  <option key={p.slug} value={p.slug}>
-                    {p.name ? `${p.name} (${p.slug})` : p.slug}
-                  </option>
-                ))}
-              </Select>
+                value={chosen ?? ""}
+                onChange={choose}
+              />
             )}
           </Field>
           {projects.error ? (

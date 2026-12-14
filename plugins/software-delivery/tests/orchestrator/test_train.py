@@ -7,7 +7,7 @@ import asyncio
 from typing import Any
 
 import pytest
-from tranibor_testkit.orchestrator import Fixture
+from tranibor_testkit.orchestrator import Fixture, project_notices
 
 pytestmark = pytest.mark.asyncio
 
@@ -112,7 +112,7 @@ async def test_broken_canary_rolls_back_and_freezes(
     assert releases[0].status == "rolled_back"
     assert "billing-api" in setup.adapters.cd.aborted
     assert any(f.severity == "critical" for f in findings), "a rollback leaves a critical trace"
-    messages = [m.title for _, m in setup.adapters.notify.sent]
+    messages = [notice.payload["title"] for notice in await project_notices(setup.project_id)]
     assert any("Rollback" in title for title in messages)
 
 

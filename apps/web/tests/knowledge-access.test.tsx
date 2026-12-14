@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { accessLabel, grantKey, grantName, grantsBody, permissionsOf, roleHint } from "@/lib/knowledge";
 import type { KnowledgeBase, KnowledgeGrant } from "@/lib/types";
 import { documentsServer } from "./page";
+import { offered, pick } from "./pick";
 
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind" }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -18,7 +19,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       knowledgeBase: vi.fn(),
       knowledgeDocuments: vi.fn(),
       members: vi.fn(),
-      projects: vi.fn(),
+      projects: vi.fn(), allProjects: vi.fn(),
       putKnowledgeGrants: vi.fn(),
       updateKnowledgeBase: vi.fn(),
       distillKnowledgeBase: vi.fn(),
@@ -75,6 +76,7 @@ beforeEach(() => {
     meta: { has_more: false, next_cursor: null },
   } as never);
   vi.mocked(api.projects).mockResolvedValue({ items: [{ slug: "checkout-web", name: "Checkout web" }] } as never);
+  vi.mocked(api.allProjects).mockResolvedValue([{ slug: "checkout-web", name: "Checkout web" }] as never);
 });
 
 describe("what the access words say", () => {
@@ -107,8 +109,7 @@ describe("the access card (S42-11)", () => {
     expect(table).toHaveTextContent("architects");
     fireEvent.change(screen.getByLabelText("Role of architects"), { target: { value: "viewer" } });
     fireEvent.change(screen.getByLabelText("Grant to"), { target: { value: "user" } });
-    await waitFor(() => expect(within(screen.getByLabelText("Member")).getAllByRole("option")).toHaveLength(3));
-    fireEvent.change(screen.getByLabelText("Member"), { target: { value: "u-bo" } });
+    await pick(screen.getByLabelText("Member"), "u-bo");
     fireEvent.change(screen.getByLabelText("Role"), { target: { value: "owner" } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     fireEvent.click(screen.getByRole("button", { name: "Save access" }));
@@ -129,13 +130,15 @@ describe("the access card (S42-11)", () => {
     await screen.findByTestId("knowledge-grants");
     fireEvent.change(screen.getByLabelText("Grant to"), { target: { value: "user" } });
     await waitFor(() => expect(screen.getByLabelText("Member")).toBeInTheDocument());
-    await waitFor(() => expect(within(screen.getByLabelText("Member")).getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose a member", "ana@northwind.dev", "bo@northwind.dev"]));
+    fireEvent.click(screen.getByLabelText("Member"));
+    await waitFor(() => expect(offered(screen.getByLabelText("Member"))).toEqual(["u-ana", "u-bo"]));
     fireEvent.change(screen.getByLabelText("Grant to"), { target: { value: "email" } });
     fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: "Later@Northwind.dev" } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     expect(screen.getByTestId("knowledge-grants")).toHaveTextContent("later@northwind.dev");
     fireEvent.change(screen.getByLabelText("Grant to"), { target: { value: "project" } });
-    await waitFor(() => expect(within(screen.getByLabelText("Project")).getByRole("option", { name: "Checkout web" })).toBeInTheDocument());
+    await pick(screen.getByLabelText("Project"), "checkout-web");
+    expect(screen.getByLabelText("Project")).toHaveValue("Checkout web");
     fireEvent.click(screen.getByRole("button", { name: "Remove architects" }));
     expect(screen.getByTestId("knowledge-grants")).not.toHaveTextContent("architects");
   });

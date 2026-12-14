@@ -36,6 +36,7 @@ from ..schemas import AgentSpec
 from ..schemas.agents import MAX_TAGS, AgentKnowledgeRef
 from .agent_releases import after_publish
 from .agents import digest, require_complete, version_errors
+from .hosted_images import pin_hosted_runtime
 from .installation import install_skills_and_agents
 from .network import check_agent_network
 from .skill_gate import platform_columns
@@ -294,6 +295,8 @@ async def upgrade(
         kept = kept_knowledge(history, spec, lambda by: from_catalogue(by, entry))
         if kept:
             spec, kept_by_org = kept
+    # A hosted agent's image is pinned where the version is written, as at install (ADR 0080 §8).
+    spec = await pin_hosted_runtime(session, org_id, spec)
     # A tag-only change of the catalogue still reaches an upgraded agent (S40-10): the entry's tags are
     # added, an organisation's own are never removed, and the cap holds (its own come first).
     added = [t for t in entry.tags if t not in (agent.tags or [])]

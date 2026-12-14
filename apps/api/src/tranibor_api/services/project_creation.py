@@ -19,10 +19,12 @@ from ..errors import conflict, forbidden, unprocessable
 from ..extensions import GestureRequest, check_gesture
 from ..rbac import Permission, Principal
 from ..schemas import ProjectCreate, ProjectDto
+from . import notice_routes
 from .definitions import ensure_defaults, require_active_workflows
 from .organisations import organisation_by_slug
 from .personal_spaces import is_reserved_slug
 from .plugin_tracker import wire_template_tracker
+from .project_connectors import connect_repositories
 from .projects import project_dto
 from .templates import apply_template_start_rules
 
@@ -80,6 +82,7 @@ async def create_project_as(
     )
     session.add(project)
     await session.flush()
+    await notice_routes.require_valid(session, organization.id, project, body.config.notify)
     await ensure_defaults(session, project, refuse_unenforced=True)
     if "start_rules" not in body.config.model_fields_set:
         # The template's start rules (`defaults.start_rules`), unless the request states its own.
@@ -107,4 +110,6 @@ async def create_project_as(
         target_id=project.id,
         slug=body.slug,
     )
+    # The repositories are declared: the connector that reaches them is not asked for again (ADR 0298).
+    await connect_repositories(session, project, org, principal)
     return await project_dto(session, project, org)

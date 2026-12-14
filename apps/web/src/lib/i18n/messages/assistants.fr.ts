@@ -64,8 +64,7 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.install.noAssistant": "Ce plugin ne fournit aucun assistant.", // lang: fr-ok
   "assistants.install.chooseAssistant": "Choisir un assistant", // lang: fr-ok
   "assistants.install.audienceGroups": "Groupes du public", // lang: fr-ok
-  "assistants.install.audienceHint":
-    "Qui peut lui parler, séparés par des virgules.", // lang: fr-ok
+  "assistants.install.audienceHint": "Qui peut lui parler.", // lang: fr-ok
   "assistants.install.ownerGroups": "Groupes propriétaires", // lang: fr-ok
   "assistants.install.ownerHint": "Qui le configure et le relie.", // lang: fr-ok
   "assistants.install.channel": "Canal", // lang: fr-ok
@@ -297,8 +296,7 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.detail.bindNeed": "Relier {need}", // lang: fr-ok
   "assistants.detail.updateRefused": "Mise à jour refusée", // lang: fr-ok
   "assistants.detail.settingsTitle": "Paramètres", // lang: fr-ok
-  "assistants.detail.audienceHint":
-    "Actuellement : {audience}. Écrivez @members pour tous les membres de l'organisation.", // lang: fr-ok
+  "assistants.detail.audienceHint": "Actuellement : {audience}.", // lang: fr-ok
   "assistants.detail.ownerHint":
     "Changer les propriétaires revient à l'administrateur.", // lang: fr-ok
   "assistants.detail.perUser": "Par utilisateur, par mois (USD)", // lang: fr-ok

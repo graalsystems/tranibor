@@ -29,6 +29,11 @@ class UpstreamError(AdapterError):
         self.status_code = status_code
 
 
+class NotReachableError(UpstreamError):
+    """The tool works and refuses THIS person (a bot not installed for them, a number that left): trying
+    again changes nothing, so a notice goes to the person's next channel at once (ADR 0294 §1)."""
+
+
 class HeadMovedError(UpstreamError):
     """The pull request's head is not the commit the merge named: nothing was merged (ADR 0171).
 
