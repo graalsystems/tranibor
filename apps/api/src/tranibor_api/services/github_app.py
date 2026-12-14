@@ -397,11 +397,16 @@ async def pin_installation(
     # The adapter about to be built reads the App through the process provider: keep it current.
     await credentials.refresh(session)
     owner = owner_of(repo_of(kind, type_, config))
-    clean = {k: v for k, v in config.items() if k != "installation_id"}
+    clean = without_installation(config)
     if owner is None:
         return clean
     found = await claimed_installation_for(session, org_id, owner)
     return {**clean, "installation_id": found.id} if found is not None else clean
+
+
+def without_installation(config: dict[str, Any]) -> dict[str, Any]:
+    """The configuration as a connector's row holds it: a typed `installation_id` is dropped (ADR 0073)."""
+    return {k: v for k, v in config.items() if k != "installation_id"}
 
 
 async def checked_config(
@@ -413,7 +418,7 @@ async def checked_config(
     installation. When the deployment has an App, the repository's owner must have an installation
     THIS organisation claimed. A connector on another host (`api_url`) or one that names no
     repository is left to its own validation."""
-    clean = {k: v for k, v in config.items() if k != "installation_id"}
+    clean = without_installation(config)
     if not served_by_the_app(kind, type_) or clean.get("api_url"):
         return clean
     owner = owner_of(repo_of(kind, type_, clean))

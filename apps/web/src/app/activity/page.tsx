@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { ProjectPicker } from "@/components/pickers/directory";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { ActivityView } from "@/components/activity/activity-view";
 import { OrgPageHeader } from "@/components/org-page-header";
-import { Empty, Select } from "@/components/ui";
-import { api } from "@/lib/api";
+import { Empty } from "@/components/ui";
 import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
@@ -23,10 +22,6 @@ function Activity() {
   const params = useSearchParams();
   const project = params.get("project");
   const assistant = params.get("assistant");
-  const projects = useQuery({
-    queryKey: ["projects", org],
-    queryFn: () => api.projects(org),
-  });
   return (
     <div className="space-y-6">
       <OrgPageHeader
@@ -36,25 +31,18 @@ function Activity() {
       />
       <label className="block space-y-1 text-xs text-ink-muted">
         <span>{t("shell.scope.label")}</span>
-        <Select
+        <ProjectPicker
+          org={org}
           aria-label={t("shell.scope.label")}
-          className="w-auto"
+          emptyLabel={t("shell.scope.wholeOrg")}
+          className="w-64"
           value={project ?? ""}
-          onChange={(e) =>
+          onChange={(slug) =>
             router.replace(
-              e.target.value
-                ? `/activity?project=${encodeURIComponent(e.target.value)}`
-                : "/activity",
+              slug ? `/activity?project=${encodeURIComponent(slug)}` : "/activity",
             )
           }
-        >
-          <option value="">{t("shell.scope.wholeOrg")}</option>
-          {(projects.data?.items ?? []).map((p) => (
-            <option key={p.slug} value={p.slug}>
-              {p.slug}
-            </option>
-          ))}
-        </Select>
+        />
       </label>
       <ActivityView
         key={`${project ?? ""}|${assistant ?? ""}`}

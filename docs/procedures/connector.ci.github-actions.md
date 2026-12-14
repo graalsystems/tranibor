@@ -2,7 +2,7 @@
 
 # Dispatch and follow GitHub Actions workflows
 
-For a project owner. Procedure `connector.ci.github-actions`, version 1, reviewed 2026-11-20 against the vendor's own pages.
+For a project owner. Procedure `connector.ci.github-actions`, version 2, reviewed 2026-12-13 against the vendor's own pages.
 
 ## Before you start
 
@@ -26,7 +26,7 @@ For a project owner. Procedure `connector.ci.github-actions`, version 1, reviewe
 ## In Tranibor
 
 1. Project settings, Connectors, **CI**, type **GitHub Actions**.
-2. `repo`, and `workflow` (the file name, for example `ci.yml`). `inputs`: the dispatch inputs, if the
+2. `repo`: nothing to fill, it is the project's unless you name another. `workflow` (the file name, for example `ci.yml`). `inputs`: the dispatch inputs, if the
    workflow declares any.
 
 ## Test it
@@ -49,7 +49,7 @@ appears, its jobs follow, and `workflow_run` deliveries move the work item.
 | :-- | :-- |
 | `api_url` | https://api.github.com, or your GitHub Enterprise Server API |
 | `inputs` | workflow_dispatch inputs sent with every trigger |
-| `repo` | owner/repo, picked from the repositories the App's installations show |
+| `repo` | blank for the project's repository; or another owner/repo, picked from the repositories the App's installations show |
 | `workflow` | the workflow file to dispatch and read, for example ci.yml; empty reads every workflow |
 
 ## Network egress

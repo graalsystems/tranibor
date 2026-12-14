@@ -76,6 +76,10 @@ export function Connectors({ slug }: { slug: string }) {
     queryKey: ["executors"],
     queryFn: () => api.executors(),
   });
+  const project = useQuery({
+    queryKey: ["project", slug],
+    queryFn: () => api.project(slug),
+  });
   const [ajout, setAjout] = useState("");
   const [ajoutees, setAjoutees] = useState<string[]>([]);
   const [message, setMessage] = useState<string | null>(null);
@@ -165,6 +169,7 @@ export function Connectors({ slug }: { slug: string }) {
               exigence={byKind.get(kind)}
               actuel={(connectors.data ?? []).find((c) => c.kind === kind)}
               types={typesDe(kind)}
+              project={project.data && { slug, config: project.data.config }}
               onSave={(body) =>
                 agir(
                   () => api.putConnector(slug, kind, body),

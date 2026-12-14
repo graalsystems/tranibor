@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { GroupsPicker } from "@/components/pickers/directory";
 import {
   useInfiniteQuery,
   useQuery,
@@ -10,8 +11,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
+  MEMBERS,
   audienceLabel,
-  groupsOf,
 } from "@/components/assistants/install-assistant";
 import {
   TaskEventJournal,
@@ -487,10 +488,8 @@ function Settings({
   const [config, setConfig] = useState<Record<string, unknown>>(
     assistant.config,
   );
-  const [audience, setAudience] = useState(
-    assistant.audience_groups.join(", "),
-  );
-  const [owners, setOwners] = useState(assistant.owner_groups.join(", "));
+  const [audience, setAudience] = useState(assistant.audience_groups);
+  const [owners, setOwners] = useState(assistant.owner_groups);
   const [channel, setChannel] = useState(assistant.channel);
   const [caps, setCaps] = useState({
     per_user_month_usd: budget.per_user_month_usd?.toString() ?? "",
@@ -511,8 +510,8 @@ function Settings({
     try {
       await assistantsApi.update(org, slug, {
         config,
-        audience_groups: groupsOf(audience),
-        owner_groups: groupsOf(owners),
+        audience_groups: audience,
+        owner_groups: owners,
         channel,
         policy_overrides: { ...assistant.policy_overrides, budget: limits },
       });
@@ -542,14 +541,16 @@ function Settings({
           <Field
             label={t("assistants.install.audienceGroups")}
             hint={t("assistants.detail.audienceHint", {
-              audience: audienceLabel(groupsOf(audience), t),
+              audience: audienceLabel(audience, t),
             })}
           >
             {(p) => (
-              <Input
+              <GroupsPicker
                 {...p}
+                org={org}
                 value={audience}
-                onChange={(e) => setAudience(e.target.value)}
+                onChange={setAudience}
+                extra={[{ value: MEMBERS, label: t("assistants.audience.members") }]}
               />
             )}
           </Field>
@@ -558,10 +559,11 @@ function Settings({
             hint={t("assistants.detail.ownerHint")}
           >
             {(p) => (
-              <Input
+              <GroupsPicker
                 {...p}
+                org={org}
                 value={owners}
-                onChange={(e) => setOwners(e.target.value)}
+                onChange={setOwners}
               />
             )}
           </Field>

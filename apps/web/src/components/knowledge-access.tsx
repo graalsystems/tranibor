@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { GroupPicker, MemberPicker, ProjectPicker } from "@/components/pickers/directory";
 import { useState } from "react";
 import { Lock } from "lucide-react";
 import {
   Badge,
   Card,
   ErrorNote,
-  Input,
   Select,
   buttonClasses,
   type Tone,
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
-import { useMemberPicker } from "@/lib/member-pages";
 import {
   GRANT_ROLES,
   grantKey,
@@ -72,18 +70,6 @@ export function KnowledgeAccess({
     setSeen(fromServer);
     setDraft(initial(base));
   }
-  // A member is picked by searching the server (`q`), never from the whole organisation in the browser (ADR 0206).
-  const [memberSearch, setMemberSearch] = useState("");
-  const members = useMemberPicker(
-    org,
-    memberSearch.trim(),
-    can.share && kind === "user",
-  );
-  const projects = useQuery({
-    queryKey: ["projects", org],
-    queryFn: () => api.projects(org),
-    enabled: can.share && kind === "project",
-  });
   const dirty =
     JSON.stringify(grantsBody(draft)) !==
     JSON.stringify(grantsBody(base.grants ?? []));
@@ -147,11 +133,6 @@ export function KnowledgeAccess({
   }
 
   const readers = readersLabel(base);
-  const memberRows = [
-    ...new Map(
-      members.rows.filter((m) => m.user_id).map((m) => [m.user_id, m]),
-    ).values(),
-  ];
   return (
     <Card title={t("partsA.knowledgeAccess.title")}>
       <div className="space-y-4 text-sm" data-testid="knowledge-access">
@@ -324,64 +305,43 @@ export function KnowledgeAccess({
                   {t("partsA.knowledgeAccess.kind.project")}
                 </option>
               </Select>
-              {kind === "user" ? (
-                <>
-                  <Input
-                    aria-label={t("partsA.knowledgeAccess.searchMembers")}
-                    value={memberSearch}
-                    onChange={(event) => setMemberSearch(event.target.value)}
-                    placeholder={t("partsA.knowledgeAccess.searchByEmail")}
-                    className="w-44"
-                  />
-                  <Select
-                    aria-label={t("partsA.knowledgeAccess.member")}
-                    value={subject}
-                    onChange={(event) => setSubject(event.target.value)}
-                    className="w-56"
-                  >
-                    <option value="">
-                      {members.hasMore
-                        ? t("partsA.knowledgeAccess.chooseMemberNarrow")
-                        : t("partsA.knowledgeAccess.chooseMember")}
-                    </option>
-                    {memberRows.map((m) => (
-                      <option key={m.user_id} value={m.user_id}>
-                        {m.email ?? m.user_id}
-                      </option>
-                    ))}
-                  </Select>
-                </>
+              {kind === "user" || kind === "email" ? (
+                <MemberPicker
+                  key={kind}
+                  org={org}
+                  by={kind === "user" ? "user_id" : "email"}
+                  free={kind === "email"}
+                  aria-label={t(
+                    kind === "user"
+                      ? "partsA.knowledgeAccess.member"
+                      : "partsA.knowledgeAccess.email",
+                  )}
+                  value={subject}
+                  onChange={setSubject}
+                  placeholder={
+                    kind === "user"
+                      ? t("partsA.knowledgeAccess.chooseMember")
+                      : "ana@example.com"
+                  }
+                  className="w-64"
+                />
               ) : kind === "project" ? (
-                <Select
+                <ProjectPicker
+                  org={org}
                   aria-label={t("partsA.knowledgeAccess.project")}
                   value={subject}
-                  onChange={(event) => setSubject(event.target.value)}
-                  className="w-56"
-                >
-                  <option value="">
-                    {t("partsA.knowledgeAccess.chooseProject")}
-                  </option>
-                  {(projects.data?.items ?? []).map((p) => (
-                    <option key={p.slug} value={p.slug}>
-                      {p.name ?? p.slug}
-                    </option>
-                  ))}
-                </Select>
+                  onChange={setSubject}
+                  placeholder={t("partsA.knowledgeAccess.chooseProject")}
+                  className="w-64"
+                />
               ) : (
-                <Input
-                  aria-label={
-                    kind === "email"
-                      ? t("partsA.knowledgeAccess.email")
-                      : t("partsA.knowledgeAccess.group")
-                  }
+                <GroupPicker
+                  org={org}
+                  aria-label={t("partsA.knowledgeAccess.group")}
                   value={subject}
-                  placeholder={
-                    kind === "email"
-                      ? "ana@example.com"
-                      : t("partsA.knowledgeAccess.idpGroup")
-                  }
-                  onChange={(event) => setSubject(event.target.value)}
-                  className="w-56"
+                  onChange={setSubject}
+                  placeholder={t("partsA.knowledgeAccess.chooseGroup")}
+                  className="w-64"
                 />
               )}
               <Select

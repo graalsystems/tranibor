@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { useAllProjects } from "@/lib/all-projects";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { slugFromName } from "@/components/agents/builder";
 import { creatableScopes, makeScopes } from "@/components/agents/registry";
-import { useQuery } from "@tanstack/react-query";
 import { useSession } from "@/lib/session";
 import { api, ApiError } from "@/lib/api";
 import type { AgentDraft } from "@/lib/types";
@@ -81,13 +81,8 @@ function NewAgent() {
   // `?scope=project&project=dev`: the project page's "New project agent" says where it starts.
   const wantedScope = search.get("scope");
   const wantedProject = search.get("project");
-  const projects = useQuery({
-    queryKey: ["projects", org],
-    queryFn: () => api.projects(org),
-    enabled: !!me && !!org,
-    retry: false,
-  });
-  const allProjects = (projects.data?.items ?? []).map((p) => p.slug);
+  const projects = useAllProjects(org, !!me);
+  const allProjects = (projects.data ?? []).map((p) => p.slug);
   const configureUrl = `/agents/new?step=configure${wantedScope ? `&scope=${wantedScope}` : ""}${wantedProject ? `&project=${wantedProject}` : ""}`;
   const creatable = me ? creatableScopes(me.memberships ?? [], org) : null;
   const scopes = creatable
