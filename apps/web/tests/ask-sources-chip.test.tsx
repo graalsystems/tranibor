@@ -117,6 +117,24 @@ describe("the sources chip", () => {
     ).toBeNull();
   });
 
+  it("opens a source's application in a new tab, and links nothing without a safe address", async () => {
+    mocks.conversationSources.mockResolvedValue({
+      items: [
+        { ...ready, connector: "ophelie", title: "Keystone", website_url: "https://keystone.test" },
+        { ...ready, title: "Unsafe", website_url: "javascript:alert(1)" },
+      ],
+    });
+    show({ conversation: "c1" });
+    fireEvent.click(await screen.findByTestId("sources-chip"));
+    const link = within(screen.getByTestId("source-ophelie")).getByRole("link", { name: /Keystone/ });
+    expect(link).toHaveAttribute("href", "https://keystone.test");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    const unsafe = within(screen.getByTestId("source-figures"));
+    expect(unsafe.getByText("Unsafe")).toBeInTheDocument();
+    expect(unsafe.queryByRole("link")).toBeNull();
+  });
+
   it("connects a source and brings the person back to this discussion", async () => {
     mocks.conversationSources.mockResolvedValue({ items: [jira] });
     show({ conversation: "c1", returnTo: "/ask/c1" });

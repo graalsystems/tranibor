@@ -1375,6 +1375,23 @@ The test that fails without it: `apps/orchestrator/tests/test_hosted_personal_ru
 
 Found on 2026-12-13 on a hosted deployment whose owner asked where to give their Claude sign-in: S89-85, S89-86 and S89-88 let a person enrol a machine there, and no run could reach it. Its row cannot claim a run executed on a real laptop against a real hosted deployment.
 
+### S89-90 · feat(web): the console links to My runner where personal runners are served
+
+Phase C, wave 20, size S. Depends on: S89-54, S89-86.
+
+Acceptance:
+
+- The account menu, under the person's name in the header and at the bottom of the sidebar, links to My runner (/me/runners) with the page's own name, after the person's access tokens
+- The link is shown only where the deployment serves personal runners, which GET /me/runners alone says (a list, or 404): it is asked when the menu opens, a 404 is not asked again on its own, and a 404 or any other error shows no link and no message
+- Opened where the route answers 404, My runner says in one sentence that personal runners are not turned on for this deployment and who turns them on, not a failed read; any other failure stays a failed read with its retry
+- No API or contract change: the console reads the existing route only
+
+Where: `apps/web/src/components/account/account-menu.tsx`, `apps/web/src/lib/my-runners-query.ts`, `apps/web/src/components/runners/my-runners.tsx`.
+
+The test that fails without it: `apps/web/tests/account-menu.test.tsx` (the link on a list, no link on a 404 or on another error), `apps/web/tests/my-runners.test.tsx` (the sentence on a 404).
+
+S89-54's row named the gap: My runner was reached by typing its address or from a run stopped on subscription_login_required. Its row cannot claim a link in the navigation's sections, nor that the console knows of the setting before the menu is opened.
+
 ### S89-91 · contract(api), feat(api,web): a person lends their own subscription to the platform's executors from their account
 
 Phase C, wave 20, size M. Depends on: S89-89.

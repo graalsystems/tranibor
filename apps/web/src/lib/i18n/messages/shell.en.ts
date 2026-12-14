@@ -698,6 +698,7 @@ export const shell = {
   "shell.myRunners.lead": "Your own machines that run your runs, on your own sign-in. Each shows what it announced; no page here ever holds a token.",
   "shell.myRunners.reading": "your runners",
   "shell.myRunners.empty": "You have no runner yet. Enrol a machine with `tranibor-outpost personal enrol`, then come back to compare its fingerprint.",
+  "shell.myRunners.notServed": "Personal runners are not turned on for this deployment; an administrator turns them on (`global.outposts.personalRunners` in the chart).",
   "shell.myRunners.org": "Organisation {org}",
   "shell.myRunners.owner": "Owner {owner}",
   "shell.myRunners.waiting": "{count} runs waiting for an instance to poll",

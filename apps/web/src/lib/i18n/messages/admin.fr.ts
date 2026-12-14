@@ -1368,6 +1368,13 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.detail.fromServer":
     "Telle que son serveur se décrit. Écrivez la vôtre pour la remplacer.", // lang: fr-ok
   "admin.connectors.detail.editDescription": "Modifier la description", // lang: fr-ok
+  "admin.connectors.detail.name": "Nom", // lang: fr-ok
+  "admin.connectors.detail.rename": "Renommer ou lier", // lang: fr-ok
+  "admin.connectors.detail.displayName": "Nom affiché", // lang: fr-ok
+  "admin.connectors.detail.link": "Lien vers l'application", // lang: fr-ok
+  "admin.connectors.detail.namingHelp":
+    "Laissez un champ vide pour reprendre ce que son serveur annonce. Le nom technique, {name}, ne change pas : les outils et les adresses l'utilisent.", // lang: fr-ok
+  "admin.connectors.detail.saveNaming": "Enregistrer le nom et le lien", // lang: fr-ok
   "admin.connectors.detail.uninstallWithPlugin":
     "Se désinstalle avec son plugin", // lang: fr-ok
   "admin.connectors.detail.tools": "Outils ({count})", // lang: fr-ok
