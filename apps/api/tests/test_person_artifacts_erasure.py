@@ -277,6 +277,127 @@ async def test_the_erasure_by_user_erases_their_artifacts_under_row_level_securi
     await _erased_with_their_owner(client, enter, store)
 
 
+async def _erased_after_they_left(client: AsyncClient, enter: Enter, store: Refusing) -> None:
+    """The colleague is removed from the organisation first, and erased later. They left: `report` (a file,
+    kept, shared with the administrator), `memo` (inline, nobody kept, in a discussion that still exists)
+    and a first-read mark on the administrator's `deck`, shared with them in person. Someone who never was
+    a member asks too."""
+    from tranibor_api.db.models import ArtifactGrant, ArtifactHead, ArtifactRead
+
+    installation = await _assistant(client)
+    colleague = await enter(COLLEAGUE, org_role="contributor")
+    stranger = await enter("stranger@elsewhere.dev")
+    me, them = await _user_id(ADMIN), await _user_id(COLLEAGUE)
+    mine, theirs = await _open(installation), await _open(installation, COLLEAGUE)
+    deck = await _discussion_artifact(store, mine, b"%PDF-deck", name="deck")
+    report = await _discussion_artifact(store, theirs, b"%PDF-report", name="report")
+    memo = await _discussion_artifact(store, theirs, None, name="memo", type_="markdown", content=MEMO)
+    await _shared(client, deck, "user", subject=them)
+    await _shared(colleague, report, "user", subject=me)
+    assert (await colleague.get(f"{API}/artifacts/{deck}")).status_code == 200
+
+    removed = await client.delete(f"{ORG}/members/{them}")
+    assert removed.status_code == 204, removed.text
+    assert (await colleague.get(f"{ORG}/assistants")).status_code in {403, 404}, "a member no more"
+    assert await _heads() == sorted([deck, report, memo]), "what they left stays until they erase it"
+
+    # Someone the organisation holds nothing of is refused, in the same words whatever exists.
+    refusals = {
+        ME: "northwind",
+        f"{API}/me/assistants/northwind/no-such-assistant": "northwind",
+        f"{API}/me/assistants/no-such-organisation/investment-assistant": "no-such-organisation",
+    }
+    for path, org in refusals.items():
+        refused = await stranger.delete(path)
+        assert refused.status_code == 403, (path, refused.text)
+        assert refused.json()["detail"] == f"the data of an assistant of {org} is its members'", path
+    assert (await colleague.delete(f"{API}/me/assistants/northwind/no-such-assistant")).status_code == 403
+    assert await _heads() == sorted([deck, report, memo]) and await _conversation(theirs) is not None
+    assert await _audited("assistant.erasure.by_user") == []
+
+    # The bytes first, for them as for a member.
+    store.refused = report
+    assert (await colleague.delete(ME)).status_code == 502
+    assert await _heads() == sorted([deck, report, memo]) and await _conversation(theirs) is not None
+
+    store.refused = None
+    gone = await colleague.delete(ME)
+    assert gone.status_code == 200, gone.text
+    receipt = gone.json()
+    assert receipt["conversations"] == 1
+    others = receipt["others"]
+    assert (others["artifacts"], others["artifact_revisions"], others["artifact_files"]) == (2, 2, 1)
+    assert await _heads() == [deck] and _files(store) == [deck]
+    assert await _conversation(theirs) is None
+    # Nothing names them any more: no grant on what was theirs, no grant to them, no mark of theirs.
+    # (Their removal may already have taken the grants: only what is left is asserted.)
+    assert await _rows(ArtifactGrant) == [] and await _rows(ArtifactRead) == []
+    assert (await _rows(ArtifactHead, id=deck))[0].published_version is None, "published to nobody"
+    for head in (report, memo):
+        assert (await client.get(f"{API}/artifacts/{head}")).status_code == 404
+    (journaled,) = await _audited("assistant.erasure.by_user")
+    assert (journaled.actor_id, journaled.payload["others"]["artifacts"]) == (them, 2)
+
+    # Everything went: there is nothing left to say yes to, and they are answered like the stranger.
+    again = await colleague.delete(ME)
+    assert again.status_code == 403 and again.json()["detail"].endswith("is its members'"), again.text
+    assert len(await _audited("assistant.erasure.by_user")) == 1
+
+
+async def test_someone_removed_from_the_organisation_still_erases_what_they_left_there(
+    client: AsyncClient, admin: str, upstream: Upstream, offline: Path, enter: Enter, store: Refusing
+) -> None:
+    await _erased_after_they_left(client, enter, store)
+
+
+@without_postgres
+@pytest.mark.usefixtures("on_postgres")
+async def test_someone_removed_from_the_organisation_erases_what_they_left_under_row_level_security(
+    client: AsyncClient, admin: str, upstream: Upstream, offline: Path, enter: Enter, store: Refusing
+) -> None:
+    await _erased_after_they_left(client, enter, store)
+
+
+async def test_the_grants_that_named_an_erased_person_free_their_places_under_the_cap(
+    client: AsyncClient,
+    admin: str,
+    upstream: Upstream,
+    offline: Path,
+    enter: Enter,
+    store: Refusing,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A head is shared with a bounded number of subjects (`MAX_GRANTS`), and a grant that names someone
+    who was erased would hold one of those places for nobody."""
+    from tranibor_api.services import artifact_grants
+
+    monkeypatch.setattr(artifact_grants, "MAX_GRANTS", 2)
+    installation = await _assistant(client)
+    colleague = await enter(COLLEAGUE, org_role="contributor")
+    await enter("third@northwind.dev", org_role="viewer")
+    them, third = await _user_id(COLLEAGUE), await _user_id("third@northwind.dev")
+    deck = await _discussion_artifact(store, await _open(installation), b"%PDF-deck", name="deck")
+    await _shared(client, deck, "user", subject=them)
+    await _shared(client, deck)
+
+    async def held() -> list[str]:
+        return [
+            g["subject_type"] for g in (await client.get(f"{API}/artifacts/{deck}/grants")).json()["grants"]
+        ]
+
+    full = await client.post(
+        f"{API}/artifacts/{deck}/grants", json={"subject_type": "user", "subject": third}
+    )
+    assert full.status_code == 409, full.text
+    assert sorted(await held()) == ["org", "user"]
+
+    gone = await colleague.delete(ME)
+    assert gone.status_code == 200 and gone.json()["others"]["artifact_grants_received"] == 1, gone.text
+    assert await held() == ["org"], "the count went down"
+    await _shared(client, deck, "user", subject=third)
+    assert sorted(await held()) == ["org", "user"]
+
+
 async def test_a_head_remembers_the_installation_of_the_discussion_that_wrote_it(
     client: AsyncClient, admin: str, upstream: Upstream, offline: Path, enter: Enter, store: Refusing
 ) -> None:
@@ -385,6 +506,8 @@ async def _erased_with_a_subject(client: AsyncClient, enter: Enter, store: Refus
         email = ADMIN if conversation == other else COLLEAGUE
         await _journaled(installation, email, conversation, key, read)
     everything = sorted([report, early, summary, view, relic, unrelated])
+    for person, head in ((colleague, report), (colleague, summary), (client, view), (colleague, relic)):
+        assert (await person.get(f"{API}/artifacts/{head}")).json()["kept"] is True, "kept, or shared: kept"
     assert [r.version for r in await _revisions(report)] == [1, 2, 3]
     assert (await client.get(f"{API}/artifacts/{report}/versions/2/content")).content == b"%PDF-after"
     assert len(_files(store)) == 5, "versions 1 and 3 of the report are one object"
@@ -426,6 +549,7 @@ async def _erased_with_a_subject(client: AsyncClient, enter: Enter, store: Refus
     # The published version went: nothing is published, the reader gets 404, and the grant stays.
     head = (await colleague.get(f"{API}/artifacts/{report}")).json()
     assert (head["version"], head["published_version"], head["shared"]) == (1, None, True)
+    assert head["kept"] is True, "what is left of it is still kept"
     for path in (*_reads(report, 2), *_reads(report, 1)):
         assert (await client.get(f"{API}{path}")).status_code == 404, path
     assert [(g.head_id, g.subject) for g in await _rows(ArtifactGrant)] == [(report, me)]

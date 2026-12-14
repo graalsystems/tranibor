@@ -973,9 +973,7 @@ async def erase_of_conversation(
 
 def _written_by(installation: AssistantInstallation) -> Any:
     """The heads the installation's discussions wrote, in SQL: every statement of an erasure names it."""
-    return and_(
-        ArtifactHead.org_id == installation.org_id, ArtifactHead.installation_id == installation.id
-    )
+    return and_(ArtifactHead.org_id == installation.org_id, ArtifactHead.installation_id == installation.id)
 
 
 async def _forget_reader(

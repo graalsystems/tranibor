@@ -8,7 +8,8 @@
   memories (stores, facts, profiles), and whatever the holders registered in `USER_ERASERS` hold of a
   person: standing delegations (S63-14), task subscriptions, task artifacts and connected accounts
   (`task_erasure`, S63-16). Always open to the person: it is their right, and the manifest cannot take it
-  away.
+  away. Nor can their removal from the organisation (`erase_as_former_member`): what they left behind is
+  still theirs to erase, and the artifacts they kept wait for exactly that.
 - `by_subject` (`POST /orgs/{org}/assistants/{slug}/erasure`, `assistant:audit`, only when the manifest's
   `policy.data.erasure` lists `by_subject`): `export` returns every memory of the subject across every user of
   the installation and the conversations where it was resolved; `erase` deletes those memories and redacts
@@ -45,7 +46,7 @@ from ..db.models import (
     MemoryStore,
 )
 from ..db.session import in_platform_scope
-from ..errors import conflict
+from ..errors import ApiError, conflict, forbidden
 from ..object_store import object_store
 from ..rbac import Principal
 from ..schemas.assistant_memory import MemorySubject
@@ -60,6 +61,7 @@ from ..schemas.assistant_reads import (
 from . import assistants, person_artifacts
 from .assistant_reads import ERASED
 from .conversations import delete_conversation
+from .organisations import organisation_by_slug
 
 REDACTED = "[redacted]"
 
@@ -109,17 +111,18 @@ async def _delete_stores(session: AsyncSession, stores: list[MemoryStore]) -> tu
     return len(ids), int(facts.rowcount or 0), int(profiles.rowcount or 0)  # type: ignore[attr-defined]
 
 
-async def erase_user(
-    session: AsyncSession, principal: Principal, org: str, installation: AssistantInstallation
-) -> UserErasure:
-    """Removes what belongs to the caller in the installation, and journals it."""
+async def _erase_user(
+    session: AsyncSession, principal: Principal, installation: AssistantInstallation
+) -> tuple[UserErasure, int]:
+    """Removes what belongs to the caller in the installation: the receipt, and how many lines of the
+    reads journal lost their name (the receipt does not count them)."""
     from . import assistant_delegations, task_erasure  # noqa: F401 - they register their erasers on import
 
     user_id = principal.user_id
     # Before the discussions go: each would take the artifacts nobody kept with it, and the receipt
     # would count the kept ones only. The object store refusing one object fails the whole erasure (502).
     artifacts = await person_artifacts.erase_of_person(session, object_store(), installation, principal)
-    await pseudonymise_reads(session, installation, user_id)
+    lines = await pseudonymise_reads(session, installation, user_id)
     conversations = list(
         (
             await session.execute(
@@ -152,6 +155,16 @@ async def erase_user(
         memory_profiles=n_profiles,
         others=others,
     )
+    return report, lines
+
+
+async def _journal(
+    session: AsyncSession,
+    principal: Principal,
+    org: str,
+    installation: AssistantInstallation,
+    report: UserErasure,
+) -> None:
     await audit(
         session,
         principal,
@@ -162,6 +175,51 @@ async def erase_user(
         organisation=org,
         **report.model_dump(),
     )
+
+
+async def erase_user(
+    session: AsyncSession, principal: Principal, org: str, installation: AssistantInstallation
+) -> UserErasure:
+    """Removes what belongs to the caller in the installation, and journals it."""
+    report, _ = await _erase_user(session, principal, installation)
+    await _journal(session, principal, org, installation, report)
+    return report
+
+
+def not_a_members(org: str) -> ApiError:
+    """What the person's own erasure answers someone the organisation holds nothing of."""
+    return forbidden(f"the data of an assistant of {org} is its members'")
+
+
+async def erase_as_former_member(
+    session: AsyncSession, principal: Principal, org: str, slug: str
+) -> UserErasure:
+    """The erasure by user of someone who holds no role in the organisation any more (S95-08): removed
+    from it first, erased later. What they left in the installation is still theirs, and nobody else's
+    request erases it: the artifacts they kept stay until this (ADR 0295 §12).
+
+    Their session sees nothing of the organisation (row-level security), so this runs at the platform
+    scope, and every statement names the installation and the caller. It answers the SAME refusal whether
+    the organisation does not exist, the assistant does not exist, or nothing of the caller's is held
+    there: someone who never was a member learns nothing of an organisation by asking, not even which
+    assistants it installed. Asked again once everything went, it therefore refuses: there is nothing left
+    to say yes to."""
+    async with in_platform_scope(session):
+        try:
+            organisation = await organisation_by_slug(session, org)
+            installation = await assistants.installation(session, organisation.id, slug)
+        except ApiError as missing:
+            if missing.status_code != 404:
+                raise
+            raise not_a_members(org) from None
+        report, lines = await _erase_user(session, principal, installation)
+        held = lines + sum(report.model_dump(exclude={"others"}).values()) + sum(report.others.values())
+        if not held:
+            raise not_a_members(org)
+        await _journal(session, principal, org, installation, report)
+        # Written here, not at the commit: the audit row is the organisation's, and the caller's own scope
+        # names no organisation once this block is left.
+        await session.flush()
     return report
 
 
