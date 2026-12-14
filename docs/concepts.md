@@ -81,17 +81,17 @@ their artifacts with `artifacts_sharing` on `PATCH /orgs/{org}`: `all` (the defa
 or `off`; `null` returns to the default, anyone else gets `403`, and the change is audited as
 `org.update`.
 
-A person **shares** an artifact by grant (ADR 0295 §7 to §11): `POST /artifacts/{id}/grants` names a
-member of the organisation (their id or their address), a group (one of the organisation's own, or
+A person **shares** an artifact by grant (ADR 0295 §7 to §11): `POST /artifacts/{id}/grants` names
+a member of the organisation (their id or their address), a group (one of the organisation's own, or
 one the owner carries; stored under its bare name), a project the owner reads (neither archived nor
 a personal space) or the organisation itself; the only role is `viewer`, and an artifact has at most
 100 grants. A subject that does not exist and one the owner may not see are refused with the same
-422. The first share **publishes** a version, the latest unless the request names one, and keeps the
-artifact; a later share adds a reader of the version already published.
-`DELETE /artifacts/{id}/grants/{grant_id}` removes a grant (the last one removed clears
-`published_version`), `GET /artifacts/{id}/grants` lists them for the owner alone, and
-`POST /artifacts/{id}/publish` moves `published_version`: a version written after sharing, by the
-assistant's tools or otherwise, is its owner's alone until then.
+422 (`unknown_subject`), before any confirmation is asked. The first share **publishes** a version,
+the latest unless the request names one, and keeps the artifact; a later share adds a reader of the
+version already published. `DELETE /artifacts/{id}/grants/{grant_id}` removes a grant (the last one
+removed clears `published_version`), `GET /artifacts/{id}/grants` lists them for the owner alone,
+and `POST /artifacts/{id}/publish` moves `published_version`: a version written after sharing, by
+the assistant's tools or otherwise, is its owner's alone until then.
 
 A **reader** is a person a grant names now: in person, through a group they carry, as a member of
 the named project, or as a member of the organisation at any level; never a machine account, and

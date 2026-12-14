@@ -54,6 +54,7 @@ def _dto(listed: person_artifacts.Listed) -> ArtifactHeadDto:
     head = listed.head
     return ArtifactHeadDto(
         id=head.id,
+        org=listed.org,
         name=head.name,
         title=head.title,
         layout=head.layout if head.layout in person_artifacts.LAYOUTS else None,

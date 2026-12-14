@@ -6179,7 +6179,10 @@ paths:
         (`org`). The only role is `viewer`. The first share publishes a version, the latest unless `version` names
         one, and keeps the artifact (§6); a later share adds a reader of the version already published (409
         `already_published` for another `version`). A subject that does not exist and one the owner may not see
-        are answered the same 422. At most 100 grants (409 `too_many_grants`).
+        are answered the same 422 (`code`: `unknown_subject`); the owner themselves is refused 422
+        `subject_is_owner`. At most 100 grants (409 `too_many_grants`). Refused in this order: not the owner's
+        (404), the organisation's setting (403), the subject (422), the restricted confirmation (409): a person is
+        asked to confirm only a share whose subject is known.
 
 
         The organisation's setting `artifacts.sharing` decides (§10): 403 `sharing_off` under `off`; 403
@@ -18028,9 +18031,10 @@ components:
     ArtifactHead:
       type: object
       description: "A named output a person holds (S95-02, ADR 0295), with what its latest revision is; never a content."
-      required: [id, name, origin, created_at, updated_at]
+      required: [id, org, name, origin, created_at, updated_at]
       properties:
         id: { type: string }
+        org: { type: string, description: "S95-06: the slug of the organisation it belongs to, whose `artifacts.sharing` decides what is shared. A reader is not told it." }
         access: { type: string, enum: [owner], default: owner, description: "S95-06: what the caller is to the artifact. These are its owner's fields; a reader is answered a `SharedArtifact`." }
         name: { type: string, description: "The output's name, unique in the discussion that wrote it." }
         title: { type: [string, "null"] }
@@ -18070,9 +18074,10 @@ components:
     ArtifactHeadDetail:
       type: object
       description: "An artifact a person holds and one page of its revisions, the newest first (S95-02, ADR 0295)."
-      required: [id, name, origin, created_at, updated_at, versions]
+      required: [id, org, name, origin, created_at, updated_at, versions]
       properties:
         id: { type: string }
+        org: { type: string, description: "S95-06: the slug of the organisation it belongs to." }
         access: { type: string, enum: [owner], default: owner, description: "S95-06: what the caller is to the artifact. These are its owner's fields; a reader is answered a `SharedArtifact`." }
         name: { type: string }
         title: { type: [string, "null"] }

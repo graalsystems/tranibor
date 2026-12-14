@@ -8699,6 +8699,8 @@ export type ArtifactPage = {
 /** A named output a person holds (S95-02, ADR 0295), with what its latest revision is; never a content. */
 export type ArtifactHead = {
   id: string;
+  /** S95-06: the slug of the organisation it belongs to, whose `artifacts.sharing` decides what is shared. A reader is not told it. */
+  org: string;
   /** S95-06: what the caller is to the artifact. These are its owner's fields; a reader is answered a `SharedArtifact`. */
   access?: "owner";
   /** The output's name, unique in the discussion that wrote it. */
@@ -8758,6 +8760,8 @@ export type ArtifactHeadPage = {
 /** An artifact a person holds and one page of its revisions, the newest first (S95-02, ADR 0295). */
 export type ArtifactHeadDetail = {
   id: string;
+  /** S95-06: the slug of the organisation it belongs to. */
+  org: string;
   /** S95-06: what the caller is to the artifact. These are its owner's fields; a reader is answered a `SharedArtifact`. */
   access?: "owner";
   name: string;

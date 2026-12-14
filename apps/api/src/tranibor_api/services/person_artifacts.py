@@ -136,6 +136,8 @@ class Listed:
     origin_exists: bool = False
     #: Whether a grant names anyone (S95-06): its published version is then read by others.
     shared: bool = False
+    #: The slug of the organisation the artifact belongs to: whose `artifacts.sharing` decides.
+    org: str = ""
 
 
 def published_title(head: ArtifactHead) -> str:
@@ -690,12 +692,14 @@ async def _listed(session: AsyncSession, heads: list[ArtifactHead]) -> list[List
             )
         ).scalars()
     )
+    slugs = await _slugs_of(session, {head.org_id for head in heads})
     listed: list[Listed] = []
     for head in heads:
         row = latest.get(head.id)
+        org = slugs.get(head.org_id, "")
         exists = (head.origin, head.owner_user_id) in alive
         listed.append(
-            Listed(head, origin_exists=exists, shared=head.id in granted)
+            Listed(head, origin_exists=exists, shared=head.id in granted, org=org)
             if row is None
             else Listed(
                 head,
@@ -707,9 +711,18 @@ async def _listed(session: AsyncSession, heads: list[ArtifactHead]) -> list[List
                 bool(row.restricted),
                 origin_exists=exists,
                 shared=head.id in granted,
+                org=org,
             )
         )
     return listed
+
+
+async def _slugs_of(session: AsyncSession, org_ids: set[str]) -> dict[str, str]:
+    """The slug of each organisation, by its id: one query for a page of heads."""
+    rows = await session.execute(
+        select(Organization.id, Organization.slug).where(Organization.id.in_(sorted(org_ids)))
+    )
+    return {org_id: slug for org_id, slug in rows.tuples()}  # noqa: C416 - a result has `keys()`
 
 
 async def _discussions_that_exist(session: AsyncSession, heads: list[ArtifactHead]) -> set[tuple[str, str]]:

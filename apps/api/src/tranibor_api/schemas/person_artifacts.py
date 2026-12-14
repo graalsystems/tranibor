@@ -25,6 +25,9 @@ class ArtifactHeadDto(Dto):
     id: str
     #: What the caller is to it: these are the owner's fields (S95-06).
     access: Literal["owner"] = "owner"
+    #: The slug of the organisation it belongs to, whose `artifacts.sharing` decides what is shared (S95-06).
+    #: Its owner's to know: a reader is not told it.
+    org: str
     name: str
     title: str | None = None
     #: How the content is laid out: a fact of display, not a type (ADR 0295 §4).

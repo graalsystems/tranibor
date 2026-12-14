@@ -817,6 +817,9 @@ async def test_a_subject_that_does_not_exist_and_one_the_owner_may_not_see_are_a
         answer = await _share(owner, head, subject_type, subject=subject)
         assert answer.status_code == 422, (what, answer.status_code, answer.text)
         said[what] = json.dumps(answer.json().get("detail"))
+        # One code for both, which a validation's 422 does not carry: a name asked again, not a bug.
+        expected = {"the owner": "subject_is_owner", "no subject": None, "an unknown kind of subject": None}
+        assert answer.json().get("code") == expected.get(what, "unknown_subject"), (what, answer.text)
     # The same words for what does not exist and for what the owner may not see: no oracle.
     assert said["a member of another organisation"].replace(await _user_id(STRANGER), "X") == said[
         "nobody's id"
@@ -1732,6 +1735,50 @@ async def test_a_confirmation_is_given_for_a_version_the_owner_names(
     # Publishing always names its version: the contract requires it.
     unnamed = await owner.post(f"{API}/artifacts/{head}/publish", json={"confirm_restricted": True})
     assert unnamed.status_code == 422
+
+
+async def test_a_share_is_refused_for_its_subject_before_it_is_confirmed(
+    client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore
+) -> None:
+    """Not the owner's (404), the setting (403), the subject (422), the confirmation (409), in that order: a
+    person is asked to confirm a restricted share only once its subject is known."""
+    owner = await enter(OWNER, org_role="contributor")
+    reader = await enter(READER)
+    head = await _plan(store, provenance=MADE_FROM, restricted=True)
+
+    async def asked(person: AsyncClient, subject: str) -> tuple[int, str | None]:
+        answer = await _share(person, head, subject=subject)
+        return answer.status_code, answer.json().get("code")
+
+    known = await _user_id(READER)
+    assert await asked(owner, "ghost@northwind.dev") == (422, "unknown_subject")
+    assert await asked(owner, known) == (409, "restricted_confirmation_required")
+    for setting, code in (("off", "sharing_off"), ("not_restricted", "restricted_not_shared")):
+        await _setting(setting)
+        assert await asked(owner, "ghost@northwind.dev") == (403, code)
+        assert (await asked(reader, "ghost@northwind.dev"))[0] == 404, "who does not own it is told nothing"
+
+
+async def test_the_owner_is_told_whose_organisation_it_is_and_a_reader_is_not(
+    client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore
+) -> None:
+    """The console reads that organisation's `artifacts.sharing` before a click: every answer that holds
+    the owner's head names it."""
+    owner = await enter(OWNER, org_role="contributor")
+    reader = await enter(READER)
+    head = await _plan(store)
+    await _shared_with(owner, head, READER)
+    await _plan(store, content=V2)
+    answers = [
+        (await owner.get(f"{API}/artifacts/{head}")).json(),
+        (await owner.get(f"{API}/me/artifacts")).json()["items"][0],
+        (await owner.put(f"{API}/artifacts/{head}/keep")).json(),
+        (await owner.post(f"{API}/artifacts/{head}/publish", json={"version": 2})).json(),
+    ]
+    assert [answer["org"] for answer in answers] == ["northwind"] * 4
+    for path in (f"/artifacts/{head}", "/me/artifacts/shared"):
+        read = await reader.get(f"{API}{path}")
+        assert read.status_code == 200 and "northwind" not in read.text and '"org"' not in read.text
 
 
 @pytest.mark.parametrize("subject", ["cap\x00tains", "\x00", "writers\n", "a\x1fb", "x\x7f", "\u0085"])

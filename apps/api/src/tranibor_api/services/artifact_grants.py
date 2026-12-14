@@ -83,6 +83,8 @@ ALREADY_PUBLISHED: Final = "already_published"
 TOO_MANY: Final = "too_many_grants"
 NOTHING_TO_SHARE: Final = "nothing_to_share"
 VERSION_REQUIRED: Final = "confirmation_names_no_version"
+UNKNOWN_SUBJECT: Final = "unknown_subject"
+THE_OWNER: Final = "subject_is_owner"
 #: Why a grant went without its owner's gesture: what the `artifact.unshare` rows of `forget_member` and
 #: `forget_group` say.
 OWNER_REMOVED: Final = "owner_removed"
@@ -130,8 +132,8 @@ def _confirms_a_named_version(version: int | None, confirm_restricted: bool) -> 
         )
 
 
-def _allowed(setting: ArtifactSharing, revision: ArtifactRecord, *, confirmed: bool) -> None:
-    """Refuses what the organisation does not let be shared, and a restricted revision nobody confirmed."""
+def _let_by_the_organisation(setting: ArtifactSharing, revision: ArtifactRecord) -> None:
+    """Refuses what the organisation's setting does not let be shared (403)."""
     if setting == "off":
         raise ApiError(
             http.HTTP_403_FORBIDDEN,
@@ -147,7 +149,12 @@ def _allowed(setting: ArtifactSharing, revision: ArtifactRecord, *, confirmed: b
             "not let a restricted artifact be shared (`artifacts.sharing` is `not_restricted`)",
             extra={"code": RESTRICTED_NOT_SHARED, "version": revision.version},
         )
-    if revision.restricted and not confirmed:
+
+
+def _confirmed(revision: ArtifactRecord, confirm_restricted: bool) -> None:
+    """Refuses a restricted revision nobody confirmed (409). Asked last, once everything else would pass: a
+    person confirms a share that happens, not one that is then refused for its subject."""
+    if revision.restricted and not confirm_restricted:
         raise conflict(
             f"version {revision.version} was written after a restricted read: its readers get what it "
             "says, whatever their own rights at the source. Confirm with `confirm_restricted`",
@@ -160,6 +167,12 @@ def _allowed(setting: ArtifactSharing, revision: ArtifactRecord, *, confirmed: b
 
 
 # -- who may be named ---------------------------------------------------------------------------------------
+
+
+def _unknown(detail: str) -> ApiError:
+    """The refusal of a subject (422, `unknown_subject`): one code for what does not exist and for what the
+    owner may not see, so that it tells the two apart to nobody."""
+    return unprocessable(detail, extra={"code": UNKNOWN_SUBJECT})
 
 
 async def _member(session: AsyncSession, organisation: Organization, subject: str) -> User | None:
@@ -190,22 +203,24 @@ async def _checked_subject(
         raise unprocessable(f"unknown subject type `{subject_type}`: one of {', '.join(SUBJECT_TYPES)}")
     if subject_type == "org":
         if named and named not in (organisation.id, organisation.slug):
-            raise unprocessable(f"unknown organisation: {named}")
+            raise _unknown(f"unknown organisation: {named}")
         return "org", organisation.id
     if not named:
         raise unprocessable(f"a `{subject_type}` grant names its subject")
     if subject_type == "user":
         if "@" in named and not _EMAIL.match(named):
-            raise unprocessable(f"`{named}` is not an e-mail address")
+            raise _unknown(f"`{named}` is not an e-mail address")
         member = (
             await _member(session, organisation, named)
             if principal.can(Permission.MEMBER_READ, org)
             else None
         )
         if member is None:
-            raise unprocessable(f"unknown member in {org}: {named}")
+            raise _unknown(f"unknown member in {org}: {named}")
         if member.id == principal.user_id:
-            raise unprocessable("an artifact is not shared with its owner: you already read it")
+            raise unprocessable(
+                "an artifact is not shared with its owner: you already read it", extra={"code": THE_OWNER}
+            )
         return "user", member.id
     if subject_type == "project":
         project = (
@@ -219,7 +234,7 @@ async def _checked_subject(
             )
         ).scalar_one_or_none()
         if project is None or not principal.can(Permission.PROJECT_READ, org, named):
-            raise unprocessable(f"unknown project in {org}: {named}")
+            raise _unknown(f"unknown project in {org}: {named}")
         return "project", named
     group = _group_named(org, named)
     own = (
@@ -232,7 +247,7 @@ async def _checked_subject(
         else None
     )
     if group is None or (own is None and group not in groups_for_org(principal.groups, org)):
-        raise unprocessable(f"unknown group in {org}: {named}")
+        raise _unknown(f"unknown group in {org}: {named}")
     return "group", group
 
 
@@ -357,10 +372,11 @@ async def share(
 ) -> tuple[ArtifactGrant, bool]:
     """The owner shares the artifact with one subject; the grant, and whether this call made it.
 
-    The first share publishes `version`, or the latest, and keeps the artifact. A later one adds a reader
-    of the version already published (409 `already_published` for another `version`: publishing is its own
-    gesture). Every share of a restricted version takes the second confirmation. A share asked again
-    answers the grant that exists: no second row, no second audit row, no second notice."""
+    The first share publishes `version`, or the latest, and keeps the artifact. A later one adds a reader of
+    the version already published (409 `already_published` for another `version`: publishing is its own
+    gesture). What is refused first: not the owner's (404), the organisation's setting (403), the subject
+    (422), and last the second confirmation every share of a restricted version takes (409). A share asked
+    again answers the grant that exists: no second row, no second audit row, no second notice."""
     _the_owners(principal, head)
     _confirms_a_named_version(version, confirm_restricted)
     await person_artifacts.lock_head(session, head)
@@ -381,8 +397,9 @@ async def share(
         )
     else:
         revision = await person_artifacts.revision_of(session, head, head.published_version or 0)
-    _allowed(setting, revision, confirmed=confirm_restricted)
+    _let_by_the_organisation(setting, revision)
     kind, named = await _checked_subject(session, principal, organisation, subject_type, subject)
+    _confirmed(revision, confirm_restricted)
     for grant in held:
         if (grant.subject_type, grant.subject) == (kind, named):
             return grant, False
@@ -484,7 +501,8 @@ async def publish(
             extra={"code": NOT_SHARED},
         )
     revision = await person_artifacts.revision_of(session, head, version)
-    _allowed(await artifact_policy.sharing(session, head.org_id), revision, confirmed=confirm_restricted)
+    _let_by_the_organisation(await artifact_policy.sharing(session, head.org_id), revision)
+    _confirmed(revision, confirm_restricted)
     previous = head.published_version
     if previous == version:
         return False
