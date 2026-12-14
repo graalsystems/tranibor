@@ -7,6 +7,7 @@
  * bytes; nothing here runs them.
  */
 import {
+  AppWindow,
   Braces,
   File,
   FileText,
@@ -16,6 +17,7 @@ import {
   Presentation,
   ShieldAlert,
   Table2,
+  Workflow,
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
@@ -41,6 +43,8 @@ export type Shown = Pick<
 
 /** What a file holds, at a glance. */
 export function iconOf(file: Shown): LucideIcon {
+  if (file.type === "html") return AppWindow;
+  if (file.type === "mermaid") return Workflow;
   switch (viewerOf(file)) {
     case "diff":
       return GitCompare;

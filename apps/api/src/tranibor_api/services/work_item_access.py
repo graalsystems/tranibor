@@ -53,6 +53,39 @@ async def readable_item(session: AsyncSession, principal: Principal, item_id: st
     return item
 
 
+async def hold_for_a_copy(session: AsyncSession, item_id: str) -> None:
+    """Holds the work item's row until the transaction ends, against its erasure and nothing else (FOR KEY
+    SHARE: the work item goes on, and so do other copies). Asked before what will be copied is read, so that
+    an erasure under way is waited for and what it took, the work item's row or its outputs, is not found.
+
+    The order is this row, then the head of the copy, everywhere (`person_artifacts.lock_head` asks for both):
+    a head written twice in one transaction has its foreign key checked again, which takes this very lock."""
+    await hold_for_copies(session, [item_id])
+
+
+async def hold_for_copies(session: AsyncSession, item_ids: Iterable[str]) -> None:
+    """`hold_for_a_copy` for several work items, in the order `hold_for_erasure` takes them."""
+    wanted = sorted(set(item_ids))
+    if wanted:
+        await session.execute(
+            select(WorkItem.id)
+            .where(WorkItem.id.in_(wanted))
+            .order_by(WorkItem.id)
+            .with_for_update(read=True, key_share=True)
+        )
+
+
+async def hold_for_erasure(session: AsyncSession, item_ids: Iterable[str]) -> None:
+    """Holds these work items until the transaction ends, for whoever erases what was copied from them: the
+    copies being made, shared or published are waited for, and no other starts. In the platform scope, which
+    the caller set."""
+    wanted = sorted(set(item_ids))
+    if wanted:
+        await session.execute(
+            select(WorkItem.id).where(WorkItem.id.in_(wanted)).order_by(WorkItem.id).with_for_update()
+        )
+
+
 async def reads_now(session: AsyncSession, principal: Principal, item_id: str) -> WorkItem | None:
     """`readable_item` for a caller that goes on without it: the work item, or `None` for any refusal."""
     try:

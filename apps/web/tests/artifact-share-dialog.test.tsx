@@ -11,12 +11,13 @@ import { ArtifactViewer } from "@/components/ask/artifact-viewer";
 import { ShareDialog } from "@/components/person-artifacts/share-dialog";
 import { ApiError, api } from "@/lib/api";
 import { shortDate } from "@/lib/format";
+import { offered, pick } from "./pick";
 
 const session = vi.hoisted(() => ({ org: "northwind", orgs: [{ slug: "northwind", name: "Northwind" }] as Record<string, unknown>[], moreOrgs: false }));
 vi.mock("@/lib/session", () => ({ useSession: () => session }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
-  return { ...real, api: { ...real.api, members: vi.fn(), projects: vi.fn(), orgs: vi.fn() } };
+  return { ...real, api: { ...real.api, members: vi.fn(), allProjects: vi.fn(), orgGroups: vi.fn(), orgs: vi.fn() } };
 });
 const mocks = vi.hoisted(() => ({
   artifact: vi.fn(),
@@ -82,9 +83,7 @@ async function clickShare() {
 }
 /** Picks the member the picker found, as a person does: the kind is "a member" by default. */
 async function pickLea() {
-  const members = within(await form()).getByLabelText("Member");
-  await within(members).findByRole("option", { name: "lea@northwind.test" });
-  fireEvent.change(members, { target: { value: "u2" } });
+  await pick(within(await form()).getByLabelText("Member"), "u2");
 }
 async function shareWithLea() {
   await pickLea();
@@ -96,7 +95,8 @@ beforeEach(() => {
   session.orgs = [{ slug: "northwind", name: "Northwind" }];
   session.moreOrgs = false;
   vi.mocked(api.members).mockResolvedValue({ items: [{ org: "northwind", role: "contributor", user_id: "u2", email: "lea@northwind.test" }], meta: { has_more: false } } as never);
-  vi.mocked(api.projects).mockResolvedValue({ items: [{ slug: "billing", name: "Billing" }], meta: { has_more: false } } as never);
+  vi.mocked(api.orgGroups).mockResolvedValue({ items: [{ slug: "finance", name: "Finance" }] } as never);
+  vi.mocked(api.allProjects).mockResolvedValue([{ slug: "billing", name: "Billing" }] as never);
   mocks.artifactGrants.mockResolvedValue(grants());
   mocks.artifactVersion.mockImplementation(async (_id: string, version: number) => revision(version));
   mocks.shareArtifact.mockResolvedValue(grants([LEA]));
@@ -171,23 +171,34 @@ describe("the share dialog", () => {
   });
 
   it.each([
-    ["an e-mail", "E-mail", "Ana@Example.org ", { subject_type: "user", subject: "Ana@Example.org" }],
-    ["a group", "Group", "finance", { subject_type: "group", subject: "finance" }],
-    ["a project", "Project", "billing", { subject_type: "project", subject: "billing" }],
-  ])("shares with %s", async (kind, field, value, body) => {
+    ["group", "Group", "finance"],
+    ["project", "Project", "billing"],
+  ])("shares with a %s the organisation lists", async (kind, field, subject) => {
     open(1);
     const within_ = within(await form());
-    fireEvent.change(within_.getByLabelText("Share with"), { target: { value: kind === "an e-mail" ? "email" : kind === "a group" ? "group" : "project" } });
-    if (field === "Project") await within(within_.getByLabelText("Project")).findByRole("option", { name: "Billing" });
-    fireEvent.change(within_.getByLabelText(field), { target: { value } });
+    fireEvent.change(within_.getByLabelText("Share with"), { target: { value: kind } });
+    await pick(within_.getByLabelText(field), subject);
     await clickShare();
-    await waitFor(() => expect(mocks.shareArtifact).toHaveBeenCalledWith("a1", { ...body, version: 1, confirm_restricted: false }));
+    await waitFor(() => expect(mocks.shareArtifact).toHaveBeenCalledWith("a1", { subject_type: kind, subject, version: 1, confirm_restricted: false }));
+  });
+
+  it("finds a member by name or address in one field, and shares with nobody the organisation does not know", async () => {
+    open(1);
+    const field = within(await form()).getByLabelText("Member");
+    fireEvent.click(field);
+    fireEvent.change(field, { target: { value: "ana@example.org" } });
+    // The server searches; an address it does not know is never a subject, so there is nothing to share with.
+    await waitFor(() => expect(vi.mocked(api.members).mock.calls.some((call) => JSON.stringify(call).includes("ana@example.org"))).toBe(true));
+    expect(offered(field)).not.toContain("ana@example.org");
+    fireEvent.blur(field);
+    expect(field).toHaveValue("");
+    expect(await shareButton()).toBeDisabled();
   });
 
   it("shares with the whole organisation without naming anyone", async () => {
     open(2);
     const within_ = within(await form());
-    expect([...(within_.getByLabelText("Share with") as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(["a member", "an e-mail", "a group", "a project", "the organisation"]);
+    expect([...(within_.getByLabelText("Share with") as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(["a member", "a group", "a project", "the organisation"]);
     fireEvent.change(within_.getByLabelText("Share with"), { target: { value: "org" } });
     expect(within_.getByText("Every member of the organisation.")).toBeInTheDocument();
     await clickShare();
@@ -354,6 +365,7 @@ describe("the share dialog", () => {
     expect(within(await dialog()).getByRole("button", { name: "Publish version 3" })).toBeDisabled();
     // Who it was shared with is kept, and can still be removed.
     expect(within(await dialog()).getByRole("button", { name: "Remove Lea Martin" })).toBeEnabled();
+    expect(within_.queryByRole("combobox", { name: "Member" })).not.toBeInTheDocument();
     expect(api.members).not.toHaveBeenCalled();
   });
 
@@ -372,6 +384,18 @@ describe("the share dialog", () => {
     expect(screen.queryByTestId("share-forbidden")).not.toBeInTheDocument();
     await pickLea();
     expect(await shareButton()).toBeEnabled();
+  });
+
+  it("leaves Escape to the list of suggestions while one is open, and stays open behind it", async () => {
+    const { onClose } = open(2);
+    const field = within(await form()).getByLabelText("Member");
+    fireEvent.click(field);
+    expect(field).toHaveAttribute("aria-expanded", "true");
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(field).toHaveAttribute("aria-expanded", "false");
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("closes on its button and on Escape, which it keeps from whatever is open behind it", async () => {

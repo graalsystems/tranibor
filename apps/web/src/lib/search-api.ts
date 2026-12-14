@@ -28,6 +28,9 @@ export function hitHref(hit: SearchHit, org: string): string {
       return `/p/${enc(hit.key)}`;
     case "work_item":
       return `/p/${enc(hit.project ?? "")}/items/${enc(hit.key)}`;
+    case "artifact":
+      // The same page for its owner and for a reader (S95-07): the server decides what each sees there.
+      return `/artifacts/${enc(hit.key)}`;
     case "workflow":
       return `/p/${enc(hit.project ?? "")}/workflows/${enc(hit.key)}`;
     case "agent":

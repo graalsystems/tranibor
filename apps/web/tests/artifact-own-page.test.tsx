@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   artifactVersion: vi.fn(),
   artifactExport: vi.fn(),
   artifactContent: vi.fn(),
+  openArtifactPage: vi.fn(),
   artifactGrants: vi.fn(),
   myArtifacts: vi.fn(),
   sharedArtifacts: vi.fn(),
@@ -111,6 +112,21 @@ describe("an artifact's own page, for a reader", () => {
     // The version and its restricted source are both marked, in the provenance and in the viewer's head.
     expect(within(shown).getAllByText("Restricted").length).toBeGreaterThanOrEqual(3);
     expect(screen.getByRole("link", { name: "Artifacts" })).toHaveAttribute("href", "/artifacts");
+  });
+
+  it("runs a shared page in the frame, on a click, under the rule its owner has (S95-15)", async () => {
+    const page = { type: "html", kind: "file", media_type: "text/html" };
+    const provenance = { sources: [{ kind: "connector", ref: { connector: "crm" }, label: "crm · list", restricted: false }] };
+    mocks.artifact.mockResolvedValue({ ...SHARED, ...page, layout: "page", restricted: false, revision: revision(3, { ...page, provenance }) });
+    mocks.openArtifactPage.mockResolvedValue({ url: "https://pages.example.net/s/t", expires_at: "2026-12-14T09:05:00Z" });
+    view();
+    const shown = await screen.findByTestId("shared-artifact");
+    // What it was made from is said once: the page above already does.
+    expect(within(shown).getAllByText("crm · list")).toHaveLength(1);
+    expect(mocks.openArtifactPage).not.toHaveBeenCalled();
+    fireEvent.click(within(shown).getByRole("button", { name: "Run the page" }));
+    expect(await within(shown).findByTitle("Onboarding guide, generated content")).toHaveAttribute("src", "https://pages.example.net/s/t");
+    expect(mocks.openArtifactPage).toHaveBeenCalledWith("a9", 3);
   });
 
   it("says that a member shared it when the server names nobody, and never an address in their place", async () => {

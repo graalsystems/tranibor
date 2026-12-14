@@ -38,6 +38,8 @@ class Ticket:
     id: str
     project_id: str
     slug: str
+    #: The run that writes its outputs.
+    run: str = RUN
 
     def url(self, ref: str = "report", end: str = "") -> str:
         return f"{API}/work-items/{self.id}/artifacts/{ref}{end}"
@@ -98,6 +100,35 @@ async def a_ticket(project: dict[str, Any], *, marks: list[str] | None = None) -
         return Ticket(item.id, project["id"], project["slug"])
 
 
+async def a_task(email: str, installation_id: str, key: str) -> Ticket:
+    """A task work item of an assistant, in the person's own space, and the run that writes its outputs."""
+    from tranibor_api.db.models import Organization, Run, User, WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.personal_spaces import personal_space
+
+    async with session_scope(orgs="*") as session:
+        user = (await session.execute(select(User).where(User.email == email))).scalar_one()
+        organisation = (
+            await session.execute(select(Organization).where(Organization.slug == "northwind"))
+        ).scalar_one()
+        space = await personal_space(session, organisation, user)
+        item = WorkItem(
+            project_id=space.id,
+            tracker_key=key,
+            title=f"{TITLE} {key}",
+            state="brief",
+            documents={"task": {"installation_id": installation_id, "task": "morning_brief"}},
+        )
+        session.add(item)
+        await session.flush()
+        run = Run(
+            id=f"run-{key}", work_item_id=item.id, project_id=space.id, stage_role="write",
+            status="succeeded", agent_slug="presenter", agent_version=2, stage_input={},
+        )  # fmt: skip
+        session.add(run)
+        return Ticket(item.id, space.id, space.slug, run.id)
+
+
 async def output(
     ticket: Ticket, content: Any = V1, *, name: str = "report", types: dict[str, str] | None = None
 ) -> None:
@@ -108,7 +139,7 @@ async def output(
 
     async with session_scope(orgs="*") as session:
         item = await session.get(WorkItem, ticket.id)
-        run = await session.get(Run, RUN)
+        run = await session.get(Run, ticket.run)
         project = await session.get(Project, ticket.project_id)
         assert item is not None and run is not None and project is not None
         kinds = types or {name: "markdown" if isinstance(content, str) else "json"}
@@ -127,7 +158,7 @@ async def file_output(
 
     async with session_scope(orgs="*") as session:
         item = await session.get(WorkItem, ticket.id)
-        run = await session.get(Run, RUN)
+        run = await session.get(Run, ticket.run)
         project = await session.get(Project, ticket.project_id)
         assert item is not None and run is not None and project is not None
         await store_file(

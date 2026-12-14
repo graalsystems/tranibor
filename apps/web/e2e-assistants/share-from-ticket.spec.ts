@@ -123,7 +123,8 @@ test("an output is shared from its ticket, a later version is published, and the
   const dialog = page.getByRole("dialog", { name: "Share spec" });
   await expect(dialog.getByTestId("share-reads")).toHaveText("The people you share it with will read version 2.");
   await expect(dialog.getByText(/is told that it comes from a ticket: not which one, nor its project/)).toBeVisible();
-  await dialog.getByLabel("Member", { exact: true }).selectOption({ label: "lea@acme.test" });
+  await dialog.getByRole("combobox", { name: "Member" }).fill("lea@acme.test");
+  await dialog.getByRole("option", { name: "lea@acme.test" }).click();
   await dialog.getByRole("button", { name: "Share", exact: true }).click();
   await expect(dialog.getByTestId("share-grants")).toContainText("Lea Martin");
   expect(asked).toEqual([{ what: "/work-items/w1/artifacts/spec/share", body: { subject_type: "user", subject: "u2", version: 2, confirm_restricted: false } }]);

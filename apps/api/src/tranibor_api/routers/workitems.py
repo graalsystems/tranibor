@@ -24,6 +24,7 @@ from ..keyset import keyset_page
 from ..knowledge.marked import listed_only, readable_ids
 from ..logging import get_logger
 from ..object_store import object_store
+from ..origin_guard import console_of
 from ..personal_installation import decided_alone, decides_alone, require_fresh_alone
 from ..rbac import Permission
 from ..schemas import (
@@ -39,9 +40,10 @@ from ..schemas import (
     WorkItemPage,
     WorkItemUpdate,
 )
-from ..schemas.person_artifacts import MyArtifactShare, WorkItemArtifactPage
+from ..schemas.person_artifacts import MyArtifactShare, PageAddress, WorkItemArtifactPage
 from ..services import (
     active_workflow_named,
+    artifact_pages,
     human_request_dto,
     persist_event,
     personal_notices,
@@ -343,6 +345,30 @@ async def get_artifact_content(
     row = await revision(session, item.id, ref)
     data = await content_or_conflict(object_store(), row)
     return Response(content=data, media_type=row.media_type, headers=content_headers(row, download=download))
+
+
+@router.post(
+    "/work-items/{id}/artifacts/{ref}/page",
+    response_model=PageAddress,
+    operation_id="openWorkItemArtifactPage",
+)
+async def open_artifact_page(
+    id: str, ref: str, request: Request, session: Db, principal: Me, settings: Config
+) -> PageAddress:
+    """The address the console frames this output at, for five minutes and this browser session (ADR 0301
+    point 6), or why it does not run (`code`)."""
+    item = await _readable(session, principal, id)
+    project = await session.get_one(Project, item.project_id)
+    address = await artifact_pages.ask(
+        session,
+        principal,
+        await revision(session, item.id, ref),
+        org_id=project.org_id,
+        holder_id=item.id,
+        console=await console_of(request, settings),
+        item=item,
+    )
+    return PageAddress(url=address.url, expires_at=address.expires_at)
 
 
 @router.get("/work-items/{id}/journey", response_model=WorkItemJourney, operation_id="getWorkItemJourney")

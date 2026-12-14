@@ -27,10 +27,14 @@ without one.
 The field at the top of every page (**Search or ask…**), **Ctrl+K** (**Cmd+K** on a Mac) or **/** outside a
 text field open the search: a large box over the page, which does not move under it. Typing finds, grouped
 by kind, the console's pages (and the administration's, for an organisation administrator) and what the
-organisation holds that you may open: projects, work items, agents, assistants, workflows, skills, knowledge
-bases, connectors and MCP servers, and members for those who read the members list. Each kind follows the
-rule of its own list: the search never shows what the list would not (ADR 0266). The match is on names,
-keys and titles; a document's content is what **Ask** and the knowledge search answer.
+organisation holds that you may open: projects, work items, your artifacts, agents, assistants, workflows,
+skills, knowledge bases, connectors and MCP servers, and members for those who read the members list. Each
+kind follows the rule of its own list: the search never shows what the list would not (ADR 0266). The match is
+on names, keys and titles; a document's content is what **Ask** and the knowledge search answer.
+
+The artifacts found are those of your **Artifacts** page: the ones you kept, by their title, and the ones
+shared with you, by the title they were published under, with the name of who shared them. Nobody finds an
+artifact that is neither theirs nor shared with them, an administrator included.
 
 **↑** and **↓** move, **Enter** opens the result, **Esc** closes. The first line, *Ask the assistant: "…"*,
 opens a new discussion about the page you are on with your words as its first question (**Ctrl+Enter**
@@ -918,6 +922,10 @@ and the refine and verify agents (scripted).
 
 A project may hold several repositories, whatever its first one is: the *New project* wizard asks for the
 primary and lets you add the others (a name each, defaulting to the URL's last segment; names and URLs unique).
+Where the deployment has a GitHub App, both are picked among the repositories it sees, and the form offers to
+install the App on another account; the project is then created with its GitHub source code connector, tested on
+each repository (ADR 0298). Otherwise their full URL is entered, whatever
+the forge (a short `owner/repo` is refused: it does not say which one), and the connector is set in *Settings, Connections*.
 To narrow one ticket to some of the repositories, give `fields.repository` when filing it, `PATCH` it, or
 label the tracker issue `repository:<name>`: the ticket's page shows its scope ("All 3 repositories") and its
 change set, and has no repository picker (ADR 0275 §10). A webhook from any of the
@@ -4245,8 +4253,15 @@ sortable columns and pages. It reads every page of the API before drawing the ta
 straddle two pages is one row. A row opens the member's page, which holds what the list no longer does: the
 organisation role (changed once confirmed), the removal from the organisation, the projects, the groups, the status and
 the linked forge accounts. **Invite a member** opens `/admin/members/new`. A project's **Members** page still reads 50
-at a time and shows **More**; the person pickers (group, knowledge access, reassigning a request) search on the server and
-show its first 200 matches.
+at a time and shows **More**.
+
+**Naming a project, a group or a person** (OR-1213-01) is the same gesture in every form: type a few letters of the name
+or the slug (of the name or the e-mail for a person) and pick in the list, with the mouse or the arrow keys and Enter. A field that takes
+several keeps each as a chip; a comma, Enter or leaving the field keeps what is typed, Backspace in an empty field removes
+the last one. People are searched on the server, which answers its first 200 matches. A group the organisation does not
+list is accepted as typed, with a notice, since the identity provider may send it. **Project groups** of a connector's
+operation are not groups of people: they are what a project's configuration declares (`config.groups`), and the list says
+which projects declare each.
 
 ### A member's profile
 
@@ -4451,7 +4466,10 @@ under `approval` or `forbidden`.
 
 A member sees, in the composer next to the model, a **Sources** chip: the number of sources Ask can use, a dot when
 one needs a connection, and a list with a **Connect**, **Sign in again** or **Reconnect** button for it; the same
-table, **Sources Ask can use**, is on *My connected accounts*. The chip is absent when no source is open. A source that reads with the person's own account (`user_consent`) is
+table, **Sources Ask can use**, is on *My connected accounts*. The chip is absent when no source is open. A source's name
+opens its application in a new tab when it has an address. Both are what its server announces, unless the administrator
+wrote others on the connector's page (**Name**, *Rename or link*: an alias such as "Keystone" for the connector
+`ophelie`, [ADR 0292](adr/0292-a-connector-has-a-name-people-read-and-a-link.md)); the technical name never changes. A source that reads with the person's own account (`user_consent`) is
 connected once, from there. One that reads with the person's sign-in (`user_exchange`) asks to **sign in
 again** when the sign-in no longer reaches it (the sign-in lasts as long as the single sign-on session);
 after it the person is brought back to their discussion. Until then Ask says what it could not read and goes on
@@ -4844,7 +4862,8 @@ proposes to remember appears as a card to confirm or reject. When a source needs
 answer carries a *Connect* link. *Memory, accounts and tasks* (one page per assistant) holds:
 
 - *Memory*: what the assistant remembers, per space and per subject; confirm, reject, pin, delete, forget a
-  space, export it, or erase everything about you;
+  space, export it, or erase everything about you (the artifacts the assistant wrote for you too, kept and
+  shared ones included, and the outputs of tickets you shared, whichever assistant you ask);
 - *Connected accounts*: connect through the source's own consent page, or revoke;
 - *Tasks*: subscribe to a task on a cron and a time zone, run it now, pause or unsubscribe;
 - *Inbox*: what your tasks delivered;

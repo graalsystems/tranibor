@@ -360,7 +360,7 @@ export function KnowledgeBaseView({
                   <label
                     className={cn(
                       buttonClasses("primary", "sm"),
-                      "cursor-pointer focus-within:outline-2 focus-within:outline-accent",
+                      "cursor-pointer focus-within:outline-2 focus-within:outline-primary",
                     )}
                   >
                     <Upload aria-hidden className="size-3.5" strokeWidth={2} />

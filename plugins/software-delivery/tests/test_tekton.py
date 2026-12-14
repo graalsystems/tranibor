@@ -6,7 +6,7 @@ import base64
 from typing import Any
 
 import pytest
-from tranibor_adapters.errors import UpstreamError
+from tranibor_adapters.errors import ConfigurationError, UpstreamError
 from tranibor_adapters.executor.tekton import CORE_API, TEKTON_API, KubernetesClient, TektonExecutor
 from tranibor_adapters.fakes.kubernetes import FakeKubernetesApi
 from tranibor_adapters.fakes.wire import Wire
@@ -204,7 +204,10 @@ async def test_ci_finds_a_run_labelled_only_with_the_former_sha_label() -> None:
     assert found.state == "success" and len(found.runs) == 1
 
 
-async def test_triggering_a_pipeline_passes_repository_and_revision() -> None:
+@pytest.mark.parametrize(
+    "url", ["https://gitlab.com/northwind/billing.git", "https://github.com/northwind/billing.git"]
+)
+async def test_triggering_a_pipeline_passes_repository_and_revision(url: str) -> None:
     wire = Wire(
         {
             ("POST", f"{TEKTON_API}/namespaces/ci/pipelineruns"): (
@@ -213,14 +216,21 @@ async def test_triggering_a_pipeline_passes_repository_and_revision() -> None:
             )
         }
     )
-    name = await TektonCi(k8s(wire), namespace="ci").trigger("northwind/billing", "abc", "")
+    name = await TektonCi(k8s(wire), namespace="ci").trigger(url, "abc", "")
     assert name == "choregos-ci-x7"
     body = wire.body(-1)
     assert body["metadata"]["generateName"] == "choregos-ci-"
     assert {p["name"]: p["value"] for p in body["spec"]["params"]} == {
-        "repo-url": "https://github.com/northwind/billing.git",
+        "repo-url": url,
         "revision": "abc",
     }
+
+
+async def test_a_short_repository_name_is_refused_not_read_as_a_github_one() -> None:
+    wire = Wire({})
+    with pytest.raises(ConfigurationError, match="not a clone URL"):
+        await TektonCi(k8s(wire), namespace="ci").trigger("northwind/billing", "abc", "")
+    assert wire.sent("POST") == [], "no pipeline was started"
 
 
 def test_a_tekton_cloudevent_becomes_a_ci_event() -> None:

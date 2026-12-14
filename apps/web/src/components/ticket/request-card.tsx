@@ -224,10 +224,10 @@ export function LongText({ text }: { text: string }) {
             className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-surface to-transparent"
           />
         </div>
-        <span className="mt-2 inline-block text-sm text-accent-strong underline group-open:hidden">
+        <span className="mt-2 inline-block text-sm text-primary-text underline group-open:hidden">
           {t("workflow.request.showAll")}
         </span>
-        <span className="hidden text-sm text-accent-strong underline group-open:inline">
+        <span className="hidden text-sm text-primary-text underline group-open:inline">
           {t("workflow.request.showLess")}
         </span>
       </summary>

@@ -218,7 +218,7 @@ export function HeldDefinitionReview({
           </p>
         )}
         {orphaned.length > 0 && (
-          <p className="mt-2 text-danger" data-testid={`drift-${operation.name}-orphaned`}>
+          <p className="mt-2 text-danger-text" data-testid={`drift-${operation.name}-orphaned`}>
             {t("admin.connectors.drift.orphaned", { names: orphaned.join(", ") })}
           </p>
         )}

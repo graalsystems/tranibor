@@ -2,7 +2,8 @@
 """The artifacts a person holds (S95-02, ADR 0295): `GET /me/artifacts`, `GET|DELETE /artifacts/{id}`,
 `PUT|DELETE /artifacts/{id}/keep` (S95-04), `GET /artifacts/{id}/versions/{version}`, its `/content` and its
 `/export` (S95-03); and how one is shared (S95-06): `GET|POST /artifacts/{id}/grants`,
-`DELETE /artifacts/{id}/grants/{grant_id}`, `POST /artifacts/{id}/publish`, `GET /me/artifacts/shared`.
+`DELETE /artifacts/{id}/grants/{grant_id}`, `POST /artifacts/{id}/publish`, `GET /me/artifacts/shared`;
+and where one that runs is opened (S95-15, ADR 0301): `POST /artifacts/{id}/versions/{version}/page`.
 
 A ticket's output is shared here too (S95-11, ADR 0295 §14): `POST /work-items/{id}/artifacts/{ref}/share`
 copies it to an artifact the caller owns, and everything after it goes through the routes above
@@ -11,11 +12,12 @@ copies it to an artifact the caller owns, and everything after it goes through t
 A person's artifact is its owner's, and its readers' for the one version that is published: another member,
 and an administrator whatever their role, is answered 404 on every one of these, as if it did not exist;
 never 403. No route here selects a head or a revision: each gets its head from a door of
-`person_artifacts`, which asks `artifact_access.readable` (ADR 0295 §8). The four routes that READ
-(`getArtifact`, `getArtifactVersion`, its content and its export) take `readable_head` and answer a reader
-in the reader's view, for the published version only; every other route takes `owned_head`, and a reader
-is answered 404 there. No revision is written here: one is written by the assistant's tools (S95-03,
-`services.conversation_documents`), and an export is rendered, never stored (`services.artifact_exports`).
+`person_artifacts`, which asks `artifact_access.readable` (ADR 0295 §8). The five routes that READ
+(`getArtifact`, `getArtifactVersion`, its content, its export, its page's address) take `readable_head` and
+answer a reader in the reader's view, for the published version only; every other route takes `owned_head`,
+and a reader is answered 404 there. No revision is written here: one is written by the assistant's tools
+(S95-03, `services.conversation_documents`), and an export is rendered, never stored
+(`services.artifact_exports`).
 """
 
 from __future__ import annotations
@@ -25,14 +27,15 @@ from dataclasses import asdict
 from typing import Annotated, Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, Query, Response, status
-from tranibor_contracts import Artifact, ArtifactProducer
+from fastapi import APIRouter, Query, Request, Response, status
+from tranibor_contracts import ARTIFACT_TYPES, Artifact, ArtifactProducer
 
 from ..db.models import ArtifactRecord
-from ..deps import Db, Me, Pagination
+from ..deps import Config, Db, Me, Pagination
 from ..documents.errors import DocumentError
 from ..errors import not_found, unprocessable
 from ..object_store import object_store
+from ..origin_guard import console_of
 from ..schemas.person_artifacts import (
     ArtifactGrantCreate,
     ArtifactGrantDto,
@@ -43,15 +46,18 @@ from ..schemas.person_artifacts import (
     ArtifactOwner,
     ArtifactPublish,
     ArtifactTicketSource,
+    PageAddress,
     SharedArtifactDetail,
     SharedArtifactDto,
     SharedArtifactPage,
     SharedOutput,
 )
 from ..schemas.tickets import ArtifactPage
-from ..services import artifact_exports, artifact_grants, person_artifacts, shared_outputs
+from ..services import artifact_exports, artifact_grants, artifact_pages, person_artifacts, shared_outputs
 from ..services.artifacts import content_headers, content_or_conflict, to_contract
 
+#: The extension of a source that runs as a page or is drawn as a diagram, for its download.
+EXTENSIONS = {type_: ARTIFACT_TYPES[type_].extension for type_ in artifact_pages.TYPES}
 #: What a reader is told produced a revision: an assistant, and not in which discussion (ADR 0295 §9).
 BY_AN_ASSISTANT = "assistant"
 #: ... or, for a copy of a ticket's output (S95-11), a ticket: not which one, and not which run.
@@ -355,6 +361,28 @@ async def get_artifact_version_content(
     return Response(content=data, media_type=row.media_type, headers=content_headers(row, download=download))
 
 
+@router.post(
+    "/artifacts/{id}/versions/{version}/page", response_model=PageAddress, operation_id="openArtifactPage"
+)
+async def open_artifact_page(
+    id: str, version: int, request: Request, session: Db, principal: Me, settings: Config
+) -> PageAddress:
+    """The address the console frames this revision at, for five minutes and this browser session (ADR 0301
+    point 6), or why it does not run (`code`). A reader: the published version only."""
+    opened = await person_artifacts.readable_head(session, principal, id)
+    row = await person_artifacts.revision_for(session, opened, version)
+    address = await artifact_pages.ask(
+        session,
+        principal,
+        row,
+        org_id=opened.head.org_id,
+        holder_id=opened.head.id,
+        console=await console_of(request, settings),
+        item=await person_artifacts.copied_from(session, opened),
+    )
+    return PageAddress(url=address.url, expires_at=address.expires_at)
+
+
 @router.get(
     "/artifacts/{id}/versions/{version}/export",
     operation_id="exportArtifactVersion",
@@ -379,6 +407,14 @@ async def export_artifact_version(
     opened = await person_artifacts.readable_head(session, principal, id)
     head = opened.head
     row = await person_artifacts.revision_for(session, opened, version)
+    if row.type in artifact_pages.TYPES:
+        # Its `md` is its source, whatever its layout; no Office file is laid out from it (ADR 0301 point 12).
+        if format not in {None, "md"}:
+            raise unprocessable(
+                f"a page or a diagram is not exported to {format}: its only export is its source (`md`)"
+            )
+        source = await content_or_conflict(object_store(), row)
+        return _a_download(row, source, f"{opened.title}.{EXTENSIONS[row.type]}", "text/plain; charset=utf-8")
     if row.type != "markdown":
         raise unprocessable(
             f"only a `markdown` revision is exported; this one is `{row.type}`: download its content"
@@ -397,13 +433,17 @@ async def export_artifact_version(
         )
     except DocumentError as refusal:
         raise unprocessable(f"this version cannot be exported to {chosen}: {refusal}") from refusal
+    return _a_download(row, data, f"{title}.{chosen}", artifact_exports.media_type_of(chosen))
+
+
+def _a_download(row: ArtifactRecord, data: bytes, filename: str, media_type: str) -> Response:
+    """Never a page of this origin: an export is saved, or read by the console's own viewers."""
     sandboxed = content_headers(row, download=True)
     return Response(
         content=data,
-        media_type=artifact_exports.media_type_of(chosen),
+        media_type=media_type,
         headers={
-            # Never a page of this origin: an export is saved, or read by the console's own viewers.
-            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(f'{title}.{chosen}', safe='')}",
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename, safe='')}",
             "X-Content-Type-Options": sandboxed["X-Content-Type-Options"],
             "Content-Security-Policy": sandboxed["Content-Security-Policy"],
         },

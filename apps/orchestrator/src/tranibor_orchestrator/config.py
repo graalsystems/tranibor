@@ -36,6 +36,12 @@ class OrchestratorSettings(BaseSettings):
     # message naming the URL. It had existed here from the start and was read nowhere: the
     # callbacks took `api_url`.
     internal_api_url: str = "http://localhost:8000"
+    #: Where a run placed on a person's own runner calls back (`TRANIBOR_RUNNER_API_URL`, ADR 0262 §12): a
+    #: run door, reached from that person's network. A hosted deployment that serves personal runners sets
+    #: it (the chart's `global.outposts.personalRunners`), so that the cluster's own address above stays what
+    #: the platform's pods call and is never offered to a laptop. Empty: the address above, which is right
+    #: where the two are one (a personal installation's `runs` network, ADR 0242).
+    runner_api_url: str = ""
     gateway_url: str = "http://localhost:4000"
     gateway_type: str = "litellm"
     #: The memory (Ecphoria). The chart has always passed it (`TRANIBOR_MEMORY_URL` of
@@ -143,6 +149,12 @@ class OrchestratorSettings(BaseSettings):
     def callback_url(self) -> str:
         """What the runner receives in `callbacks.api_url`, without the internal API suffix."""
         return (self.internal_api_url or self.api_url).rstrip("/").removesuffix("/api/v1/internal")
+
+    @property
+    def runner_callback_url(self) -> str:
+        """What a run placed on a person's runner receives in `callbacks.api_url`, without the internal API
+        suffix: the run door of `runner_api_url`, else `callback_url`."""
+        return self.runner_api_url.rstrip("/").removesuffix("/api/v1/internal") or self.callback_url
 
     @property
     def tools_sidecar_url(self) -> str:

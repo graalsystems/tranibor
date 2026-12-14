@@ -5,7 +5,7 @@
  * version is refused until it is confirmed, the organisation's setting refuses and hides, a subject that does not
  * exist is a 422, and a reader is answered the published version only.
  */
-import type { ArtifactGrants, ArtifactHead, ArtifactHeadDetail, SharedArtifactDetail, SharedArtifactPage, SharedOutput, WorkItemArtifactPage } from "@tranibor/contracts/api";
+import type { ArtifactGrants, ArtifactHead, ArtifactHeadDetail, SearchResults, SharedArtifactDetail, SharedArtifactPage, SharedOutput, WorkItemArtifactPage } from "@tranibor/contracts/api";
 import type { Artifact } from "@tranibor/contracts/schemas";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/api";
@@ -107,6 +107,23 @@ describe("the demo's sharing of an artifact", () => {
     expect((await refusal(mockApi(GUIDE))).status).toBe(404);
     await setting(null);
     expect((await mockApi<SharedArtifactPage>("/me/artifacts/shared")).items).toHaveLength(1);
+  });
+
+  it("finds in the search the artifacts kept and the one shared, by the title each is shown under (S95-16)", async () => {
+    const found = async (q: string) =>
+      (await mockApi<SearchResults>(`/orgs/acme/search?q=${encodeURIComponent(q)}&limit=5`)).groups?.find((group) => group.kind === "artifact")?.items ?? [];
+    expect(await found("onboarding guide")).toEqual([{ kind: "artifact", key: "a-onboarding-guide", title: "Onboarding guide", detail: "Lea Martin", layout: null }]);
+    expect(await found("quarterly")).toEqual([{ kind: "artifact", key: "a-quarterly-review", title: "Quarterly review", detail: "slides", layout: "slides" }]);
+    // By its title alone: not by who shared it, nor by its id.
+    expect([await found("lea martin"), await found("a-onboarding")]).toEqual([[], []]);
+    await setting("off");
+    expect(await found("onboarding guide")).toEqual([]);
+    await setting(null);
+    // One the person no longer keeps leaves the search with the list.
+    await send("DELETE", `${NOTES}/keep`);
+    expect(await found("release notes")).toEqual([]);
+    await send("PUT", `${NOTES}/keep`);
+    expect(await found("release notes")).toHaveLength(1);
   });
 
   it("shares an output of a ticket from a copy, publishes a later version of the ticket, and leads back to it", async () => {

@@ -1,0 +1,16 @@
+{
+  "name": "radius-out-of-range",
+  "description": "radius.control is at most 8",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "radius": {
+          "control": 9
+        }
+      }
+    }
+  ]
+}

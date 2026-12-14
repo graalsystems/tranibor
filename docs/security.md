@@ -45,10 +45,11 @@ organisations must assume **a member of one will try to read another**.
 | a governed action running without a kept approval, or an approval never run | its workflow starts only after the approval commits, a relay in every API replica starts an action left `approved` (every `TRANIBOR_ACTION_RELAY_INTERVAL_S`, 30 s by default; two API processes relaying it still run it once, S40-23j), and the workflow's first activity runs nothing for an action that is not `approved` (a failed commit, a hand-made start, a finished action); an audit row and an event commit with the change they record, or not at all ([ADR 0085](adr/0085-the-approved-row-is-the-outbox-of-a-governed-action.md)) | `db/session.py`, `services/action_relay.py`, `activities/actions.py` |
 | an imported demonstration action playing its effects | an action a demonstration history import proposed is marked `imported`; approving it records the decision and starts no `ActionWorkflow`, and the relay never starts one, so none of its effects is sent ([ADR 0216](adr/0216-a-demonstration-history-is-taken-in-through-the-api-and-marked-imported.md), point 14) | `services/actions.py` (`decide`), `services/action_relay.py`, `apps/api/tests/test_demo_history_actions.py` |
 | an extension running code in the console | an extension's screens are **data** — forms, tables, actions, secrets shown once — rendered by the console's own blocks; the CSP stays `script-src 'self'`; a section naming a path no route serves stops start-up | `extensions.py`, `routers/ui.py`, `main.py`, ADR 0032 |
+| the script of a page a model wrote reaching the console, its session or the API | such a page is served from a host of its own (`TRANIBOR_CONTENT_ORIGIN`, [ADR 0301](adr/0301-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md)), or not at all: without a declared origin nothing runs. Under that host the API's process answers the shell, the page and a closed list of libraries, before any other middleware, and a 404 to everything else; it reads no cookie, sets none and never redirects. No cookie of the platform has a `Domain`, so a browser does not send the session to it, sibling sub-domain or not. The chart and the API refuse a content host that is the console's, the API's or another name of the platform, whatever the port. The answers carry the policies of ADR 0301 points 4 and 5 (`sandbox`, `default-src 'none'`, `nosniff`, `no-referrer`, `no-store`). A page is opened by an address signed for one person, one browser session, one version and its digest, for five minutes, in a frame only, and everything that let it be made is asked again when it is opened ([below](#a-page-a-model-wrote-and-what-it-can-do)). A hostile page is played against these walls in three browsers by the `web-pages` job | `content/`, `services/artifact_pages.py`, `config.py`, `charts/tranibor/templates/content-origin.yaml`, `tests/architecture/test_no_cookie_has_a_domain.py`, `apps/web/e2e-pages/hostile-page.spec.ts` |
 | an organisation left without an administrator | the last `org_admin` of an organisation cannot be removed (409) | `routers/admin.py` |
 | keeping a role the identity provider withdrew | at each IdP sign-in, the organisation roles the IdP granted (`memberships.source = idp`) and no longer maps are removed and audited (`member.revoke`); the last `org_admin` is kept, with a warning. A tenant's sign-in revokes in its own organisation only. Roles granted by people stay, and are never converted. Rows that existed before this release are manual, so roles withdrawn at the IdP before the upgrade are not revoked. Bearer tokens and open sessions keep their roles until that sign-in (finding filed) (ADR 0100) | `routers/auth.py`, `db/models.py`, `apps/api/tests/test_idp_membership_revocation.py` |
 | logging in without an identity | OIDC with mandatory discovery (issuer checked, 503 otherwise, never cached), PKCE, a `nonce` and a signed single-use `state`; the ID token's `iss`, `aud`, `nonce` and `sub` (equal to userinfo's) are checked; the console identity is bound to the provider's `sub`, and an e-mail only links an unbound account the provider does not call unverified (ADR 0100); development login off by default and refused in staging/prod | `routers/auth.py`, `config.py` |
-| a page on another site acting with your console session | Origin guard on cookie-authenticated mutations: the `Origin` must be the console's or a listed CORS origin (compared lower-cased, without `:443`/`:80`), `null` is refused, an empty `Origin` counts as absent, only an `Authorization: Bearer` header exempts the request (any other scheme still falls back to the cookie), a cross-site or same-site fetch without `Origin` is refused; `SameSite=Lax` cookies; explicit CORS methods and headers, never `*` | `origin_guard.py`, `apps/api/tests/test_request_edge.py` |
+| a page on another site acting with your console session | Origin guard on cookie-authenticated mutations: the `Origin` must be the console's or a listed CORS origin (compared lower-cased, without `:443`/`:80`), `null` is refused, an empty `Origin` counts as absent, only an `Authorization: Bearer` header exempts the request (any other scheme still falls back to the cookie), a cross-site or same-site fetch without `Origin` is refused; `SameSite=Lax` cookies; explicit CORS methods and headers, never `*`. A `GET` is guarded when the browser makes it in advance (`Sec-Purpose: prefetch`, what Chromium sends for any page's `<link rel="prerender">`, with the cookie): `Sec-Fetch-Site` must say `same-origin` or `none`, or over plain http the `Referer` must be a console's | `origin_guard.py`, `apps/api/tests/test_request_edge.py`, `apps/web/e2e-pages/hostile-page.spec.ts` |
 | signing in to a personal installation from its relay, or as its owner without the owner key | a personal installation ([ADR 0242](adr/0242-a-personal-installation-is-one-person-s-production.md)) has no identity provider and no password: `/auth/login` and `/auth/callback` answer 404 there, and so do SAML's `/saml/{org}/metadata`, `/saml/{org}/login` and `/saml/{org}/acs`, a provider configured or not. The owner signs in on the computer with a ticket the owner key signs (`tranibor local open`: Ed25519, audience `tranibor-owner`, valid 60 seconds at most, carried in the URL's fragment), which `POST /auth/owner` checks against the public half (`TRANIBOR_OWNER_PUBLIC_KEY_FILE`; set and unreadable, the API does not start) and takes once (its `jti` under a unique constraint in `owner_tickets`, so on every replica); a ticket replayed, expired, too long, for another audience or signed by another key gets one 401 that does not say which. The door is `X-Tranibor-Door`, which the edge writes from the listener a request came through, never the `Host` a relay client chooses: a request without exactly one door is refused 421 (the probes excepted), the owner route answers 404 on the relay door and outside the posture, and the relay door gets 404 on `/outposts` and `/api/v1/internal`. Each door has its own session cookie, `tranibor_session` without `Secure` on loopback and `__Host-tranibor_session` with `Secure` through the relay, whose signed claims name the door: it is read on that door only, and the origin guard watches both (the loopback origin is `TRANIBOR_LOOPBACK_URL`) | `owner_sign_in.py`, `doors.py`, `routers/saml.py`, `packages/core/src/tranibor_core/owner_ticket.py`, `apps/api/tests/test_owner_sign_in.py`, `apps/web/src/lib/owner-sign-in.ts` |
 | a phone signing in to a personal installation without its owner's computer, or with a pairing link someone else saw | a phone is paired from the computer only ([ADR 0242](adr/0242-a-personal-installation-is-one-person-s-production.md) §4): `POST /me/device-pairings` answers 404 on the relay door and outside the posture, 401 to anything but the console's cookie (an API token, a surface's bearer), 401 `step_up_required` to a sign-in older than 10 minutes (answered by a new owner ticket, `tranibor local open`), asked before the installation's state, then 409 while the public URL is no https relay host. A new pairing revokes the person's earlier ones no phone has exchanged yet (status `revoked`, counted in the `device.pairing.create` audit row), so one link at most opens anything at a time. It writes a device authorization of the device flow's table, of its own kind `browser`, already approved, valid 5 minutes, with the creating sign-in's authentication time; its 256-bit code is answered once, in the fragment of `https://<relay host>/pair#<code>` (shown as a QR code, never as text), and only its SHA-256 is kept. `POST /auth/device/session` exchanges it on the relay door only (404 on loopback and outside the posture) by one conditional update (`approved` and unexpired to `consumed`): a second or late exchange, an unknown code and the loser of two at once get one 401 that does not say which. The session it opens is a recorded browser session (channel `pairing`, the phone's `User-Agent` as its name, its address), with the relay door's `__Host-` cookie and the creating sign-in's `auth_time`, never fresher; it is listed and ended under My account and audited `device.paired`. The device flow's poll and approval page never see a pairing, so its code is never a surface's bearer | `routers/device_sign_in.py`, `apps/api/tests/test_device_pairing.py`, `apps/web/src/app/pair/page.tsx`, `apps/web/src/app/account/devices/page.tsx` |
 | a passkey signing in someone else, a cloned or replayed authenticator, a passkey answered for another site, or a stale sign-in approving through the relay | a personal installation's passkeys ([ADR 0242](adr/0242-a-personal-installation-is-one-person-s-production.md) §4) are WebAuthn credentials whose RP ID is the relay's hostname: the host of `TRANIBOR_PUBLIC_URL` when it is https and names a host (an IP address is no RP ID); without one no passkey is offered, every passkey route answers 404 and `/auth/methods` does not name `passkey`. Registration (`POST /me/passkeys/options`, `POST /me/passkeys`) and sign-in (`POST /auth/passkey/options`, `POST /auth/passkey`) answer on the relay door only (404 on loopback, whose origin is not the RP ID's) and every passkey route 404 outside the posture; a passkey is registered from the installation's one person's own console session (401 to an API token, a surface's bearer or anyone else's session), authenticated less than 10 minutes ago, checked at the options and again at the registration: a passkey signs in afresh from anywhere and outlives the session that made it, so a stale session (a phone left unlocked, a cookie taken) gets 401 `step_up_required` and registers none. User verification is required at registration and at each assertion, and a passkey is discoverable, so a sign-in names no account. Each challenge is 256 bits, kept as its SHA-256 in `passkey_challenges` (forced RLS, platform scope only), valid 5 minutes and taken once by one conditional `DELETE`, by a ceremony that then does not verify too; a registration's is issued to one session and taken by that session only. py_webauthn checks the client data's type, challenge and origin (the relay's `https://host[:port]`), the RP ID's hash, the flags, the attestation and the signature; the API also refuses a `crossOrigin` ceremony, a credential id other than the one attested, an assertion without a user handle (a discoverable sign-in names no account otherwise) or with one other than the passkey's person, a passkey registered for another RP ID and a passkey of anyone but the one person, and writes the new signature counter by a conditional `UPDATE` that must go past the stored one (an authenticator without a counter stays at 0), so a cloned authenticator's counter and two assertions racing on one value are refused (the race is staged deterministically on SQLite and PostgreSQL, and run concurrently on PostgreSQL). A refused assertion gets one 401 that does not say why, audited `passkey.refused`; a refused registration one 422, audited `passkey.registration_refused`. A verified assertion opens a recorded session (channel `passkey`, the relay door's `__Host-` cookie, `auth_time` now) that names the passkey, or, with the cookie of a session of the same person that still holds (neither ended nor expired), re-authenticates that session and records the passkey on it (`user_sessions.reauth_passkey_id`): either is fresh for `approval_freshness_s`, a gesture's `step_up_minutes` and the sole member's decisions, and a `step_up_required` asked on the relay door names `POST /api/v1/auth/passkey` (on the loopback door, `tranibor local open`): the console follows the first to the sign-in page's passkey confirmation and shows the second, a command run on the computer, never sending either to the identity provider's route, which a personal installation does not have. Deleting a passkey takes a session authenticated less than 10 minutes ago too, and ends every session it opened or last re-authenticated, the request's own included, audited `passkey.delete`. Only what verifies an assertion is kept: the credential id, the COSE public key, the counter and the RP ID | `passkeys.py`, `routers/passkeys.py`, `freshness.py`, `apps/api/tests/test_passkeys.py`, `apps/api/tests/kits/webauthn_authenticator.py`, `apps/web/src/app/account/passkeys/page.tsx`, `apps/web/src/lib/passkeys.ts`, `apps/web/src/lib/api.ts`, `apps/web/tests/passkeys.test.tsx` |
@@ -140,7 +141,7 @@ or another organisation.
 
 ## What is *not* a wall, and is said so
 
-- **The origin guard is a browser's wall only.** A request without `Origin` and `Sec-Fetch-Site` (a CLI) passes, and bearer tokens are not cookie-bound.
+- **The origin guard is a browser's wall only.** A request without `Origin` and `Sec-Fetch-Site` (a CLI) passes, and bearer tokens are not cookie-bound. A link to a `GET` followed from another site carries the cookie, as links do; so does what Chromium fetches for the speculation rules of a *sibling* site, which it announces as it does the address bar (`Sec-Fetch-Site: none`). No `GET` may change anything.
 - **The guard of the run's API is a wall only once it enforces, and only for the names the deployment
   declared.** The code's and the chart's default is `warn`; the shipped `staging` and `prod` presets
   enforce (S80-03b). Where it warns (`dev`, `local`, `single-node`, or values of one's own),
@@ -150,6 +151,13 @@ or another organisation.
   (`tranibor-api.publicHostnames`), and a proxy that rewrites `Host` without writing
   `X-Forwarded-Host` hides the public name. A run door is as public as its route: restrict it at the
   ingress ([deployment](deployment.md#the-runs-api-and-the-run-door)).
+- **The content host does not keep in what a page shows.** It separates a page written by a model from the
+  session, the console and the API; it does not stop a script that runs from sending out what the page itself
+  holds: no browser enforces a policy on WebRTC or on DNS hints today (ADR 0301, finding 5). Which pages may
+  run at all is the answer to that ([below](#a-page-a-model-wrote-and-what-it-can-do)). It also relies on the ingress
+  handing over `Host` unchanged, and on the cookies of your **other** applications: one set for all of
+  `example.com` reaches a content host under `example.com`, which another registrable domain avoids
+  ([deployment](deployment.md#the-content-host-where-a-page-written-by-a-model-runs-adr-0301)).
 - **The runner's guardrails are a net by default, a wall on request.** Claude Code's ACP
   does not send `kind`, so the nature of a request is *inferred* from the title and
   arguments, and the access card counts how many decisions were inferred. A request whose
@@ -324,6 +332,22 @@ does (`apps/api/tests/test_person_artifacts_sharing_postgres.py`, in plain SQL):
 | The organisation's setting (`artifacts.sharing`) | — | Read on every share, every publish and every read. No choice made reads as `all`; a stored value that is not one of the three, and an organisation that cannot be read, read as `off` |
 | A person, a member now | — | A machine account and a person who left hold no subject; an artifact whose owner left has no reader |
 
+The MCP door (`list_my_artifacts` and `read_my_artifact`; S95-09) is one more caller of the same
+functions, not a second rule: its session states the person the token belongs to, as a console request's
+does, and the reader's doors state their subjects. It answers every caller who may not read an artifact
+with the words it answers for an id that does not exist, hands a reader the published version and the
+labels of its sources (not their references), and writes nothing. It serves them on the root door only, to a
+token that is not bound to a project. Two risks are its own:
+
+- **one person's text reaches another person's agent.** The content, the title, the owner's name and the
+  labels are data inside a fence whose tags carry 64 random bits drawn for that answer
+  (`mcp/fence.py`, which a work item's `read_artifact` uses too): no text written before the answer can
+  close it. The fence says where the text ends; it does not stop a model from following what is inside;
+- **an agent would gain its person's documents unasked.** An external agent (ADR 0033) has the two tools
+  only when its version names each in full: a pattern, or a version that names no tool of the door, does
+  not give them (`Tool.named_only`). A person's own token has them with `mcp:read`, the tokens minted before
+  they existed included: it is that person's own reading.
+
 A session that states no subject, which is every request but a reader's read, selects no head, no revision
 and no grant of another person. SQLite, used by a personal installation and by the first run of the suites,
 has no row-level security: there the application's check is the only one, as for every other table.
@@ -345,12 +369,37 @@ knows who shares what with whom**, not what it says.
 What ends takes its grants with it, each leaving its `artifact.unshare` row with a `reason`. An owner
 removed from the organisation, by an administrator or by a sign-in whose identity provider no longer maps
 it, could unshare nothing, and nobody else could: their artifacts there stop being shared
-(`owner_removed`) and stay, read by nobody, until the erasure of the person's data. A person removed is
+(`owner_removed`) and stay, read by nobody, until the erasure of the person's data (a copy of a ticket's
+output, whose original the ticket keeps, for thirty days). A person removed is
 named by no grant any more (`member_removed`): added back, they do not find what was shared with them. A
 group deleted, or renamed by the identity provider that pushes it, leaves its name without a grant
 (`group_removed`), so a group that takes the name later inherits nothing. An edition that ends a
 membership or a group on a path of its own calls `artifact_grants.forget_member` or `forget_group`; for a
-membership, the read refuses even if it does not.
+membership, the read refuses even if it does not. Whatever changes an artifact locks its head first, all of
+those it changes at once and by their id, then its grants and revisions, then the discussion
+(`person_artifacts.lock_heads`); whatever touches the copies of a ticket's outputs locks the ticket before any
+of it (`work_item_access.hold_for_a_copy`, `hold_for_erasure`).
+
+How it is erased (ADR 0295 §12). The erasure by user and the erasure by subject of an assistant reach the
+artifacts its discussions wrote, kept and shared included; [plugins.md](plugins.md#data-protection) says what
+each takes. The files' bytes go before any row, and a store that refuses one fails the erasure with no row
+deleted, so no object is left that nothing names. The person's own session erases their heads; the grants and
+marks that name them on other people's artifacts, the erasure by subject and the erasure asked by someone
+removed from the organisation run at the platform scope, once the right to ask is established, and every
+statement names the installation, or the organisation for the copies of tickets' outputs, which belong to no
+installation. The grants that name the erased person leave their `artifact.unshare` row
+(`reader_erased`). An auditor who erases a subject is told how many revisions went, never what
+they said. An artifact that keeps its earlier revisions loses its title and its layout, its readers' too,
+since a write made after the read may have named the subject there; it is called by its name, which its first
+version gave it. That erasure's own `artifact.erase` rows hold the artifact's id and no name. The audit rows
+written before it stay as they are, since nothing rewrites the log: `artifact.write`, `artifact.edit`,
+`artifact.keep`, `artifact.unkeep`, `artifact.share`, `artifact.unshare`, `artifact.publish`, and the
+`artifact.erase` of any other erasure, keep the artifact's name until the audit log's own retention. A name
+is a title in lower-case letters and dashes, so it may hold the subject's. A deletion of a discussion reads
+whether an artifact is kept and holds it in one statement: one kept or shared at that moment stays. What the
+platform does not reach: an earlier version a versioned bucket keeps, a backup taken
+before, and what a reader downloaded. Nothing deletes a row of `users` or of `organizations`
+(`tests/architecture/test_nothing_deletes_a_person_or_an_organisation.py`): its cascade would leave the bytes.
 
 ### An output of a ticket, shared outside its project
 
@@ -365,7 +414,10 @@ everything above. The ticket's own artifact keeps its project's rights, and no r
 | What the owner learns of other sharers | Nothing: the ticket's list says only what the caller shares |
 | The ticket becomes restricted after the share | Its readers get 404 at the next request, until the owner confirms the version again, which publishes it as restricted. An owner the mark closes the ticket to cannot confirm: their readers read nothing. Another base added to a mark that was already confirmed asks nothing again |
 | The owner no longer reads the ticket | The published version stays shared, and the owner may withdraw or erase it. Nothing more is shared or published from it (403 `source_not_readable`), and the owner is no longer told which ticket it was. **The owner keeps what they copied**: revoking a right on a project does not reach a copy made while it was held, as it does not reach a file downloaded then |
-| The ticket or its project is deleted, or its artifacts erased | The copies go: by foreign key in the database, and through `person_artifacts.erase_copies`, bytes first, on the erasures the platform performs. A row deleted directly in the database leaves the copy's bytes in the object store, unnamed and unreadable through the API |
+| The owner asks an assistant to erase everything about them | Every copy they hold in the organisation goes, bytes first, **whichever assistant is asked**: a copy belongs to none. Its readers get 404, and the grants and first-read marks that name the owner on other people's copies go too. The answer counts the copies apart (`artifact_copies`) |
+| The owner leaves the organisation | The copies stop being shared at once. The owner may still erase them through any assistant of the organisation; the retention erases them in any case thirty days later (`artifact_heads.owner_left_at`), since an organisation with no assistant would otherwise keep a copy nobody can delete. Back within the thirty days, the owner finds them, shared with nobody, and shares again. The ticket keeps the original |
+| A subject is erased from an assistant | The copies of the outputs of the task runs that read about the subject go, whoever holds them, before those outputs; the audit rows name no output |
+| The ticket or its project is deleted, or its artifacts erased | The copies go: by foreign key in the database, and through `person_artifacts.erase_copies`, bytes first, on the erasures the platform performs. A share and an erasure of the same ticket happen one after the other, so that a share made at that instant leaves no copy. A row deleted directly in the database leaves the copy's bytes in the object store, unnamed and unreadable through the API |
 
 The database enforces what it enforces for every artifact a person holds. The mark of the ticket, and the right to
 share from it, are **the application's alone**: a session that states a reader's subjects in plain SQL still
@@ -391,6 +443,87 @@ start them**, to audiences the writer and that person could both share with. Eac
 them on their Artifacts page. The orchestrator's worker copies a published file, so the chart's embedded object store
 admits the orchestrator's pods beside the API's. A person who reads the copy because its owner shared it by hand reads the versions the
 workflow publishes after it too: a head has one published version.
+
+## A page a model wrote, and what it can do
+
+Ask and the steps of a workflow write pages (`html`) and diagrams (`mermaid`)
+([ADR 0301](adr/0301-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md)). Their script is
+hostile until proven otherwise: a model that read a hostile document writes what that document asked for.
+
+**What is guaranteed**, and played in Chromium, Firefox and WebKit by `apps/web/e2e-pages/hostile-page.spec.ts`,
+which counts what other servers received and first checks that they hear the same script when nothing holds it:
+
+- it reads no cookie, no storage, no clipboard and nothing of the console's page, and opens no window, dialog,
+  download, camera or notification; once the person pressed in it, still no window, full screen or clipboard;
+- none of the requests its policy governs reaches another server, the console or the API;
+- it navigates nowhere but to the content host, and sends the console to no address of its choice;
+- its address opens nothing in a browser's tab, nor in another site's frame;
+- a diagram is text: its labels hold no HTML and its drawing no link, whatever its own text asks for.
+
+**The keyboard.** A page can ask for the focus in a loop, and the browsers give it: what the person types next, in Ask's
+box beside it, would go to the page. So the console takes the focus back (`apps/web/src/lib/kept-focus.ts`). A page has
+the keyboard after the person pressed **Use the page** or entered it with the Tab key, and no longer once they went back
+to the console; one that takes it three times is stopped, and the console says so. This is a correction after the
+fact, ten times a second at the latest, not a wall: **a letter typed while the page takes the focus may reach it.** The
+suite types 38 characters in Ask's box in four situations and loses none in three. After a press in a page that keeps
+its process busy, some runs lost one letter in Chromium and in WebKit; none did in Firefox. With a screen reader, press
+**Use the page** before reading the page's content.
+
+**What is not guaranteed, and cannot be.** A page that runs can send out what it shows. No
+browser asks a policy before an `RTCPeerConnection`, nor before the hints that open a connection in advance (Chromium,
+WebKit) or resolve a name (the same two; Firefox obeys the content host's `X-DNS-Prefetch-Control: off`), nor, in
+Chromium, before `<link rel="prerender">`: the job records what got out, it does not claim it stopped. Sent to the API, that last hint carries the reader's cookie, and the API refuses it, from a page as from any
+other site (issue #3139). A page also shows what it likes inside its frame, a false
+figure or a false sign-in form included: the console writes the producer, the provenance and a warning around the
+frame, and no form in it can post. And four things a page that runs can do to its reader:
+
+- **send the console back in its history** (Firefox, WebKit): the frame's history is the tab's. Ask's box keeps what was
+  typed and not sent for the tab, and gives it back; another form of the console does not;
+- **write the clipboard once the person pressed in it** (the three engines): no policy covers the old `copy` command.
+  Read what you paste. In Firefox it can also make the browser show its own **Paste** button, which gives the page the
+  clipboard if the person presses it;
+- **freeze the console with an endless loop** (Firefox, WebKit), until the browser offers to stop it or the tab is
+  closed;
+- **be opened again by a client that is not a browser**, for five minutes: a browser writes `Sec-Fetch-Dest` itself, a
+  script forges it. Whoever holds the address can read that one version while the person's session lives and their right
+  holds. The address says nothing by itself: the token is sealed.
+
+**So what decides is which pages run** (`services/artifact_pages.py`), since a page opens a way out that the discussion did
+not have: the web tools read only an address a search returned, and an organisation may have closed them. The
+organisation's setting `artifacts.pages` says how far, and is read again each time an address is opened:
+
+| Value | What runs |
+| :-- | :-- |
+| `off`, or a value that is not understood | nothing: a page is a download, a diagram is text |
+| `not_sourced`, the default | a page whose recorded provenance names no outside source: no connector, knowledge base, web, platform read, ticket, run or file. The person's words and the model only |
+| `all` | pages made from such sources as well, what a workflow's step wrote included. **Such a page can send out what it shows** |
+
+Whatever the value, these never run: a restricted version, or one written from a restricted source; one written in a
+discussion that read a file or something restricted; one whose provenance is missing, cut short or not understood, which
+includes every version written before provenance was recorded; an output of a restricted ticket, or of a ticket that
+holds a file handed to it, since a step may have written that file back; a page over 2 MiB.
+
+The rule reads what was recorded as a source. It does not see the assistant's own instructions, nor what it remembers of
+the person; and what a step wrote, read in a discussion from a ticket that holds a handed file, counts there as a source
+and not as a file: under `all`, a page made from it runs.
+
+| When | What is asked |
+| :-- | :-- |
+| The console asks for an address (`POST /artifacts/{id}/versions/{n}/page`, `POST /work-items/{id}/artifacts/{ref}/page`) | the caller is a person signed in to the console with a browser session (not an API token, an embedded page or a run), reads that version today, and the rule above holds; the stored bytes are those of the recorded digest |
+| The browser opens it (`/s/…`, `/p/…`) | the request is a frame's; the token is the platform's, unexpired and of this purpose; the browser session still lives and the person still reads that version (a grant removed, another version published, a member who left, a role withdrawn); the digest is the one sealed in it; the organisation's setting and the rule above still hold; for `/p/`, the bytes match the digest again |
+
+Each refusal of the first row has a code (`no_content_origin`, `pages_off`, `restricted`, `tainted`,
+`provenance_unknown`, `handed_file`, `sourced`, `too_large`, `too_many`, `no_browser_session`, `altered`, `not_a_page`)
+and the console a sentence for it; for `sourced` and `pages_off` it shows an administrator where the choice is. A
+browser session is issued at most 30 addresses a minute and its addresses are opened at most 120 times a minute, on
+each replica of the API. Every refusal of the second row is the same 404: an address tells nothing about why it is closed.
+
+A page already open keeps running until the person closes it: ending a session, removing a grant or turning the
+setting off closes the address, not the document a browser already holds.
+
+The only scripts a page may load are the two the platform ships (`content/libs/`): Chart.js and Mermaid, in the
+versions of `manifest.json`, whose digests are checked at start-up. An old version stays served after an upgrade,
+since the pages written with it name it.
 
 ## Agents written in code
 
@@ -1445,8 +1578,11 @@ The runner keeps it on its side (`packages/runner/src/tranibor_runner/subscripti
 personal outpost's daemon started with `TRANIBOR_RUN_CREDENTIAL=subscription`, the provider in
 `TRANIBOR_RUN_PROVIDER` and the token in the runner's environment (`CLAUDE_CODE_OAUTH_TOKEN`):
 
-- **Only at an outpost.** Without `TRANIBOR_RUN_PLACE=outpost:<id>` the run stops before anything of it starts,
-  with exit code 75 (`SUBSCRIPTION_OFF_RUNNER`) and `run.failed` at the phase `credential`.
+- **Only at an outpost, or on the platform when lent to it.** Without `TRANIBOR_RUN_PLACE=outpost:<id>`, or
+  `platform` (exactly), which the platform's executor says for a run whose work owner lent their subscription
+  ([ADR 0297](adr/0297-a-person-may-lend-their-own-subscription-to-the-platform-s-executors-for-their-own-runs.md) §7), the run stops before anything of it starts, with exit code 75
+  (`SUBSCRIPTION_OFF_RUNNER`) and `run.failed` at the phase `credential`. Everything below holds at either
+  place.
 - **No gateway.** The agent gets no model listener, and none of `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`,
   `ANTHROPIC_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `GEMINI_API_KEY` and `GOOGLE_GEMINI_BASE_URL`,
   even when the runner's own environment has them: an API key would silently outrank the subscription. A gateway
@@ -1558,6 +1694,76 @@ runner keeps the CLI's session id, the last turn it recorded and two digests, no
 turn reopens that session only when the platform's history matches, and recaps it otherwise. What the CLI says leaves
 as numbered deltas, scrubbed of the token, with the end of the text held back until the turn ends so that no copy of
 the token is cut between two of them. Test: `packages/runner/tests/test_serve_turn.py`.
+
+### A subscription a person lends to the platform's executors ([ADR 0297](adr/0297-a-person-may-lend-their-own-subscription-to-the-platform-s-executors-for-their-own-runs.md))
+
+Off unless the operator turns it on (`TRANIBOR_LENT_SUBSCRIPTIONS`, off by default in every posture). On, a
+person may paste what `claude setup-token` printed on a machine of theirs in *My account, My subscription*,
+so that the runs they are the work owner of may run on the platform's executors with it. The account's side
+is S89-91: it seals the token and opens it for nothing. S89-92, the run's side, opens it: placement, the
+start of a run of that person's, the executors. What holds the token, and what does not:
+
+- **Three routes, the person's own** (`apps/api/src/tranibor_api/routers/lent_subscriptions.py`):
+  `GET /me/lent-subscriptions?org=`, `PUT` and `DELETE /me/lent-subscriptions/{provider}?org=`. While the
+  switch is off `PUT` answers 404, and so do the two others for whoever has nothing sealed; a person whose
+  token was sealed while it was on sees it (`open: false`) and withdraws it, no operator needed. Lending and withdrawing take a person's session (403
+  `decision_requires_session` for an API token; a machine account is never a person in a session), and lending
+  an authentication less than 15 minutes old (401 `step_up_required`). An organisation the caller is not a
+  member of is a 404, and so is a provider whose token cannot be lent (`LENT_TOKEN_SHAPES`: `anthropic` only).
+- **A whole token of that provider, and nothing else** (`is_lent_token`). A refresh token, a credentials
+  file, a provider API key, another provider's token, two tokens, and a token with a space or a line end
+  around it are a 422 that names the provider and never repeats what was sent; a body that is not the
+  contract's is a 422 that names the field, never its value.
+- **Sealed under the person's own name, by one write.** `SecretStore.put_lent_subscription` seals it in
+  `org_secrets` (the envelope encryption of [ADR 0058](adr/0058-connector-secrets-are-write-only-values.md),
+  `TRANIBOR_SECRETS_KEKS`) as `user/<user id>/subscription/<provider>`; without a secrets key it is a 409 and
+  nothing is kept. `put` goes on refusing every subscription shape under every name, that one included, so a
+  connector's secret, a member's secret or any other write still cannot hold one.
+- **Never returned, logged or audited by value.** The answers say `lent` and `updated_at`; the audit entries
+  (`subscription.lent` with the provider and the version, `subscription.withdrawn`) name the provider; the
+  request body's model leaves the value out of its representation.
+- **Never someone else's.** The routes read and write under the caller's own id: no route says who lent one,
+  and neither a teammate nor an administrator can list or withdraw another person's. The one read of the
+  value, `services.lent_subscriptions.token_for(org, user, provider)`, is for the start of a run of that
+  user's, and answers nothing while the switch is off, for another user, for another provider and for another
+  organisation; `lent_providers` reads the store's metadata, never a value.
+- **Withdrawn at once.** `DELETE` removes the sealed row; a second one is a 404.
+- **Placed by the policy's order, for the work owner alone** (S89-92, `tranibor_core.placement.decide`). A
+  run that stays on the platform goes on its work owner's lent subscription only where
+  `sandbox.personal_runner.credential` lists `subscription` before `gateway`, or alone; placement is told
+  which providers that person lent (the store's metadata), never the initiator's or a teammate's. A project
+  that is not a personal space also needs the organisation's `project_subscriptions`. Where the switch is
+  off placement reads nothing of it.
+- **Opened by the activity that starts the run, for its executor only.** `start_run` reads the token by the
+  run's recorded work owner and puts it in `StageJobSpec.subscription_token`, a field left out of every dump
+  and print of the specification: it is in no workflow or activity payload, not in `StageInput`, not on the
+  `runs` row, not in the specification's variables. No gateway key is minted beside it. Withdrawn, or the
+  switch turned off, since the run was placed, the start is refused (`lent_subscription_withdrawn`,
+  `lent_subscriptions_off`) and the run is not moved to the organisation's gateway.
+- **In the run's own Secret, for that run's runner.** Each executor writes it where it writes the run token
+  (`lent-subscription` in the run's Kubernetes Secret for `k8s_job`, `tekton` and `agent_sandbox`, which seals
+  it to the pod's key; a job secret for `aca`; docker's own environment for `local_docker`) and names
+  `CLAUDE_CODE_OAUTH_TOKEN` for that run's runner container, by reference: the value is in no pod, Job,
+  PipelineRun or claim, and on no command line. A run without a lent subscription names no such variable.
+  The Secret goes with the run.
+- **Then the runner's own rules.** With `TRANIBOR_RUN_PLACE=platform` the runner does what it does at an
+  outpost (the bullets of the section above): no gateway variable, the token by name to the vendor's CLI and
+  to nothing else, everything it sends scrubbed by the exact value.
+
+Test: `apps/api/tests/test_lent_subscriptions.py`; the page's card,
+`apps/web/tests/my-lent-subscription.test.tsx`; the run's side,
+`packages/core/tests/test_placement_lent.py`, `apps/orchestrator/tests/test_lent_subscription_runs.py`,
+`packages/adapters/tests/test_lent_subscription_executors.py`,
+`packages/runner/tests/test_subscription_run.py::test_a_lent_run_runs_at_the_platform_s_executor_on_its_person_s_token`.
+
+Not covered: whoever holds `TRANIBOR_SECRETS_KEKS` and the database opens a lent token, as every sealed
+secret, and whoever reads the Secrets of the runners' namespace reads it while a run of its owner lives, as
+they read that run's token and gateway key. No run on a real cluster, and no real token, proved the path. Nothing checks that the token is of an account of the person who pasted it, nor that it is still
+valid: the vendor is never called. A switch turned off again leaves the sealed rows in `org_secrets`, unread
+(`token_for` answers nothing) and out of their owners' reach (the routes are 404) until it is turned on again
+or an operator deletes the rows named `user/%/subscription/%`. The vendor's terms are read, not proven
+(ADR 0297, "Recorded, and not prevented"): the operator who turns the switch on has read them for their
+deployment.
 
 ## Temporal: TLS and encrypted payloads ([ADR 0183](adr/0183-temporal-over-tls-payloads-encrypted.md))
 

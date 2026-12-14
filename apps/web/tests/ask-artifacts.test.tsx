@@ -21,6 +21,8 @@ const mocks = vi.hoisted(() => ({
   conversationActions: vi.fn(),
   artifact: vi.fn(),
   artifactExport: vi.fn(),
+  artifactContent: vi.fn(),
+  openArtifactPage: vi.fn(),
   keepArtifact: vi.fn(),
   unkeepArtifact: vi.fn(),
   myAssistants: vi.fn(),
@@ -84,6 +86,8 @@ beforeEach(() => {
   mocks.artifactExport.mockImplementation(async (id: string, version: number, format: keyof typeof OFFICE | "md") =>
     format === "md" ? new Blob([`# Source of ${id} v${version}`], { type: "text/markdown" }) : new Blob([fixture(OFFICE[format])]),
   );
+  mocks.artifactContent.mockImplementation(async (id: string, version: number) => new Blob([`<h1>Source of ${id} v${version}</h1>`], { type: "text/plain" }));
+  mocks.openArtifactPage.mockImplementation(async (id: string, version: number) => ({ url: `https://pages.example.net/s/${id}-${version}`, expires_at: "2026-12-14T09:05:00Z" }));
   URL.createObjectURL = vi.fn(() => "blob:local/1");
   URL.revokeObjectURL = vi.fn();
 });
@@ -265,5 +269,58 @@ describe("the artifacts an answer wrote", () => {
     mocks.conversation.mockResolvedValue(discussion(answer()));
     await again();
     await waitFor(() => expect(screen.queryByRole("complementary", { name: /Preview/ })).not.toBeInTheDocument());
+  });
+});
+
+/** A page and a diagram (S95-15, ADR 0301 §10): the frame is `page-frame.test.tsx`; here, that the panel uses it. */
+describe("the pages an answer wrote", () => {
+  const PROVENANCE = { sources: [{ kind: "connector", ref: { connector: "crm" }, label: "crm · list", restricted: false }] };
+  const page = (type: "html" | "mermaid", more: Record<string, unknown> = {}) => async (id: string) => {
+    const held = head(id, 2, 1);
+    const items = held.versions.items.map((v) => ({ ...v, type, kind: "file", provenance: PROVENANCE, ...more }));
+    return { ...held, layout: type === "html" ? "page" : "diagram", versions: { ...held.versions, items } };
+  };
+  const open = async (layout: string) => {
+    mocks.conversation.mockResolvedValue(discussion(answer(written("a1", 2, "Sales", layout))));
+    view();
+    fireEvent.click(await screen.findByRole("button", { name: "Preview Sales, version 2" }));
+    return panel("Preview of Sales");
+  };
+
+  it("say what the page is and what it was made from, then run it in the frame on a click", async () => {
+    mocks.artifact.mockImplementation(page("html"));
+    const opened = await open("page");
+    const before = await within(opened).findByTestId("page-before");
+    expect(before).toHaveTextContent("An assistant wrote this page.");
+    expect(before).toHaveTextContent("crm · list");
+    expect(mocks.openArtifactPage).not.toHaveBeenCalled();
+    fireEvent.click(within(before).getByRole("button", { name: "Run the page" }));
+    expect(await within(opened).findByTitle("Sales, generated content")).toHaveAttribute("src", "https://pages.example.net/s/a1-2");
+    // Another version is another page: nothing of this one goes on running.
+    fireEvent.change(within(opened).getByLabelText("Version"), { target: { value: "1" } });
+    expect(await within(opened).findByTestId("page-before")).toBeInTheDocument();
+    expect(opened.querySelector("iframe")).toBeNull();
+    // Neither an Office export nor its preview is asked of a page, nor its source while nobody reads it.
+    expect(mocks.artifactContent).not.toHaveBeenCalled();
+    expect(mocks.artifactExport).not.toHaveBeenCalled();
+  });
+
+  it("draw a diagram at once, with its source in the second tab and one download, of that source", async () => {
+    mocks.artifact.mockImplementation(page("mermaid"));
+    const opened = await open("diagram");
+    expect(await within(opened).findByTitle("Sales, generated content")).toHaveAttribute("src", "https://pages.example.net/s/a1-2");
+    fireEvent.click(within(opened).getByRole("tab", { name: "Source" }));
+    expect(await within(opened).findByText("<h1>Source of a1 v2</h1>")).toBeInTheDocument();
+    expect(opened.querySelector("iframe")).toBeNull();
+    const links = within(opened).getAllByRole("link", { name: /^Download Sales/ });
+    expect(links.map((link) => link.getAttribute("download"))).toEqual(["Sales.mmd"]);
+  });
+
+  it("show the source and why, when the version does not run", async () => {
+    mocks.artifact.mockImplementation(page("html", { restricted: true }));
+    const opened = await open("page");
+    expect(await within(opened).findByRole("status")).toHaveTextContent("It was written after restricted content was read");
+    expect(await within(opened).findByText("<h1>Source of a1 v2</h1>")).toBeInTheDocument();
+    expect(mocks.openArtifactPage).not.toHaveBeenCalled();
   });
 });

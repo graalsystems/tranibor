@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.storage import ObjectStore, ObjectStoreError
@@ -170,7 +170,9 @@ async def _record(  # noqa: PLR0913 - one row, field by field, keyword-only
         raise ValueError(f"artifact `{name}`: held by a work item or by a person's head, one of the two")
     for _ in range(_ROUNDS):
         previous = await _latest_held(session, item=item, head_id=head_id, name=name)
-        if previous is not None and is_same_revision(previous, digest, source_version, restricted):
+        # A person's text written as a document, then as a diagram, is two versions (S95-15): one is drawn.
+        typed = item is not None or (previous is not None and previous.type == type_)
+        if previous is not None and typed and is_same_revision(previous, digest, source_version, restricted):
             return previous
         row = ArtifactRecord(
             org_id=org_id,
@@ -693,6 +695,13 @@ async def artifacts_of(session: AsyncSession, work_item_id: str) -> list[Artifac
         .scalars()
         .all()
     )
+
+
+async def holds_handed(session: AsyncSession, work_item_id: str) -> bool:
+    """Whether a person or an application handed the work item any file, in any version still kept."""
+    sent = (ArtifactRecord.run_id.startswith(by, autoescape=True) for by in (SENT_BY_PERSON, SENT_BY_A2A))
+    held = select(ArtifactRecord.id).where(ArtifactRecord.work_item_id == work_item_id, or_(*sent)).limit(1)
+    return (await session.execute(held)).first() is not None
 
 
 async def handed_artifacts(session: AsyncSession, work_item_id: str) -> list[ArtifactRecord]:

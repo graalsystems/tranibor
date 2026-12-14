@@ -1,6 +1,6 @@
 [project]
 name = "tranibor-api"
-version = "0.32.0"
+version = "0.32.3"
 description = "API Choregos (FastAPI)"
 requires-python = ">=3.12,<3.13"
 license = { text = "Apache-2.0" }
@@ -22,6 +22,8 @@ dependencies = [
     "sse-starlette>=2.1",
     "websockets>=13",
     "structlog>=24.4",
+    # The theme's JSON Schemas (`tranibor_api.theme`, ADR 0299); already locked, through the core.
+    "jsonschema>=4.23",
     "PyJWT[crypto]>=2.9",
     "python-multipart>=0.0.12",
     "temporalio>=1.8",
@@ -41,6 +43,9 @@ dependencies = [
     # Passkeys on a personal installation's relay door (ADR 0242 §4): WebAuthn's registration and assertion
     # verification (BSD-3-Clause), with cbor2 (MIT), pyasn1 (BSD-2-Clause) and pyOpenSSL (Apache-2.0).
     "webauthn==3.0.1",
+    # A host's `xn--` form as browsers write it (ADR 0301, `content/origin.py`); already locked through httpx
+    # (BSD-3-Clause). The standard library's codec follows the former rule, which reads `ß` as `ss`.
+    "idna>=3.10",
 ]
 
 [project.scripts]

@@ -9,15 +9,16 @@
  * below when the switch is off, as the real console does. The organisation's theme is the sample
  * `square-co` (radius 0), whatever the organisation the session names.
  */
+import defaults from "@graalsystems/tokens/defaults.json";
 import { SAMPLE_ORG_THEMES } from "./theme-sample";
 
 export const THEME_OFF_COOKIE = "tranibor_mock_theme_off";
 const ORGANISATION = SAMPLE_ORG_THEMES["square-co"]!;
 
-const COLOURS = {
-  light: { surface: "#fcfcfd", raised: "#ffffff", sidebar: "#f9f9fb", line: "#d9d9e0", ink: "#1c2024", "ink-muted": "#60646c", accent: "#5b5bd6", "accent-ink": "#ffffff", "accent-soft": "#f0f1fe" },
-  dark: { surface: "#111113", raised: "#18191b", sidebar: "#0d0d0e", line: "#363a3f", ink: "#edeef0", "ink-muted": "#b0b4ba", accent: "#5b5bd6", "accent-ink": "#ffffff", "accent-soft": "#202248" },
-};
+/** The roles the preview draws, with the design system's own default colours (`@graalsystems/tokens`). */
+const ROLES = ["background", "surface-1", "sidebar", "border", "foreground", "muted-foreground", "primary", "primary-foreground", "primary-subtle"] as const;
+const pick = (mode: Record<string, string>) => Object.fromEntries(ROLES.map((role) => [role, mode[role]!]));
+const COLOURS = { light: pick(defaults.light), dark: pick(defaults.dark) };
 
 function switchedOff(): boolean {
   return typeof document !== "undefined" && document.cookie.split("; ").includes(`${THEME_OFF_COOKIE}=1`);
@@ -55,7 +56,7 @@ export function themeSwitchApi(method: string, path: string, body: unknown): unk
   if (path.endsWith("/apercu") && method === "GET") {
     return {
       items: [
-        { key: "default", label: "Default theme", active: !on, product_name: "Tranibor", radius: { control: 4, surface: 6 }, tokens: COLOURS },
+        { key: "default", label: "Default theme", active: !on, product_name: "Tranibor", radius: { control: 6, surface: 8 }, tokens: COLOURS },
         { key: "organisation", label: "Organisation theme", active: on, product_name: ORGANISATION.product_name, radius: ORGANISATION.radius, tokens: { light: { ...COLOURS.light, ...ORGANISATION.tokens.light }, dark: { ...COLOURS.dark, ...ORGANISATION.tokens.dark } } },
       ],
     };

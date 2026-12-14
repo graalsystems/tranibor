@@ -25,6 +25,7 @@ import type {
   ArtifactGrantCreate,
   ArtifactGrants,
   ArtifactHead,
+  ArtifactPageAddress,
   ArtifactHeadDetail,
   ArtifactHeadPage,
   ArtifactPublish,
@@ -430,6 +431,12 @@ export const assistantsApi = {
     if (IS_MOCK) return (await import("@/mocks/data")).mockArtifactExport(id, version, "md");
     return fileAt(`/artifacts/${enc(id)}/versions/${version}/content`);
   },
+  /**
+   * Where the console frames this version, a page or a diagram, for five minutes (S95-15, ADR 0301 point 6): asked for
+   * each time it is opened. What does not run is an `ApiError` whose problem carries the `code`.
+   */
+  openArtifactPage: (id: string, version: number) =>
+    request<ArtifactPageAddress>(`/artifacts/${enc(id)}/versions/${version}/page`, { method: "POST" }),
   /**
    * The person's own artifacts, the last written first (S95-04, ADR 0295 §6): `kept` narrows to those they kept
    * (or did not), `cursor` asks for the next page.

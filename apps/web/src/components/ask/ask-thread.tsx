@@ -224,7 +224,7 @@ function Question({
         {t("ask.you")}
       </h2>
       <MessageImages conversation={conversation} ids={images} />
-      <div className="ml-auto max-w-[85%] rounded-xl border border-accent-line bg-accent-soft px-4 py-2.5 text-[15px] leading-6 break-words whitespace-pre-wrap text-ink">
+      <div className="ml-auto max-w-[85%] rounded-xl border border-primary-line bg-primary-subtle px-4 py-2.5 text-[15px] leading-6 break-words whitespace-pre-wrap text-ink">
         {spoken(content)}
       </div>
       {at && (
@@ -426,7 +426,7 @@ export function AskThread({
     // Dropping and pasting files on the thread are shortcuts; the paperclip is the keyboard path.
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
-      className={cn("relative mx-auto flex w-full max-w-3xl flex-1 flex-col", dragging && "rounded-md outline-2 outline-offset-4 outline-accent outline-dashed")}
+      className={cn("relative mx-auto flex w-full max-w-3xl flex-1 flex-col", dragging && "rounded-md outline-2 outline-offset-4 outline-primary outline-dashed")}
       data-testid="ask-thread"
       onDragOver={onDragOver}
       onDragLeave={(event) => {
@@ -533,9 +533,11 @@ export function AskThread({
           leaves this space empty, so the box rests at the bottom as it does once the discussion is long. */}
       <div aria-hidden className="flex-1" />
       <Composer
+        key={id}
         sticky
         ref={composer}
         files={{ conversation: id, ticket }}
+        kept={id}
         busy={turn.busy || turn.following}
         onStop={() => void turn.stop()}
         research={{ on: research, onChange: setResearch }}
@@ -547,7 +549,7 @@ export function AskThread({
         tools={
           <>
             <EffortChip value={effortOf(conversation?.effort)} disabled={!idle} onChange={(effort) => void chooseEffort(effort)} />
-            <ModelChip models={models.data} value={conversation?.model ?? null} disabled={!idle} onChange={(model) => void chooseModel(model)} />
+            <ModelChip models={models.data} value={conversation?.model ?? null} started={messages.length > 0} disabled={!idle} onChange={(model) => void chooseModel(model)} />
             <SourcesChip conversation={id} returnTo={`/ask/${id}`} disabled={!idle} />
           </>
         }
@@ -568,12 +570,12 @@ export function AskThread({
             )}
             {idle && <PrepareAnswer onPrepare={prepare} />}
             {effortError && (
-              <p className="px-3 text-xs text-danger" role="alert">
+              <p className="px-3 text-xs text-danger-text" role="alert">
                 {effortError}
               </p>
             )}
             {modelError && (
-              <p className="px-3 text-xs text-danger" role="alert">
+              <p className="px-3 text-xs text-danger-text" role="alert">
                 {modelError}
               </p>
             )}

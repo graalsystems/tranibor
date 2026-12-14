@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -581,17 +582,141 @@ def test_a_title_with_no_latin_letter_still_has_a_stable_name() -> None:
     assert named("別の文書")[0] != name
 
 
+# ───────────────────────── a page and a diagram (S95-15) ─────────────────────────
+
+
+HTML = "<!doctype html><title>Sales</title><p>ZEBRAQUOKKA</p><script>document.title = 'ran'</script>"
+FLOW = "flowchart LR\n  A[Order] --> B[ZEBRAQUOKKA]"
+
+
+@pytest.mark.usefixtures("content_host")
+@pytest.mark.parametrize(
+    ("layout", "type_", "content", "extension"),
+    [("page", "html", HTML, "html"), ("diagram", "mermaid", FLOW, "mmd")],
+)
+async def test_a_page_and_a_diagram_are_kept_as_written_run_and_are_edited(
+    client: AsyncClient,
+    org: str,
+    plugins: Path,
+    upstream: Upstream,
+    store: FakeObjectStore,
+    children: list[str],
+    layout: str,
+    type_: str,
+    content: str,
+    extension: str,
+) -> None:
+    """The content is the file itself, whatever the model put around it; nothing is laid out from it; and the
+    discussion that wrote it read nothing, so the console is given an address to run it at."""
+    fenced = f"```{type_}\n{content}\n```"
+    await _house(client)
+    conversation, _ = await _ask_turn(
+        client,
+        upstream,
+        (
+            "write_artifact",
+            {"name": "Sales.html", "layout": layout, "content": fenced},
+        ),
+        ("edit_artifact", {"name": "Sales", "old": "ZEBRAQUOKKA", "new": "PELICANWALRUS"}),
+    )
+    wrote, edited = _told(upstream)
+    assert wrote.startswith("Wrote `Sales`, version 1.") and "It does not run" not in wrote, wrote
+    assert edited.startswith("Edited `Sales`, now version 2.") and "It does not run" not in edited, edited
+    (artifact,) = (await _answer(client, conversation))["artifacts"]
+    assert (artifact["name"], artifact["layout"], artifact["version"]) == ("sales", layout, 2)
+    assert await _text(client, artifact["id"], 1) == content
+    assert await _text(client, artifact["id"], 2) == content.replace("ZEBRAQUOKKA", "PELICANWALRUS")
+    read = (await client.get(f"{API}/artifacts/{artifact['id']}/versions/2")).json()
+    assert (read["type"], read["provenance"]["tainted"]) == (type_, False)
+    assert children == [], "no Office file is laid out from it"
+    source = await client.get(f"{API}/artifacts/{artifact['id']}/versions/1/export")
+    assert source.text == content
+    assert source.headers["content-disposition"].endswith(f"Sales.{extension}")
+    address = await client.post(f"{API}/artifacts/{artifact['id']}/versions/2/page")
+    assert address.status_code == 200, address.text
+
+
+async def test_the_model_is_told_why_a_page_does_not_run(
+    client: AsyncClient, org: str, plugins: Path, upstream: Upstream
+) -> None:
+    """Kept all the same: the person reads its source and downloads it. Here the deployment has no host."""
+    await _house(client)
+    await _ask_turn(
+        client, upstream, ("write_artifact", {"name": "Sales", "layout": "page", "content": HTML})
+    )
+    (wrote,) = _told(upstream)
+    assert wrote.startswith("Wrote `Sales`, version 1.")
+    assert "It does not run for them, only its source is shown: this deployment declares no host" in wrote
+
+
+@pytest.mark.usefixtures("content_host")
+async def test_a_page_written_after_a_file_was_read_is_not_run(
+    client: AsyncClient, org: str, plugins: Path, upstream: Upstream
+) -> None:
+    """The discussion's mark reaches the address through the revision's provenance (ADR 0301 point 2)."""
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.conversation_web import taint
+
+    await _house(client)
+    conversation, _ = await _ask_turn(client, upstream)
+    async with session_scope(orgs="*") as session:
+        record = await session.get_one(AgentSessionRecord, conversation)
+        assert taint(record, "discussion_file") is True
+    page = {"name": "Sales", "layout": "page", "content": HTML}
+    await _again(client, upstream, conversation, ("write_artifact", page))
+    assert "a page written after a file was read never runs" in _told(upstream)[-1]
+    (artifact,) = (await _answer(client, conversation))["artifacts"]
+    refused = await client.post(f"{API}/artifacts/{artifact['id']}/versions/1/page")
+    assert (refused.status_code, refused.json()["code"]) == (403, "tainted")
+    assert await _text(client, artifact["id"], 1) == HTML
+
+
+async def test_a_diagram_is_bounded_and_the_same_text_in_another_layout_is_another_version(
+    client: AsyncClient, org: str, plugins: Path, upstream: Upstream
+) -> None:
+    from tranibor_api.content.diagram import MAX_CHARS
+
+    long = FLOW + "\n%% " + "x" * MAX_CHARS
+    grown = {"name": "Flow", "old": "Order", "new": "y" * MAX_CHARS}
+    await _house(client)
+    conversation, _ = await _ask_turn(
+        client,
+        upstream,
+        ("write_artifact", {"name": "Flow", "layout": "diagram", "content": long}),
+        ("write_artifact", {"name": "Flow", "layout": "document", "content": FLOW}),
+        ("write_artifact", {"name": "Flow", "layout": "diagram", "content": FLOW}),
+        ("edit_artifact", grown),
+    )
+    told = _told(upstream)
+    assert _refused(told[0], "not created:") and "at most 50000 characters" in told[0]
+    assert "version 1" in told[1] and "version 2" in told[2]
+    assert _refused(told[3], "not edited:") and "over 50000 characters" in told[3]
+    (artifact,) = (await _answer(client, conversation))["artifacts"]
+    versions = (await client.get(f"{API}/artifacts/{artifact['id']}")).json()["versions"]["items"]
+    assert [(v["version"], v["type"]) for v in versions] == [(2, "mermaid"), (1, "markdown")]
+
+
+def test_the_tool_names_the_libraries_a_page_may_load_and_no_other() -> None:
+    from tranibor_api.content import libraries
+    from tranibor_api.services.conversation_documents import WRITE_TOOL
+
+    named = set(re.findall(r"/libs/\S+?\.js", WRITE_TOOL.description))
+    assert named == {f"/libs/{file}" for file in libraries.load()}
+
+
 def test_the_two_definitions_stay_short() -> None:
     """Both definitions join the prefix of every Ask turn (ADR 0295 §5): their size is measured the way
     `tranibor_ask_tool_definition_tokens` measures a connector's (`characters / 4` of the definition as the
-    model reads it), and held under a ceiling. Raising it is a decision: say the new figure in the PR."""
+    model reads it), and held under a ceiling. Raising it is a decision: say the new figure in the PR
+    (380 until S95-15 added the page and the diagram)."""
     from tranibor_api.services.conversation_documents import TOOLS
 
     characters = sum(
         len(json.dumps({"name": tool.name, "description": tool.description, "parameters": tool.parameters}))
         for tool in TOOLS.values()
     )
-    assert characters // 4 <= 380, characters // 4
+    assert characters // 4 <= 470, characters // 4
 
 
 async def test_the_tools_write_a_shared_artifact_and_publish_nothing(

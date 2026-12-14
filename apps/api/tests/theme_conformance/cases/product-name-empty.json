@@ -1,0 +1,15 @@
+{
+  "name": "product-name-empty",
+  "description": "product_name has at least one character",
+  "op": "validate",
+  "theme": {
+    "schema_version": 1,
+    "id": "blank",
+    "product_name": "",
+    "default_mode": "dark",
+    "tokens": {
+      "dark": {},
+      "light": {}
+    }
+  }
+}

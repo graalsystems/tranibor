@@ -9,98 +9,112 @@
 
 import type * as S from "./schemas";
 
-/** #rrggbb only: no var(), no name, no alpha, so it is safe to emit as CSS and measurable for contrast */
+/** Either `#rrggbb` or the strict `oklch(L C H)` form: no var(), no name, no alpha, so it is safe to emit as CSS and measurable for contrast */
 export type ThemeColour = string;
 
-/** Sparse overrides of the console's colour roles (the names are the `--tranibor-*` custom properties of `theme.css` without the prefix). A role left out keeps the console default. */
+/** Sparse overrides of the console's colour roles. The property names are the 101 overridable roles of the graal design system (`--g-<role>`, without the prefix), generated from `@graalsystems/theme`. A role left out keeps the console default. The legacy `--tranibor-*` role names are accepted on input until 0.34.0 and normalised to these names by the API: this contract describes the new names only. */
 export type ThemeTokens = {
-  accent?: ThemeColour;
-  "accent-hover"?: ThemeColour;
-  "accent-ink"?: ThemeColour;
-  "accent-line"?: ThemeColour;
-  "accent-soft"?: ThemeColour;
-  "accent-strong"?: ThemeColour;
-  "agent-ink"?: ThemeColour;
+  agent?: ThemeColour;
+  "agent-foreground"?: ThemeColour;
   "agent-line"?: ThemeColour;
-  "agent-soft"?: ThemeColour;
-  "agent-solid"?: ThemeColour;
-  "cat-1-ink"?: ThemeColour;
+  "agent-subtle"?: ThemeColour;
+  "agent-text"?: ThemeColour;
+  "ansi-black"?: ThemeColour;
+  "ansi-blue"?: ThemeColour;
+  "ansi-bright-black"?: ThemeColour;
+  "ansi-bright-blue"?: ThemeColour;
+  "ansi-bright-cyan"?: ThemeColour;
+  "ansi-bright-green"?: ThemeColour;
+  "ansi-bright-magenta"?: ThemeColour;
+  "ansi-bright-red"?: ThemeColour;
+  "ansi-bright-white"?: ThemeColour;
+  "ansi-bright-yellow"?: ThemeColour;
+  "ansi-cyan"?: ThemeColour;
+  "ansi-green"?: ThemeColour;
+  "ansi-magenta"?: ThemeColour;
+  "ansi-red"?: ThemeColour;
+  "ansi-white"?: ThemeColour;
+  "ansi-yellow"?: ThemeColour;
+  background?: ThemeColour;
+  border?: ThemeColour;
+  "cat-1"?: ThemeColour;
   "cat-1-line"?: ThemeColour;
-  "cat-1-soft"?: ThemeColour;
-  "cat-1-solid"?: ThemeColour;
-  "cat-2-ink"?: ThemeColour;
+  "cat-1-subtle"?: ThemeColour;
+  "cat-1-text"?: ThemeColour;
+  "cat-2"?: ThemeColour;
   "cat-2-line"?: ThemeColour;
-  "cat-2-soft"?: ThemeColour;
-  "cat-2-solid"?: ThemeColour;
-  "cat-3-ink"?: ThemeColour;
+  "cat-2-subtle"?: ThemeColour;
+  "cat-2-text"?: ThemeColour;
+  "cat-3"?: ThemeColour;
   "cat-3-line"?: ThemeColour;
-  "cat-3-soft"?: ThemeColour;
-  "cat-3-solid"?: ThemeColour;
-  "cat-4-ink"?: ThemeColour;
+  "cat-3-subtle"?: ThemeColour;
+  "cat-3-text"?: ThemeColour;
+  "cat-4"?: ThemeColour;
   "cat-4-line"?: ThemeColour;
-  "cat-4-soft"?: ThemeColour;
-  "cat-4-solid"?: ThemeColour;
-  "cat-5-ink"?: ThemeColour;
+  "cat-4-subtle"?: ThemeColour;
+  "cat-4-text"?: ThemeColour;
+  "cat-5"?: ThemeColour;
   "cat-5-line"?: ThemeColour;
-  "cat-5-soft"?: ThemeColour;
-  "cat-5-solid"?: ThemeColour;
-  "cat-6-ink"?: ThemeColour;
+  "cat-5-subtle"?: ThemeColour;
+  "cat-5-text"?: ThemeColour;
+  "cat-6"?: ThemeColour;
   "cat-6-line"?: ThemeColour;
-  "cat-6-soft"?: ThemeColour;
-  "cat-6-solid"?: ThemeColour;
-  "cat-7-ink"?: ThemeColour;
+  "cat-6-subtle"?: ThemeColour;
+  "cat-6-text"?: ThemeColour;
+  "cat-7"?: ThemeColour;
   "cat-7-line"?: ThemeColour;
-  "cat-7-soft"?: ThemeColour;
-  "cat-7-solid"?: ThemeColour;
-  "cat-8-ink"?: ThemeColour;
+  "cat-7-subtle"?: ThemeColour;
+  "cat-7-text"?: ThemeColour;
+  "cat-8"?: ThemeColour;
   "cat-8-line"?: ThemeColour;
-  "cat-8-soft"?: ThemeColour;
-  "cat-8-solid"?: ThemeColour;
+  "cat-8-subtle"?: ThemeColour;
+  "cat-8-text"?: ThemeColour;
+  "chart-1"?: ThemeColour;
+  "chart-2"?: ThemeColour;
+  "chart-3"?: ThemeColour;
+  "chart-4"?: ThemeColour;
+  "chart-5"?: ThemeColour;
   danger?: ThemeColour;
-  "failed-ink"?: ThemeColour;
-  "failed-line"?: ThemeColour;
-  "failed-soft"?: ThemeColour;
-  "failed-solid"?: ThemeColour;
-  focus?: ThemeColour;
+  "danger-foreground"?: ThemeColour;
+  "danger-line"?: ThemeColour;
+  "danger-subtle"?: ThemeColour;
+  "danger-text"?: ThemeColour;
+  foreground?: ThemeColour;
   info?: ThemeColour;
   "info-line"?: ThemeColour;
-  "info-soft"?: ThemeColour;
-  ink?: ThemeColour;
-  "ink-muted"?: ThemeColour;
-  "ink-placeholder"?: ThemeColour;
-  "ink-subtle"?: ThemeColour;
-  inverse?: ThemeColour;
-  "inverse-hover"?: ThemeColour;
-  "inverse-ink"?: ThemeColour;
-  line?: ThemeColour;
-  "line-strong"?: ThemeColour;
-  "neutral-ink"?: ThemeColour;
+  "info-subtle"?: ThemeColour;
+  "info-text"?: ThemeColour;
+  input?: ThemeColour;
+  "muted-foreground"?: ThemeColour;
+  neutral?: ThemeColour;
   "neutral-line"?: ThemeColour;
-  "neutral-soft"?: ThemeColour;
-  "neutral-solid"?: ThemeColour;
-  ok?: ThemeColour;
-  raised?: ThemeColour;
-  "retrying-ink"?: ThemeColour;
-  "retrying-line"?: ThemeColour;
-  "retrying-soft"?: ThemeColour;
-  "retrying-solid"?: ThemeColour;
-  "running-ink"?: ThemeColour;
-  "running-line"?: ThemeColour;
-  "running-soft"?: ThemeColour;
-  "running-solid"?: ThemeColour;
+  "neutral-subtle"?: ThemeColour;
+  "neutral-text"?: ThemeColour;
+  popover?: ThemeColour;
+  primary?: ThemeColour;
+  "primary-foreground"?: ThemeColour;
+  "primary-hover"?: ThemeColour;
+  "primary-line"?: ThemeColour;
+  "primary-subtle"?: ThemeColour;
+  "primary-text"?: ThemeColour;
+  ring?: ThemeColour;
+  scheduled?: ThemeColour;
+  "scheduled-line"?: ThemeColour;
+  "scheduled-subtle"?: ThemeColour;
+  "scheduled-text"?: ThemeColour;
   sidebar?: ThemeColour;
-  "succeeded-ink"?: ThemeColour;
-  "succeeded-line"?: ThemeColour;
-  "succeeded-soft"?: ThemeColour;
-  "succeeded-solid"?: ThemeColour;
-  surface?: ThemeColour;
-  "surface-muted"?: ThemeColour;
-  "surface-sunken"?: ThemeColour;
-  "waiting-ink"?: ThemeColour;
-  "waiting-line"?: ThemeColour;
-  "waiting-soft"?: ThemeColour;
-  "waiting-solid"?: ThemeColour;
-  warn?: ThemeColour;
+  "subtle-foreground"?: ThemeColour;
+  success?: ThemeColour;
+  "success-line"?: ThemeColour;
+  "success-subtle"?: ThemeColour;
+  "success-text"?: ThemeColour;
+  "surface-1"?: ThemeColour;
+  "surface-2"?: ThemeColour;
+  "surface-3"?: ThemeColour;
+  warning?: ThemeColour;
+  "warning-line"?: ThemeColour;
+  "warning-subtle"?: ThemeColour;
+  "warning-text"?: ThemeColour;
 };
 
 /** A file served by the API under /api/v1 (same origin: the console's CSP allows font-src and img-src 'self' only) */
@@ -120,6 +134,8 @@ export type ThemeFont = {
 };
 
 export type Theme = {
+  /** Emitted by `@graalsystems/theme`'s `resolve()`; absent in themes built before the graal design system */
+  schema_version?: 1;
   /** `default` in the community edition */
   id: string;
   /** The wordmark text and the document-title suffix */
@@ -778,6 +794,14 @@ export type OrgConnector = {
   description?: string | null;
   /** where `description` comes from; null when there is none */
   description_source?: "organisation" | "plugin" | "server" | null;
+  /** the name people read (ADR 0292): the organisation's own (`PATCH`), else the title its server announced at its last discovery, else `name`; never an identifier */
+  title?: string;
+  /** where `title` comes from */
+  title_source?: "organisation" | "server" | "name";
+  /** where people open the application behind the connector (ADR 0292): the organisation's own (`PATCH`), else its server's `websiteUrl` when it is `https` */
+  website_url?: string | null;
+  /** where `website_url` comes from; null when there is none */
+  website_url_source?: "organisation" | "server" | null;
   /** when it was declared or installed; `created_by` says by whom */
   created_at?: string | null;
   /** its operations (an MCP server's tools), counted even when `summary` leaves them out */
@@ -970,15 +994,166 @@ export type PushKeys = {
   auth: string;
 };
 
-/** A channel a personal notice may go to (ADR 0246 §4). */
-export type NoticeChannel = "web_push" | "slack" | "email";
+/** A channel a personal notice may go to: `web_push`, the installation's own, or the name of one of the organisation's connectors (ADR 0294 §2). */
+export type NoticeChannel = string;
 
 export type NoticeChannels = {
   org: string;
-  /** First to try first; empty tells the person nothing outside the console. */
+  /** First to try first, among the channels offered; empty tells the person nothing outside the console. */
   channels: Array<NoticeChannel>;
+  /** Every channel the organisation offers its members, in the organisation's order. */
+  offered: Array<NoticeChannelOffer>;
   /** True while the person has written no order of their own. */
   is_default: boolean;
+};
+
+export type NoticeChannelOffer = {
+  channel: NoticeChannel;
+  /** What its type calls itself to a member, for example `Microsoft Teams`; null for Web Push. */
+  label: string | null;
+  /** What the channel still needs from the person: nothing, their account in the chat tool linked and verified, or a device registered for Web Push. */
+  reach: "ready" | "link_account" | "no_device";
+};
+
+export type NoticeConnectorSetting = {
+  /** The organisation's connector, by name. */
+  connector: string;
+  /** `missing`: it no longer exists; `incomplete`: it lacks the secret it sends with. Only a `ready` one is offered to the members. */
+  state: "ready" | "missing" | "incomplete";
+  /** `<kind>/<type>`, for example `chat/teams`; null when it no longer exists. */
+  connector_type: string | null;
+  /** What its type calls itself to a member. */
+  label: string | null;
+  /** The connector type through which a member proves their account in the tool; null for one that needs no account. */
+  sign_in_type: string | null;
+  /** Whether the organisation has such a sign-in connector; null where none is needed. */
+  members_can_link: boolean | null;
+};
+
+/** A connector type of the installation that can tell a person (ADR 0294 §1). */
+export type NoticeProvider = {
+  connector_type: string;
+  label: string;
+  /** The secret it cannot send without; null when it may send without one. */
+  needs: string | null;
+  /** The fields of the type that play no part in a notice. */
+  elsewhere: Array<string>;
+  /** `email`: the address the member signs in with; `account`: their own verified linked account. */
+  reaches: "email" | "account";
+};
+
+export type NoticeConnectors = {
+  org: string;
+  /** Whether the installation sends Web Push; the operator's setting, not the organisation's. */
+  web_push: boolean;
+  /** In the order a member with no order of their own is told. */
+  offered: Array<NoticeConnectorSetting>;
+  /** The organisation's other connectors that can tell a person. */
+  available: Array<NoticeConnectorSetting>;
+  providers: Array<NoticeProvider>;
+};
+
+/** The connectors offered, whole and in order, each once: one left out is no longer offered. */
+export type NoticeConnectorsPut = {
+  connectors: Array<string>;
+};
+
+/** A place several people read: one of the organisation's connectors, or a project's own webhook. One of the two. */
+export type NoticeDestination = {
+  name: string;
+  connector?: string | null;
+  /** A URL that takes the signed document of `notice-webhook.schema.json`, in place of a connector. A project only, and only to a host the organisation's egress list opens. */
+  webhook?: string | null;
+  /** what the connector's type asks to know where to post (`target_schema`) */
+  target?: {
+    [key: string]: unknown;
+  };
+};
+
+/** Every rule that matches applies; a destination named by two is told once. */
+export type NoticeRule = {
+  /** an event (`finding.recorded`), a family (`finding.*`) or every event (`*`) */
+  events: Array<string>;
+  /** narrows `finding.recorded` to this severity and above */
+  min_severity?: "low" | "medium" | "high" | "critical" | null;
+  to: Array<string>;
+};
+
+export type NoticeEventView = {
+  name: string;
+  label: string;
+};
+
+export type NoticePlaceConnector = {
+  connector: string;
+  connector_type: string;
+  label: string;
+  /** the JSON Schema of a destination's `target` */
+  target_schema: {
+    [key: string]: unknown;
+  };
+  /** false while it lacks the secret it sends with: a destination that names it is refused */
+  ready: boolean;
+};
+
+export type NoticeOptions = {
+  events: Array<NoticeEventView>;
+  connectors: Array<NoticePlaceConnector>;
+  own_connector: boolean;
+  /** the project's webhooks that have their signing key; nothing leaves for another */
+  signed_webhooks?: Array<string>;
+};
+
+/** Shown once, by the call that minted it. */
+export type NoticeSigningKey = {
+  key: string;
+  version: number;
+};
+
+export type OrgNoticeRules = {
+  destinations: Array<NoticeDestination>;
+  rules: Array<NoticeRule>;
+  events: Array<NoticeEventView>;
+  connectors: Array<NoticePlaceConnector>;
+};
+
+export type OrgNoticeRulesPut = {
+  destinations?: Array<NoticeDestination>;
+  rules?: Array<NoticeRule>;
+};
+
+export type NoticeRecord = {
+  id: string;
+  event: string;
+  /** empty when no rule chose one */
+  destination: string;
+  title: string;
+  line: string;
+  url: string;
+  /** `moot`: the decision it asked for was taken first; `unrouted`: no rule chose a destination */
+  status: "queued" | "sent" | "moot" | "undelivered" | "unrouted";
+  attempts: number;
+  outcome: string | null;
+  /** the class of the last error, never a body */
+  error: string | null;
+  created_at: string;
+  closed_at: string | null;
+};
+
+export type NoticeRecordList = {
+  items: Array<NoticeRecord>;
+};
+
+export type NoticeDestinationTest = {
+  outcome: "sent" | "not_reachable" | "failed";
+  /** why it did not leave; never a secret */
+  detail?: string | null;
+};
+
+export type NoticeConnectorTest = {
+  /** `link_account`: the caller has no verified account in the tool; `not_reachable`: the tool refuses them, for example a Teams bot not installed for them; `failed`: refused or unreachable. `detail` says why. */
+  outcome: "sent" | "link_account" | "not_reachable" | "failed";
+  detail?: string | null;
 };
 
 export type NoticeChannelsPut = {
@@ -1049,6 +1224,27 @@ export type MyConnectorSecret = {
 
 export type MyConnectorSecretList = {
   items: Array<MyConnectorSecret>;
+};
+
+export type LentSubscriptionValue = {
+  /** The caller's own subscription token, as the provider's sign-in printed it; sealed at rest and never returned (ADR 0297). */
+  value: string;
+};
+
+/** Whether the caller lent their subscription of a provider to the platform's executors, and since when (ADR 0297). Never a value. */
+export type MyLentSubscription = {
+  /** the provider's name; today `anthropic` */
+  provider: string;
+  /** Whether the caller lent one in this organisation. */
+  lent: boolean;
+  /** When the caller last lent or replaced it; null when none is lent. */
+  updated_at?: string | null;
+};
+
+export type MyLentSubscriptionList = {
+  /** Whether a subscription can be lent here now. False: the operator turned it off, and what is listed serves no run and can only be withdrawn. */
+  open: boolean;
+  items: Array<MyLentSubscription>;
 };
 
 export type ConnectorMemberSecretHolder = {
@@ -1253,6 +1449,10 @@ export type OrgConnectorCreate = {
   availability?: ConnectorAvailability;
   /** what it is for, in one sentence (OR-1204-22) */
   description?: string | null;
+  /** the name people read (ADR 0292); without it, its server's title or `name` shows */
+  title?: string | null;
+  /** where people open the application behind it, `http` or `https` (ADR 0292); without it, its server's `websiteUrl` */
+  website_url?: string | null;
   /** open the hosts this needs in the organisation's egress allowlist, in the same call (S39-22); needs `tools:grant`. Without it a missing host is a 409 `egress_required` */
   allow_egress?: boolean;
 };
@@ -1272,6 +1472,10 @@ export type OrgConnectorUpdate = {
   availability?: ConnectorAvailability | null;
   /** what it is for, in one sentence (OR-1204-22); an empty text clears it, and the plugin's or the server's description shows again. Alone, it changes nothing else: the configuration, the secrets and the state stay */
   description?: string | null;
+  /** the name people read (ADR 0292); an empty text clears it, and its server's title or `name` shows again. `name` never changes. Alone, it changes nothing else */
+  title?: string | null;
+  /** where people open the application behind it, `http` or `https` (ADR 0292); an empty text clears it, and its server's `websiteUrl` shows again */
+  website_url?: string | null;
   /** open the hosts this needs in the organisation's egress allowlist, in the same call (S39-22); needs `tools:grant`. Without it a missing host is a 409 `egress_required` */
   allow_egress?: boolean;
   /** the groups whose members may configure this connector (ADR 0279); the organisation's administrator only; `[]` clears them */
@@ -2314,15 +2518,24 @@ export type ConversationReport = {
 export type AgentTurnUsage = {
   /** The model the conversation calls (its profile or alias, as the gateway knows it). */
   model?: string | null;
-  /** The provider's model the gateway reported for the turn, when it said one. */
+  /** The provider's model behind it: what the organisation's catalogue names (`provider_model`), else what the gateway reported for the turn, when it said one. */
   provider_model?: string | null;
+  /** The prompt tokens of every model call of the turn, added up: each call sends the whole context again. */
   input_tokens?: number;
+  /** S63-140: of `input_tokens`, those the provider read from its prompt cache; null on a turn that predates it. */
+  cache_read_tokens?: number | null;
+  /** S63-140: of `input_tokens`, those the provider wrote to its prompt cache; null on a turn that predates it. */
+  cache_write_tokens?: number | null;
+  /** S63-140: how many times the turn called its model; null on a turn that predates it. */
+  model_calls?: number | null;
   output_tokens?: number;
   tool_calls?: number;
   /** The turn's spend as the gateway booked it; null when it could not be read back. */
   cost_usd?: number | null;
   /** From the turn's start to its settlement, in seconds. */
   duration_s?: number | null;
+  /** S63-140: what filled the model's context at the last call of the turn that was measured (ADR 0141); null when none was. */
+  context?: ContextBreakdown | null;
 };
 
 /** A request the assistant left a draft for in a turn (S63-64): ids only. */
@@ -4158,6 +4371,10 @@ export type AskLeftOut = {
 /** One connector of the organisation as the "MCP servers Ask can use" table shows it (S63-118, ADR 0277). */
 export type AskConnector = {
   name: string;
+  /** the name people read (ADR 0292): the organisation's own, else its server's title, else `name` */
+  title: string;
+  /** where people open the application behind it (ADR 0292) */
+  website_url?: string | null;
   description?: string | null;
   /** how Ask would call it, always as the person; null when it cannot (see `not_offerable`) */
   identity?: "user_exchange" | "user_consent" | null;
@@ -5760,6 +5977,8 @@ export type Org = {
   start_workflows?: "person" | "bound";
   /** which revisions of an artifact a person holds may be shared (S95-05, ADR 0295 §10), the organisation setting `artifacts.sharing`: `all` (the default), `not_restricted` (only a revision that is not restricted) or `off` (none). Read on every share, every publish and every read of a shared artifact (S95-06): turning it down stops what was shared before, and the grants stay. */
   artifacts_sharing?: "all" | "not_restricted" | "off";
+  /** which pages and diagrams a model wrote run in the console's frame, where the deployment declares a content origin (S95-15, ADR 0301 points 2 and 11), the organisation setting `artifacts.pages`: `not_sourced` (the default: only a version whose recorded provenance names no source outside the discussion; an output of a run counts as made from one), `all` (those made from such sources as well: a page that runs can send out what it shows) or `off` (none: an `html` artifact is a download and a `mermaid` one is text). A restricted, tainted, handed or unrecorded one runs with none of them. Read when a page's address is asked for and at every request for the page: turning it down stops an address already given. A stored value that is none of the three is `off`. */
+  artifacts_pages?: "all" | "not_sourced" | "off";
   /** the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins. */
   language?: "en" | "fr" | null;
   /** how often the organisation's MCP connectors are discovered again without a person, in seconds, when it chose longer than the deployment (ADR 0254 §4); null follows the deployment's `TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S`. */
@@ -5787,6 +6006,8 @@ export type OrgUpdate = {
   start_workflows?: "person" | "bound" | null;
   /** which revisions of a person's artifacts may be shared (S95-05, ADR 0295 §10); org_admin only (403 otherwise). Absent: unchanged; `all`, `not_restricted` or `off`: the choice; null: back to the default, `all`. Audited in `org.update`. */
   artifacts_sharing?: "all" | "not_restricted" | "off" | null;
+  /** which pages and diagrams run in the console's frame (S95-15, ADR 0301 point 11); org_admin only (403 otherwise). Absent: unchanged; `all`, `not_sourced` or `off`: the choice; null: back to the default, `not_sourced`. Audited in `org.update`. */
+  artifacts_pages?: "all" | "not_sourced" | "off" | null;
   /** the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`. */
   language?: "en" | "fr" | null;
   /** how often its MCP connectors are discovered again without a person, in seconds (ADR 0254 §4); org_admin only (403 otherwise). Shorter than the deployment's interval changes nothing: the deployment's holds. Absent: unchanged; null: back to the deployment's. Audited in `org.update`. */
@@ -5979,7 +6200,10 @@ export type ConversationModelList = {
 /** One MCP server Ask may use in a discussion, as the person's own (S63-118, ADR 0277). */
 export type ConversationSource = {
   connector: string;
+  /** the name people read (ADR 0292): the organisation's own, else its server's title, else `connector` */
   title: string;
+  /** where the person opens the application behind the source (ADR 0292) */
+  website_url?: string | null;
   /** how Ask calls it for this person */
   identity: "user_exchange" | "user_consent";
   /** `ready`; `connect` (no account yet, or the sign-in no longer reaches it); `reconnect` (an account whose source's settings changed or whose grant the source ended) */
@@ -6316,6 +6540,12 @@ export type SubjectErasure = {
   conversations_deleted?: number;
   /** The artifacts of the task runs whose reads were about the subject, deleted. */
   task_artifacts_erased?: number;
+  /** `export`: how many revisions of people's artifacts an erasure would delete, the copies of the outputs of the task runs that read about the subject included (ADR 0295 points 12 and 14). A number, never a list: an artifact is its owner's alone. */
+  person_artifact_revisions?: number;
+  /** `erase`: the revisions of people's artifacts written in a discussion once it had read about the subject, and the copies of the outputs of the task runs that read about it, deleted. */
+  person_artifact_revisions_erased?: number;
+  /** `erase`: of the artifacts those revisions belonged to, those left with no revision, deleted with their grants. */
+  person_artifacts_erased?: number;
 };
 
 export type UserErasure = {
@@ -6323,6 +6553,7 @@ export type UserErasure = {
   memory_stores: number;
   memory_facts: number;
   memory_profiles: number;
+  /** What the other holders of a person's data removed, by name: `connected_accounts`, `delegations`, `task_subscriptions`, `task_artifacts`, and of the person's artifacts (ADR 0295 points 12 and 14) `artifacts`, `artifact_copies` (copies of work items' outputs, in the whole organisation), `artifact_revisions`, `artifact_files`, `artifact_grants`, `artifact_grants_received`, `artifact_reads`. */
   others?: {
     [key: string]: number;
   };
@@ -6474,18 +6705,20 @@ export type AssistantNeed = {
 };
 
 /** A kind the organisation's search reads (ADR 0266), in the order the console shows them. */
-export type SearchKind = "project" | "work_item" | "agent" | "assistant" | "workflow" | "skill" | "knowledge_base" | "connector" | "member";
+export type SearchKind = "project" | "work_item" | "artifact" | "agent" | "assistant" | "workflow" | "skill" | "knowledge_base" | "connector" | "member";
 
 /** One item found, enough to name it and open its page. */
 export type SearchHit = {
   kind: SearchKind;
-  /** what the item's page is addressed by: a slug, a name, an id (a work item, a member's user id) */
+  /** what the item's page is addressed by: a slug, a name, an id (a work item, an artifact, a member's user id) */
   key: string;
   title: string;
-  /** a second line: a work item's key and state, a description, a member's e-mail */
+  /** a second line: a work item's key and state, a description, a member's e-mail; the layout of an artifact of the caller's own, the display name of who shared one with them (null when they have none, never an address) */
   detail?: string | null;
   /** the project the item lives in (a work item, a workflow) */
   project?: string | null;
+  /** the layout of an artifact of the caller's own, which `detail` repeats as a word: a client names it in the reader's language. Null for every other hit, one shared with the caller included, whose `detail` is a person's name */
+  layout?: "document" | "slides" | "sheet" | "page" | "diagram" | null;
 };
 
 export type SearchGroup = {
@@ -8755,7 +8988,7 @@ export type ArtifactHead = {
   name: string;
   title?: string | null;
   /** How the content is laid out: a fact of display, not a type. */
-  layout?: "document" | "slides" | "sheet" | null;
+  layout?: "document" | "slides" | "sheet" | "page" | "diagram" | null;
   /** The id of the discussion that first wrote it; it may name a discussion that no longer exists. For a copy of a work item's output (S95-11), `work-item:<id>`. */
   origin: string;
   /** S95-11 (ADR 0295 §14): the ticket's output it was copied from; null for what an assistant wrote. A reader is not told it. */
@@ -8796,7 +9029,7 @@ export type MessageArtifact = {
   title?: string | null;
   /** The version this answer wrote; the artifact may have later ones. */
   version: number;
-  layout?: "document" | "slides" | "sheet" | null;
+  layout?: "document" | "slides" | "sheet" | "page" | "diagram" | null;
   /** Whether this version was written after the discussion read a restricted source (S95-05, ADR 0295 §10). */
   restricted?: boolean;
 };
@@ -8816,7 +9049,7 @@ export type ArtifactHeadDetail = {
   access?: "owner";
   name: string;
   title?: string | null;
-  layout?: "document" | "slides" | "sheet" | null;
+  layout?: "document" | "slides" | "sheet" | "page" | "diagram" | null;
   origin: string;
   /** S95-11 (ADR 0295 §14): the ticket's output it was copied from; null for what an assistant wrote. A reader is not told it. */
   source?: ArtifactTicketSource | null;
@@ -8858,7 +9091,7 @@ export type SharedArtifact = {
   /** The title it had when the version was published, or its name: a version the owner wrote since and has not published does not change it. */
   title: string;
   /** The layout it had when the version was published. */
-  layout?: "document" | "slides" | "sheet" | null;
+  layout?: "document" | "slides" | "sheet" | "page" | "diagram" | null;
   owner: ArtifactOwner;
   /** The one version the caller reads. */
   published_version: number;
@@ -8883,7 +9116,7 @@ export type SharedArtifactDetail = {
   id: string;
   access: "reader";
   title: string;
-  layout?: "document" | "slides" | "sheet" | null;
+  layout?: "document" | "slides" | "sheet" | "page" | "diagram" | null;
   owner: ArtifactOwner;
   published_version: number;
   published_at?: string | null;
@@ -8937,6 +9170,23 @@ export type ArtifactPublish = {
   source_version?: number | null;
   /** The second confirmation a restricted version takes (ADR 0295 §10). */
   confirm_restricted?: boolean;
+};
+
+/** Where the console frames one revision that runs (S95-15, ADR 0301 point 6). Never kept: a new one is asked for each time the page is opened. */
+export type ArtifactPageAddress = {
+  /** On the deployment's content origin. */
+  url: string;
+  expires_at: string;
+};
+
+/** The body of a page that does not run (S95-15, ADR 0301): `code` says why, for a console that names the reason. */
+export type ArtifactPageRefused = {
+  type: string;
+  title: string;
+  status: number;
+  detail?: string;
+  instance?: string;
+  code?: "not_a_page" | "no_content_origin" | "pages_off" | "restricted" | "tainted" | "provenance_unknown" | "handed_file" | "sourced" | "too_large" | "no_browser_session" | "altered" | "too_many";
 };
 
 /** The body of a refused share or publish (S95-06, ADR 0295 §10): `code` says why, for a dialog that names the reason. */
@@ -9309,6 +9559,13 @@ export interface Operations {
     /** the source revision the image was built from; null when the build did not record it */
     revision: string | null;
   };
+  /** whether a page written by a model (an `html` or `mermaid` artifact) can run on this deployment (ADR 0301 point 3), and what is missing when it cannot */
+  pages?: {
+    /** the deployment declares a content origin */
+    available: boolean;
+    /** null when pages can run. `no_content_origin`: the deployment declares no host of its own for them (`TRANIBOR_CONTENT_ORIGIN`), so an html artifact is a download and a diagram is text */
+    reason: "no_content_origin" | null;
+  };
   /** the user documentation's base URL, without a trailing slash (`TRANIBOR_DOCS_URL`, `https://graal.systems/en/docs/agentic-platform` by default): the console's help and "Learn more" links append a page's slug to it (S62-11) */
   docs_url?: string;
 } };
@@ -9388,6 +9645,8 @@ export interface Operations {
   getOrgEgress: { method: "GET"; path: "/orgs/{org}/egress"; body: never; response: EgressOverview };
   getOrgGroup: { method: "GET"; path: "/orgs/{org}/groups/{slug}"; body: never; response: OrgGroup };
   getOrgModelProvider: { method: "GET"; path: "/orgs/{org}/providers/{name}"; body: never; response: ModelProvider };
+  getOrgNoticeConnectors: { method: "GET"; path: "/orgs/{org}/notice-connectors"; body: never; response: NoticeConnectors };
+  getOrgNoticeRules: { method: "GET"; path: "/orgs/{org}/notice-rules"; body: never; response: OrgNoticeRules };
   getOrgSaml: { method: "GET"; path: "/orgs/{org}/saml"; body: never; response: SamlProvider };
   getOrgSecurity: { method: "GET"; path: "/orgs/{org}/security"; body: never; response: OrgSecurity };
   getOutboundProxy: { method: "GET"; path: "/orgs/{org}/outbound-proxy"; body: never; response: OutboundProxyState };
@@ -9410,6 +9669,7 @@ export interface Operations {
   getProjectMemoryOverview: { method: "GET"; path: "/orgs/{org}/memory/projects"; body: never; response: MemoryOverview };
   getProjectModels: { method: "GET"; path: "/projects/{id}/models"; body: never; response: ProjectModels };
   getProjectNetwork: { method: "GET"; path: "/projects/{id}/network"; body: never; response: ProjectNetwork };
+  getProjectNoticeOptions: { method: "GET"; path: "/projects/{id}/notice-options"; body: never; response: NoticeOptions };
   getProjectReadiness: { method: "GET"; path: "/projects/{id}/readiness"; body: never; response: ProjectReadiness };
   getProjectTools: { method: "GET"; path: "/projects/{id}/tools"; body: never; response: {
   allows_all: boolean;
@@ -9530,6 +9790,7 @@ export interface Operations {
   [key: string]: unknown;
 }; response: WebhookAck };
   keepArtifact: { method: "PUT"; path: "/artifacts/{id}/keep"; body: never; response: ArtifactHead };
+  lendMySubscription: { method: "PUT"; path: "/me/lent-subscriptions/{provider}"; body: LentSubscriptionValue; response: MyLentSubscription };
   listActions: { method: "GET"; path: "/projects/{id}/actions"; body: never; response: ActionPage };
   listAdminSections: { method: "GET"; path: "/ui/admin-sections"; body: never; response: Array<S.UiManifest> };
   listAgentCapabilityRequests: { method: "GET"; path: "/orgs/{org}/agents/{slug}/capability-requests"; body: never; response: CapabilitiesAsked };
@@ -9587,6 +9848,7 @@ export interface Operations {
   listMyDelegations: { method: "GET"; path: "/me/delegations"; body: never; response: DelegationList };
   listMyEventRules: { method: "GET"; path: "/me/event-rules"; body: never; response: EventRuleList };
   listMyInbox: { method: "GET"; path: "/me/inbox"; body: never; response: InboxList };
+  listMyLentSubscriptions: { method: "GET"; path: "/me/lent-subscriptions"; body: never; response: MyLentSubscriptionList };
   listMyLinkedAccounts: { method: "GET"; path: "/me/linked-accounts"; body: never; response: MyLinkedAccounts };
   listMyPasskeys: { method: "GET"; path: "/me/passkeys"; body: never; response: PasskeyList };
   listMyPending: { method: "GET"; path: "/me/pending"; body: never; response: PendingList };
@@ -9605,6 +9867,7 @@ export interface Operations {
   listOrgGroupMembers: { method: "GET"; path: "/orgs/{org}/groups/{slug}/members"; body: never; response: OrgGroupMemberList };
   listOrgGroups: { method: "GET"; path: "/orgs/{org}/groups"; body: never; response: OrgGroupList };
   listOrgModelProviders: { method: "GET"; path: "/orgs/{org}/providers"; body: never; response: ModelProviderPage };
+  listOrgNotices: { method: "GET"; path: "/orgs/{org}/notices"; body: never; response: NoticeRecordList };
   listOrgs: { method: "GET"; path: "/orgs"; body: never; response: OrgPage };
   listOutpostCalls: { method: "GET"; path: "/orgs/{org}/outposts/{slug}/calls"; body: never; response: OutpostCallPage };
   listOutpostEnrolments: { method: "GET"; path: "/orgs/{org}/outposts/{slug}/enrolments"; body: never; response: OutpostEnrolmentList };
@@ -9622,6 +9885,7 @@ export interface Operations {
   listProcedures: { method: "GET"; path: "/procedures"; body: never; response: Array<ProcedureSummary> };
   listProjectAgents: { method: "GET"; path: "/projects/{id}/agents"; body: never; response: ProjectAgentPage };
   listProjectMemories: { method: "GET"; path: "/projects/{id}/memories"; body: never; response: MemoryStorePage };
+  listProjectNotices: { method: "GET"; path: "/projects/{id}/notices"; body: never; response: NoticeRecordList };
   listProjectOperations: { method: "GET"; path: "/projects/{id}/operations"; body: never; response: ProjectOperationPage };
   listProjectOrgConnectors: { method: "GET"; path: "/projects/{id}/org-connectors"; body: never; response: ProjectOrgConnectorPage };
   listProjectRequirements: { method: "GET"; path: "/projects/{id}/requirements"; body: never; response: Array<ProjectRequirement> };
@@ -9649,12 +9913,15 @@ export interface Operations {
   listWorkflowVersions: { method: "GET"; path: "/projects/{id}/workflows/{name}/versions"; body: never; response: WorkflowDefPage };
   listWorkflows: { method: "GET"; path: "/projects/{id}/workflows"; body: never; response: WorkflowSummaryPage };
   mintMyEmbedToken: { method: "POST"; path: "/me/assistants/{org}/{slug}/embed-token"; body: never; response: EmbedToken };
+  mintNoticeSigningKey: { method: "POST"; path: "/projects/{id}/notice-destinations/{destination}/signing-key"; body: never; response: NoticeSigningKey };
   nextAgentSessionSocketFrames: { method: "GET"; path: "/internal/agent-sessions/{id}/socket/next"; body: never; response: AgentSessionSocketNext };
   nextAgentSessionTurn: { method: "GET"; path: "/internal/agent-sessions/{id}/turns/next"; body: never; response: AgentSessionTurn };
   offerAskConnector: { method: "PUT"; path: "/orgs/{org}/ask/connectors/{name}"; body: AskConnectorOffer; response: AskConnector };
   offerWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/offer"; body: WorkItemOffer; response: WorkItem };
+  openArtifactPage: { method: "POST"; path: "/artifacts/{id}/versions/{version}/page"; body: never; response: ArtifactPageAddress };
   openMyAssistantConversation: { method: "POST"; path: "/me/assistants/{org}/{slug}/conversations"; body: AssistantConversationOpen; response: Conversation };
   openMyConversation: { method: "POST"; path: "/me/conversations"; body: MyConversationOpen; response: Conversation };
+  openWorkItemArtifactPage: { method: "POST"; path: "/work-items/{id}/artifacts/{ref}/page"; body: never; response: ArtifactPageAddress };
   pauseMyRunner: { method: "POST"; path: "/me/runners/{org}/pause"; body: never; response: PersonalRunner };
   pauseOutpost: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/pause"; body: never; response: Outpost };
   pinProjectAgent: { method: "PUT"; path: "/projects/{id}/agents/{slug}"; body: ProjectAgentPut; response: ProjectAgent };
@@ -9712,6 +9979,8 @@ export interface Operations {
   putMyNoticeChannels: { method: "PUT"; path: "/me/notice-channels"; body: NoticeChannelsPut; response: NoticeChannels };
   putMyTaskSubscription: { method: "PUT"; path: "/me/assistants/{org}/{slug}/tasks/{task}"; body: TaskSubscriptionPut; response: TaskSubscription };
   putNamedWorkflow: { method: "PUT"; path: "/projects/{id}/workflows/{name}"; body: WorkflowPut; response: WorkflowDef };
+  putOrgNoticeConnectors: { method: "PUT"; path: "/orgs/{org}/notice-connectors"; body: NoticeConnectorsPut; response: NoticeConnectors };
+  putOrgNoticeRules: { method: "PUT"; path: "/orgs/{org}/notice-rules"; body: OrgNoticeRulesPut; response: OrgNoticeRules };
   putOutboundProxy: { method: "PUT"; path: "/orgs/{org}/outbound-proxy"; body: OutboundProxyPut; response: OutboundProxyState };
   putPolicy: { method: "PUT"; path: "/projects/{id}/policy"; body: PolicyPut; response: PolicyDef };
   putPolicyCeiling: { method: "PUT"; path: "/orgs/{org}/policy-ceiling"; body: PolicyCeilingPut; response: PolicyCeilingState };
@@ -9839,8 +10108,11 @@ export interface Operations {
   testMcpGateway: { method: "POST"; path: "/orgs/{org}/mcp-gateway/test"; body: McpGatewayTestRequest; response: McpGatewayTest };
   testMyPushSubscription: { method: "POST"; path: "/me/push-subscriptions/{id}/test"; body: never; response: void };
   testOrgModelProvider: { method: "POST"; path: "/orgs/{org}/providers/{name}/test"; body: never; response: ModelProviderTest };
+  testOrgNoticeConnector: { method: "POST"; path: "/orgs/{org}/notice-connectors/{connector}/test"; body: never; response: NoticeConnectorTest };
+  testOrgNoticeDestination: { method: "POST"; path: "/orgs/{org}/notice-destinations/{destination}/test"; body: never; response: NoticeDestinationTest };
   testOutboundProxy: { method: "POST"; path: "/orgs/{org}/outbound-proxy/test"; body: never; response: OutboundProxyTest };
   testPlatformModelProvider: { method: "POST"; path: "/platform/providers/{name}/test"; body: never; response: ModelProviderTest };
+  testProjectNoticeDestination: { method: "POST"; path: "/projects/{id}/notice-destinations/{destination}/test"; body: never; response: NoticeDestinationTest };
   theme: { method: "GET"; path: "/theme"; body: never; response: Theme };
   tightenProjectOperation: { method: "PUT"; path: "/projects/{id}/operations/{connector}/{operation}"; body: ProjectOperationPut; response: ProjectOperation };
   transferAgentOwnership: { method: "POST"; path: "/orgs/{org}/agents/{slug}/owner"; body: AgentOwnerChange; response: Agent };
@@ -9885,6 +10157,7 @@ export interface Operations {
   validateWorkflow: { method: "POST"; path: "/workflows/validate"; body: WorkflowValidateRequest; response: WorkflowValidation };
   watchAgent: { method: "PUT"; path: "/orgs/{org}/agents/{slug}/watch"; body: AgentWatchPut; response: AgentSocial };
   withdrawAskConnector: { method: "DELETE"; path: "/orgs/{org}/ask/connectors/{name}"; body: never; response: void };
+  withdrawMySubscription: { method: "DELETE"; path: "/me/lent-subscriptions/{provider}"; body: never; response: void };
 }
 
 export type OperationId = keyof Operations;

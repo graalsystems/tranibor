@@ -259,6 +259,18 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.artifactsSharing.meaning.off": "Personne ne partage d’artefact, et personne ne lit ceux qui étaient déjà partagés.", // lang: fr-ok
   "admin.artifactsSharing.save": "Enregistrer le partage des artefacts", // lang: fr-ok
   "admin.artifactsSharing.saved": "Partage des artefacts enregistré", // lang: fr-ok
+  "admin.artifactsPages.title": "Exécution des pages", // lang: fr-ok
+  "admin.artifactsPages.intro": "Ask et les étapes d’un workflow peuvent écrire une page (un tableau de bord, un graphique) ou un diagramme. La console l’exécute dans un cadre qui ne peut lire ni la session, ni la console, ni la plateforme. Le réglage est lu à chaque ouverture d’une page.", // lang: fr-ok
+  "admin.artifactsPages.label": "Pages et diagrammes", // lang: fr-ok
+  "admin.artifactsPages.option.not_sourced": "Exécuter ce qui vient de la seule discussion", // lang: fr-ok
+  "admin.artifactsPages.option.all": "Exécuter aussi ce qui vient de sources", // lang: fr-ok
+  "admin.artifactsPages.option.off": "Jamais exécutés", // lang: fr-ok
+  "admin.artifactsPages.meaning.not_sourced": "Une page s’exécute quand une personne le demande et un diagramme est dessiné aussitôt, si leur version n’est tirée que des mots de la discussion : ni connecteur, ni base de connaissances, ni page web, ni ticket, ni fichier. Ce qu’une étape de workflow a écrit compte comme tiré d’une source.", // lang: fr-ok
+  "admin.artifactsPages.meaning.all": "Une page qui s’exécute peut envoyer ce qu’elle montre, et aucun navigateur ne l’empêche : ne choisissez ceci que si ce que contiennent vos connecteurs, vos bases de connaissances et vos tickets peut sortir. Ce qui a été écrit après la lecture de contenu restreint ou d’un fichier ne s’exécute toujours pas.", // lang: fr-ok
+  "admin.artifactsPages.meaning.off": "Personne n’exécute de page ni ne voit de diagramme dessiné : chacun est montré par sa source et se télécharge.", // lang: fr-ok
+  "admin.artifactsPages.noHost": "Ce déploiement ne déclare pas d’hôte pour les pages (`TRANIBOR_CONTENT_ORIGIN`) : rien ne s’exécute, quel que soit ce choix.", // lang: fr-ok
+  "admin.artifactsPages.save": "Enregistrer", // lang: fr-ok
+  "admin.artifactsPages.saved": "Enregistré", // lang: fr-ok
   "admin.toolScripts.option.default": "Valeur par défaut du déploiement", // lang: fr-ok
   "admin.toolScripts.option.enabled": "Activés", // lang: fr-ok
   "admin.toolScripts.option.disabled": "Désactivés", // lang: fr-ok
@@ -327,12 +339,8 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.group.remove": "Retirer", // lang: fr-ok
   "admin.group.removeWho": "Retirer {email}", // lang: fr-ok
   "admin.group.addTitle": "Ajouter un membre", // lang: fr-ok
-  "admin.group.readingOrgMembers": "les membres de l'organisation", // lang: fr-ok
-  "admin.group.search": "Rechercher des personnes", // lang: fr-ok
   "admin.group.searchPlaceholder": "adresse e-mail", // lang: fr-ok
   "admin.group.memberOfOrg": "Membre de l'organisation", // lang: fr-ok
-  "admin.group.choose": "Choisissez une personne…", // lang: fr-ok
-  "admin.group.everyoneIn": "Tout le monde en fait déjà partie", // lang: fr-ok
   "admin.group.add": "Ajouter au groupe", // lang: fr-ok
   "admin.egressModal.honest":
     "Tranibor ne peut pas modifier la politique réseau du cluster : il ne détient aucun accès au dépôt de la plateforme et ne doit pas en détenir.", // lang: fr-ok
@@ -1379,6 +1387,13 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.detail.fromServer":
     "Telle que son serveur se décrit. Écrivez la vôtre pour la remplacer.", // lang: fr-ok
   "admin.connectors.detail.editDescription": "Modifier la description", // lang: fr-ok
+  "admin.connectors.detail.name": "Nom", // lang: fr-ok
+  "admin.connectors.detail.rename": "Renommer ou lier", // lang: fr-ok
+  "admin.connectors.detail.displayName": "Nom affiché", // lang: fr-ok
+  "admin.connectors.detail.link": "Lien vers l'application", // lang: fr-ok
+  "admin.connectors.detail.namingHelp":
+    "Laissez un champ vide pour reprendre ce que son serveur annonce. Le nom technique, {name}, ne change pas : les outils et les adresses l'utilisent.", // lang: fr-ok
+  "admin.connectors.detail.saveNaming": "Enregistrer le nom et le lien", // lang: fr-ok
   "admin.connectors.detail.uninstallWithPlugin":
     "Se désinstalle avec son plugin", // lang: fr-ok
   "admin.connectors.detail.tools": "Outils ({count})", // lang: fr-ok
@@ -1389,6 +1404,38 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.outpost.personalTitle": "Le runner personnel d'une personne", // lang: fr-ok
   "admin.outpost.personal":
     "Son propriétaire enrôle et approuve ses machines. Un administrateur ne peut ni enrôler, ni approuver, ni lire les appels d'un runner : seulement le mettre en pause, le révoquer ou le supprimer.", // lang: fr-ok
+  "admin.notices.intro": "Quand quelque chose attend un membre, la plateforme le prévient sur le premier de ses canaux qui peut le joindre. Choisissez ici les canaux proposés à vos membres, et leur ordre. Chaque membre peut ensuite les ranger dans le sien, dans Mon compte.", // lang: fr-ok
+  "admin.notices.webPush": "Web Push (appareils des membres)", // lang: fr-ok
+  "admin.notices.webPushOn": "Envoyé par cette installation : rien à régler ici. Chaque membre l'active sur ses propres appareils.", // lang: fr-ok
+  "admin.notices.webPushOff": "Non envoyé par cette installation : son opérateur n'a pas posé de clé Web Push.", // lang: fr-ok
+  "admin.notices.state.ready": "Proposé", // lang: fr-ok
+  "admin.notices.state.missing": "Connecteur supprimé", // lang: fr-ok
+  "admin.notices.state.incomplete": "Secret manquant", // lang: fr-ok
+  "admin.notices.noneYet": "Aucun canal n'est encore proposé : vos membres ne sont prévenus que dans la console.", // lang: fr-ok
+  "admin.notices.reaches.email": "à l'adresse avec laquelle le membre se connecte", // lang: fr-ok
+  "admin.notices.reaches.account": "au membre seul, sur le compte qu'il a lié", // lang: fr-ok
+  "admin.notices.withdraw": "Ne plus proposer", // lang: fr-ok
+  "admin.notices.add": "Ajouter un canal", // lang: fr-ok
+  "admin.notices.offer": "Proposer {name}", // lang: fr-ok
+  "admin.notices.choose": "Choisir un fournisseur", // lang: fr-ok
+  "admin.notices.testFailed": "Le test n'a pas pu être envoyé.", // lang: fr-ok
+  "admin.notices.test.not_reachable": "L'outil ne peut pas vous joindre : {reason}", // lang: fr-ok
+  "admin.notices.setUp": "Configurer une nouvelle connexion", // lang: fr-ok
+  "admin.notices.name": "Nom de la connexion", // lang: fr-ok
+  "admin.notices.save": "Enregistrer et proposer", // lang: fr-ok
+  "admin.notices.settings": "Modifier ses réglages", // lang: fr-ok
+  "admin.notices.test": "M'envoyer un test", // lang: fr-ok
+  "admin.notices.test.sent": "Envoyé : vous devriez le recevoir dans un instant.", // lang: fr-ok
+  "admin.notices.test.link_account": "Vous n'y avez pas encore lié votre propre compte : faites-le dans Mon compte, Comptes liés, puis réessayez.", // lang: fr-ok
+  "admin.notices.test.failed": "Non envoyé : {reason}", // lang: fr-ok
+  "admin.notices.cannotLink": "Vos membres ne peuvent pas encore y lier leur compte : personne n'est joint sur ce canal.", // lang: fr-ok
+  "admin.notices.addSignIn": "Ajouter le connecteur de connexion", // lang: fr-ok
+  "admin.notices.failed": "Le changement n'a pas pu être enregistré.", // lang: fr-ok
+  "admin.notices.read": "les canaux de notification", // lang: fr-ok
+  "admin.notices.gesture": "configurer les notifications par {name}", // lang: fr-ok
+  "admin.notices.orgTitle": "Les événements de l'organisation", // lang: fr-ok
+  "admin.notices.orgLead": "Le budget mensuel d'un agent et le rapport sur la mémoire ne relèvent d'aucun projet : choisissez qui les lit.", // lang: fr-ok
+  "admin.notices.orgNoConnector": "Aucun connecteur de l'organisation ne peut encore écrire dans un canal ou à une liste d'adresses. Ajoutez-en un dans Connecteurs.", // lang: fr-ok
   "admin.askSources.title": "Serveurs MCP que Ask peut utiliser", // lang: fr-ok
   "admin.askSources.intro":
     "Ouvrez un serveur à Ask : la discussion de chaque membre se voit proposer toutes les opérations du serveur, chacun en son nom. Le service qui expose le serveur décide de ce qu'un membre peut y faire, et Ask fait ce qu'il lui permet. Une lecture est appelée ; une écriture est une proposition que le membre confirme. La politique par opération de la page du connecteur ne filtre plus Ask : pour tenir une opération hors d'Ask, fermez le serveur à Ask ou réservez-le à des groupes.", // lang: fr-ok

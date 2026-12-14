@@ -75,6 +75,10 @@ spec:
         {{- $hashed = set (deepCopy $hashed) "global" (set (omit $g "allInOne") "oidc" $oidc) }}
         {{- $_ := set $hashed.global "objectStore" $store }}
         {{- end }}
+        {{- /* S95-14: no content origin, no content route: neither key is part of what the checksum covers. */}}
+        {{- if not .Values.global.contentOrigin }}
+        {{- $hashed = set (omit $hashed "contentRoute") "global" (omit $hashed.global "contentOrigin") }}
+        {{- end }}
         checksum/config: {{ toJson $hashed | sha256sum }}
     spec:
       enableServiceLinks: false
@@ -297,7 +301,7 @@ spec:
             {{- end }}
             {{- /* A name this chart sets for the API must not also come from global.extraEnv.
                    S47-02/03/04 add their names to this dict. */}}
-            {{- $apiOwned := dict "TRANIBOR_SESSION_SECRET_PREVIOUS" "the session-secret-previous key of global.apiSecretRef" "TRANIBOR_EGRESS_REPORT_KEY" "the egress-report-key key of global.apiSecretRef" "TRANIBOR_TRUSTED_PROXY_CIDRS" "tranibor-api.trustedProxyCidrs" "TRANIBOR_TRUSTED_PROXY_HOPS" "tranibor-api.trustedProxyHops" "TRANIBOR_CORS_ORIGINS" "tranibor-api.corsOrigins (a list)" "TRANIBOR_OIDC_AUTHORIZATION_ENDPOINT" "tranibor-api.oidcEndpoints.authorization" "TRANIBOR_OIDC_TOKEN_ENDPOINT" "tranibor-api.oidcEndpoints.token" "TRANIBOR_OIDC_USERINFO_ENDPOINT" "tranibor-api.oidcEndpoints.userinfo" "TRANIBOR_OIDC_REQUIRE_EMAIL_VERIFIED" "tranibor-api.oidcRequireEmailVerified" "TRANIBOR_OIDC_RELINK_UNTIL" "tranibor-api.oidcRelinkUntil" "TRANIBOR_OIDC_RELINK_VERIFIED_EMAIL" "tranibor-api.oidcRelinkUntil (a date: ADR 0164 replaced the switch)" "TRANIBOR_INTERNAL_API_GUARD" "tranibor-api.internalApiGuard" "TRANIBOR_RUN_DOOR_HOSTS" "tranibor-api.runDoor.hostnames" "TRANIBOR_PUBLIC_HOSTS" "tranibor-api.publicHostnames (and global.customHosts.hosts)" }}
+            {{- $apiOwned := dict "TRANIBOR_SESSION_SECRET_PREVIOUS" "the session-secret-previous key of global.apiSecretRef" "TRANIBOR_EGRESS_REPORT_KEY" "the egress-report-key key of global.apiSecretRef" "TRANIBOR_TRUSTED_PROXY_CIDRS" "tranibor-api.trustedProxyCidrs" "TRANIBOR_TRUSTED_PROXY_HOPS" "tranibor-api.trustedProxyHops" "TRANIBOR_CORS_ORIGINS" "tranibor-api.corsOrigins (a list)" "TRANIBOR_OIDC_AUTHORIZATION_ENDPOINT" "tranibor-api.oidcEndpoints.authorization" "TRANIBOR_OIDC_TOKEN_ENDPOINT" "tranibor-api.oidcEndpoints.token" "TRANIBOR_OIDC_USERINFO_ENDPOINT" "tranibor-api.oidcEndpoints.userinfo" "TRANIBOR_OIDC_REQUIRE_EMAIL_VERIFIED" "tranibor-api.oidcRequireEmailVerified" "TRANIBOR_OIDC_RELINK_UNTIL" "tranibor-api.oidcRelinkUntil" "TRANIBOR_OIDC_RELINK_VERIFIED_EMAIL" "tranibor-api.oidcRelinkUntil (a date: ADR 0164 replaced the switch)" "TRANIBOR_INTERNAL_API_GUARD" "tranibor-api.internalApiGuard" "TRANIBOR_RUN_DOOR_HOSTS" "tranibor-api.runDoor.hostnames" "TRANIBOR_PUBLIC_HOSTS" "tranibor-api.publicHostnames (and global.customHosts.hosts)" "TRANIBOR_CONTENT_ORIGIN" "global.contentOrigin (the route and the console need it too)" }}
             {{- if include "tranibor.outpostsEnabled" . }}
             {{- range $name := splitList " " (include "tranibor.outpostsOwnedEnv" "all") }}
             {{- $_ := set $apiOwned $name "global.outposts (its switch, its quotas, the door's url, signingKey, announcedKeys and ratePerMinute)" }}
@@ -325,6 +329,11 @@ spec:
             {{- end }}
             - name: TRANIBOR_CORS_ORIGINS
               value: {{ if .Values.corsOrigins }}{{ join "," .Values.corsOrigins | quote }}{{ else }}{{ .Values.global.publicUrl | default (printf "https://app.%s" .Values.global.domain) | quote }}{{ end }}
+            {{- with .Values.global.contentOrigin }}
+            # The host a model's pages are served from (ADR 0301): the API answers three paths there.
+            - name: TRANIBOR_CONTENT_ORIGIN
+              value: {{ . | quote }}
+            {{- end }}
             - name: TRANIBOR_OIDC_ISSUER
               value: {{ include "tranibor.oidcIssuer" . | quote }}
             - name: TRANIBOR_OIDC_CLIENT_ID

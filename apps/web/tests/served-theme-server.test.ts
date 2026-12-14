@@ -134,13 +134,14 @@ describe("a host an organisation owns lands on that organisation, theme first (A
     vi.stubEnv("TRANIBOR_API_URL", "http://api.test");
     const fetcher = api();
     vi.stubGlobal("fetch", fetcher);
-    incoming = { "x-forwarded-host": "Agentic.Client.com:443", host: "web.svc:3000" };
+    incoming = { "x-forwarded-host": "Agentic.Client.com:443", host: "web.svc:3000", cookie: "tranibor_session=signed" };
     const { servedLook } = await import("@/lib/served-theme-server");
     const look = await servedLook();
     expect(look.theme.product_name).toBe("Acme Agentic");
     expect(look.hostOrg).toBe("acme");
     const [, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
-    expect(new Headers(init.headers).get("x-forwarded-host")).toBe("agentic.client.com");
+    // The host and nothing else: the visitor's session never goes with what the server asks (#3139).
+    expect([...new Headers(init.headers)]).toEqual([["x-forwarded-host", "agentic.client.com"]]);
   });
 
   it("prefers the host's organisation over the remembered one, and keys the memo by host", async () => {

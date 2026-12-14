@@ -30,6 +30,7 @@ export function SharedArtifactView({ detail }: { detail: SharedArtifactDetail })
           artifact={{ id: detail.id, name: detail.title, title: detail.title, layout: detail.layout, type: detail.type }}
           version={version}
           revision={{ ...detail.revision, restricted: detail.restricted }}
+          fromShown
           lead={
             <span data-testid="shared-artifact-version">
               {detail.published_at ? t("shell.artifacts.page.published", { n: version, date: shortDate(detail.published_at) }) : t("ask.artifactVersionN", { n: version })}

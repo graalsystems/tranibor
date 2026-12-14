@@ -131,6 +131,11 @@ async def resolve_host(session: Any, raw_host: str | None) -> str | None:
     host = normalise_host(raw_host)
     if resolver is None or host is None:
         return None
+    content = get_settings().content_origin_declared
+    if content is not None and host == content.host:
+        # The host a model's pages are served from is nobody's console, whatever was claimed (ADR 0301).
+        logger.error("tenant_host.claims_the_content_host", host=host)
+        return None
     try:
         found = resolver(session, host)
         if inspect.isawaitable(found):

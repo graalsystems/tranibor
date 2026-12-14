@@ -8,6 +8,7 @@ import { courte } from "@/components/passages";
 import { ArtifactValue } from "@/components/artifact-value";
 import { FileViewer, iconOf, useObjectUrl } from "@/components/file-viewer";
 import { isSharedOutput, ShareOutput } from "@/components/person-artifacts/share-output";
+import { TicketPage } from "@/components/ticket-page";
 import { Badge, Empty, ErrorNote, Select } from "@/components/ui";
 import { api } from "@/lib/api";
 import {
@@ -22,6 +23,7 @@ import {
 } from "@/lib/artifacts";
 import { shortDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
+import { isPage } from "@/lib/pages";
 import type { Artifact, HandOff } from "@/lib/types";
 
 /**
@@ -96,7 +98,7 @@ export function Artifacts({
                   className={
                     "inline-flex min-h-11 items-center gap-1.5 px-3 font-mono text-xs " +
                     (group.name === current.name
-                      ? "border-b-2 border-accent text-ink"
+                      ? "border-b-2 border-primary text-ink"
                       : "text-ink-muted hover:text-ink")
                   }
                 >
@@ -188,7 +190,7 @@ function ArtifactPanel({
           <a
             href={url}
             download={filenameOf(artifact)}
-            className="text-accent-strong"
+            className="text-primary-text"
             data-testid="artifact-download"
           >
             {t("partsA.artifacts.download", { filename: filenameOf(artifact) })}
@@ -242,6 +244,8 @@ function ArtifactPanel({
         </ErrorNote>
       ) : !content.data ? (
         <Empty>{t("partsA.artifacts.loading")}</Empty>
+      ) : isPage(artifact.type) ? (
+        <TicketPage key={ref} itemId={itemId} artifact={artifact} blob={content.data} />
       ) : (
         <FileViewer file={artifact} blob={content.data} url={url} />
       )}

@@ -337,6 +337,20 @@ def price_from(row: ModelCatalogueRow | None, facts: dict[str, Any] | None) -> P
     return Price(None, None, "none")
 
 
+async def provider_model_of(session: AsyncSession, org_id: str, model: str) -> str | None:
+    """The provider's model behind a gateway name, as the gateway's operator states it
+    (`model_info.provider_model`, kept in the catalogue); `None` when it is not stated. The gateway's own
+    logs may name another gateway's alias (`anthropic/house-claude-opus`), which no person recognises."""
+    facts = (
+        await session.execute(
+            select(ModelCatalogueRow.gateway_facts).where(
+                ModelCatalogueRow.org_id == org_id, ModelCatalogueRow.model_name == model
+            )
+        )
+    ).scalar_one_or_none()
+    return str((facts or {}).get("provider_model") or "").strip() or None
+
+
 async def max_input_tokens_of(session: AsyncSession, org_id: str, model: str) -> int | None:
     """The model's input window as the organisation's catalogue last read it from the gateway, `None`
     when the catalogue does not know the model or its window (ADR 0141 §3: free space unknown)."""

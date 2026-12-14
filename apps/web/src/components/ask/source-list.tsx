@@ -72,7 +72,7 @@ function SourceChip({ source, id }: { source: AgentSource; id: string }) {
   const place = placeOf(href);
   return (
     <li id={id} className="group/src relative scroll-mt-24">
-      <span className="inline-flex h-7 max-w-[18rem] items-center gap-1.5 rounded-pill border border-line bg-surface pr-2.5 pl-1 text-ink transition-colors hover:border-line-strong hover:bg-surface-muted group-target/src:border-accent group-target/src:bg-accent-soft">
+      <span className="inline-flex h-7 max-w-[18rem] items-center gap-1.5 rounded-pill border border-line bg-surface pr-2.5 pl-1 text-ink transition-colors hover:border-line-strong hover:bg-surface-muted group-target/src:border-primary group-target/src:bg-primary-subtle">
         <span
           className="inline-flex size-5 shrink-0 items-center justify-center rounded-pill bg-surface-muted font-mono text-[10px] tabular-nums text-ink-muted"
           aria-label={t("ask.sourceN", { n: source.n })}

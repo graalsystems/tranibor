@@ -1,12 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { InstallAssistant, groupsOf } from "@/components/assistants/install-assistant";
+import { InstallAssistant } from "@/components/assistants/install-assistant";
 import { InstallationDetail } from "@/components/assistants/installation-detail";
 import { InstallationsList, NewInstallation } from "@/components/assistants/installations-list";
 import { api, ApiError } from "@/lib/api";
 import { mockCostReport } from "@/mocks/data";
 import { pageOf } from "./page";
+import { picked } from "./pick";
 
 const push = vi.hoisted(() => vi.fn());
 const roles = vi.hoisted(() => ({ admin: true }));
@@ -158,10 +159,6 @@ beforeEach(() => {
 });
 
 describe("installing an assistant", () => {
-  it("splits a list of groups", () => {
-    expect(groupsOf(" a, b ,,c")).toEqual(["a", "b", "c"]);
-  });
-
   it("draws the configuration form from the config schema, suggests the audience, and installs", async () => {
     mocks.install.mockResolvedValue(installed());
     const done = vi.fn();
@@ -171,12 +168,12 @@ describe("installing an assistant", () => {
     await screen.findByRole("option", { name: "Investment assistant" });
     fireEvent.change(screen.getByLabelText("Assistant"), { target: { value: "investment-assistant" } });
     expect(await screen.findByText("Explains markets")).toBeInTheDocument();
-    expect(screen.getByLabelText("Audience groups")).toHaveValue("grp-investors");
+    expect(picked(screen.getByLabelText("Audience groups"))).toEqual(["grp-investors"]);
     const install = screen.getByRole("button", { name: "Install" });
     expect(install).toBeDisabled();
     expect(screen.getByText("Required: house_name")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/house name/i), { target: { value: "Northwind" } });
-    fireEvent.change(screen.getByLabelText("Owner groups"), { target: { value: "owners, auditors" } });
+    fireEvent.change(screen.getByLabelText("Owner groups"), { target: { value: "owners, auditors," } });
     fireEvent.change(screen.getByLabelText("Channel"), { target: { value: "candidate" } });
     expect(install).toBeEnabled();
     fireEvent.click(install);
@@ -201,10 +198,10 @@ describe("installing an assistant", () => {
     await screen.findByRole("option", { name: "Investment assistant" });
     fireEvent.change(screen.getByLabelText("Assistant"), { target: { value: "investment-assistant" } });
     fireEvent.change(await screen.findByLabelText(/house name/i), { target: { value: "V" } });
-    fireEvent.change(screen.getByLabelText("Audience groups"), { target: { value: "x" } });
+    fireEvent.change(screen.getByLabelText("Audience groups"), { target: { value: "x," } });
     fireEvent.click(screen.getByRole("button", { name: "Install" }));
     expect(await screen.findByText("config does not match")).toBeInTheDocument();
-    expect(mocks.install.mock.calls[0]![1].audience_groups).toEqual(["x"]);
+    expect(mocks.install.mock.calls[0]![1].audience_groups).toEqual(["grp-investors", "x"]);
   });
 
   it("says when no plugin is installed or the plugin ships no assistant", async () => {
@@ -751,7 +748,7 @@ describe("one installation, for its owners", () => {
   it("saves the settings: configuration, groups, channel and budgets", async () => {
     mocks.update.mockResolvedValue(installed());
     wrap(<InstallationDetail slug="invest" />);
-    fireEvent.change(await screen.findByLabelText("Audience groups"), { target: { value: "investors, partners" } });
+    fireEvent.change(await screen.findByLabelText("Audience groups"), { target: { value: "investors, partners," } });
     fireEvent.change(screen.getByLabelText("Per conversation (USD)"), { target: { value: "2.5" } });
     fireEvent.change(screen.getByLabelText("Channel"), { target: { value: "candidate" } });
     fireEvent.click(screen.getByRole("button", { name: "Save settings" }));

@@ -11,12 +11,13 @@ import { ArtifactViewer } from "@/components/ask/artifact-viewer";
 import { isSharedOutput, ShareOutput } from "@/components/person-artifacts/share-output";
 import { ApiError, api } from "@/lib/api";
 import type { Artifact } from "@/lib/types";
+import { offered, pick } from "./pick";
 
 const session = vi.hoisted(() => ({ org: "northwind", orgs: [] as Record<string, unknown>[], moreOrgs: false }));
 vi.mock("@/lib/session", () => ({ useSession: () => session }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
-  return { ...real, api: { ...real.api, members: vi.fn(), projects: vi.fn(), orgs: vi.fn(), artifactShares: vi.fn() } };
+  return { ...real, api: { ...real.api, members: vi.fn(), allProjects: vi.fn(), orgGroups: vi.fn(), orgs: vi.fn(), artifactShares: vi.fn() } };
 });
 const mocks = vi.hoisted(() => ({
   artifact: vi.fn(),
@@ -54,9 +55,7 @@ async function open() {
   return within(await screen.findByRole("dialog"));
 }
 async function shareWithLea(dialog: Awaited<ReturnType<typeof open>>) {
-  const members = dialog.getByLabelText("Member");
-  await within(members).findByRole("option", { name: "lea@acme.test" });
-  fireEvent.change(members, { target: { value: "u2" } });
+  await pick(dialog.getByLabelText("Member"), "u2");
   fireEvent.click(within(dialog.getByTestId("share-form")).getByRole("button", { name: "Share" }));
 }
 
@@ -66,7 +65,8 @@ beforeEach(() => {
   // The ticket belongs to another organisation than the one in view.
   shares();
   vi.mocked(api.members).mockResolvedValue({ items: [{ org: "acme", role: "contributor", user_id: "u2", email: "lea@acme.test" }], meta: { has_more: false } } as never);
-  vi.mocked(api.projects).mockResolvedValue({ items: [], meta: { has_more: false } } as never);
+  vi.mocked(api.allProjects).mockResolvedValue([] as never);
+  vi.mocked(api.orgGroups).mockResolvedValue({ items: [], meta: { has_more: false } } as never);
   mocks.artifactGrants.mockResolvedValue(grants([LEA]));
   mocks.shareOutput.mockResolvedValue({});
   mocks.publishArtifact.mockResolvedValue({});
@@ -94,8 +94,9 @@ describe("sharing an output from its ticket", () => {
 
   it("offers the members of the ticket's organisation, not of the one in view", async () => {
     fromTicket();
-    await open();
-    await waitFor(() => expect(api.members).toHaveBeenCalled());
+    const field = (await open()).getByLabelText("Member");
+    fireEvent.click(field);
+    await waitFor(() => expect(offered(field)).toContain("u2"));
     expect(vi.mocked(api.members).mock.calls.every(([org]) => org === "acme")).toBe(true);
   });
 

@@ -63,6 +63,14 @@ async def open_session(
     return row
 
 
+async def live_session(session: AsyncSession, user_id: str, sid: str) -> UserSession | None:
+    """This browser session of this person, unless it ended or expired. Reading it is not a use of it."""
+    row = await session.get(UserSession, sid)
+    if row is None or row.user_id != user_id or row.revoked_at is not None:
+        return None
+    return row if _aware(row.expires_at) > utcnow() else None
+
+
 async def check_session(
     session: AsyncSession, user: User, payload: dict[str, Any], request: HTTPConnection, settings: Settings
 ) -> str | None:
@@ -75,8 +83,8 @@ async def check_session(
         if cutoff is not None and (not isinstance(iat, int | float) or iat < _aware(cutoff).timestamp()):
             raise unauthorized(ENDED)
         return None
-    row = await session.get(UserSession, sid)
-    if row is None or row.user_id != user.id or row.revoked_at is not None or _aware(row.expires_at) <= now:
+    row = await live_session(session, user.id, sid)
+    if row is None:
         raise unauthorized(ENDED)
     agent, address = _client(request, settings)
     stale = row.last_seen_at is None or now - _aware(row.last_seen_at) >= TOUCH_EVERY
