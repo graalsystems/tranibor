@@ -29,7 +29,7 @@ from ..deps import Config, Db, Me, Pagination
 from ..documents.errors import DocumentError
 from ..errors import not_found, unprocessable
 from ..object_store import object_store
-from ..origin_guard import console_origin
+from ..origin_guard import console_of
 from ..schemas.person_artifacts import (
     ArtifactGrantCreate,
     ArtifactGrantDto,
@@ -308,7 +308,7 @@ async def open_artifact_page(
         row,
         org_id=opened.head.org_id,
         holder_id=opened.head.id,
-        console=await console_origin(request, settings),
+        console=await console_of(request, settings),
     )
     return PageAddress(url=address.url, expires_at=address.expires_at)
 

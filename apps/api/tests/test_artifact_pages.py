@@ -14,6 +14,7 @@ database's policies decide.
 from __future__ import annotations
 
 import json
+import logging
 import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
@@ -161,7 +162,7 @@ async def test_the_shell_names_the_console_the_person_is_on(
     # An origin nobody verified is stopped by the guard (403) before the route, and would name nobody.
     for origin in ("https://evil.example", "null", ""):
         request = Request({"type": "http", "headers": [(b"origin", origin.encode())]})
-        assert await origin_guard.console_origin(request, get_settings()) == CONSOLE, origin
+        assert await origin_guard.console_of(request, get_settings()) == CONSOLE, origin
 
 
 # ───────────────────────── who may ask ─────────────────────────
@@ -550,6 +551,57 @@ async def test_opening_a_page_says_nothing_to_a_log_and_is_not_a_first_read(
         assert (await opened(client, token)).status_code == 200
     assert token not in json.dumps(logs, default=str)
     assert len(await _rows(ArtifactRead)) == noted
+
+
+async def test_the_token_of_an_address_is_written_nowhere_by_the_platform(
+    client: AsyncClient,
+    people: Enter,
+    page_store: FakeObjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Written alone, without its `/s/`, nothing cuts it from a log (ADR 0296, finding 8): so no line, no
+    traceback, no audit row and no metric holds it, when the address is given, opened, refused, and when
+    opening it fails in a way nobody foresaw."""
+    from tranibor_api.db.models import AuditLog
+    from tranibor_api.logging import configure_logging
+    from tranibor_api.metrics import http_requests
+
+    from .kits.person_artifacts import _rows
+
+    def broken() -> Any:
+        raise RuntimeError("the store fell over")
+
+    owner = await people(OWNER)
+    head = await a_page(page_store)
+    configure_logging("DEBUG", json_logs=True)
+    caplog.set_level(logging.DEBUG)
+    capsys.readouterr()
+    token = token_of(await ask(owner, head))
+    for part in ("s", "p"):
+        assert (await opened(client, token, part)).status_code == 200
+    await _refused(client, f"{token}x")
+    with monkeypatch.context() as patch:
+        patch.setattr(artifact_pages, "object_store", broken)
+        await _refused(client, token)
+        with pytest.raises(RuntimeError) as failed:
+            await artifact_pages.resolve(token)
+    await _organisation("off")
+    await _refused(client, token)
+
+    printed = capsys.readouterr().out
+    assert "content.page_failed" in printed and "the store fell over" in printed
+    # The test's own HTTP client logs what it asks; the platform's loggers are the others.
+    lines = [
+        entry.getMessage() for entry in caplog.records if not entry.name.startswith(("httpx", "httpcore"))
+    ]
+    audited = [json.dumps(row.payload, default=str) for row in await _rows(AuditLog)]
+    measured = [str(sample.labels) for metric in http_requests.collect() for sample in metric.samples]
+    assert any("content:/p/{token}" in labels for labels in measured)
+    written = "\n".join([printed, str(failed.value), repr(failed.value), *lines, *audited, *measured])
+    for piece in token.split("."):
+        assert piece not in written
 
 
 # ───────────────────────── its source, and no Office file ─────────────────────────

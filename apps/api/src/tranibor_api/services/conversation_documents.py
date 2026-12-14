@@ -72,7 +72,7 @@ _NAME_PROPERTY: Final = {"type": "string", "minLength": 1, "maxLength": NAME_MAX
 
 def _libraries() -> str:
     """The addresses a page may load, as the manifest lists them: the first file of each library."""
-    first = {library.name: library for library in reversed(list(libraries.shipped().values()))}
+    first = {library.name: library for library in reversed(list(libraries.load().values()))}
     return ", ".join(sorted(f"/libs/{library.file}" for library in first.values()))
 
 

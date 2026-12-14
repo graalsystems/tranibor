@@ -238,7 +238,7 @@ async def resolve(token: str) -> ContentPage | None:
     except ApiError:
         return None
     if row.type == DIAGRAM:
-        data = diagram_document(data.decode("utf-8", "replace"), library_of(libraries.shipped()))
+        data = diagram_document(data.decode("utf-8", "replace"), library_of(libraries.load()))
 
     async def document() -> bytes:
         return data

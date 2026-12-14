@@ -90,7 +90,7 @@ async def tenant_origin_allowed(origin: str, request: Request, settings: Setting
     return await verified_host_cached(host) is not None
 
 
-async def console_origin(request: Request, settings: Settings) -> str:
+async def console_of(request: Request, settings: Settings) -> str:
     """The origin of the console this request was made from: its `Origin` when the guard below lets a change
     come from it (the console's, or an organisation's own verified host, ADR 0175), else the instance's."""
     origin = request.headers.get("origin", "").strip()

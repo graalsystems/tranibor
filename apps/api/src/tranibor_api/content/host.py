@@ -111,7 +111,7 @@ class ContentHost:
     ) -> None:
         self.app = app
         self.pages = pages
-        self.library = libraries.shipped() if library is None else library
+        self.library = libraries.load() if library is None else library
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] not in {"http", "websocket"}:
@@ -193,4 +193,4 @@ def _response(status: int, body: bytes, media_type: str, headers: dict[str, str]
 def install_content_host(app: FastAPI, pages: PageResolver) -> None:
     """Add the content host to the API. Call it LAST: the middleware added last is the outermost, and this
     one must meet a request before the session, CORS or the request log do."""
-    app.add_middleware(ContentHost, pages=pages, library=libraries.shipped())
+    app.add_middleware(ContentHost, pages=pages, library=libraries.load())

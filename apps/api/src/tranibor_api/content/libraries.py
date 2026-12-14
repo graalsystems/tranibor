@@ -67,8 +67,13 @@ def _library(directory: Path, entry: object) -> Library:
     return Library(content=content, **entry)
 
 
-def load(directory: Path = LIBRARIES) -> Mapping[str, Library]:
-    """The libraries by the name of their file. Raises `LibraryError` when the manifest does not hold."""
+def load(directory: Path | None = None) -> Mapping[str, Library]:
+    """The libraries by the name of their file: this build's, read once, unless `directory` is given. Raises
+    `LibraryError` when the manifest does not hold."""
+    return _shipped() if directory is None else _read(directory)
+
+
+def _read(directory: Path) -> Mapping[str, Library]:
     try:
         manifest = json.loads((directory / MANIFEST).read_text("utf-8"))
     except (OSError, ValueError) as error:
@@ -86,6 +91,5 @@ def load(directory: Path = LIBRARIES) -> Mapping[str, Library]:
 
 
 @cache
-def shipped() -> Mapping[str, Library]:
-    """The libraries of this build, read once."""
-    return load()
+def _shipped() -> Mapping[str, Library]:
+    return _read(LIBRARIES)

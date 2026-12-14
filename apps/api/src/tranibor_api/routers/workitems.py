@@ -24,7 +24,7 @@ from ..keyset import keyset_page
 from ..knowledge.marked import listed_only, readable_ids, require_readable
 from ..logging import get_logger
 from ..object_store import object_store
-from ..origin_guard import console_origin
+from ..origin_guard import console_of
 from ..personal_installation import decided_alone, decides_alone, require_fresh_alone
 from ..rbac import Permission
 from ..schemas import (
@@ -368,7 +368,7 @@ async def open_artifact_page(
         await revision(session, item.id, ref),
         org_id=project.org_id,
         holder_id=item.id,
-        console=await console_origin(request, settings),
+        console=await console_of(request, settings),
         item=item,
     )
     return PageAddress(url=address.url, expires_at=address.expires_at)
