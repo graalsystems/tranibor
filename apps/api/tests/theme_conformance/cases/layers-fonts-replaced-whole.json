@@ -1,0 +1,50 @@
+{
+  "name": "layers-fonts-replaced-whole",
+  "description": "A font of a higher layer replaces the whole object, faces included",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "fonts": {
+          "title": {
+            "family": "Low",
+            "weight": 600,
+            "faces": [
+              {
+                "src": "low-400.woff2",
+                "weight": 400,
+                "style": "normal"
+              },
+              {
+                "src": "low-600.woff2",
+                "weight": 600,
+                "style": "normal"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "fonts": {
+          "title": {
+            "family": "High",
+            "weight": 700,
+            "faces": [
+              {
+                "src": "high-700.woff2",
+                "weight": 700,
+                "style": "normal"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

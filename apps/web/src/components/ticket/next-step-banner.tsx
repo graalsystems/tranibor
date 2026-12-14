@@ -25,7 +25,7 @@ const FRAME: Record<NextStepTone, string> = {
 };
 
 const INK: Record<NextStepTone, string> = {
-  info: "text-info",
+  info: "text-info-text",
   warn: "text-waiting-ink",
   danger: "text-failed-ink",
   ok: "text-succeeded-ink",

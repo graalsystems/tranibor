@@ -642,7 +642,7 @@ function SourcesTable({ sources }: { sources: PluginSource[] }) {
       className: "text-xs",
       cell: (s) =>
         s.error ? (
-          <span className="text-danger" data-verbatim>
+          <span className="text-danger-text" data-verbatim>
             {s.error}
           </span>
         ) : (

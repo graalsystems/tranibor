@@ -1,0 +1,21 @@
+{
+  "name": "legacy-tranibor-conflict",
+  "description": "Two legacy names for one role with different values: the first of the table wins",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "id": "old-conflict",
+        "product_name": "Old product",
+        "default_mode": "dark",
+        "tokens": {
+          "dark": {
+            "ink-subtle": "#70757D",
+            "ink-placeholder": "#6A6F77"
+          },
+          "light": {}
+        }
+      }
+    }
+  ]
+}

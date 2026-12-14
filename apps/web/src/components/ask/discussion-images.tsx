@@ -59,7 +59,7 @@ export function ImageViewer({ src, name, onClose }: { src: string; name: string;
           type="button"
           onClick={onClose}
           aria-label={t("ask.imageClose")}
-          className="absolute -right-3 -top-3 inline-flex size-8 items-center justify-center rounded-full bg-surface text-ink shadow-md ring-1 ring-line hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="absolute -right-3 -top-3 inline-flex size-8 items-center justify-center rounded-full bg-surface text-ink shadow-md ring-1 ring-line hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
           <X size={16} aria-hidden />
         </button>
@@ -92,7 +92,7 @@ export function ImageThumb({ src, name, size = 56 }: { src: string | null; name:
         onClick={() => setOpen(true)}
         aria-label={t("ask.imageOpen", { name })}
         style={box}
-        className="group relative shrink-0 overflow-hidden rounded-lg ring-1 ring-line transition hover:ring-ink-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className="group relative shrink-0 overflow-hidden rounded-lg ring-1 ring-line transition hover:ring-ink-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         data-testid="image-thumb"
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}

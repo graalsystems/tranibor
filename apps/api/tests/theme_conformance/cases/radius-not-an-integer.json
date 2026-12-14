@@ -1,0 +1,16 @@
+{
+  "name": "radius-not-an-integer",
+  "description": "Radii are integers",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "radius": {
+          "surface": 2.5
+        }
+      }
+    }
+  ]
+}

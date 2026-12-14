@@ -193,6 +193,7 @@ class AcaExecutor:
         )
 
     def _definition(self, spec: StageJobSpec, name: str) -> dict[str, Any]:
+        lent = spec.lent_subscription
         container: dict[str, Any] = {
             "name": "runner",
             "image": spec.runner_image,
@@ -216,6 +217,8 @@ class AcaExecutor:
                         if spec.remote_token
                         else []
                     ),
+                    # The subscription its work owner lent to the platform (ADR 0297 §5), a job secret too.
+                    *([{"name": lent[0], "secretRef": "run-lent-subscription"}] if lent else []),
                     *[{"name": key, "value": value} for key, value in spec.env.items()],
                 ]
             ),
@@ -233,6 +236,7 @@ class AcaExecutor:
                 {"name": "run-token", "value": spec.run_token},
                 *([{"name": "run-gateway-key", "value": spec.gateway_key}] if spec.gateway_key else []),
                 *([{"name": "run-remote-token", "value": spec.remote_token}] if spec.remote_token else []),
+                *([{"name": "run-lent-subscription", "value": lent[1]}] if lent else []),
             ],
         }
         if self.registry_server and self.identity_id:

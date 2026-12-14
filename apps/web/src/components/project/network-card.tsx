@@ -317,7 +317,7 @@ function ProjectNetworkEditor({
       </label>
       {problems.length > 0 && (
         <ul
-          className="list-disc pl-5 text-xs text-danger"
+          className="list-disc pl-5 text-xs text-danger-text"
           data-testid="project-network-problems"
         >
           {problems.map((problem) => (

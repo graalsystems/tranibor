@@ -47,7 +47,7 @@ describe("the console's stored names", () => {
   it("a theme chosen before the upgrade still applies on the first paint", () => {
     window.localStorage.setItem("choregos.theme", "light");
     new Function(SCRIPT_DES_PREFERENCES)();
-    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(document.documentElement.dataset.mode).toBe("light");
     expect(window.localStorage.getItem("tranibor.theme")).toBe("light");
     expect(window.localStorage.getItem("choregos.theme")).toBeNull();
   });

@@ -14,6 +14,10 @@ The image prefix (`image_prefix`, ADR 0176 R3) is a word, not an address: it cou
 image or chart name under the registry, `<registry>/<prefix>-api` or `<registry>/charts/<prefix>`,
 and is rewritten there with the registry.
 
+The design system's npm packages (`DESIGN_SYSTEM_PACKAGES`, ADR 0299) carry the name of an organisation on
+npm. They are a dependency's address, not where Tranibor is published: they do not move with the
+identity, so the check and the rewrite leave exactly those names alone.
+
 The check refuses:
 
 * a tracked file that spells a value of the identity and is neither the definition, its copy, a
@@ -198,6 +202,15 @@ _NAME_CHAR = "A-Za-z0-9_-"
 _NAME = re.compile(f"[{_NAME_CHAR}]")
 
 
+#: The design system on npm (ADR 0299): a dependency, whose name stays when the publisher moves.
+#: Names in full: any other `<owner>/…` (a team, a repository, another package) is the identity's.
+DESIGN_SYSTEM_SCOPE = "@graalsystems"
+DESIGN_SYSTEM_PACKAGES = ("brand", "fonts", "outputs", "react", "tailwind", "theme", "themes", "tokens")
+_DESIGN_SYSTEM = (
+    f"(?<=@){DESIGN_SYSTEM_SCOPE[1:]}/(?:(?:{'|'.join(DESIGN_SYSTEM_PACKAGES)})(?![{_NAME_CHAR}])|\\*)"
+)
+
+
 def identity_of(text: str) -> dict[str, str]:
     """The values of a `publishing.json`: every string but the comment, each one distinct."""
     data = json.loads(text)
@@ -284,7 +297,7 @@ def _pattern(texts: Iterable[str], *, ignore_case: bool, owners: Iterable[str] =
         after = f"(?![{_NAME_CHAR}])" if _NAME.match(text[-1]) else ""
         if text in owners:
             name = re.escape(text)
-            parts.append(rf"(?:(?<=github\.com/){name}{after}|{before}{name}(?=/))")
+            parts.append(rf"(?:(?<=github\.com/){name}{after}|(?!{_DESIGN_SYSTEM}){before}{name}(?=/))")
         else:
             parts.append(f"{before}{re.escape(text)}{after}")
     return re.compile("|".join(parts), re.IGNORECASE if ignore_case else 0)
@@ -301,12 +314,14 @@ def find(text: str, identity: Mapping[str, str]) -> list[tuple[int, str]]:
     """(line, text) of every spelling of every value in `text`, in any case, longest first, no overlap."""
     lowered = text.lower()
     needles = {s.lower(): is_owner(key) for key, names in key_spellings(identity).items() for s in names}
+    dependencies = {match.start() for match in re.finditer(_DESIGN_SYSTEM, text)}
     candidates: list[tuple[int, int]] = []
     for needle, owner in needles.items():
         start = lowered.find(needle)
         while start != -1:
             end = start + len(needle)
-            if _bounded(lowered, start, end, needle) and (not owner or _owner_place(lowered, start, end)):
+            placed = start not in dependencies and (not owner or _owner_place(lowered, start, end))
+            if placed and _bounded(lowered, start, end, needle):
                 candidates.append((start, end))
             start = lowered.find(needle, start + 1)
     hits: list[tuple[int, str]] = []
