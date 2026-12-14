@@ -163,12 +163,14 @@ async def _erased_with_their_owner(client: AsyncClient, enter: Enter, store: Ref
     discussion they deleted long ago), `plan` (inline, kept), `deck` (a file in two versions, shared with the
     colleague and the organisation), `draft` (a file nobody kept) and `notes` (kept, written in a discussion
     of NO installation). The colleague owns `report` (shared with the administrator alone) and `memo`
-    (shared with the administrator and the organisation). Each has read what was shared with them."""
+    (shared with the administrator, a third member and the organisation). Each has read what was shared with them."""
     from tranibor_api.db.models import ArtifactGrant, ArtifactHead, ArtifactRead
 
     installation = await _assistant(client)
     colleague = await enter(COLLEAGUE, org_role="contributor")
+    await enter("third@northwind.dev", org_role="viewer")
     me, them = await _user_id(ADMIN), await _user_id(COLLEAGUE)
+    third = await _user_id("third@northwind.dev")
     past, mine = await _open(installation), await _open(installation)
     theirs = await _open(installation, COLLEAGUE)
     elsewhere = await conversations._open("northwind", ADMIN)
@@ -189,13 +191,14 @@ async def _erased_with_their_owner(client: AsyncClient, enter: Enter, store: Ref
     await _shared(client, deck)
     await _shared(colleague, report, "user", subject=me)
     await _shared(colleague, memo, "user", subject=me)
+    await _shared(colleague, memo, "user", subject=third)
     await _shared(colleague, memo)
     for path in _reads(deck, 2)[:3]:  # a file has no export: its fourth route answers 422 to anyone
         assert (await colleague.get(f"{API}{path}")).status_code == 200, path
     for head in (report, memo):
         assert (await client.get(f"{API}/artifacts/{head}")).status_code == 200
     assert sorted(h.installation_id or "" for h in await _rows(ArtifactHead)) == ["", *[installation] * 6]
-    assert len(await _rows(ArtifactGrant)) == 5 and len(await _rows(ArtifactRead)) == 3
+    assert len(await _rows(ArtifactGrant)) == 6 and len(await _rows(ArtifactRead)) == 3
 
     # The store deletes the archive's bytes, then refuses the deck's: no row goes, of any artifact.
     store.refused = deck
@@ -205,7 +208,7 @@ async def _erased_with_their_owner(client: AsyncClient, enter: Enter, store: Ref
     assert await _heads() == sorted([*own, notes, report, memo]), "no row goes ahead of its bytes"
     assert archive not in _files(store) and len(await _revisions(archive)) == 1, "bytes gone, row whole"
     assert await _conversation(mine) is not None, "the discussion did not go either"
-    assert len(await _rows(ArtifactGrant)) == 5 and len(await _rows(ArtifactRead)) == 3
+    assert len(await _rows(ArtifactGrant)) == 6 and len(await _rows(ArtifactRead)) == 3
     assert (await colleague.get(f"{API}/artifacts/{deck}/versions/2/content")).content == b"%PDF-deck-2"
     assert await _audited("artifact.erase") == [] and await _audited("assistant.erasure.by_user") == []
 
@@ -229,8 +232,10 @@ async def _erased_with_their_owner(client: AsyncClient, enter: Enter, store: Ref
     for head in own:
         assert await _revisions(head) == []
     assert _files(store) == sorted([notes, report])
-    grants = [(g.head_id, g.subject_type) for g in await _rows(ArtifactGrant)]
-    assert grants == [(memo, "org")], "their grants went, and the grants that named them"
+    grants = sorted((g.head_id, g.subject_type, g.subject) for g in await _rows(ArtifactGrant))
+    assert [g[:2] for g in grants] == [(memo, "org"), (memo, "user")] and grants[1][2] == third, (
+        "their grants went, and the grants that named them"
+    )
     assert await _rows(ArtifactRead) == [], "the reader's marks on theirs, and their own marks"
 
     # Their readers get 404 on every route, and the listings forget them.
