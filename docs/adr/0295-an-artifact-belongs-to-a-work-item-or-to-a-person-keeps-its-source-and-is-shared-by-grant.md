@@ -174,7 +174,33 @@ Claude in its public documentation):
     `.tranibor/outputs/`, they are artifacts of its work item, and the same panel shows them.
 14. **A work item's output is shared the same way, later.** It gets a head when a person who reads the work
     item shares it (story S95-11); until then the project's rights are the only door. A workflow may then
-    declare that an output is published to an audience when its step ends (S95-12, a contract change).
+    declare that an output is published to an audience when its step ends (S95-12, a contract change). As
+    built (S95-11): the head is the **sharer's own**, and its revision is a **copy** of the work item's at the
+    version they chose, with the same content, type and digest, its bytes under the head's own key. The work
+    item's artifact does not move: its project goes on reading it under the project's rights, and nothing of
+    the work item is reachable from the copy, so points 3, 8 and 9 hold unchanged. The head remembers where it
+    came from (`source_work_item_id`, and `source_version` on each revision): one head per person, work item
+    and output, and publishing a later version of the work item copies it as the head's next revision.
+    - **Who shares**: a person, never a machine account, who reads the work item **now**, by the function that
+      serves its content (its project's rights and the mark of ADR 0114), asked at every share and at every
+      publication, not only at the first; whoever may not gets that route's own answer. They also hold a role in
+      the organisation, as every owner of a head does. An owner who no longer reads the work item keeps the copy,
+      and it stays shared: its readers got what the owner could give, and the owner's right to withdraw it does
+      not depend on the work item. Nothing more is shared or published from it.
+    - **What a reader is told**: what point 9 says, and "an output of a ticket" with the output's name as the
+      provenance: never the work item's id, key, title, project or run. The owner is told which work item, with
+      a link, while they read it.
+    - **Restricted**: the copy is restricted when a restricted base marks the work item at that moment, and
+      point 10 applies. The mark of ADR 0114 covers what was written before it and is read as it is now, so a
+      work item marked **after** the share stops the reads at the next request, until its owner confirms again:
+      what they confirm is published as a restricted revision of the same content.
+    - **What is not shared**: a file a caller handed to the work item, which is no output of it; a level, a
+      metric, a key-value and a diff, which are read on the work item; more than 10 MiB; more than 50 outputs of
+      one work item per person.
+    - **Erased with its work item**: deleting the work item or its project takes the copies with it, by foreign
+      key; the erasures that start from a work item call `person_artifacts.erase_copies`, which deletes the
+      copies' bytes first. A retention that clears a work item's old artifacts does not: a shared copy is kept
+      (point 6).
 15. **Editions.** Everything above is in the core, for its one organisation. The enterprise layer may add,
     through the existing seams and with no licence check: a retention for kept artifacts, who may share with
     the whole organisation, corporate templates for exports, and any door that reaches outside the

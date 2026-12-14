@@ -117,6 +117,10 @@ the new one was made from. Press **Publish version** to show them that one inste
 
 A shared artifact stays kept. To stop keeping it, remove everyone who reads it first.
 
+An output of a ticket is shared the same way, from the ticket: see
+[Share an output outside the project](work-items.md#share-an-output-outside-the-project). Your copy of it is on your
+**Artifacts** page, with a link back to the ticket.
+
 #### Read what others shared with you
 
 Open **Artifacts**, then **Shared with me**. The list gives each artifact's title, who shared it, its layout, when

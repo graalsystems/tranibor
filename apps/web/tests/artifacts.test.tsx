@@ -179,6 +179,15 @@ describe("the artifacts of a work item (S31-04)", () => {
     expect(screen.queryByRole("tab")).toBeNull();
   });
 
+  it("offers to share an output from its tab, and not the diff, which is read on the ticket (S95-11)", async () => {
+    vi.mocked(api.artifactContent).mockResolvedValue(new Blob(["x"], { type: "text/plain" }));
+    renderArtifacts([artifact("spec_markdown", 1), artifact("diff", 1, { type: "diff", kind: "diff", media_type: "text/x-diff" })]);
+    fireEvent.click(screen.getByRole("tab", { name: "spec_markdown" }));
+    await waitFor(() => expect(within(screen.getByTestId("share-output")).getByRole("button", { name: "Share" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("tab", { name: "diff" }));
+    expect(screen.queryByTestId("share-output")).toBeNull();
+  });
+
   it("opens the tab a fact of the ticket asked for", async () => {
     vi.mocked(api.artifactContent).mockResolvedValue(new Blob(["# Other"], { type: "text/markdown" }));
     render(

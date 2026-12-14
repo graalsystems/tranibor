@@ -420,6 +420,11 @@ async def test_one_artifact_per_person_ticket_and_output(
 ) -> None:
     """A second share of the same output by the same person reuses their artifact, after every grant went too;
     another person's share is another artifact, and neither is told of the other's."""
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.rbac import Principal
+    from tranibor_api.services.shared_outputs import shares_of
+    from tranibor_contracts import Role
+
     owner = await enter(OWNER)
     colleague = await enter(OTHER)
     await enter(READER, **OUTSIDE)
@@ -436,6 +441,12 @@ async def test_one_artifact_per_person_ticket_and_output(
     assert theirs != head
     assert [m["artifact_id"] for m in (await owner.get(listing)).json()["my_shares"]] == [head]
     assert theirs not in (await owner.get(listing)).text
+    # A machine account is told of no share, were it to carry the id of a person who made one.
+    (held, _) = await copies()
+    async with session_scope(orgs="*") as session:
+        named = {"user_id": held.owner_user_id, "email": "", "org_roles": {"northwind": Role.VIEWER}}
+        assert await shares_of(session, Principal(**named), ticket.id) != {}
+        assert await shares_of(session, Principal(**named, kind="machine"), ticket.id) == {}
 
     (grant,) = (await owner.get(f"{API}/artifacts/{head}/grants")).json()["grants"]
     await owner.delete(f"{API}/artifacts/{head}/grants/{grant['id']}")
@@ -484,6 +495,10 @@ async def test_only_a_copy_publishes_a_tickets_version_and_only_while_it_is_shar
     unshared = await owner.post(f"{API}/artifacts/{head}/publish", json={"source_version": 2})
     assert (unshared.status_code, unshared.json()["code"]) == (409, "not_shared")
     assert [row.source_version for row in await _revisions(head)] == [1], "refused before it was copied"
+    await setting("off")
+    unshared = await owner.post(f"{API}/artifacts/{head}/publish", json={"source_version": 2})
+    assert unshared.json()["code"] == "not_shared", "the reason the person can do something about"
+    await setting("all")
     kept = await owner.delete(f"{API}/artifacts/{head}/keep")
     assert (kept.status_code, kept.json()["code"]) == (409, "from_a_work_item")
 
@@ -606,6 +621,29 @@ async def test_every_confirmation_publishes_the_restricted_copy(
     assert (await _audited("artifact.publish"))[-1]["restricted_confirmed"] is True
 
 
+def test_the_one_function_closes_a_copy_whose_ticket_it_was_not_told_of() -> None:
+    """What the door read of the work item's mark decides, and a door that read nothing closes the copy."""
+    from tranibor_api.db.models import ArtifactGrant, ArtifactHead, ArtifactRecord
+    from tranibor_api.rbac import Principal
+    from tranibor_api.services.artifact_access import Access, Shared, readable
+    from tranibor_contracts import Role
+
+    bob = Principal(user_id="bob", email="bob@t.test", org_roles={"northwind": Role.VIEWER})
+    of = {"id": "h", "org_id": "o1", "owner_user_id": "ann", "origin": "c", "name": "plan"}
+    grant = ArtifactGrant(head_id="h", org_id="o1", owner_user_id="ann", subject_type="user", subject="bob")
+
+    def reads(head: ArtifactHead, marked: bool | None, restricted: bool = False) -> Access | None:
+        published = ArtifactRecord(head_id="h", version=1, restricted=restricted)
+        shared = Shared("northwind", "all", [grant], published, owner_is_member=True, source_marked=marked)
+        return readable(bob, head, shared)
+
+    copy = ArtifactHead(**of, published_version=1, source_work_item_id="w")
+    assert reads(copy, False) is Access.READER
+    assert reads(copy, True) is None and reads(copy, True, restricted=True) is Access.READER
+    assert reads(copy, None) is None and reads(copy, None, restricted=True) is None
+    assert reads(ArtifactHead(**of, published_version=1), None) is Access.READER, "no ticket, no mark"
+
+
 # ───────────────────────── integrity and bounds ─────────────────────────
 
 
@@ -651,9 +689,17 @@ async def test_what_no_copy_is_made_of_is_refused_with_its_reason(
     for ref, code in expected.items():
         refused = await share(owner, ticket, READER, ref)
         assert (refused.status_code, refused.json()["code"]) == (422, code), refused.text
+    # Said before what any share refuses: the organisation's setting would not be the reason.
+    await setting("off")
+    assert (await share(owner, ticket, READER, "risk")).json()["code"] == "type"
+    assert (await share(owner, ticket, READER, "deck")).json()["code"] == "sharing_off"
+    await setting("all")
     monkeypatch.setattr(person_artifacts, "MAX_REVISION_BYTES", len(DECK) - 1)
     refused = await share(owner, ticket, READER, "deck")
     assert (refused.status_code, refused.json()["code"]) == (422, "too_large"), refused.text
+    await setting("off")
+    assert (await share(owner, ticket, READER, "deck")).json()["code"] == "too_large"
+    await setting("all")
     monkeypatch.undo()
     await shared(owner, ticket)
     monkeypatch.setattr(person_artifacts, "MAX_HEADS", 1)
@@ -758,6 +804,8 @@ async def test_the_copies_of_one_revision_are_erased_and_the_others_stay(
     await reads_nothing(reader, head, 2, 3)
     (mine,) = (await owner.get(f"{API}/work-items/{ticket.id}/artifacts")).json()["my_shares"]
     assert mine["published_version"] is None, "the published one went: nothing is read until a publish"
+    (row,) = await copies()
+    assert row.published_version is None, "a later copy takes the number again: it is not published by it"
     again = await owner.post(f"{API}/artifacts/{head}/publish", json={"source_version": 2})
     assert again.status_code == 200 and (await reader.get(f"{API}/artifacts/{head}")).status_code == 200
     assert await _erase_copies(store, revisions=[(ticket.id, "deck", 2)]) == 1

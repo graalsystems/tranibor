@@ -352,6 +352,26 @@ group deleted, or renamed by the identity provider that pushes it, leaves its na
 membership or a group on a path of its own calls `artifact_grants.forget_member` or `forget_group`; for a
 membership, the read refuses even if it does not.
 
+### An output of a ticket, shared outside its project
+
+A person who reads a ticket may share one of its outputs with people who do not (ADR 0295 §14). What is shared
+is a **copy the sharer owns**, at the version they chose: an artifact of theirs like any other, under
+everything above. The ticket's own artifact keeps its project's rights, and no right on the ticket is given.
+
+| Question | Answer |
+|---|---|
+| Who may share, and publish a later version | A person (a machine account is refused, 403 `not_a_person`) with a role in the organisation (403 `organisation_role_required`) who reads the ticket **at that request**, by the function that serves the ticket's artifacts: the project's rights, then the mark of a restricted base (ADR 0114). Anyone else gets that route's 404 or 403, which says nothing of the copies |
+| What a reader learns of the origin | That it is an output of a ticket, and the output's name, which its author chose. Not the ticket's id, key, title or project, and not the run or the agent that wrote it |
+| What the owner learns of other sharers | Nothing: the ticket's list says only what the caller shares |
+| The ticket becomes restricted after the share | Its readers get 404 at the next request, until the owner confirms the version again, which publishes it as restricted. An owner the mark closes the ticket to cannot confirm: their readers read nothing. Another base added to a mark that was already confirmed asks nothing again |
+| The owner no longer reads the ticket | The published version stays shared, and the owner may withdraw or erase it. Nothing more is shared or published from it (403 `source_not_readable`), and the owner is no longer told which ticket it was. **The owner keeps what they copied**: revoking a right on a project does not reach a copy made while it was held, as it does not reach a file downloaded then |
+| The ticket or its project is deleted, or its artifacts erased | The copies go: by foreign key in the database, and through `person_artifacts.erase_copies`, bytes first, on the erasures the platform performs. A row deleted directly in the database leaves the copy's bytes in the object store, unnamed and unreadable through the API |
+
+The database enforces what it enforces for every artifact a person holds. The mark of the ticket, and the right to
+share from it, are **the application's alone**: a session that states a reader's subjects in plain SQL still
+selects the published copy of a ticket marked since. Each share and publication names the ticket in its audit
+row.
+
 ## Agents written in code
 
 A code agent ([ADR 0063](adr/0063-agents-written-in-code.md)) runs in the run's pod, in the sandbox,
