@@ -35,7 +35,8 @@ jobs:
           - { name: tranibor-linux-x86_64, runner: ubuntu-24.04, build: --manylinux, smoke: --container debian:bookworm-slim }
           - { name: tranibor-linux-arm64, runner: ubuntu-24.04-arm, build: --manylinux, smoke: --container debian:bookworm-slim }
           - { name: tranibor-macos-arm64, runner: macos-15, build: "", smoke: "" }
-          - { name: tranibor-macos-x86_64, runner: macos-15-intel, build: "", smoke: "" }
+          # GitHub's Intel Macs vary sixfold with the hour: their start-up time warns, it does not stop.
+          - { name: tranibor-macos-x86_64, runner: macos-15-intel, build: "", smoke: --warm-start-advisory }
           - { name: tranibor-windows-x86_64.exe, runner: windows-2022, build: "", smoke: "" }
     env:
       NUITKA_CACHE_DIR: ${{ github.workspace }}/build/cli-binary/cache/nuitka

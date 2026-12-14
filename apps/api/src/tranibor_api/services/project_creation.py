@@ -19,6 +19,7 @@ from ..errors import conflict, forbidden, unprocessable
 from ..extensions import GestureRequest, check_gesture
 from ..rbac import Permission, Principal
 from ..schemas import ProjectCreate, ProjectDto
+from . import notice_routes
 from .definitions import ensure_defaults, require_active_workflows
 from .organisations import organisation_by_slug
 from .personal_spaces import is_reserved_slug
@@ -80,6 +81,7 @@ async def create_project_as(
     )
     session.add(project)
     await session.flush()
+    await notice_routes.require_valid(session, organization.id, project, body.config.notify)
     await ensure_defaults(session, project, refuse_unenforced=True)
     if "start_rules" not in body.config.model_fields_set:
         # The template's start rules (`defaults.start_rules`), unless the request states its own.

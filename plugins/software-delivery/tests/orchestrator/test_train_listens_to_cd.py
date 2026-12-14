@@ -16,7 +16,7 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
-from tranibor_testkit.orchestrator import Fixture, recording_history
+from tranibor_testkit.orchestrator import Fixture, project_notices, recording_history
 
 pytestmark = pytest.mark.asyncio
 
@@ -135,7 +135,7 @@ async def test_a_degradation_announced_during_the_soak_rolls_back_without_waitin
     assert release.status == "rolled_back"
     assert release.verdict == {"go": False, "reason": "Argo CD reported billing-api degraded"}
     assert "billing-api" in setup.adapters.cd.aborted, "the rollback cancelled the rollout"
-    titles = [message.title for _, message in setup.adapters.notify.sent]
+    titles = [notice.payload["title"] for notice in await project_notices(setup.project_id)]
     assert not any(t.startswith("Approval requested") for t in titles), "the departure stopped at the soak"
 
     # The history replays against the current code, and is archived for those to come.

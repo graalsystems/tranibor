@@ -38,6 +38,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.nav.settings": "Paramètres", // lang: fr-ok
   "shell.nav.groupAdministration": "Administration", // lang: fr-ok
   "shell.nav.groups": "Groupes", // lang: fr-ok
+  "shell.nav.notifications": "Notifications",
   "shell.nav.askReach": "Ce que Ask peut lire", // lang: fr-ok
   "shell.nav.installedConnectors": "Connecteurs installés", // lang: fr-ok
   "shell.nav.models": "Modèles", // lang: fr-ok
@@ -276,8 +277,9 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.noticeChannels.default": "C'est l'ordre par défaut de la plateforme. Changez-le et il devient le vôtre.", // lang: fr-ok
   "shell.noticeChannels.none": "Aucun canal : vous n'êtes prévenu que dans la console.", // lang: fr-ok
   "shell.noticeChannels.web_push": "Web Push (vos appareils)", // lang: fr-ok
-  "shell.noticeChannels.slack": "Slack (message direct)", // lang: fr-ok
-  "shell.noticeChannels.email": "E-mail (votre adresse)", // lang: fr-ok
+  "shell.noticeChannels.notOffered": "Votre organisation ne propose encore aucun canal : vous n'êtes prévenu que dans la console. Un administrateur les règle dans Administration, Notifications.", // lang: fr-ok
+  "shell.noticeChannels.linkAccount": "Liez votre compte pour être joint ici", // lang: fr-ok
+  "shell.noticeChannels.noDevice": "Activez les notifications sur un appareil pour être joint ici", // lang: fr-ok
   "shell.noticeChannels.up": "Monter", // lang: fr-ok
   "shell.noticeChannels.down": "Descendre", // lang: fr-ok
   "shell.noticeChannels.remove": "Retirer", // lang: fr-ok
@@ -704,6 +706,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.myRunners.lead": "Vos propres machines, qui exécutent vos runs avec votre propre connexion. Chacune montre ce qu'elle a annoncé ; aucune page ici ne détient un jeton.", // lang: fr-ok
   "shell.myRunners.reading": "vos runners", // lang: fr-ok
   "shell.myRunners.empty": "Vous n'avez pas encore de runner. Enrôlez une machine avec `tranibor-outpost personal enrol`, puis revenez comparer son empreinte.", // lang: fr-ok
+  "shell.myRunners.notServed": "Les runners personnels ne sont pas activés sur ce déploiement ; un administrateur les active (`global.outposts.personalRunners` dans le chart).", // lang: fr-ok
   "shell.myRunners.org": "Organisation : {org}", // lang: fr-ok
   "shell.myRunners.owner": "Propriétaire {owner}", // lang: fr-ok
   "shell.myRunners.waiting": "{count} runs attendent qu'une instance interroge", // lang: fr-ok
