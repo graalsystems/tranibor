@@ -15,13 +15,17 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Iterator
 from contextlib import AsyncExitStack
+from pathlib import Path
 from typing import Any
 
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import delete, update
 from tranibor_adapters.fakes import FakeObjectStore
+from tranibor_contracts import wire
 
+from .kits.assistant_data import plugin_copy
+from .kits.assistant_memory import _assistant
 from .kits.person_artifacts import _ids, _revisions, _rows
 from .kits.shared_outputs import (
     API,
@@ -64,6 +68,12 @@ from .test_knowledge_rights import _checkout, _shape
 ACTS = {"projects": {"billing-api": "contributor"}}
 SOLO = "solo@northwind.dev"
 GROUPS = f"{API}/orgs/northwind/groups"
+
+
+@pytest.fixture
+def offline(tmp_path: Path) -> Iterator[Path]:
+    """An assistant whose erasure by user reaches no service of its own."""
+    yield from plugin_copy(tmp_path, "by_user")
 
 
 @pytest.fixture(autouse=True)
@@ -654,6 +664,45 @@ async def test_an_owner_who_stopped_altogether_is_not_overruled_by_a_new_audienc
     assert (await share(owner, ticket)).status_code == 201
     done = await step(ticket, store, "project", "organisation", key="step-3")
     assert done == {"published": [{"type": "org"}], "refused": {"withdrawn": [{"type": "project"}]}}
+
+
+async def test_whoever_erased_their_data_is_published_for_no_more(
+    client: AsyncClient, enter: Enter, ticket: Ticket, store: FakeObjectStore, offline: Path
+) -> None:
+    """The erasure by user takes every copy the person holds (ADR 0295 §14): the next step does not make one
+    again in their name, nor through the next person in line."""
+    await _assistant(client)
+    owner = await enter(OWNER, **ACTS)
+    await enter(OTHER, **ACTS)
+    await responsible(ticket, OWNER)
+    assert (await step(ticket, store, "project", "organisation"))["refused"] == {}
+    erased = await owner.delete(f"{API}/me/assistants/northwind/investment-assistant")
+    assert erased.status_code == 200 and erased.json()["others"]["artifact_copies"] == 1
+    assert await copies() == []
+    await responsible(ticket, OTHER)
+    for key, again in (("step-2", V1), ("step-3", V2)):
+        await output(ticket, again)
+        done = await step(ticket, store, "project", "organisation", key=key)
+        assert done["published"] == [] and list(done["refused"]) == ["withdrawn"], key
+    assert await copies() == [] and await grants() == set()
+
+
+@pytest.mark.parametrize("spelled", ["captains", *wire.group_names("northwind", "captains")])
+async def test_a_group_the_owner_took_back_stays_so_however_the_workflow_spells_it(
+    client: AsyncClient, enter: Enter, ticket: Ticket, store: FakeObjectStore, spelled: str
+) -> None:
+    owner = await enter(OWNER, **ACTS)
+    await responsible(ticket, OWNER)
+    _, owner_id = await _ids(OWNER)
+    assert (await client.post(GROUPS, json={"slug": "captains", "name": "Captains"})).status_code == 201
+    to = ("project", {"group": spelled}, {"group": "captains"})
+    done = await step(ticket, store, *to)
+    assert len(done["published"]) == 2 and done["refused"] == {}, "one group, however often it is named"
+    await _stop(owner, (await _the_copy()).id, "group")
+    await output(ticket, V2)
+    done = await step(ticket, store, *to, key="step-2")
+    assert [each["type"] for each in done["refused"]["withdrawn"]] == ["group"]
+    assert await grants() == {(owner_id, "project", ticket.slug)}
 
 
 async def test_a_withdrawal_before_the_workflow_ever_published_counts(

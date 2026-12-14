@@ -1535,6 +1535,18 @@ async def _erase(
     )
 
 
+async def _withdraw(session: AsyncSession, head: ArtifactHead) -> None:
+    """Remembers that its owner takes a copy of a work item's output back from everybody, and from each of
+    those who read it: no workflow makes it again. Nothing for what an assistant wrote."""
+    if head.source_work_item_id is None:
+        return
+    grants = await session.execute(
+        select(ArtifactGrant.subject_type, ArtifactGrant.subject).where(ArtifactGrant.head_id == head.id)
+    )
+    subjects = [(kind, subject) for kind, subject in grants.tuples()]
+    await output_publications.withdrew(session, head, subjects, altogether=True)
+
+
 async def erase_head(
     session: AsyncSession,
     store: ObjectStore,
@@ -1546,12 +1558,8 @@ async def erase_head(
     """Erases one head with its revisions and their bytes; `BytesNotErasedError` (502) when the store
     refuses, and then nothing was erased. A copy of a work item's output that its owner erases is withdrawn:
     no workflow makes it again (`output_publications`)."""
-    if principal is not None and head.source_work_item_id is not None:
-        grants = await session.execute(
-            select(ArtifactGrant.subject_type, ArtifactGrant.subject).where(ArtifactGrant.head_id == head.id)
-        )
-        subjects = [(kind, subject) for kind, subject in grants.tuples()]
-        await output_publications.withdrew(session, head, subjects, altogether=True)
+    if principal is not None:
+        await _withdraw(session, head)
     await _erase(session, store, [head], principal, why)
 
 
@@ -1672,6 +1680,10 @@ async def erase_of_person(
     transaction takes the rest of the erasure back with it; asked again, it finishes (an object already
     gone is not an error). An export is never stored (ADR 0295 §4): there is none to erase.
 
+    A copy it erases is withdrawn, as one its owner erases by hand (`_withdraw`): the workflow that published
+    it would otherwise make it again at its next step. So what stays of them here is which output of which
+    work item they no longer publish (`output_publications`), and no content.
+
     What it does not reach: a head no discussion of this installation wrote (another installation's, which
     has its own erasure, or one written outside a discussion), and a grant that names a group, a project
     or the organisation, which names no person."""
@@ -1689,6 +1701,8 @@ async def erase_of_person(
         ).scalars()
     )
     copies = sum(head.source_work_item_id is not None for head in heads)
+    for head in heads:
+        await _withdraw(session, head)
     gone = await _erase(session, store, heads, principal, "erasure by user")
     # Other people's rows: the person's own session neither selects nor deletes a grant its owner made.
     async with in_platform_scope(session):

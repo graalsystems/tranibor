@@ -435,7 +435,7 @@ transition, ADR 0295 §14). It is the share above, **made in a person's name** a
 | To whom | The workflow's project, a group, or the organisation: the contract has no word for a person, nor for anyone outside. A workflow that names a group or the organisation is refused (422 `publish.*`) when whoever saves it could not share with them by hand; a machine account and a template name the project alone. The audience, the group and `artifacts.sharing` are asked again at every step, for the person acted for |
 | Which version | The one that was accepted, recorded with the run or with the person's decision, whatever is written before the publication runs or is tried again. Once it is gone or restricted, none is published in its place. A version the owner published by hand is given to no other audience |
 | Restricted content | Never published: confirming it is a person's, by hand |
-| The owner took it back | A subject they stopped sharing with, or a copy they unshared altogether or erased, stays so until they share again by hand (`output_publications`, one row per ticket, output and owner, which only its owner's session and the platform's select). No other person is made to share it instead while they qualify |
+| The owner took it back | A subject they stopped sharing with, or a copy they unshared altogether or erased, alone or with all their data in an assistant, stays so until they share again by hand, however the workflow spells the group (`output_publications`, one row per ticket, output and owner, which only its owner's session and the platform's select; an erasure leaves that row, which holds no content). No other person is made to share it instead while they qualify |
 | What tells | `artifact.share` and `artifact.publish` in the audit log, with no actor and, in their detail, the workflow, its version, the transition and whom it acted for; the event `tranibor.workitem.output_published`, or `output_not_published` with the reason, which the ticket's timeline writes as a sentence |
 
 **Whoever may write a project's workflow may therefore publish its tickets' outputs in the name of those who accept or
@@ -501,7 +501,10 @@ organisation's setting `artifacts.pages` says how far, and is read again each ti
 Whatever the value, these never run: a restricted version, or one written from a restricted source; one written in a
 discussion that read a file or something restricted; one whose provenance is missing, cut short or not understood, which
 includes every version written before provenance was recorded; an output of a restricted ticket, or of a ticket that
-holds a file handed to it, since a step may have written that file back; a page over 2 MiB.
+holds a file handed to it or was fanned out from one that does, since a step may have written that file back; a page over
+2 MiB. A person's copy of a ticket's output runs only where that output would: the ticket is asked as it is when the page
+is opened. In a person's own space, the retention that erases a handed file leaves nothing that says it was there: a
+page written from it and not yet erased itself may run from then on, under `all`.
 
 The rule reads what was recorded as a source. It does not see the assistant's own instructions, nor what it remembers of
 the person; and what a step wrote, read in a discussion from a ticket that holds a handed file, counts there as a source

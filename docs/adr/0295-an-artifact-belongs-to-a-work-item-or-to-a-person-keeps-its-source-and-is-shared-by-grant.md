@@ -278,7 +278,7 @@ Claude in its public documentation):
     - **What waits for a person**: restricted content. Nothing confirms it for them.
     - **The owner's gesture wins**: `output_publications`, one row per work item, output and owner, remembers the
       subjects they stopped sharing with, or that they stopped altogether (the last reader removed, or the copy
-      erased), even before the workflow ever published. The workflow does not share with those again, nor go
+      erased, alone or by the erasure of their data, which leaves this row and no content), even before the workflow ever published. The workflow does not share with those again, nor go
       round them through another person while they qualify, until they share again by hand; nor does it publish
       again a version they went back from. A group that ends is not their gesture.
     - **Once**: the row of the work item is locked, and an output already copied, published and granted is left as

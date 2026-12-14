@@ -415,6 +415,33 @@ async def test_a_restricted_work_item_and_a_file_handed_to_it_do_not_run(
     await _refused(client, token)
 
 
+async def test_a_file_handed_to_a_parent_closes_its_childrens_pages(
+    client: AsyncClient, admin: str, project: dict[str, Any], page_store: FakeObjectStore
+) -> None:
+    """A fan-out child's title and fields come from what the parent's steps wrote, which may be the file."""
+    from tranibor_api.db.models import ArtifactRecord, WorkItem
+
+    grandparent, parent, child = [await _work_item(client, project) for _ in range(3)]
+    for younger, elder in ((child, parent), (parent, grandparent)):
+        started = f"work_item:{elder['tracker_key']}"
+        await _change(WorkItem, WorkItem.id == younger["id"], initiated_by=started)
+    await pages_run("all")
+    await a_runs_output(page_store, project, child)
+    token = token_of(await ask_item(client, child["id"]))
+    assert (await opened(client, token)).status_code == 200
+    await a_runs_output(page_store, project, grandparent, name="brief", type_="markdown", data=b"# Brief")
+    await _change(ArtifactRecord, ArtifactRecord.work_item_id == grandparent["id"], run_id="person:u1")
+    handed = await ask_item(client, child["id"])
+    assert (handed.status_code, handed.json()["code"]) == (403, "handed_file")
+    await _refused(client, token)
+    # One that goes round, or is too deep to be followed, does not run either.
+    await _change(ArtifactRecord, ArtifactRecord.work_item_id == grandparent["id"], run_id="run-pages")
+    await _change(
+        WorkItem, WorkItem.id == grandparent["id"], initiated_by=f"work_item:{child['tracker_key']}"
+    )
+    assert (await ask_item(client, child["id"])).json()["code"] == "handed_file"
+
+
 async def test_the_copy_of_a_runs_page_runs_where_the_output_would(
     client: AsyncClient, people: Enter, project: dict[str, Any], page_store: FakeObjectStore
 ) -> None:

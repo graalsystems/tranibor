@@ -164,12 +164,14 @@ async def who_acts(
 
 
 def _subject(audience: Audience, organisation: Organization, project: Project) -> tuple[str, str]:
-    """The grant's subject an audience is, as a grant stores it."""
+    """The grant's subject an audience is, as a grant stores it: what the owner took back is compared to it. A
+    group another organisation's prefix names stays as it is written, and is refused as any share of it."""
     if audience.kind == "org":
         return "org", organisation.id
     if audience.kind == "project":
         return "project", project.slug
-    return "group", audience.group or ""
+    named = audience.group or ""
+    return "group", artifact_grants.group_named(organisation.slug, named) or named
 
 
 def _code(refusal: ApiError) -> str:
@@ -253,8 +255,7 @@ async def _publish(
     candidate = await artifact_grants.candidate_of(session, accepted, item)
     refused: dict[str, list[Audience]] = {}
     wanted: list[Audience] = []
-    for audience in audiences:
-        subject = _subject(audience, organisation, told.project)
+    for subject, audience in {_subject(each, organisation, told.project): each for each in audiences}.items():
         if output_publications.is_withdrawn(before, subject):
             refused.setdefault(WITHDRAWN, []).append(audience)
             continue

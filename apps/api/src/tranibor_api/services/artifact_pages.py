@@ -11,7 +11,8 @@ and, whatever that setting:
   discussion), that is not read as a provenance, or whose list of sources was cut does not run; neither does
   one that names a file, an image included: the mark is for the web tools, which an image does not close, and
   a page that holds a file's content never runs (finding 5);
-- an output of a run: its work item is not marked restricted (ADR 0114), and nobody handed it a file. What a
+- an output of a run: its work item is not marked restricted (ADR 0114), and nobody handed a file to it or to
+  the one it was fanned out from. What a
   step read is not recorded file by file, so a file handed to the ticket may be in each of its outputs, and
   the file itself is no output at all;
 - a person's copy of a run's output (ADR 0295 §14): both. It runs where the output it was copied from would,
@@ -173,7 +174,7 @@ async def _why_not(
     session: AsyncSession, row: ArtifactRecord, org_id: str, settings: Settings, item: WorkItem | None
 ) -> str | None:
     """`refusal`, with what it needs read now."""
-    holds_a_file = item is not None and await holds_handed(session, item.id)
+    holds_a_file = item is not None and await holds_handed(session, item)
     organisation = await session.get(Organization, org_id)
     return refusal(row, organisation, settings, item, holds_a_file=holds_a_file)
 
