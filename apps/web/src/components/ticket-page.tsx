@@ -11,7 +11,8 @@ import type { Artifact } from "@/lib/types";
 
 /**
  * A page or a diagram a step left on the ticket (S95-15, ADR 0296 point 10), run in the frame a person's artifact
- * runs in. The server decides from the ticket alone: its restricted mark, and whether the file was handed to it.
+ * runs in. The server decides from the ticket alone: its restricted mark, and whether anybody handed it a
+ * file; then from the organisation's choice, since what a step wrote counts as made from sources.
  */
 export function TicketPage({ itemId, artifact, blob }: { itemId: string; artifact: Artifact; blob: Blob }) {
   const { t } = useMessages();

@@ -153,7 +153,7 @@ describe("the artifacts of a work item (S31-04)", () => {
 
     vi.mocked(api.openArtifactPage).mockRejectedValue(new ApiError(409, { title: "The page does not run", detail: "handed", code: "handed_file" } as never));
     renderArtifacts([artifact("flow", 1, { ...page, type: "mermaid" })]);
-    expect(await screen.findByText(/It was handed to the ticket/)).toBeInTheDocument();
+    expect(await screen.findByText(/A file was handed to this ticket/)).toBeInTheDocument();
     expect(screen.getByText("<h1>Coverage</h1>")).toBeInTheDocument();
   });
 
