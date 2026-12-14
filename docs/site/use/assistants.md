@@ -80,14 +80,18 @@ and a **diagram** ("draw the approval process"). They are artifacts like the oth
 
 1. A diagram is drawn as soon as you open it. A page waits: the console shows its name, who wrote it and what it
    was made from, and runs it when you press **Run the page**.
-2. Set the frame's **Height** with the slider above it. **Stop the page** removes it. With a keyboard, **Skip past
-   the page** goes to what follows.
-3. **Source** shows the HTML or the Mermaid text, and the link at the top downloads it. A page has no PowerPoint,
+2. Press **Use the page**, over the frame, before you click or type in it. Until then, and as soon as you go back to
+   the console, your keyboard stays in the console. With a keyboard alone, enter and leave the page with the Tab key,
+   or pass it with **Skip past the page**. With a screen reader, press **Use the page** first.
+3. Set the frame's **Height** with the slider above it. **Stop the page** removes it.
+4. **Source** shows the HTML or the Mermaid text, and the link at the top downloads it. A page has no PowerPoint,
    Word or Excel file.
 
 A page runs apart from the console. It cannot read your session, open a window, post a form or read
 another site, so it shows the figures it was written with: it does not refresh them. Its content was generated. Check it
-before you rely on it, and **never type a password in a page**, whatever it looks like.
+before you rely on it, and **never type a password in a page**, whatever it looks like. After you press in a page it can
+replace what you last copied: read what you paste. If one freezes the console or sends it back, open the discussion again:
+what you typed and did not send is still in the box.
 
 Some pages do not run. The console then says why and shows the source, which you can still download:
 
@@ -95,13 +99,17 @@ Some pages do not run. The console then says why and shows the source, which you
 | --- | --- |
 | It was written after restricted content, or a file, was read | a page that runs can send out what it shows, and no browser can prevent it entirely; such a page never runs |
 | What it was made from is not fully recorded | it was written before this was recorded, or its discussion read more sources than are kept; ask Ask to write it again in a new discussion |
+| It was made from sources outside the discussion | it used a connector, a knowledge base, the web or a ticket, or a workflow wrote it; a page that runs can send out what it shows, so your organisation runs only pages made from your own words, until an administrator chooses otherwise |
 | Your organisation does not run pages | an administrator turned them off |
+| The page kept taking the keyboard | it asked for your keyboard three times while you were in the console, so the console stopped it |
+| You opened many pages in a minute | wait a moment and try again |
 | This deployment has no host to run pages from | the people who operate the platform have not declared one |
 | A page over 2 MiB does not run | ask for a smaller one |
 | The page did not open, or was closed | its address lasts five minutes: press **Try again** |
 
-A page or a diagram that a workflow left on a ticket opens the same way, in the ticket's artifacts. It does not
-run when the ticket is restricted, or when the file was handed to the ticket rather than written by a step.
+A page or a diagram that a workflow left on a ticket opens the same way, in the ticket's artifacts, when your
+organisation runs pages made from outside sources. It never runs when the ticket is restricted, or when somebody handed
+a file to the ticket: a step may have copied that file into it.
 
 A diagram is a flowchart, a sequence, a class, state or entity diagram, a Gantt chart, a pie or another of
 Mermaid's usual kinds; mind maps and architecture diagrams are not drawn.
@@ -169,8 +177,16 @@ restricted version after its second confirmation), only versions that are not re
 read each time an artifact is shared and each time one is opened, so turning it down also stops what was shared
 before.
 
-The **Running pages** card, under it, decides whether pages and diagrams run in the console at all. Set to
-**Never run**, every one is shown as its source and can be downloaded, the ones already shared included.
+The **Running pages** card, under it, decides which pages and diagrams run in the console. A page that runs can send out
+what it shows, and no browser can prevent it entirely.
+
+| Choice | What runs |
+| --- | --- |
+| **Run what was written from the discussion alone** | pages made from the person's words and the model alone. This is the choice until you make another |
+| **Also run what was written from sources** | also pages made from a connector, a knowledge base, the web, a ticket or a workflow. Choose it knowing that such a page can send out what it shows |
+| **Never run** | nothing: every one is shown as its source and can be downloaded, the ones already shared included |
+
+Whatever the choice, a page made from restricted content or from a file never runs.
 
 ### Thumbs and feedback
 

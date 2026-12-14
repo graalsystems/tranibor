@@ -9294,4 +9294,4 @@ stories:
       - "The routes refuse a request that is not a frame's, an expired or foreign token, a revision whose bytes changed, and a restricted or tainted revision"
       - "A page loads on a click and a diagram at once; the console's JavaScript budget is unchanged and the libraries are counted apart"
       - "write_artifact takes the layouts page and diagram, and an html or mermaid output of a run is shown by the same frame"
-      - "The organisation setting artifacts.pages turns every page back into a download"
+      - "The organisation setting artifacts.pages says which pages run: none, those made from no outside source (the default), or also those made from sources"

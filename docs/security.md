@@ -369,36 +369,69 @@ hostile until proven otherwise: a model that read a hostile document writes what
 **What is guaranteed**, and played in Chromium, Firefox and WebKit by `apps/web/e2e-pages/hostile-page.spec.ts`,
 which counts what other servers received and first checks that they hear the same script when nothing holds it:
 
-- it reads no cookie, no storage and nothing of the console's page, and opens no window, dialog, download,
-  camera, clipboard or notification;
+- it reads no cookie, no storage, no clipboard and nothing of the console's page, and opens no window, dialog,
+  download, camera or notification; once the person pressed in it, still no window, full screen or clipboard;
 - none of the requests its policy governs reaches another server, the console or the API;
-- it navigates nowhere but to the content host, and does not move the console;
-- its address opens nothing in a tab, nor in another site's frame.
+- it navigates nowhere but to the content host, and sends the console to no address of its choice;
+- its address opens nothing in a browser's tab, nor in another site's frame;
+- a diagram is text: its labels hold no HTML and its drawing no link, whatever its own text asks for.
+
+**The keyboard.** A page can ask for the focus in a loop, and the browsers give it: what the person types next, in Ask's
+box beside it, would go to the page. So the console takes the focus back (`apps/web/src/lib/kept-focus.ts`). A page has
+the keyboard after the person pressed **Use the page** or entered it with the Tab key, and no longer once they went back
+to the console; one that takes it three times is stopped, and the console says so. This is a correction after the
+fact, ten times a second at the latest, not a wall: **a letter typed while the page takes the focus may reach it.** The suite
+types 38 characters in Ask's box in four situations. Chromium and Firefox lost none; WebKit lost one letter, once.
+With a screen reader, press **Use the page** before reading the page's content.
 
 **What is not guaranteed, and cannot be.** A page that runs can send out what it shows. No
-browser asks a policy before an `RTCPeerConnection`, nor before the hints that resolve a name or open a connection
-in advance, nor, in Chromium, before `<link rel="prerender">`: the job records what got out, it does not claim it
-stopped. Sent to the API, that last hint carries the reader's cookie, and the API refuses it, from a page as from any
+browser asks a policy before an `RTCPeerConnection`, nor before the hints that open a connection in advance (Chromium,
+WebKit) or resolve a name (the same two; Firefox obeys the content host's `X-DNS-Prefetch-Control: off`), nor, in
+Chromium, before `<link rel="prerender">`: the job records what got out, it does not claim it stopped. Sent to the API, that last hint carries the reader's cookie, and the API refuses it, from a page as from any
 other site ([#3139](https://github.com/graalsystems/tranibor/issues/3139)). A page also shows what it likes inside its frame, a false
 figure or a false sign-in form included: the console writes the producer, the provenance and a warning around the
-frame, and no form in it can post.
+frame, and no form in it can post. And four things a page that runs can do to its reader:
 
-**So what decides is which pages run** (`services/artifact_pages.py`). A person's page runs when its version is not
-restricted, and was written in a discussion that read no file and nothing restricted: in such a discussion the model
-could already fetch an address of its choice, so running its page opens no channel that was closed. A version whose
-provenance is missing, cut short or not understood does not run, which includes every version written before
-provenance was recorded. A step's page runs when its ticket is not restricted and the file was not handed to the
-ticket. A page over 2 MiB does not run. The organisation's setting `artifacts.pages` (`on` by default, `off`; a value
-it does not know reads as `off`) turns all of them back into downloads.
+- **send the console back in its history** (Firefox, WebKit): the frame's history is the tab's. Ask's box keeps what was
+  typed and not sent for the tab, and gives it back; another form of the console does not;
+- **write the clipboard once the person pressed in it** (the three engines): no policy covers the old `copy` command.
+  Read what you paste. In Firefox it can also make the browser show its own **Paste** button, which gives the page the
+  clipboard if the person presses it;
+- **freeze the console with an endless loop** (Firefox, WebKit), until the browser offers to stop it or the tab is
+  closed;
+- **be opened again by a client that is not a browser**, for five minutes: a browser writes `Sec-Fetch-Dest` itself, a
+  script forges it. Whoever holds the address can read that one version while the person's session lives and their right
+  holds. The address says nothing by itself: the token is sealed.
+
+**So what decides is which pages run** (`services/artifact_pages.py`), since a page opens a way out that the discussion did
+not have: the web tools read only an address a search returned, and an organisation may have closed them. The
+organisation's setting `artifacts.pages` says how far, and is read again each time an address is opened:
+
+| Value | What runs |
+| :-- | :-- |
+| `off`, or a value that is not understood | nothing: a page is a download, a diagram is text |
+| `not_sourced`, the default | a page whose recorded provenance names no outside source: no connector, knowledge base, web, platform read, ticket, run or file. The person's words and the model only |
+| `all` | pages made from such sources as well, what a workflow's step wrote included. **Such a page can send out what it shows** |
+
+Whatever the value, these never run: a restricted version, or one written from a restricted source; one written in a
+discussion that read a file or something restricted; one whose provenance is missing, cut short or not understood, which
+includes every version written before provenance was recorded; an output of a restricted ticket, or of a ticket that
+holds a file handed to it, since a step may have written that file back; a page over 2 MiB.
+
+The rule reads what was recorded as a source. It does not see the assistant's own instructions, nor what it remembers of
+the person; and what a step wrote, read in a discussion from a ticket that holds a handed file, counts there as a source
+and not as a file: under `all`, a page made from it runs.
 
 | When | What is asked |
 | :-- | :-- |
 | The console asks for an address (`POST /artifacts/{id}/versions/{n}/page`, `POST /work-items/{id}/artifacts/{ref}/page`) | the caller is a person signed in to the console with a browser session (not an API token, an embedded page or a run), reads that version today, and the rule above holds; the stored bytes are those of the recorded digest |
-| The browser opens it (`/s/…`, `/p/…`) | the request is a frame's; the token is signed, unexpired and of this purpose; the browser session still lives and the person still reads that version (a grant removed, another version published, a member who left, a role withdrawn); the digest is the one signed; the organisation's setting and the rule above still hold; for `/p/`, the bytes match the digest again |
+| The browser opens it (`/s/…`, `/p/…`) | the request is a frame's; the token is the platform's, unexpired and of this purpose; the browser session still lives and the person still reads that version (a grant removed, another version published, a member who left, a role withdrawn); the digest is the one sealed in it; the organisation's setting and the rule above still hold; for `/p/`, the bytes match the digest again |
 
 Each refusal of the first row has a code (`no_content_origin`, `pages_off`, `restricted`, `tainted`,
-`provenance_unknown`, `handed_file`, `too_large`, `no_browser_session`, `altered`, `not_a_page`) and the console a
-sentence for it. Every refusal of the second row is the same 404: an address tells nothing about why it is closed.
+`provenance_unknown`, `handed_file`, `sourced`, `too_large`, `too_many`, `no_browser_session`, `altered`, `not_a_page`)
+and the console a sentence for it; for `sourced` and `pages_off` it shows an administrator where the choice is. A
+browser session is issued at most 30 addresses a minute and its addresses are opened at most 120 times a minute, on
+each replica of the API. Every refusal of the second row is the same 404: an address tells nothing about why it is closed.
 
 A page already open keeps running until the person closes it: ending a session, removing a grant or turning the
 setting off closes the address, not the document a browser already holds.

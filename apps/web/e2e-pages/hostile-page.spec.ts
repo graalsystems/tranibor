@@ -595,6 +595,7 @@ test("line 12: rules and hints a browser follows on its own reach nobody", async
   const out: string[] = [];
   for (const html of Object.values(documents)) {
     const frame = await run(page, html);
+    await page.getByTestId("page-cover").click(); // the pointer reaches the page once the person went in it
     await hover(frame);
     await page.waitForTimeout(2 * SETTLE);
     out.push(...listeners.heard());
