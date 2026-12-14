@@ -326,6 +326,9 @@ async def test_a_member_row_names_the_person_and_says_when_they_last_signed_in(
         )
 
     listed = (await client.get(f"{ORG}/members", params={"limit": 200})).json()["items"]
+    # A picker finds a person by the name people know them by, not by their e-mail alone (OR-1213-01).
+    by_name = (await client.get(f"{ORG}/members", params={"q": "a m."})).json()["items"]
+    assert [m["email"] for m in by_name] == ["lea@northwind.dev"]
     rows = {m["email"]: m for m in listed}
     assert (rows["lea@northwind.dev"]["given_name"], rows["lea@northwind.dev"]["family_name"]) == (
         "Léa",  # lang: fr-ok

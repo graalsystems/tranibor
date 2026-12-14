@@ -250,3 +250,28 @@ async def test_the_openai_shaped_cache_read_is_summed_flat_as_cached_tokens() ->
 
     outcome = await _loop(complete, None)
     assert outcome.usage["cached_tokens"] == 6 and outcome.usage["prompt_tokens"] == 9
+
+
+async def test_a_tool_a_call_adds_is_offered_from_the_next_call_on() -> None:
+    """ADR 0296: `call_tool` extends the list in place; before that, the tool is refused as not offered."""
+    late = LoopTool("late", "Comes later", {"type": "object"}, tier=3)
+    tools = [LoopTool("load", "Loads", {"type": "object"})]
+    called: list[str] = []
+
+    async def call_tool(name: str, arguments: dict[str, Any]) -> str:
+        called.append(name)
+        if name == "load":
+            tools.append(late)
+        return "ok"
+
+    complete, sent = _model(_call("late"), _call("load"), _call("late"), _say("done"))
+    outcome = await run_loop(LoopRequest(model="m", max_turns=5), [], tools, complete, call_tool)
+
+    assert outcome.status == "final" and outcome.refused == ["late"]
+    assert called == ["load", "late"]
+    assert [[t["function"]["name"] for t in body["tools"]] for body in sent] == [
+        ["load"],
+        ["load"],
+        ["load", "late"],
+        ["load", "late"],
+    ]

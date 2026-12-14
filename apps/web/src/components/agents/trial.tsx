@@ -7,6 +7,8 @@
  * trial work item the board never lists; this bench starts it, then reads the run until it ends.
  * Also: the draft's eval suite — the cases a publication must pass.
  */
+import { ProjectPicker } from "@/components/pickers/directory";
+import { useAllProjects } from "@/lib/all-projects";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -289,7 +291,7 @@ export function TrialBench({
   const { t } = useMessages();
   const { org } = useSession();
   const queryClient = useQueryClient();
-  const projects = useQuery({ queryKey: ["projects", org], queryFn: () => api.projects(org) });
+  const projects = useAllProjects(org);
   const [project, setProject] = useState("");
   const [title, setTitle] = useState(initialSample?.title ?? "");
   const [body, setBody] = useState(initialSample?.body ?? "");
@@ -299,7 +301,7 @@ export function TrialBench({
   const [answers, setAnswers] = useState<Record<number, { answer: string; ended: boolean }>>({});
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-  const chosen = project || projects.data?.items[0]?.slug || "";
+  const chosen = project || projects.data?.[0]?.slug || "";
   const cap = useQuery({
     queryKey: ["trial-conversation", conversation],
     queryFn: () => api.agentTrialConversation(org, conversation),
@@ -363,13 +365,14 @@ export function TrialBench({
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="space-y-1">
           <span className="text-xs text-ink-muted">{t("agents.trial.project")}</span>
-          <Select value={chosen} onChange={(e) => setProject(e.target.value)} disabled={turns.length > 0}>
-            {(projects.data?.items ?? []).map((p) => (
-              <option key={p.slug} value={p.slug}>
-                {p.name ?? p.slug}
-              </option>
-            ))}
-          </Select>
+          <ProjectPicker
+            org={org}
+            always
+            aria-label={t("agents.trial.project")}
+            disabled={turns.length > 0}
+            value={chosen}
+            onChange={setProject}
+          />
         </label>
         <label className="space-y-1">
           <span className="text-xs text-ink-muted">{t("agents.trial.budget")}</span>

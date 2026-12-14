@@ -256,7 +256,7 @@ export function Composer({
                 onClick={() => research.onChange(!research.on)}
                 data-testid="research-switch"
                 className={cn(
-                  "h-8 rounded-pill border px-3 text-xs font-medium transition-colors pointer-coarse:h-10",
+                  "h-8 rounded border px-3 text-xs font-medium transition-colors pointer-coarse:h-10",
                   research.on ? "border-accent-line bg-accent-soft text-accent-strong" : "border-transparent text-ink-muted hover:bg-surface-muted hover:text-ink",
                 )}
               >
@@ -274,7 +274,7 @@ export function Composer({
             <button
               type="button"
               onClick={onCancel}
-              className="h-8 rounded-pill px-3 text-xs font-medium text-ink-muted hover:bg-surface-muted hover:text-ink pointer-coarse:h-10"
+              className="h-8 rounded px-3 text-xs font-medium text-ink-muted hover:bg-surface-muted hover:text-ink pointer-coarse:h-10"
             >
               {t("ask.editCancel")}
             </button>

@@ -306,6 +306,9 @@ def test_a_connectors_step_is_taken_apart_as_it_was_put_together() -> None:
     assert connector_read_of({**done, "label_key": "ask.step.knowledge_search.done"}) is None
     assert connector_read_of({**done, "params": {"what": "the documents"}}) is None
     assert connector_read_of({"label_key": CONNECTOR_READ, "state": "done"}) is None
+    # The name the organisation gave its connector (ADR 0292) is the one recorded, whatever it holds.
+    (shown,) = connector_titles(["finance__pay"], {"finance": "Ledger · Paris"}).values()
+    assert connector_read_of({**done, "params": {"what": shown}}) == ("Ledger · Paris", "pay")
 
 
 # ───────────────────────── restricted, from one version on ─────────────────────────

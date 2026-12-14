@@ -8,6 +8,7 @@ import { api, ApiError } from "@/lib/api";
 import { canReassignRequests } from "@/lib/memberships";
 import type { HumanRequest, WorkItemDto } from "@/lib/types";
 import { journeyInProgress } from "@/mocks/journey";
+import { offered, pick } from "./pick";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
@@ -113,10 +114,11 @@ describe("who answers a waiting request (ADR 0153)", () => {
     vi.mocked(api.reassign).mockResolvedValue({ ...waiting, assignee: { user: "max@acme.dev", reassigned: true } });
     const onDone = assignee(admin);
     fireEvent.click(await screen.findByRole("button", { name: "Reassign" }));
-    const person = screen.getByLabelText("Person") as HTMLSelectElement;
+    const person = screen.getByLabelText("Person");
     // Each member once, whatever their memberships.
-    await waitFor(() => expect([...person.options].map((o) => o.value)).toEqual(["", "lea@acme.dev", "max@acme.dev"]));
-    fireEvent.change(person, { target: { value: "max@acme.dev" } });
+    fireEvent.click(person);
+    await waitFor(() => expect(offered(person)).toEqual(["lea@acme.dev", "max@acme.dev"]));
+    await pick(person, "max@acme.dev");
     const confirm = screen.getAllByRole("button", { name: "Reassign" }).at(-1)!;
     expect(confirm).toBeDisabled();
     fireEvent.change(screen.getByLabelText(/^Why/), { target: { value: "Léa is on leave" } });
@@ -180,7 +182,7 @@ describe("the person is searched on the server (ADR 0206)", () => {
   it("asks for the typed text as `q`, not a browser filter over a partial list", async () => {
     assignee(admin);
     fireEvent.click(await screen.findByRole("button", { name: "Reassign" }));
-    fireEvent.change(await screen.findByLabelText("Search people"), { target: { value: "ma" } });
+    fireEvent.change(await screen.findByLabelText("Person"), { target: { value: "ma" } });
     await waitFor(() => expect(api.members).toHaveBeenCalledWith("acme", expect.objectContaining({ q: "ma", limit: 200 })));
   });
 });

@@ -50,6 +50,18 @@ def _runs(job: dict) -> str:  # type: ignore[type-arg]
     return "\n".join(step.get("run", "") for step in job["steps"])
 
 
+def test_only_the_intel_mac_has_an_advisory_start_up_budget() -> None:
+    for workflow in (RELEASE, WEEKLY):
+        (matrix,) = [
+            job["strategy"]["matrix"]["include"]
+            for job in _jobs(workflow).values()
+            if {entry.get("name") for entry in job.get("strategy", {}).get("matrix", {}).get("include", [])}
+            == NAMES
+        ]
+        advisory = {entry["name"] for entry in matrix if "--warm-start-advisory" in entry["smoke"]}
+        assert advisory == {"tranibor-macos-x86_64"}, workflow.name
+
+
 def test_the_release_builds_the_five_targets_on_native_runners() -> None:
     matrix = _jobs(RELEASE)["cli-binaries"]["strategy"]["matrix"]["include"]
     runners = {entry["name"]: entry["runner"] for entry in matrix}

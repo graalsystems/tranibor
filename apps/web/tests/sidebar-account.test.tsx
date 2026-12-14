@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Sidebar } from "@/components/shell/sidebar";
+import { api, ApiError } from "@/lib/api";
 import { ThemeProvider } from "@/lib/theme";
 
 /**
@@ -27,6 +28,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       ...real.api,
       myPending: vi.fn().mockResolvedValue({ items: [] }),
       edition: vi.fn().mockResolvedValue({ edition: "community" }),
+      myRunners: vi.fn(),
     },
   };
 });
@@ -46,7 +48,11 @@ function mount() {
 }
 
 describe("the sidebar's account block", () => {
-  beforeEach(() => deconnecter.mockClear());
+  beforeEach(() => {
+    deconnecter.mockClear();
+    // Personal runners are off unless a test turns them on: `GET /me/runners` answers 404 (S89-90).
+    vi.mocked(api.myRunners).mockReset().mockRejectedValue(new ApiError(404, { title: "Not Found" }));
+  });
 
   it("is a button with the person and the organisation, closed at first", () => {
     const bar = mount();
@@ -77,6 +83,13 @@ describe("the sidebar's account block", () => {
     expect(within(bar).getByRole("radio", { name: "Light" })).toBeInTheDocument();
     fireEvent.click(within(bar).getByRole("button", { name: "Sign out" }));
     expect(deconnecter).toHaveBeenCalledTimes(1);
+  });
+
+  it("links to My runner where the deployment serves personal runners (S89-90)", async () => {
+    vi.mocked(api.myRunners).mockResolvedValue({ items: [] });
+    const bar = mount();
+    fireEvent.click(within(bar).getByRole("button", { name: BLOCK }));
+    expect(await within(bar).findByRole("link", { name: "My runner" })).toHaveAttribute("href", "/me/runners");
   });
 
   it("closes on a click outside and on Escape", () => {

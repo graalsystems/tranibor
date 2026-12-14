@@ -101,10 +101,10 @@ change it, and its readers never see the discussion that wrote it.
 2. Read what the dialog says first: which version will be read, and, under **Made from**, the knowledge bases,
    connectors, files, websites and tickets the discussion had read when that version was written. A reader gets
    what the artifact says, whatever their own rights at those sources.
-3. Choose who reads it under **Share with**: a member, an e-mail address of a member, a group, a project or the whole
-   organisation. Press **Share**. A person you name is told by a message with a link, in Slack or by e-mail where
-   your organisation set one up; the message does not say the artifact's title. A group, a project and the
-   organisation are not told.
+3. Choose who reads it under **Share with**: a member (type a part of their name or address), a group, a project or
+   the whole organisation. Press **Share**. A person you name is told by a message with a link, where your
+   organisation set a channel up for it (Slack, Teams or e-mail); the message does not say the artifact's title. A
+   group, a project and the organisation are not told.
 4. **Who reads it** lists them. **Remove** stops it at once for the one you remove.
 
 **A restricted version is asked for twice.** When the discussion had read restricted content before it wrote the

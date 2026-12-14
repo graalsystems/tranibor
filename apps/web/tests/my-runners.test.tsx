@@ -10,7 +10,7 @@ import MyRunnersPage from "@/app/me/runners/page";
 import { OutpostView } from "@/components/outposts/outpost-view";
 import { OutpostsList } from "@/components/outposts/outposts-list";
 import { RunPlacement, SignInStopNotice } from "@/components/runners/run-placement";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import {
   CONNECT_CLAUDE_LINK,
   connectClaudeStep,
@@ -107,7 +107,7 @@ const outpost = (changes: Partial<Outpost> = {}): Outpost => ({
 
 function wrap(node: React.ReactNode) {
   return render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{node}</QueryClientProvider>,
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } })}>{node}</QueryClientProvider>,
   );
 }
 
@@ -217,6 +217,29 @@ describe("My runner", () => {
     // The list's search box finds a machine; nothing else on the page takes typing.
     expect(container.querySelectorAll("input:not([type=search]), textarea, select, [contenteditable]")).toHaveLength(0);
     expect(container.textContent).not.toMatch(/sk-ant-|oauth/i);
+  });
+
+  it("says personal runners are not turned on where the route answers 404, not a failed read, and asks once", async () => {
+    vi.mocked(api.myRunners)
+      .mockReset()
+      .mockRejectedValue(
+        new ApiError(404, { title: "Not Found", detail: "personal runners are not served on this deployment (`TRANIBOR_PERSONAL_RUNNERS`)" }),
+      );
+    wrap(<MyRunnersPage />);
+    const sentence = await screen.findByText(/Personal runners are not turned on for this deployment/);
+    expect(sentence).toHaveTextContent("an administrator turns them on (`global.outposts.personalRunners` in the chart)");
+    expect(screen.queryByText(/Could not read/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(screen.queryByText(/You have no runner yet/)).toBeNull();
+    expect(api.myRunners).toHaveBeenCalledTimes(1);
+  });
+
+  it("still shows any other failure as a failed read with its retry, never as personal runners turned off", async () => {
+    vi.mocked(api.myRunners).mockReset().mockRejectedValue(new ApiError(500, { title: "Internal Server Error" }));
+    wrap(<MyRunnersPage />);
+    expect(await screen.findByText(/Could not read your runners: Internal Server Error/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByText(/not turned on/)).toBeNull();
   });
 
   it("chooses its step by posture and platform, never by what a credential looks like", () => {

@@ -4,16 +4,26 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { artifactGrantsKey, artifactHeadKey, MY_ARTIFACTS_KEY } from "@/components/ask/artifact-keys";
-import { SubjectPicker, type SubjectKind } from "@/components/subject-picker";
-import { Button, buttonClasses, Empty, ErrorNote, LEGENDE } from "@/components/ui";
+import { GroupPicker, MemberPicker, ProjectPicker } from "@/components/pickers/directory";
+import { Button, buttonClasses, Empty, ErrorNote, LEGENDE, Select } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { assistantsApi, type ArtifactGrant, type ArtifactGrantCreate, type ArtifactSharingRefused } from "@/lib/assistants-api";
 import { shortDate } from "@/lib/format";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { MadeFrom } from "./made-from";
 
-/** Who an artifact may be shared with (ADR 0295 §7): the kinds of a knowledge base's grant, and the organisation. */
-const KINDS: readonly SubjectKind[] = ["user", "email", "group", "project", "org"];
+/**
+ * Who an artifact may be shared with (ADR 0295 §7). A person is a member and nobody else, so there is one way to
+ * name them: the member field, which searches names and addresses alike. No kind takes an address typed by hand.
+ */
+const KINDS = ["user", "group", "project", "org"] as const satisfies readonly ArtifactGrantCreate["subject_type"][];
+type Kind = (typeof KINDS)[number];
+/** The field that names a subject, one of the directory's pickers: what it is called and what it says while empty. */
+const FIELDS = {
+  user: { label: "partsA.knowledgeAccess.member", empty: "partsA.knowledgeAccess.chooseMember" },
+  group: { label: "partsA.knowledgeAccess.group", empty: "partsA.knowledgeAccess.chooseGroup" },
+  project: { label: "partsA.knowledgeAccess.project", empty: "partsA.knowledgeAccess.chooseProject" },
+} as const satisfies Record<Exclude<Kind, "org">, { label: MessageKey; empty: MessageKey }>;
 /** The refusals the server names (`code`), each said in the person's language: what may be shared, then who may be named. */
 const REFUSALS = ["unknown_subject", "subject_is_owner", "sharing_off", "restricted_not_shared", "already_published", "too_many_grants", "nothing_to_share", "not_shared"] as const;
 
@@ -59,7 +69,7 @@ export function ShareDialog({
   const client = useQueryClient();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  const [kind, setKind] = useState<SubjectKind>("user");
+  const [kind, setKind] = useState<Kind>("user");
   const [subject, setSubject] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -109,6 +119,8 @@ export function ShareDialog({
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      // A field's open list closes first, and only it: it claims this Escape (`useDismiss`).
+      if (event.defaultPrevented || ref.current?.querySelector('[role="combobox"][aria-expanded="true"]')) return;
       event.preventDefault();
       if (!busy) onClose();
     };
@@ -165,7 +177,7 @@ export function ShareDialog({
     event.preventDefault();
     const named = subject.trim();
     if (kind !== "org" && !named) return;
-    const body: ArtifactGrantCreate = { subject_type: kind === "email" ? "user" : kind };
+    const body: ArtifactGrantCreate = { subject_type: kind };
     if (kind !== "org") body.subject = named;
     // Always named: the first share publishes the version in view, a later one adds a reader of the published
     // one, and a confirmation is of one version, never of "whichever is published by then".
@@ -180,7 +192,7 @@ export function ShareDialog({
       data-testid="share-dialog"
       onClose={onClose}
       onCancel={onClose}
-      className="raised m-auto max-h-[calc(100dvh-2rem)] w-[min(40rem,calc(100vw-2rem))] overflow-y-auto rounded-md border border-line p-0 text-ink shadow-lg backdrop:bg-black/40"
+      className="raised mx-auto mt-[5dvh] mb-auto max-h-[90dvh] w-[min(40rem,calc(100vw-2rem))] overflow-y-auto rounded-md border border-line p-0 text-ink shadow-lg backdrop:bg-black/40"
     >
       <div className="space-y-4 p-5 text-sm">
         <div className="flex items-start justify-between gap-4">
@@ -290,20 +302,32 @@ export function ShareDialog({
                 </div>
               </div>
             ) : (
-              <form className="flex flex-wrap items-end gap-2" onSubmit={share} data-testid="share-form">
-                <SubjectPicker
-                  org={org}
-                  kinds={KINDS}
-                  kind={kind}
-                  subject={subject}
-                  label={t("shell.artifacts.share.with")}
-                  enabled={forbidden === null}
-                  onKind={(next) => {
-                    setKind(next);
+              // The list of the subject's field hangs below it, in a dialog that scrolls: room is made for it while it is
+              // open, and it is brought into view. The dialog is held by its top, so nothing moves under the pointer.
+              <form
+                ref={listInView}
+                className="flex flex-wrap items-end gap-2 has-[[role=combobox][aria-expanded=true]]:pb-64"
+                onSubmit={share}
+                data-testid="share-form"
+              >
+                <Select
+                  aria-label={t("shell.artifacts.share.with")}
+                  value={kind}
+                  disabled={forbidden !== null}
+                  onChange={(event) => {
+                    setKind(KINDS.find((each) => each === event.target.value) ?? "user");
                     setSubject("");
                   }}
-                  onSubject={setSubject}
-                />
+                  className="w-36"
+                >
+                  {KINDS.map((each) => (
+                    <option key={each} value={each}>
+                      {t(each === "org" ? "shell.artifacts.share.kindOrg" : `partsA.knowledgeAccess.kind.${each}`)}
+                    </option>
+                  ))}
+                </Select>
+                {/* Where nothing may be shared nobody is looked for: no field, and nothing asked of the server. */}
+                {forbidden === null && <SubjectField kind={kind} org={org} value={subject} onChange={setSubject} />}
                 <Button size="sm" tone="primary" type="submit" disabled={busy || !revision.data || forbidden !== null || (kind !== "org" && !subject.trim())}>
                   {t("shell.artifacts.share.action")}
                 </Button>
@@ -320,4 +344,26 @@ export function ShareDialog({
       </div>
     </dialog>
   );
+}
+
+/** Brings the form into view with the room its open list takes, after each press and each letter in it. */
+function listInView(form: HTMLFormElement | null) {
+  if (!form) return;
+  const reveal = () => requestAnimationFrame(() => form.scrollIntoView?.({ block: "nearest" }));
+  form.addEventListener("click", reveal);
+  form.addEventListener("input", reveal);
+  return () => {
+    form.removeEventListener("click", reveal);
+    form.removeEventListener("input", reveal);
+  };
+}
+
+/** Who the artifact is shared with, by the one picker of that kind; nothing to choose for the whole organisation. */
+function SubjectField({ kind, org, value, onChange }: { kind: Kind; org: string; value: string; onChange: (subject: string) => void }) {
+  const { t } = useMessages();
+  if (kind === "org") return <span className="self-center text-xs text-ink-muted">{t("shell.artifacts.share.everyMember")}</span>;
+  const field = { org, value, onChange, "aria-label": t(FIELDS[kind].label), placeholder: t(FIELDS[kind].empty), className: "w-64" };
+  if (kind === "user") return <MemberPicker {...field} by="user_id" />;
+  if (kind === "project") return <ProjectPicker {...field} />;
+  return <GroupPicker {...field} />;
 }
