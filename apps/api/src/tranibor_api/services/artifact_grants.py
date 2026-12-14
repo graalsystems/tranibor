@@ -741,7 +741,8 @@ async def forget_member(session: AsyncSession, by: Principal | None, org_id: str
     - A person who is no longer a member at any level is named by no grant (`member_removed`): added back
       later, they do not find what was shared with whoever they were.
 
-    The artifacts themselves stay, kept, until their owner's data is erased (S95-08). `by` is who ended the
+    The artifacts themselves stay, kept, until their owner's data is erased (S95-08); a copy of a work item's
+    output until the retention's next pass (`person_artifacts.purge_left_copies`). `by` is who ended the
     membership, `None` for a sign-in. Each grant leaves its `artifact.unshare` row."""
     await session.flush()
     async with in_platform_scope(session):
