@@ -141,7 +141,7 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // 2026-12-14 (S89-91, ADR 0297): 4040 -> 4060 kB. 4045 measured: My account's My subscription card (the card, its
 // read per organisation, three client operations, its English and French messages), 5 kB. No new dependency; loading
 // it on demand would not lower a total that counts every chunk.
-// 2026-12-14 (S95-03, ADR 0293 and 0295): 4060 -> 4075 kB. 4065 measured on the merge with main: the artifact cards
+// 2026-12-14 (S95-03, ADR 0293 and 0295): 4060 -> 4075 kB. 4069 measured on the merge with main: the artifact cards
 // and the preview panel of Ask, on the viewers already shipped, with their messages. No new dependency.
 const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4075);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);

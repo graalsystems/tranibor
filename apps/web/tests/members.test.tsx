@@ -8,6 +8,7 @@ import { MembersTable, managesProject } from "@/components/members-table";
 import InviteProjectMemberPage from "@/app/p/[slug]/members/new/page";
 import { api } from "@/lib/api";
 import type { Membership } from "@/lib/types";
+import { pick } from "./pick";
 
 /** Members per scope (S30-06, plan item 9): a person appears once; no `org_admin` on a project row. */
 const session = vi.hoisted(() => ({
@@ -38,6 +39,10 @@ vi.mock("@/lib/api", async (importOriginal) => {
         ],
         meta: { has_more: false },
       }),
+      allProjects: vi.fn().mockResolvedValue([
+          { slug: "billing-api", name: "Billing API" },
+          { slug: "checkout-web", name: "Checkout Web" },
+        ]),
     },
   };
 });
@@ -82,9 +87,10 @@ describe("members per scope", () => {
       </QueryClientProvider>,
     );
     const scope = screen.getByLabelText("Scope");
-    expect(await within(scope).findByRole("option", { name: "Checkout Web" })).toBeInTheDocument();
+    expect(scope).toHaveValue("The whole organisation");
     expect(options(screen.getByLabelText("Role"))).toContain("org_admin");
-    fireEvent.change(scope, { target: { value: "billing-api" } });
+    await pick(scope, "billing-api");
+    expect(scope).toHaveValue("Billing API");
     expect(options(screen.getByLabelText("Role"))).not.toContain("org_admin");
   });
 

@@ -545,7 +545,7 @@ export const shell = {
   "shell.knowledge.scopeProjects": "Some projects",
   "shell.knowledge.scopeGroups": "Some groups (people only, never a run)",
   "shell.knowledge.projectsServed": "Projects served",
-  "shell.knowledge.idpGroups": "IdP groups, comma-separated",
+  "shell.knowledge.idpGroups": "Groups",
   "shell.knowledge.servedFiles": "Files — mounted in the workspace",
   "shell.knowledge.servedIndex": "Index — searched, with citations",
   "shell.knowledge.projectOwn":
