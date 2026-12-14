@@ -9449,7 +9449,7 @@ stories:
     size: L
     depends_on: [S95-14, S95-05, S95-03]
     acceptance:
-      - "A hostile page tries each line of ADR 0296's table on Chromium, Firefox and WebKit against listeners: lines 1 to 4 and 9 hold, and line 5 is recorded as failing"
+      - "A hostile page tries each line of ADR 0301's table on Chromium, Firefox and WebKit against listeners: lines 1 to 4 and 9 hold, and line 5 is recorded as failing"
       - "The routes refuse a request that is not a frame's, an expired or foreign token, a revision whose bytes changed, and a restricted or tainted revision"
       - "A page loads on a click and a diagram at once; the console's JavaScript budget is unchanged and the libraries are counted apart"
       - "write_artifact takes the layouts page and diagram, and an html or mermaid output of a run is shown by the same frame"
