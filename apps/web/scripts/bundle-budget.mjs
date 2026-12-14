@@ -141,7 +141,10 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // 2026-12-14 (S89-91, ADR 0297): 4040 -> 4060 kB. 4045 measured: My account's My subscription card (the card, its
 // read per organisation, three client operations, its English and French messages), 5 kB. No new dependency; loading
 // it on demand would not lower a total that counts every chunk.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4060);
+// 2026-12-14 (S58-24, S58-25): 4060 -> 4075 kB. 4061 measured on main: each pull request was under the line on its
+// own base, their sum is not. A connector's repository taken from its project, and the choice of repositories while
+// a project is created, are 8 kB of it; the directory pickers and an answer's details came after. No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4075);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {
