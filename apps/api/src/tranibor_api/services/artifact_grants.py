@@ -25,7 +25,7 @@ groups (ADR 0160) or a group the owner carries; a project of the organisation th
 archived nor a personal space; the organisation. Anything else is answered the same way whether it does not
 exist or the owner may not see it. Who then HOLDS a grant is `artifact_access.subjects`, the rule of
 knowledge grants. A group is stored under ONE spelling, its bare name for the organisation
-(`_group_named`): `tranibor:<org>:<group>` names the same group, and is stored as `<group>`.
+(`group_named`): `tranibor:<org>:<group>` names the same group, and is stored as `<group>`.
 
 Sharing with a person queues one personal notice (`artifact_shared`, ADR 0246): a reference and a link,
 never the title or the content. Its reference is the artifact, so sharing it with the same person again
@@ -308,7 +308,7 @@ async def _checked_subject(
         if project is None or not principal.can(Permission.PROJECT_READ, org, named):
             raise _unknown(f"unknown project in {org}: {named}")
         return "project", named
-    group = _group_named(org, named)
+    group = group_named(org, named)
     own = (
         (
             await session.execute(
@@ -331,7 +331,7 @@ async def refuse_subject(
     await _checked_subject(session, principal, organisation, subject_type, subject)
 
 
-def _group_named(org: str, named: str) -> str | None:
+def group_named(org: str, named: str) -> str | None:
     """The ONE spelling a group grant is stored under: the group's bare name for the organisation `org`.
     `tranibor:<org>:<group>` (and the former prefix) names the same group as `<group>`, which is how every
     person who carries it holds it (`groups_for_org`); stored under both, a grant would survive the
@@ -345,7 +345,7 @@ def _group_named(org: str, named: str) -> str | None:
 
 def _spellings(org: str, group: str) -> list[str]:
     """Every spelling a grant might hold for the group `group` of `org`: its bare name, which is the only
-    one stored since `_group_named`, and the namespaced ones, for a row written before it."""
+    one stored since `group_named`, and the namespaced ones, for a row written before it."""
     return sorted({group, *wire.group_names(org, group)})
 
 
