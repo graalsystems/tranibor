@@ -20,10 +20,11 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from tranibor_core.prompt_loop import LoopTool
+from tranibor_core.prompt_loop import CallTool, LoopTool
 
 from ..db.models import AgentSessionRecord, Project
 from .conversation_extras import ConversationExtras
+from .conversation_tool_index import ToolIndex
 
 StillSpeaks = Callable[[AsyncSession], Awaitable[None]]
 
@@ -75,6 +76,8 @@ class TurnToolset:
     #: The names that are the same for every member of the organisation (tier 0, ADR 0283): the reads and the
     #: write proposals of the connectors opened to Ask that no group and no per-person listing narrows.
     shared: frozenset[str] = frozenset()
+    #: The connectors' tools named and loaded on demand instead of sent whole (ADR 0296); None: all are sent.
+    index: ToolIndex | None = None
 
     def tier_of(self, name: str, own: int = 1) -> int:
         """0 for a shared tool; else `own`, never below 1 (what one discussion holds stable); the tools
@@ -83,7 +86,38 @@ class TurnToolset:
 
     @property
     def loop_tools(self) -> list[LoopTool]:
-        """What the model of the prompt loop is offered, each with its tier."""
+        """What the model of the prompt loop is offered, each with its tier: every tool, or, with an index,
+        the ones outside it, its loader and what the discussion already loaded."""
+        if self.index is None:
+            return self._every_tool()
+        direct = [t for t in self._every_tool() if t.name not in self.index.tools]
+        return [*direct, self.index.loader(), *self.index.in_force()]
+
+    def loading(
+        self, session: AsyncSession, record: AgentSessionRecord, offered: list[LoopTool], call: CallTool
+    ) -> CallTool:
+        """`call`, with the index's loader answered here: what it loads joins `offered`, the loop's own list.
+        Loading reaches no service: it takes no place in the turn's cap of calls and is no step of the shown
+        work; the loop's `max_turns` bounds it."""
+        index = self.index
+        if index is None:
+            return call
+
+        async def answered(name: str, arguments: dict[str, Any]) -> str:
+            from .agent_sessions import journal
+            from .conversation_tool_index import LOADED, TOOL_NAME
+
+            if name != TOOL_NAME:
+                return await call(name, arguments)
+            said, added = index.load(arguments)
+            if added:
+                offered.extend(added)
+                await journal(session, record, LOADED, {"tools": [t.name for t in added]})
+            return said
+
+        return answered
+
+    def _every_tool(self) -> list[LoopTool]:
         from .agent_sessions import tool_parameters
 
         return [
@@ -212,16 +246,21 @@ async def turn_toolset(
     spec: Any,
     project: Project,
     messages: list[dict[str, Any]],
+    *,
+    by_index: bool = False,
 ) -> TurnToolset:
     """The toolset of the turn `record` is taking. `messages` is the history the turn sends its model: what a
     conversation tells its model beside its tools (the citation rule, what is remembered) is added to it, so a
-    caller that only lists the tools passes a copy."""
+    caller that only lists the tools passes a copy. `by_index`: the caller is the platform's loop, which can
+    load a tool between two calls (ADR 0296); a runner's client lists once, so its turn keeps the list."""
     from .agent_sessions import session_tools
     from .ask_sources import reach
+    from .broker import announced_name
     from .connector_persons import groups_of_user
     from .conversation_actions import offered_writes, reached_proposable
     from .conversation_extras import conversation_extras
     from .conversation_needs import identities_of, need_tools
+    from .conversation_tool_index import index_line, loaded_before
     from .conversation_web import offered as offered_web
 
     plain_spec, from_needs = await need_tools(session, record, spec, project)
@@ -234,21 +273,35 @@ async def turn_toolset(
     # ADR 0277: the house assistant is also offered the reads of the connectors an administrator opened to
     # it, each as the person, and (S63-121) the writes it may propose for the person to confirm. A name the
     # turn already serves (a need's tool, a proposal) is never replaced.
-    found = await reach(session, record, project)
+    found = await reach(session, record, project, by_index=by_index)
     shared: set[str] = set()
+    named: set[str] = set()
+    lines: dict[str, list[str]] = {}
+
+    def name_it(name: str, tool: Any, *, write: bool = False) -> None:
+        named.add(name)
+        line = index_line(name, tool.operation.description, write=write)
+        lines.setdefault(announced_name(tool.connector), []).append(line)
+
     for name, tool in found.reads.items():
         if name not in tools and not extras.serves(name):
             tools[name] = tool
+            name_it(name, tool)
             identities.setdefault(tool.connector.name, found.identities[tool.connector.name])
             if is_shared(tool.connector):
                 shared.add(name)
     for name, entry in reached_proposable(found).items():
         if name not in tools and not extras.serves(name):
             extras.actions[name] = entry
+            name_it(name, entry.tool, write=True)
             identities.setdefault(entry.tool.connector.name, entry.reached_as or "")
             if is_shared(entry.tool.connector):
                 shared.add(name)
-    return TurnToolset(tools, extras, identities, frozenset(shared))
+    toolset = TurnToolset(tools, extras, identities, frozenset(shared))
+    if found.indexed and named:
+        whole = {t.name: t for t in toolset.loop_tools if t.name in named}
+        toolset.index = ToolIndex(whole, lines, await loaded_before(session, record, whole))
+    return toolset
 
 
 def is_shared(connector: Any) -> bool:

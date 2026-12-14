@@ -5260,6 +5260,14 @@ stories:
     size: M
     depends_on: [S63-118]
     notes: "The allowed write operations of a reached connector as proposals the person confirms, run as the person."
+  - id: S63-139
+    title: "feat(core,api): past a size, Ask names the connectors' tools in an index and loads the ones it needs (ADR 0296)"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: M
+    depends_on: [S63-138]
+    notes: "`TRANIBOR_ASK_DIRECT_TOOL_TOKENS` (30000; 0 never): above it or above the cap, one `load_tools` names every tool; loaded definitions join the loop's list after the stable prefix and stay for the discussion."
   - id: S63-140
     title: "contract(api), feat(api,web): an answer's details show the cache, the calls and the context, and models read by their provider's name"
     stream: S63
@@ -5268,6 +5276,14 @@ stories:
     size: S
     depends_on: [S63-128]
     notes: "`AgentTurnUsage` gains `cache_read_tokens`, `cache_write_tokens`, `model_calls` and `context` (a `ContextBreakdown`); the model list and the details name `model_info.provider_model`."
+  - id: S63-138
+    title: "feat(core,api,web): a tool's schema is shown without its generator's noise, and the model menu says what a change costs"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-128]
+    notes: "`tranibor_core.tool_schemas.concise` in `BrokerTool.announcement`; the stored definition and its pin do not move; calls are checked against the stored schema."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64
