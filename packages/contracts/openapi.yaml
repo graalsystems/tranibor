@@ -5688,9 +5688,11 @@ paths:
         The artifacts the installation's discussions wrote for the caller go too, kept or not, shared or not (ADR
         0295 point 12): the bytes of their files first, then their grants, revisions and heads, so their readers are
         answered 404; and the grants that name the caller on other people's artifacts of the installation, with the
-        caller's first-read marks. An export is never stored: there is none to erase. `others` counts them
-        (`artifacts`, `artifact_revisions`, `artifact_files`, `artifact_grants`, `artifact_grants_received`,
-        `artifact_reads`). 502 when the object store refuses to delete a file: nothing was erased, ask again.
+        caller's first-read marks. So do all the copies of work items' outputs the caller holds in the organisation,
+        whichever of its assistants is asked, since a copy belongs to none (ADR 0295 point 14). An export is never
+        stored: there is none to erase. `others` counts them (`artifacts` for what the discussions wrote,
+        `artifact_copies` for the copies, and for both together `artifact_revisions`, `artifact_files`,
+        `artifact_grants`, `artifact_grants_received`, `artifact_reads`). 502 when the object store refuses to delete a file: nothing was erased, ask again.
         Someone removed from the organisation may still ask it for what they left there; 403 to anyone else it
         holds nothing of, whatever exists.
       responses:
@@ -5736,8 +5738,8 @@ paths:
         first. An artifact left with no revision goes with its grants; one whose published version went is published
         to nobody until its owner publishes another; one written before the read stays. An artifact that keeps
         earlier revisions loses its title and its layout, the published ones too, and is called by its name until it
-        is written again. `export` says how many
-        revisions an erasure would delete and lists none: an artifact is its owner's alone. 502 when the object
+        is written again. The copies people hold of the outputs of the task runs whose reads were about the subject
+        go whole, whoever holds them (point 14). `export` says how many revisions an erasure would delete and lists none: an artifact is its owner's alone. 502 when the object
         store refuses to delete a file: nothing was erased, ask again.
       requestBody:
         required: true
@@ -15899,8 +15901,8 @@ components:
         conversations_redacted: { type: integer }
         conversations_deleted: { type: integer }
         task_artifacts_erased: { type: integer, description: "The artifacts of the task runs whose reads were about the subject, deleted." }
-        person_artifact_revisions: { type: integer, description: "`export`: how many revisions of people's artifacts an erasure would delete (ADR 0295 point 12). A number, never a list: an artifact is its owner's alone." }
-        person_artifact_revisions_erased: { type: integer, description: "`erase`: the revisions of people's artifacts written in a discussion once it had read about the subject, deleted." }
+        person_artifact_revisions: { type: integer, description: "`export`: how many revisions of people's artifacts an erasure would delete, the copies of the outputs of the task runs that read about the subject included (ADR 0295 points 12 and 14). A number, never a list: an artifact is its owner's alone." }
+        person_artifact_revisions_erased: { type: integer, description: "`erase`: the revisions of people's artifacts written in a discussion once it had read about the subject, and the copies of the outputs of the task runs that read about it, deleted." }
         person_artifacts_erased: { type: integer, description: "`erase`: of the artifacts those revisions belonged to, those left with no revision, deleted with their grants." }
     UserErasure:
       type: object
@@ -15910,7 +15912,7 @@ components:
         memory_stores: { type: integer }
         memory_facts: { type: integer }
         memory_profiles: { type: integer }
-        others: { type: object, additionalProperties: { type: integer }, description: "What the other holders of a person's data removed, by name: `connected_accounts`, `delegations`, `task_subscriptions`, `task_artifacts`, and of the person's artifacts (ADR 0295 point 12) `artifacts`, `artifact_revisions`, `artifact_files`, `artifact_grants`, `artifact_grants_received`, `artifact_reads`." }
+        others: { type: object, additionalProperties: { type: integer }, description: "What the other holders of a person's data removed, by name: `connected_accounts`, `delegations`, `task_subscriptions`, `task_artifacts`, and of the person's artifacts (ADR 0295 points 12 and 14) `artifacts`, `artifact_copies` (copies of work items' outputs, in the whole organisation), `artifact_revisions`, `artifact_files`, `artifact_grants`, `artifact_grants_received`, `artifact_reads`." }
     MemorySubject:
       type: object
       required: [type, key]
