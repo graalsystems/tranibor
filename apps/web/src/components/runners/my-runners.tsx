@@ -8,6 +8,7 @@ import { Badge, Card, Empty, Lead, ReadState } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
 import { claudeConnected, connectClaudeStep, type ConnectClaudeStep } from "@/lib/my-runners";
+import { myRunnersQuery, personalRunnersNotServed } from "@/lib/my-runners-query";
 import { presence } from "@/lib/outposts";
 import type { PersonalRunner, PersonalRunnerInstance } from "@/lib/types";
 
@@ -24,11 +25,14 @@ interface MyInstance {
  * runs that wait for it; below it, for each machine where Claude is not connected, the one next step that
  * connects it. There is no field for a token here or anywhere (ADR 0264 §4): the step is a link or a command the
  * person runs on their own machine. No Create (a machine is enrolled from itself), no gesture (the API offers
- * none on one's own runner) and no machine page: a row opens nothing.
+ * none on one's own runner) and no machine page: a row opens nothing. Where the deployment does not serve
+ * personal runners (the route answers 404, S89-90) the page says so in one sentence.
  */
 export function MyRunners() {
   const { t } = useMessages();
-  const runners = useQuery({ queryKey: ["my-runners"], queryFn: () => api.myRunners() });
+  const runners = useQuery(myRunnersQuery);
+  // The route answers 404 where personal runners are off: that is said plainly, not shown as a failed read.
+  const notServed = personalRunnersNotServed(runners.error);
   const methods = useQuery({
     queryKey: ["auth-methods"],
     queryFn: () => api.authMethods(),
@@ -107,7 +111,11 @@ export function MyRunners() {
   return (
     <div className="space-y-4">
       <Lead>{t("shell.myRunners.lead")}</Lead>
-      <ReadState lecture={runners} quoi={t("shell.myRunners.reading")} />
+      {notServed ? (
+        <Empty>{t("shell.myRunners.notServed")}</Empty>
+      ) : (
+        <ReadState lecture={runners} quoi={t("shell.myRunners.reading")} />
+      )}
       {runners.data && items.length === 0 && <Empty>{t("shell.myRunners.empty")}</Empty>}
       {items.map((runner) => (
         <RunnerSummary key={runner.slug} runner={runner} />

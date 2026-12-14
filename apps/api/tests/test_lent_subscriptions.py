@@ -1,0 +1,521 @@
+"""A person lends their own model subscription from their account (ADR 0297, S89-91).
+
+`GET /me/lent-subscriptions`, `PUT` and `DELETE /me/lent-subscriptions/{provider}`: off unless the operator
+turned it on; the person's own gesture, freshly authenticated; a whole token of that provider and nothing
+else; sealed under the person's own name; never returned, logged or repeated by a refusal; never listed nor
+withdrawn by anyone else. `put` goes on refusing the same value, under any name. Each guard removed once
+turns a case below red.
+
+This is the account's side only: no run uses the token here (S89-92).
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import time
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+import structlog
+from httpx import AsyncClient
+from sqlalchemy import select
+
+from .agent_scopes_kit import add_member, as_user
+from .test_agent_release_channels import token_client
+
+ME = "/api/v1/me/lent-subscriptions"
+ADMIN = "admin@northwind.dev"
+CAROL = "carol@northwind.dev"
+NORTHWIND = {"org": "northwind"}
+# Made-up values, shaped like what `claude setup-token` prints.
+TOKEN = "sk-ant-oat01-" + "Lq4" * 30  # gitleaks:allow
+SECOND = "sk-ant-oat01-" + "Wz8" * 30  # gitleaks:allow
+CAROLS = "sk-ant-oat01-" + "Cx2" * 30  # gitleaks:allow
+REFRESH = "sk-ant-ort01-" + "Rf5" * 30  # gitleaks:allow
+API_KEY = "sk-ant-api03-" + "Kp9" * 30  # gitleaks:allow
+GOOGLE = "ya29." + "a0AfB_" * 10  # gitleaks:allow
+
+
+def _keyring() -> Any:
+    from tranibor_api.secret_store import parse_keyring
+
+    ring = parse_keyring("k1:" + base64.b64encode(b"k" * 32).decode())
+    assert ring is not None
+    return ring
+
+
+@pytest.fixture
+def sealed_store() -> Iterator[None]:
+    """The real sealed store (AES-GCM envelopes in `org_secrets`) in place of the in-memory fake."""
+    from tranibor_api.secret_store import SealedDbSecretStore, set_secret_store
+
+    set_secret_store(SealedDbSecretStore(_keyring()))
+    yield
+    set_secret_store(None)
+
+
+def _switch(monkeypatch: pytest.MonkeyPatch, on: bool) -> None:
+    from tranibor_api.config import reset_settings_cache
+
+    monkeypatch.setenv("TRANIBOR_LENT_SUBSCRIPTIONS", "true" if on else "false")
+    reset_settings_cache()
+
+
+@pytest.fixture
+def lending(app: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The operator turned it on (`TRANIBOR_LENT_SUBSCRIPTIONS`); the application's teardown forgets it."""
+    _switch(monkeypatch, True)
+
+
+async def _lend(client: AsyncClient, value: str = TOKEN, provider: str = "anthropic") -> Any:
+    return await client.put(f"{ME}/{provider}", params=NORTHWIND, json={"value": value})
+
+
+async def _withdraw(client: AsyncClient, provider: str = "anthropic") -> Any:
+    return await client.delete(f"{ME}/{provider}", params=NORTHWIND)
+
+
+async def _mine(client: AsyncClient) -> Any:
+    return await client.get(ME, params=NORTHWIND)
+
+
+async def _rows() -> list[Any]:
+    from tranibor_api.db.models import OrgSecret
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+
+    async with session_scope(orgs=ALL_ORGS) as session:
+        return list((await session.execute(select(OrgSecret).order_by(OrgSecret.name))).scalars())
+
+
+async def _audit() -> list[Any]:
+    from tranibor_api.db.models import AuditLog
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+
+    async with session_scope(orgs=ALL_ORGS) as session:
+        return list(
+            (
+                await session.execute(
+                    select(AuditLog).where(AuditLog.action.like("subscription.%")).order_by(AuditLog.ts)
+                )
+            ).scalars()
+        )
+
+
+async def _ids(email: str) -> tuple[str, str]:
+    """(the organisation's id, the person's id)."""
+    from tranibor_api.db.models import Organization, User
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+
+    async with session_scope(orgs=ALL_ORGS) as session:
+        org_id = (
+            await session.execute(select(Organization.id).where(Organization.slug == "northwind"))
+        ).scalar_one()
+        user_id = (await session.execute(select(User.id).where(User.email == email))).scalar_one()
+    return org_id, user_id
+
+
+# ───────────────────────────── the deployment's switch ─────────────────────────────
+
+
+async def test_a_deployment_that_did_not_turn_it_on_serves_none_of_the_three_routes(
+    client: AsyncClient, admin: str, sealed_store: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tranibor_api.config import get_settings
+
+    assert get_settings().lent_subscriptions is False, "off unless the operator turns it on (ADR 0297 §4)"
+    for answer in (await _mine(client), await _lend(client), await _withdraw(client)):
+        assert answer.status_code == 404, answer.text
+        assert "TRANIBOR_LENT_SUBSCRIPTIONS" in answer.json()["detail"], "the refusal names the switch"
+        assert TOKEN not in answer.text
+    # Whatever is sent: a body that is not the contract's is not read, so no 422 says the route is there.
+    malformed = await client.put(f"{ME}/anthropic", params=NORTHWIND, json={"token": TOKEN})
+    assert malformed.status_code == 404, malformed.text
+    assert TOKEN not in malformed.text
+    assert await _rows() == [], "nothing was sealed"
+
+
+async def test_turned_off_again_a_person_still_sees_and_withdraws_what_they_lent_and_lends_nothing(
+    client: AsyncClient, admin: str, sealed_store: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR 0297 §4: the switch stops what the platform does with a token, never what its owner may do."""
+    _switch(monkeypatch, True)
+    await add_member(client, CAROL, "contributor")
+    lent = await _lend(client)
+    assert lent.status_code == 200
+    _switch(monkeypatch, False)
+
+    listed = await _mine(client)
+    assert listed.status_code == 200, listed.text
+    assert listed.json() == {
+        "open": False,
+        "items": [{"provider": "anthropic", "lent": True, "updated_at": lent.json()["updated_at"]}],
+    }
+    assert TOKEN not in listed.text
+    replaced = await _lend(client, SECOND)
+    assert replaced.status_code == 404 and "TRANIBOR_LENT_SUBSCRIPTIONS" in replaced.json()["detail"]
+    assert [row.version for row in await _rows()] == [1], "nothing is replaced while it is off"
+
+    await as_user(client, CAROL)
+    assert (await _mine(client)).status_code == 404, "a teammate who lent nothing is told nothing"
+    assert (await _withdraw(client)).status_code == 404, "and withdraws nobody's"
+    assert len(await _rows()) == 1
+
+    await as_user(client, ADMIN)
+    assert (await _withdraw(client)).status_code == 204
+    assert await _rows() == [], "nothing is kept"
+    assert [e.action for e in await _audit()] == ["subscription.lent", "subscription.withdrawn"]
+    for gone in (await _mine(client), await _withdraw(client)):
+        assert gone.status_code == 404 and TOKEN not in gone.text
+
+
+# ───────────────────────────── the person's own gestures ─────────────────────────────
+
+
+async def test_a_person_lends_replaces_and_withdraws_their_token_and_it_is_never_returned(
+    client: AsyncClient, admin: str, sealed_store: None, lending: None
+) -> None:
+    before = await _mine(client)
+    assert before.status_code == 200, before.text
+    assert before.json() == {
+        "open": True,
+        "items": [{"provider": "anthropic", "lent": False, "updated_at": None}],
+    }
+
+    with structlog.testing.capture_logs() as logs:
+        lent = await _lend(client)
+    assert lent.status_code == 200, lent.text
+    body = lent.json()
+    assert set(body) == {"provider", "lent", "updated_at"}, "the one item, and no value"
+    assert (body["provider"], body["lent"]) == ("anthropic", True) and body["updated_at"]
+    assert TOKEN not in lent.text
+    assert TOKEN not in json.dumps(logs, default=str), "no log holds the value"
+
+    listed = await _mine(client)
+    assert TOKEN not in listed.text
+    assert listed.json() == {
+        "open": True,
+        "items": [{"provider": "anthropic", "lent": True, "updated_at": body["updated_at"]}],
+    }, "lent, and since when"
+
+    _, user_id = await _ids(ADMIN)
+    (row,) = await _rows()
+    assert row.name == f"user/{user_id}/subscription/anthropic", "under the person's own name (ADR 0297 §5)"
+    assert row.version == 1
+    for column in (row.ciphertext, row.nonce, row.wrapped_dek, row.dek_nonce):
+        assert TOKEN.encode() not in bytes(column), "sealed at rest"
+
+    replaced = await _lend(client, SECOND)
+    assert replaced.status_code == 200 and SECOND not in replaced.text
+    (row,) = await _rows()
+    assert row.version == 2, "replaced, not duplicated"
+
+    assert (await _withdraw(client)).status_code == 204
+    assert (await _mine(client)).json()["items"] == [
+        {"provider": "anthropic", "lent": False, "updated_at": None}
+    ]
+    assert await _rows() == [], "withdrawn: nothing is kept"
+    assert (await _withdraw(client)).status_code == 404, "nothing left to withdraw"
+
+    entries = await _audit()
+    assert [(e.action, e.payload) for e in entries] == [
+        ("subscription.lent", {"provider": "anthropic", "version": 1}),
+        ("subscription.lent", {"provider": "anthropic", "version": 2}),
+        ("subscription.withdrawn", {"provider": "anthropic"}),
+    ], "audited by provider and version, never by value"
+    assert all((e.target_type, e.target_id, e.actor_id) == ("user", user_id, user_id) for e in entries)
+    dumped = json.dumps([[e.action, e.payload, e.target_id] for e in entries])
+    assert TOKEN not in dumped and SECOND not in dumped
+
+
+@pytest.mark.parametrize(
+    ("value", "quoted"),
+    [
+        (API_KEY, API_KEY),  # a provider API key is not a subscription
+        (REFRESH, REFRESH),  # a refresh token is not what the sign-in tells the person to paste
+        (GOOGLE, GOOGLE),  # another provider's token
+        (f" {TOKEN}", TOKEN),
+        (f"{TOKEN} ", TOKEN),
+        (f"{TOKEN}\n", TOKEN),
+        (f"{TOKEN}\r\n", TOKEN),
+        (f"export CLAUDE_CODE_OAUTH_TOKEN={TOKEN}", TOKEN),
+        (f"{TOKEN}{SECOND}"[:60] + " " + SECOND, SECOND),
+        (json.dumps({"claudeAiOauth": {"accessToken": TOKEN}}), TOKEN),
+        ("", ""),
+        ("x" * 5000, "x" * 64),
+        ("sk-ant-oat01-" + "Lq4" * 1700, "Lq4" * 20),  # gitleaks:allow
+    ],
+    ids=[
+        "api-key",
+        "refresh-token",
+        "another-provider",
+        "space-before",
+        "space-after",
+        "newline-after",
+        "crlf-after",
+        "shell-line",
+        "two-tokens",
+        "credentials-file",
+        "empty",
+        "5000-characters",
+        "token-shaped-and-too-long",
+    ],
+)
+async def test_a_value_that_is_not_a_token_of_that_provider_is_refused_and_never_repeated(
+    client: AsyncClient, admin: str, sealed_store: None, lending: None, value: str, quoted: str
+) -> None:
+    with structlog.testing.capture_logs() as logs:
+        refused = await _lend(client, value)
+    assert refused.status_code == 422, refused.text
+    if quoted:
+        assert quoted not in refused.text, "the refusal does not repeat what was pasted"
+        assert quoted not in json.dumps(logs, default=str)
+    assert (await _mine(client)).json()["items"][0]["lent"] is False
+    assert await _rows() == [], "nothing was sealed"
+    assert await _audit() == []
+
+
+async def test_a_body_that_is_not_the_contracts_is_refused_without_repeating_it(
+    client: AsyncClient, admin: str, sealed_store: None, lending: None
+) -> None:
+    for sent in (
+        {"json": {"token": TOKEN}},
+        {"json": {"value": TOKEN, "note": SECOND}},
+        {"json": {"value": [TOKEN]}},
+        {"content": TOKEN.encode(), "headers": {"content-type": "application/json"}},
+    ):
+        refused = await client.put(f"{ME}/anthropic", params=NORTHWIND, **sent)  # type: ignore[arg-type]
+        assert refused.status_code == 422, refused.text
+        assert TOKEN not in refused.text and SECOND not in refused.text
+    assert await _rows() == []
+
+
+async def test_only_a_provider_whose_token_can_be_lent_and_only_in_the_persons_own_organisations(
+    client: AsyncClient, admin: str, sealed_store: None, lending: None
+) -> None:
+    from tranibor_api.db.models import Organization
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+    from tranibor_api.services import lent_subscriptions as service
+
+    assert service.PROVIDERS == ("anthropic",)
+    for provider in ("google", "openai", "gemini"):
+        assert (await _lend(client, provider=provider)).status_code == 404, provider
+        assert (await _lend(client, GOOGLE, provider=provider)).status_code == 404, provider
+        assert (await _withdraw(client, provider)).status_code == 404, provider
+
+    async with session_scope(orgs=ALL_ORGS) as session:
+        session.add(Organization(slug="umbrella", name="Umbrella"))
+    elsewhere = {"org": "umbrella"}
+    for org in (elsewhere, {"org": "nowhere"}):
+        assert (await client.get(ME, params=org)).status_code == 404
+        put = await client.put(f"{ME}/anthropic", params=org, json={"value": TOKEN})
+        assert put.status_code == 404 and TOKEN not in put.text, "an organisation the caller is not in"
+        assert (await client.delete(f"{ME}/anthropic", params=org)).status_code == 404
+    assert (await client.get(ME)).status_code == 422, "the organisation is asked for"
+    assert await _rows() == []
+
+
+async def test_a_person_has_their_own_token_and_no_one_elses(
+    client: AsyncClient, admin: str, sealed_store: None, lending: None
+) -> None:
+    await add_member(client, CAROL, "contributor")
+    assert (await _lend(client)).status_code == 200
+    await as_user(client, CAROL)
+    assert (await _mine(client)).json()["items"][0]["lent"] is False, "Carol is told of her own only"
+    assert (await _withdraw(client)).status_code == 404, "and withdraws her own only"
+    assert (await _lend(client, CAROLS)).status_code == 200
+    assert len(await _rows()) == 2, "one each"
+    assert (await _withdraw(client)).status_code == 204
+    await as_user(client, ADMIN)
+    assert (await _mine(client)).json()["items"][0]["lent"] is True, "the administrator's is untouched"
+    _, admin_id = await _ids(ADMIN)
+    assert [row.name for row in await _rows()] == [f"user/{admin_id}/subscription/anthropic"]
+
+
+async def test_lending_is_a_persons_own_gesture_not_a_tokens(
+    app: Any, client: AsyncClient, admin: str, sealed_store: None, lending: None
+) -> None:
+    assert (await _lend(client)).status_code == 200
+    async with await token_client(app, client) as scripted:
+        refused = await _lend(scripted, SECOND)
+        assert refused.status_code == 403 and refused.json()["code"] == "decision_requires_session"
+        assert SECOND not in refused.text
+        withdrawn = await _withdraw(scripted)
+        assert withdrawn.status_code == 403 and withdrawn.json()["code"] == "decision_requires_session"
+        assert (await _mine(scripted)).status_code == 200, "reading whether one is lent is not refused"
+    (row,) = await _rows()
+    assert row.version == 1, "neither replaced nor withdrawn"
+
+
+async def test_a_machine_account_lends_nothing(
+    client: AsyncClient, project: dict[str, Any], sealed_store: None, lending: None
+) -> None:
+    from tranibor_api.errors import ApiError
+    from tranibor_api.rbac import Principal
+    from tranibor_api.routers import lent_subscriptions as routes
+    from tranibor_api.schemas.lent_subscriptions import LentSubscriptionValue
+
+    base = f"/api/v1/projects/{project['id']}/machine-accounts"
+    created = await client.post(base, json={"slug": "partner-app", "display_name": "Partner app"})
+    assert created.status_code == 201, created.text
+    token = (await client.post(f"{base}/partner-app/tokens", json={"name": "first"})).json()["token"]
+    client.cookies.clear()
+    bearer = {"Authorization": f"Bearer {token}"}
+    for answer in (
+        await client.get(ME, params=NORTHWIND, headers=bearer),
+        await client.put(f"{ME}/anthropic", params=NORTHWIND, json={"value": TOKEN}, headers=bearer),
+        await client.delete(f"{ME}/anthropic", params=NORTHWIND, headers=bearer),
+    ):
+        assert answer.status_code == 403, answer.text
+        assert TOKEN not in answer.text
+    assert await _rows() == []
+
+    # The routes' own guard, whatever let the machine in: a machine account is never the person in a session.
+    machine = Principal(
+        user_id="m-1",
+        email="partner-app.x@machines.tranibor.invalid",
+        kind="machine",
+        org_roles={"northwind": "contributor"},  # type: ignore[dict-item]
+        authenticated_at=int(time.time()),
+        credential="cookie",
+    )
+    body = LentSubscriptionValue(value=TOKEN)
+    with pytest.raises(ApiError) as lend:
+        await routes.lend_my_subscription("anthropic", "northwind", body, None, machine)  # type: ignore[arg-type]
+    with pytest.raises(ApiError) as withdraw:
+        await routes.withdraw_my_subscription("anthropic", "northwind", None, machine)  # type: ignore[arg-type]
+    for refusal in (lend.value, withdraw.value):
+        assert refusal.status_code == 403 and refusal.extra == {"code": "decision_requires_session"}
+    assert TOKEN not in repr(body), "the body's representation leaves the value out"
+
+
+async def test_lending_needs_a_recent_authentication_and_withdrawing_does_not(
+    client: AsyncClient, admin: str, sealed_store: None, lending: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tranibor_api import freshness
+    from tranibor_api.services import lent_subscriptions as service
+    from tranibor_api.services import member_secrets
+
+    assert service.FRESH_MINUTES == member_secrets.FRESH_MINUTES == 15
+    assert (await _lend(client)).status_code == 200
+    later = time.time() + 16 * 60
+    monkeypatch.setattr(freshness.time, "time", lambda: later)
+    stale = await _lend(client, SECOND)
+    assert stale.status_code == 401 and stale.json()["errors"][0]["error"] == "step_up_required"
+    assert SECOND not in stale.text
+    (row,) = await _rows()
+    assert row.version == 1, "not swapped from a workstation left open"
+    assert (await _withdraw(client)).status_code == 204, "withdrawing reveals nothing: no step-up"
+
+
+async def test_without_a_secrets_key_nothing_is_sealed(
+    client: AsyncClient, admin: str, lending: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tranibor_api.secret_store import FakeSecretStore, SealedDbSecretStore, set_secret_store
+
+    class PluginStore(FakeSecretStore):
+        """A store an extension set, written before a subscription could be lent."""
+
+        put_lent_subscription = None  # type: ignore[assignment]
+
+    monkeypatch.delenv("TRANIBOR_SECRETS_KEKS", raising=False)
+    try:
+        for store in (SealedDbSecretStore(), FakeSecretStore(available=False), PluginStore()):
+            set_secret_store(store)
+            refused = await _lend(client)
+            assert refused.status_code == 409, refused.text
+            assert TOKEN not in refused.text
+            assert (await _mine(client)).json()["items"][0]["lent"] is False
+    finally:
+        set_secret_store(None)
+    assert await _audit() == []
+
+
+# ───────────────────────────── the store: one write takes it, `put` never ─────────────────────────────
+
+
+async def test_put_still_refuses_the_same_token_under_any_name_in_both_stores(
+    client: AsyncClient, admin: str
+) -> None:
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+    from tranibor_api.secret_store import (
+        FakeSecretStore,
+        NotALentSubscription,
+        SealedDbSecretStore,
+        lent_subscription_name,
+    )
+    from tranibor_core.subscription_credentials import SubscriptionCredentialRefusedError
+
+    org_id, user_id = await _ids(ADMIN)
+    lent_name = lent_subscription_name(user_id, "anthropic")
+    assert lent_name == f"user/{user_id}/subscription/anthropic"
+    for store in (SealedDbSecretStore(_keyring()), FakeSecretStore()):
+        async with session_scope(orgs=ALL_ORGS) as session:
+            for name in (lent_name, "connector/x/api_key", f"user/{user_id}/member/boond/user_token"):
+                for value in (TOKEN, f"  {TOKEN}\n", REFRESH):
+                    with pytest.raises(SubscriptionCredentialRefusedError) as refused:
+                        await store.put(session, org_id, name, value, user_id)
+                    assert TOKEN not in str(refused.value) and REFRESH not in str(refused.value)
+            for provider, value in (
+                ("anthropic", API_KEY),
+                ("anthropic", REFRESH),
+                ("anthropic", f"{TOKEN}\n"),
+                ("anthropic", f" {TOKEN}"),
+                ("anthropic", ""),
+                ("google", GOOGLE),
+                ("google", TOKEN),
+            ):
+                with pytest.raises(NotALentSubscription) as not_one:
+                    await store.put_lent_subscription(session, org_id, user_id, provider, value)
+                assert not value or value.strip() not in str(not_one.value), "a refusal never holds the value"
+            assert await store.meta(session, org_id, [lent_name, "connector/x/api_key"]) == {}
+            meta = await store.put_lent_subscription(session, org_id, user_id, "anthropic", TOKEN)
+            assert (meta.name, meta.version, meta.rotated_by) == (lent_name, 1, user_id)
+            assert await store.get_many(session, org_id, [lent_name]) == {lent_name: TOKEN}
+            await session.rollback()
+
+
+# ───────────────────────────── the two readers on the workers' side ─────────────────────────────
+
+
+async def test_the_token_is_opened_for_its_owner_and_provider_only_and_never_with_the_switch_off(
+    client: AsyncClient, admin: str, sealed_store: None, lending: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+    from tranibor_api.services import lent_subscriptions as service
+
+    await add_member(client, CAROL, "contributor")
+    await as_user(client, CAROL)  # her first sign-in creates her account
+    await as_user(client, ADMIN)
+    assert (await _lend(client)).status_code == 200
+    org_id, admin_id = await _ids(ADMIN)
+    _, carol_id = await _ids(CAROL)
+
+    async with session_scope(orgs=ALL_ORGS) as session:
+        assert await service.token_for(session, org_id, admin_id, "anthropic") == TOKEN
+        assert await service.token_for(session, org_id, carol_id, "anthropic") is None, "never a teammate's"
+        assert await service.token_for(session, org_id, None, "anthropic") is None, "a run with no owner"
+        assert await service.token_for(session, org_id, "", "anthropic") is None
+        assert await service.token_for(session, org_id, admin_id, "google") is None
+        assert await service.token_for(session, org_id, admin_id, None) is None
+        assert await service.token_for(session, "another-organisation", admin_id, "anthropic") is None
+        assert await service.lent_providers(session, org_id, admin_id) == frozenset({"anthropic"})
+        assert await service.lent_providers(session, org_id, carol_id) == frozenset()
+        assert await service.lent_providers(session, org_id, None) == frozenset()
+        assert await service.lent_providers(session, "another-organisation", admin_id) == frozenset()
+
+    _switch(monkeypatch, False)
+    async with session_scope(orgs=ALL_ORGS) as session:
+        assert service.served() is False
+        assert await service.token_for(session, org_id, admin_id, "anthropic") is None, (
+            "off: the sealed row is still there and nothing opens it (ADR 0297 §4)"
+        )
+        assert await service.lent_providers(session, org_id, admin_id) == frozenset()
+    assert len(await _rows()) == 1
+
+    _switch(monkeypatch, True)
+    assert (await _withdraw(client)).status_code == 204
+    async with session_scope(orgs=ALL_ORGS) as session:
+        assert await service.token_for(session, org_id, admin_id, "anthropic") is None, "withdrawn"
+        assert await service.lent_providers(session, org_id, admin_id) == frozenset()
