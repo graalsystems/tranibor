@@ -3314,7 +3314,7 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
-## Upgrading past 0.32.2: a deployment may declare a content origin
+## Upgrading past 0.32.3: a deployment may declare a content origin
 
 ([ADR 0301](adr/0301-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md), S95-14.)
 One optional value, `global.contentOrigin` (`TRANIBOR_CONTENT_ORIGIN`), names the host a page written by a
