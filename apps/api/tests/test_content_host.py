@@ -246,7 +246,7 @@ ODD_PATHS = [
 
 @pytest.mark.parametrize("path", [f"/s/{TOKEN}", f"/p/{TOKEN}", "/libs/unknown.js", *ODD_PATHS])
 async def test_no_answer_sets_a_cookie_or_redirects(client: AsyncClient, declared: None, path: str) -> None:
-    for headers in ({}, FRAME, {"Cookie": "choregos_session=x; tranibor_session=y", **FRAME}):
+    for headers in ({}, FRAME, {"Cookie": "tranibor_session=x; tranibor_oidc=y", **FRAME}):
         answer = await _on_content(client, path, **headers)
         assert answer.status_code == 404, path
         assert not {"set-cookie", "location", "refresh"} & set(answer.headers), path

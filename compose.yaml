@@ -63,7 +63,7 @@ x-platform-env: &platform-env
 # The console is `localhost`, so a browser keeps its session cookie from `127.0.0.1`, where the API then
 # answers three paths and a 404 to the rest. So: the API is `localhost:8000`, never `127.0.0.1:8000`, the
 # health check below included. The console opened as `127.0.0.1:3000` still answers (that is Next's
-# listener), as before under an address sign-in does not lead back to, and it frames no page.
+# listener), but a sign-in there ends on `localhost`, as before, and it frames no page.
 x-content-origin: &content-origin http://127.0.0.1:${TRANIBOR_PORT_API:-8000}
 
 # The run-token key is generated once per install (service `keys`) and read from a shared

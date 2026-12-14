@@ -28,7 +28,7 @@ pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm absen
 
 
 def _run(*overrides: str) -> subprocess.CompletedProcess[str]:
-    command = ["helm", "template", "choregos", str(CHART)]
+    command = ["helm", "template", "tranibor", str(CHART)]
     for override in overrides:
         command += ["--set", override]
     return subprocess.run(command, capture_output=True, text=True, check=False)
