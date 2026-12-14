@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-"""An artifact is shared by grant: `artifact_grants`, `artifact_reads`, `artifact_heads.published_at`, and
-the policies that let a reader read the published version (S95-06, ADR 0295 §7, §9 and §11)
+"""An artifact is shared by grant: `artifact_grants`, `artifact_reads`, what a head publishes
+(`artifact_heads.published_at`, `published_title`, `published_layout`), and the policies that let a reader
+read the published version (S95-06, ADR 0295 §7, §9 and §11)
 
 `artifact_grants` has the shape of `knowledge_grants` (ADR 0081) plus `owner_user_id`, the head's owner: the
 policy of the grants names the owner without reading `artifact_heads`, whose policy reads the grants.
 `artifact_reads` holds one row per (head, version, reader): what makes `artifact.read` the audit row of a
-first read only. `published_at` says when `published_version` last moved.
+first read only. `published_at` says when `published_version` last moved, `published_title` and
+`published_layout` the title and the layout the head had then: what a reader is shown, whatever is written
+to the head afterwards.
 
 On PostgreSQL, S95-02's two owner-only policies become one policy per command:
 
@@ -17,9 +20,14 @@ On PostgreSQL, S95-02's two owner-only policies become one policy per command:
   reads, when its version is the head's `published_version`: one row, never the others;
 - a head, a revision and a grant are INSERTed, UPDATEd and DELETEd by the platform scope and the owner only,
   and a grant is written only on a head its `owner_user_id` owns;
-- a first read is its reader's own row.
+- a first read is its reader's own row, and is written only for a head and a version the session reads.
 
-The downgrade drops the two tables and the column, and gives the two owner-only policies back: what was
+The grants' policy calls `tranibor_current_subjects()` itself, not `(SELECT ...)`, which would be read once per
+statement: a sub-query there makes PostgreSQL refuse every write of a grant (infinite recursion), because the
+check of a grant reads the heads, whose policy reads the grants. The rows it is asked of are few: those an
+index on the head, or on the organisation and the subject, already found.
+
+The downgrade drops the two tables and the three columns, and gives the two owner-only policies back: what was
 shared is its owner's alone again, and `published_version` keeps its value, which nothing reads any more.
 
 Revision ID: 3b9d5f7a1c84
@@ -98,6 +106,19 @@ OR (
 )
 """
 
+#: A first read is its reader's own row. It is written for the version a head the session reads publishes:
+#: the head is read through its own policies, so a session marks nothing it cannot see.
+READ_OWN = f"{PLATFORM} OR reader_user_id = {ME}"
+READ_WRITTEN = f"""
+{PLATFORM}
+OR (
+  reader_user_id = {ME}
+  AND EXISTS (
+    SELECT 1 FROM {HEADS} h WHERE h.id = {READS}.head_id AND h.published_version = {READS}.version
+  )
+)
+"""
+
 #: S95-02's policies, which the downgrade gives back.
 HEAD_OWNER_ONLY = f"CREATE POLICY {HEADS}_owner_only ON {HEADS} AS RESTRICTIVE USING ({HEAD_OWNER})"
 REVISION_OWNER_ONLY = (
@@ -130,6 +151,8 @@ def _drop_per_command(table: str, prefix: str) -> None:
 def upgrade() -> None:
     with op.batch_alter_table(HEADS) as batch:
         batch.add_column(sa.Column("published_at", sa.DateTime(timezone=True), nullable=True))
+        batch.add_column(sa.Column("published_title", sa.String(length=300), nullable=True))
+        batch.add_column(sa.Column("published_layout", sa.String(length=16), nullable=True))
 
     op.create_table(
         GRANTS,
@@ -214,7 +237,7 @@ def upgrade() -> None:
         op.execute(statement)
     op.execute(
         f"CREATE POLICY {READS}_reader_only ON {READS} AS RESTRICTIVE "
-        f"USING ({PLATFORM} OR reader_user_id = {ME})"
+        f"USING ({READ_OWN}) WITH CHECK ({READ_WRITTEN})"
     )
     op.execute(f"DROP POLICY IF EXISTS {HEADS}_owner_only ON {HEADS}")
     for statement in _per_command(HEADS, f"{HEADS}_shared", HEAD_READER, HEAD_OWNER):
@@ -246,4 +269,6 @@ def downgrade() -> None:
     if _postgres():
         op.execute("DROP FUNCTION IF EXISTS tranibor_current_subjects()")
     with op.batch_alter_table(HEADS) as batch:
+        batch.drop_column("published_layout")
+        batch.drop_column("published_title")
         batch.drop_column("published_at")

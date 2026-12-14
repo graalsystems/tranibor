@@ -271,7 +271,9 @@ class ArtifactHead(Base, PkMixin, TimestampMixin):
     discussion. `layout` says how the content is laid out (`document`, `slides`, `sheet`): a fact of display,
     not a type. A head is erased with its discussion unless `kept_at` is set (S95-04). `published_version`
     is the one revision its readers read (S95-06, §9), set when it is first shared and moved by its owner;
-    `published_at` is when it last moved. Both are null while nobody but the owner reads it.
+    `published_at` is when it last moved; `published_title` and `published_layout` are the title and the
+    layout it had then, which is what its readers are shown: a later write changes `title` and `layout`,
+    the owner's, and nothing a reader sees. All four are null while nobody but the owner reads it.
     `installation_id` is the assistant installation whose discussion first wrote it (S95-08, §12), kept as
     text with no foreign key, as a discussion keeps its own: it is what the erasures of ADR 0133 §6, which
     are an installation's, find a head by once its discussion is gone. Null for a head no discussion wrote.
@@ -291,6 +293,8 @@ class ArtifactHead(Base, PkMixin, TimestampMixin):
     installation_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     published_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    published_title: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    published_layout: Mapped[str | None] = mapped_column(String(16), nullable=True)
     kept_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 

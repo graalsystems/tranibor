@@ -257,9 +257,9 @@ async def _erased_with_their_owner(client: AsyncClient, enter: Enter, store: Ref
     erased = await _audited("artifact.erase")
     assert sorted(row.target_id for row in erased) == own
     assert {row.payload["why"] for row in erased} == {"erasure by user"}
-    unshared = [row for row in await _audited("artifact.unshare") if row.payload.get("why")]
+    unshared = [row for row in await _audited("artifact.unshare") if row.payload.get("reason")]
     assert sorted(row.target_id for row in unshared) == sorted([report, memo])
-    assert {(row.payload["why"], row.payload["subject"]) for row in unshared} == {("reader erased", me)}
+    assert {(row.payload["reason"], row.payload["subject"]) for row in unshared} == {("reader_erased", me)}
     said = json.dumps([row.payload for row in [journaled, *erased, *unshared]])
     assert not any(secret in said for secret in SECRETS)
 
@@ -691,6 +691,65 @@ async def test_a_write_waits_for_an_erasure_under_way_and_leaves_no_bytes_withou
     fresh = await asyncio.wait_for(write, 30)
     assert waited and fresh != deck
     assert await _heads() == [fresh] and _files(store) == [fresh]
+
+
+@without_postgres
+@pytest.mark.usefixtures("on_postgres")
+async def test_two_people_who_share_with_each_other_are_erased_at_the_same_moment(
+    client: AsyncClient, admin: str, upstream: Upstream, offline: Path, enter: Enter, store: Refusing
+) -> None:
+    """Each erasure changes the other's artifact (the grant that names them goes). It holds every head it
+    changes at once, its own and the other's: the second waits for the first, and neither waits for what
+    the other holds."""
+    from tranibor_api.db.models import ArtifactGrant
+
+    installation = await _assistant(client)
+    colleague = await enter(COLLEAGUE, org_role="contributor")
+    me, them = await _user_id(ADMIN), await _user_id(COLLEAGUE)
+    mine = await _discussion_artifact(store, await _open(installation), b"%PDF-mine", name="mine")
+    theirs = await _discussion_artifact(store, await _open(installation, COLLEAGUE), b"%PDF-t", name="t")
+    await _shared(client, mine, "user", subject=them)
+    await _shared(colleague, theirs, "user", subject=me)
+
+    store.hold, store.deleting = asyncio.Event(), asyncio.Event()
+    first = asyncio.create_task(client.delete(ME))
+    await asyncio.wait_for(store.deleting.wait(), 30)
+    second = asyncio.create_task(colleague.delete(ME))
+    assert not await _soon(second)
+    store.hold.set()
+    answers = await asyncio.wait_for(asyncio.gather(first, second), 60)
+    assert [answer.status_code for answer in answers] == [200, 200]
+    assert await _heads() == [] and store.objects == {} and await _rows(ArtifactGrant) == []
+
+
+@without_postgres
+@pytest.mark.usefixtures("on_postgres")
+async def test_a_membership_that_ends_waits_for_the_owner_who_is_removing_the_same_grant(
+    client: AsyncClient, admin: str, upstream: Upstream, offline: Path, enter: Enter, store: Refusing
+) -> None:
+    """The owner's gesture holds the head, then removes the grant. What ends a membership takes the same two
+    in the same order, so it waits; the other way round, each would hold what the other wants."""
+    from sqlalchemy import delete
+    from tranibor_api.db.models import ArtifactGrant
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import person_artifacts
+
+    installation = await _assistant(client)
+    await enter(COLLEAGUE, org_role="contributor")
+    them = await _user_id(COLLEAGUE)
+    deck = await _discussion_artifact(store, await _open(installation), b"%PDF-deck", name="deck")
+    await _shared(client, deck, "user", subject=them)
+    async with session_scope(orgs="*") as session:
+        await person_artifacts.lock_heads(session, [deck])
+        removal = asyncio.create_task(client.delete(f"{ORG}/members/{them}"))
+        assert not await _soon(removal), "the removal waits for the head"
+        await asyncio.wait_for(
+            session.execute(delete(ArtifactGrant).where(ArtifactGrant.head_id == deck)), 30
+        )
+    assert (await asyncio.wait_for(removal, 30)).status_code == 204
+    assert await _rows(ArtifactGrant) == []
+    reasons = [row.payload.get("reason") for row in await _audited("artifact.unshare")]
+    assert "member_removed" not in reasons, "already gone: nothing to remove, nothing to say"
 
 
 # ───────────────────────── the retention: what belongs to nothing ─────────────────────────

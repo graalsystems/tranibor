@@ -19,11 +19,15 @@ from ..db.models import ArtifactRecord, Organization
 
 
 async def sharing(session: AsyncSession, org_id: str) -> ArtifactSharing:
-    """The choice of the organisation `org_id`; `all` for one that made none (or is not visible)."""
-    settings = (
-        await session.execute(select(Organization.settings).where(Organization.id == org_id))
-    ).scalar_one_or_none()
-    return artifact_sharing_of(settings)
+    """The choice of the organisation `org_id`: `all` for one that made none, `off` for one whose stored
+    value is not a choice, and `off` for an organisation the session does not see: what cannot be read
+    lets nothing be shared."""
+    found = (
+        await session.execute(select(Organization.id, Organization.settings).where(Organization.id == org_id))
+    ).first()
+    if found is None:
+        return "off"
+    return artifact_sharing_of(found[1])
 
 
 def may_share(setting: ArtifactSharing, revision: ArtifactRecord) -> bool:

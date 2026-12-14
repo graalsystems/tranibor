@@ -153,10 +153,10 @@ export const assistants = {
   "assistants.workspace.reading": "this assistant",
   "assistants.workspace.unavailable": "This assistant is not available to you.",
   "assistants.workspace.eraseQuestion":
-    "Erase every conversation and memory this assistant holds about you? This cannot be undone.",
+    "Erase every conversation and memory this assistant holds about you, and every artifact it wrote for you, the ones you kept or shared included? Those you shared them with can no longer open them. This cannot be undone.",
   "assistants.workspace.eraseConfirm": "Erase my data",
   "assistants.workspace.erased":
-    "Erased {conversations} conversations and {facts} remembered facts.",
+    "Erased {conversations} conversations, {facts} remembered facts and {artifacts} artifacts.",
   "assistants.workspace.erase": "Erase everything about me",
   "assistants.workspace.tabMemory": "Memory",
   "assistants.workspace.tabAccounts": "Connected accounts",
