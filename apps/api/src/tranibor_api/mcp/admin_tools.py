@@ -471,11 +471,15 @@ async def _update_connector(ctx: Context, arguments: dict[str, Any]) -> tuple[st
     router = _routes("org_connectors")
     from ..schemas import OrgConnectorUpdate
 
-    _refuse_unknown(arguments, {"org", "name", "config", "allow_egress", "description"})
+    _refuse_unknown(
+        arguments, {"org", "name", "config", "allow_egress", "description", "title", "website_url"}
+    )
     organisation = await _org(ctx, arguments)
     name = _name(arguments, "name", _NAME)
     fields: dict[str, Any] = {
-        k: arguments[k] for k in ("config", "allow_egress", "description") if k in arguments
+        k: arguments[k]
+        for k in ("config", "allow_egress", "description", "title", "website_url")
+        if k in arguments
     }
     body = _validated(OrgConnectorUpdate, fields)
     dto = await _run(
@@ -741,7 +745,8 @@ def admin_tools() -> list[Tool]:
         write(
             "admin_update_connector",
             "Configure a connector",
-            "Change a connector's NON-secret configuration (`config`), its description or whether it may "
+            "Change a connector's NON-secret configuration (`config`), its description, the name people read "
+            "(`title`), the link to its application (`website_url`) or whether it may "
             "reach hosts outside the allowlist (`allow_egress`); this also configures a plugin server's "
             "instance. A secret value is refused: a person types it in the console, and the answer gives "
             "the link.",
@@ -754,6 +759,16 @@ def admin_tools() -> list[Tool]:
                     },
                     "allow_egress": {"type": "boolean"},
                     "description": {"type": "string", "maxLength": 500},
+                    "title": {
+                        "type": "string",
+                        "maxLength": 80,
+                        "description": "The name people read; empty: its server's own, else `name`.",
+                    },
+                    "website_url": {
+                        "type": "string",
+                        "maxLength": 500,
+                        "description": "Where people open the application; empty: its server's own.",
+                    },
                 },
                 ["name"],
             ),

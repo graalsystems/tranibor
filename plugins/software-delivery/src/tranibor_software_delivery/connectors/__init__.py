@@ -148,7 +148,7 @@ def _github_actions_ci(cfg: dict[str, Any]) -> Any:
     from .ci.github_actions import GitHubActionsCi
 
     return GitHubActionsCi(
-        _github_client(cfg), cfg["repo"], workflow=cfg.get("workflow", ""), inputs=cfg.get("inputs")
+        _github_client(cfg), cfg.get("repo", ""), workflow=cfg.get("workflow", ""), inputs=cfg.get("inputs")
     )
 
 

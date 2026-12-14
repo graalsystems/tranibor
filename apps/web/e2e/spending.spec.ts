@@ -41,7 +41,7 @@ test("a project: the same page, narrowed, and the link from its overview", async
   await page.goto("/p/billing-api");
   await page.getByRole("link", { name: "Spend by agent, workflow, work item" }).click();
   await expect(page).toHaveURL(/\/costs\?project=billing-api/);
-  await expect(page.getByRole("combobox", { name: "Scope" })).toHaveValue("billing-api");
+  await expect(page.getByRole("combobox", { name: "Scope" })).toHaveValue("Billing API");
   await expect(page.getByRole("table", { name: "Top workflows" })).not.toContainText("onboarding");
   await expect(page.getByRole("table", { name: "Projects" })).toHaveCount(0);
 });

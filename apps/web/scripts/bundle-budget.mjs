@@ -131,7 +131,17 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // and a page per plugin, the Identity page's summaries, the audit log's entry page and its renderers by action
 // (#2951, #2953, #2954), and Ask's sources (the composer chip, the admin and member tables, #2959), with their
 // English and French messages: the build measures 3904 kB with main at 663bb861f. No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4000);
+// 2026-12-13 (S63-136): 4000 -> 4025 kB. Main sits on the 4000 kB line; a connector's name and link (the link
+// component, the "Rename or link" form) and their messages bring the build to 4002 kB. No new dependency.
+// 2026-12-13 (org-notice-channels, ADR 0246's amendment): still 4025 kB. Administration > Notifications (one card
+// per channel, its set-up form, its test) and its English and French messages: the build measures 4008 kB. No new
+// dependency.
+// 2026-12-13 (S94-05): 4025 -> 4040 kB. 4030 measured: the editor of a project's and an organisation's notices
+// (destinations, rules, a test) and their history, 21 kB for the two pages that share them.
+// 2026-12-14 (S89-91, ADR 0297): 4040 -> 4060 kB. 4045 measured: My account's My subscription card (the card, its
+// read per organisation, three client operations, its English and French messages), 5 kB. No new dependency; loading
+// it on demand would not lower a total that counts every chunk.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4060);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

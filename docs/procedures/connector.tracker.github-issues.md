@@ -2,7 +2,7 @@
 
 # Use GitHub Issues and Projects v2 as the board
 
-For a project owner. Procedure `connector.tracker.github-issues`, version 3, reviewed 2026-11-12 against the vendor's own pages.
+For a project owner. Procedure `connector.tracker.github-issues`, version 4, reviewed 2026-12-13 against the vendor's own pages.
 
 ## Before you start
 
@@ -64,7 +64,8 @@ tools its version names, under each tool connector's account, listed on its run.
 ## In Tranibor
 
 1. Project settings, Connectors, **Tracker**, type **GitHub Issues + Projects v2**.
-2. `repo`: pick the repository in the list (what the App's installations claimed by your organisation
+2. `repo`: the project's repository, unless the issues live in another: then *Use another repository*, and
+   pick it in the list (what the App's installations claimed by your organisation
    see), or type `owner/repo` when the list cannot be read.
 3. For a board: `org` and `project_number` (the number in the board's address).
 4. Label a ticket `agent-ready`: the platform starts one workflow per ticket.
@@ -93,7 +94,7 @@ Press **Test** on the connector: it reads the repository through the App. Then l
 | :-- | :-- |
 | `org` | the organisation that owns the Projects v2 board |
 | `project_number` | the number in the Projects v2 board's address |
-| `repo` | owner/repo, picked from the repositories the App's installations show |
+| `repo` | blank for the project's repository; or another owner/repo, picked from the repositories the App's installations show |
 | `webhook_secret` | not used by the GitHub webhook endpoint: the App's own webhook secret is set on the platform |
 
 ## Network egress

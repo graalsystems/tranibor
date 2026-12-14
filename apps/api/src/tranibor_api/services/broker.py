@@ -196,11 +196,19 @@ class BrokerTool:
             description += "; the platform sets the server's own confirmation when the call is allowed"
         return {
             "name": self.name,
-            "description": f"[{self.connector.name}] {description}",
+            # The organisation's own name for it too (ADR 0292), so a question that says it finds the tools.
+            # Never the server's announced title: no digest guards it, as one does the operations.
+            "description": f"[{announced_name(self.connector)}] {description}",
             # What the model reads is what the broker enforces: the operation's schema AND the bounds.
             "inputSchema": schema,
             "annotations": {"readOnlyHint": self.access == "read" and not self.conditional},
         }
+
+
+def announced_name(connector: Any) -> str:
+    """`Keystone, ophelie` when the organisation renamed the connector, else its technical name."""
+    title = getattr(connector, "title", None)
+    return f"{title}, {connector.name}" if title and title != connector.name else str(connector.name)
 
 
 def is_job_step(run: Run) -> bool:

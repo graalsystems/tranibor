@@ -81,13 +81,19 @@ def container_command(image: str, command: list[str], workspace: Path, env: dict
     The command replaces the image's ENTRYPOINT, as a pod's `command` does: an agent image is built FROM
     the runner image (ADR 0063), whose ENTRYPOINT is `tini -- choregos-runner`, and the agent's command
     given as arguments became the runner CLI's, which answered its usage box and never `initialize`
-    (#1967). `--init` keeps an init as PID 1 for the agent's signals, as tini did."""
+    (#1967). `--init` keeps an init as PID 1 for the agent's signals, as tini did.
+
+    The container runs as whoever runs the suite: this is the shape where the agent is the runner's child,
+    so it has the runner's uid, and both write the workspace. With the image's own uid (1000) the suite
+    passed on a workstation whose user is 1000 and never on a GitHub runner, whose user is 1001: the agent
+    could not create `.tranibor/` in a workspace it did not own."""
     flags: list[str] = []
     for name in sorted(env):
         flags += ["-e", name]
     return [
         "docker", "run", "-i", "--rm", "--init", DOCKER_HOST_FLAG,
         "-v", f"{workspace}:{workspace}", "-w", str(workspace), *flags,
+        "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
         "--entrypoint", command[0], image, *command[1:],
     ]  # fmt: skip
 
@@ -424,6 +430,11 @@ def test_an_image_agent_runs_through_docker_with_the_workspace_and_the_environme
     image_at = command.index("registry.example/agent@sha256:" + "0" * 64)
     assert command[image_at - 2 : image_at] == ["--entrypoint", "python"]
     assert command[image_at + 1 :] == ["-m", "agent"]
+    # The runner's child has the runner's uid: with the image's own, the agent could not write a workspace
+    # that another user made, and every image failed on a GitHub runner (uid 1001) alone.
+    user_at = command.index("--user")
+    assert command[user_at + 1] == f"{os.getuid()}:{os.getgid()}"
+    assert user_at < image_at
 
 
 def test_an_agent_in_a_container_is_given_the_gateway_by_the_hosts_name() -> None:

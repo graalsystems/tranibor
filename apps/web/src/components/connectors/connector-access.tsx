@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { GroupsPicker } from "@/components/pickers/directory";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { groupsOf } from "@/components/assistants/install-assistant";
-import { Button, ErrorNote, Input } from "@/components/ui";
+import { Button, ErrorNote, Field } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
 import type { OrgConnector } from "@/lib/types";
-
-/** `a, b` as the lists a connector keeps, each slug once, in the order typed. */
-export function slugsOf(text: string): string[] {
-  return [...new Set(groupsOf(text))];
-}
 
 /**
  * Who manages and who uses the connector (ADR 0279): two lists of groups, the organisation's own (the
@@ -29,26 +24,22 @@ export function ConnectorAccess({
 }) {
   const { t } = useMessages();
   const client = useQueryClient();
-  const managers = (instance.manager_groups ?? []).join(", ");
-  const users = (instance.user_groups ?? []).join(", ");
+  const managers = instance.manager_groups ?? [];
+  const users = instance.user_groups ?? [];
   const [managed, setManaged] = useState(managers);
   const [used, setUsed] = useState(users);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const known = useQuery({
-    queryKey: ["org-groups", org],
-    queryFn: () => api.orgGroups(org),
-    retry: false,
-  });
-  const list = `connector-groups-${instance.name}`;
-  const changed = managed.trim() !== managers || used.trim() !== users;
+  const changed =
+    managed.join(",") !== managers.join(",") ||
+    used.join(",") !== users.join(",");
   async function save() {
     setBusy(true);
     setError(null);
     try {
       await api.updateOrgConnector(org, instance.name, {
-        manager_groups: slugsOf(managed),
-        user_groups: slugsOf(used),
+        manager_groups: managed,
+        user_groups: used,
       });
       await client.invalidateQueries({ queryKey: ["org-connectors", org] });
     } catch (cause) {
@@ -70,37 +61,28 @@ export function ConnectorAccess({
         void save();
       }}
     >
-      <label className="block space-y-1">
-        <span className="text-xs text-ink-muted">
-          {t("admin.connectors.access.managedBy")}
-        </span>
-        <Input
-          className="w-full"
-          list={list}
-          value={managed}
-          placeholder={t("admin.connectors.access.managedByHint")}
-          onChange={(event) => setManaged(event.target.value)}
-        />
-      </label>
-      <label className="block space-y-1">
-        <span className="text-xs text-ink-muted">
-          {t("admin.connectors.access.usedBy")}
-        </span>
-        <Input
-          className="w-full"
-          list={list}
-          value={used}
-          placeholder={t("admin.connectors.access.usedByHint")}
-          onChange={(event) => setUsed(event.target.value)}
-        />
-      </label>
-      <datalist id={list}>
-        {(known.data?.items ?? []).map((group) => (
-          <option key={group.slug} value={group.slug}>
-            {group.name}
-          </option>
-        ))}
-      </datalist>
+      <Field label={t("admin.connectors.access.managedBy")}>
+        {(props) => (
+          <GroupsPicker
+            {...props}
+            org={org}
+            value={managed}
+            placeholder={t("admin.connectors.access.managedByHint")}
+            onChange={setManaged}
+          />
+        )}
+      </Field>
+      <Field label={t("admin.connectors.access.usedBy")}>
+        {(props) => (
+          <GroupsPicker
+            {...props}
+            org={org}
+            value={used}
+            placeholder={t("admin.connectors.access.usedByHint")}
+            onChange={setUsed}
+          />
+        )}
+      </Field>
       <p className="max-w-3xl text-xs text-ink-muted">
         {t("admin.connectors.access.help")}
       </p>

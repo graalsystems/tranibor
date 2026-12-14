@@ -116,6 +116,26 @@ async def test_the_tier_aliases_read_as_their_model_once_each_and_the_side_job_o
     assert chosen.status_code == 200, "the name left out of the list for its twin is still allowed"
 
 
+def test_a_label_names_the_providers_model_behind_a_chained_gateway() -> None:
+    """S63-140: behind a second gateway the upstream is an alias; the operator states the model."""
+    from tranibor_api.services.conversation_models import _alias_label, _Candidate, label_of
+
+    def label(name: str, upstream: str, stated: str = "", display: str | None = None) -> str:
+        facts = {"upstream_model": upstream, "provider_model": stated}
+        return _alias_label(
+            _Candidate(name, label_of(name, display), "anthropic", facts, "", [], named=bool(display))
+        )
+
+    assert label("platform/standard", "anthropic/house-claude-sonnet", "anthropic/claude-sonnet-5-5") == (
+        "Claude Sonnet 5.5"
+    )
+    assert label("platform/claude-opus", "anthropic/house-claude-opus", "anthropic/claude-opus-5-5") == (
+        "Claude Opus 5.5"
+    )
+    assert label("platform/cheap", "anthropic/h", "anthropic/claude-haiku-5-5", "Our model") == "Our model"
+    assert label("platform/claude-opus", "anthropic/house-claude-opus") == "Claude Opus"
+
+
 def test_two_names_on_one_model_keep_the_one_an_administrator_named() -> None:
     from tranibor_api.services.conversation_models import _Candidate, _one_per_upstream, label_of
 

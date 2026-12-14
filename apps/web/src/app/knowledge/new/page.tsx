@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { GroupsPicker, ProjectsPicker } from "@/components/pickers/directory";
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -9,6 +10,7 @@ import {
   Breadcrumbs,
   Card,
   ErrorNote,
+  Field,
   Input,
   Select,
   buttonClasses,
@@ -36,7 +38,7 @@ interface Form {
   name: string;
   description: string;
   scope: "org" | "projects" | "groups";
-  members: string;
+  members: string[];
   chosen: string[];
   serving_mode: "files" | "index";
   /** Where the index is (ADR 0291): the platform's own, or a window on an external one. */
@@ -50,7 +52,7 @@ const EMPTY: Form = {
   name: "",
   description: "",
   scope: "org",
-  members: "",
+  members: [],
   chosen: [],
   serving_mode: "files",
   where: "builtin",
@@ -68,10 +70,6 @@ export default function NewKnowledgeBasePage() {
   const { t } = useMessages();
   const router = useRouter();
   const client = useQueryClient();
-  const projects = useQuery({
-    queryKey: ["projects", org],
-    queryFn: () => api.projects(org),
-  });
   const [form, setForm] = useState<Form>(EMPTY);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -87,10 +85,6 @@ export default function NewKnowledgeBasePage() {
       setError(t("shell.knowledge.externalIncomplete"));
       return;
     }
-    const members = form.members
-      .split(",")
-      .map((m) => m.trim())
-      .filter(Boolean);
     const body: KnowledgeBaseCreate = {
       slug: form.slug,
       name: form.name || form.slug,
@@ -110,7 +104,7 @@ export default function NewKnowledgeBasePage() {
           ? { language: form.language }
           : {}),
       projects: form.scope === "projects" ? form.chosen : [],
-      groups: form.scope === "groups" ? members : [],
+      groups: form.scope === "groups" ? form.members : [],
     };
     setBusy(true);
     try {
@@ -295,45 +289,34 @@ export default function NewKnowledgeBasePage() {
             </label>
           )}
           {form.scope === "projects" && (
-            <fieldset className="space-y-1 sm:col-span-2">
-              <legend className="text-xs text-ink-muted">
-                {t("shell.knowledge.projectsServed")}
-              </legend>
-              {(projects.data?.items ?? []).map((p) => (
-                <label key={p.slug} className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={form.chosen.includes(p.slug)}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        chosen: e.target.checked
-                          ? [...form.chosen, p.slug]
-                          : form.chosen.filter((c) => c !== p.slug),
-                      })
-                    }
-                  />
-                  <span>
-                    {p.name}{" "}
-                    <span className="font-mono text-xs text-ink-muted">
-                      {p.slug}
-                    </span>
-                  </span>
-                </label>
-              ))}
-            </fieldset>
+            <Field
+              label={t("shell.knowledge.projectsServed")}
+              className="sm:col-span-2"
+            >
+              {(props) => (
+                <ProjectsPicker
+                  {...props}
+                  org={org}
+                  value={form.chosen}
+                  onChange={(chosen) => setForm({ ...form, chosen })}
+                />
+              )}
+            </Field>
           )}
           {form.scope === "groups" && (
-            <label className="space-y-1 sm:col-span-2">
-              <span className="text-xs text-ink-muted">
-                {t("shell.knowledge.idpGroups")}
-              </span>
-              <Input
-                required
-                value={form.members}
-                onChange={(e) => setForm({ ...form, members: e.target.value })}
-              />
-            </label>
+            <Field
+              label={t("shell.knowledge.idpGroups")}
+              className="sm:col-span-2"
+            >
+              {(props) => (
+                <GroupsPicker
+                  {...props}
+                  org={org}
+                  value={form.members}
+                  onChange={(members) => setForm({ ...form, members })}
+                />
+              )}
+            </Field>
           )}
           <p className="text-xs text-ink-muted sm:col-span-2">
             {t("shell.knowledge.projectOwn")}
@@ -349,6 +332,7 @@ export default function NewKnowledgeBasePage() {
               disabled={
                 busy ||
                 (form.scope === "projects" && form.chosen.length === 0) ||
+                (form.scope === "groups" && form.members.length === 0) ||
                 (form.where === "external" && !form.index.connector)
               }
               className={buttonClasses("primary")}

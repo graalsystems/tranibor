@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { ProjectPicker } from "@/components/pickers/directory";
 import { useRouter, useSearchParams } from "next/navigation";
 import { InboxView } from "@/components/inbox-view";
-import { Select } from "@/components/ui";
-import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
@@ -15,32 +13,21 @@ export default function InboxPage() {
   const { t } = useMessages();
   const router = useRouter();
   const project = useSearchParams().get("project") ?? undefined;
-  const projects = useQuery({
-    queryKey: ["projects", org],
-    queryFn: () => api.projects(org),
-    staleTime: 30_000,
-  });
   const picker = (
     <label className="flex items-center gap-2 text-sm">
       <span className="text-ink-muted">{t("shell.inboxPage.project")}</span>
-      <Select
+      <ProjectPicker
+        org={org}
         aria-label={t("shell.inboxPage.project")}
+        emptyLabel={t("shell.inboxPage.allProjects")}
+        className="w-64"
         value={project ?? ""}
-        onChange={(event) =>
+        onChange={(slug) =>
           router.replace(
-            event.target.value
-              ? `/inbox?project=${encodeURIComponent(event.target.value)}`
-              : "/inbox",
+            slug ? `/inbox?project=${encodeURIComponent(slug)}` : "/inbox",
           )
         }
-      >
-        <option value="">{t("shell.inboxPage.allProjects")}</option>
-        {(projects.data?.items ?? []).map((p) => (
-          <option key={p.slug} value={p.slug}>
-            {p.name}
-          </option>
-        ))}
-      </Select>
+      />
     </label>
   );
   return (

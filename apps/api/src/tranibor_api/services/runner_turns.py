@@ -145,9 +145,11 @@ async def turn_input(
 
 
 def api_url() -> str:
-    """Where the runner calls back: the internal API, as the workers tell a run."""
+    """Where the runner calls back: its run door (`TRANIBOR_RUNNER_API_URL`) where the deployment names one,
+    else the internal API, as the workers tell a run placed on a runner."""
     settings = get_settings()
-    base = (settings.internal_api_url or settings.api_url).rstrip("/").removesuffix("/api/v1/internal")
+    address = settings.runner_api_url or settings.internal_api_url or settings.api_url
+    base = address.rstrip("/").removesuffix("/api/v1/internal")
     return f"{base}/api/v1/internal"
 
 

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 import httpx
@@ -14,6 +15,17 @@ from ..errors import UpstreamError
 SEVERITY_EMOJI = {"info": "ℹ️", "success": "✅", "warning": "⚠️", "error": "🔴"}
 
 
+def instance_of_config(config: Mapping[str, Any]) -> str | None:
+    """The instance a person's linked account must belong to: the connector's own team."""
+    team = str(config.get("team_id") or "")
+    return f"https://slack.com/{team}" if team else None
+
+
+def direct_messages(configuration: dict[str, Any]) -> SlackNotifier:
+    """What tells one person from the organisation's `chat/slack` application: its bot, never a webhook."""
+    return SlackNotifier(bot_token=str(configuration["bot_token"]))
+
+
 class SlackNotifier:
     """Sends through an incoming webhook (simple) or `chat.postMessage` (blocks)."""
 
@@ -22,7 +34,7 @@ class SlackNotifier:
         *,
         webhook_url: str = "",
         bot_token: str = "",
-        default_channel: str = "#choregos",
+        default_channel: str = "",
         public_url: str = "",
         client: httpx.AsyncClient | None = None,
     ) -> None:
@@ -39,6 +51,8 @@ class SlackNotifier:
         blocks = self._blocks(message)
         payload: dict[str, Any] = {"text": message.title, "blocks": blocks}
         if self.bot_token:
+            if not (channel or self.default_channel):
+                raise UpstreamError("slack", "no channel: name one on the project or on the connector")
             response = await self._client.post(
                 "https://slack.com/api/chat.postMessage",
                 headers={"Authorization": f"Bearer {self.bot_token}"},
