@@ -3178,6 +3178,62 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
+## Upgrading past 0.32.1: kept artifacts live in the object store, and its backup is yours to turn on
+
+([ADR 0295](adr/0295-an-artifact-belongs-to-a-work-item-or-to-a-person-keeps-its-source-and-is-shared-by-grant.md)
+§2, §6 and §12; S95-02 to S95-08.) Until this version the object store held what a run produced, and a
+discussion with an assistant left nothing behind it once its retention had passed. From this version a person
+**keeps** what an assistant wrote for them, or shares it, and the artifact then outlives its discussion
+(`GET /api/v1/me/artifacts`): nothing regenerates it. It is state, and it is in two places.
+
+| Where | What | Backed up by |
+| :-- | :-- | :-- |
+| PostgreSQL | The heads (`artifact_heads`), every revision's row (`artifacts`), the grants and the first-read marks, and the **content of an inline revision** (Markdown, JSON: `artifacts.content`). What Ask writes in this version is Markdown: it is here. | The database's backup: the chart's `pg_dump` when the PostgreSQL is embedded and `backup.enabled` is on, yours otherwise. |
+| The object store (`global.objectStore`) | The **bytes of a file revision** (a PDF, an image, an Office file), one object per content, under `orgs/<org>/people/<user>/artifacts/<head>/<sha256>` (ids, never a name or an e-mail address). The service stores them; no tool of this version writes one yet. A work item's files stay where they were (ADR 0049 §3). | **Nothing, unless you turn it on.** See below. |
+| Nowhere | An export (`.../export?format=pptx\|docx\|xlsx\|md`) is laid out on demand and held in the API's memory for ten minutes at most: it is never stored, so there is none to back up and none to erase. | — |
+
+**The object store's backup is the deployment's to turn on.** The chart's defaults are `backup.enabled: false`
+and `backup.objectStore: false`: with them, nothing the chart installs copies the bucket.
+
+| Profile | `backup.enabled` | `backup.objectStore` | What to do |
+| :-- | :-- | :-- | :-- |
+| The chart's defaults | `false` | `false` | Back the bucket up yourself, or set both to `true` (the copy goes through rclone's S3 remote: `global.objectStore.kind: s3` and a `global.objectStore.secretRef`, or the chart refuses to render). |
+| [A single node](#a-single-node) (`values/single-node.yaml`) | `true` | `false` | Set `backup.objectStore: true` once `global.objectStore` is set: the nightly backup then carries the bucket beside the database. |
+| [All in one](#all-in-one) (`values/all-in-one.yaml`) | `true` | `true` | Nothing for the copy; point `backup.target` off the cluster, as that section says. |
+| An Azure Blob container or a GCS bucket | any | refused when `true` | The cloud's own versioning, soft delete or replication. |
+
+The chart configures **no versioning and no lifecycle rule** on a bucket, the embedded one included (its Job
+creates the bucket and nothing else): a deleted or overwritten object is gone unless the store itself keeps
+versions. Back the database and the bucket up **together**: the rows name the objects by digest, and the
+chart's backup takes both in one run.
+
+**What a lost bucket loses.** The bytes of every file revision, of work items and of people alike. The rows
+stay in PostgreSQL and still say what existed (name, version, digest, size, who owns it, who reads it); their
+content can no longer be read, and nothing rebuilds it. Inline revisions are untouched. The other way round,
+a database restored to a moment before the bucket's holds no row for the objects written since (no erasure
+will find them: they are to be removed from the bucket by hand) and names objects erased since.
+
+**Erasure reaches the object store, and only its current objects.** Erasing an artifact (its owner's
+`DELETE /api/v1/artifacts/{id}`, the erasure by user, the erasure by subject, the retention) deletes the
+objects first and the rows after; a store that refuses answers 502, deletes no row, and the erasure is asked
+again. What the platform cannot reach is yours to bound:
+
+- **A versioned bucket** keeps the earlier versions of a deleted object behind a delete marker. Add a
+  lifecycle rule that expires noncurrent versions within the delay your erasure commitments allow.
+- **A backup** taken before an erasure still holds the erased rows and bytes until it rotates out
+  (`backup.keep` nightly backups, 7 by default, for the chart's). Restoring it brings them back: replay the
+  erasures asked since (the audit log lists them: `assistant.erasure.by_user`, `assistant.erase.by_subject`,
+  `artifact.erase`).
+
+**What else this version changes for an operator.**
+
+| What | What happens | What to do |
+| :-- | :-- | :-- |
+| The erasure by user (`DELETE /api/v1/me/assistants/{org}/{slug}`) | Also erases the artifacts the installation's discussions wrote for the person, **kept or not, shared or not**, the grants on them, the grants that name the person on other people's artifacts and their first-read marks; its receipt counts them under `others` (`artifacts`, `artifact_revisions`, `artifact_files`, `artifact_grants`, `artifact_grants_received`, `artifact_reads`). Someone **removed from the organisation** may still ask it for what they left there: everyone else is refused with the same 403, whatever exists. | Tell a person who leaves that their kept artifacts stay until they erase them, and that they need their sign-in for it: nobody else's request erases a person's artifacts, and no erasure on a departed person's behalf exists in this version. |
+| The erasure by subject (`POST /api/v1/orgs/{org}/assistants/{slug}/erasure`) | Also deletes the revisions of people's artifacts written in a discussion **from its first read about the subject on** (the reads journal), kept or shared included; an artifact whose published version goes is published to nobody until its owner publishes another. `export` says how many (`person_artifact_revisions`), never their content. | Nothing. The match is the discussion and the moment, not the text: a revision written before the first read stays, even if a person typed the subject's name into it. |
+| The retention pass | Also erases an artifact nobody kept whose discussion no longer exists, 30 days after its last write (the state a keep undone during a deletion could leave). A store that refuses leaves it for the next pass, with a `person_artifacts.orphan_kept` log line. | Nothing. |
+| `artifact_heads.installation_id` (migration `5e2a8c4d9f17`) | A head remembers which assistant's discussion wrote it, so that the erasures find it once the discussion is gone. The migration fills it from the discussions that still exist. A head whose discussion was already deleted when the migration ran (only a deployment that followed `main` between these stories can hold one) has none: the erasures by user and by subject do not reach it. | Its owner sees it in `GET /api/v1/me/artifacts` and erases it with `DELETE /api/v1/artifacts/{id}`. |
+
 ## Upgrading past 0.30.1: a standing task's run is `subscriber:<email>`, and reads a restricted base only under its delegation
 
 ([ADR 0273](adr/0273-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §12, S89-59.)
