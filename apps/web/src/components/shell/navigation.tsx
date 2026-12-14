@@ -655,7 +655,7 @@ export function Count({ n, className }: { n: number; className?: string }) {
   return (
     <span
       className={cn(
-        "ml-1.5 inline-flex min-w-5 items-center justify-center rounded-pill bg-accent px-1.5 font-mono text-[11px] tabular-nums text-accent-ink",
+        "ml-1.5 inline-flex min-w-5 items-center justify-center rounded-pill bg-primary px-1.5 font-mono text-[11px] tabular-nums text-primary-foreground",
         className,
       )}
     >
@@ -834,7 +834,7 @@ export function NavigationList({
                         className={cn(
                           "grid size-[26px] shrink-0 place-items-center rounded-tile border",
                           active
-                            ? "border-accent bg-accent text-accent-ink"
+                            ? "border-primary bg-primary text-primary-foreground"
                             : "border-line bg-surface-muted text-ink-muted",
                         )}
                       >

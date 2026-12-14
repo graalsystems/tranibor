@@ -32,7 +32,7 @@ export function NeedsOkBand({ org }: { org: string }) {
         >
           <ClipboardCheck
             aria-hidden
-            className="size-4 text-accent-strong"
+            className="size-4 text-primary-text"
             strokeWidth={1.75}
           />
           {t("ask.home.needsOk")}
@@ -48,7 +48,7 @@ export function NeedsOkBand({ org }: { org: string }) {
               <Card
                 interactive
                 padding="sm"
-                className="h-full border-accent-line"
+                className="h-full border-primary-line"
                 eyebrow={t(`ask.home.source.${item.source}`)}
               >
                 <p className="line-clamp-2 text-sm text-ink">{sayPhrase(t, item.what_phrase, item.what, locale)}</p>

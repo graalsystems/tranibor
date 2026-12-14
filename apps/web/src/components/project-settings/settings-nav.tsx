@@ -54,7 +54,7 @@ export function SettingsNav({ slug }: { slug: string }) {
                 className={cn(
                   "flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm no-underline pointer-coarse:min-h-11",
                   active
-                    ? "bg-accent-soft font-medium text-ink"
+                    ? "bg-primary-subtle font-medium text-ink"
                     : "text-ink-muted hover:bg-surface-muted hover:text-ink",
                 )}
               >

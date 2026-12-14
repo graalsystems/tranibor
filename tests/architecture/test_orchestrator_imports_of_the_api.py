@@ -16,7 +16,9 @@ ORCHESTRATOR_SRC = ROOT / "apps" / "orchestrator" / "src"
 # 152 to the count, which had fallen below it.
 # S91-26: +2 (the content guard reads the passages a run was served and writes its security events).
 # S89-83, S89-68: +1 (placement reads the accepted holder; the notices activity queues for the person).
-CEILING = 151
+# S89-92: +1 (placement reads which providers a run's work owner lent a subscription of, ADR 0297; the
+# start of the run opens it through an import that was already there).
+CEILING = 152
 
 HTTP_LAYER = (
     "tranibor_api.routers",

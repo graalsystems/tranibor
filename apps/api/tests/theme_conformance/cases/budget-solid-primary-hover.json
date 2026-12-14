@@ -1,0 +1,19 @@
+{
+  "name": "budget-solid-primary-hover",
+  "description": "Text on the primary hover fill only",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "tokens": {
+          "dark": {
+            "primary": "#777777",
+            "primary-foreground": "#000000"
+          }
+        }
+      }
+    }
+  ]
+}

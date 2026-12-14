@@ -5,7 +5,7 @@ import { join } from "node:path";
 /**
  * Files of the sample theme, for the demo build only (S39-03b): in a live console the routes answer
  * 404 and the real files come from the API under `/api/v1/` through the rewrite. The font is Geist's
- * own variable file, which the console already ships; the marks are a tiny SVG.
+ * own variable file, which the console already ships (`@graalsystems/fonts`); the marks are a tiny SVG.
  */
 const HEADERS = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 const NOT_FOUND = () => new Response("not found", { status: 404 });
@@ -19,7 +19,7 @@ export function markResponse(): Response {
 
 export async function fontResponse(): Promise<Response> {
   if (!demo()) return NOT_FOUND();
-  const file = join(process.cwd(), "node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2");
+  const file = join(process.cwd(), "node_modules/@graalsystems/fonts/files/geist-latin-wght-normal.woff2");
   try {
     return new Response(new Uint8Array(await readFile(file)), { headers: { ...HEADERS, "Content-Type": "font/woff2" } });
   } catch {

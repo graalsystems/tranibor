@@ -145,7 +145,7 @@ export function OperationsPanel({
       aria-pressed={filter.policy === value}
       onClick={() => setFilter({ ...filter, policy: value })}
       className={`rounded-pill border px-3 py-1 text-xs ${
-        filter.policy === value ? "border-accent-line bg-accent-soft text-ink" : "border-line text-ink-muted"
+        filter.policy === value ? "border-primary-line bg-primary-subtle text-ink" : "border-line text-ink-muted"
       }`}
     >
       {label} <span className="tabular-nums">{count}</span>
@@ -172,7 +172,7 @@ export function OperationsPanel({
               aria-pressed={filter.access === access}
               onClick={() => setFilter({ ...filter, access })}
               className={`rounded border px-2 py-0.5 text-xs ${
-                filter.access === access ? "border-accent text-ink" : "border-line text-ink-muted"
+                filter.access === access ? "border-primary text-ink" : "border-line text-ink-muted"
               }`}
             >
               {t(

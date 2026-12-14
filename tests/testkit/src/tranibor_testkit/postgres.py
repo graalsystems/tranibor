@@ -34,11 +34,32 @@ async def administer(url: str, *statements: str) -> None:
         await connection.close()
 
 
+async def drop_public_schema(url: str) -> None:
+    """Drop the `public` schema: its tables first, one statement (so one transaction) each.
+
+    `DROP SCHEMA ... CASCADE` alone locks every object it drops in one transaction: 3283 locks for the 122
+    tables of 2026-12-14, where a server on its defaults has room for about 6400. Suites on several workers
+    drop theirs at the same moment, and all of them failed with `out of shared memory` (#3136).
+    """
+    import asyncpg
+
+    connection = await asyncpg.connect(url.replace("postgresql+asyncpg://", "postgresql://"))
+    try:
+        tables = await connection.fetch(
+            "SELECT format('%I.%I', schemaname, tablename) AS name FROM pg_tables WHERE schemaname = 'public'"
+        )
+        for table in tables:
+            await connection.execute(f"DROP TABLE IF EXISTS {table['name']} CASCADE")
+        await connection.execute("DROP SCHEMA public CASCADE")
+    finally:
+        await connection.close()
+
+
 async def prepare(url: str) -> None:
     """Empty schema, the non-superuser application role, and pgvector when the image has it."""
+    await drop_public_schema(url)
     await administer(
         url,
-        "DROP SCHEMA public CASCADE",
         "CREATE SCHEMA public",
         f"DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{APP_ROLE}') THEN "
         f"CREATE ROLE {APP_ROLE} LOGIN PASSWORD '{APP_PASSWORD}' NOSUPERUSER; END IF; "

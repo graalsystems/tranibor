@@ -48,6 +48,20 @@ const config: Config = {
 
   i18n: {defaultLocale: 'en', locales: ['en']},
 
+  // Docusaurus marks the colour mode with `data-theme`; the graal design system reads `data-mode` (its
+  // `data-theme` is the brand). Mirror the first onto the second, before the first paint.
+  headTags: [
+    {
+      tagName: 'script',
+      attributes: {},
+      innerHTML: [
+        '(function(){var h=document.documentElement;',
+        'function s(){h.setAttribute("data-mode",h.getAttribute("data-theme")==="light"?"light":"dark");}',
+        's();new MutationObserver(s).observe(h,{attributes:true,attributeFilter:["data-theme"]});})();',
+      ].join(''),
+    },
+  ],
+
   presets: [
     [
       'classic',
@@ -59,6 +73,8 @@ const config: Config = {
           editUrl: ({docPath}) => `${identity.source_repository}/edit/main/docs/site/${docPath}`,
         },
         blog: false,
+        // The design system's tokens, mapped onto Infima's variables.
+        theme: {customCss: './src/css/custom.css'},
       } satisfies Preset.Options,
     ],
   ],

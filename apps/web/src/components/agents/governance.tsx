@@ -66,7 +66,7 @@ export function ScopeFilter({
 }) {
   const { t } = useMessages();
   const chip = (active: boolean) =>
-    `rounded-pill border px-3 py-1 text-xs ${active ? "border-accent-line bg-accent-soft text-accent-strong" : "border-line text-ink-muted hover:bg-surface-muted"}`;
+    `rounded-pill border px-3 py-1 text-xs ${active ? "border-primary-line bg-primary-subtle text-primary-text" : "border-line text-ink-muted hover:bg-surface-muted"}`;
   return (
     <div
       role="group"

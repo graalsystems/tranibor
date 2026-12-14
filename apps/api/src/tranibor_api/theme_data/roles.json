@@ -1,0 +1,2513 @@
+{
+  "schema_version": 1,
+  "families": [
+    {
+      "id": "surface",
+      "label": "Surfaces"
+    },
+    {
+      "id": "line",
+      "label": "Lines"
+    },
+    {
+      "id": "text",
+      "label": "Text"
+    },
+    {
+      "id": "accent",
+      "label": "Accent"
+    },
+    {
+      "id": "agent",
+      "label": "Agent"
+    },
+    {
+      "id": "status",
+      "label": "Statuses"
+    },
+    {
+      "id": "identity",
+      "label": "Identity hues"
+    },
+    {
+      "id": "series",
+      "label": "Chart series"
+    },
+    {
+      "id": "ansi",
+      "label": "ANSI palette"
+    },
+    {
+      "id": "elevation",
+      "label": "Elevation (not overridable)"
+    }
+  ],
+  "roles": [
+    {
+      "name": "background",
+      "family": "surface",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "background"
+        ],
+        "tranibor": [
+          "surface"
+        ]
+      },
+      "description": "Page background."
+    },
+    {
+      "name": "surface-1",
+      "family": "surface",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "surface-1",
+          "card"
+        ],
+        "tranibor": [
+          "raised"
+        ]
+      },
+      "description": "Raised surface: cards, panels, dialogs (shadcn \"card\")."
+    },
+    {
+      "name": "surface-2",
+      "family": "surface",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "surface-2",
+          "muted",
+          "secondary"
+        ],
+        "tranibor": [
+          "surface-muted",
+          "surface-sunken"
+        ]
+      },
+      "description": "Secondary surface: secondary buttons, muted areas, hover rows (shadcn \"secondary\" and \"muted\")."
+    },
+    {
+      "name": "surface-3",
+      "family": "surface",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "surface-3",
+          "accent",
+          "sidebar-accent"
+        ],
+        "tranibor": []
+      },
+      "description": "Tertiary surface: neutral highlight, selected neutral item (shadcn \"accent\")."
+    },
+    {
+      "name": "sidebar",
+      "family": "surface",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "sidebar"
+        ],
+        "tranibor": [
+          "sidebar"
+        ]
+      },
+      "description": "Navigation sidebar background. Must be darker than the page background."
+    },
+    {
+      "name": "popover",
+      "family": "surface",
+      "overridable": true,
+      "derived": true,
+      "derivation": {
+        "dark": {
+          "ref": "surface-2"
+        },
+        "light": {
+          "ref": "surface-1"
+        }
+      },
+      "legacy": {
+        "lacydon": [
+          "popover"
+        ],
+        "tranibor": []
+      },
+      "description": "Menus, popovers and tooltips background."
+    },
+    {
+      "name": "border",
+      "family": "line",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "border",
+          "sidebar-border"
+        ],
+        "tranibor": [
+          "line"
+        ]
+      },
+      "description": "Hairline border and separator (1 px, low contrast)."
+    },
+    {
+      "name": "input",
+      "family": "line",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "input"
+        ],
+        "tranibor": [
+          "line-strong"
+        ]
+      },
+      "description": "Form control border (non-text contrast of 3:1 against the page)."
+    },
+    {
+      "name": "ring",
+      "family": "line",
+      "overridable": true,
+      "derived": true,
+      "derivation": {
+        "dark": {
+          "ref": "primary-text"
+        },
+        "light": {
+          "ref": "primary"
+        }
+      },
+      "legacy": {
+        "lacydon": [
+          "ring",
+          "sidebar-ring"
+        ],
+        "tranibor": [
+          "focus"
+        ]
+      },
+      "description": "Focus ring (non-text contrast of 3:1)."
+    },
+    {
+      "name": "foreground",
+      "family": "text",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "foreground",
+          "accent-foreground",
+          "card-foreground",
+          "popover-foreground",
+          "secondary-foreground",
+          "sidebar-accent-foreground"
+        ],
+        "tranibor": [
+          "ink"
+        ]
+      },
+      "description": "Primary text."
+    },
+    {
+      "name": "muted-foreground",
+      "family": "text",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "muted-foreground",
+          "sidebar-foreground"
+        ],
+        "tranibor": [
+          "ink-muted"
+        ]
+      },
+      "description": "Secondary text."
+    },
+    {
+      "name": "subtle-foreground",
+      "family": "text",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "subtle-foreground"
+        ],
+        "tranibor": [
+          "ink-subtle",
+          "ink-placeholder"
+        ]
+      },
+      "description": "Placeholders and tertiary text only (3:1)."
+    },
+    {
+      "name": "primary",
+      "family": "accent",
+      "overridable": true,
+      "derived": false,
+      "hue": "primary",
+      "variant": "solid",
+      "legacy": {
+        "lacydon": [
+          "primary",
+          "sidebar-primary",
+          "signal"
+        ],
+        "tranibor": [
+          "accent",
+          "inverse"
+        ]
+      },
+      "description": "The single accent: primary button fill, links, selection, active state."
+    },
+    {
+      "name": "primary-foreground",
+      "family": "accent",
+      "overridable": true,
+      "derived": false,
+      "hue": "primary",
+      "variant": "foreground",
+      "legacy": {
+        "lacydon": [
+          "primary-foreground",
+          "sidebar-primary-foreground",
+          "signal-foreground"
+        ],
+        "tranibor": [
+          "accent-ink",
+          "inverse-ink"
+        ]
+      },
+      "description": "Text and icons on a primary fill."
+    },
+    {
+      "name": "primary-text",
+      "family": "accent",
+      "overridable": true,
+      "derived": false,
+      "hue": "primary",
+      "variant": "text",
+      "legacy": {
+        "lacydon": [
+          "primary-text",
+          "signal-text"
+        ],
+        "tranibor": [
+          "accent-strong"
+        ]
+      },
+      "description": "Accent as text on neutral surfaces."
+    },
+    {
+      "name": "primary-subtle",
+      "family": "accent",
+      "overridable": true,
+      "derived": true,
+      "hue": "primary",
+      "variant": "subtle",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "primary",
+            "background"
+          ],
+          "p": 0.2
+        },
+        "light": {
+          "mix": [
+            "primary",
+            "background"
+          ],
+          "p": 0.1
+        }
+      },
+      "legacy": {
+        "lacydon": [
+          "primary-subtle",
+          "signal-subtle"
+        ],
+        "tranibor": [
+          "accent-soft"
+        ]
+      },
+      "description": "Tinted background of the accent (selected row, active entry)."
+    },
+    {
+      "name": "primary-line",
+      "family": "accent",
+      "overridable": true,
+      "derived": true,
+      "hue": "primary",
+      "variant": "line",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "primary",
+            "background"
+          ],
+          "p": 0.4
+        },
+        "light": {
+          "mix": [
+            "primary",
+            "background"
+          ],
+          "p": 0.4
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "accent-line"
+        ]
+      },
+      "description": "Border of an accent-tinted element."
+    },
+    {
+      "name": "primary-hover",
+      "family": "accent",
+      "overridable": true,
+      "derived": true,
+      "hue": "primary",
+      "variant": "hover",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "primary",
+            "#000"
+          ],
+          "p": 0.85
+        },
+        "light": {
+          "mix": [
+            "primary",
+            "#000"
+          ],
+          "p": 0.85
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "accent-hover",
+          "inverse-hover"
+        ]
+      },
+      "description": "Hover state of a primary fill."
+    },
+    {
+      "name": "agent",
+      "family": "agent",
+      "overridable": true,
+      "derived": false,
+      "hue": "agent",
+      "variant": "solid",
+      "legacy": {
+        "lacydon": [
+          "agent"
+        ],
+        "tranibor": [
+          "agent-solid"
+        ]
+      },
+      "description": "Reserved for AI agent and MCP elements: fill."
+    },
+    {
+      "name": "agent-foreground",
+      "family": "agent",
+      "overridable": true,
+      "derived": true,
+      "hue": "agent",
+      "variant": "foreground",
+      "derivation": {
+        "dark": {
+          "ref": "background"
+        }
+      },
+      "legacy": {
+        "lacydon": [
+          "agent-foreground"
+        ],
+        "tranibor": []
+      },
+      "description": "Text on an agent fill."
+    },
+    {
+      "name": "agent-text",
+      "family": "agent",
+      "overridable": true,
+      "derived": true,
+      "hue": "agent",
+      "variant": "text",
+      "derivation": {
+        "dark": {
+          "ref": "agent"
+        },
+        "light": {
+          "ref": "agent"
+        }
+      },
+      "legacy": {
+        "lacydon": [
+          "agent-text"
+        ],
+        "tranibor": [
+          "agent-ink"
+        ]
+      },
+      "description": "Agent colour as text."
+    },
+    {
+      "name": "agent-subtle",
+      "family": "agent",
+      "overridable": true,
+      "derived": true,
+      "hue": "agent",
+      "variant": "subtle",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "agent",
+            "background"
+          ],
+          "p": 0.14
+        },
+        "light": {
+          "mix": [
+            "agent",
+            "background"
+          ],
+          "p": 0.14
+        }
+      },
+      "legacy": {
+        "lacydon": [
+          "agent-subtle"
+        ],
+        "tranibor": [
+          "agent-soft"
+        ]
+      },
+      "description": "Agent tinted background."
+    },
+    {
+      "name": "agent-line",
+      "family": "agent",
+      "overridable": true,
+      "derived": true,
+      "hue": "agent",
+      "variant": "line",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "agent",
+            "background"
+          ],
+          "p": 0.35
+        },
+        "light": {
+          "mix": [
+            "agent",
+            "background"
+          ],
+          "p": 0.35
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "agent-line"
+        ]
+      },
+      "description": "Agent tinted border."
+    },
+    {
+      "name": "success",
+      "family": "status",
+      "overridable": true,
+      "derived": false,
+      "hue": "success",
+      "variant": "solid",
+      "legacy": {
+        "lacydon": [
+          "success"
+        ],
+        "tranibor": [
+          "succeeded-solid"
+        ]
+      },
+      "description": "Fill or dot of the success (done) status."
+    },
+    {
+      "name": "success-text",
+      "family": "status",
+      "overridable": true,
+      "derived": true,
+      "hue": "success",
+      "variant": "text",
+      "derivation": {
+        "dark": {
+          "ref": "success"
+        }
+      },
+      "legacy": {
+        "lacydon": [
+          "success-text"
+        ],
+        "tranibor": [
+          "ok",
+          "succeeded-ink"
+        ]
+      },
+      "description": "Text of the success (done) status on neutral surfaces."
+    },
+    {
+      "name": "success-subtle",
+      "family": "status",
+      "overridable": true,
+      "derived": true,
+      "hue": "success",
+      "variant": "subtle",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "success",
+            "background"
+          ],
+          "p": 0.14
+        },
+        "light": {
+          "mix": [
+            "success",
+            "background"
+          ],
+          "p": 0.14
+        }
+      },
+      "legacy": {
+        "lacydon": [
+          "success-subtle"
+        ],
+        "tranibor": [
+          "succeeded-soft"
+        ]
+      },
+      "description": "Tinted badge background of the success (done) status."
+    },
+    {
+      "name": "success-line",
+      "family": "status",
+      "overridable": true,
+      "derived": true,
+      "hue": "success",
+      "variant": "line",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "success",
+            "background"
+          ],
+          "p": 0.35
+        },
+        "light": {
+          "mix": [
+            "success",
+            "background"
+          ],
+          "p": 0.35
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "succeeded-line"
+        ]
+      },
+      "description": "Tinted badge border of the success (done) status."
+    },
+    {
+      "name": "info",
+      "family": "status",
+      "overridable": true,
+      "derived": false,
+      "hue": "info",
+      "variant": "solid",
+      "legacy": {
+        "lacydon": [
+          "info"
+        ],
+        "tranibor": [
+          "running-solid"
+        ]
+      },
+      "description": "Fill or dot of the info (running) status."
+    },
+    {
+      "name": "info-text",
+      "family": "status",
+      "overridable": true,
+      "derived": true,
+      "hue": "info",
+      "variant": "text",
+      "derivation": {
+        "dark": {
+          "ref": "info"
+        },
+        "light": {
+          "ref": "info"
+        }
+      },
+      "legacy": {
+        "lacydon": [
+          "info-text"
+        ],
+        "tranibor": [
+          "info",
+          "running-ink"
+        ]
+      },
+      "description": "Text of the info (running) status on neutral surfaces."
+    },
+    {
+      "name": "info-subtle",
+      "family": "status",
+      "overridable": true,
+      "derived": true,
+      "hue": "info",
+      "variant": "subtle",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "info",
+            "background"
+          ],
+          "p": 0.14
+        },
+        "light": {
+          "mix": [
+            "info",
+            "background"
+          ],
+          "p": 0.14
+        }
+      },
+      "legacy": {
+        "lacydon": [
+          "info-subtle"
+        ],
+        "tranibor": [
+          "info-soft",
+          "running-soft"
+        ]
+      },
+      "description": "Tinted badge background of the info (running) status."
+    },
+    {
+      "name": "info-line",
+      "family": "status",
+      "overridable": true,
+      "derived": true,
+      "hue": "info",
+      "variant": "line",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "info",
+            "background"
+          ],
+          "p": 0.35
+        },
+        "light": {
+          "mix": [
+            "info",
+            "background"
+          ],
+          "p": 0.35
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "info-line",
+          "running-line"
+        ]
+      },
+      "description": "Tinted badge border of the info (running) status."
+    },
+    {
+      "name": "warning",
+      "family": "status",
+      "overridable": true,
+      "derived": false,
+      "hue": "warning",
+      "variant": "solid",
+      "legacy": {
+        "lacydon": [
+          "warning"
+        ],
+        "tranibor": [
+          "retrying-solid"
+        ]
+      },
+      "description": "Fill or dot of the warning (retrying) status."
+    },
+    {
+      "name": "warning-text",
+      "family": "status",
+      "overridable": true,
+      "derived": true,
+      "hue": "warning",
+      "variant": "text",
+      "derivation": {
+        "dark": {
+          "ref": "warning"
+        }
+      },
+      "legacy": {
+        "lacydon": [
+          "warning-text"
+        ],
+        "tranibor": [
+          "warn",
+          "retrying-ink"
+        ]
+      },
+      "description": "Text of the warning (retrying) status on neutral surfaces."
+    },
+    {
+      "name": "warning-subtle",
+      "family": "status",
+      "overridable": true,
+      "derived": true,
+      "hue": "warning",
+      "variant": "subtle",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "warning",
+            "background"
+          ],
+          "p": 0.14
+        },
+        "light": {
+          "mix": [
+            "warning",
+            "background"
+          ],
+          "p": 0.14
+        }
+      },
+      "legacy": {
+        "lacydon": [
+          "warning-subtle"
+        ],
+        "tranibor": [
+          "retrying-soft"
+        ]
+      },
+      "description": "Tinted badge background of the warning (retrying) status."
+    },
+    {
+      "name": "warning-line",
+      "family": "status",
+      "overridable": true,
+      "derived": true,
+      "hue": "warning",
+      "variant": "line",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "warning",
+            "background"
+          ],
+          "p": 0.35
+        },
+        "light": {
+          "mix": [
+            "warning",
+            "background"
+          ],
+          "p": 0.35
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "retrying-line"
+        ]
+      },
+      "description": "Tinted badge border of the warning (retrying) status."
+    },
+    {
+      "name": "danger",
+      "family": "status",
+      "overridable": true,
+      "derived": false,
+      "hue": "danger",
+      "variant": "solid",
+      "legacy": {
+        "lacydon": [
+          "danger",
+          "destructive"
+        ],
+        "tranibor": [
+          "failed-solid"
+        ]
+      },
+      "description": "Fill or dot of the danger (failed, destructive) status."
+    },
+    {
+      "name": "danger-text",
+      "family": "status",
+      "overridable": true,
+      "derived": true,
+      "hue": "danger",
+      "variant": "text",
+      "derivation": {
+        "dark": {
+          "ref": "danger"
+        },
+        "light": {
+          "ref": "danger"
+        }
+      },
+      "legacy": {
+        "lacydon": [
+          "danger-text"
+        ],
+        "tranibor": [
+          "danger",
+          "failed-ink"
+        ]
+      },
+      "description": "Text of the danger (failed, destructive) status on neutral surfaces."
+    },
+    {
+      "name": "danger-subtle",
+      "family": "status",
+      "overridable": true,
+      "derived": true,
+      "hue": "danger",
+      "variant": "subtle",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "danger",
+            "background"
+          ],
+          "p": 0.14
+        },
+        "light": {
+          "mix": [
+            "danger",
+            "background"
+          ],
+          "p": 0.14
+        }
+      },
+      "legacy": {
+        "lacydon": [
+          "danger-subtle"
+        ],
+        "tranibor": [
+          "failed-soft"
+        ]
+      },
+      "description": "Tinted badge background of the danger (failed, destructive) status."
+    },
+    {
+      "name": "danger-line",
+      "family": "status",
+      "overridable": true,
+      "derived": true,
+      "hue": "danger",
+      "variant": "line",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "danger",
+            "background"
+          ],
+          "p": 0.35
+        },
+        "light": {
+          "mix": [
+            "danger",
+            "background"
+          ],
+          "p": 0.35
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "failed-line"
+        ]
+      },
+      "description": "Tinted badge border of the danger (failed, destructive) status."
+    },
+    {
+      "name": "danger-foreground",
+      "family": "status",
+      "overridable": true,
+      "derived": true,
+      "hue": "danger",
+      "variant": "foreground",
+      "derivation": {
+        "dark": {
+          "ref": "background"
+        }
+      },
+      "legacy": {
+        "lacydon": [
+          "danger-foreground",
+          "destructive-foreground"
+        ],
+        "tranibor": []
+      },
+      "description": "Text on a danger fill (destructive button)."
+    },
+    {
+      "name": "scheduled",
+      "family": "status",
+      "overridable": true,
+      "derived": false,
+      "hue": "scheduled",
+      "variant": "solid",
+      "legacy": {
+        "lacydon": [
+          "scheduled"
+        ],
+        "tranibor": [
+          "waiting-solid"
+        ]
+      },
+      "description": "Fill or dot of the scheduled (queued, planned) status."
+    },
+    {
+      "name": "scheduled-text",
+      "family": "status",
+      "overridable": true,
+      "derived": true,
+      "hue": "scheduled",
+      "variant": "text",
+      "derivation": {
+        "dark": {
+          "ref": "scheduled"
+        }
+      },
+      "legacy": {
+        "lacydon": [
+          "scheduled-text"
+        ],
+        "tranibor": [
+          "waiting-ink"
+        ]
+      },
+      "description": "Text of the scheduled (queued, planned) status on neutral surfaces."
+    },
+    {
+      "name": "scheduled-subtle",
+      "family": "status",
+      "overridable": true,
+      "derived": true,
+      "hue": "scheduled",
+      "variant": "subtle",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "scheduled",
+            "background"
+          ],
+          "p": 0.14
+        },
+        "light": {
+          "mix": [
+            "scheduled",
+            "background"
+          ],
+          "p": 0.14
+        }
+      },
+      "legacy": {
+        "lacydon": [
+          "scheduled-subtle"
+        ],
+        "tranibor": [
+          "waiting-soft"
+        ]
+      },
+      "description": "Tinted badge background of the scheduled (queued, planned) status."
+    },
+    {
+      "name": "scheduled-line",
+      "family": "status",
+      "overridable": true,
+      "derived": true,
+      "hue": "scheduled",
+      "variant": "line",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "scheduled",
+            "background"
+          ],
+          "p": 0.35
+        },
+        "light": {
+          "mix": [
+            "scheduled",
+            "background"
+          ],
+          "p": 0.35
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "waiting-line"
+        ]
+      },
+      "description": "Tinted badge border of the scheduled (queued, planned) status."
+    },
+    {
+      "name": "neutral",
+      "family": "status",
+      "overridable": true,
+      "derived": true,
+      "hue": "neutral",
+      "variant": "solid",
+      "derivation": {
+        "dark": {
+          "ref": "subtle-foreground"
+        },
+        "light": {
+          "ref": "subtle-foreground"
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "neutral-solid"
+        ]
+      },
+      "description": "Fill or dot of the neutral status (cancelled, skipped)."
+    },
+    {
+      "name": "neutral-text",
+      "family": "status",
+      "overridable": true,
+      "derived": true,
+      "hue": "neutral",
+      "variant": "text",
+      "derivation": {
+        "dark": {
+          "ref": "muted-foreground"
+        },
+        "light": {
+          "ref": "muted-foreground"
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "neutral-ink"
+        ]
+      },
+      "description": "Text of the neutral status."
+    },
+    {
+      "name": "neutral-subtle",
+      "family": "status",
+      "overridable": true,
+      "derived": true,
+      "hue": "neutral",
+      "variant": "subtle",
+      "derivation": {
+        "dark": {
+          "ref": "surface-2"
+        },
+        "light": {
+          "ref": "surface-2"
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "neutral-soft"
+        ]
+      },
+      "description": "Tinted badge background of the neutral status."
+    },
+    {
+      "name": "neutral-line",
+      "family": "status",
+      "overridable": true,
+      "derived": true,
+      "hue": "neutral",
+      "variant": "line",
+      "derivation": {
+        "dark": {
+          "ref": "border"
+        },
+        "light": {
+          "ref": "border"
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "neutral-line"
+        ]
+      },
+      "description": "Tinted badge border of the neutral status."
+    },
+    {
+      "name": "cat-1",
+      "family": "identity",
+      "overridable": true,
+      "derived": false,
+      "hue": "cat-1",
+      "variant": "solid",
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-1-solid"
+        ]
+      },
+      "description": "Categorical hue 1: fill. Identity only (a workflow, a section), never a status or an action."
+    },
+    {
+      "name": "cat-1-text",
+      "family": "identity",
+      "overridable": true,
+      "derived": false,
+      "hue": "cat-1",
+      "variant": "text",
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-1-ink"
+        ]
+      },
+      "description": "Categorical hue 1 as text."
+    },
+    {
+      "name": "cat-1-subtle",
+      "family": "identity",
+      "overridable": true,
+      "derived": true,
+      "hue": "cat-1",
+      "variant": "subtle",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "cat-1",
+            "background"
+          ],
+          "p": 0.14
+        },
+        "light": {
+          "mix": [
+            "cat-1",
+            "background"
+          ],
+          "p": 0.14
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-1-soft"
+        ]
+      },
+      "description": "Categorical hue 1 tinted background."
+    },
+    {
+      "name": "cat-1-line",
+      "family": "identity",
+      "overridable": true,
+      "derived": true,
+      "hue": "cat-1",
+      "variant": "line",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "cat-1",
+            "background"
+          ],
+          "p": 0.35
+        },
+        "light": {
+          "mix": [
+            "cat-1",
+            "background"
+          ],
+          "p": 0.35
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-1-line"
+        ]
+      },
+      "description": "Categorical hue 1 tinted border."
+    },
+    {
+      "name": "cat-2",
+      "family": "identity",
+      "overridable": true,
+      "derived": false,
+      "hue": "cat-2",
+      "variant": "solid",
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-2-solid"
+        ]
+      },
+      "description": "Categorical hue 2: fill. Identity only (a workflow, a section), never a status or an action."
+    },
+    {
+      "name": "cat-2-text",
+      "family": "identity",
+      "overridable": true,
+      "derived": false,
+      "hue": "cat-2",
+      "variant": "text",
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-2-ink"
+        ]
+      },
+      "description": "Categorical hue 2 as text."
+    },
+    {
+      "name": "cat-2-subtle",
+      "family": "identity",
+      "overridable": true,
+      "derived": true,
+      "hue": "cat-2",
+      "variant": "subtle",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "cat-2",
+            "background"
+          ],
+          "p": 0.14
+        },
+        "light": {
+          "mix": [
+            "cat-2",
+            "background"
+          ],
+          "p": 0.14
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-2-soft"
+        ]
+      },
+      "description": "Categorical hue 2 tinted background."
+    },
+    {
+      "name": "cat-2-line",
+      "family": "identity",
+      "overridable": true,
+      "derived": true,
+      "hue": "cat-2",
+      "variant": "line",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "cat-2",
+            "background"
+          ],
+          "p": 0.35
+        },
+        "light": {
+          "mix": [
+            "cat-2",
+            "background"
+          ],
+          "p": 0.35
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-2-line"
+        ]
+      },
+      "description": "Categorical hue 2 tinted border."
+    },
+    {
+      "name": "cat-3",
+      "family": "identity",
+      "overridable": true,
+      "derived": false,
+      "hue": "cat-3",
+      "variant": "solid",
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-3-solid"
+        ]
+      },
+      "description": "Categorical hue 3: fill. Identity only (a workflow, a section), never a status or an action."
+    },
+    {
+      "name": "cat-3-text",
+      "family": "identity",
+      "overridable": true,
+      "derived": false,
+      "hue": "cat-3",
+      "variant": "text",
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-3-ink"
+        ]
+      },
+      "description": "Categorical hue 3 as text."
+    },
+    {
+      "name": "cat-3-subtle",
+      "family": "identity",
+      "overridable": true,
+      "derived": true,
+      "hue": "cat-3",
+      "variant": "subtle",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "cat-3",
+            "background"
+          ],
+          "p": 0.14
+        },
+        "light": {
+          "mix": [
+            "cat-3",
+            "background"
+          ],
+          "p": 0.14
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-3-soft"
+        ]
+      },
+      "description": "Categorical hue 3 tinted background."
+    },
+    {
+      "name": "cat-3-line",
+      "family": "identity",
+      "overridable": true,
+      "derived": true,
+      "hue": "cat-3",
+      "variant": "line",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "cat-3",
+            "background"
+          ],
+          "p": 0.35
+        },
+        "light": {
+          "mix": [
+            "cat-3",
+            "background"
+          ],
+          "p": 0.35
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-3-line"
+        ]
+      },
+      "description": "Categorical hue 3 tinted border."
+    },
+    {
+      "name": "cat-4",
+      "family": "identity",
+      "overridable": true,
+      "derived": false,
+      "hue": "cat-4",
+      "variant": "solid",
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-4-solid"
+        ]
+      },
+      "description": "Categorical hue 4: fill. Identity only (a workflow, a section), never a status or an action."
+    },
+    {
+      "name": "cat-4-text",
+      "family": "identity",
+      "overridable": true,
+      "derived": false,
+      "hue": "cat-4",
+      "variant": "text",
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-4-ink"
+        ]
+      },
+      "description": "Categorical hue 4 as text."
+    },
+    {
+      "name": "cat-4-subtle",
+      "family": "identity",
+      "overridable": true,
+      "derived": true,
+      "hue": "cat-4",
+      "variant": "subtle",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "cat-4",
+            "background"
+          ],
+          "p": 0.14
+        },
+        "light": {
+          "mix": [
+            "cat-4",
+            "background"
+          ],
+          "p": 0.14
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-4-soft"
+        ]
+      },
+      "description": "Categorical hue 4 tinted background."
+    },
+    {
+      "name": "cat-4-line",
+      "family": "identity",
+      "overridable": true,
+      "derived": true,
+      "hue": "cat-4",
+      "variant": "line",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "cat-4",
+            "background"
+          ],
+          "p": 0.35
+        },
+        "light": {
+          "mix": [
+            "cat-4",
+            "background"
+          ],
+          "p": 0.35
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-4-line"
+        ]
+      },
+      "description": "Categorical hue 4 tinted border."
+    },
+    {
+      "name": "cat-5",
+      "family": "identity",
+      "overridable": true,
+      "derived": false,
+      "hue": "cat-5",
+      "variant": "solid",
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-5-solid"
+        ]
+      },
+      "description": "Categorical hue 5: fill. Identity only (a workflow, a section), never a status or an action."
+    },
+    {
+      "name": "cat-5-text",
+      "family": "identity",
+      "overridable": true,
+      "derived": false,
+      "hue": "cat-5",
+      "variant": "text",
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-5-ink"
+        ]
+      },
+      "description": "Categorical hue 5 as text."
+    },
+    {
+      "name": "cat-5-subtle",
+      "family": "identity",
+      "overridable": true,
+      "derived": true,
+      "hue": "cat-5",
+      "variant": "subtle",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "cat-5",
+            "background"
+          ],
+          "p": 0.14
+        },
+        "light": {
+          "mix": [
+            "cat-5",
+            "background"
+          ],
+          "p": 0.14
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-5-soft"
+        ]
+      },
+      "description": "Categorical hue 5 tinted background."
+    },
+    {
+      "name": "cat-5-line",
+      "family": "identity",
+      "overridable": true,
+      "derived": true,
+      "hue": "cat-5",
+      "variant": "line",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "cat-5",
+            "background"
+          ],
+          "p": 0.35
+        },
+        "light": {
+          "mix": [
+            "cat-5",
+            "background"
+          ],
+          "p": 0.35
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-5-line"
+        ]
+      },
+      "description": "Categorical hue 5 tinted border."
+    },
+    {
+      "name": "cat-6",
+      "family": "identity",
+      "overridable": true,
+      "derived": false,
+      "hue": "cat-6",
+      "variant": "solid",
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-6-solid"
+        ]
+      },
+      "description": "Categorical hue 6: fill. Identity only (a workflow, a section), never a status or an action."
+    },
+    {
+      "name": "cat-6-text",
+      "family": "identity",
+      "overridable": true,
+      "derived": false,
+      "hue": "cat-6",
+      "variant": "text",
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-6-ink"
+        ]
+      },
+      "description": "Categorical hue 6 as text."
+    },
+    {
+      "name": "cat-6-subtle",
+      "family": "identity",
+      "overridable": true,
+      "derived": true,
+      "hue": "cat-6",
+      "variant": "subtle",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "cat-6",
+            "background"
+          ],
+          "p": 0.14
+        },
+        "light": {
+          "mix": [
+            "cat-6",
+            "background"
+          ],
+          "p": 0.14
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-6-soft"
+        ]
+      },
+      "description": "Categorical hue 6 tinted background."
+    },
+    {
+      "name": "cat-6-line",
+      "family": "identity",
+      "overridable": true,
+      "derived": true,
+      "hue": "cat-6",
+      "variant": "line",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "cat-6",
+            "background"
+          ],
+          "p": 0.35
+        },
+        "light": {
+          "mix": [
+            "cat-6",
+            "background"
+          ],
+          "p": 0.35
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-6-line"
+        ]
+      },
+      "description": "Categorical hue 6 tinted border."
+    },
+    {
+      "name": "cat-7",
+      "family": "identity",
+      "overridable": true,
+      "derived": false,
+      "hue": "cat-7",
+      "variant": "solid",
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-7-solid"
+        ]
+      },
+      "description": "Categorical hue 7: fill. Identity only (a workflow, a section), never a status or an action."
+    },
+    {
+      "name": "cat-7-text",
+      "family": "identity",
+      "overridable": true,
+      "derived": false,
+      "hue": "cat-7",
+      "variant": "text",
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-7-ink"
+        ]
+      },
+      "description": "Categorical hue 7 as text."
+    },
+    {
+      "name": "cat-7-subtle",
+      "family": "identity",
+      "overridable": true,
+      "derived": true,
+      "hue": "cat-7",
+      "variant": "subtle",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "cat-7",
+            "background"
+          ],
+          "p": 0.14
+        },
+        "light": {
+          "mix": [
+            "cat-7",
+            "background"
+          ],
+          "p": 0.14
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-7-soft"
+        ]
+      },
+      "description": "Categorical hue 7 tinted background."
+    },
+    {
+      "name": "cat-7-line",
+      "family": "identity",
+      "overridable": true,
+      "derived": true,
+      "hue": "cat-7",
+      "variant": "line",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "cat-7",
+            "background"
+          ],
+          "p": 0.35
+        },
+        "light": {
+          "mix": [
+            "cat-7",
+            "background"
+          ],
+          "p": 0.35
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-7-line"
+        ]
+      },
+      "description": "Categorical hue 7 tinted border."
+    },
+    {
+      "name": "cat-8",
+      "family": "identity",
+      "overridable": true,
+      "derived": false,
+      "hue": "cat-8",
+      "variant": "solid",
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-8-solid"
+        ]
+      },
+      "description": "Categorical hue 8: fill. Identity only (a workflow, a section), never a status or an action."
+    },
+    {
+      "name": "cat-8-text",
+      "family": "identity",
+      "overridable": true,
+      "derived": false,
+      "hue": "cat-8",
+      "variant": "text",
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-8-ink"
+        ]
+      },
+      "description": "Categorical hue 8 as text."
+    },
+    {
+      "name": "cat-8-subtle",
+      "family": "identity",
+      "overridable": true,
+      "derived": true,
+      "hue": "cat-8",
+      "variant": "subtle",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "cat-8",
+            "background"
+          ],
+          "p": 0.14
+        },
+        "light": {
+          "mix": [
+            "cat-8",
+            "background"
+          ],
+          "p": 0.14
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-8-soft"
+        ]
+      },
+      "description": "Categorical hue 8 tinted background."
+    },
+    {
+      "name": "cat-8-line",
+      "family": "identity",
+      "overridable": true,
+      "derived": true,
+      "hue": "cat-8",
+      "variant": "line",
+      "derivation": {
+        "dark": {
+          "mix": [
+            "cat-8",
+            "background"
+          ],
+          "p": 0.35
+        },
+        "light": {
+          "mix": [
+            "cat-8",
+            "background"
+          ],
+          "p": 0.35
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "cat-8-line"
+        ]
+      },
+      "description": "Categorical hue 8 tinted border."
+    },
+    {
+      "name": "chart-1",
+      "family": "series",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "chart-1"
+        ],
+        "tranibor": []
+      },
+      "description": "Chart series 1 (colour-vision-deficiency checked)."
+    },
+    {
+      "name": "chart-2",
+      "family": "series",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "chart-2"
+        ],
+        "tranibor": []
+      },
+      "description": "Chart series 2 (colour-vision-deficiency checked)."
+    },
+    {
+      "name": "chart-3",
+      "family": "series",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "chart-3"
+        ],
+        "tranibor": []
+      },
+      "description": "Chart series 3 (colour-vision-deficiency checked)."
+    },
+    {
+      "name": "chart-4",
+      "family": "series",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "chart-4"
+        ],
+        "tranibor": []
+      },
+      "description": "Chart series 4 (colour-vision-deficiency checked)."
+    },
+    {
+      "name": "chart-5",
+      "family": "series",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "chart-5"
+        ],
+        "tranibor": []
+      },
+      "description": "Chart series 5 (colour-vision-deficiency checked)."
+    },
+    {
+      "name": "ansi-black",
+      "family": "ansi",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "ansi-black"
+        ],
+        "tranibor": []
+      },
+      "description": "ANSI black (log viewer)."
+    },
+    {
+      "name": "ansi-red",
+      "family": "ansi",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "ansi-red"
+        ],
+        "tranibor": []
+      },
+      "description": "ANSI red (log viewer)."
+    },
+    {
+      "name": "ansi-green",
+      "family": "ansi",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "ansi-green"
+        ],
+        "tranibor": []
+      },
+      "description": "ANSI green (log viewer)."
+    },
+    {
+      "name": "ansi-yellow",
+      "family": "ansi",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "ansi-yellow"
+        ],
+        "tranibor": []
+      },
+      "description": "ANSI yellow (log viewer)."
+    },
+    {
+      "name": "ansi-blue",
+      "family": "ansi",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "ansi-blue"
+        ],
+        "tranibor": []
+      },
+      "description": "ANSI blue (log viewer)."
+    },
+    {
+      "name": "ansi-magenta",
+      "family": "ansi",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "ansi-magenta"
+        ],
+        "tranibor": []
+      },
+      "description": "ANSI magenta (log viewer)."
+    },
+    {
+      "name": "ansi-cyan",
+      "family": "ansi",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "ansi-cyan"
+        ],
+        "tranibor": []
+      },
+      "description": "ANSI cyan (log viewer)."
+    },
+    {
+      "name": "ansi-white",
+      "family": "ansi",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "ansi-white"
+        ],
+        "tranibor": []
+      },
+      "description": "ANSI white (log viewer)."
+    },
+    {
+      "name": "ansi-bright-black",
+      "family": "ansi",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "ansi-bright-black"
+        ],
+        "tranibor": []
+      },
+      "description": "ANSI bright black (log viewer)."
+    },
+    {
+      "name": "ansi-bright-red",
+      "family": "ansi",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "ansi-bright-red"
+        ],
+        "tranibor": []
+      },
+      "description": "ANSI bright red (log viewer)."
+    },
+    {
+      "name": "ansi-bright-green",
+      "family": "ansi",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "ansi-bright-green"
+        ],
+        "tranibor": []
+      },
+      "description": "ANSI bright green (log viewer)."
+    },
+    {
+      "name": "ansi-bright-yellow",
+      "family": "ansi",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "ansi-bright-yellow"
+        ],
+        "tranibor": []
+      },
+      "description": "ANSI bright yellow (log viewer)."
+    },
+    {
+      "name": "ansi-bright-blue",
+      "family": "ansi",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "ansi-bright-blue"
+        ],
+        "tranibor": []
+      },
+      "description": "ANSI bright blue (log viewer)."
+    },
+    {
+      "name": "ansi-bright-magenta",
+      "family": "ansi",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "ansi-bright-magenta"
+        ],
+        "tranibor": []
+      },
+      "description": "ANSI bright magenta (log viewer)."
+    },
+    {
+      "name": "ansi-bright-cyan",
+      "family": "ansi",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "ansi-bright-cyan"
+        ],
+        "tranibor": []
+      },
+      "description": "ANSI bright cyan (log viewer)."
+    },
+    {
+      "name": "ansi-bright-white",
+      "family": "ansi",
+      "overridable": true,
+      "derived": false,
+      "legacy": {
+        "lacydon": [
+          "ansi-bright-white"
+        ],
+        "tranibor": []
+      },
+      "description": "ANSI bright white (log viewer)."
+    },
+    {
+      "name": "overlay",
+      "family": "elevation",
+      "overridable": false,
+      "derived": false,
+      "alpha": true,
+      "legacy": {
+        "lacydon": [
+          "overlay"
+        ],
+        "tranibor": []
+      },
+      "description": "Scrim behind a modal."
+    },
+    {
+      "name": "highlight",
+      "family": "elevation",
+      "overridable": false,
+      "derived": false,
+      "alpha": true,
+      "legacy": {
+        "lacydon": [
+          "highlight"
+        ],
+        "tranibor": []
+      },
+      "description": "Top inset highlight of a raised surface (dark mode only)."
+    },
+    {
+      "name": "shadow",
+      "family": "elevation",
+      "overridable": false,
+      "derived": false,
+      "alpha": true,
+      "legacy": {
+        "lacydon": [
+          "shadow"
+        ],
+        "tranibor": []
+      },
+      "description": "Drop shadow colour."
+    },
+    {
+      "name": "shadow-soft",
+      "family": "elevation",
+      "overridable": false,
+      "derived": false,
+      "alpha": true,
+      "legacy": {
+        "lacydon": [
+          "shadow-soft"
+        ],
+        "tranibor": []
+      },
+      "description": "Soft drop shadow colour."
+    },
+    {
+      "name": "scroll-hint",
+      "family": "elevation",
+      "overridable": false,
+      "derived": true,
+      "alpha": true,
+      "derivation": {
+        "dark": {
+          "mix": [
+            "foreground",
+            "transparent"
+          ],
+          "p": 0.14
+        },
+        "light": {
+          "mix": [
+            "foreground",
+            "transparent"
+          ],
+          "p": 0.14
+        }
+      },
+      "legacy": {
+        "lacydon": [],
+        "tranibor": [
+          "scroll-hint"
+        ]
+      },
+      "description": "Veil that signals scrolling."
+    }
+  ],
+  "scales": [
+    {
+      "name": "radius-control",
+      "css": "--g-radius-control",
+      "default": "6px",
+      "overridable": true,
+      "theme_field": "radius.control",
+      "unit": "px",
+      "min": 0,
+      "max": 8,
+      "description": "Radius of controls (buttons, inputs)."
+    },
+    {
+      "name": "radius-surface",
+      "css": "--g-radius-surface",
+      "default": "8px",
+      "overridable": true,
+      "theme_field": "radius.surface",
+      "unit": "px",
+      "min": 0,
+      "max": 12,
+      "description": "Radius of surfaces (cards, dialogs)."
+    },
+    {
+      "name": "radius-pill",
+      "css": "--g-radius-pill",
+      "default": "9999px",
+      "overridable": true,
+      "theme_field": "radius.pill",
+      "unit": "px",
+      "min": 0,
+      "max": 999,
+      "description": "Radius of pills (badges, chips, bars)."
+    },
+    {
+      "name": "font-sans",
+      "css": "--g-font-sans",
+      "default": "\"Geist Variable\", ui-sans-serif, system-ui, sans-serif",
+      "overridable": true,
+      "theme_field": "fonts.sans",
+      "description": "Interface font."
+    },
+    {
+      "name": "font-mono",
+      "css": "--g-font-mono",
+      "default": "\"Geist Mono Variable\", ui-monospace, \"SFMono-Regular\", Menlo, monospace",
+      "overridable": false,
+      "description": "Monospace font (identifiers, code, timestamps). Not overridable."
+    },
+    {
+      "name": "font-title",
+      "css": "--g-font-title",
+      "default": "var(--g-font-sans)",
+      "overridable": true,
+      "theme_field": "fonts.title",
+      "description": "Title font (h1 to h3)."
+    },
+    {
+      "name": "font-title-weight",
+      "css": "--g-font-title-weight",
+      "default": "600",
+      "overridable": true,
+      "theme_field": "fonts.title.weight",
+      "description": "Weight of titles."
+    }
+  ],
+  "legacy": {
+    "lacydon": {
+      "accent": "surface-3",
+      "accent-foreground": "foreground",
+      "agent": "agent",
+      "agent-foreground": "agent-foreground",
+      "agent-subtle": "agent-subtle",
+      "agent-text": "agent-text",
+      "ansi-black": "ansi-black",
+      "ansi-blue": "ansi-blue",
+      "ansi-bright-black": "ansi-bright-black",
+      "ansi-bright-blue": "ansi-bright-blue",
+      "ansi-bright-cyan": "ansi-bright-cyan",
+      "ansi-bright-green": "ansi-bright-green",
+      "ansi-bright-magenta": "ansi-bright-magenta",
+      "ansi-bright-red": "ansi-bright-red",
+      "ansi-bright-white": "ansi-bright-white",
+      "ansi-bright-yellow": "ansi-bright-yellow",
+      "ansi-cyan": "ansi-cyan",
+      "ansi-green": "ansi-green",
+      "ansi-magenta": "ansi-magenta",
+      "ansi-red": "ansi-red",
+      "ansi-white": "ansi-white",
+      "ansi-yellow": "ansi-yellow",
+      "background": "background",
+      "border": "border",
+      "card": "surface-1",
+      "card-foreground": "foreground",
+      "chart-1": "chart-1",
+      "chart-2": "chart-2",
+      "chart-3": "chart-3",
+      "chart-4": "chart-4",
+      "chart-5": "chart-5",
+      "danger": "danger",
+      "danger-foreground": "danger-foreground",
+      "danger-subtle": "danger-subtle",
+      "danger-text": "danger-text",
+      "destructive": "danger",
+      "destructive-foreground": "danger-foreground",
+      "foreground": "foreground",
+      "highlight": "highlight",
+      "info": "info",
+      "info-subtle": "info-subtle",
+      "info-text": "info-text",
+      "input": "input",
+      "muted": "surface-2",
+      "muted-foreground": "muted-foreground",
+      "overlay": "overlay",
+      "popover": "popover",
+      "popover-foreground": "foreground",
+      "primary": "primary",
+      "primary-foreground": "primary-foreground",
+      "primary-subtle": "primary-subtle",
+      "primary-text": "primary-text",
+      "ring": "ring",
+      "scheduled": "scheduled",
+      "scheduled-subtle": "scheduled-subtle",
+      "scheduled-text": "scheduled-text",
+      "secondary": "surface-2",
+      "secondary-foreground": "foreground",
+      "shadow": "shadow",
+      "shadow-soft": "shadow-soft",
+      "sidebar": "sidebar",
+      "sidebar-accent": "surface-3",
+      "sidebar-accent-foreground": "foreground",
+      "sidebar-border": "border",
+      "sidebar-foreground": "muted-foreground",
+      "sidebar-primary": "primary",
+      "sidebar-primary-foreground": "primary-foreground",
+      "sidebar-ring": "ring",
+      "signal": "primary",
+      "signal-foreground": "primary-foreground",
+      "signal-subtle": "primary-subtle",
+      "signal-text": "primary-text",
+      "subtle-foreground": "subtle-foreground",
+      "success": "success",
+      "success-subtle": "success-subtle",
+      "success-text": "success-text",
+      "surface-1": "surface-1",
+      "surface-2": "surface-2",
+      "surface-3": "surface-3",
+      "warning": "warning",
+      "warning-subtle": "warning-subtle",
+      "warning-text": "warning-text"
+    },
+    "tranibor": {
+      "surface": "background",
+      "raised": "surface-1",
+      "surface-muted": "surface-2",
+      "surface-sunken": "surface-2",
+      "sidebar": "sidebar",
+      "line": "border",
+      "line-strong": "input",
+      "focus": "ring",
+      "ink": "foreground",
+      "ink-muted": "muted-foreground",
+      "ink-subtle": "subtle-foreground",
+      "ink-placeholder": "subtle-foreground",
+      "accent": "primary",
+      "accent-ink": "primary-foreground",
+      "accent-strong": "primary-text",
+      "accent-soft": "primary-subtle",
+      "accent-line": "primary-line",
+      "accent-hover": "primary-hover",
+      "inverse": "primary",
+      "inverse-ink": "primary-foreground",
+      "inverse-hover": "primary-hover",
+      "agent-solid": "agent",
+      "agent-ink": "agent-text",
+      "agent-soft": "agent-subtle",
+      "agent-line": "agent-line",
+      "ok": "success-text",
+      "warn": "warning-text",
+      "danger": "danger-text",
+      "info": "info-text",
+      "info-soft": "info-subtle",
+      "info-line": "info-line",
+      "scroll-hint": "scroll-hint",
+      "running-solid": "info",
+      "running-ink": "info-text",
+      "running-soft": "info-subtle",
+      "running-line": "info-line",
+      "waiting-solid": "scheduled",
+      "waiting-ink": "scheduled-text",
+      "waiting-soft": "scheduled-subtle",
+      "waiting-line": "scheduled-line",
+      "succeeded-solid": "success",
+      "succeeded-ink": "success-text",
+      "succeeded-soft": "success-subtle",
+      "succeeded-line": "success-line",
+      "failed-solid": "danger",
+      "failed-ink": "danger-text",
+      "failed-soft": "danger-subtle",
+      "failed-line": "danger-line",
+      "retrying-solid": "warning",
+      "retrying-ink": "warning-text",
+      "retrying-soft": "warning-subtle",
+      "retrying-line": "warning-line",
+      "neutral-solid": "neutral",
+      "neutral-ink": "neutral-text",
+      "neutral-soft": "neutral-subtle",
+      "neutral-line": "neutral-line",
+      "cat-1-solid": "cat-1",
+      "cat-1-ink": "cat-1-text",
+      "cat-1-soft": "cat-1-subtle",
+      "cat-1-line": "cat-1-line",
+      "cat-2-solid": "cat-2",
+      "cat-2-ink": "cat-2-text",
+      "cat-2-soft": "cat-2-subtle",
+      "cat-2-line": "cat-2-line",
+      "cat-3-solid": "cat-3",
+      "cat-3-ink": "cat-3-text",
+      "cat-3-soft": "cat-3-subtle",
+      "cat-3-line": "cat-3-line",
+      "cat-4-solid": "cat-4",
+      "cat-4-ink": "cat-4-text",
+      "cat-4-soft": "cat-4-subtle",
+      "cat-4-line": "cat-4-line",
+      "cat-5-solid": "cat-5",
+      "cat-5-ink": "cat-5-text",
+      "cat-5-soft": "cat-5-subtle",
+      "cat-5-line": "cat-5-line",
+      "cat-6-solid": "cat-6",
+      "cat-6-ink": "cat-6-text",
+      "cat-6-soft": "cat-6-subtle",
+      "cat-6-line": "cat-6-line",
+      "cat-7-solid": "cat-7",
+      "cat-7-ink": "cat-7-text",
+      "cat-7-soft": "cat-7-subtle",
+      "cat-7-line": "cat-7-line",
+      "cat-8-solid": "cat-8",
+      "cat-8-ink": "cat-8-text",
+      "cat-8-soft": "cat-8-subtle",
+      "cat-8-line": "cat-8-line"
+    }
+  }
+}
