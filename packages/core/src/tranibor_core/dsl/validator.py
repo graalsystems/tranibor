@@ -49,6 +49,7 @@ from ..gates import (
     OVER_WORK_ITEM,
     gate_plugin,
     gate_requires,
+    is_async_gate,
     is_run_scoped,
     judged_on_a_run,
     known_gates,
@@ -540,6 +541,17 @@ def _check_actions(wf: Workflow, report: ValidationReport, source: Any) -> None:
                 [*location, "action"],
                 source,
             )
+        for g_index, g in enumerate(t.gates):
+            # Judged once the action has succeeded: left without a timeout, a guarantee still waiting sends
+            # the work item back to its state, which proposes the same action again (ADR 0302).
+            if g.name != "action_succeeded" and is_async_gate(g.name) and not t.timeout_hours:
+                report.error(
+                    "action.wait_without_timeout",
+                    f"guarantee `{g.name}` waits after the action: say for how long with `timeout_hours`, or "
+                    "the action would be proposed again while it waits",
+                    [*location, "gates", g_index],
+                    source,
+                )
         _check_action_approval(t.action, declared_fields, [*location, "action", "approval"], report, source)
         actor = wf.actors.get(t.by) if t.by else None
         if not isinstance(actor, SystemActor):
@@ -1084,14 +1096,18 @@ def _check_scope_readings(wf: Workflow, report: ValidationReport, source: Any) -
 
 def _check_prod_states(wf: Workflow, report: ValidationReport, source: Any) -> None:
     for index, t in enumerate(wf.transitions):
-        # Production is locked: only a carrier that verifies a deployment reaches it (the `software-delivery`
-        # plugin's `via: release_train`, ADR 0181 round D); the validator refuses a carrier no installed
-        # extension serves on its own.
-        if is_production_state(t.to, wf.states.get(t.to)) and t.via is None:
+        # Production is locked: it is reached by a carrier that verifies a deployment (the
+        # `software-delivery` plugin's `via: release_train`, ADR 0181 round D; the validator refuses a
+        # carrier no installed extension serves), or by a governed action a person approves, written in the
+        # workflow (ADR 0302). An action without `approval` is not enough: the project's policy could let
+        # every operation it calls through.
+        approved = t.action is not None and t.action.approval is not None
+        if is_production_state(t.to, wf.states.get(t.to)) and t.via is None and not approved:
             report.error(
                 "prod.requires_train",
-                f"the state {t.to} can only be reached through a carrier, `via: release_train` (production "
-                "is locked)",
+                f"the state {t.to} is production: it is reached by a governed action with an `approval` "
+                "(`gitops.sync` deploys through a GitOps provider), or through a carrier, "
+                "`via: release_train`",
                 ["transitions", index, "to"],
                 source,
             )

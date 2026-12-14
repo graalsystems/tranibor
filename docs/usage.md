@@ -610,7 +610,8 @@ transition that declares no `outputs:`. If you mean it, say so: `params: { allow
 
 **What the platform does is written, not named.** A system transition says what the platform does
 when it takes it — `does: open_pr` opens the ticket's pull request, `does: merge_pr` merges it — and
-a production state says so — `production: true`, reachable only through a release train:
+a production state says so — `production: true`, reachable only by a governed action whose `approval` is
+written in the workflow ([Deploy with Argo CD](#deploy-with-argo-cd)), or through a release train:
 
 ```yaml
 states:
@@ -4047,6 +4048,36 @@ transitions:
 - **How the item learns.** The action runs in its own `ActionWorkflow`; when it settles, it signals
   the interpreter that proposed it (`action_settled`), and a rejection does too. The item also
   re-reads the action every six hours, in case a signal was lost.
+
+#### Deploy with Argo CD
+
+A system transition deploys with the effect `gitops.sync`
+([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md)). No agent takes part:
+
+1. **The plan.** When the action is proposed, the platform asks Argo CD to read git again, then reads each
+   application and what a sync would change.
+2. **The approval.** The action's page shows, per application, the revision that runs, the one that would, and what
+   is created, updated and deleted. Reject it and nothing happens.
+3. **The sync.** The platform syncs each application to the revision in the plan. A commit pushed while the
+   approval waited is not deployed.
+4. **The result.** `applications_healthy` waits until each application runs that revision and is healthy. If the
+   sync fails, or an application is neither there nor moving after ten minutes, the work item takes `on_fail`.
+   Nothing is rolled back on its own.
+5. **The ticket.** When the work item then ends, its issue is closed in the tracker with a comment that says so.
+
+What it needs, once:
+
+- An organisation administrator installs the plugin `gitops-argocd` and fills in the Argo CD address, the token of
+  a dedicated account and the Argo CD projects it may touch.
+- On the connector's page, `get_application` and `plan_sync` are **allowed**: the platform reads on its own only
+  what the policy allows. `refresh_application` too, or the plan may miss a commit of the last minutes, and says so.
+  `sync_application` asks for an approval: that is its floor.
+- The connector is available to the project.
+- The project names its applications in `delivery.gitops.apps`, or the workflow does in `with.applications`.
+
+In the console, open the workflow's map, select the transition and fill in **Deploy with Argo CD**. The YAML it
+writes is in [the workflow reference](site/reference/workflow-yaml.md#deploy-with-argo-cd). An application under
+automated sync can be deployed this way too, but Argo CD then takes no revision: the plan says it is not pinned.
 
 **A task, with its proof.** Some steps are gestures a person makes — handing over a badge,
 unpacking a laptop. A human transition can be a **task**: what to do, a form whose properties are

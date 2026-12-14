@@ -250,6 +250,9 @@ adr_number_free · already_fixed_proven · ci_green · coverage_delta_min · dif
 markdown_sections · no_secrets · provenance_signed · review_approved · scans_ok · scope_respected
 ```
 
+and one that reads a GitOps provider, `applications_healthy`: what the transition's `gitops.sync` deployed
+runs the approved revision and is healthy ([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md)).
+
 A workflow that names one of them where the extension is not installed is refused when it is
 published, naming the plugin; `tranibor workflow validate` offline reports it as a warning, since only
 the deployment knows what it installed.

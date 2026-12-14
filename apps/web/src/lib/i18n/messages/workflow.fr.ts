@@ -435,6 +435,12 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.transition.effect": "Effet d'une étape de la plateforme", // lang: fr-ok
   "workflow.transition.environment": "Environnement", // lang: fr-ok
   "workflow.transition.approvedBy": "Approuvé par", // lang: fr-ok
+  "workflow.deploy.title": "Déployer avec Argo CD", // lang: fr-ok
+  "workflow.deploy.explain": "La plateforme lit ce que la synchronisation changerait, une personne l'approuve, puis la plateforme synchronise exactement ce commit et attend que les applications l'exécutent et soient en bonne santé. Aucun agent. Il faut un connecteur GitOps (le plugin `gitops-argocd`) ouvert à ce projet.", // lang: fr-ok
+  "workflow.deploy.applications": "Applications (séparées par des virgules ; vide : celles du projet)", // lang: fr-ok
+  "workflow.deploy.waits": "Attend la bonne santé, au plus (heures)", // lang: fr-ok
+  "workflow.deploy.failsTo": "En cas d'échec, va vers", // lang: fr-ok
+  "workflow.deploy.save": "Enregistrer le déploiement", // lang: fr-ok
   "workflow.transition.task": "Une tâche faite par une personne", // lang: fr-ok
   "workflow.transition.instructions": "Consignes", // lang: fr-ok
   "workflow.transition.fillIn": "Ce qu'elle remplit (champs du dossier)", // lang: fr-ok

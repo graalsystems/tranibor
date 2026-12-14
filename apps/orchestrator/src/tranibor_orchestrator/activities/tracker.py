@@ -7,7 +7,7 @@ from typing import Any
 
 from sqlalchemy import select, update
 from temporalio import activity
-from tranibor_api.db.models import Deployment, Finding, HumanRequest, Release, Run, WorkItem
+from tranibor_api.db.models import Action, Deployment, Finding, HumanRequest, Release, Run, WorkItem
 from tranibor_api.logging import get_logger
 from tranibor_api.services import (
     ForgeAssignees,
@@ -25,8 +25,9 @@ from tranibor_api.services import (
     restart_payload,
 )
 from tranibor_api.services.initiator import initiator
-from tranibor_contracts import EventType, HumanActor, HumanRequestKind, StageResult, wire
+from tranibor_contracts import ActionStatus, EventType, HumanActor, HumanRequestKind, StageResult, wire
 from tranibor_contracts.open_lists import STORED
+from tranibor_contracts.workflow import is_production_state
 from tranibor_core import Message, TrackerStateMapping, elapsed_seconds, notice_events, utcnow
 from tranibor_core.domain import TRACKER_FIELD, TRIAL_STATE
 from tranibor_core.gates import ALREADY_FIXED_GATE
@@ -593,22 +594,26 @@ async def _close_delivered_item(session: Any, bundle: Any, item: WorkItem) -> bo
     Nothing ever closed the issue: `close_out` mirrored the terminal state (the *Done* column) and
     stopped there, and the pull request only says "Work item: ..." since a merge is not a delivery.
     Delivered means a terminal state other than the abandon state, reached by a work item that a
-    release train deployed (`deployed_release`, set by `finish_release`). The tracker is a courtesy
+    release train deployed (`deployed_release`, set by `finish_release`) or that an action of its
+    workflow took to production (ADR 0302). The tracker is a courtesy
     here: a failure is logged and never fails the end of the work item."""
     workflow = await work_item_workflow(session, item)
     state = workflow.states.get(item.state)
     defaults = workflow.defaults.needs_human if workflow.defaults else None
     abandon = defaults.on_abandon if defaults else None
-    release_id = (item.documents or {}).get("deployed_release")
-    if state is None or not state.terminal or item.state == abandon or not release_id:
+    if state is None or not state.terminal or item.state == abandon:
         return False
-    release = await session.get(Release, str(release_id))
-    name = await _release_name(session, release) if release is not None else str(release_id)
-    env = f" to `{release.env}`" if release is not None else ""
-    text = (
-        f"{DELIVERED_MARKER}\n### Tranibor — delivered\n"
-        f"Delivered{env} in release `{name}` and closed as **{state.display}**."
-    )
+    release_id = (item.documents or {}).get("deployed_release")
+    if release_id:
+        release = await session.get(Release, str(release_id))
+        name = await _release_name(session, release) if release is not None else str(release_id)
+        env = f" to `{release.env}`" if release is not None else ""
+        how = f"Delivered{env} in release `{name}`"
+    elif await _deployed_by_an_action(session, item, workflow):
+        how = "Delivered to production"
+    else:
+        return False
+    text = f"{DELIVERED_MARKER}\n### Tranibor — delivered\n{how} and closed as **{state.display}**."
     try:
         await tracker_for(bundle, item).upsert_status_comment(item.tracker_key, text, DELIVERED_MARKER)
         await tracker_for(bundle, item).close_item(item.tracker_key)
@@ -617,6 +622,26 @@ async def _close_delivered_item(session: Any, bundle: Any, item: WorkItem) -> bo
         logger.warning("delivered work item NOT closed in the tracker", key=item.tracker_key, error=str(exc))
         return False
     return True
+
+
+async def _deployed_by_an_action(session: Any, item: WorkItem, workflow: Any) -> bool:
+    """Whether, in this pass, an action of the workflow that leads to production was played to its end."""
+    doors = {
+        t.key
+        for t in workflow.transitions
+        if t.action and is_production_state(t.to, workflow.states.get(t.to))
+    }
+    if not doors:
+        return False
+    query = select(Action.proposed_by).where(
+        Action.work_item_id == item.id, Action.status == ActionStatus.SUCCEEDED.value
+    )
+    if item.recurred_at is not None:
+        query = query.where(Action.created_at >= item.recurred_at)
+    return any(
+        (proposed_by or {}).get("transition") in doors
+        for proposed_by in (await session.execute(query)).scalars()
+    )
 
 
 async def _close_already_fixed_item(session: Any, bundle: Any, item: WorkItem) -> bool:
