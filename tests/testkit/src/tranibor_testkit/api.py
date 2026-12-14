@@ -18,6 +18,7 @@ from alembic import command
 from httpx import ASGITransport, AsyncClient
 from tranibor_core.publishing import PUBLISHING
 
+from .postgres import drop_public_schema
 from .sqlite import copy_schema_to
 
 os.environ.setdefault("TRANIBOR_ENV", "test")
@@ -184,9 +185,9 @@ async def _administer(url: str, *statements: str) -> None:
 
 async def _prepare_postgres() -> None:
     """Empty schema, NON-superuser application role, and the URL that names it."""
+    await drop_public_schema(PG_URL)
     await _administer(
         PG_URL,
-        "DROP SCHEMA public CASCADE",
         "CREATE SCHEMA public",
         f"DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{APP_ROLE}') THEN "
         f"CREATE ROLE {APP_ROLE} LOGIN PASSWORD '{APP_PASSWORD}' NOSUPERUSER; END IF; "

@@ -113,7 +113,7 @@ agent pod is scheduled beside it. The `cluster-proof` CI job runs both, on kind 
 
 ```bash
 helm upgrade --install tranibor oci://ghcr.io/graalsystems/charts/tranibor \
-  --version 0.32.2 --namespace tranibor --create-namespace \
+  --version 0.32.3 --namespace tranibor --create-namespace \
   -f my-values.yaml
 ```
 
@@ -1140,7 +1140,11 @@ The community edition serves one theme, its default (`GET /api/v1/theme`, public
 look (colours per mode, radii, title font, logo, product name, footer, default mode) is an
 enterprise feature: an extension calls `tranibor_api.extensions.declare_theme_provider(fn)` with
 `fn(session, org) -> dict | None` and the core validates what it returns (schema, then the
-console's contrast budget on the effective colours). An invalid theme is replaced by the default
+console's contrast budget on the effective colours). The colours are the graal design system's 101 roles
+(`primary`, `primary-text`, `surface-1`, `foreground`…, as `#rrggbb` or `oklch(L C H)`), the theme carries
+`schema_version: 1`, and it may `extends` a shipped theme (`graal`, `graal-night`); a theme written with the
+former `--tranibor-*` role names (no `schema_version`) is still read, renamed and served in the new names
+until 0.34.0 ([ADR 0299](adr/0299-the-console-s-look-comes-from-the-graal-design-system.md)). An invalid theme is replaced by the default
 (`X-Tranibor-Theme: fallback`, with the violations in the API log); an extension can check a theme
 itself with `tranibor_api.theme.validate_theme`. The radii a theme may set are `radius.control` (0 to 8 px),
 `radius.surface` (0 to 12 px) and `radius.pill` (0 to 999 px, on badges, chips, counters and bars; absent
@@ -1695,6 +1699,44 @@ project that says nothing keeps `never`, and nothing changes for it. With the sw
 on a runner is still refused at its start (`subscription_needs_personal_runner`).
 
 The chart does not prove the run door on a real ingress (S65-02).
+
+**A subscription lent to the platform's executors** ([ADR 0297](adr/0297-a-person-may-lend-their-own-subscription-to-the-platform-s-executors-for-their-own-runs.md)). A person with no machine that
+stays on may lend their own subscription instead, for their own runs:
+
+```yaml
+global:
+  lentSubscriptions:
+    enabled: true
+```
+
+| Value (under `global.lentSubscriptions`) | Default | What it renders |
+| :-- | :-- | :-- |
+| `enabled` | `false` | `TRANIBOR_LENT_SUBSCRIPTIONS=true` for the API (the account's "My subscription" and `/me/lent-subscriptions`) and for every worker (placement, and the start of a run). Off, the variable is not rendered |
+
+It needs the secrets key (`TRANIBOR_SECRETS_KEKS`) and nothing else: no door, no hostname, and it does not
+need personal runners. The staging and prod presets leave it off, and `global.extraEnv` may not set
+`TRANIBOR_LENT_SUBSCRIPTIONS` once the chart does. What follows, for whoever turns it on:
+
+- **Read the vendor's terms for your deployment first.** The token is the person's, made by the vendor's own
+  `claude setup-token` for a machine that is not theirs, and it serves that person's runs only; the vendor's
+  legal page also says a developer may not collect or store subscription credentials. ADR 0297 records how the
+  two are read here, and that an operator who hosts the platform for other organisations takes that reading
+  with their own counsel.
+- **A project opts in by its policy.** `sandbox.personal_runner.credential` lists `subscription` before
+  `gateway` (or alone), and `sandbox.llm_security_analyzer` is `false`; `placement` may stay `never`. A
+  project that says nothing keeps the gateway. In a project that is not a personal space the organisation's
+  switch `project_subscriptions` is needed too, as for a runner.
+- **The run's pod reaches the vendor itself.** The model calls do not cross the gateway: the provider's hosts
+  (`api.anthropic.com` among them) are added to that run's allowed hosts, and the cluster's own egress
+  (network policies, an egress proxy) must let the runners' namespace reach them.
+- **Where the token is.** Sealed in `org_secrets` under the person's name, and, while one of their runs lives,
+  in that run's Secret in the runners' namespace, beside its run token; whoever can read that namespace's
+  Secrets can read it. It is in no payload, no row, no log and no pod specification
+  ([Security](security.md)).
+- **Turning it off** stops placement from reading any lent token; a run already placed on one is refused at
+  its start (`lent_subscriptions_off`). The sealed values stay until each person withdraws theirs.
+
+Not proved: a run on a real cluster with the vendor's real CLI and a real token.
 
 **The workers read the switch too.** A governed action's effect that calls a connector at an outpost
 is played by the orchestrator, which places the call itself: with the switch off there, such an effect
@@ -2544,7 +2586,7 @@ and Ecphoria the chart already carried, the two pieces a bare cluster lacked:
 | The egress proxy and NetworkPolicies | **On**, with the egress gate; the object store and Keycloak are walled like the PostgreSQL (the store admits only the API, the backup and its bucket Job; a runner reaches neither) |
 
 ```bash
-helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.32.2 \
+helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.32.3 \
   -n tranibor --create-namespace \
   -f values/all-in-one.yaml -f my-site.yaml     # all-in-one.yaml is in charts/tranibor/values/ of the chart
 ```
@@ -3078,7 +3120,7 @@ being killed by its liveness probe (#2139) can return to the defaults.
 
 ```bash
 curl -s https://<api-host>/edition
-{"edition":"community","features":[],"version":"0.32.2","publisher":null,"edition_version":null}
+{"edition":"community","features":[],"version":"0.32.3","publisher":null,"edition_version":null}
 ```
 
 `version` is the core's. `publisher` and `edition_version` are announced by the edition's plugin:

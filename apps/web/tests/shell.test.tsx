@@ -168,11 +168,11 @@ describe("the sidebar as tiles with one accent (S91-09, ADR 0259)", () => {
 
   it("only the current row's tile is filled with the accent, and no row carries a group hue", () => {
     const barre = mount("/inbox");
-    const filled = [...barre.querySelectorAll("[data-nav-tile]")].filter((t) => t.className.includes("bg-accent"));
+    const filled = [...barre.querySelectorAll("[data-nav-tile]")].filter((t) => t.className.includes("bg-primary"));
     expect(filled).toHaveLength(1);
     const current = within(barre).getByRole("link", { name: /^Inbox/ });
     expect(current.querySelector("[data-nav-tile]")).toBe(filled[0]);
-    expect(filled[0]!.className).toContain("text-accent-ink");
+    expect(filled[0]!.className).toContain("text-primary-foreground");
     expect(current.className).toContain("font-semibold");
     // ADR 0120's hues left the navigation: no icon is tinted by its group.
     expect(barre.innerHTML).not.toMatch(/cat-\d|text-cat|HUE/);
@@ -182,7 +182,7 @@ describe("the sidebar as tiles with one accent (S91-09, ADR 0259)", () => {
     const barre = mount("/");
     const inbox = within(barre).getByRole("link", { name: /^Inbox/ });
     await within(inbox).findByText(", 3 waiting");
-    const pill = inbox.querySelector(".bg-accent.text-accent-ink");
+    const pill = inbox.querySelector(".bg-primary.text-primary-foreground");
     expect(pill?.textContent).toContain("3");
   });
 
@@ -193,6 +193,6 @@ describe("the sidebar as tiles with one accent (S91-09, ADR 0259)", () => {
     expect(barre.querySelectorAll("[data-nav-tile]")).toHaveLength(NAV.length);
     const skills = within(barre).getByRole("link", { name: "Skills" });
     expect(skills).toHaveAttribute("title", "Skills");
-    expect(skills.querySelector("[data-nav-tile]")!.className).toContain("bg-accent");
+    expect(skills.querySelector("[data-nav-tile]")!.className).toContain("bg-primary");
   });
 });

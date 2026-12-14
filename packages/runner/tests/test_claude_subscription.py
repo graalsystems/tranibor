@@ -120,12 +120,12 @@ def _claude_code(stage_input: StageInput, prompts: Path) -> StageInput:
     return stage
 
 
-def _subscription(settings: Any) -> Any:
+def _subscription(settings: Any, place: str = "outpost:op-1") -> Any:
     return settings.model_copy(
         update={
             "run_credential": RunCredential.SUBSCRIPTION,
             "run_provider": SubscriptionProvider.ANTHROPIC,
-            "run_place": "outpost:op-1",
+            "run_place": place,
         }
     )
 
@@ -519,6 +519,37 @@ async def test_signed_out_is_subscription_login_required(
             "initialize",
             "session",
         }
+    assert TOKEN not in json.dumps(client.events) + result.model_dump_json()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("signal", sorted(SIGNED_OUT_SCRIPTS))
+async def test_a_lent_subscription_its_vendor_refuses_says_to_lend_it_again(
+    stage_input: StageInput,
+    runner_settings: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    signal: str,
+) -> None:
+    """ADR 0297 §7: on the platform's executor there is no runner of the person's to sign in on. The same
+    signals end the run `subscription_login_required`, and its summary, then the question its person is
+    asked, name the remedy that exists: lend it again from their account."""
+    from tranibor_core.subscription_stop import LENT_SIGNED_OUT, subscription_question
+
+    monkeypatch.setenv(TOKEN_VARIABLE, TOKEN)
+    stage = _claude_code(stage_input, tmp_path / "prompts.json")
+
+    outcome, client = await _execute(
+        stage, _subscription(runner_settings, place="platform"), SIGNED_OUT_SCRIPTS[signal]
+    )
+
+    [result] = client.results
+    assert (result.status, result.reason) == (StageStatus.FAILED, "subscription_login_required")
+    assert outcome.exit_code.name == "SUBSCRIPTION_SIGNED_OUT", outcome.detail
+    assert result.summary.startswith(LENT_SIGNED_OUT), result.summary
+    assert "My subscription" in result.summary and SIGN_IN not in result.summary
+    asked = subscription_question(result)
+    assert "lend it again" in asked and "on your runner" not in asked
     assert TOKEN not in json.dumps(client.events) + result.model_dump_json()
 
 

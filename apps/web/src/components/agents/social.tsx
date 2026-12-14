@@ -163,7 +163,7 @@ export function SocialBar({
         <span className="font-mono">{social.forks}</span>
       </Link>
       {error && (
-        <span role="alert" className="text-xs text-danger">
+        <span role="alert" className="text-xs text-danger-text">
           {error}
         </span>
       )}

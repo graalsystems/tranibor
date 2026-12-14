@@ -114,10 +114,10 @@ def media_type_of(format_: str) -> str:
 
 
 async def accent_of(session: AsyncSession, org_id: str) -> str:
-    """The accent of the organisation's console theme (ADR 0064), on paper: its light mode."""
+    """The action colour of the organisation's console theme (ADR 0064), on paper: its light mode."""
     organisation = await session.get(Organization, org_id)
     theme, _ = await resolve_theme(session, organisation.slug if organisation else None)
-    return str(effective_tokens(theme, "light")["accent"]).lstrip("#").upper()
+    return str(effective_tokens(theme, "light")["primary"]).lstrip("#").upper()
 
 
 async def export(markdown: str, digest: str, format_: str, *, title: str, accent: str) -> bytes:

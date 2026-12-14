@@ -58,7 +58,7 @@ export function PodLogs({ logs }: { logs: RunLogs | undefined }) {
       </div>
       {logs.message && <p className="text-sm">{logs.message}</p>}
       {logs.error && (
-        <p className="text-sm text-danger" role="status">
+        <p className="text-sm text-danger-text" role="status">
           {logs.error}
         </p>
       )}

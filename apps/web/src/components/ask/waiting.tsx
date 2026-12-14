@@ -92,7 +92,7 @@ export function WaitingBadge({ org }: { org: string }) {
           <span className="sr-only">{label}</span>
           <span
             aria-hidden
-            className="inline-flex min-w-5 items-center justify-center rounded-pill bg-accent px-1.5 font-mono text-[11px] tabular-nums text-accent-ink"
+            className="inline-flex min-w-5 items-center justify-center rounded-pill bg-primary px-1.5 font-mono text-[11px] tabular-nums text-primary-foreground"
           >
             {list.count}
           </span>

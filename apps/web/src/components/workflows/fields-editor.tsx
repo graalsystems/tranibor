@@ -78,7 +78,7 @@ export function FieldsEditor({
           </label>
           <button
             type="button"
-            className="text-xs text-ink-muted underline hover:text-danger"
+            className="text-xs text-ink-muted underline hover:text-danger-text"
             aria-label={t("workflow.fields.removeLabel", {
               name: row.name || i + 1,
             })}

@@ -52,7 +52,8 @@ someone else, a request routed through a platform component.
    runtime class, which a platform pod has; a denied provider host; `project_subscriptions` for a project that
    is not a personal space). Otherwise the run is placed as before: on the gateway when the policy lists it,
    refused `gateway_not_listed` when it does not. `required` is unchanged: the runner or nothing. The `runs`
-   row already allows the pair, and no contract changes for it.
+   row already allows the pair, and no contract changes for it. Where the switch is off, placement reads and
+   says nothing of a lent subscription: every run is placed, and every refusal worded, as before this record.
 2. **Never for someone else.** The token is the run's `work_owner_user_id`'s, read by that id at the start:
    never the initiator's, never a teammate's, never a project's or an organisation's. A token lent by a person
    serves no run that person does not own. This is the vendor's "tied to the subscription of the person" and
@@ -94,7 +95,9 @@ someone else, a request routed through a platform component.
 7. **The runner takes a subscription at an outpost or on the platform, and nowhere else.**
    `TRANIBOR_RUN_PLACE` is `outpost:<id>` or `platform`; any other value, and none, still ends the run
    `subscription_off_runner` before anything of it starts. A conversation turn is unchanged: at an outpost
-   only (ADR 0264 §10).
+   only (ADR 0264 §10). A lent token its vendor refuses ends the run `subscription_login_required` as at an
+   outpost, and its summary, then the question its person is asked, name the remedy that exists there: lend
+   it again from the account, since there is no runner of theirs to sign in on.
 8. **What ADR 0264 keeps off the platform still is.** `/api/v1/internal` refuses the shape, as do the secret
    store's `put`, a connector's configuration and secrets, an agent's environment and command, `DirectGateway`,
    and the start of the API, the outposts' door and the workers on a shaped value in their own environment.
