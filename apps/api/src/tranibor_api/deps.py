@@ -364,7 +364,7 @@ async def _frame_principal(
 
 
 async def principal_of_session(session: AsyncSession, user_id: str, sid: str) -> Principal | None:
-    """Who a browser session is, where its cookie is not sent: the content host (ADR 0296 point 6), whose
+    """Who a browser session is, where its cookie is not sent: the content host (ADR 0301 point 6), whose
     address names both in a signed token. `None` once the session ended or expired, or the person is gone.
 
     As a request's, the session then sees the person's organisations only and names them for row-level

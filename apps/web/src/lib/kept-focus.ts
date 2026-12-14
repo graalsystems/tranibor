@@ -7,7 +7,7 @@ export const TAKEN_AT_MOST = 3;
 const LOOK_MS = 100;
 
 /**
- * Keeps the keyboard where the person put it while a page a model wrote runs (S95-15, ADR 0296 point 9).
+ * Keeps the keyboard where the person put it while a page a model wrote runs (S95-15, ADR 0301 point 9).
  *
  * A frame may call `focus()` on itself at any time, and no attribute stops it in the three engines: what the person
  * then types in the console goes to the page, which can send it out. So the person is in the page only once they went

@@ -42,7 +42,7 @@ async function embedOrigins(org: string, slug: string): Promise<string[]> {
 const CONTENT_ORIGIN = /^https?:\/\/[a-z0-9.-]+(:[0-9]{1,5})?$/i;
 
 /**
- * The origin the pages a model writes are served from (ADR 0296 point 3), read when the request arrives:
+ * The origin the pages a model writes are served from (ADR 0301 point 3), read when the request arrives:
  * the image is built once, and each deployment declares its own. Undeclared, or not an origin, and the
  * policy is what it was. The embedded component's page never gets it: a page is framed by the console alone.
  */

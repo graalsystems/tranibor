@@ -15,7 +15,7 @@ Both lay the result out once before they write it, in the format the panel previ
 be laid out (a sheet without a table) is refused with a sentence instead of becoming a version nobody can
 open, and the preview that follows is served from memory.
 
-Two layouts are not Markdown (S95-15, ADR 0296 point 10): a `page` is one HTML file (type `html`) and a
+Two layouts are not Markdown (S95-15, ADR 0301 point 10): a `page` is one HTML file (type `html`) and a
 `diagram` is Mermaid source (type `mermaid`). They are kept as written and nothing is laid out from them; the
 console runs them in its frame, when that may be, and the answer tells the model when it may not.
 

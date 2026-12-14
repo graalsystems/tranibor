@@ -33,7 +33,7 @@ from ..theme import effective_tokens, resolve_theme
 #: The formats a Markdown revision is exported to.
 FORMATS: Final = ("pptx", "docx", "xlsx", "md")
 #: The format a layout is previewed and downloaded as when none is named; a revision without a layout is a
-#: document. A page or a diagram has no Office file: its export is its source (ADR 0296 point 12).
+#: document. A page or a diagram has no Office file: its export is its source (ADR 0301 point 12).
 DEFAULT_FORMAT: Final = {
     "slides": "pptx",
     "document": "docx",

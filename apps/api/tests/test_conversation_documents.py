@@ -653,7 +653,7 @@ async def test_the_model_is_told_why_a_page_does_not_run(
 async def test_a_page_written_after_a_file_was_read_is_not_run(
     client: AsyncClient, org: str, plugins: Path, upstream: Upstream
 ) -> None:
-    """The discussion's mark reaches the address through the revision's provenance (ADR 0296 point 2)."""
+    """The discussion's mark reaches the address through the revision's provenance (ADR 0301 point 2)."""
     from tranibor_api.db.models import AgentSessionRecord
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.conversation_web import taint

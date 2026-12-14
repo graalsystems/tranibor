@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A page or a diagram a model wrote runs in the console's frame (S95-15, ADR 0296): which revision may, the
+"""A page or a diagram a model wrote runs in the console's frame (S95-15, ADR 0301): which revision may, the
 address it is opened at, and what is asked again when that address is opened.
 
 **Which revision runs** (`refusal`, points 2, 3 and 11). An `html` revision of 2 MiB at most or a `mermaid`

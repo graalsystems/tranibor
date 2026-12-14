@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What a content origin may be (`TRANIBOR_CONTENT_ORIGIN`, ADR 0296 point 3).
+"""What a content origin may be (`TRANIBOR_CONTENT_ORIGIN`, ADR 0301 point 3).
 
 The value is written as is in two `Content-Security-Policy` headers (the shell's and the console's) and is
 the second wall between a page and the session, so it is checked as narrowly as those uses need:
@@ -85,5 +85,5 @@ def check_a_host_of_its_own(origin: ContentOrigin, taken: Iterable[tuple[str, st
             raise ValueError(
                 f"{origin.value} shares its host with {setting} ({address.strip()}): a page written by a "
                 "model is served from a host that holds no session, so the content host is a name of its "
-                "own, whatever the port (ADR 0296 point 3)"
+                "own, whatever the port (ADR 0301 point 3)"
             )

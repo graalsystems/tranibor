@@ -1,5 +1,5 @@
 {{- /*
-The content host (ADR 0296 point 3, S95-14): `global.contentOrigin`, the origin the pages a model writes are
+The content host (ADR 0301 point 3, S95-14): `global.contentOrigin`, the origin the pages a model writes are
 served from. This file checks it and renders its route: one hostname to the API, three paths, no other.
 
 The wall is the host: a browser gives a page there nothing of the console's, because the session cookie is
@@ -38,7 +38,7 @@ sends it.
 {{- range (compact (($web.ingress | default dict).hostnames | default list)) }}{{- $_ := set $taken (lower .) "tranibor-web.ingress.hostnames (the console's)" }}{{- end }}
 {{- range $name, $by := $taken }}
 {{- if or (eq $name $host) (and (hasPrefix "*." $name) (hasSuffix (trimPrefix "*" $name) $host)) }}
-{{- fail (printf "global.contentOrigin: the host %q is also in %s (%s). A page written by a model is served from a host that holds no session: give it a name nothing else of the platform is reached by, whatever the port (ADR 0296 point 3)" $host $by $name) }}
+{{- fail (printf "global.contentOrigin: the host %q is also in %s (%s). A page written by a model is served from a host that holds no session: give it a name nothing else of the platform is reached by, whatever the port (ADR 0301 point 3)" $host $by $name) }}
 {{- end }}
 {{- end }}
 {{- $paths := list "/s" "/p" "/libs" }}

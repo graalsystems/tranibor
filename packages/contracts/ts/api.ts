@@ -5760,7 +5760,7 @@ export type Org = {
   start_workflows?: "person" | "bound";
   /** which revisions of an artifact a person holds may be shared (S95-05, ADR 0295 §10), the organisation setting `artifacts.sharing`: `all` (the default), `not_restricted` (only a revision that is not restricted) or `off` (none). Read on every share, every publish and every read of a shared artifact (S95-06): turning it down stops what was shared before, and the grants stay. */
   artifacts_sharing?: "all" | "not_restricted" | "off";
-  /** which pages and diagrams a model wrote run in the console's frame, where the deployment declares a content origin (S95-15, ADR 0296 points 2 and 11), the organisation setting `artifacts.pages`: `not_sourced` (the default: only a version whose recorded provenance names no source outside the discussion; an output of a run counts as made from one), `all` (those made from such sources as well: a page that runs can send out what it shows) or `off` (none: an `html` artifact is a download and a `mermaid` one is text). A restricted, tainted, handed or unrecorded one runs with none of them. Read when a page's address is asked for and at every request for the page: turning it down stops an address already given. A stored value that is none of the three is `off`. */
+  /** which pages and diagrams a model wrote run in the console's frame, where the deployment declares a content origin (S95-15, ADR 0301 points 2 and 11), the organisation setting `artifacts.pages`: `not_sourced` (the default: only a version whose recorded provenance names no source outside the discussion; an output of a run counts as made from one), `all` (those made from such sources as well: a page that runs can send out what it shows) or `off` (none: an `html` artifact is a download and a `mermaid` one is text). A restricted, tainted, handed or unrecorded one runs with none of them. Read when a page's address is asked for and at every request for the page: turning it down stops an address already given. A stored value that is none of the three is `off`. */
   artifacts_pages?: "all" | "not_sourced" | "off";
   /** the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins. */
   language?: "en" | "fr" | null;
@@ -5789,7 +5789,7 @@ export type OrgUpdate = {
   start_workflows?: "person" | "bound" | null;
   /** which revisions of a person's artifacts may be shared (S95-05, ADR 0295 §10); org_admin only (403 otherwise). Absent: unchanged; `all`, `not_restricted` or `off`: the choice; null: back to the default, `all`. Audited in `org.update`. */
   artifacts_sharing?: "all" | "not_restricted" | "off" | null;
-  /** which pages and diagrams run in the console's frame (S95-15, ADR 0296 point 11); org_admin only (403 otherwise). Absent: unchanged; `all`, `not_sourced` or `off`: the choice; null: back to the default, `not_sourced`. Audited in `org.update`. */
+  /** which pages and diagrams run in the console's frame (S95-15, ADR 0301 point 11); org_admin only (403 otherwise). Absent: unchanged; `all`, `not_sourced` or `off`: the choice; null: back to the default, `not_sourced`. Audited in `org.update`. */
   artifacts_pages?: "all" | "not_sourced" | "off" | null;
   /** the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`. */
   language?: "en" | "fr" | null;
@@ -8888,14 +8888,14 @@ export type ArtifactPublish = {
   confirm_restricted?: boolean;
 };
 
-/** Where the console frames one revision that runs (S95-15, ADR 0296 point 6). Never kept: a new one is asked for each time the page is opened. */
+/** Where the console frames one revision that runs (S95-15, ADR 0301 point 6). Never kept: a new one is asked for each time the page is opened. */
 export type ArtifactPageAddress = {
   /** On the deployment's content origin. */
   url: string;
   expires_at: string;
 };
 
-/** The body of a page that does not run (S95-15, ADR 0296): `code` says why, for a console that names the reason. */
+/** The body of a page that does not run (S95-15, ADR 0301): `code` says why, for a console that names the reason. */
 export type ArtifactPageRefused = {
   type: string;
   title: string;
@@ -9275,7 +9275,7 @@ export interface Operations {
     /** the source revision the image was built from; null when the build did not record it */
     revision: string | null;
   };
-  /** whether a page written by a model (an `html` or `mermaid` artifact) can run on this deployment (ADR 0296 point 3), and what is missing when it cannot */
+  /** whether a page written by a model (an `html` or `mermaid` artifact) can run on this deployment (ADR 0301 point 3), and what is missing when it cannot */
   pages?: {
     /** the deployment declares a content origin */
     available: boolean;

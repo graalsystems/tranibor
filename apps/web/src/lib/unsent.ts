@@ -3,7 +3,7 @@ import { storedName } from "./stored-names";
 
 /**
  * What a person typed in a discussion's box and has not sent, kept for the tab: a page a model wrote can send the
- * console back in its history (S95-15, ADR 0296, finding 4), and a reload does it too. Signing out forgets it.
+ * console back in its history (S95-15, ADR 0301, finding 4), and a reload does it too. Signing out forgets it.
  */
 const PREFIX = storedName("unsent.");
 

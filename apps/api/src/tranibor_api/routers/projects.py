@@ -232,7 +232,7 @@ def _audited(organisation: Organization) -> dict[str, Any]:
 def _refuse_admin_switches(org: str, body: OrgUpdate) -> None:
     """The organisation's switches are its org_admin's alone, like its policy ceiling: tool scripts
     (S57-05b), complete agents (S60-05, ADR 0127), who starts workflows from a discussion (S63-60), what
-    its members share of their artifacts (S95-05, ADR 0295 §10) and whether pages run (S95-15, ADR 0296)."""
+    its members share of their artifacts (S95-05, ADR 0295 §10) and whether pages run (S95-15, ADR 0301)."""
     if "tool_scripts" in body.model_fields_set:
         raise forbidden(f"the tool scripts of {org} are switched by its org_admin")
     if "complete_agents" in body.model_fields_set:

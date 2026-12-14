@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The content host (S95-14, ADR 0296 points 3 to 7), through the real application and its `Host` header.
+"""The content host (S95-14, ADR 0301 points 3 to 7), through the real application and its `Host` header.
 
 The deployment these tests describe: a console on `app.example.com`, an API on `api.example.com`, and
 `pages.example.net`, the host the pages a model writes are served from. What
@@ -409,7 +409,7 @@ async def test_the_shell_frames_the_page_and_the_page_is_its_document(
         assert page.headers[name] == value, name
 
 
-# ───────────────────────── the headers, as ADR 0296 writes them ─────────────────────────
+# ───────────────────────── the headers, as ADR 0301 writes them ─────────────────────────
 
 
 def test_the_shells_policy_is_the_records() -> None:

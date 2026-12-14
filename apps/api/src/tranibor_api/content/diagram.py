@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The page that draws a diagram (ADR 0296 point 1): the platform's own, a `mermaid` artifact its data.
+"""The page that draws a diagram (ADR 0301 point 1): the platform's own, a `mermaid` artifact its data.
 
 The diagram's text travels as JSON in a `<script type="application/json">`, with the characters that could end
 that element escaped: no parser of the page reads it as markup. Mermaid draws it under settings the text

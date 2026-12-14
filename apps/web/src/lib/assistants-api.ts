@@ -430,7 +430,7 @@ export const assistantsApi = {
     return fileAt(`/artifacts/${enc(id)}/versions/${version}/content`);
   },
   /**
-   * Where the console frames this version, a page or a diagram, for five minutes (S95-15, ADR 0296 point 6): asked for
+   * Where the console frames this version, a page or a diagram, for five minutes (S95-15, ADR 0301 point 6): asked for
    * each time it is opened. What does not run is an `ApiError` whose problem carries the `code`.
    */
   openArtifactPage: (id: string, version: number) =>

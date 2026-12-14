@@ -15,7 +15,7 @@ export type ArtifactsPages = NonNullable<Org["artifacts_pages"]>;
 const CHOICES: readonly ArtifactsPages[] = ["not_sourced", "all", "off"];
 
 /**
- * Which pages and diagrams Ask or a step wrote run in the console's frame (S95-15, ADR 0296 points 2 and 11), with
+ * Which pages and diagrams Ask or a step wrote run in the console's frame (S95-15, ADR 0301 points 2 and 11), with
  * the two things its administrator must know: which never run, and that one that runs can send out what it shows.
  * Saved with `PATCH /orgs/{org}` (`artifacts_pages`); the server reads it at every page that is opened. Where the
  * deployment declares no host for pages nothing runs, whatever is chosen, and the card says so.

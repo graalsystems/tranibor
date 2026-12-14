@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The scripts a page may load from `/libs/` (ADR 0296 point 7): a closed list, read once at start-up.
+"""The scripts a page may load from `/libs/` (ADR 0301 point 7): a closed list, read once at start-up.
 
 `libs/manifest.json` names each file: `{"libraries": [{"name", "version", "file", "sha256", "licence"}]}`.
 A request never reaches the disk: what it names is looked up in the map built here, so a path that climbs,

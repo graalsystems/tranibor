@@ -1888,7 +1888,7 @@ jobs:
         if: failure()
         with: { name: playwright-live-report, path: apps/web/test-results, retention-days: 7 }
   web-pages:
-    # A hostile page in Chromium, Firefox and WebKit (S95-15, ADR 0296): the real API and its content host, the
+    # A hostile page in Chromium, Firefox and WebKit (S95-15, ADR 0301): the real API and its content host, the
     # console, and servers that count what a page managed to send them. The walls are the browsers' behaviour,
     # not the specification's, so an engine that changes its mind is seen here and nowhere else.
     needs: changes

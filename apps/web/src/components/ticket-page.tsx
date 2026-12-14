@@ -10,7 +10,7 @@ import { useSession } from "@/lib/session";
 import type { Artifact } from "@/lib/types";
 
 /**
- * A page or a diagram a step left on the ticket (S95-15, ADR 0296 point 10), run in the frame a person's artifact
+ * A page or a diagram a step left on the ticket (S95-15, ADR 0301 point 10), run in the frame a person's artifact
  * runs in. The server decides from the ticket alone: its restricted mark, and whether anybody handed it a
  * file; then from the organisation's choice, since what a step wrote counts as made from sources.
  */

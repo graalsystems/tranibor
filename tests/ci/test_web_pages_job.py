@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The CI job where a hostile page is played in three real browsers (S95-15, ADR 0296).
+"""The CI job where a hostile page is played in three real browsers (S95-15, ADR 0301).
 
 What holds a page a model wrote is what the browsers do, so the proof is per engine and is only worth the
 engines it runs on: these checks keep the job on the three, behind the gate, with no step that can be skipped.

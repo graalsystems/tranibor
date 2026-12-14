@@ -90,10 +90,10 @@ log = get_logger("tranibor.person_artifacts")
 #: How many outputs one discussion holds, and the size of one revision in bytes (ADR 0295 §6).
 MAX_HEADS = 50
 MAX_REVISION_BYTES = 10 * 1024 * 1024
-#: A page is one self-contained document, smaller than another file (ADR 0296 point 1).
+#: A page is one self-contained document, smaller than another file (ADR 0301 point 1).
 MAX_PAGE_BYTES = 2 * 1024 * 1024
 #: How an output is laid out: a fact of display, not a type (ADR 0295 §4). `page` is an `html` revision and
-#: `diagram` a `mermaid` one (ADR 0296 point 10); the three others are Markdown.
+#: `diagram` a `mermaid` one (ADR 0301 point 10); the three others are Markdown.
 LAYOUTS = ("document", "slides", "sheet", "page", "diagram")
 TITLE_CHARS = 300
 #: Types that say what a ticket's value is, or that the platform measures: never a person's output.
@@ -565,7 +565,7 @@ async def reads_now(session: AsyncSession, principal: Principal, head_id: str) -
 
 
 async def read_again(session: AsyncSession, principal: Principal, head_id: str) -> Opened | None:
-    """The head `principal` may read NOW, for an address they were given a moment ago (ADR 0296 point 6);
+    """The head `principal` may read NOW, for an address they were given a moment ago (ADR 0301 point 6);
     `None` when they may not any more. `readable_head` noted the read when the address was asked for: this
     notes nothing, and answers without the owner's name."""
     return await _asked(session, principal, head_id)

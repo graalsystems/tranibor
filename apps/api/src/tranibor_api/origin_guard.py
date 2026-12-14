@@ -15,7 +15,7 @@ tokens). Any other `Authorization` scheme does not exempt: the cookie still auth
 
 A second rule covers every method (S95-15, #3139). `<link rel="prerender">` makes Chromium fetch an address
 in advance, as a top-level navigation: `SameSite=Lax` lets it carry the cookie, and no content policy of the
-page that wrote it stops it. A page a model wrote can send it from its frame (ADR 0296), and so can any site.
+page that wrote it stops it. A page a model wrote can send it from its frame (ADR 0301), and so can any site.
 So a request with the session cookie whose `Sec-Purpose` says `prefetch` must be announced by
 `Sec-Fetch-Site` as `same-origin` (the console's own: opened in advance from the address bar, it calls the API
 that way) or `none` (the address bar's). `same-site` is refused: the console calls the API on its own origin

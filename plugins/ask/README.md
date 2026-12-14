@@ -21,7 +21,7 @@ Documents: the platform offers this assistant `write_artifact` and `edit_artifac
 writes Markdown as an artifact of the person, laid out as slides, a document or a sheet; the second replaces one
 passage and makes the next version. A PowerPoint, Word or Excel file is an export of a version (ADR 0293's
 renderer). Two other layouts run in the console: a page (one HTML file) and a diagram (Mermaid), in a frame that
-reaches nothing (ADR 0296). The instructions say when to use them and what they cannot do.
+reaches nothing (ADR 0301). The instructions say when to use them and what they cannot do.
 
 ## The archive
 

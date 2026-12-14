@@ -60,7 +60,7 @@ publicHostnames: []
 runDoor:
   hostnames: []
   annotations: {}
-# The route of the content host (`global.contentOrigin`, ADR 0296), an object of its own (`tranibor-content`,
+# The route of the content host (`global.contentOrigin`, ADR 0301), an object of its own (`tranibor-content`,
 # same `ingress.kind`, class and gateway as the API's): `/s`, `/p` and `/libs`, nothing else. Read only when
 # the origin is set. `kind: ingress`: `annotations` are that Ingress's alone (the API's are not copied: give
 # it your issuer's, `cert-manager.io/cluster-issuer: …`, or a rate limit), and `tlsSecretName` is the Secret

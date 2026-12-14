@@ -2,7 +2,7 @@
 import type { ArtifactPageRefused } from "@tranibor/contracts/api";
 import type { ArtifactProvenance } from "@tranibor/contracts/schemas";
 
-/** Why the server does not run a page (S95-15, ADR 0296 points 1 to 3). */
+/** Why the server does not run a page (S95-15, ADR 0301 points 1 to 3). */
 export type PageRefusal = NonNullable<ArtifactPageRefused["code"]>;
 
 /** Every refusal the console words; a code it does not know is said with the server's own sentence. */

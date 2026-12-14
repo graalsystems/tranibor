@@ -3,7 +3,7 @@
 `PUT|DELETE /artifacts/{id}/keep` (S95-04), `GET /artifacts/{id}/versions/{version}`, its `/content` and its
 `/export` (S95-03); and how one is shared (S95-06): `GET|POST /artifacts/{id}/grants`,
 `DELETE /artifacts/{id}/grants/{grant_id}`, `POST /artifacts/{id}/publish`, `GET /me/artifacts/shared`;
-and where one that runs is opened (S95-15, ADR 0296): `POST /artifacts/{id}/versions/{version}/page`.
+and where one that runs is opened (S95-15, ADR 0301): `POST /artifacts/{id}/versions/{version}/page`.
 
 A person's artifact is its owner's, and its readers' for the one version that is published: another member,
 and an administrator whatever their role, is answered 404 on every one of these, as if it did not exist;
@@ -298,7 +298,7 @@ async def get_artifact_version_content(
 async def open_artifact_page(
     id: str, version: int, request: Request, session: Db, principal: Me, settings: Config
 ) -> PageAddress:
-    """The address the console frames this revision at, for five minutes and this browser session (ADR 0296
+    """The address the console frames this revision at, for five minutes and this browser session (ADR 0301
     point 6), or why it does not run (`code`). A reader: the published version only."""
     opened = await person_artifacts.readable_head(session, principal, id)
     row = await person_artifacts.revision_for(session, opened, version)
@@ -338,7 +338,7 @@ async def export_artifact_version(
     head = opened.head
     row = await person_artifacts.revision_for(session, opened, version)
     if row.type in artifact_pages.TYPES:
-        # Its `md` is its source, whatever its layout; no Office file is laid out from it (ADR 0296 point 12).
+        # Its `md` is its source, whatever its layout; no Office file is laid out from it (ADR 0301 point 12).
         if format not in {None, "md"}:
             raise unprocessable(
                 f"a page or a diagram is not exported to {format}: its only export is its source (`md`)"

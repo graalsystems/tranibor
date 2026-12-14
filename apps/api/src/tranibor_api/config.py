@@ -562,7 +562,7 @@ class Settings(BaseSettings):
     procedures_extra: str = ""
     public_url: str = "http://localhost:3000"
     api_url: str = "http://localhost:8000"
-    #: The origin pages written by a model are served from (`TRANIBOR_CONTENT_ORIGIN`, ADR 0296 point 3):
+    #: The origin pages written by a model are served from (`TRANIBOR_CONTENT_ORIGIN`, ADR 0301 point 3):
     #: `https://content.example.com`, a host routed to this API that nothing else of the platform is reached
     #: by. Empty, the default: no page runs, an html artifact is a download and a diagram is text. Refused at
     #: start-up when it is not an origin, is plain http off this machine, or shares its host with another
@@ -942,7 +942,7 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _the_content_origin_is_a_host_of_its_own(self) -> Settings:
         """A content origin that is the console's or the API's would run a model's page on the host that
-        holds the session (ADR 0296 point 3): refused here, naming the setting it collides with."""
+        holds the session (ADR 0301 point 3): refused here, naming the setting it collides with."""
         try:
             origin = content_origins.parse(self.content_origin)
             if origin is not None:

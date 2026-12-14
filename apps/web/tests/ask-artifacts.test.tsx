@@ -272,7 +272,7 @@ describe("the artifacts an answer wrote", () => {
   });
 });
 
-/** A page and a diagram (S95-15, ADR 0296 §10): the frame is `page-frame.test.tsx`; here, that the panel uses it. */
+/** A page and a diagram (S95-15, ADR 0301 §10): the frame is `page-frame.test.tsx`; here, that the panel uses it. */
 describe("the pages an answer wrote", () => {
   const PROVENANCE = { sources: [{ kind: "connector", ref: { connector: "crm" }, label: "crm · list", restricted: false }] };
   const page = (type: "html" | "mermaid", more: Record<string, unknown> = {}) => async (id: string) => {

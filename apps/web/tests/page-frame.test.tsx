@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * The frame a page or a diagram runs in (S95-15, ADR 0296 points 4 to 9): what it is given, when it is created,
+ * The frame a page or a diagram runs in (S95-15, ADR 0301 points 4 to 9): what it is given, when it is created,
  * when it goes, and what is said where it does not open. What the walls stop in a real browser is
  * `e2e-pages/hostile-page.spec.ts`; a DOM of the test holds no wall.
  */

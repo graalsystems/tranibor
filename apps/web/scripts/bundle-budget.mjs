@@ -156,7 +156,7 @@ for (const path of files(CHUNKS)) {
   if (kb > biggest.kb) biggest = { path, kb };
 }
 console.log(`JS chunks: ${total.toFixed(0)} kB in total (budget ${TOTAL_MAX_KB}), the biggest ${biggest.kb.toFixed(0)} kB (budget ${CHUNK_MAX_KB}) — ${biggest.path.replace(process.cwd() + "/", "")}`);
-// S95-15 (ADR 0296 points 8 and 10): the drawing libraries of a page are not the console's JavaScript. The content
+// S95-15 (ADR 0301 points 8 and 10): the drawing libraries of a page are not the console's JavaScript. The content
 // host serves them, on another site, to the page that names one and to a diagram; they are counted apart, as they
 // are committed (`manifest.json`, whose digests the API's tests hold), and none of them may be in a chunk above.
 const LIBS = join(process.cwd(), "../api/src/tranibor_api/content/libs");

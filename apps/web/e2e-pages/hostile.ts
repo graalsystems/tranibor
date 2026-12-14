@@ -1,5 +1,5 @@
 /**
- * The pages of an attacker (S95-15, ADR 0296, "Findings of the design review"). Each attempt carries its own tag:
+ * The pages of an attacker (S95-15, ADR 0301, "Findings of the design review"). Each attempt carries its own tag:
  * what reaches a listener is named by it, and `window.tried` says the attempt was made at all.
  */
 export interface Targets {

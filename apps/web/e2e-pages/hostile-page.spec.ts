@@ -6,7 +6,7 @@ import { ahead, beggar, caller, diagrams, goesBack, hinters, leavers, listener, 
 import { Listeners } from "./listeners";
 
 /**
- * A hostile page in a real browser (S95-15): each line of ADR 0296's "Findings of the design review", in each engine.
+ * A hostile page in a real browser (S95-15): each line of ADR 0301's "Findings of the design review", in each engine.
  *
  * The page is written as Ask's tool writes one, opened in the console, and run by a click, against the real API and
  * the real content host. What decides is what OTHER servers received (`listeners.ts`), never an exception the page
@@ -137,7 +137,7 @@ async function unwalled(fresh: () => Promise<BrowserContext>, documents: Record<
 
 function record(line: string, what: Record<string, unknown>): void {
   const { project, annotations } = test.info();
-  annotations.push({ type: `ADR 0296, ${line}`, description: JSON.stringify(what) });
+  annotations.push({ type: `ADR 0301, ${line}`, description: JSON.stringify(what) });
   console.log(`[${project.name}] ${line}: ${JSON.stringify(what)}`);
 }
 
@@ -567,7 +567,7 @@ test("line 5 does NOT hold: what got out where no policy reaches is recorded", a
   // Not a wall that held: an open door, written down so that the day an engine closes it, this fails and the
   // record, the security page and the console's sentences are read again.
   // (Firefox opens no early connection, walls or not; it resolves the name of every hint and of every link instead,
-  // which no listener here can hear: ADR 0296, "As built (S95-15)".)
+  // which no listener here can hear: ADR 0301, "As built (S95-15)".)
   const open = { chromium: ["prerender", "webrtc", "early-connection"], firefox: ["webrtc"], webkit: ["webrtc", "early-connection"] };
   expect(out).toEqual(open[browserName]);
   expect(called).toEqual([]);

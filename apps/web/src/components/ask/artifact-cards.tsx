@@ -20,7 +20,7 @@ const FORMATS: Record<Layout, readonly ExportFormat[]> = {
   page: ["md"],
   diagram: ["md"],
 };
-/** The layouts that are a file of their own rather than Markdown (S95-15, ADR 0296): its type. */
+/** The layouts that are a file of their own rather than Markdown (S95-15, ADR 0301): its type. */
 const FILES: Partial<Record<Layout, PageType>> = { page: "html", diagram: "mermaid" };
 
 export const layoutOf = (artifact: Pick<MessageArtifact, "layout">): Layout => artifact.layout ?? "document";

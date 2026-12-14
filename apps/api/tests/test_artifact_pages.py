@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """A page or a diagram a model wrote is opened by whoever may read it, in their browser session, and what let
-it be opened is asked again each time (S95-15, ADR 0296 points 1, 2, 3, 6 and 11).
+it be opened is asked again each time (S95-15, ADR 0301 points 1, 2, 3, 6 and 11).
 
 Everything goes through the real application: the address is asked of the API by a signed-in browser, and
 opened on the content host, told by its `Host` header, by a browser without a cookie. What the frame then lets
@@ -699,7 +699,7 @@ async def test_the_token_of_an_address_is_written_nowhere_by_the_platform(
     capsys: pytest.CaptureFixture[str],
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Written alone, without its `/s/`, nothing cuts it from a log (ADR 0296, finding 8): so no line, no
+    """Written alone, without its `/s/`, nothing cuts it from a log (ADR 0301, finding 8): so no line, no
     traceback, no audit row and no metric holds it, when the address is given, opened, refused, and when
     opening it fails in a way nobody foresaw."""
     from tranibor_api.db.models import AuditLog

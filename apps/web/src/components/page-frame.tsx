@@ -19,7 +19,7 @@ import { useSession } from "@/lib/session";
 const HEIGHT = { min: 240, max: 1600, step: 40, start: 520 };
 
 /**
- * A page or a diagram a model wrote, run in a frame that reaches nothing (S95-15, ADR 0296 points 4 to 9): the one
+ * A page or a diagram a model wrote, run in a frame that reaches nothing (S95-15, ADR 0301 points 4 to 9): the one
  * viewer of the Ask panel, of an artifact's page and of a ticket.
  *
  * - A page runs when the person asks: until then the console says what it is, who produced it and that its content

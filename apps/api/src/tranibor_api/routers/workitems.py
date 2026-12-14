@@ -358,7 +358,7 @@ async def get_artifact_content(
 async def open_artifact_page(
     id: str, ref: str, request: Request, session: Db, principal: Me, settings: Config
 ) -> PageAddress:
-    """The address the console frames this output at, for five minutes and this browser session (ADR 0296
+    """The address the console frames this output at, for five minutes and this browser session (ADR 0301
     point 6), or why it does not run (`code`)."""
     item = await _readable(session, principal, id)
     project = await session.get_one(Project, item.project_id)

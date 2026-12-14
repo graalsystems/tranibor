@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """The content host opens a page on PostgreSQL as the person its address names, under forced row-level
-security (S95-15, ADR 0296 point 6).
+security (S95-15, ADR 0301 point 6).
 
 It is handed no cookie and opens its own database session, so it must tell the database what a request
 tells: the person, their organisations, and for a reader the subjects a grant may name. Through the real

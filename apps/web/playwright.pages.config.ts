@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 /**
- * A page written by a model, hostile, in real browsers (S95-15, ADR 0296): the console against the real API and its
+ * A page written by a model, hostile, in real browsers (S95-15, ADR 0301): the console against the real API and its
  * content host (`tools/e2e_pages_api.py`), and servers that count what a page managed to send them
  * (`e2e-pages/listeners.ts`). The walls are the browsers' own, so the three engines are played: each is what
  * Playwright ships under that name, WebKit's Linux build and not Safari itself.

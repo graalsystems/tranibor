@@ -1578,7 +1578,7 @@ answers "All hosts are taken by other resources". That interaction, and whether 
 master whose TLS secret does not exist yet, are not proved by the chart's tests (no cluster): try one
 host on dev first.
 
-## The content host: where a page written by a model runs (ADR 0296)
+## The content host: where a page written by a model runs (ADR 0301)
 
 An `html` artifact is a page a model wrote, with its scripts, and a `mermaid` one is drawn by a script. They
 run in a frame of the console, and only from a host of their own, the **content host**. Nothing runs without
@@ -3256,9 +3256,9 @@ is missing where it is stored, not where it is read.
 
 ## Upgrading past 0.32.2: a deployment may declare a content origin
 
-([ADR 0296](adr/0296-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md), S95-14.)
+([ADR 0301](adr/0301-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md), S95-14.)
 One optional value, `global.contentOrigin` (`TRANIBOR_CONTENT_ORIGIN`), names the host a page written by a
-model is served from: [The content host](#the-content-host-where-a-page-written-by-a-model-runs-adr-0296).
+model is served from: [The content host](#the-content-host-where-a-page-written-by-a-model-runs-adr-0301).
 Left empty, the chart renders what it rendered before and no pod restarts for it.
 
 | What | What happens | What to do |

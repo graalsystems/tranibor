@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The headers of what the content host answers (ADR 0296 points 4 to 7), as pure functions.
+"""The headers of what the content host answers (ADR 0301 points 4 to 7), as pure functions.
 
 A page is hostile until proven otherwise, and these headers are one of its two walls (the frame's
 attributes, `shell_document`, are the other): each function returns the whole set for one kind of answer,

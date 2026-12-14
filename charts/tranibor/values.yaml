@@ -7,7 +7,7 @@ global:
   # (e.g. an internal HTTP ingress behind a VPN). Empty: derived from `domain`.
   publicUrl: ""
   apiUrl: ""
-  # The origin the pages a model writes are served from (ADR 0296), `https://content.example.com`: a DNS
+  # The origin the pages a model writes are served from (ADR 0301), `https://content.example.com`: a DNS
   # name of its own, routed to the API for three paths and never to the console, in `https`, with no path.
   # A page runs in a frame whose browser treats this host as another site's: it holds no session cookie.
   # Set, the chart renders a route `tranibor-content` (`tranibor-api.contentRoute` holds its annotations and

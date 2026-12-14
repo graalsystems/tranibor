@@ -52,7 +52,7 @@ provenance sit next to it under `packages/core/src/tranibor_core/skill_catalogue
 ## Libraries of the pages an assistant writes
 
 The API serves these scripts to the pages shown in the console's frame
-([ADR 0296](docs/adr/0296-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md)). Each is
+([ADR 0301](docs/adr/0301-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md)). Each is
 the unmodified file of its npm package, with its licence's text beside it in
 `apps/api/src/tranibor_api/content/libs/`.
 

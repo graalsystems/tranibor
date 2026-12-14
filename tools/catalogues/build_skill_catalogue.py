@@ -437,13 +437,13 @@ PAGE_LIBRARY_NOTES = {
 
 
 def page_libraries_notice() -> list[str]:
-    """The scripts a page shown by the console may load, from their manifest (S95-15, ADR 0296 point 7)."""
+    """The scripts a page shown by the console may load, from their manifest (S95-15, ADR 0301 point 7)."""
     listed = json.loads((PAGE_LIBRARIES / "manifest.json").read_text("utf-8"))["libraries"]
     lines = [
         "## Libraries of the pages an assistant writes",
         "",
         "The API serves these scripts to the pages shown in the console's frame",
-        "([ADR 0296](docs/adr/0296-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md)). Each is",  # noqa: E501
+        "([ADR 0301](docs/adr/0301-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md)). Each is",  # noqa: E501
         "the unmodified file of its npm package, with its licence's text beside it in",
         "`apps/api/src/tranibor_api/content/libs/`.",
         "",

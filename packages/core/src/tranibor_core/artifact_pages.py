@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Which pages and diagrams a model wrote run for an organisation: the setting `artifacts.pages` (ADR 0296
+"""Which pages and diagrams a model wrote run for an organisation: the setting `artifacts.pages` (ADR 0301
 points 2 and 11, S95-15).
 
 `off`: none, each is a download again. `not_sourced` (the default): those whose recorded provenance names no

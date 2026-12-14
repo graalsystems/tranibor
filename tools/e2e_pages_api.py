@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The real API and its content host behind the hostile page (`apps/web/e2e-pages/`, S95-15, ADR 0296).
+"""The real API and its content host behind the hostile page (`apps/web/e2e-pages/`, S95-15, ADR 0301).
 
 The journeys of that folder write pages meant to escape their frame, open them in the console with real
 browsers, and read what other servers received. This launcher starts the API on fakes (`TRANIBOR_FAKES=1`)

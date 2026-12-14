@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The organisation setting `artifacts.pages` (S95-15, ADR 0296 point 11): which pages and diagrams a model
+"""The organisation setting `artifacts.pages` (S95-15, ADR 0301 point 11): which pages and diagrams a model
 wrote run in the console's frame.
 
 `PATCH /orgs/{org}` with `artifacts_pages`: `not_sourced` (the default), `all` or `off`, `null` for the

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`TRANIBOR_CONTENT_ORIGIN` (S95-14, ADR 0296 point 3): what it may be, and the hosts it may not share."""
+"""`TRANIBOR_CONTENT_ORIGIN` (S95-14, ADR 0301 point 3): what it may be, and the hosts it may not share."""
 
 from __future__ import annotations
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The token of a page's address (ADR 0296 point 6): which revision it opens, for whom and until when.
+"""The token of a page's address (ADR 0301 point 6): which revision it opens, for whom and until when.
 
 Sealed, not only signed: a page reads its own address, and so does whoever it sends it to, so what the token
 says (the person, their session, the artifact, the console's origin) is encrypted, AES-256-GCM under a key
