@@ -22,7 +22,10 @@ On PostgreSQL, S95-02's two owner-only policies become one policy per command:
   and a grant is written only on a head its `owner_user_id` owns;
 - a first read is its reader's own row, and is written only for a head and a version the session reads.
 
-The session's subjects are read once per statement (`(SELECT tranibor_current_subjects())`), not per row.
+The grants' policy calls `tranibor_current_subjects()` itself, not `(SELECT ...)`, which would be read once per
+statement: a sub-query there makes PostgreSQL refuse every write of a grant (infinite recursion), because the
+check of a grant reads the heads, whose policy reads the grants. The rows it is asked of are few: those an
+index on the head, or on the organisation and the subject, already found.
 
 The downgrade drops the two tables and the three columns, and gives the two owner-only policies back: what was
 shared is its owner's alone again, and `published_version` keeps its value, which nothing reads any more.
@@ -92,7 +95,7 @@ OR EXISTS (
 GRANT_OWNER = f"{PLATFORM} OR owner_user_id = {ME}"
 GRANT_READER = f"""
 {GRANT_OWNER}
-OR (org_id || ':' || subject_type || ':' || subject) = ANY((SELECT tranibor_current_subjects())::text[])
+OR (org_id || ':' || subject_type || ':' || subject) = ANY(tranibor_current_subjects())
 """
 #: A grant is written on a head its `owner_user_id` owns: nobody grants themselves another person's head.
 GRANT_WRITTEN = f"""

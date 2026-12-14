@@ -86,7 +86,7 @@ Claude in its public documentation):
 6. **It lives as long as its discussion, unless it is kept.** An output nobody kept is erased with its
    discussion and by its retention, as a dropped file is (ADR 0237 §6). **Keep** is the person's gesture, and
    sharing keeps: `kept_at` is set, and the output then lives until its owner erases it or is erased (point
-   12). As built (S95-06): a shared artifact cannot be un-kept while a grant exists (409 `shared`). Erasing
+   12). As built (S95-06): a shared artifact stays kept while a grant exists (409 `shared`). Erasing
    the discussion leaves what was kept; `origin` then names nothing a route can read. A discussion holds at
    most 50 outputs, a revision at most 10 MiB (ADR 0293's bounds). The console lists a person's kept
    artifacts, and those shared with them, on one page.

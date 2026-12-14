@@ -122,7 +122,7 @@ gesture leaves one audit row without content (`artifact.share`, `artifact.unshar
 `artifact.publish`, beside `artifact.keep` and `artifact.erase`), and so does a reader's **first**
 read of a version (`artifact.read`); the owner's own reads are not audited. Erasing the artifact
 removes its grants, and deleting one of the organisation's groups removes the grants that named it.
-A shared artifact cannot be un-kept (409 `shared`): the owner stops sharing it first.
+A shared artifact stays kept (409 `shared`): the owner stops sharing it first.
 
 A workflow also says, from its YAML alone, how documents travel between its steps (the artifact
 flow, `graph.artifacts`): for each name, the transitions that output it, the ones that list it in

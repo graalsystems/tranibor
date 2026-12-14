@@ -83,7 +83,8 @@ ALREADY_PUBLISHED: Final = "already_published"
 TOO_MANY: Final = "too_many_grants"
 NOTHING_TO_SHARE: Final = "nothing_to_share"
 VERSION_REQUIRED: Final = "confirmation_names_no_version"
-#: Why a grant went without its owner's gesture: what the `artifact.unshare` row of `forget_member` and `forget_group` says.
+#: Why a grant went without its owner's gesture: what the `artifact.unshare` rows of `forget_member` and
+#: `forget_group` say.
 OWNER_REMOVED: Final = "owner_removed"
 MEMBER_REMOVED: Final = "member_removed"
 GROUP_REMOVED: Final = "group_removed"
