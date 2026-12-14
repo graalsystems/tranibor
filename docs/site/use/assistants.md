@@ -91,7 +91,8 @@ at the end of its retention, the artifact is erased with it. To hold on to one, 
 5. To erase one for good, tick it and press **Erase**, then confirm. Every version of it is erased.
 
 A kept artifact stays until you erase it, or until you press **Erase everything about me** in that assistant,
-which erases every artifact it wrote for you, kept or not. Keeping does not share it: nobody else reads it.
+which erases every artifact it wrote for you, kept or not, and every output of a ticket you shared, whichever
+assistant you ask. Keeping does not share it: nobody else reads it.
 
 #### Share an artifact
 

@@ -128,9 +128,11 @@ A person's artifacts are **erased with them** (ADR 0295 §12). A head remembers 
 installation whose discussion wrote it (`artifact_heads.installation_id`), so the erasures find it
 once the discussion is gone. The erasure by user (`DELETE /me/assistants/{org}/{slug}`) erases every
 artifact that installation's discussions wrote for the person, kept or not, shared or not, then the
-grants that name them on other people's artifacts and their first-read marks; someone removed from
-the organisation may still ask it. The erasure by subject erases the revisions a discussion wrote
-once it had read about the subject (the reads journal says when); an artifact left with no revision
+grants that name them on other people's artifacts and their first-read marks. The copies of tickets'
+outputs a person shares belong to no assistant: the erasure by user of any of them takes them all.
+Someone removed from the organisation may still ask it. The erasure by subject erases the revisions a discussion wrote
+once it had read about the subject (the reads journal says when), and the copies of the outputs of
+the task runs that read about it; an artifact left with no revision
 goes, and one whose published version went is published to nobody until its owner publishes another.
 One that stays loses its title and its layout, which a later write may have given it, and is called by
 its name. The retention erases an artifact nobody kept whose discussion is gone, thirty days after its last

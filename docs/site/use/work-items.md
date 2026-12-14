@@ -138,7 +138,8 @@ not which ticket, nor its project.
 confirm the version again.
 
 **When you stop reading the ticket**, what you shared stays shared. You may remove its readers or erase the copy from
-your **Artifacts** page, and share or publish nothing more from it. **When the ticket is deleted**, the copy goes
+your **Artifacts** page, and share or publish nothing more from it. **When you leave the organisation**, your readers
+read nothing more and the copy is erased. **When the ticket is deleted**, the copy goes
 with it.
 
 Levels, metrics, key-values, diffs and the files you handed to the ticket are not shared this way. You see your own

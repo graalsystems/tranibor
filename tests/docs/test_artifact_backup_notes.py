@@ -19,7 +19,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 DEPLOYMENT = ROOT / "docs" / "deployment.md"
 CHART = ROOT / "charts" / "tranibor"
-HEADING = "## Upgrading past 0.32.2: kept artifacts live in the object store"
+HEADING = "## Upgrading past 0.32.3: kept artifacts live in the object store"
 
 NAMES = (
     "orgs/<org>/people/<user>/artifacts/<head>/<sha256>",
@@ -34,6 +34,10 @@ NAMES = (
     "artifacts.content",
     "5e2a8c4d9f17",
     "artifact_heads.installation_id",
+    "8d4b2f6e1a35",
+    "artifact_heads.source_work_item_id",
+    "artifact_copies",
+    "left_copies",
     "DELETE /api/v1/me/assistants/{org}/{slug}",
     "person_artifacts.orphan_kept",
 )

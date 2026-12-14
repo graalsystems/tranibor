@@ -170,8 +170,9 @@ Claude in its public documentation):
     that name an erased person go with them. The erasure by subject deletes the revisions whose provenance
     names the subject. As built (S95-08): the erasures of ADR 0133 §6 are an installation's, so a head
     remembers the installation whose discussion wrote it (`artifact_heads.installation_id`), and each erasure
-    reaches that installation's artifacts and no other's. A person removed from the organisation still asks
-    theirs. The snapshot of §10 holds references and never a subject, so a revision names the subject when its
+    reaches that installation's artifacts and no other installation's. A copy of a work item's output (point 14)
+    belongs to no installation: what the erasures do with it is said there. A person removed from the
+    organisation still asks theirs. The snapshot of §10 holds references and never a subject, so a revision names the subject when its
     discussion had read about it by the time it was written, which the reads journal says. A head left with no
     revision goes; one whose published revision went is published to nobody, and no other version is published
     in its place. A head that stays loses its title and its layout, the published ones too: a revision records
@@ -210,8 +211,28 @@ Claude in its public documentation):
       key; the erasures that start from a work item call `person_artifacts.erase_copies`, which deletes the
       copies' bytes first. A share and an erasure of the same work item happen one after the other: each
       holds the work item's row before anything else of it, so the erasure sees the copy or the share finds
-      nothing to copy. A retention that clears a work item's old artifacts does not: a shared copy is kept
+      nothing to copy. The order is one everywhere: the work items, then every head, at once and by id, then
+      what hangs from them. A retention that clears a work item's old artifacts does not: a shared copy is kept
       (point 6).
+    - **Erased with its owner, whichever assistant is asked.** The erasure by user is an installation's, and a
+      copy is nobody's but the person's: no discussion wrote it. So the erasure by user of **any** assistant of
+      the organisation also takes **every** copy the person holds there, and what names them on other people's
+      copies; what another assistant's discussions wrote waits for that assistant's own erasure. Left to "the
+      right one", a copy would be left by all, and a person who has several assistants would be told that
+      everything went while what they shared went on being read. It is the larger of the two readings, and loses
+      nothing: the work item keeps the original. The question says it before, and the answer counts the copies
+      apart (`artifact_copies`, beside `artifacts`).
+    - **Once the owner left the organisation**, their copies are read by nobody (point 8) and they are answered
+      404 on them. They erase them like the rest, through an assistant; the retention's next pass erases them in
+      any case, since an organisation may have no assistant, and nobody could then ever do it. What a discussion
+      wrote may be the only one, and waits for its owner; a copy is not, and does not.
+    - **Erased with a subject**: the copies of the outputs of the task runs whose reads were about the subject,
+      whoever holds them, before those outputs. The export counts them with the other revisions
+      (`person_artifact_revisions`). A copy has no title and no layout of its own, so none is left to say what
+      an erased version said.
+    - **Never an orphan**: the retention of a head nobody kept whose discussion is gone (point 12) leaves copies
+      alone. The audit rows of an erasure name a copy by its id, with its work item's id and the output's name
+      (no name for an erasure by subject), never the work item's key or title.
 15. **Editions.** Everything above is in the core, for its one organisation. The enterprise layer may add,
     through the existing seams and with no licence check: a retention for kept artifacts, who may share with
     the whole organisation, corporate templates for exports, and any door that reaches outside the

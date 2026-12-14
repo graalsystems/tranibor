@@ -867,7 +867,8 @@ row-level policy.
   that refuses fails the erasure with a 502 and nothing is erased, the person asks again) and their connected accounts at the connectors the installation binds with `user_consent`
   (revoked at the source when it offers it), and is written in the audit log. The artifacts its conversations
   wrote for the person go first, kept or shared included, bytes before rows, with their grants; so do the grants
-  that name the person on other people's artifacts of the installation, and their first-read marks (ADR 0295 §12).
+  that name the person on other people's artifacts of the installation, and their first-read marks (ADR 0295 §12),
+  and every copy of a ticket's output the person holds in the organisation, whichever assistant is asked (§14).
   `others` in the answer counts them. Someone removed from the organisation may still ask it for what they left
   there; anyone it holds nothing of is refused (403) in the same words whatever exists. The person's journal lines stay as
   the accountability record (ADR 0133 point 6 lists no deletion of it) but lose who: their `user_id` becomes
@@ -877,7 +878,8 @@ row-level policy.
   `by_subject`. `export` returns every person's memory of the subject, the conversations where it was
   resolved and the artifacts (inline content, or the storage key of a file) of the task runs whose reads were about
   it; `erase` deletes those memories and redacts those conversations (`conversations: delete` deletes
-  them), and deletes the artifacts of the task runs whose reads (the reads journal) were about the subject. It
+  them), and deletes the artifacts of the task runs whose reads (the reads journal) were about the subject, with the
+  copies people hold of them. It
   also deletes the revisions of people's artifacts written in a conversation from its first read about the
   subject on, whoever keeps or shares them (ADR 0295 §12): an artifact left with none goes, and one whose
   published version went is published to nobody; one that stays loses its title and its layout, and is called by
