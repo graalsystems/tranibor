@@ -4,11 +4,15 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ArtifactPageAddress } from "@tranibor/contracts/api";
 import { Play, Square } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { Button, Empty } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
+import { cn } from "@/lib/cn";
 import { useMessages } from "@/lib/i18n";
-import { ALLOW, isRefusal, knownRefusal, type PageType } from "@/lib/pages";
+import { useKeptFocus } from "@/lib/kept-focus";
+import { isOrgAdminOf } from "@/lib/knowledge";
+import { ALLOW, CHOSEN_BY_THE_ORGANISATION, isRefusal, knownRefusal, type PageType } from "@/lib/pages";
 import { useSession } from "@/lib/session";
 
 /** The height of the frame, in pixels. The page says nothing of its own: the console does not listen to it. */
@@ -23,7 +27,10 @@ const HEIGHT = { min: 240, max: 1600, step: 40, start: 520 };
  * - The address is asked for each time, and each address gets a frame element of its own. Stopping the page, or
  *   leaving it, removes the frame.
  * - NOTHING here reads what the page says: no `message` listener, no height it would ask for. A test refuses one.
- * - What cannot run is shown as its source, under one sentence that says why.
+ * - The keyboard stays where the person put it: they go in the page by a click on it or with the Tab key, and a page
+ *   that takes the focus by itself is stopped (`lib/kept-focus.ts`).
+ * - What cannot run is shown as its source, under one sentence that says why, and where the organisation's setting
+ *   is the reason, its administrator is told where it is.
  *
  * The frame holds the platform's shell, whose own frame holds the page (`sandbox="allow-scripts"`, an opaque
  * origin). The shell keeps its origin (`allow-same-origin`): its policy and the page's name it, and it has no script.
@@ -55,20 +62,23 @@ export function PageFrame({
   source: ReactNode;
 }) {
   const { t } = useMessages();
-  const { orgs } = useSession();
+  const { me, orgs } = useSession();
   const after = useId();
+  const frame = useRef<HTMLIFrameElement>(null);
+  const cover = useRef<HTMLButtonElement>(null);
+  const past = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(HEIGHT.start);
   // Each run is a round of its own: another address, another frame. 0 is a page nobody asked to run.
   const [round, setRound] = useState(type === "mermaid" ? 1 : 0);
   const [stopped, setStopped] = useState(false);
-  const [closed, setClosed] = useState(0);
+  const [closed, setClosed] = useState<{ round: number; why: "closed" | "keyboard" } | null>(null);
   const edition = useQuery({ queryKey: ["edition"], queryFn: () => api.edition(), staleTime: Infinity, retry: false });
   const known = knownRefusal({
     available: edition.data?.pages?.available,
     setting: orgs?.find((each) => each.slug === org)?.artifacts_pages,
     revision,
   });
-  const running = round > 0 && !stopped && known === null && closed !== round;
+  const running = round > 0 && !stopped && known === null && closed?.round !== round;
   const address = useQuery({
     queryKey: ["artifact-page-address", ...pageKey, round],
     queryFn: ask,
@@ -80,26 +90,46 @@ export function PageFrame({
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
+  const { inside, enter } = useKeptFocus({
+    frame,
+    cover,
+    after: past,
+    running: running && address.data !== undefined,
+    onTaken: () => setClosed({ round, why: "keyboard" }),
+  });
   const run = () => {
     setStopped(false);
     setRound((n) => n + 1);
   };
   const refused = address.error instanceof ApiError ? address.error.problem.code : undefined;
-  const why = known
-    ? t(`pages.refused.${known}`)
+  const code = known ?? (running && isRefusal(refused) ? refused : null);
+  const why = code
+    ? t(`pages.refused.${code}`)
     : running && address.error
-      ? isRefusal(refused)
-        ? t(`pages.refused.${refused}`)
-        : t("pages.refused.failed", { reason: address.error.message })
-      : round > 0 && closed === round && !stopped
-        ? t("pages.refused.closed")
+      ? t("pages.refused.failed", { reason: address.error.message })
+      : round > 0 && closed?.round === round && !stopped
+        ? t(`pages.refused.${closed.why}`)
         : null;
 
   if (why !== null) {
     return (
       <div className="space-y-3" data-testid="page-refused">
         <div role="status" className="flex flex-wrap items-center gap-3 rounded border border-line bg-surface-muted p-3 text-sm">
-          <p className="min-w-0 flex-1">{why}</p>
+          <p className="min-w-0 flex-1">
+            {why}
+            {code && CHOSEN_BY_THE_ORGANISATION.has(code) && (
+              <>
+                {" "}
+                {org && isOrgAdminOf(me?.memberships ?? [], org) ? (
+                  <Link href="/admin#running-pages" className="text-accent-strong underline">
+                    {t("pages.setting")}
+                  </Link>
+                ) : (
+                  t("pages.settingElsewhere")
+                )}
+              </>
+            )}
+          </p>
           {known === null && (
             <Button size="sm" onClick={run}>
               {t("pages.again")}
@@ -147,22 +177,35 @@ export function PageFrame({
           />
         </label>
       </div>
-      {/* A new element for each address: between two rounds nothing is kept, so this one is gone. */}
-      <iframe
-        src={address.data.url}
-        title={t("pages.frame", { name })}
-        sandbox="allow-scripts allow-same-origin"
-        allow={ALLOW}
-        referrerPolicy="no-referrer"
-        style={{ height }}
-        className="block w-full rounded border border-line bg-white"
-        data-testid="page-frame"
-        // The shell holds one frame; a refusal, whatever it is, and the browser's own error page hold none.
-        onLoad={(event) => {
-          if (event.currentTarget.contentWindow?.length === 0) setClosed(round);
-        }}
-      />
-      <div id={after} tabIndex={-1}>
+      <div className="relative">
+        {/* Over the page until the person goes in it: a page cannot tell the console that they pressed on it. */}
+        <button
+          ref={cover}
+          type="button"
+          aria-label={t("pages.use")}
+          title={t("pages.use")}
+          onClick={enter}
+          className={cn("absolute inset-0 z-10 w-full cursor-pointer rounded", inside && "pointer-events-none")}
+          data-testid="page-cover"
+        />
+        {/* A new element for each address: between two rounds nothing is kept, so this one is gone. */}
+        <iframe
+          ref={frame}
+          src={address.data.url}
+          title={t("pages.frame", { name })}
+          sandbox="allow-scripts allow-same-origin"
+          allow={ALLOW}
+          referrerPolicy="no-referrer"
+          style={{ height }}
+          className="block w-full rounded border border-line bg-white"
+          data-testid="page-frame"
+          // The shell holds one frame; a refusal, whatever it is, and the browser's own error page hold none.
+          onLoad={(event) => {
+            if (event.currentTarget.contentWindow?.length === 0) setClosed({ round, why: "closed" });
+          }}
+        />
+      </div>
+      <div id={after} ref={past} tabIndex={-1}>
         <Button size="sm" onClick={() => setStopped(true)}>
           <Square size={14} aria-hidden />
           {t(type === "html" ? "pages.stop" : "pages.hide")}

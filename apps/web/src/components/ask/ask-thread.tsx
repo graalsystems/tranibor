@@ -533,9 +533,11 @@ export function AskThread({
           leaves this space empty, so the box rests at the bottom as it does once the discussion is long. */}
       <div aria-hidden className="flex-1" />
       <Composer
+        key={id}
         sticky
         ref={composer}
         files={{ conversation: id, ticket }}
+        kept={id}
         busy={turn.busy || turn.following}
         onStop={() => void turn.stop()}
         research={{ on: research, onChange: setResearch }}

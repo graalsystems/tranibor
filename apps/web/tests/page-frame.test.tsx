@@ -7,14 +7,17 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PageFrame } from "@/components/page-frame";
 import { api, ApiError } from "@/lib/api";
 import { ALLOW, DENIED_FEATURES, knownRefusal, type PageRefusal } from "@/lib/pages";
 
-const session = vi.hoisted(() => ({ orgs: [] as { slug: string; artifacts_pages?: "on" | "off" }[] }));
-vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind", orgs: session.orgs }) }));
+const session = vi.hoisted(() => ({
+  orgs: [] as { slug: string; artifacts_pages?: "all" | "not_sourced" | "off" }[],
+  me: null as { memberships: { org: string; project_slug: string | null; role: string }[] } | null,
+}));
+vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind", orgs: session.orgs, me: session.me }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
   return { ...real, api: { ...real.api, edition: vi.fn() } };
@@ -59,7 +62,8 @@ const loaded = (element: HTMLIFrameElement, frames: number) => {
 beforeEach(() => {
   vi.clearAllMocks();
   addresses();
-  session.orgs = [{ slug: "northwind", artifacts_pages: "on" }];
+  session.orgs = [{ slug: "northwind", artifacts_pages: "all" }];
+  session.me = null;
   vi.mocked(api.edition).mockResolvedValue({ pages: { available: true } } as never);
 });
 
@@ -146,6 +150,100 @@ describe("the frame of a page", () => {
   });
 });
 
+/** A page that takes the focus, and the moment the console needs to see it: well under the time of a key. */
+const takes = (element: HTMLElement) =>
+  act(async () => {
+    element.focus();
+    await new Promise((done) => setTimeout(done, 5));
+  });
+
+describe("where the keyboard is while a page runs", () => {
+  const opened = async () => {
+    const all = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <textarea aria-label="Ask" />
+        <PageFrame type="html" name="Sales dashboard" by="" org="northwind" revision={{ provenance: PROVENANCE as never }} pageKey={["a1", 1]} ask={ask} source={<pre>the source</pre>} />
+      </QueryClientProvider>,
+    );
+    run();
+    return { ...all, element: await frame(), box: screen.getByLabelText("Ask"), cover: screen.getByRole("button", { name: "Use the page" }) };
+  };
+  const PAUSE = 250;
+  const aMoment = () => act(() => new Promise((done) => setTimeout(done, PAUSE)));
+
+  it("gives it back to the box the person types in when the page takes it, and stops the page the third time", async () => {
+    const { element, box } = await opened();
+    act(() => box.focus());
+    for (let time = 1; time < 3; time += 1) {
+      await takes(element);
+      expect(document.activeElement, `time ${time}`).toBe(box);
+      expect(element).toBeInTheDocument();
+    }
+    await takes(element);
+    expect(screen.getByRole("status")).toHaveTextContent("The page kept taking the keyboard from the console, so it was stopped");
+    expect(element).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(box);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  it("gives it back even where no event says that it moved", async () => {
+    const { element, box } = await opened();
+    act(() => box.focus());
+    const hidden = (event: Event) => event.stopImmediatePropagation();
+    for (const name of ["blur", "focusout", "focusin"]) window.addEventListener(name, hidden, true);
+    await takes(element);
+    expect(document.activeElement).toBe(element);
+    await aMoment();
+    for (const name of ["blur", "focusout", "focusin"]) window.removeEventListener(name, hidden, true);
+    expect(document.activeElement).toBe(box);
+  });
+
+  it("leaves it nowhere rather than in the page when the person was nowhere", async () => {
+    const { element, box } = await opened();
+    act(() => box.focus());
+    fireEvent.pointerDown(document.body);
+    act(() => box.blur());
+    await takes(element);
+    await aMoment(); // the focus was nowhere: no event says that it moved
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("lets the person in by a press on the page, until they are back in the console", async () => {
+    const { element, box, cover } = await opened();
+    fireEvent.pointerDown(cover);
+    fireEvent.click(cover);
+    expect(document.activeElement).toBe(element);
+    expect(cover.className).toContain("pointer-events-none");
+    await aMoment();
+    expect(document.activeElement, "as long as they stay").toBe(element);
+    act(() => box.focus());
+    expect(cover.className).not.toContain("pointer-events-none");
+    await takes(element);
+    expect(document.activeElement).toBe(box);
+  });
+
+  it("lets the person in with the Tab key from what stands just before and just after the page, and from nowhere else", async () => {
+    const { element, box, cover } = await opened();
+    const stop = screen.getByRole("button", { name: "Stop the page" });
+    for (const [from, shiftKey, enters] of [
+      [cover, false, true],
+      [stop, true, true],
+      [cover, true, false],
+      [stop, false, false],
+    ] as const) {
+      act(() => from.focus());
+      fireEvent.keyDown(from, { key: "Tab", shiftKey });
+      await takes(element);
+      expect(document.activeElement === element, `${from.textContent || "cover"} ${shiftKey}`).toBe(enters);
+      act(() => box.focus());
+    }
+    // Two of the four were a page that took it: a third stops it, wherever the key was pressed.
+    fireEvent.keyDown(box, { key: "Tab" });
+    await takes(element);
+    expect(element).not.toBeInTheDocument();
+  });
+});
+
 describe("a page that does not run", () => {
   const SENTENCES: Record<PageRefusal, string> = {
     not_a_page: "Only a page or a diagram runs here.",
@@ -154,10 +252,12 @@ describe("a page that does not run", () => {
     restricted: "It was written after restricted content was read",
     tainted: "It was written after a file was read",
     provenance_unknown: "What it was made from is not fully recorded",
-    handed_file: "It was handed to the ticket",
+    handed_file: "A file was handed to this ticket and may be in any of its outputs",
+    sourced: "It was made from sources outside the discussion",
     too_large: "A page over 2 MiB does not run",
     no_browser_session: "Your session can no longer open pages",
     altered: "Its stored content is not what was written",
+    too_many: "You opened many pages in a minute",
   };
 
   it.each(Object.entries(SENTENCES))("says why when the server answers %s, with the source and no frame", async (code, sentence) => {
@@ -200,7 +300,7 @@ describe("a page that does not run", () => {
   });
 
   it("reads in the version what the server's rule reads in it", () => {
-    const known = (revision: unknown) => knownRefusal({ available: true, setting: "on", revision: revision as never });
+    const known = (revision: unknown, setting: "all" | "not_sourced" = "all") => knownRefusal({ available: true, setting, revision: revision as never });
     expect(known({ provenance: PROVENANCE })).toBeNull();
     expect(known({ restricted: true, provenance: PROVENANCE })).toBe("restricted");
     expect(known({ provenance: { sources: [{ ...PROVENANCE.sources[0], restricted: true }] } })).toBe("restricted");
@@ -210,6 +310,28 @@ describe("a page that does not run", () => {
     expect(known({ provenance: null })).toBe("provenance_unknown");
     // A ticket's output records nothing of the kind: the server alone decides.
     expect(known(undefined)).toBeNull();
+    // By default only what names no source runs, and a ticket's output counts as made from one.
+    expect(known({ provenance: { sources: [] } }, "not_sourced")).toBeNull();
+    expect(known({ provenance: PROVENANCE }, "not_sourced")).toBe("sourced");
+    expect(known(undefined, "not_sourced")).toBe("sourced");
+    expect(known({ restricted: true, provenance: PROVENANCE }, "not_sourced")).toBe("restricted");
+    expect(known({ provenance: null }, "not_sourced")).toBe("provenance_unknown");
+  });
+
+  it("tells an administrator where to change it when their organisation's setting is why, and anybody else who can", () => {
+    session.orgs = [{ slug: "northwind", artifacts_pages: "not_sourced" }];
+    const { unmount } = view();
+    expect(screen.getByRole("status")).toHaveTextContent("It was made from sources outside the discussion");
+    expect(screen.getByRole("status")).toHaveTextContent("An administrator of your organisation can change this.");
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    unmount();
+    session.me = { memberships: [{ org: "northwind", project_slug: null, role: "org_admin" }] };
+    const administrator = view();
+    expect(screen.getByRole("link", { name: "Choose which pages run" })).toHaveAttribute("href", "/admin#running-pages");
+    administrator.unmount();
+    // Not the setting's doing: no setting is named.
+    view({ revision: { restricted: true, provenance: PROVENANCE as never } });
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 });
 

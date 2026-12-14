@@ -14,10 +14,14 @@ const REFUSALS: Record<PageRefusal, true> = {
   tainted: true,
   provenance_unknown: true,
   handed_file: true,
+  sourced: true,
   too_large: true,
   no_browser_session: true,
   altered: true,
+  too_many: true,
 };
+/** The refusals its administrator can change, in the organisation's "Running pages" card. */
+export const CHOSEN_BY_THE_ORGANISATION: ReadonlySet<PageRefusal> = new Set(["pages_off", "sourced"]);
 export const isRefusal = (code: unknown): code is PageRefusal => typeof code === "string" && Object.hasOwn(REFUSALS, code);
 
 /** The two types the frame shows: a page a model wrote, and a diagram the platform's own page draws. */
@@ -52,16 +56,19 @@ export function knownRefusal({
 }: {
   /** `GET /edition`'s `pages.available`; undefined until it is read. */
   available?: boolean;
-  setting?: "on" | "off";
-  /** A person's version; absent for a ticket's output, which records nothing of the kind. */
+  /** The organisation's `artifacts.pages`; undefined where the caller does not know it. */
+  setting?: "all" | "not_sourced" | "off";
+  /** A person's version; absent for a ticket's output, which counts as made from sources. */
   revision?: { restricted?: boolean | null; provenance?: ArtifactProvenance | null };
 }): PageRefusal | null {
   if (available === false) return "no_content_origin";
   if (setting === "off") return "pages_off";
-  if (!revision) return null;
+  const unlessAll = setting === "not_sourced" ? "sourced" : null;
+  if (!revision) return unlessAll;
   const from = revision.provenance;
   const sources = from?.sources ?? [];
   if (revision.restricted || sources.some((source) => source.restricted)) return "restricted";
   if (from?.tainted || sources.some((source) => source.kind === "file")) return "tainted";
-  return !from || from.truncated ? "provenance_unknown" : null;
+  if (!from || from.truncated) return "provenance_unknown";
+  return sources.length > 0 ? unlessAll : null;
 }

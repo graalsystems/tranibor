@@ -9,14 +9,14 @@ import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import type { Org } from "@/lib/types";
 
-/** Whether a page or a diagram a model wrote runs in the console. */
+/** Which pages and diagrams a model wrote run in the console. */
 export type ArtifactsPages = NonNullable<Org["artifacts_pages"]>;
 
-const CHOICES: readonly ArtifactsPages[] = ["on", "off"];
+const CHOICES: readonly ArtifactsPages[] = ["not_sourced", "all", "off"];
 
 /**
- * Whether a page or a diagram Ask or a step wrote runs in the console's frame (S95-15, ADR 0296 point 11), with the
- * two things its administrator must know: which pages never run, and that one that runs can send out what it shows.
+ * Which pages and diagrams Ask or a step wrote run in the console's frame (S95-15, ADR 0296 points 2 and 11), with
+ * the two things its administrator must know: which never run, and that one that runs can send out what it shows.
  * Saved with `PATCH /orgs/{org}` (`artifacts_pages`); the server reads it at every page that is opened. Where the
  * deployment declares no host for pages nothing runs, whatever is chosen, and the card says so.
  */
@@ -24,7 +24,7 @@ export function OrgArtifactsPagesCard({ org, canEdit }: { org: string; canEdit: 
   const { orgs } = useSession();
   const client = useQueryClient();
   const { t } = useMessages();
-  const stored: ArtifactsPages = (orgs ?? []).find((o) => o.slug === org)?.artifacts_pages ?? "on";
+  const stored: ArtifactsPages = (orgs ?? []).find((o) => o.slug === org)?.artifacts_pages ?? "not_sourced";
   const [picked, setPicked] = useState<ArtifactsPages | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -45,7 +45,7 @@ export function OrgArtifactsPagesCard({ org, canEdit }: { org: string; canEdit: 
   }
 
   return (
-    <Card title={t("admin.artifactsPages.title")}>
+    <Card id="running-pages" title={t("admin.artifactsPages.title")}>
       <form
         className="space-y-3 text-sm"
         data-testid="org-artifacts-pages"
@@ -62,7 +62,7 @@ export function OrgArtifactsPagesCard({ org, canEdit }: { org: string; canEdit: 
               value={choice}
               disabled={!canEdit}
               onChange={(event) => {
-                setPicked(CHOICES.find((each) => each === event.target.value) ?? "on");
+                setPicked(CHOICES.find((each) => each === event.target.value) ?? "not_sourced");
                 setSaved(false);
               }}
             >

@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui";
 import { DISCUSSION_ACCEPT, fileErrorMessage, isImageName, type FileChip } from "@/lib/discussion-files";
 import { cn } from "@/lib/cn";
 import { useMessages } from "@/lib/i18n";
+import { keepUnsent, unsent } from "@/lib/unsent";
 import { ImageThumb } from "./discussion-images";
 import { Tip } from "./tip";
 import { useComposerFiles, type TicketTarget } from "./use-composer-files";
@@ -49,6 +50,7 @@ export function Composer({
   onStop,
   busy = false,
   initial = "",
+  kept,
   focusOnMount = false,
   sendLabel,
   onCancel,
@@ -71,6 +73,8 @@ export function Composer({
   onStop?: () => void;
   busy?: boolean;
   initial?: string;
+  /** Where what is typed and not sent is kept for the tab (`lib/unsent.ts`): the discussion's id. */
+  kept?: string;
   focusOnMount?: boolean;
   sendLabel?: string;
   onCancel?: () => void;
@@ -87,7 +91,10 @@ export function Composer({
   ref?: Ref<ComposerHandle>;
 }) {
   const { t } = useMessages();
-  const [text, setText] = useState(initial);
+  const [text, setText] = useState(() => initial || (kept ? unsent(kept) : ""));
+  useEffect(() => {
+    if (kept) keepUnsent(kept, text);
+  }, [kept, text]);
   const [dragging, setDragging] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const hintId = useId();

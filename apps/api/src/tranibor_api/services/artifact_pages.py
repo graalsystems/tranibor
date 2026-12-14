@@ -54,7 +54,7 @@ from ..object_store import object_store
 from ..rate_limit import RateLimiter
 from ..rbac import Permission, Principal
 from . import person_artifacts
-from .artifacts import content_or_conflict, handed, holds_handed, revision
+from .artifacts import content_or_conflict, holds_handed, revision
 
 #: The types the frame shows (point 1): a page a model wrote, and a diagram the platform's page draws.
 PAGE: Final = "html"
@@ -155,7 +155,7 @@ def refusal(
             return why
     elif item.restricted_knowledge:
         return RESTRICTED
-    elif holds_a_file or handed(row) is not None:
+    elif holds_a_file:
         return HANDED
     if runs != "all" and (item is not None or (row.provenance or {}).get("sources") != []):
         return SOURCED

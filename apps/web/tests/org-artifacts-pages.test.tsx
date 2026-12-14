@@ -5,8 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { OrgArtifactsPagesCard } from "@/components/admin/artifacts-pages";
 import { ApiError, api } from "@/lib/api";
 
-/** The organisation's "Running pages" card on /admin (S95-15, ADR 0296 point 11): `on` (the default) or `off`. */
-type Pages = "on" | "off";
+/** The organisation's "Running pages" card on /admin (S95-15, ADR 0296 point 11): `not_sourced` (the default), `all` or `off`. */
+type Pages = "all" | "not_sourced" | "off";
 const session = vi.hoisted(() => ({ orgs: [] as { slug: string; name: string; artifacts_pages?: Pages }[] }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind", orgs: session.orgs }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -32,19 +32,22 @@ describe("the organisation's Running pages card", () => {
     vi.mocked(api.edition).mockResolvedValue({ pages: { available: true } } as never);
   });
 
-  it("runs pages when the organisation never chose, and says which never run and why", () => {
+  it("runs what names no source when the organisation never chose, and says what the wider choice lets out", () => {
     wrap(undefined);
-    expect(select().value).toBe("on");
+    expect(select().value).toBe("not_sourced");
     expect([...select().options].map((o) => [o.value, o.textContent])).toEqual([
-      ["on", "Run in the console"],
+      ["not_sourced", "Run what was written from the discussion alone"],
+      ["all", "Also run what was written from sources"],
       ["off", "Never run"],
     ]);
-    expect(meaning()).toHaveTextContent("One written after a restricted read or a file read never runs");
-    expect(meaning()).toHaveTextContent("no browser can stop a page that runs from sending out what it shows");
+    expect(meaning()).toHaveTextContent("What a step of a workflow wrote counts as made from a source");
+    fireEvent.change(select(), { target: { value: "all" } });
+    expect(meaning()).toHaveTextContent("A page that runs can send out what it shows, and no browser prevents it");
+    expect(meaning()).toHaveTextContent("What was written after restricted content or a file was read still never runs");
   });
 
   it("saves `off` and nothing else, and says it is saved", async () => {
-    wrap("on");
+    wrap("all");
     fireEvent.change(select(), { target: { value: "off" } });
     expect(meaning()).toHaveTextContent("Nobody runs a page or sees a diagram drawn");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -55,14 +58,14 @@ describe("the organisation's Running pages card", () => {
   it("shows a refusal inline", async () => {
     vi.mocked(api.updateOrg).mockRejectedValue(new ApiError(403, { title: "Forbidden", detail: "its org_admin's choice" }));
     wrap("off");
-    fireEvent.change(select(), { target: { value: "on" } });
+    fireEvent.change(select(), { target: { value: "all" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText(/its org_admin's choice/)).toBeInTheDocument();
   });
 
   it("says that nothing runs where the deployment declares no host, whatever is chosen", async () => {
     vi.mocked(api.edition).mockResolvedValue({ pages: { available: false, reason: "no_content_origin" } } as never);
-    wrap("on");
+    wrap("all");
     expect(await screen.findByText(/This deployment declares no host for pages/)).toBeInTheDocument();
   });
 
