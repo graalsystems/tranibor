@@ -159,7 +159,7 @@ def _name(org: str, project: Project) -> str:
     return f"{org}:{project.slug}"
 
 
-def _project_schema(ctx: Context) -> dict[str, Any]:
+def project_schema(ctx: Context) -> dict[str, Any]:
     """The `project` argument does not exist when the door is a project's."""
     if ctx.project is not None:
         return {}
@@ -194,7 +194,7 @@ async def _visible_projects(ctx: Context) -> list[tuple[Project, str]]:
     ]
 
 
-async def _project(ctx: Context, arguments: dict[str, Any]) -> tuple[Project, str]:
+async def project_of(ctx: Context, arguments: dict[str, Any]) -> tuple[Project, str]:
     """The targeted project: the door's, or the `project` argument, readable by the person."""
     if ctx.project is not None and ctx.org is not None:
         requested = arguments.get("project")
@@ -369,7 +369,7 @@ async def _named_workflow(ctx: Context, project: Project, arguments: dict[str, A
 
 
 async def _describe_workflow(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
-    project, org = await _project(ctx, arguments)
+    project, org = await project_of(ctx, arguments)
     row = await _named_workflow(ctx, project, arguments)
     workflow = workflow_model(row)
     actors = {name: actor.type.value for name, actor in workflow.actors.items()}
@@ -438,7 +438,7 @@ async def _list_workflows(ctx: Context, arguments: dict[str, Any]) -> tuple[str,
         # A search reads every readable project, whatever `project` a discussion's focus supplied.
         scope = await _visible_projects(ctx)
     elif ctx.project is not None or (isinstance(requested, str) and requested):
-        project, org = await _project(ctx, arguments)
+        project, org = await project_of(ctx, arguments)
         scope = [(project, org)]
     else:
         raise ToolRefused("give a `project` (org:slug) or a `query` to search workflow names")
@@ -502,7 +502,7 @@ async def _list_workflows(ctx: Context, arguments: dict[str, Any]) -> tuple[str,
 
 
 async def _create_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
-    project, org = await _project(ctx, arguments)
+    project, org = await project_of(ctx, arguments)
     principal = ctx.caller.principal
     if not principal.can(Permission.ITEM_CONTROL, org, project.slug):
         raise ToolRefused(f"you cannot open work items in {_name(org, project)}")
@@ -580,7 +580,7 @@ async def _search_work_items(ctx: Context, arguments: dict[str, Any]) -> tuple[s
     """Filtering and the limit are the database's; the pending requests and the readable marks of the
     page are looked up once for the page, not once per work item (S63-42)."""
     if ctx.project is not None or arguments.get("project"):
-        targets = [await _project(ctx, arguments)]
+        targets = [await project_of(ctx, arguments)]
     else:
         targets = await _visible_projects(ctx)
     scope = {project.id: (project, org) for project, org in targets}
@@ -918,7 +918,7 @@ async def _whats_waiting(ctx: Context, arguments: dict[str, Any]) -> tuple[str, 
 async def _project_overview(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
     """Counts by state, waiting decisions, stale items and this month's spend of one project. What the
     person may not read (ADR 0114) is in none of it."""
-    project, org = await _project(ctx, arguments)
+    project, org = await project_of(ctx, arguments)
     principal = ctx.caller.principal
     rows = list(
         (
@@ -1353,7 +1353,7 @@ async def _whats_changed(ctx: Context, arguments: dict[str, Any]) -> tuple[str, 
         }
     else:
         if arguments.get("project") or ctx.project is not None:
-            projects = [await _project(ctx, arguments)]
+            projects = [await project_of(ctx, arguments)]
         else:
             projects = await _visible_projects(ctx)
         shown, total_known = await _changes_of_projects(ctx, projects, since, limit)
@@ -1421,7 +1421,7 @@ async def _summarize_run(ctx: Context, arguments: dict[str, Any]) -> tuple[str, 
 
 async def _list_pending_decisions(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
     if ctx.project is not None or arguments.get("project"):
-        projects = [await _project(ctx, arguments)]
+        projects = [await project_of(ctx, arguments)]
     else:
         projects = await _visible_projects(ctx)
     principal = ctx.caller.principal
@@ -1769,7 +1769,7 @@ def docs_tools() -> list[Tool]:
 
 def core_tools(ctx: Context) -> list[Tool]:
     """The door's catalogue, as announced for THIS context (project or not)."""
-    project = _project_schema(ctx)
+    project = project_schema(ctx)
     required_project = ["project"] if project else []
     search_required: list[str] = []  # search_work_items reads every readable project when none is given
     return [

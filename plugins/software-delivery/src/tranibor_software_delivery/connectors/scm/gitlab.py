@@ -23,8 +23,18 @@ from tranibor_adapters.http import RestClient
 from tranibor_adapters.tracker.gitlab_events import parse_gitlab_event
 from tranibor_adapters.tracker.gitlab_instance import check_instance
 from tranibor_contracts import InboundEvent
-from tranibor_core.domain import CheckRun, DiffFile, DiffSummary, PrRef, PrState
+from tranibor_core.domain import (
+    CheckRun,
+    CodeEntry,
+    CodeFile,
+    CodeMatch,
+    DiffFile,
+    DiffSummary,
+    PrRef,
+    PrState,
+)
 
+from ..base import readable
 from ..builds import GITLAB_JOB_RUN as _JOB_RUN
 
 log = structlog.get_logger(__name__)
@@ -41,7 +51,7 @@ class GitLabScm:
     """SCM on one GitLab project. The `repo` argument of the protocol is the configured project."""
 
     #: A merge names its commit: `sha` on the merge request's merge.
-    capabilities: frozenset[str] = frozenset({"merge_at_commit"})
+    capabilities: frozenset[str] = frozenset({"merge_at_commit", "read_code", "search_code"})
 
     def __init__(self, client: RestClient, project: str, default_branch: str = "main") -> None:
         if not project:
@@ -106,6 +116,47 @@ class GitLabScm:
             if exc.status_code == 400 and "already exists" in str(exc):
                 return
             raise
+
+    def _page(self, path: str) -> str:
+        return f"{self.client.base_url}/{self.project}/-/blob/HEAD/{quote(path)}"
+
+    async def read_code(self, repo: str, path: str) -> CodeFile | None:
+        try:
+            found = await self.client.request(
+                "GET", f"{self._base}/repository/files/{quote(path, safe='')}", params={"ref": "HEAD"}
+            )
+        except UpstreamError as exc:
+            if exc.status_code == 404:
+                return None
+            raise
+        return CodeFile(
+            path=path, text=readable(base64.b64decode(found.get("content") or "")), url=self._page(path)
+        )
+
+    async def list_code(self, repo: str, path: str) -> list[CodeEntry] | None:
+        try:
+            found = await self.client.paginate(
+                f"{self._base}/repository/tree", params={"path": path, "ref": "HEAD"}
+            )
+        except UpstreamError as exc:
+            if exc.status_code == 404:
+                return None
+            raise
+        # An older GitLab answers an empty list for a directory that does not exist; git keeps no empty one.
+        return [CodeEntry(path=str(e["path"]), directory=e.get("type") == "tree") for e in found] or None
+
+    async def search_code(self, repo: str, text: str, path: str) -> list[CodeMatch]:
+        found = await self.client.request(
+            "GET", f"{self._base}/search", params={"scope": "blobs", "search": text, "per_page": 50}
+        )
+        matches: dict[str, CodeMatch] = {}
+        for item in found if isinstance(found, list) else []:
+            where = str(item["path"])
+            if path and where != path and not where.startswith(f"{path}/"):
+                continue
+            match = matches.setdefault(where, CodeMatch(path=where, url=self._page(where)))
+            match.excerpts.append(str(item.get("data") or ""))
+        return list(matches.values())
 
     async def branch_exists(self, repo: str, name: str) -> bool:
         """Only a 404 means absent: any other error is raised, an outage is not an absence."""

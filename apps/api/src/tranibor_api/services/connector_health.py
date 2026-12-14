@@ -23,21 +23,21 @@ from tranibor_adapters.project_repository import (
 from tranibor_core import utcnow
 
 from ..config import get_settings
-from ..db.models import Connector
+from ..db.models import Connector, Project
 from ..deps import ProjectContext
 from ..schemas import ConnectorCheck, ConnectorTestResult
 from ..secret_store import resolved_configuration
 from .github_app import pin_for_runtime
 
 
-async def _adapter(session: AsyncSession, ctx: ProjectContext, row: Connector, used: dict[str, Any]) -> Any:
+async def adapter_of(session: AsyncSession, project: Project, row: Connector, used: dict[str, Any]) -> Any:
     """The connector's adapter on one configuration, as a run would build it: a GitHub owner whose
     installation this organisation did not claim is refused, never discovered (ADR 0073)."""
     from tranibor_adapters import build
 
     from .plugin_tracker import pin_plugin_tracker
 
-    org_id = ctx.project.org_id
+    org_id = project.org_id
     pinned = await pin_for_runtime(session, org_id, row.kind, row.type, used)
     # Secrets are RESOLVED here, in this process: a reference it cannot read is a failed
     # test that names it, not an adapter that falls back to its default value.
@@ -59,7 +59,7 @@ async def _other_repositories(
     checks: list[ConnectorCheck] = []
     for name, config in covered_configurations(row.kind, row.type, used, ctx.project.config).items():
         try:
-            tester = getattr(await _adapter(session, ctx, row, config), "test", None)
+            tester = getattr(await adapter_of(session, ctx.project, row, config), "test", None)
         except Exception as exc:  # one repository's refusal says nothing of the others
             checks.append(ConnectorCheck(name=name, ok=False, detail=f"{name}: {redact(str(exc))[:500]}"))
             continue
@@ -92,7 +92,7 @@ async def check_connector(session: AsyncSession, ctx: ProjectContext, row: Conne
         used = with_project_repository(row.kind, row.type, row.config, ctx.project.config)
         if needs_a_repository(row.kind, row.type, used):
             raise ConfigurationError("no repository: neither this connector nor its project names one")
-        adapter = await _adapter(session, ctx, row, used)
+        adapter = await adapter_of(session, ctx.project, row, used)
         checks.append(ConnectorCheck(name="construction", ok=True, detail=type(adapter).__name__))
         tester = getattr(adapter, "test", None)
         if tester is not None:

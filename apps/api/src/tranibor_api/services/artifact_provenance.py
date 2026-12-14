@@ -10,7 +10,8 @@ already keeps, and adds no recording of its own:
   `knowledge`, named by its base and its document.
 - `turn.source` (`conversation_steps`, ADR 0235 §6): a web page read or cited is `web`, named by its host
   alone; a work item, a run or a work item's artifact is `platform`, named by the console address and the
-  title the answer's sources already show.
+  title the answer's sources already show. A project's code (ADR 0300) is `platform` too, named by its
+  repository and, for a file read, its path.
 - `turn.step` (ADR 0235 §5): a connector's call that ended is `connector`, named by the need or connector and
   the operation its label says, never by its arguments.
 - `input.images` (`discussion_images`): an image shown to the model with a message is a `file`.
@@ -46,6 +47,7 @@ from ..db.models import (
     ConversationSource,
     KnowledgeBase,
 )
+from .conversation_code import CODE_SOURCES
 from .conversation_signals import CITED
 from .conversation_steps import JOURNAL_SOURCE, JOURNAL_STEP, WEB_SEARCHED, connector_read_of
 from .conversation_web import DISCUSSION_FILES_PREFIX, is_tainted, read_restricted
@@ -121,7 +123,15 @@ def _from_source(sources: _Sources, payload: dict[str, Any]) -> None:
             label_key=payload.get("title_key"),
             label_params=payload.get("params"),
         )
-    # A `document` or a `file` is named by its `knowledge.cited` row, which holds its base and its id.
+    elif str(payload.get("title_key") or "").startswith(CODE_SOURCES):
+        sources.add(
+            "platform",
+            {"type": "code", "name": title},
+            title,
+            label_key=payload.get("title_key"),
+            label_params=payload.get("params"),
+        )
+    # Another `document`, or a `file`, is named by its `knowledge.cited` row, which holds its base and its id.
 
 
 async def _searched_the_web(session: AsyncSession, record: AgentSessionRecord) -> bool:

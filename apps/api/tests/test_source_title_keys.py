@@ -48,6 +48,9 @@ def _emitted() -> list[tuple[str, dict[str, str]]]:
         titled = _list_title(tool, structured, {}, "https://c")
         assert titled is not None
         out.append((titled[0], titled[1]))
+    out.append(("ask.source.code_read", {"repository": "billing", "path": "api/app.py"}))
+    for repository in ("ask.source.code_searched", "ask.source.code_listed"):  # `_numbered_code`
+        out.append((repository, {"repository": "northwind/billing"}))
     for structured in ({"stage": "triage", "status": "succeeded"}, {"status": "failed"}, {}):
         phrase, params = _run_title(structured)
         out.append((phrase, params))

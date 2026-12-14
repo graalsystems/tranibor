@@ -26,7 +26,7 @@ import difflib
 import json
 from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import structlog
 from tranibor_adapters.azure_devops import SHA, ZERO_SHA, segment
@@ -34,7 +34,17 @@ from tranibor_adapters.azure_devops_events import parse_azure_devops_event
 from tranibor_adapters.errors import ConfigurationError, HeadMovedError, UpstreamError
 from tranibor_adapters.http import RestClient
 from tranibor_contracts import InboundEvent, wire
-from tranibor_core.domain import CheckRun, DiffFile, DiffSummary, PrRef, PrState, ReviewState
+from tranibor_core.domain import (
+    CheckRun,
+    CodeEntry,
+    CodeFile,
+    CodeMatch,
+    DiffFile,
+    DiffSummary,
+    PrRef,
+    PrState,
+    ReviewState,
+)
 
 from ..builds import (
     Conclusion,
@@ -81,7 +91,8 @@ class AzureReposScm:
     """SCM on one Azure Repos repository. The `repo` argument of the protocol is the configured one."""
 
     #: A completion names its commit: `lastMergeSourceCommit`.
-    capabilities: frozenset[str] = frozenset({"merge_at_commit"})
+    #: No `search_code`: Azure DevOps' is an extension, on another host.
+    capabilities: frozenset[str] = frozenset({"merge_at_commit", "read_code"})
 
     def __init__(  # noqa: PLR0913 - one connector's configuration
         self,
@@ -235,8 +246,30 @@ class AzureReposScm:
             raise
         return str((item or {}).get("content") or "")
 
-    async def list_files(self, repo: str, ref: str, directory: str) -> list[str]:
-        """The files of a folder on a branch (one level). An absent folder has no files."""
+    async def read_code(self, repo: str, path: str) -> CodeFile | None:
+        text = await self._content(path, self.default_branch, "branch")
+        if text is None:
+            return None
+        return CodeFile(
+            path=path,
+            text=None if "\0" in text else text,
+            url=f"{self.clone_url()}?path={quote('/' + path, safe='')}",
+        )
+
+    async def list_code(self, repo: str, path: str) -> list[CodeEntry] | None:
+        listed = await self._listing(self.default_branch, path)
+        if listed is None:
+            return None
+        entries = [
+            CodeEntry(path=str(i["path"]).strip("/"), directory=bool(i.get("isFolder"))) for i in listed
+        ]
+        return [e for e in entries if e.path != path.strip("/")]  # the folder lists itself first
+
+    async def search_code(self, repo: str, text: str, path: str) -> list[CodeMatch]:
+        raise ConfigurationError("scm/azure-repos declares no `search_code`")
+
+    async def _listing(self, ref: str, directory: str) -> list[dict[str, Any]] | None:
+        """One level of a folder on a branch, the folder itself included; `None` when it does not exist."""
         try:
             listed = await self.client.request(
                 "GET",
@@ -250,11 +283,15 @@ class AzureReposScm:
             )
         except UpstreamError as exc:
             if exc.status_code == 404:
-                return []
+                return None
             raise
+        return list((listed or {}).get("value", []))
+
+    async def list_files(self, repo: str, ref: str, directory: str) -> list[str]:
+        """The files of a folder on a branch (one level). An absent folder has no files."""
         return sorted(
             str(i["path"]).lstrip("/")
-            for i in (listed or {}).get("value", [])
+            for i in await self._listing(ref, directory) or []
             if not i.get("isFolder") and i.get("gitObjectType", "blob") == "blob"
         )
 

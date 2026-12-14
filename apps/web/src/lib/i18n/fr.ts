@@ -166,6 +166,9 @@ export const fr: Messages = {
   "ask.source.workflow_of": "Fonctionnement de {project}", // lang: fr-ok
   "ask.source.changes_since": "Ce qui a changé depuis le {since}", // lang: fr-ok
   "ask.source.changes": "Ce qui a changé", // lang: fr-ok
+  "ask.source.code_read": "Fichier {path} de {repository}", // lang: fr-ok
+  "ask.source.code_searched": "Recherche dans le code de {repository}", // lang: fr-ok
+  "ask.source.code_listed": "Fichiers de {repository}", // lang: fr-ok
   "ask.source.run": "Exécution {stage} ({status})", // lang: fr-ok
   "ask.source.run_no_stage": "Exécution ({status})", // lang: fr-ok
   "ask.source.status.queued": "en attente", // lang: fr-ok
@@ -240,6 +243,12 @@ export const fr: Messages = {
   "ask.step.whats_changed.done": "Ce qui a changé a été vérifié", // lang: fr-ok
   "ask.step.read_artifact.doing": "Lecture : {what}", // lang: fr-ok
   "ask.step.read_artifact.done": "Lu : {what}", // lang: fr-ok
+  "ask.step.search_code.doing": "Recherche dans le code", // lang: fr-ok
+  "ask.step.search_code.done": "Recherche dans le code terminée", // lang: fr-ok
+  "ask.step.list_code.doing": "Consultation des fichiers du code", // lang: fr-ok
+  "ask.step.list_code.done": "Fichiers du code consultés", // lang: fr-ok
+  "ask.step.read_code.doing": "Lecture : {what}", // lang: fr-ok
+  "ask.step.read_code.done": "Lu : {what}", // lang: fr-ok
   "ask.step.summarize_run.doing": "Lecture de l'exécution", // lang: fr-ok
   "ask.step.summarize_run.done": "Exécution lue", // lang: fr-ok
   "ask.step.list_pending_decisions.doing": "Consultation des décisions en attente", // lang: fr-ok

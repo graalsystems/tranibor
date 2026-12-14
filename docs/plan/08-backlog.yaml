@@ -5308,6 +5308,14 @@ stories:
     size: S
     depends_on: [S63-140]
     notes: "A search's source says what it found and opens it, never the words searched (ADR 0235 §5); the console reads the conversation again until `turn.usage` is written."
+  - id: S63-145
+    title: "feat(api,plugin): Ask reads the code of a project the person was added to (ADR 0300, Ask 0.3.10)"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: M
+    depends_on: [S63-144]
+    notes: "Three readers of a discussion (`search_code`, `list_code`, `read_code`) through the project's `scm` connector; the MCP door does not announce them."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64

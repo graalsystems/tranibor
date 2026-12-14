@@ -4,6 +4,7 @@ check-runs. It builds on the core's `GitHubChanges` (branch, commit, pull reques
 
 from __future__ import annotations
 
+import base64
 from collections.abc import Mapping
 from typing import Any
 from urllib.parse import quote
@@ -14,7 +15,19 @@ from tranibor_adapters.github.changes import GitHubChanges
 from tranibor_adapters.github.client import GitHubClient
 from tranibor_adapters.tracker.github_events import parse_github_event
 from tranibor_contracts import InboundEvent
-from tranibor_core.domain import CheckRun, DiffFile, DiffSummary, PrRef, PrState, ReviewState
+from tranibor_core.domain import (
+    CheckRun,
+    CodeEntry,
+    CodeFile,
+    CodeMatch,
+    DiffFile,
+    DiffSummary,
+    PrRef,
+    PrState,
+    ReviewState,
+)
+
+from ..base import readable
 
 MARK_READY = """
 mutation($id: ID!) { markPullRequestReadyForReview(input: {pullRequestId: $id}) { clientMutationId } }
@@ -39,7 +52,7 @@ class GitHubScm(GitHubChanges):
     """The GitHub source control, through the App `choregos-bot`."""
 
     #: A merge names its commit: `expectedHeadOid` on the merge queue, `sha` on a direct merge.
-    capabilities: frozenset[str] = frozenset({"merge_at_commit"})
+    capabilities: frozenset[str] = frozenset({"merge_at_commit", "read_code", "search_code"})
 
     def __init__(
         self,
@@ -64,6 +77,51 @@ class GitHubScm(GitHubChanges):
             self.client._client, repo, permissions=permissions or RUNNER_PERMISSIONS, ttl_s=ttl_s
         )
         return token.token
+
+    async def _contents(self, repo: str, path: str) -> Any:
+        """The Contents API on the default branch: a list for a directory, an object for a file."""
+        try:
+            return await self.client.request("GET", f"/repos/{repo}/contents/{quote(path)}", repo=repo)
+        except UpstreamError as exc:
+            if exc.status_code == 404:
+                return None
+            raise
+
+    async def read_code(self, repo: str, path: str) -> CodeFile | None:
+        found = await self._contents(repo, path)
+        if not isinstance(found, dict) or found.get("type") != "file":
+            return None
+        # Past 1 MB GitHub answers `encoding: none` and no content.
+        raw = base64.b64decode(found.get("content") or "") if found.get("encoding") == "base64" else None
+        return CodeFile(path=path, text=readable(raw), url=str(found.get("html_url") or ""))
+
+    async def list_code(self, repo: str, path: str) -> list[CodeEntry] | None:
+        found = await self._contents(repo, path)
+        if not isinstance(found, list):
+            return None
+        return [CodeEntry(path=str(e["path"]), directory=e.get("type") == "dir") for e in found]
+
+    async def search_code(self, repo: str, text: str, path: str) -> list[CodeMatch]:
+        """GitHub's code search, held to `repo`: the text goes quoted, so a `repo:` or an `org:` written in
+        it is text, and a result of another repository is dropped."""
+        words = " ".join(text.replace('"', " ").replace("\\", " ").split())
+        place = f' path:"{path}"' if path else ""
+        found = await self.client.request(
+            "GET",
+            "/search/code",
+            repo=repo,
+            params={"q": f'"{words}" repo:{repo}{place}', "per_page": 20},
+            accept="application/vnd.github.text-match+json",
+        )
+        return [
+            CodeMatch(
+                path=str(item["path"]),
+                url=str(item.get("html_url") or ""),
+                excerpts=[str(m.get("fragment") or "") for m in item.get("text_matches") or []],
+            )
+            for item in (found or {}).get("items", [])
+            if str((item.get("repository") or {}).get("full_name") or "").lower() == repo.lower()
+        ]
 
     async def branch_exists(self, repo: str, name: str) -> bool:
         """True when `name` is a branch of `repo`. Only a 404 means absent: any other error (403,

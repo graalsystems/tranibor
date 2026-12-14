@@ -432,3 +432,15 @@ async def test_the_pr_is_the_one_asked_for(server: FakeAzureDevOpsServer) -> Non
     with pytest.raises(UpstreamError) as missing:
         await scm.get_pr(PrRef(repo="billing-api", number=99))
     assert missing.value.status_code == 404
+
+
+async def test_code_is_read_and_listed_and_search_is_not_declared(server: FakeAzureDevOpsServer) -> None:
+    scm = build(server)
+    server.push("main", {"api/app.py": "x = 1\n"})
+    read = await scm.read_code("r", "api/app.py")
+    assert read is not None and read.text == "x = 1\n"
+    assert read.url == f"{BASE}/Billing/_git/billing-api?path=%2Fapi%2Fapp.py"
+    assert await scm.read_code("r", "absent.py") is None
+    assert [e.path for e in await scm.list_code("r", "api") or []] == ["api/app.py"]
+    assert await scm.list_code("r", "nothing") is None
+    assert "read_code" in scm.capabilities and "search_code" not in scm.capabilities

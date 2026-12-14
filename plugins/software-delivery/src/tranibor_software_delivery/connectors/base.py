@@ -28,7 +28,20 @@ from tranibor_core.domain import (
 #: - `merge_at_commit`: `enqueue_merge` names the commit the pull request's head must be at, and
 #:   the forge refuses the merge when the head is elsewhere (ADR 0171). The orchestrator never asks
 #:   an adapter without it to merge: it refuses, rather than merge a head no gate judged.
-SCM_CAPABILITIES: frozenset[str] = frozenset({"merge_at_commit"})
+#: - `read_code`: `read_code` and `list_code` read the repository's default branch (ADR 0300);
+#: - `search_code`: `search_code` finds a text in it. Azure Repos has none: its code search is an
+#:   extension an organisation may not have installed, on another host.
+SCM_CAPABILITIES: frozenset[str] = frozenset({"merge_at_commit", "read_code", "search_code"})
+
+
+def readable(raw: bytes | None) -> str | None:
+    """The text of a file of a repository, `None` when it holds none (a binary file, or no content)."""
+    if raw is None or b"\0" in raw:
+        return None
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
 
 
 def merge_at_commit_refusal(scm: Any) -> str | None:

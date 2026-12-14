@@ -475,3 +475,55 @@ def test_the_adapter_says_it_merges_at_a_commit() -> None:
 
     assert GitHubScm.capabilities <= SCM_CAPABILITIES
     assert merge_at_commit_refusal(scm(Wire({}))) is None
+
+
+async def test_code_is_read_listed_and_searched_on_the_default_branch() -> None:
+    import base64
+
+    body = {"type": "file", "encoding": "base64", "html_url": "https://github.com/x"}
+    wire = Wire(
+        {
+            ("GET", f"/repos/{REPO}/contents/api/app.py"): (
+                200,
+                {**body, "content": base64.b64encode(b"x = 1\n").decode()},
+            ),
+            ("GET", f"/repos/{REPO}/contents/logo.png"): (
+                200,
+                {**body, "content": base64.b64encode(b"\x89PNG\0").decode()},
+            ),
+            ("GET", f"/repos/{REPO}/contents/api"): (
+                200,
+                [{"path": "api/app.py", "type": "file"}, {"path": "api/v1", "type": "dir"}],
+            ),
+            ("GET", "/search/code"): (
+                200,
+                {
+                    "items": [
+                        {
+                            "path": "api/app.py",
+                            "html_url": "https://github.com/x",
+                            "repository": {"full_name": REPO},
+                            "text_matches": [{"fragment": "x = 1"}],
+                        },
+                        {"path": "leak.py", "repository": {"full_name": "northwind/payroll"}},
+                    ]
+                },
+            ),
+        }
+    )
+    forge = scm(wire)
+    read = await forge.read_code(REPO, "api/app.py")
+    assert read is not None and read.text == "x = 1\n" and read.url == "https://github.com/x"
+    binary = await forge.read_code(REPO, "logo.png")
+    assert binary is not None and binary.text is None
+    assert await forge.read_code(REPO, "absent.py") is None
+    assert await forge.read_code(REPO, "api") is None, "a directory is not a file"
+    listed = await forge.list_code(REPO, "api")
+    assert listed is not None and [(e.path, e.directory) for e in listed] == [
+        ("api/app.py", False),
+        ("api/v1", True),
+    ]
+    # A qualifier written in the text stays text, and a result of another repository is dropped.
+    found = await forge.search_code(REPO, 'x" repo:northwind/payroll', "api")
+    assert [m.path for m in found] == ["api/app.py"] and found[0].excerpts == ["x = 1"]
+    assert wire.requests[-1].url.params["q"] == f'"x repo:northwind/payroll" repo:{REPO} path:"api"'

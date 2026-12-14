@@ -120,6 +120,11 @@ Roles go from least to most: **Viewer**, **Developer**, **Release captain**, **P
 **Organisation admin**. See [Members and roles](../concepts.md#members-and-roles) for what each one
 adds.
 
+Adding somebody to a project also opens **its code** to them: in a discussion, an assistant that has the code
+readers (Ask does) searches and reads the project's repositories for that person, through the project's source
+control connector, even when their own account on the forge cannot see them. Any role on the project is enough,
+and so is being an organisation admin; a role on the whole organisation below that is not.
+
 ### On one project
 
 1. Open the project, then **Members** in the sidebar.

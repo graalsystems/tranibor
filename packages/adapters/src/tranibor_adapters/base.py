@@ -13,6 +13,9 @@ from typing import Any, Final, Literal, Protocol, runtime_checkable
 
 from tranibor_contracts import ContextPack, InboundEvent, ProjectConfig
 from tranibor_core.domain import (
+    CodeEntry,
+    CodeFile,
+    CodeMatch,
     ExecRef,
     ExecStatus,
     Fact,
@@ -266,6 +269,19 @@ class GatewayAdapter(Protocol):
 
 
 LlmGateway = GatewayAdapter
+
+
+@runtime_checkable
+class CodeReader(Protocol):
+    """What a source control that declares `read_code` answers (ADR 0300): the default branch of one
+    repository, read only. `None` is an absence; any other failure is raised, an outage is not an absence.
+    `search_code` is called only on an adapter that declares that capability too."""
+
+    capabilities: frozenset[str]
+
+    async def read_code(self, repo: str, path: str) -> CodeFile | None: ...
+    async def list_code(self, repo: str, path: str) -> list[CodeEntry] | None: ...
+    async def search_code(self, repo: str, text: str, path: str) -> list[CodeMatch]: ...
 
 
 @runtime_checkable

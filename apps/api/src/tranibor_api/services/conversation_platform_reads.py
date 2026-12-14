@@ -34,9 +34,20 @@ from tranibor_core.prompt_loop import LoopTool
 from ..db.models import AgentSessionRecord, HumanRequest, Organization, Run, WorkItem
 from ..errors import ApiError
 from ..mcp.caller import Caller
-from ..mcp.tools import TITLES_ARE_DATA, WORK_ITEM_IS_DATA, Context, Tool, ToolRefused, core_tools
+from ..mcp.tools import (
+    TITLES_ARE_DATA,
+    WORK_ITEM_IS_DATA,
+    Context,
+    Tool,
+    ToolRefused,
+    core_tools,
+    project_schema,
+)
 from ..tenant_host import org_base_url
 from .artifacts import SENT_BY_A2A, SENT_BY_PERSON
+from .conversation_code import CODE_READERS, CODE_SOURCES
+from .conversation_code import available as code_available
+from .conversation_code import tools as code_tools
 from .conversation_launches import person_of
 from .conversation_steps import TurnObserver, current, numbered
 from .human_assignee import assignee_of_the_request
@@ -57,6 +68,7 @@ READERS = (
     "get_pending_decision",
     "describe_workflow",
     "list_workflows",
+    *CODE_READERS,
 )
 #: What one call hands the model back, at most (characters).
 RESULT_MAX = 12_000
@@ -85,6 +97,11 @@ async def _context(session: AsyncSession, record: AgentSessionRecord) -> Context
         return None
     caller = Caller(person, None, frozenset({"mcp:read"}))
     return Context(session, caller, None, organisation.slug, await org_base_url(organisation.slug))
+
+
+def _readers(ctx: Context) -> list[Tool]:
+    """The door's readers, and those of the project's code, which the door has not (ADR 0300)."""
+    return [t for t in [*core_tools(ctx), *code_tools(project_schema(ctx))] if t.name in READERS]
 
 
 def _defaults(record: AgentSessionRecord, tool: Tool, project_id: str | None) -> dict[str, str]:
@@ -127,8 +144,9 @@ async def offered_with_titles(
     project_id = await _scope_project_id(session, record)
     tools: dict[str, LoopTool] = {}
     titles: dict[str, str] = {}
-    for tool in core_tools(ctx):
-        if tool.name not in READERS:
+    with_code = await code_available(ctx)
+    for tool in _readers(ctx):
+        if tool.name in CODE_READERS and not with_code:
             continue
         titles[PREFIX + tool.name] = tool.title
         schema = dict(tool.schema)
@@ -160,7 +178,7 @@ async def call(
     ctx = await _context(session, record)
     if ctx is None:
         return "error: you can no longer read this organisation's platform"
-    tool = next((t for t in core_tools(ctx) if PREFIX + t.name == name and t.name in READERS), None)
+    tool = next((t for t in _readers(ctx) if PREFIX + t.name == name), None)
     if tool is None:
         return f"error: unknown tool `{name}`"
     arguments = {**_defaults(record, tool, await _scope_project_id(session, record)), **arguments}
@@ -258,7 +276,32 @@ def _numbered(tool: str, structured: Any, arguments: Mapping[str, Any], console:
         return turn.number(
             "run", str(structured["run"]), title, _path(structured), title_key=phrase, params=params
         )
+    if tool in CODE_READERS and structured.get("repository"):
+        return _numbered_code(turn, tool, structured, arguments)
     return _numbered_list(turn, tool, structured, arguments, console.rstrip("/"))
+
+
+def _numbered_code(
+    turn: TurnObserver, tool: str, structured: dict[str, Any], arguments: Mapping[str, Any]
+) -> int:
+    """A file read is a source by its path, opened on the forge (the same file keeps its number); a search and
+    a listing are sources as the reads they were, without the words searched (ADR 0235 §5, ADR 0300)."""
+    repository = str(structured["repository"])
+    if tool == "read_code":
+        path = str(structured["path"])
+        shown = {"repository": repository.rsplit("/", 1)[-1], "path": path}
+        title = SOURCE_PHRASES[CODE_READ].format(**shown)
+        address = str(structured.get("url") or "")
+        return turn.number(
+            "document", f"code:{repository}:{path}", title, address, title_key=CODE_READ, params=shown
+        )
+    phrase = "ask.source.code_searched" if tool == "search_code" else "ask.source.code_listed"
+    params = {"repository": repository}
+    key = f"{tool}:{json.dumps(dict(arguments), sort_keys=True, default=str)}"
+    title = SOURCE_PHRASES[phrase].format(**params)
+    return turn.number(
+        "document", key, title, _path(structured), counted=False, title_key=phrase, params=params
+    )
 
 
 def _numbered_list(
@@ -291,6 +334,10 @@ def _numbered_list(
     return turn.number("work_item", key, title, url, counted=False, title_key=phrase, params=params)
 
 
+#: A file of a project's code. The three keys of code share `CODE_SOURCES`, by which what a document was made
+#: from names them (`artifact_provenance`).
+CODE_READ = f"{CODE_SOURCES}read"
+
 #: Key -> English text of every source title the server words itself (S63-94). The console's two catalogues
 #: must hold each one (`tests/test_source_title_keys.py`); `title` is built from these, so they cannot drift.
 SOURCE_PHRASES: dict[str, str] = {
@@ -310,6 +357,9 @@ SOURCE_PHRASES: dict[str, str] = {
     "ask.source.no_workflow_found": "No workflow found",
     "ask.source.project": "Project {project}",
     "ask.source.workflow_of": "How {project} works",
+    CODE_READ: "File {path} of {repository}",
+    "ask.source.code_searched": "Code search in {repository}",
+    "ask.source.code_listed": "Files of {repository}",
     "ask.source.changes_since": "What changed since {since}",
     "ask.source.changes": "What changed",
     # A run read by `summarize_run` (S63-113): `status` is the run's code (`succeeded`); the console says

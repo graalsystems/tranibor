@@ -10,7 +10,17 @@ from typing import Any
 
 from tranibor_adapters.errors import HeadMovedError
 from tranibor_contracts import InboundEvent
-from tranibor_core.domain import CheckRun, DiffFile, DiffSummary, PrRef, PrState, ReviewState
+from tranibor_core.domain import (
+    CheckRun,
+    CodeEntry,
+    CodeFile,
+    CodeMatch,
+    DiffFile,
+    DiffSummary,
+    PrRef,
+    PrState,
+    ReviewState,
+)
 
 from ...names import DeliveryEvent
 
@@ -22,7 +32,7 @@ class FakeScm:
     `push`) gives it a new one, a commit keeps the diff it was pushed with, and a merge names the
     commit it merges (ADR 0171)."""
 
-    capabilities: frozenset[str] = frozenset({"merge_at_commit"})
+    capabilities: frozenset[str] = frozenset({"merge_at_commit", "read_code", "search_code"})
 
     def __init__(self) -> None:
         self.branches: dict[str, dict[str, str]] = {}
@@ -47,10 +57,33 @@ class FakeScm:
         #: (repository, branch) → {path: content} written by `commit_files`, and the commits in order.
         self.files: dict[tuple[str, str], dict[str, str]] = {}
         self.commits: list[tuple[str, str, str, list[str]]] = []
+        #: repository → {path: text} of its default branch, scripted: what `read_code` and the others read.
+        self.code: dict[str, dict[str, str]] = {}
         # Scriptable hooks: a simulated Atlantis answers the `atlantis apply` comment.
         self.on_comment: list[Any] = []
 
     # ───────────────────────── scripting ─────────────────────────
+
+    async def read_code(self, repo: str, path: str) -> CodeFile | None:
+        text = self.code.get(repo, {}).get(path)
+        return (
+            None if text is None else CodeFile(path=path, text=text, url=f"https://forge.test/{repo}/{path}")
+        )
+
+    async def list_code(self, repo: str, path: str) -> list[CodeEntry] | None:
+        prefix = f"{path}/" if path else ""
+        under = [p.removeprefix(prefix).split("/") for p in self.code.get(repo, {}) if p.startswith(prefix)]
+        names = {(prefix + parts[0], len(parts) > 1) for parts in under}
+        return [CodeEntry(path=p, directory=d) for p, d in sorted(names)] or None
+
+    async def search_code(self, repo: str, text: str, path: str) -> list[CodeMatch]:
+        return [
+            CodeMatch(path=p, url=f"https://forge.test/{repo}/{p}", excerpts=[line])
+            for p, content in sorted(self.code.get(repo, {}).items())
+            if p.startswith(path)
+            for line in content.splitlines()
+            if text.lower() in line.lower()
+        ]
 
     def set_diff(self, repo: str, base: str, head: str, files: list[tuple[Any, ...]]) -> None:
         """`(path, additions, deletions)`, or `(path, additions, deletions, patch)` when a guarantee

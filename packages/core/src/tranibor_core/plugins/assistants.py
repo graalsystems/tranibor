@@ -65,6 +65,9 @@ PLATFORM_TOOLS = frozenset(
         "get_pending_decision",
         "describe_workflow",
         "list_workflows",
+        "search_code",
+        "list_code",
+        "read_code",
     )
 ) | {"knowledge_search", "knowledge_get", "knowledge_list", "web_search", "web_fetch"}
 #: The need name a launch's tools would collide with (`launch__<name>`, ADR 0158).

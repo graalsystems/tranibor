@@ -220,6 +220,30 @@ class DiffFile(Model):
     old_path: str | None = None
 
 
+class CodeFile(Model):
+    """A file of a repository on its default branch (ADR 0300). `text` is `None` when it holds no
+    text to read: a binary file, or one too large for the forge's read."""
+
+    path: str
+    text: str | None
+    url: str
+
+
+class CodeEntry(Model):
+    """One entry of a directory: a file, or a directory."""
+
+    path: str
+    directory: bool = False
+
+
+class CodeMatch(Model):
+    """A file a code search found, and the excerpts that matched."""
+
+    path: str
+    url: str
+    excerpts: list[str] = []
+
+
 class DiffSummary(Model):
     base: str | None = None
     head: str | None = None
