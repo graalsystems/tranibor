@@ -496,10 +496,8 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.assignee.group": "le groupe {group}", // lang: fr-ok
   "workflow.assignee.assignedTo": "Attribué à", // lang: fr-ok
   "workflow.assignee.reassigned": " (réattribué)", // lang: fr-ok
-  "workflow.assignee.search": "Rechercher des personnes", // lang: fr-ok
   "workflow.assignee.searchPlaceholder": "Rechercher par e-mail", // lang: fr-ok
   "workflow.assignee.person": "Personne", // lang: fr-ok
-  "workflow.assignee.nobody": "personne", // lang: fr-ok
   "workflow.assignee.groupLabel": "Groupe", // lang: fr-ok
   "workflow.assignee.both":
     "Avec les deux, la personne est sollicitée d'abord et le groupe peut répondre une fois le SLA dépassé.", // lang: fr-ok

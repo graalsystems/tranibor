@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { MemberPicker, ProjectPicker } from "@/components/pickers/directory";
 import { useState } from "react";
 import {
   PROJECT_ROLES,
@@ -9,7 +9,7 @@ import {
   ROLES,
   type Role,
 } from "@/components/members";
-import { Button, Input, Select } from "@/components/ui";
+import { Button, Select } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
 import type { Membership } from "@/lib/types";
@@ -33,12 +33,6 @@ export function InviteMemberForm({
 }) {
   const { t } = useMessages();
   const label = (role: Role) => t(ROLE_LABEL_KEYS[role]);
-  // The project picker of an invitation from the organisation: a list, not free text.
-  const projects = useQuery({
-    queryKey: ["projects", org],
-    queryFn: () => api.projects(org),
-    enabled: !project,
-  });
   const empty = { email: "", role: "contributor" as Role, project: project ?? "" };
   const [invite, setInvite] = useState(empty);
   const [busy, setBusy] = useState(false);
@@ -86,13 +80,15 @@ export function InviteMemberForm({
         <span className="text-xs text-ink-muted">
           {t("partsB.membersTable.email")}
         </span>
-        <Input
+        <MemberPicker
+          org={org}
+          by="email"
+          free
+          aria-label={t("partsB.membersTable.email")}
           value={invite.email}
-          onChange={(event) =>
-            setInvite((i) => ({ ...i, email: event.target.value }))
-          }
+          onChange={(email) => setInvite((i) => ({ ...i, email }))}
           placeholder="alice@example.org"
-          className="w-auto"
+          className="w-64"
         />
       </label>
       {!project && (
@@ -100,27 +96,21 @@ export function InviteMemberForm({
           <span className="text-xs text-ink-muted">
             {t("partsB.membersTable.scope")}
           </span>
-          <Select
+          <ProjectPicker
+            org={org}
+            aria-label={t("partsB.membersTable.scope")}
+            emptyLabel={t("partsB.membersTable.wholeOrg")}
             value={invite.project}
-            onChange={(event) =>
+            onChange={(chosen) =>
               setInvite((i) => ({
                 ...i,
-                project: event.target.value,
+                project: chosen,
                 role:
-                  event.target.value && i.role === "org_admin"
-                    ? "project_owner"
-                    : i.role,
+                  chosen && i.role === "org_admin" ? "project_owner" : i.role,
               }))
             }
-            className="w-auto"
-          >
-            <option value="">{t("partsB.membersTable.wholeOrg")}</option>
-            {(projects.data?.items ?? []).map((p) => (
-              <option key={p.slug} value={p.slug}>
-                {p.name ?? p.slug}
-              </option>
-            ))}
-          </Select>
+            className="w-64"
+          />
         </label>
       )}
       <label className="flex min-w-0 flex-col gap-1">

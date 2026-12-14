@@ -710,13 +710,13 @@
   {
     "id": "connector.cd.argocd",
     "title": "Promote through Argo CD",
-    "version": 1,
+    "version": 2,
     "audience": "operator",
     "applies_to": {
       "connector": "cd/argocd"
     },
     "link": null,
-    "reviewed": "2026-10-16",
+    "reviewed": "2026-12-13",
     "sections": [
       {
         "key": "before",
@@ -736,7 +736,7 @@
       {
         "key": "in_choregos",
         "title": "In Tranibor",
-        "markdown": "1. Project settings, Connectors, **CD**, type **Argo CD**.\n2. `gitops_repo`: `owner/repo`. `base_url`: the Argo CD server's address. `path_prefix` and `app_pattern`\n   if your layout differs from `apps/` and `{app}-{env}`.\n3. `token`: the API token, in the password field."
+        "markdown": "1. Project settings, Connectors, **CD**, type **Argo CD**.\n2. `gitops_repo`: `owner/repo`, or nothing when the project declares its GitOps repository. `base_url`: the Argo CD server's address. `path_prefix` and `app_pattern`\n   if your layout differs from `apps/` and `{app}-{env}`.\n3. `token`: the API token, in the password field."
       },
       {
         "key": "test",
@@ -754,7 +754,7 @@
     },
     "egress": [],
     "fields": {
-      "gitops_repo": "owner/repo of the GitOps repository the promotions are written to",
+      "gitops_repo": "owner/repo of the GitOps repository the promotions are written to; blank for the one the project declares",
       "base_url": "the Argo CD server's address",
       "app_pattern": "how an application is named, {app}-{env} by default",
       "path_prefix": "the directory of the applications in the GitOps repository, apps by default",
@@ -1243,13 +1243,13 @@
   {
     "id": "connector.ci.github-actions",
     "title": "Dispatch and follow GitHub Actions workflows",
-    "version": 1,
+    "version": 2,
     "audience": "project_owner",
     "applies_to": {
       "connector": "ci/github-actions"
     },
     "link": null,
-    "reviewed": "2026-11-20",
+    "reviewed": "2026-12-13",
     "sections": [
       {
         "key": "before",
@@ -1269,7 +1269,7 @@
       {
         "key": "in_choregos",
         "title": "In Tranibor",
-        "markdown": "1. Project settings, Connectors, **CI**, type **GitHub Actions**.\n2. `repo`, and `workflow` (the file name, for example `ci.yml`). `inputs`: the dispatch inputs, if the\n   workflow declares any."
+        "markdown": "1. Project settings, Connectors, **CI**, type **GitHub Actions**.\n2. `repo`: nothing to fill, it is the project's unless you name another. `workflow` (the file name, for example `ci.yml`). `inputs`: the dispatch inputs, if the\n   workflow declares any."
       },
       {
         "key": "test",
@@ -1289,7 +1289,7 @@
       "api.github.com"
     ],
     "fields": {
-      "repo": "owner/repo, picked from the repositories the App's installations show",
+      "repo": "blank for the project's repository; or another owner/repo, picked from the repositories the App's installations show",
       "workflow": "the workflow file to dispatch and read, for example ci.yml; empty reads every workflow",
       "inputs": "workflow_dispatch inputs sent with every trigger",
       "api_url": "https://api.github.com, or your GitHub Enterprise Server API"
@@ -3488,13 +3488,13 @@
   {
     "id": "connector.scm.github",
     "title": "Use GitHub for branches, pull requests and checks",
-    "version": 2,
+    "version": 3,
     "audience": "project_owner",
     "applies_to": {
       "connector": "scm/github"
     },
     "link": null,
-    "reviewed": "2026-11-12",
+    "reviewed": "2026-12-13",
     "sections": [
       {
         "key": "before",
@@ -3514,7 +3514,7 @@
       {
         "key": "in_choregos",
         "title": "In Tranibor",
-        "markdown": "1. Project settings, Connectors, **SCM**, type **GitHub (App)**.\n2. `repo`: pick the repository in the list (what the App's installations claimed by your organisation\n   see), or type `owner/repo` when the list cannot be read.\n3. `merge_queue`: true (the default) enqueues through the merge queue; `merge_method`: `SQUASH` (the\n   default), `MERGE` or `REBASE`."
+        "markdown": "1. Project settings, Connectors, **SCM**, type **GitHub (App)**.\n2. The repositories are the project's (*Settings, General*): the form lists them and says which ones the\n   App sees; there is nothing to pick. *Use another repository* names one for this connector alone, in the\n   list of what the App's installations claimed by your organisation see, or typed as `owner/repo`.\n3. `merge_queue`: true (the default) enqueues through the merge queue; `merge_method`: `SQUASH` (the\n   default), `MERGE` or `REBASE`."
       },
       {
         "key": "test",
@@ -3534,7 +3534,7 @@
       "api.github.com"
     ],
     "fields": {
-      "repo": "owner/repo, picked from the repositories the App's installations show",
+      "repo": "nothing to fill: the project's repositories; or another owner/repo, picked from the repositories the App's installations show",
       "merge_queue": "true to enqueue pull requests in the repository's merge queue",
       "merge_method": "MERGE, SQUASH or REBASE"
     },
@@ -3769,13 +3769,13 @@
   {
     "id": "connector.tracker.github-issues",
     "title": "Use GitHub Issues and Projects v2 as the board",
-    "version": 3,
+    "version": 4,
     "audience": "project_owner",
     "applies_to": {
       "connector": "tracker/github-issues"
     },
     "link": null,
-    "reviewed": "2026-11-12",
+    "reviewed": "2026-12-13",
     "sections": [
       {
         "key": "before",
@@ -3795,7 +3795,7 @@
       {
         "key": "in_choregos",
         "title": "In Tranibor",
-        "markdown": "1. Project settings, Connectors, **Tracker**, type **GitHub Issues + Projects v2**.\n2. `repo`: pick the repository in the list (what the App's installations claimed by your organisation\n   see), or type `owner/repo` when the list cannot be read.\n3. For a board: `org` and `project_number` (the number in the board's address).\n4. Label a ticket `agent-ready`: the platform starts one workflow per ticket."
+        "markdown": "1. Project settings, Connectors, **Tracker**, type **GitHub Issues + Projects v2**.\n2. `repo`: the project's repository, unless the issues live in another: then *Use another repository*, and\n   pick it in the list (what the App's installations claimed by your organisation\n   see), or type `owner/repo` when the list cannot be read.\n3. For a board: `org` and `project_number` (the number in the board's address).\n4. Label a ticket `agent-ready`: the platform starts one workflow per ticket."
       },
       {
         "key": "test",
@@ -3815,7 +3815,7 @@
       "api.github.com"
     ],
     "fields": {
-      "repo": "owner/repo, picked from the repositories the App's installations show",
+      "repo": "blank for the project's repository; or another owner/repo, picked from the repositories the App's installations show",
       "project_number": "the number in the Projects v2 board's address",
       "org": "the organisation that owns the Projects v2 board",
       "webhook_secret": "not used by the GitHub webhook endpoint: the App's own webhook secret is set on the platform"

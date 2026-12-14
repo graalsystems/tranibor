@@ -22,7 +22,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme", orgs: [{ slug: "acme", currency: "EUR" }], me: null }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
-  return { ...real, api: { ...real.api, costs: vi.fn(), orgCosts: vi.fn(), projects: vi.fn() } };
+  return { ...real, api: { ...real.api, costs: vi.fn(), orgCosts: vi.fn(), projects: vi.fn(), allProjects: vi.fn() } };
 });
 
 const row = (key: string, calls: number, eur: number) => ({ key, cost_usd: eur / 0.92, cost_eur: eur, runs: calls });
@@ -41,6 +41,7 @@ function answer(group = "day", filtre: { kind?: string } = {}): Promise<CostRepo
 async function renderSpend(project?: string) {
   params.current = new URLSearchParams(project ? { project } : {});
   vi.mocked(api.projects).mockResolvedValue({ items: [] } as never);
+  vi.mocked(api.allProjects).mockResolvedValue([] as never);
   vi.mocked(api.orgCosts).mockImplementation((_org, group, filtre) => answer(group, filtre));
   vi.mocked(api.costs).mockImplementation((_project, group, filtre) => answer(group, filtre));
   await act(async () => {

@@ -1,0 +1,193 @@
+# 0295 — An artifact belongs to a work item or to a person, keeps its source, and is shared by grant
+
+- **Status**: proposed, 2026-12-13 (product owner's request of the same day: "artifacts that can be shared,
+  produced by an agent or by Ask, as Claude and Onyx offer", and the five arbitrations recorded under
+  "Arbitrations"; story S95-01; accepted when the owner merges it)
+- **Concerns**: the `artifacts` table and two new ones (`artifact_heads`, `artifact_grants`), the object store's
+  keys, new routes under `/me/artifacts` and `/artifacts/{id}`, the house assistant's tools, the additive
+  `messages[].artifacts`, the console's Ask panel and a new Artifacts page, a new kind of personal notice, the
+  retention and the erasure by user; amends [ADR 0049](0049-an-artifact-is-typed-stored-and-traced.md) §1 and §3;
+  replaces §4 and §5 of ADR 0293 (pull request #3096, not merged) before any release carries them; builds on
+  [ADR 0081](0081-knowledge-base-rights.md) (grants),
+  [ADR 0114](0114-what-a-run-writes-after-reading-a-restricted-base-stays-restricted.md) (the restricted mark),
+  [ADR 0129](0129-an-artifact-says-how-it-is-shown.md),
+  [ADR 0134](0134-every-person-has-a-personal-space-conversations-are-durable.md),
+  [ADR 0230](0230-a-discussion-is-about-something-everything-a-project-or-a-work-item.md) §7,
+  [ADR 0237](0237-a-file-dropped-into-a-discussion-is-that-discussions-private-source.md) and
+  [ADR 0246](0246-a-person-is-told-in-person-by-a-link.md)
+
+## Context
+
+What the code holds on 2026-12-13:
+
+- **A ticket's artifacts are the right foundation.** ADR 0049 and ADR 0129 give a revision its type, its
+  version, a sha256 checked on every read, its producer and its bytes in the object store. But every row of
+  `artifacts` belongs to a work item, and only the members of its project read it.
+- **Nothing is shared.** No grant on an artifact, no link, no page of its own, no way to send something to a
+  colleague. A discussion is its owner's alone (ADR 0230 §7).
+- **Ask's first files went elsewhere.** Pull request #3096 (ADR 0293, S63-137) lets Ask lay out a pptx, docx or
+  xlsx from Markdown, and keeps the file as a discussion file (ADR 0237): a `KnowledgeDocument` with its bytes
+  in PostgreSQL, six exclusions so that it does not behave like a source, a digest salted with the discussion
+  and not checked when served, versions rebuilt in the browser by matching file names, a type read from the
+  extension. It is its owner's only, and is erased with the discussion after 90 days. Meanwhile the research
+  report of the same assistant is already an `ArtifactRecord` (ADR 0239). That makes five kinds of files on two
+  storage backends, and the newest one cannot be shared without moving its data.
+- **The file is kept, its source is not.** The Markdown Ask wrote survives only as a tool-call argument in the
+  model's history. Once the discussion is compressed, a revision starts from nothing; a person cannot export
+  the same content to another format.
+
+What the two products the owner named do, as read on 2026-12-13 (Onyx in its source, tags `v5.2.4` and `main`;
+Claude in its public documentation):
+
+- **Onyx Craft (5.2)** runs a coding agent in one sandbox per user and shares a live development server, relayed
+  on the product's own origin, with "only me" or "the whole organisation" as the two scopes. The shared
+  application stops when its author's sandbox sleeps, has no versions, and its generated script runs on the
+  product's origin in the reader's browser. Its `main` branch removes that design: files written from the chat,
+  with numbered versions, readable by whoever reads the chat.
+- **Claude** renders a page from a separate origin with no network, starts every artifact private, and shares
+  it with people, the organisation or a link, under an administrator's settings.
+- **Both give the reader what the author's rights put into the artifact.** Neither says so when sharing.
+
+## Decision
+
+1. **One concept, not two.** An artifact stays what ADR 0049 says: a revision of a named output. The named
+   output is held by **a work item** (unchanged) or by **a person** (new). No "document", "page" or "canvas"
+   is added beside it: one vocabulary of types, one set of viewers, one storage.
+2. **A person's output has a head.** A new table `artifact_heads` (`id`, `org_id`, `owner_user_id`, `name`,
+   `title`, `layout`, `origin`, `published_version`, `kept_at`) names the output; `origin` is the identifier of
+   the discussion that first wrote it, kept as text so that it outlives the discussion, and a head is unique
+   on owner, origin and name. Its revisions are rows of `artifacts` with `head_id` set and no work item (a
+   check holds exactly one of the two), unique on head and version. An inline value stays in the row and a
+   file's bytes go to the object store under `orgs/<org>/people/<user>/artifacts/<head>/<sha256>`, as ADR 0049
+   §3 says for a work item. Everything else of ADR 0049 holds unchanged: the
+   plain sha256 recomputed on every read, a version is a distinct content, a row never changes, the type is a
+   key of the contract's vocabulary, the producer is `assistant:<conversation>`. A work item's output has no
+   head until it is shared (point 14).
+3. **Only its owner reads it, and the database says so.** `artifact_heads` and the revisions it holds carry a
+   restrictive row-level policy keyed on the request's user, like a personal space (ADR 0134 §1). An
+   administrator, whatever their role, gets 404. A test fails if a route or a listing reads a person's
+   artifact without the function of point 8.
+4. **The source is the artifact; an Office file is an export.** Ask writes Markdown, and the revision is that
+   Markdown (type `markdown`, inline). `layout` (`document`, `slides` or `sheet`) says how it is laid out: a
+   fact of display, not a type (ADR 0129 §1). `GET /artifacts/{id}/versions/{n}/export?format=` renders a
+   `pptx`, `docx`, `xlsx` or `md` with ADR 0293's renderer (a child process, nothing fetched, never a formula).
+   An export is a pure function of the revision's digest, the format and the theme's accent: it is cached in
+   the object store beside the revision, has no row and no version, and is erased with its revision. The panel
+   previews the export with the Office viewers a ticket already uses, and shows the source beside it.
+5. **Two tools, whatever the format.** `write_artifact(name, layout, content)` creates an output or replaces
+   its content; `edit_artifact(name, old, new)` replaces one passage and makes the next version. A refused edit
+   answers with the current text, bounded, so that revising no longer depends on what the model's history
+   kept. They are offered as ADR 0293 §7 says (the house assistant, in a discussion that may write) and need
+   no confirmation card (its §6). Both definitions join the prefix of every turn: the story that adds them
+   records `tranibor_ask_tool_definition_tokens` before and after. `messages[].artifacts` (head, name, version)
+   replaces `messages[].files` of pull request #3096.
+6. **It lives as long as its discussion, unless it is kept.** An output nobody kept is erased with its
+   discussion and by its retention, as a dropped file is (ADR 0237 §6). **Keep** is the person's gesture, and
+   sharing keeps: `kept_at` is set, and the output then lives until its owner erases it or is erased (point
+   12). Erasing the discussion leaves what was kept; `origin` then names nothing a route can read. A
+   discussion holds at most 50 outputs, a revision at most 10 MiB (ADR 0293's bounds). The console lists a
+   person's kept artifacts, and those shared with them, on one page.
+7. **Shared by grant, inside the organisation.** `artifact_grants` (`head_id`, `subject_type`, `subject`,
+   `role`) has the shape of `knowledge_grants` (ADR 0081): the subject is a person, a group (ADR 0160), a
+   project or the organisation; the only role of this record is `viewer`. A reader is a signed-in member:
+   there is no address that works without a session, and nothing is served to anyone outside the organisation.
+8. **One function decides.** `artifact_access.readable(principal, head)` is the owner, or a grant that names
+   the person, one of their groups, a project they read or the organisation. Every route, MCP tool, listing
+   and search result goes through it. Removing a grant answers 404 at the next request: nothing is cached
+   between the grant and the read.
+9. **A reader sees the published version.** Sharing publishes one version (`published_version`). The versions
+   the owner writes afterwards are theirs alone until they publish again. A reader gets that revision (its
+   content, its exports, its digest), its producer and its provenance, and nothing else: not the discussion,
+   not the other versions, not the sources.
+10. **What it was made from is recorded, and shown before it is shared.** Each revision snapshots its
+    `provenance`: the references, never the content, of what the discussion had read when it was written
+    (knowledge bases, connectors called as the person, dropped files, the web), taken from the journal ADR
+    0235 §4 already keeps, and `restricted` when the discussion carried the restricted mark (ADR 0114). The
+    share dialog names them and says the plain fact: a reader gets what the artifact says, whatever their own
+    rights at the source. A restricted revision is shared only after a second confirmation that names the
+    restricted sources. An organisation setting `artifacts.sharing` (`all`, the default; `not_restricted`;
+    `off`) lets an administrator refuse more.
+11. **Told by a link, and audited.** Sharing with a person queues a personal notice of a new kind,
+    `artifact_shared` (ADR 0246: a reference and a link, never the content). A group, a project or the
+    organisation is not notified member by member. `artifact.keep`, `artifact.share`, `artifact.unshare`,
+    `artifact.publish` and `artifact.erase` each leave one audit row, and so does the first read of a version
+    by each reader (`artifact.read`): who, which head and version, never the content.
+12. **Erased with its owner.** The erasure by user (ADR 0133 §6) deletes the person's heads, revisions,
+    exports and grants, bytes first and rows after, as task artifacts are; their readers then get 404. Grants
+    that name an erased person go with them. The erasure by subject deletes the revisions whose provenance
+    names the subject.
+13. **Ask still runs no code.** A deliverable that needs data crunched, a chart computed or an existing file
+    edited is the work of a run (`run_task`, ADR 0239's pattern): the run writes its files in
+    `.tranibor/outputs/`, they are artifacts of its work item, and the same panel shows them.
+14. **A work item's output is shared the same way, later.** It gets a head when a person who reads the work
+    item shares it (story S95-11); until then the project's rights are the only door. A workflow may then
+    declare that an output is published to an audience when its step ends (S95-12, a contract change).
+15. **Editions.** Everything above is in the core, for its one organisation. The enterprise layer may add,
+    through the existing seams and with no licence check: a retention for kept artifacts, who may share with
+    the whole organisation, corporate templates for exports, and any door that reaches outside the
+    organisation.
+
+## Not decided here
+
+Each of these needs its own record before any code:
+
+- **Running a page.** HTML with scripts, Mermaid and charts need a frame that cannot reach the network, a
+  short-lived address for one revision, libraries served by the platform, and a separate origin for the
+  content. Story S95-10 writes that record after a security review. Until then nothing changes: an `html`
+  artifact is downloaded, never rendered.
+- **A link that works without a session.** Refused until the separate origin exists, and then an enterprise
+  setting, off by default.
+- **Editing by hand, comments, several authors.** The `viewer` role is the only one.
+- **Sharing a discussion.** ADR 0230 §7 stands: this record shares an output, never the discussion that wrote
+  it.
+- **Other assistants.** An installed assistant that writes artifacts needs a declaration in its manifest (a
+  contract change).
+- **Writing back** to a document connector (SharePoint, Confluence, a drive).
+
+## Arbitrations
+
+Decided by the product owner on 2026-12-13, on the author's recommendations:
+
+1. Pull request #3096 is reworked before it is merged, rather than merged and migrated.
+2. A kept or shared artifact outlives its discussion; one that is neither follows the discussion's retention.
+3. Sharing with members, groups, projects and the organisation is in the core; point 15 lists what is not.
+4. No public link in this record.
+5. The word stays *artifact*, extended, rather than a second concept.
+
+## Consequences
+
+- **Pull request #3096 changes before it merges.** Its renderer, its child process, its rules on what is
+  never fetched, its panel and its shared viewer stay. Its storage (§4) and its versions by file name (§5)
+  are replaced by points 2 to 6. Nothing was released, so no data moves.
+- One migration adds the two tables, `artifacts.head_id`, the nullable work item with its check, and the
+  policies; it is replayed down and up on PostgreSQL.
+- PostgreSQL holds no rendered file. The object store now holds what people decided to keep: the chart's
+  `backup.objectStore` is off by default ("backed up by whoever runs it"), and the upgrade notes say that a
+  deployment which lets people keep artifacts turns it on, or backs the bucket up itself, and sizes it.
+- The command line, the mobile screens and the embedded component show an artifact's name and a link until
+  they read `messages[].artifacts`.
+- Two more tool definitions in every Ask turn; their measured cost is in the story's row.
+- This record proves nothing by itself. Each story of stream S95 says what it proves and what it does not.
+
+## Alternatives discarded
+
+- **Keeping Ask's files as discussion files** (pull request #3096 as written). A table built for sources to
+  read, bent by six exclusions; a second digest, a second versioning and a second authorisation beside ADR
+  0049's; and a file that dies with its discussion cannot be shared.
+- **A work item per discussion in the personal space**, as the research report has one. A report comes out of
+  a run, which has a workflow and a state; a discussion has neither, and an invented work item would appear in
+  every count, board and purge that reads work items.
+- **A second concept with its own table.** Two vocabularies of types, two viewers, two erasures, and a ticket's
+  output that could never be shared like a discussion's.
+- **The rendered file as the artifact.** See the Context: the source is lost, and a change of format is a new
+  generation by the model.
+- **A live application served from a sandbox** (Onyx Craft 5.2). Its availability is its author's sandbox, it
+  has no versions, and it runs generated script on the product's origin. Its authors are removing it.
+- **A public link from the first version** (Claude). Without a separate origin and an administrator's setting
+  it would be the platform's first unauthenticated read of content.
+- **An interpreter inside the discussion's loop.** A second place where code runs, beside the runs that already
+  have a sandbox, an egress proxy and a cost cap.
+- **Readers always see the latest version.** The owner keeps working with Ask after sharing; a half-written
+  version would reach every reader as it is written.
+- **A grant on a revision.** A reader's address would change at every version, and a grant per version is a
+  list nobody reads.

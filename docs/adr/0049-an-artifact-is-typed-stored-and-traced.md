@@ -1,5 +1,7 @@
 # 0049 — An artifact is typed, stored and traced
 
+> **Amended by [ADR 0295](0295-an-artifact-belongs-to-a-work-item-or-to-a-person-keeps-its-source-and-is-shared-by-grant.md)** (2026-12-13, proposed): §1 and §3, a named output is held by a work item or by a person; a person's output has a head, is its owner's alone and is shared by grant. The digest, the versions and the object store are unchanged.
+
 - **Status**: accepted, 2026-10-12
 - **Concerns**: the artifact contract (`packages/contracts`, `artifact.schema.json`), the API and its
   object store, the runner's workspace, the work item page; builds on

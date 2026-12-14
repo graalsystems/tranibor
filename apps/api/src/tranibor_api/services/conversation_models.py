@@ -98,9 +98,15 @@ def _side_job_only(c: _Candidate) -> bool:
 
 
 def _alias_label(c: _Candidate) -> str:
-    """A tier alias with no display name of its own reads as the model it calls (`platform/standard` on
-    `anthropic/claude-sonnet-5` reads `Claude Sonnet 5`), never as the tier's word."""
-    if not c.named and c.upstream and _tier_word(c) is not None:
+    """What the person reads: the administrator's display name; else the provider's model when the gateway's
+    operator states it (`model_info.provider_model`: the upstream may be another gateway's alias, S63-140),
+    so `platform/standard` and `platform/claude-opus` read `Claude Sonnet 5.5` and `Claude Opus 5.5` alike;
+    else, for a tier alias, the upstream it calls, never the tier's word."""
+    if c.named:
+        return c.label
+    if stated := str(c.facts.get("provider_model") or "").strip():
+        return label_of(stated, None)
+    if c.upstream and _tier_word(c) is not None:
         return label_of(c.upstream, None)
     return c.label
 

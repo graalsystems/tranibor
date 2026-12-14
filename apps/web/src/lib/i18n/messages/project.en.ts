@@ -785,6 +785,11 @@ export const project = {
   "project.readiness.fix": "Fix",
   "project.connectorForm.implementation": "Implementation",
   "project.connectorForm.secrets": "Secrets — typed once, never shown again",
+  "project.connectorForm.fromProject": "The project's repositories. They are declared once, in its general settings.",
+  "project.connectorForm.repoVisible": "visible to the App",
+  "project.connectorForm.repoHidden": "not among the repositories the App was given",
+  "project.connectorForm.changeRepositories": "Change the project's repositories",
+  "project.connectorForm.otherRepository": "Use another repository for this connector",
   "project.connectorForm.save": "Save",
   "project.connectorCard.via": "via the Tranibor App on {account}",
   "project.connectorCard.notInstalled":

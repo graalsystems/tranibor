@@ -120,5 +120,6 @@ that follows from it. Rule since that day: nothing is ✅ without a test that fa
 | [S92](status/S92.md) | A desk where a small team works with agents: batch decisions, approvals that reach the person, delegation (ADRs 0268-0272) |
 | [S93](status/S93.md) | Knowledge at scale: an external index and per-document permissions (ADR 0291) |
 | [S94](status/S94.md) | Notices through open providers, routed by each project (ADR 0294) |
+| [S95](status/S95.md) | Artifacts a person holds, keeps and shares (ADR 0295) |
 | [owner review](status/owner-review.md) | The owner review of 2026-11-03 |
 | [—](status/outside-backlog.md) | Rows that are not backlog stories, named by their pull request |

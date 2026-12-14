@@ -93,8 +93,59 @@ async def test_each_answer_carries_what_its_turn_cost(
     assert usage["model"] == model and usage["tool_calls"] == 1
     assert usage["cost_usd"] is not None and usage["duration_s"] is not None
     assert usage["input_tokens"] >= 0 and usage["output_tokens"] >= 0
+    assert usage["model_calls"] == 2, "the call that asked for the tool and the one that answered"
+    assert usage["cache_read_tokens"] is not None and usage["cache_write_tokens"] is not None
     asking = next(m for m in read["messages"] if m["role"] == "user")
     assert asking["usage"] is None, "a question has no cost of its own"
+
+
+async def test_an_answer_shows_the_last_context_of_its_turn_and_the_providers_model(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+    ledger: Any,
+) -> None:
+    """S63-140: the turn's last `context.breakdown` row reaches the answer, and the model is the one the
+    operator states behind the gateway's alias, not the alias another gateway gave it."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import AgentSessionRecord, ModelCatalogueRow
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.agent_sessions import journal
+    from tranibor_api.services.model_catalogue import provider_model_of
+
+    conversation = await _conversation(client, admin, upstream)
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, conversation)
+        assert record is not None
+        row = (
+            await session.execute(
+                select(ModelCatalogueRow).where(
+                    ModelCatalogueRow.org_id == record.org_id, ModelCatalogueRow.model_name == record.model
+                )
+            )
+        ).scalar_one_or_none()
+        if row is None:
+            row = ModelCatalogueRow(org_id=record.org_id, model_name=record.model, updated_by="test")
+            session.add(row)
+        row.gateway_facts = {"provider_model": "anthropic/claude-sonnet-5-5"}
+        await session.flush()
+        assert await provider_model_of(session, record.org_id, "not-listed") is None
+    said = await client.post(f"{ME}/{conversation}/messages", json={"input": "Who is late?"})
+    assert said.status_code == 200, said.text
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, conversation)
+        assert record is not None
+        for call, total in ((1, 900), (2, 1000)):
+            sections = {"system": 100, "tools.mcp": total - 100}
+            at = f"2026-12-13T12:00:0{call}+00:00"
+            row_of = {"call": call, "at": at, "model": "m", "prompt_tokens": total, "sections": sections}
+            await journal(session, record, "context.breakdown", row_of)
+    read = (await client.get(f"{ME}/{conversation}")).json()
+    usage = next(m for m in read["messages"] if m["role"] == "assistant")["usage"]
+    assert usage["provider_model"] == "anthropic/claude-sonnet-5-5"
+    assert usage["context"]["call"] == 2 and usage["context"]["prompt_tokens"] == 1000
+    assert usage["context"]["sections"]["tools.mcp"] == 900
 
 
 def test_a_need_tool_and_a_connector_tool_are_titled_by_their_two_names() -> None:

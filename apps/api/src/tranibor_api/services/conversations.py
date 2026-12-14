@@ -442,7 +442,7 @@ async def _runner_turn(
         tool_calls=answer.usage.tool_calls,
         duration_s=round(time.monotonic() - began, 1),
     )
-    await journal(session, record, JOURNAL_USAGE, usage.model_dump())
+    await journal(session, record, JOURNAL_USAGE, usage.model_dump(exclude={"context"}))
     stamped = utcnow()
     record.last_activity_at = stamped
     record.retention_until = retention_until(record, stamped)
@@ -651,7 +651,7 @@ async def _book_turn(  # noqa: PLR0913 - the turn's settlement, field by field
     """One turn's ledger line, once: the gateway's spend when it shows the turn, else the loop's count
     marked `estimated`; then the key is revoked, and `turn.ended` and `turn.usage` are journaled."""
     from .costs import record_cost
-    from .model_catalogue import priced_spend
+    from .model_catalogue import priced_spend, provider_model_of
 
     if key_id in _BOOKED_KEYS or await _already_booked(session, record, number):
         return  # a retry, or a second settlement: the turn is booked
@@ -738,7 +738,11 @@ async def _book_turn(  # noqa: PLR0913 - the turn's settlement, field by field
                 **({"estimated": True} if estimated else {}),
             },
         )
-        await journal(session, record, JOURNAL_USAGE, _usage_of(record, spend, answer, began).model_dump())
+        usage = _usage_of(record, spend, answer, began)
+        usage.provider_model = (
+            await provider_model_of(session, record.org_id, record.model) or usage.provider_model
+        )
+        await journal(session, record, JOURNAL_USAGE, usage.model_dump(exclude={"context"}))
     finally:
         _BOOKED_KEYS.discard(key_id)  # in flight no more: the journal's `turn.ended` says it is booked
 
@@ -754,7 +758,10 @@ def _usage_of(
         model=record.model,
         provider_model=str(used[0]) if used else None,
         input_tokens=int(spend.tokens_in or (said.input_tokens if said else 0)),
+        cache_read_tokens=int(spend.tokens_cached),
+        cache_write_tokens=int(spend.tokens_cache_write),
         output_tokens=int(spend.tokens_out or (said.output_tokens if said else 0)),
+        model_calls=said.turns if said else None,
         tool_calls=said.tool_calls if said else 0,
         cost_usd=round(float(spend.cost_usd), 6),
         duration_s=round(time.monotonic() - began, 1) if began is not None else None,

@@ -8,6 +8,7 @@ import PinProjectAgentPage from "@/app/p/[slug]/agents/pin/page";
 import { creatableScopes, forkSlug, makeScopes, scopeLabel } from "@/components/agents/registry";
 import { api } from "@/lib/api";
 import type { Agent } from "@/lib/types";
+import { offered } from "./pick";
 
 /**
  * Agent governance in the console (S39-09b, ADR 0061). The console shows what the server decided
@@ -36,6 +37,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       forkAgent: vi.fn(),
       changeAgentScope: vi.fn(),
       projects: vi.fn().mockResolvedValue({ items: [{ slug: "dev" }, { slug: "ops" }], meta: { has_more: false } }),
+      allProjects: vi.fn().mockResolvedValue([{ slug: "dev" }, { slug: "ops" }]),
       projectAgents: vi.fn().mockResolvedValue({ items: [], meta: { has_more: false, next_cursor: null } }),
       implicitAgents: vi.fn().mockResolvedValue([]),
     },
@@ -145,7 +147,8 @@ describe("fork", () => {
     const scope = (await screen.findByLabelText("Scope")) as HTMLSelectElement;
     expect([...scope.options].map((o) => o.value)).toEqual(["project", "personal"]);
     // The Overview's memory search lists the projects too: the dialog's own list is the one read.
-    await within(screen.getByRole("dialog")).findByRole("option", { name: "dev" });
+    const project = within(screen.getByRole("dialog")).getByLabelText("Project");
+    await waitFor(() => expect(project).toHaveValue("dev"));
     fireEvent.change(screen.getByLabelText("Source version"), { target: { value: "2" } });
     expect((screen.getByLabelText("New slug") as HTMLInputElement).value).toBe("developer-dev");
     fireEvent.submit(screen.getByRole("form", { name: "Fork" }));
@@ -214,7 +217,10 @@ describe("change scope", () => {
     const panel = await screen.findByTestId("scope-panel");
     expect(panel.textContent).toContain("never runs in a project");
     fireEvent.change(screen.getByLabelText("Move to"), { target: { value: "project" } });
-    await within(panel).findByRole("option", { name: "ops" });
+    const project = within(panel).getByLabelText("Project");
+    await waitFor(() => expect(project).toHaveValue("dev"));
+    fireEvent.click(project);
+    expect(offered(project)).toEqual(["dev", "ops"]);
     fireEvent.click(screen.getByRole("button", { name: "Change scope" }));
     await waitFor(() => expect(api.changeAgentScope).toHaveBeenCalledWith("acme", "developer", { scope: "project", project: "dev" }));
   });

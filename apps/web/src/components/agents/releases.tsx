@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { ProjectPicker } from "@/components/pickers/directory";
+import { useAllProjects } from "@/lib/all-projects";
 import {
   useInfiniteQuery,
   useQuery,
@@ -193,11 +195,7 @@ export function LiveEvaluation({
   const client = useQueryClient();
   const spec = (agent.versions ?? []).find((v) => v.version === version)?.spec;
   const cases = (spec?.evals ?? []).filter((c) => c.live === true);
-  const projects = useQuery({
-    queryKey: ["projects", org],
-    queryFn: () => api.projects(org),
-    enabled: cases.length > 0,
-  });
+  const projects = useAllProjects(org, cases.length > 0);
   // Newest first: the first page holds the latest evaluation and the running ones, which is all this card reads.
   const evaluations = useQuery({
     queryKey: ["agent-evaluations", org, agent.slug, version],
@@ -212,7 +210,7 @@ export function LiveEvaluation({
   const [project, setProject] = useState("");
   const [error, setError] = useState<string | null>(null);
   if (cases.length === 0) return null;
-  const chosen = project || (projects.data?.items ?? [])[0]?.slug || "";
+  const chosen = project || (projects.data ?? [])[0]?.slug || "";
   const estimate = cases.reduce(
     (total, c) => total + Math.min(0.5, c.max_cost_usd ?? 0.25),
     0,
@@ -250,17 +248,13 @@ export function LiveEvaluation({
       <div className="flex flex-wrap items-end gap-2">
         <Field label={t("agents.trial.project")}>
           {(props) => (
-            <Select
+            <ProjectPicker
               {...props}
+              org={org}
+              always
               value={chosen}
-              onChange={(e) => setProject(e.target.value)}
-            >
-              {(projects.data?.items ?? []).map((p) => (
-                <option key={p.slug} value={p.slug}>
-                  {p.slug}
-                </option>
-              ))}
-            </Select>
+              onChange={setProject}
+            />
           )}
         </Field>
         <Button
