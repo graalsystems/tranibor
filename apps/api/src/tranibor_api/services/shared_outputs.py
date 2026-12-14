@@ -164,7 +164,7 @@ async def share_output(
     another one, which `publish_version` publishes."""
     item = await work_item_access.readable_item(session, principal, item_id)
     organisation = await _organisation_of(session, principal, item)
-    await work_item_access.hold_for_a_copy(session, item)
+    await work_item_access.hold_for_a_copy(session, item.id)
     asked = await _chosen(session, item, ref, share.version)
     held = [
         each
@@ -309,7 +309,7 @@ async def publish_version(
     await _organisation_of(session, principal, item)
     if not (await person_artifacts.shown(session, head)).shared:
         raise artifact_grants.shared_with_nobody()
-    await work_item_access.hold_for_a_copy(session, item)
+    await work_item_access.hold_for_a_copy(session, item.id)
     row = await revision(session, item.id, f"{head.name}@{version}")
     _refuse_what_is_not_shared(row)
     await artifact_grants.refuse_before_copying(

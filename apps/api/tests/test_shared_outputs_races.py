@@ -32,6 +32,8 @@ from .kits.shared_outputs import (
     OTHER,
     OWNER,
     READER,
+    V1,
+    V2,
     Enter,
     Ticket,
     a_ticket,
@@ -383,26 +385,33 @@ async def test_a_publication_and_the_erasure_at_once_leave_no_copy(
         assert await copies() == [] and store.objects == {}
 
 
+@pytest.mark.parametrize("moment", ["before its rows", "after its rows"])
 async def test_the_erasure_of_one_version_sees_the_copy_its_owner_is_confirming(
     client: AsyncClient,
     enter: Enter,
     ticket: Ticket,
     store: FakeObjectStore,
     monkeypatch: pytest.MonkeyPatch,
+    moment: str,
 ) -> None:
     """The owner confirms a copy whose ticket was marked since, which writes the same version again as a
-    restricted one, from the artifact's own route; the erasure of that version waits, and takes both."""
+    restricted one, from the artifact's own route; the erasure of that version waits, and takes both
+    revisions of it."""
     from tranibor_api.db.session import session_scope
     from tranibor_api.services import artifact_grants, person_artifacts
 
     owner = await enter(OWNER)
     await enter(READER)
     await enter(OTHER)
-    await output(ticket, name="out")
-    head = await shared(owner, ticket, READER, "out")
+    await output(ticket, V1, name="out")
+    await output(ticket, V2, name="out")
+    head = await shared(owner, ticket, READER, "out", version=1)
+    for version in (2, 1):  # both are copied, and the first is read again
+        published = await owner.post(f"{API}/artifacts/{head}/publish", json={"source_version": version})
+        assert published.status_code == 200, published.text
     await restricted_base(client, OWNER)
     await mark(ticket, "hr")
-    granted = artifact_grants.share
+    granted, restated = artifact_grants.share, person_artifacts.restated
     erasing: list[asyncio.Task[None]] = []
 
     async def erase_version_1() -> None:
@@ -416,12 +425,20 @@ async def test_the_erasure_of_one_version_sees_the_copy_its_owner_is_confirming(
         await _waiting()
         return answer
 
-    monkeypatch.setattr(artifact_grants, "share", then_an_erasure)
+    async def after_an_erasure_started(*args: Any) -> Any:
+        erasing.append(asyncio.create_task(erase_version_1()))
+        await _waiting()
+        return await restated(*args)
+
+    if moment == "before its rows":  # the head is held, and is written twice after this
+        monkeypatch.setattr(person_artifacts, "restated", after_an_erasure_started)
+    else:
+        monkeypatch.setattr(artifact_grants, "share", then_an_erasure)
     body = {"subject_type": "user", "subject": OTHER, "version": 1, "confirm_restricted": True}
     confirmed = await owner.post(f"{API}/artifacts/{head}/grants", json=body)
     assert confirmed.status_code == 201, confirmed.text
     await erasing[0]
-    assert await copies() == [] and await _revisions(head) == []
+    assert [row.source_version for row in await _revisions(head)] == [2]
 
 
 async def test_a_gesture_that_waits_for_the_erasure_of_its_artifact_finds_none(

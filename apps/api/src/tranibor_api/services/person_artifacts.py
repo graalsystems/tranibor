@@ -1154,7 +1154,10 @@ async def keep_head(
 async def lock_head(session: AsyncSession, head: ArtifactHead) -> None:
     """Holds the head until the transaction ends, and reads it again: sharing, unsharing and publishing one
     artifact happen one after the other, so that a share and the removal of the last grant cannot leave a
-    grant with nothing published. 404 for one that was erased meanwhile. SQLite has one writer already."""
+    grant with nothing published. 404 for one that was erased meanwhile. A copy's work item is held first,
+    against its erasure (`work_item_access.hold_for_a_copy`). SQLite has one writer already."""
+    if head.source_work_item_id is not None:
+        await work_item_access.hold_for_a_copy(session, head.source_work_item_id)
     held = await session.execute(
         select(ArtifactHead)
         .where(ArtifactHead.id == head.id)
@@ -1375,8 +1378,9 @@ async def erase_copies(
     them. `BytesNotErasedError` (502) when the store refuses, before any row goes: call it BEFORE the rows of
     the work item are deleted, since deleting the work item itself takes the heads with it.
 
-    The work items are held first (`work_item_access.hold_for_erasure`), then the heads: a copy being made is
-    waited for, and is seen; one that comes later waits for this transaction, and finds what it left."""
+    The work items are held before the heads are selected (`work_item_access.hold_for_erasure`): whoever
+    makes, shares or publishes a copy holds its work item too, so what is under way is waited for and seen,
+    and what comes later waits for this transaction and finds what it left."""
     async with in_platform_scope(session):
         await work_item_access.hold_for_erasure(session, [*work_items, *(item for item, _, _ in revisions)])
         whole = await _copies(session, ArtifactHead.source_work_item_id.in_(sorted(set(work_items))))
@@ -1394,9 +1398,9 @@ async def erase_copies(
 
 
 async def _copies(session: AsyncSession, named: Any) -> list[ArtifactHead]:
-    """Those heads, held: a publication that is under way ends before their revisions are read."""
-    query = select(ArtifactHead).where(named).order_by(ArtifactHead.id).with_for_update()
-    return list((await session.execute(query.execution_options(populate_existing=True))).scalars())
+    return list(
+        (await session.execute(select(ArtifactHead).where(named).order_by(ArtifactHead.id))).scalars()
+    )
 
 
 async def _erase_versions(

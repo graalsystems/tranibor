@@ -199,7 +199,9 @@ Claude in its public documentation):
       one work item per person.
     - **Erased with its work item**: deleting the work item or its project takes the copies with it, by foreign
       key; the erasures that start from a work item call `person_artifacts.erase_copies`, which deletes the
-      copies' bytes first. A retention that clears a work item's old artifacts does not: a shared copy is kept
+      copies' bytes first. A share and an erasure of the same work item happen one after the other: each
+      holds the work item's row before anything else of it, so the erasure sees the copy or the share finds
+      nothing to copy. A retention that clears a work item's old artifacts does not: a shared copy is kept
       (point 6).
 15. **Editions.** Everything above is in the core, for its one organisation. The enterprise layer may add,
     through the existing seams and with no licence check: a retention for kept artifacts, who may share with
