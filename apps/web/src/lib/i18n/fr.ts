@@ -99,7 +99,13 @@ export const fr: Messages = {
   "ask.copyFailed": "Copie impossible : sélectionnez le texte", // lang: fr-ok
   "ask.details": "Détails de cette réponse", // lang: fr-ok
   "ask.detailsModel": "Modèle", // lang: fr-ok
+  "ask.detailsCalls": "Appels", // lang: fr-ok
   "ask.detailsTokensIn": "Jetons en entrée", // lang: fr-ok
+  "ask.detailsCacheRead": "lus dans le cache", // lang: fr-ok
+  "ask.detailsCacheWrite": "écrits dans le cache", // lang: fr-ok
+  "ask.detailsUncached": "hors cache", // lang: fr-ok
+  "ask.detailsContext": "Contexte au dernier appel", // lang: fr-ok
+  "ask.detailsContextNote": "Le total est exact ; sa répartition est estimée.", // lang: fr-ok
   "ask.detailsTokensOut": "Jetons en sortie", // lang: fr-ok
   "ask.detailsTools": "Outils appelés", // lang: fr-ok
   "ask.detailsCost": "Coût", // lang: fr-ok

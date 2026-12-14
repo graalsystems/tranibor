@@ -5260,6 +5260,14 @@ stories:
     size: M
     depends_on: [S63-118]
     notes: "The allowed write operations of a reached connector as proposals the person confirms, run as the person."
+  - id: S63-140
+    title: "contract(api), feat(api,web): an answer's details show the cache, the calls and the context, and models read by their provider's name"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-128]
+    notes: "`AgentTurnUsage` gains `cache_read_tokens`, `cache_write_tokens`, `model_calls` and `context` (a `ContextBreakdown`); the model list and the details name `model_info.provider_model`."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64
