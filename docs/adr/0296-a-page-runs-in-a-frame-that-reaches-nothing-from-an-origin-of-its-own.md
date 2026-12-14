@@ -3,7 +3,8 @@
 - **Status**: proposed, 2026-12-13 (story S95-10, asked for by
   [ADR 0295](0295-an-artifact-belongs-to-a-work-item-or-to-a-person-keeps-its-source-and-is-shared-by-grant.md)
   "Not decided here"; a design review on paper, whose findings are listed below; accepted when the owner
-  merges it)
+  merges it). On 2026-12-14 the owner agreed to one more host per deployment that runs pages (point 3) and
+  asked for the target design at once, without an interim one
 - **Concerns**: the `html` and `mermaid` artifact types, a new content origin of the deployment
   (`TRANIBOR_CONTENT_ORIGIN`, the chart's `contentOrigin`), the routes that serve one revision as a page and
   the route that mints its address, the libraries the platform serves to that page, the console's
