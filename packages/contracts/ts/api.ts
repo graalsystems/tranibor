@@ -5760,7 +5760,7 @@ export type Org = {
   start_workflows?: "person" | "bound";
   /** which revisions of an artifact a person holds may be shared (S95-05, ADR 0295 §10), the organisation setting `artifacts.sharing`: `all` (the default), `not_restricted` (only a revision that is not restricted) or `off` (none). Read on every share, every publish and every read of a shared artifact (S95-06): turning it down stops what was shared before, and the grants stay. */
   artifacts_sharing?: "all" | "not_restricted" | "off";
-  /** whether a page or a diagram a model wrote runs in the console's frame (S95-15, ADR 0296 point 3), the organisation setting `artifacts.pages`: `on` (the default, where the deployment declares a content origin) or `off` (an `html` artifact is a download and a `mermaid` one is text). Read when a page's address is asked for and at every request for the page: turning it off stops an address already given. A stored value that is neither is `off`. */
+  /** whether a page or a diagram a model wrote runs in the console's frame (S95-15, ADR 0296 point 11), the organisation setting `artifacts.pages`: `on` (the default, where the deployment declares a content origin) or `off` (an `html` artifact is a download and a `mermaid` one is text). Read when a page's address is asked for and at every request for the page: turning it off stops an address already given. A stored value that is neither is `off`. */
   artifacts_pages?: "on" | "off";
   /** the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins. */
   language?: "en" | "fr" | null;
@@ -5789,7 +5789,7 @@ export type OrgUpdate = {
   start_workflows?: "person" | "bound" | null;
   /** which revisions of a person's artifacts may be shared (S95-05, ADR 0295 §10); org_admin only (403 otherwise). Absent: unchanged; `all`, `not_restricted` or `off`: the choice; null: back to the default, `all`. Audited in `org.update`. */
   artifacts_sharing?: "all" | "not_restricted" | "off" | null;
-  /** whether a page or a diagram runs in the console's frame (S95-15, ADR 0296 point 3); org_admin only (403 otherwise). Absent: unchanged; `on` or `off`: the choice; null: back to the default, `on`. Audited in `org.update`. */
+  /** whether a page or a diagram runs in the console's frame (S95-15, ADR 0296 point 11); org_admin only (403 otherwise). Absent: unchanged; `on` or `off`: the choice; null: back to the default, `on`. Audited in `org.update`. */
   artifacts_pages?: "on" | "off" | null;
   /** the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`. */
   language?: "en" | "fr" | null;

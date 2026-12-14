@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The organisation setting `artifacts.pages` (S95-15, ADR 0296 point 3): whether a page or a diagram a model
+"""The organisation setting `artifacts.pages` (S95-15, ADR 0296 point 11): whether a page or a diagram a model
 wrote runs in the console's frame.
 
 `PATCH /orgs/{org}` with `artifacts_pages`: `on` (the default) or `off`, `null` for the default. Its

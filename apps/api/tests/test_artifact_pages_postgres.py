@@ -27,6 +27,7 @@ from .kits.artifact_pages import (
     Enter,
     a_page,
     a_runs_output,
+    an_organisation,
     ask,
     ask_item,
     opened,
@@ -106,3 +107,24 @@ async def test_the_database_alone_closes_the_address_of_another_person(
     assert (await opened(client, stolen)).status_code == 404
     monkeypatch.setattr(artifact_access, "readable", lambda *_, **__: "owner")
     assert (await opened(client, stolen)).status_code == 404
+
+
+async def test_the_resolvers_session_sees_the_persons_organisations_and_no_other(
+    client: AsyncClient, people: Enter, page_store: FakeObjectStore
+) -> None:
+    """The person is read under the platform's scope, since nobody is known yet: it does not outlive that."""
+    from sqlalchemy import select
+    from tranibor_api.config import get_settings
+    from tranibor_api.content import tokens
+    from tranibor_api.db.models import Organization
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.deps import principal_of_session
+
+    await an_organisation("southwind")
+    page = tokens.read(token_of(await ask(await people(OWNER), await a_page(page_store))), get_settings())
+    assert page is not None
+    seen = select(Organization.slug).order_by(Organization.slug)
+    async with session_scope(orgs="*") as session:
+        assert {"northwind", "southwind"} <= set((await session.execute(seen)).scalars())
+        assert await principal_of_session(session, page.user_id, page.session_id) is not None
+        assert list((await session.execute(seen)).scalars()) == ["northwind"]
