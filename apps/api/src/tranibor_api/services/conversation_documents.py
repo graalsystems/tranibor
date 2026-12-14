@@ -71,22 +71,22 @@ _NAME_PROPERTY: Final = {"type": "string", "minLength": 1, "maxLength": NAME_MAX
 
 
 def _libraries() -> str:
-    """The addresses a page may load, as the manifest lists them: the first file of each name."""
+    """The addresses a page may load, as the manifest lists them: the first file of each library."""
     first = {library.name: library for library in reversed(list(libraries.shipped().values()))}
-    return ", ".join(sorted(f"/libs/{library.file} ({library.name})" for library in first.values()))
+    return ", ".join(sorted(f"/libs/{library.file}" for library in first.values()))
 
 
 WRITE_TOOL: Final = LoopTool(
     WRITE_ARTIFACT,
     "Write a document the person keeps: previewed beside the discussion, downloaded as PowerPoint, Word, "
     "Excel or Markdown. Use it when they ask for a deck, a document, a spreadsheet, a page or a diagram, "
-    "not for an answer they only read. `content` is the whole text, in Markdown for a document, slides or "
-    "a sheet. slides: each `#` heading is a slide (the "
+    "not for an answer they only read. `content` is the whole text, in Markdown except for a page or a "
+    "diagram. slides: each `#` heading is a slide (the "
     "first is the cover), a few short bullets or one table each, a `>` quote is speaker notes. sheet: "
     "only tables are kept, one sheet per table, named by the heading above it. No images, charts, "
-    "templates or formulas in these three. page: one whole HTML file with its own CSS, script and data, "
-    "for a dashboard, a chart or something to try out; it has no network, storage, form or link out, and "
-    f"its only external scripts are {_libraries()}. diagram: Mermaid source alone. No `[1]` source "
+    "templates or formulas in these three. page: one HTML file with its CSS, script and data inside (a "
+    "dashboard, a chart, a small tool): no network, storage, form or link out, and the only scripts it "
+    f"loads are {_libraries()}. diagram: Mermaid source alone. No `[1]` source "
     "numbers: name the sources in words. The same name again replaces the content; to change part of it, "
     "use edit_artifact.",
     {

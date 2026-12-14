@@ -205,9 +205,11 @@ async def test_the_matrix_of_a_runs_page(
     await a_runs_output(page_store, project, item, name="flow", type_="mermaid", data=DIAGRAM)
     member = await people(READER, org_role=None, projects={project["slug"]: "viewer"})
     outsider = await people(OWNER, org_role=None)
-    for person, expected in ((client, 200), (member, 200), (outsider, 403)):
+    # A member of the organisation and of no project: 403, or 404 where the database hides the project.
+    for person, expected in ((client, {200}), (member, {200}), (outsider, {403, 404})):
         read = await person.get(f"{API}/work-items/{item['id']}/artifacts/dashboard")
-        assert (await ask_item(person, item["id"])).status_code == read.status_code == expected
+        assert read.status_code in expected
+        assert (await ask_item(person, item["id"])).status_code == read.status_code
     async with another_browser(client) as nobody:
         assert (await ask_item(nobody, item["id"])).status_code == 401
     for ref in ("absent", "dashboard@2"):

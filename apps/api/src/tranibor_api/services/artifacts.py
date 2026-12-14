@@ -154,7 +154,9 @@ async def _record(  # noqa: PLR0913 - one row, field by field, keyword-only
         raise ValueError(f"artifact `{name}`: held by a work item or by a person's head, one of the two")
     for _ in range(_ROUNDS):
         previous = await _latest_held(session, item=item, head_id=head_id, name=name)
-        if previous is not None and previous.digest == digest:
+        # A person's text written as a document, then as a diagram, is two versions (S95-15): one is drawn.
+        same = item is not None or (previous is not None and previous.type == type_)
+        if previous is not None and previous.digest == digest and same:
             return previous
         row = ArtifactRecord(
             org_id=org_id,
