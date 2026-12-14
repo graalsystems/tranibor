@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { MemberPicker } from "@/components/pickers/directory";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
-import { peopleOf } from "@/components/members";
 import {
   Alert,
   Button,
@@ -15,7 +15,6 @@ import {
   Field,
   Input,
   ReadState,
-  Select,
   Table,
   TBody,
   TD,
@@ -26,7 +25,6 @@ import {
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
-import { useMemberPicker } from "@/lib/member-pages";
 import type { OrgGroup, OrgGroupMember } from "@/lib/types";
 import { SourceBadge } from "./source-badge";
 
@@ -339,18 +337,11 @@ function AddMember({
   inGroup: OrgGroupMember[];
   onChange: () => Promise<void>;
 }) {
-  // The person is searched on the server (`q`) and the select shows its first page (ADR 0206). Who is already in the group
-  // is left out of that page here, so a group that holds the first 200 people still finds the others by searching.
   const { t } = useMessages();
-  const [search, setSearch] = useState("");
-  const memberships = useMemberPicker(org, search.trim());
   const [chosen, setChosen] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const already = new Set(inGroup.map((m) => m.user_id));
-  const candidates = peopleOf(memberships.rows).filter(
-    (p) => p.userId && !already.has(p.userId),
-  );
+  const already = inGroup.map((m) => m.user_id);
 
   async function add() {
     setBusy(true);
@@ -368,10 +359,6 @@ function AddMember({
 
   return (
     <Card title={t("admin.group.addTitle")}>
-      <ReadState
-        lecture={memberships}
-        quoi={t("admin.group.readingOrgMembers")}
-      />
       <form
         className="flex flex-wrap items-end gap-3"
         onSubmit={(event) => {
@@ -379,35 +366,18 @@ function AddMember({
           if (chosen && !busy) void add();
         }}
       >
-        <Field label={t("admin.group.search")} className="min-w-48">
+        <Field label={t("admin.group.memberOfOrg")} className="min-w-72">
           {(props) => (
-            <Input
+            <MemberPicker
               {...props}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              org={org}
+              by="user_id"
+              data-testid="member-choice"
+              except={already}
+              value={chosen}
+              onChange={setChosen}
               placeholder={t("admin.group.searchPlaceholder")}
             />
-          )}
-        </Field>
-        <Field label={t("admin.group.memberOfOrg")} className="min-w-64">
-          {(props) => (
-            <Select
-              {...props}
-              value={chosen}
-              onChange={(event) => setChosen(event.target.value)}
-              data-testid="member-choice"
-            >
-              <option value="">
-                {candidates.length
-                  ? t("admin.group.choose")
-                  : t("admin.group.everyoneIn")}
-              </option>
-              {candidates.map((person) => (
-                <option key={person.userId} value={person.userId}>
-                  {person.email}
-                </option>
-              ))}
-            </Select>
           )}
         </Field>
         <Button tone="primary" type="submit" disabled={!chosen || busy}>

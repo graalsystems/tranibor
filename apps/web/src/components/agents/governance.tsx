@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ProjectPicker } from "@/components/pickers/directory";
+import { useAllProjects } from "@/lib/all-projects";
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -188,13 +190,9 @@ export function ForkDialog({
   const [version, setVersion] = useState(String(agent.latest_version));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const projects = useQuery({
-    queryKey: ["projects", org],
-    queryFn: () => api.projects(org),
-    enabled: open && scopes.includes("project"),
-  });
+  const projects = useAllProjects(org, open && scopes.includes("project"));
   const chosen: MakeScope = scope || scopes[0] || "personal";
-  const projectSlug = project || (projects.data?.items ?? [])[0]?.slug || "";
+  const projectSlug = project || (projects.data ?? [])[0]?.slug || "";
   const proposed = forkSlug(agent.slug, chosen, projectSlug, me?.email);
   const shownSlug = slugTouched ? slug : proposed;
 
@@ -258,17 +256,13 @@ export function ForkDialog({
         {chosen === "project" && (
           <Field label={t("agents.trial.project")}>
             {(props) => (
-              <Select
+              <ProjectPicker
                 {...props}
+                org={org}
+                always
                 value={projectSlug}
-                onChange={(e) => setProject(e.target.value)}
-              >
-                {(projects.data?.items ?? []).map((p) => (
-                  <option key={p.slug} value={p.slug}>
-                    {p.slug}
-                  </option>
-                ))}
-              </Select>
+                onChange={setProject}
+              />
             )}
           </Field>
         )}
@@ -344,12 +338,8 @@ export function ScopePanel({ org, agent }: { org: string; agent: Agent }) {
   const [project, setProject] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
-  const projects = useQuery({
-    queryKey: ["projects", org],
-    queryFn: () => api.projects(org),
-    enabled: to === "project",
-  });
-  const projectSlug = project || (projects.data?.items ?? [])[0]?.slug || "";
+  const projects = useAllProjects(org, to === "project");
+  const projectSlug = project || (projects.data ?? [])[0]?.slug || "";
   if (scope === "platform" || agent.can?.manage !== true) return null;
 
   async function change() {
@@ -405,17 +395,13 @@ export function ScopePanel({ org, agent }: { org: string; agent: Agent }) {
         {to === "project" && (
           <Field label={t("agents.trial.project")}>
             {(props) => (
-              <Select
+              <ProjectPicker
                 {...props}
+                org={org}
+                always
                 value={projectSlug}
-                onChange={(e) => setProject(e.target.value)}
-              >
-                {(projects.data?.items ?? []).map((p) => (
-                  <option key={p.slug} value={p.slug}>
-                    {p.slug}
-                  </option>
-                ))}
-              </Select>
+                onChange={setProject}
+              />
             )}
           </Field>
         )}

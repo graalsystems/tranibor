@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { EmailsPicker } from "@/components/pickers/directory";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
@@ -146,37 +147,27 @@ function OwnConnector({
   );
 }
 
-/** `a@x.dev, b@x.dev` into addresses, dropping blanks. */
-export function parseEmails(text: string): string[] {
-  return text
-    .split(/[,\n;]/)
-    .map((part) => part.trim())
-    .filter(Boolean);
-}
-
 function NotifyForm({ slug, project }: { slug: string; project: ProjectDto }) {
   const { t } = useMessages();
   const notify = (project.config as ProjectConfigValue).notify ?? {};
   const { patch, pending, message, error } = useProjectConfigPatch(slug);
   const [channel, setChannel] = useState(notify.slack_channel ?? "");
-  const [emails, setEmails] = useState((notify.emails ?? []).join(", "));
-  const invalid = parseEmails(emails).filter(
+  const [emails, setEmails] = useState(notify.emails ?? []);
+  const invalid = emails.filter(
     (e) => !/^[^@\s]+@[^@\s]+$/.test(e),
   );
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        const list = parseEmails(emails);
         // The form is not remounted by the save (that would drop its "saved" status): show what was kept.
         setChannel(channel.trim());
-        setEmails(list.join(", "));
         void patch(
           (latest) => ({
             notify: {
               ...latest.notify,
               slack_channel: channel.trim() || undefined,
-              emails: list.length > 0 ? list : undefined,
+              emails: emails.length > 0 ? emails : undefined,
             },
           }),
           { saved: t("project.notifications.saved") },
@@ -210,11 +201,12 @@ function NotifyForm({ slug, project }: { slug: string; project: ProjectDto }) {
             }
           >
             {(p) => (
-              <Input
+              <EmailsPicker
                 {...p}
+                org={project.org}
                 value={emails}
-                placeholder="po@acme.dev, lead@acme.dev"
-                onChange={(e) => setEmails(e.target.value)}
+                placeholder="po@acme.dev"
+                onChange={setEmails}
               />
             )}
           </Field>

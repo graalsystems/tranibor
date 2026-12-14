@@ -360,17 +360,13 @@ export const partsA: Record<keyof typeof english, string> = {
   "partsA.knowledgeAccess.kind.email": "un e-mail", // lang: fr-ok
   "partsA.knowledgeAccess.kind.group": "un groupe", // lang: fr-ok
   "partsA.knowledgeAccess.kind.project": "un projet", // lang: fr-ok
-  "partsA.knowledgeAccess.searchMembers": "Rechercher des membres", // lang: fr-ok
-  "partsA.knowledgeAccess.searchByEmail": "Rechercher par e-mail", // lang: fr-ok
   "partsA.knowledgeAccess.member": "Membre", // lang: fr-ok
-  "partsA.knowledgeAccess.chooseMemberNarrow":
-    "Choisir un membre (tapez pour réduire la liste)", // lang: fr-ok
   "partsA.knowledgeAccess.chooseMember": "Choisir un membre", // lang: fr-ok
   "partsA.knowledgeAccess.project": "Projet", // lang: fr-ok
   "partsA.knowledgeAccess.chooseProject": "Choisir un projet", // lang: fr-ok
   "partsA.knowledgeAccess.email": "Adresse e-mail", // lang: fr-ok
   "partsA.knowledgeAccess.group": "Groupe", // lang: fr-ok
-  "partsA.knowledgeAccess.idpGroup": "Groupe de l'IdP", // lang: fr-ok
+  "partsA.knowledgeAccess.chooseGroup": "Choisir un groupe", // lang: fr-ok
   "partsA.knowledgeAccess.save": "Enregistrer les accès", // lang: fr-ok
   "partsA.knowledgeAccess.projectGrant":
     "Un droit accordé à un projet couvre les membres propres à ce projet, pas toute personne ayant un rôle dans l'organisation. Un e-mail sans membre attend cette personne.", // lang: fr-ok
@@ -672,4 +668,20 @@ export const partsA: Record<keyof typeof english, string> = {
   "partsA.knowledgeIndex.languageSave": "Changer la langue", // lang: fr-ok
   "partsA.knowledgeIndex.languageReindex":
     "Réindexation en arrière-plan : les résultats peuvent changer un instant.", // lang: fr-ok
+  "partsA.picker.suggestions": "Suggestions", // lang: fr-ok
+  "partsA.picker.loading": "Chargement…", // lang: fr-ok
+  "partsA.picker.failed": "La liste n'a pas pu être lue.", // lang: fr-ok
+  "partsA.picker.nothing": "Aucun résultat.", // lang: fr-ok
+  "partsA.picker.more": "Il y a d'autres résultats : précisez la recherche.", // lang: fr-ok
+  "partsA.picker.useTyped": "Utiliser « {text} »", // lang: fr-ok
+  "partsA.picker.remove": "Retirer {name}", // lang: fr-ok
+  "partsA.picker.unknownGroup":
+    "Ce n'est pas un groupe de l'organisation. À garder seulement si votre fournisseur d'identité l'envoie.", // lang: fr-ok
+  "partsA.picker.noGroup":
+    "L'organisation n'a pas encore de groupe. Saisissez-en un que votre fournisseur d'identité envoie.", // lang: fr-ok
+  "partsA.picker.unknownMember": "Pas un membre de l'organisation", // lang: fr-ok
+  "partsA.picker.noProjectHasGroup":
+    "Aucun projet n'a ce groupe : l'opération serait fermée à tous les projets.", // lang: fr-ok
+  "partsA.picker.noProjectGroup":
+    "Aucun projet n'a encore de groupe. Laissez vide pour ouvrir à tous les projets.", // lang: fr-ok
 };

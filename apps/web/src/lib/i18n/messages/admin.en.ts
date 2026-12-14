@@ -311,12 +311,8 @@ export const admin = {
   "admin.group.remove": "Remove",
   "admin.group.removeWho": "Remove {email}",
   "admin.group.addTitle": "Add a member",
-  "admin.group.readingOrgMembers": "the organisation's members",
-  "admin.group.search": "Search people",
   "admin.group.searchPlaceholder": "e-mail",
   "admin.group.memberOfOrg": "Member of the organisation",
-  "admin.group.choose": "Choose a person…",
-  "admin.group.everyoneIn": "Everyone is already in it",
   "admin.group.add": "Add to the group",
   "admin.egressModal.honest":
     "Tranibor cannot change the cluster's network policy: it holds no credential to the platform's repository and must not hold one.",

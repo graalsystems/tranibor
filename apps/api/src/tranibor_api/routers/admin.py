@@ -248,9 +248,10 @@ async def list_members(
     membership; a role on some of its projects only reads the memberships of those projects; anyone
     else gets 403 — before the lookup, so an organisation's existence is not told to a stranger (as
     `/orgs/{org}/agents` does). S30-06: `?project=` narrows to that project and asks the same right
-    on it. `q` matches a substring of the e-mail (ADR 0206). The rows come by e-mail, then id, so one
-    person's memberships are neighbours. Each row names the person (OR-1204-14); a caller who manages
-    the members also reads their last sign-in and whether they ever signed in.
+    on it. `q` matches a substring of the e-mail or of the person's name (ADR 0206). The rows come by
+    e-mail, then id, so one person's memberships are neighbours. Each row names the person
+    (OR-1204-14); a caller who manages the members also reads their last sign-in and whether they
+    ever signed in.
     """
     from ..rbac import Permission
 
@@ -283,7 +284,13 @@ async def list_members(
         # A role on some projects only reads those projects' memberships: decided in SQL, so the page is full.
         query = query.where(Project.slug.in_(readable_projects))
     if q and q.strip():
-        query = query.where(User.email.icontains(q.strip(), autoescape=True))
+        wanted = q.strip()
+        query = query.where(
+            or_(
+                User.email.icontains(wanted, autoescape=True),
+                User.display_name.icontains(wanted, autoescape=True),
+            )
+        )
     rows, meta = await keyset_page(
         session, query, sort=User.email, tiebreak=Membership.id, page=page, descending=False
     )

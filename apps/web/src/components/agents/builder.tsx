@@ -15,6 +15,7 @@
  * Loaded lazily (`next/dynamic`) by the pages that open it: it is the heaviest form of the console
  * and most visits never open it.
  */
+import { ProjectPicker } from "@/components/pickers/directory";
 import { ProcedurePanel } from "@/components/procedures/procedure-panel";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
@@ -656,17 +657,14 @@ export function AgentBuilder({
                 {scope === "project" && (
                   <Field label={t("agents.trial.project")}>
                     {(id) => (
-                      <Select
+                      <ProjectPicker
                         id={id}
+                        org={org}
+                        always
+                        only={scopes.projects}
                         value={projectChoice}
-                        onChange={(e) => setProject(e.target.value)}
-                      >
-                        {scopes.projects.map((p) => (
-                          <option key={p} value={p}>
-                            {p}
-                          </option>
-                        ))}
-                      </Select>
+                        onChange={setProject}
+                      />
                     )}
                   </Field>
                 )}
