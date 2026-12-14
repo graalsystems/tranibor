@@ -14,6 +14,11 @@ test("configure the scm GitHub connector without ever seeing an installation id"
   await expect(scm.getByTestId("github-via")).toHaveText("via the Tranibor App on globex");
   await scm.getByRole("button", { name: "Edit" }).click();
   const dialog = page.getByRole("dialog");
+  // The project's repository is shown, not asked again (ADR 0298); another one may still be named.
+  await expect(dialog.getByTestId("project-repositories")).toContainText("globex/tranibor-sandbox-dev");
+  await expect(dialog.getByText("visible to the App")).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/after-project-repositories.png` });
+  await dialog.getByRole("button", { name: /Use another repository/ }).click();
   await expect(dialog.getByTestId("github-repo-field")).toBeVisible();
   expect(await dialog.textContent()).not.toMatch(/installation id/i);
   await dialog.getByPlaceholder("Search repositories").fill("billing");
@@ -32,6 +37,7 @@ test("a repository of an account without the App is refused, with the way to ins
   await page.goto("/p/dev/settings/connections");
   await page.getByTestId("connector-kind-scm").getByRole("button", { name: "Edit" }).click();
   const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /Use another repository/ }).click();
   await dialog.getByRole("button", { name: "Type it instead" }).click();
   await dialog.getByPlaceholder("owner/repo").fill("othercorp/app");
   await expect(dialog.getByText(/not installed on othercorp/)).toBeVisible();
@@ -46,6 +52,8 @@ test("a repository of an account without the App is refused, with the way to ins
 test("the picker has no serious accessibility violation", async ({ page }) => {
   await page.goto("/p/dev/settings/connections");
   await page.getByTestId("connector-kind-scm").getByRole("button", { name: "Edit" }).click();
+  await expect(page.getByTestId("project-repositories")).toBeVisible();
+  await page.getByRole("button", { name: /Use another repository/ }).click();
   await expect(page.getByTestId("github-repo-field")).toBeVisible();
   const result = await new AxeBuilder({ page }).analyze();
   expect(result.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);

@@ -11862,6 +11862,20 @@
     "type": "Json()"
    },
    {
+    "default": null,
+    "name": "title",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=80)"
+   },
+   {
+    "default": null,
+    "name": "website_url",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=500)"
+   },
+   {
     "default": "False",
     "name": "offered_to_ask",
     "nullable": false,
@@ -14646,6 +14660,181 @@
     [
      "credential_id"
     ]
+   ]
+  ]
+ },
+ "place_notices": {
+  "columns": [
+   {
+    "name": "org_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "project_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "event",
+    "type": "String(length=64)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "reference",
+    "type": "String(length=200)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "destination",
+    "type": "String(length=64)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "payload",
+    "type": "Json()",
+    "nullable": false,
+    "default": "<function dict>",
+    "server_default": null
+   },
+   {
+    "name": "status",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": "'queued'",
+    "server_default": "'queued'"
+   },
+   {
+    "name": "attempts",
+    "type": "Integer()",
+    "nullable": false,
+    "default": "0",
+    "server_default": "'0'"
+   },
+   {
+    "name": "next_attempt_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "outcomes",
+    "type": "Json()",
+    "nullable": false,
+    "default": "<function list>",
+    "server_default": null
+   },
+   {
+    "name": "closed_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   },
+   {
+    "name": "created_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   },
+   {
+    "name": "updated_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_place_notices_org_id_organizations"
+   ],
+   [
+    [
+     "project_id"
+    ],
+    [
+     "projects.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_place_notices_project_id_projects"
+   ]
+  ],
+  "uniques": [
+   [
+    "uq_place_notices_once_per_destination",
+    [
+     "project_id",
+     "event",
+     "reference",
+     "destination"
+    ]
+   ]
+  ],
+  "checks": [],
+  "indexes": [
+   [
+    "ix_place_notices_due",
+    [
+     "place_notices.status",
+     "place_notices.next_attempt_at"
+    ],
+    false
+   ],
+   [
+    "ix_place_notices_org_id",
+    [
+     "place_notices.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_place_notices_project_id",
+    [
+     "place_notices.project_id"
+    ],
+    false
+   ],
+   [
+    "uq_place_notices_once_per_org_destination",
+    [
+     "place_notices.org_id",
+     "place_notices.event",
+     "place_notices.reference",
+     "place_notices.destination"
+    ],
+    true
    ]
   ]
  },
@@ -18805,7 +18994,7 @@
    },
    {
     "name": "channel",
-    "type": "String(length=16)",
+    "type": "String(length=64)",
     "nullable": true,
     "default": null,
     "server_default": null

@@ -295,6 +295,21 @@ def test_the_budgets_are_enforced(
     monkeypatch.setattr(smoke, "timings", lambda runner, version: (0.2, 0.1))
     report = smoke.smoke(binary, "0.25.3", max_size_mb=40.0, max_warm_start_s=2.0)
     assert report["size_bytes"] == 100 and report["warm_start_s"] == 0.1
+    assert "warnings" not in report
+
+
+def test_an_advisory_start_up_budget_warns_and_still_enforces_the_size(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    binary = tmp_path / "tranibor-macos-x86_64"
+    binary.write_bytes(b"x" * 100)
+    monkeypatch.setattr(smoke, "timings", lambda runner, version: (9.0, 9.35))
+    monkeypatch.setattr(smoke, "functional_checks", lambda runner, version: None)
+    monkeypatch.setattr(smoke, "self_knowledge_checks", lambda runner, version: [])
+    report = smoke.smoke(binary, "0.25.3", max_warm_start_s=2.0, warm_start_advisory=True)
+    assert "9.35 s warm, over the 2.0 s budget" in report["warnings"][0]
+    with pytest.raises(smoke.SmokeError, match="MB budget"):
+        smoke.smoke(binary, "0.25.3", max_size_mb=0.00001, warm_start_advisory=True)
 
 
 def _info(**overrides: object) -> str:

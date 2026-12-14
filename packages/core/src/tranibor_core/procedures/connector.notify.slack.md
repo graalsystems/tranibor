@@ -12,7 +12,7 @@ vendor_docs:
 egress: [slack.com, hooks.slack.com]
 values: [public_url]
 fields:
-  channel: "the channel notifications go to, for example #choregos"
+  channel: "the channel notifications go to, for example #tranibor"
   public_url: "this platform's console address, used for the buttons' links"
   webhook_url: "an incoming webhook URL (simple mode)"
   bot_token: "a bot token (the mode that posts to any channel it is in)"
@@ -46,7 +46,7 @@ fields:
 ## In Tranibor
 
 1. Project settings, Connectors, **Notify**, type **Slack** (or an organisation connector).
-2. `channel`: for example `#choregos`.
+2. `channel`: for example `#tranibor`. A project or a destination that names its own channel uses that one.
 3. `public_url`: this platform's console address, `{{public_url}}`. Messages carry a button that opens
    the item here.
 4. Paste **one** of `webhook_url` or `bot_token` in its password field (sealed, shown once).

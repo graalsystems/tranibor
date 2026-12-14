@@ -107,6 +107,7 @@ FAKE_OUTPOST: Any = None  # the fake outpost (ADR 0149), whose every alias is se
 FAKE_ENTRA: Any = None  # the fake Graph
 FAKE_WEB_SEARCH: Any = None  # the fake of the `web_search` family
 FAKE_TEAMS: Any = None  # the fake Teams webhook (S63-25)
+FAKE_TEAMS_BOT: Any = None  # the fake Bot Framework of the Teams bot (ADR 0246 §4)
 #: The netops fakes (ADR 0052): one pfSense, one cluster, one recorded Hubble trace, one GitOps repository.
 FAKE_NETOPS: dict[str, Any] = {}
 #: The fakes of the business families, one per family.

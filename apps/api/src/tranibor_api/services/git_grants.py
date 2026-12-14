@@ -22,12 +22,12 @@ and one more, `contents: read`, for its read-only members.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Collection, Iterable
 from datetime import UTC, datetime
 
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_adapters.project_repository import github_repository
 
 from ..errors import ApiError, conflict
 from ..schemas.tickets import GitGrant, GitToken
@@ -36,14 +36,6 @@ from .github_app import get_github_app, installation_for_owner
 
 #: The problem code of a scope that names a GitHub owner its organisation did not claim.
 OWNER_UNCLAIMED = "owner_unclaimed"
-
-_GITHUB_URL = re.compile(r"https://github\.com/([\w.-]+)/([\w.-]+?)(?:\.git)?/?")
-
-
-def github_repository(url: str) -> str | None:
-    """`owner/name` of an https GitHub URL, `None` otherwise (a repository elsewhere has no App)."""
-    found = _GITHUB_URL.fullmatch(url.strip())
-    return f"{found.group(1)}/{found.group(2)}" if found else None
 
 
 def repositories_by_owner(urls: Iterable[str]) -> dict[str, list[str]]:

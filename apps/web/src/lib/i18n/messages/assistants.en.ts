@@ -60,7 +60,7 @@ export const assistants = {
   "assistants.install.noAssistant": "This plugin ships no assistant.",
   "assistants.install.chooseAssistant": "Choose an assistant",
   "assistants.install.audienceGroups": "Audience groups",
-  "assistants.install.audienceHint": "Who may talk to it, comma separated.",
+  "assistants.install.audienceHint": "Who may talk to it.",
   "assistants.install.ownerGroups": "Owner groups",
   "assistants.install.ownerHint": "Who configures and binds it.",
   "assistants.install.channel": "Channel",
@@ -284,8 +284,7 @@ export const assistants = {
   "assistants.detail.bindNeed": "Bind {need}",
   "assistants.detail.updateRefused": "Update refused",
   "assistants.detail.settingsTitle": "Settings",
-  "assistants.detail.audienceHint":
-    "Now: {audience}. Write @members for every member of the organisation.",
+  "assistants.detail.audienceHint": "Now: {audience}.",
   "assistants.detail.ownerHint": "Changing owners is the administrator's.",
   "assistants.detail.perUser": "Per user, per month (USD)",
   "assistants.detail.perConversation": "Per conversation (USD)",

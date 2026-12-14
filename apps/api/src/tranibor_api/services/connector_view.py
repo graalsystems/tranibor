@@ -102,6 +102,33 @@ async def plugin_descriptions(session: AsyncSession, instances: Iterable[OrgConn
     return found
 
 
+TitleSource = Literal["organisation", "server", "name"]
+WebsiteSource = Literal["organisation", "server"]
+
+
+def title_of(instance: OrgConnector) -> tuple[str, TitleSource]:
+    """(the name people read, where it comes from), ADR 0292: the organisation's own, else the title its
+    server announced at its last discovery, else the connector's technical name."""
+    if instance.title:
+        return instance.title, "organisation"
+    told = (instance.server_info or {}).get("title")
+    if isinstance(told, str) and told.strip():
+        return told.strip(), "server"
+    return instance.name, "name"
+
+
+def website_of(instance: OrgConnector) -> tuple[str | None, WebsiteSource | None]:
+    """(where people open the application behind the connector, where that comes from), ADR 0292: the
+    organisation's own, else its server's `websiteUrl`. A server's is followed only in `https`: it is
+    third-party text that becomes a link."""
+    if instance.website_url:
+        return instance.website_url, "organisation"
+    told = (instance.server_info or {}).get("websiteUrl")
+    if isinstance(told, str) and told.startswith("https://"):
+        return told, "server"
+    return None, None
+
+
 DescriptionSource = Literal["organisation", "plugin", "server"]
 
 

@@ -33,6 +33,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       draftAgent: vi.fn(),
       createAgent: vi.fn().mockResolvedValue({ slug: "release-notes-writer", display_name: "Release notes writer", latest_version: 1 }),
       projects: vi.fn().mockResolvedValue({ items: [], meta: { has_more: false } }),
+      allProjects: vi.fn().mockResolvedValue([]),
       platformModels: vi.fn().mockResolvedValue([]),
       backends: vi.fn().mockResolvedValue([]),
       orgConnectors: vi.fn().mockResolvedValue({ items: [], meta: { has_more: false, next_cursor: null } }),

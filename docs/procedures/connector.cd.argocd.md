@@ -2,7 +2,7 @@
 
 # Promote through Argo CD
 
-For the person who operates the platform. Procedure `connector.cd.argocd`, version 1, reviewed 2026-10-16 against the vendor's own pages.
+For the person who operates the platform. Procedure `connector.cd.argocd`, version 2, reviewed 2026-12-13 against the vendor's own pages.
 
 ## Before you start
 
@@ -29,7 +29,7 @@ For the person who operates the platform. Procedure `connector.cd.argocd`, versi
 ## In Tranibor
 
 1. Project settings, Connectors, **CD**, type **Argo CD**.
-2. `gitops_repo`: `owner/repo`. `base_url`: the Argo CD server's address. `path_prefix` and `app_pattern`
+2. `gitops_repo`: `owner/repo`, or nothing when the project declares its GitOps repository. `base_url`: the Argo CD server's address. `path_prefix` and `app_pattern`
    if your layout differs from `apps/` and `{app}-{env}`.
 3. `token`: the API token, in the password field.
 
@@ -52,7 +52,7 @@ application then proves the GitOps write.
 | :-- | :-- |
 | `app_pattern` | how an application is named, {app}-{env} by default |
 | `base_url` | the Argo CD server's address |
-| `gitops_repo` | owner/repo of the GitOps repository the promotions are written to |
+| `gitops_repo` | owner/repo of the GitOps repository the promotions are written to; blank for the one the project declares |
 | `path_prefix` | the directory of the applications in the GitOps repository, apps by default |
 | `token` | an Argo CD API token, read only, typed once |
 
