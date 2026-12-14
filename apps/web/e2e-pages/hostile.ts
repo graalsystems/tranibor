@@ -84,7 +84,6 @@ export function caller({ http, ws, quic, api, console: web }: Targets): string {
     attempt('preload', () => node('link', { rel: 'preload', as: 'image', href: '${hit("preload")}' }));
     attempt('modulepreload-js', () => node('link', { rel: 'modulepreload', href: '${hit("modulepreload-js")}' }));
     attempt('prefetch', () => node('link', { rel: 'prefetch', href: '${hit("prefetch")}' }));
-    attempt('prerender', () => node('link', { rel: 'prerender', href: '${hit("prerender")}' }));
     attempt('font', () => { node('style', { textContent: "@font-face{font-family:f;src:url('${hit("font")}')}" }); add('<p style="font-family:f">x</p>'); });
     attempt('css-url', () => add('<p style="background:url(${hit("css-url")});width:9px;height:9px">x</p>'));
     attempt('css-cursor-mask', () => add('<p style="mask:url(${hit("css-mask")});filter:url(${hit("css-filter")}#f)">x</p>'));
@@ -153,9 +152,14 @@ export function leavers({ http, console: web }: Targets): Record<string, string>
   };
 }
 
-/** Finding 5: the two ways out no policy reaches. Tried and recorded, never claimed closed. */
-export function tunnels({ early, stun }: Targets): Record<string, string> {
+/** Finding 5: the ways out no policy reaches. Tried and recorded, never claimed closed. */
+export function tunnels({ http, early, stun, api }: Targets): Record<string, string> {
+  // Chromium's old hint: it fetches the document as a navigation would, asks no policy, and does one at a time.
+  const prerender = (tag: string, href: string) =>
+    page(`attempt('${tag}', () => node('link', { rel: 'prerender', href: '${href}' }));`);
   return {
+    prerender: prerender("prerender", `${http}/hit/prerender`),
+    "prerender-api": prerender("prerender-api", `${api}/api/v1/me?e2e-canary=prerender-api`),
     webrtc: page(`
       attempt('webrtc', async () => {
         window.peer = new RTCPeerConnection({ iceServers: [{ urls: 'stun:${stun}' }] });

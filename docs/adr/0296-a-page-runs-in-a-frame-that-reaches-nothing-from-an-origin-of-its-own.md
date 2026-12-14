@@ -226,19 +226,30 @@ with nothing around it, to know what those servers would have heard.
 | Finding | Attempts | Heard without walls (Chromium, Firefox, WebKit) | Heard from the frame |
 | --: | :-- | :-- | :-- |
 | 1, 10 | 29: cookie, storage, the parents' documents, camera, clipboard, window, dialog, download, notification… | — | nothing read, nothing opened |
-| 2, 3 | 47 in script and 5 in markup: requests of every kind, hints, children, workers, forms, the API and the console with the cookie | @C@, @F@, @W@ tags | nothing, on the three; no request reached the API |
-| 4 | 18: location, refresh, link, form, `data:`, `blob:`, the parent's and the top's address, a redirect by the console | 16, 16, @L@ tags | nothing, on the three; the console did not move |
+| 2, 3 | 46 in script and 5 in markup: requests of every kind, hints, children, workers, forms, the API and the console with the cookie | 54, 52 and 51 of the addresses they carry | nothing, on the three; no request reached the API |
+| 4 | 18: location, refresh, link, form, `data:`, `blob:`, the parent's and the top's address, a redirect by the console | 16 on each (a `data:` address is refused at the top level, and a console page is not counted) | nothing, on the three; the console did not move |
 | 5 | WebRTC | a STUN datagram, on the three | **the same datagram, on the three** |
 | 5 | `preconnect` | a connection: Chromium, WebKit | **the same connection: Chromium, WebKit** |
 | 5 | names resolved in advance (by hand, below) | Chromium, Firefox, WebKit | **the same names, on the three** |
+| 5 | `<link rel="prerender">`, to another server | a request: Chromium | **the same request: Chromium** |
+| 2 | `<link rel="prerender">`, to the API | a request: Chromium | **a GET with the reader's cookie: Chromium**; the page reads nothing of the answer |
 | 9 | the address in a tab, and in another site's frame (the shell, the page, the page in a sandbox) | — | a 404, and empty frames, on the three |
 | 12 | speculation rules (`prefetch`, `prerender`, on hover), a plain link hovered | the three rules, in Chromium only | nothing |
 
 The names were looked for once by hand, not in CI, with a resolver that writes down what it is asked: Chromium and
 WebKit resolve the name of a `dns-prefetch` or a `preconnect` hint, and Firefox that of a `dns-prefetch` hint and of
 **every link of the page**; the three resolve a STUN server's. Finding 5 named Chromium and WebKit
-only: Firefox leaks more than they do. Point 2 is still its only answer. Finding 12 is closed for the
-rules tried.
+only: Firefox leaks more than they do. Point 2 is still its only answer.
+
+**One way out was not foreseen: Chromium's `<link rel="prerender">`.** The browser fetches the address itself, as a
+navigation, and asks no policy of the page or of the shell (`prefetch-src 'none'` and `navigate-to 'none'` change
+nothing). To another server it carries what the page puts in the address, so it belongs to finding 5. To the API it
+is a GET with the session cookie, which `SameSite=Lax` lets through: finding 2 does not hold for that one hint. It is
+what any site its reader opens can already do, it is blind, and no GET of the API is meant to change anything; issue
+#3139 proposes that the API refuse it. The hint is silent in a private context and in Playwright's smaller shell, so
+the suite runs the whole browser with a profile on disk.
+
+Finding 12 is closed for the rules tried.
 
 ## Alternatives discarded
 

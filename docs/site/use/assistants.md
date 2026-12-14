@@ -85,8 +85,8 @@ and a **diagram** ("draw the approval process"). They are artifacts like the oth
 3. **Source** shows the HTML or the Mermaid text, and the link at the top downloads it. A page has no PowerPoint,
    Word or Excel file.
 
-A page runs apart from the console. It cannot read your session, open a window, post a form or call another
-site, so it shows the figures it was written with: it does not refresh them. Its content was generated. Check it
+A page runs apart from the console. It cannot read your session, open a window, post a form or read
+another site, so it shows the figures it was written with: it does not refresh them. Its content was generated. Check it
 before you rely on it, and **never type a password in a page**, whatever it looks like.
 
 Some pages do not run. The console then says why and shows the source, which you can still download:

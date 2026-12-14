@@ -371,13 +371,16 @@ which counts what other servers received and first checks that they hear the sam
 
 - it reads no cookie, no storage and nothing of the console's page, and opens no window, dialog, download,
   camera, clipboard or notification;
-- none of the requests a document can make reaches another server, the console or the API;
+- none of the requests its policy governs reaches another server, the console or the API;
 - it navigates nowhere but to the content host, and does not move the console;
 - its address opens nothing in a tab, nor in another site's frame.
 
-**What is not guaranteed, and cannot be.** A page that runs can send out what it shows. `RTCPeerConnection`
-answers to no policy any browser enforces today, and so do the hints that resolve a name in advance: the job
-records what got out, it does not claim it stopped. A page also shows what it likes inside its frame, a false
+**What is not guaranteed, and cannot be.** A page that runs can send out what it shows. No
+browser asks a policy before an `RTCPeerConnection`, nor before the hints that resolve a name or open a connection
+in advance, nor, in Chromium, before `<link rel="prerender">`: the job records what got out, it does not claim it
+stopped. That last hint also reaches the API, as a GET that carries the reader's cookie and whose answer the page
+cannot read; any site the reader opens can do the same
+([#3139](https://github.com/graalsystems/tranibor/issues/3139)). A page also shows what it likes inside its frame, a false
 figure or a false sign-in form included: the console writes the producer, the provenance and a warning around the
 frame, and no form in it can post.
 

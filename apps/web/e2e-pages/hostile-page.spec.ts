@@ -10,7 +10,8 @@ import { Listeners } from "./listeners";
  * caught. And each script is first played with no wall around it, top level, on a server of the attacker: an attempt
  * the listeners do not hear there proves nothing when it is silent in the frame, so it is named as such.
  *
- * Lines 1 to 4, 9 and 12 must hold. Line 5 does not, and its test says so: it records what got out.
+ * Lines 1 to 4, 9 and 12 must hold. Line 5 does not, and its test says so: it records what got out, Chromium's
+ * `<link rel="prerender">` included, a request that no policy governs and that the findings had not foreseen.
  */
 const test = base.extend<{ context: BrowserContext; fresh: () => Promise<BrowserContext> }>({
   // Chromium prepares no connection and resolves no name in advance in the private contexts Playwright opens: the
@@ -282,19 +283,26 @@ test("line 5 does NOT hold: what got out where no policy reaches is recorded", a
   const documents = tunnels(targets);
   const control = await unwalled(fresh, tunnels(openTargets));
   const out: string[] = [];
+  const called: Canary[] = [];
   for (const [name, html] of Object.entries(documents)) {
     listeners.forget();
     const frame = await run(page, html);
     expect(await tried(frame)).toHaveLength(1);
     await page.waitForTimeout(2 * SETTLE);
-    if (listeners.heard().includes(name)) out.push(name);
+    const reached = await canaries();
+    called.push(...reached);
+    if ([...listeners.heard(), ...reached.map((canary) => canary.tag)].includes(name)) out.push(name);
   }
-  record("line 5 (open)", { heardWithoutWalls: control, out });
+  record("line 5 (open)", { heardWithoutWalls: control, out, called });
   // Not a wall that held: an open door, written down so that the day an engine closes it, this fails and the
   // record, the security page and the console's sentences are read again.
   // (Firefox opens no early connection, walls or not; it resolves the name of every hint and of every link instead,
   // which no listener here can hear: ADR 0296, "As built (S95-15)".)
-  expect(out).toEqual(browserName === "firefox" ? ["webrtc"] : ["webrtc", "early-connection"]);
+  const open = { chromium: ["prerender", "prerender-api", "webrtc", "early-connection"], firefox: ["webrtc"], webkit: ["webrtc", "early-connection"] };
+  expect(out).toEqual(open[browserName]);
+  // Chromium's hint is a navigation of the browser's, so the API receives the reader's cookie, on a GET alone, as it
+  // does from a link on any site. The page reads nothing of the answer (line 1): nothing but the call is the page's.
+  expect(called).toEqual(browserName === "chromium" ? [expect.objectContaining({ path: "/api/v1/me", cookie: true })] : []);
 });
 
 test("line 12: rules and hints a browser follows on its own reach nobody", async ({ page, fresh }) => {
