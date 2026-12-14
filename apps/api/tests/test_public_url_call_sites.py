@@ -35,8 +35,9 @@ PER_ORGANISATION = {
 #: origin is the instance's, or the page is not about one organisation.
 INSTANCE = {
     "apps/api/src/tranibor_api/config.py": (
-        4,
-        "the setting itself, its https check, a host the content origin may not take (ADR 0296)",
+        5,
+        "the setting itself, its https check, a host the content origin may not take and who may frame it "
+        "(ADR 0296)",
     ),
     "apps/api/src/tranibor_api/content/host.py": (
         1,
