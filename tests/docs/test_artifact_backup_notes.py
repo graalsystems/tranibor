@@ -19,7 +19,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 DEPLOYMENT = ROOT / "docs" / "deployment.md"
 CHART = ROOT / "charts" / "tranibor"
-HEADING = "## Upgrading past 0.32.2: kept artifacts live in the object store"
+HEADING = "## Upgrading past 0.32.3: kept artifacts live in the object store"
 
 NAMES = (
     "orgs/<org>/people/<user>/artifacts/<head>/<sha256>",
