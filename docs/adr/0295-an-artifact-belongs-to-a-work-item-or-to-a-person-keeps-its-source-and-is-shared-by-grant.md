@@ -86,9 +86,10 @@ Claude in its public documentation):
 6. **It lives as long as its discussion, unless it is kept.** An output nobody kept is erased with its
    discussion and by its retention, as a dropped file is (ADR 0237 §6). **Keep** is the person's gesture, and
    sharing keeps: `kept_at` is set, and the output then lives until its owner erases it or is erased (point
-   12). Erasing the discussion leaves what was kept; `origin` then names nothing a route can read. A
-   discussion holds at most 50 outputs, a revision at most 10 MiB (ADR 0293's bounds). The console lists a
-   person's kept artifacts, and those shared with them, on one page.
+   12). As built (S95-06): a shared artifact cannot be un-kept while a grant exists (409 `shared`). Erasing
+   the discussion leaves what was kept; `origin` then names nothing a route can read. A discussion holds at
+   most 50 outputs, a revision at most 10 MiB (ADR 0293's bounds). The console lists a person's kept
+   artifacts, and those shared with them, on one page.
 7. **Shared by grant, inside the organisation.** `artifact_grants` (`head_id`, `subject_type`, `subject`,
    `role`) has the shape of `knowledge_grants` (ADR 0081): the subject is a person, a group (ADR 0160), a
    project or the organisation; the only role of this record is `viewer`. A reader is a signed-in member:
@@ -98,32 +99,41 @@ Claude in its public documentation):
    id (an address given to the route is resolved to a member, and never stored), the organisation by its id,
    and an artifact has at most 100 grants. A machine account is neither a subject nor a reader. Deleting one
    of the organisation's own groups removes the grants that name it; a group that comes from the identity
-   provider's claim is a name the platform does not own.
+   provider's claim is a name the platform does not own. A group is stored under one spelling, its bare name,
+   so that deleting it, or renaming it from the identity provider, removes every grant of it. A membership
+   that ends removes the grants on what the person shared there, which nobody else could unshare, and those
+   that name them; an artifact left with no grant publishes nothing. The artifacts themselves wait for point
+   12.
 8. **One function decides.** `artifact_access.readable(principal, head)` is the owner, or a grant that names
    the person, one of their groups, a project they read or the organisation. Every route, MCP tool, listing
    and search result goes through it. Removing a grant answers 404 at the next request: nothing is cached
    between the grant and the read. As built (S95-06): the function answers what the caller is, `owner` or
    `reader`, because a reader sees less, and `artifact_access.owns` stays the question for every gesture that
    decides something. A project grant covers the **members of the project**, as a knowledge grant does (ADR
-   0081), not everyone whose organisation-wide role reads every project: sharing with a project names a
-   team, and sharing with everyone is the organisation's grant. A reader is a member of the organisation
-   now, at any level, and the organisation's setting (point 10) is read at every read as well: turning it
-   down stops what was shared before. On PostgreSQL the policies of point 3 widen to match: a session whose
-   stated subjects (`app.current_subjects`, set by the reader's doors as `app.current_user` is) name a grant
-   selects that grant, its head while a version is published, and the one revision that is published. The
-   database trusts the stated subjects as it trusts the stated user; the setting and which columns of the
-   head a reader is answered are the application's.
+   0081), not everyone whose organisation-wide role reads every project: sharing with a project names a team,
+   and sharing with everyone is the organisation's grant. A reader is a member of the organisation now, at any
+   level, and so is the owner: an artifact whose owner holds no role in the organisation has no reader. The
+   organisation's setting (point 10) is read at every read as well: turning it down stops what was shared
+   before. On PostgreSQL the policies of point 3 widen to match: a session whose stated subjects
+   (`app.current_subjects`, set by the reader's doors as `app.current_user` is) name a grant selects that
+   grant, its head while a version is published, and the one revision that is published. The database trusts
+   the stated subjects as it trusts the stated user; the setting and which columns of the head a reader is
+   answered are the application's.
 9. **A reader sees the published version.** Sharing publishes one version (`published_version`). The versions
    the owner writes afterwards are theirs alone until they publish again. A reader gets that revision (its
    content, its exports, its digest), its producer and its provenance, and nothing else: not the discussion,
    not the other versions, not the sources. As built (S95-06): `published_at` says when `published_version`
    last moved, and is what the listing of what is shared with a person sorts on, since the date of the last
-   write would tell a reader that a later version exists. The producer a reader is told is `assistant`,
-   without the discussion's id, with the owner's name. A reader who asks for another version is answered as
-   for an artifact that does not exist, whether the artifact has that version or not. The first share
-   publishes the latest version unless it names one; a later share adds a reader and never moves the
-   published version (409 `already_published`); removing the last grant clears it, and the artifact stays
-   kept. No tool publishes: `write_artifact` and `edit_artifact` make versions only.
+   write would tell a reader that a later version exists. The title and the layout belong to the artifact and
+   move with every write, so `published_title` and `published_layout` keep what they were when the version was
+   published: a reader is shown those, and their exports are named and laid out by them. They are the
+   artifact's at that moment, not the version's: an owner who shares an older version shares it under the
+   title the artifact has now. The producer a reader is told is `assistant`, without the discussion's id, with
+   the owner's name. A reader who asks for another version is answered as for an artifact that does not exist,
+   whether the artifact has that version or not. The first share publishes the latest version unless it names
+   one; a later share adds a reader and never moves the published version (409 `already_published`); removing
+   the last grant clears it, and the artifact stays kept. No tool publishes: `write_artifact` and
+   `edit_artifact` make versions only.
 10. **What it was made from is recorded, and shown before it is shared.** Each revision snapshots its
     `provenance`: the references, never the content, of what the discussion had read when it was written
     (knowledge bases, connectors called as the person, dropped files, the web), taken from the journal ADR
@@ -131,27 +141,30 @@ Claude in its public documentation):
     share dialog names them and says the plain fact: a reader gets what the artifact says, whatever their own
     rights at the source. A restricted revision is shared only after a second confirmation that names the
     restricted sources. An organisation setting `artifacts.sharing` (`all`, the default; `not_restricted`;
-    `off`) lets an administrator refuse more. As built (S95-05): the snapshot reads the rows the
-    discussion keeps of its own calls (`knowledge.cited`, `turn.source`, `turn.step`, `input.images`; ADR
-    0235 §5 and §6), because the reads journal of §4 names neither the base nor the document of a knowledge
-    search, and asks that journal only whether a web search was booked; `restricted` is a restricted read in
-    the sense of ADR 0114, not the discussion's mark, which a file of the person's sets too (ADR 0238 §5):
-    the mark names its first reason only, so it now also remembers a restricted read made after a file, and
-    it is itself kept in the provenance as `tainted`. As built (S95-06): the setting and the confirmation
-    apply to a share and to a publish alike, and the confirmation is asked for every share of a restricted
-    version, not once per artifact: it is given for a reader. The refusals carry a `code` (`sharing_off`,
-    `restricted_not_shared`, `restricted_confirmation_required` with the restricted sources' labels). A
-    reader is shown the provenance of the published version: labels and references, which are identifiers
-    and open nothing, but do say that a source exists.
+    `off`) lets an administrator refuse more. As built (S95-05): the snapshot reads the rows the discussion
+    keeps of its own calls (`knowledge.cited`, `turn.source`, `turn.step`, `input.images`; ADR 0235 §5 and
+    §6), because the reads journal of §4 names neither the base nor the document of a knowledge search, and
+    asks that journal only whether a web search was booked; `restricted` is a restricted read in the sense of
+    ADR 0114, not the discussion's mark, which a file of the person's sets too (ADR 0238 §5): the mark names
+    its first reason only, so it now also remembers a restricted read made after a file, and it is itself kept
+    in the provenance as `tainted`. As built (S95-06): the setting and the confirmation apply to a share and
+    to a publish alike, and the confirmation is asked for every share of a restricted version, not once per
+    artifact: it is given for a reader, and for a version the owner names (422 for a confirmation without
+    `version`), never for whatever happens to be the latest. A stored setting that is not one of the three,
+    and an organisation that cannot be read, count as `off`. The refusals carry a `code` (`sharing_off`,
+    `restricted_not_shared`, `restricted_confirmation_required` with the restricted sources' labels). A reader
+    is shown the provenance of the published version: labels and references, which are identifiers and open
+    nothing, but do say that a source exists.
 11. **Told by a link, and audited.** Sharing with a person queues a personal notice of a new kind,
     `artifact_shared` (ADR 0246: a reference and a link, never the content). A group, a project or the
     organisation is not notified member by member. `artifact.keep`, `artifact.share`, `artifact.unshare`,
     `artifact.publish` and `artifact.erase` each leave one audit row, and so does the first read of a version
-    by each reader (`artifact.read`): who, which head and version, never the content. As built (S95-06):
-    the notice's reference is the grant's id, so a share asked again queues nothing, and its line is one
-    fixed sentence: the title and the owner's name are not in it either. A share undone before its notice
-    left is told to nobody. A first read is one row of `artifact_reads` per head, version and reader, which
-    is what makes the audit row a first read's only; the owner's own reads are not audited.
+    by each reader (`artifact.read`): who, which head and version, never the content. As built (S95-06): the
+    notice's reference is the artifact's id, so a share asked again queues nothing and sharing, unsharing and
+    sharing again tells a person once, and its line is one fixed sentence: the title and the owner's name are
+    not in it either. The delivery asks the reader's door: a person who would not be handed the artifact at
+    that moment is told nothing. A first read is one row of `artifact_reads` per head, version and reader,
+    which is what makes the audit row a first read's only; the owner's own reads are not audited.
 12. **Erased with its owner.** The erasure by user (ADR 0133 §6) deletes the person's heads, revisions
     and grants (an export is never stored, point 4), bytes first and rows after, as task artifacts are; their readers then get 404. Grants
     that name an erased person go with them. The erasure by subject deletes the revisions whose provenance

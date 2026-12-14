@@ -8790,7 +8790,8 @@ export type ArtifactHeadDetail = {
 /** Who holds a shared artifact, as its reader is told (S95-06): a name, never an address. */
 export type ArtifactOwner = {
   id: string;
-  display_name: string;
+  /** Null for an owner who has no name: their address is never shown instead. */
+  display_name: string | null;
 };
 
 /** An artifact shared with the caller (S95-06, ADR 0295 §9): its published version and who holds it. Nothing else of the artifact: not the discussion that wrote it, not its other versions nor whether it has any, not who else reads it, not whether it is kept. */
@@ -8798,8 +8799,9 @@ export type SharedArtifact = {
   id: string;
   /** What the caller is to the artifact: a reader. */
   access: "reader";
-  /** The title its owner gave it, or its name. */
+  /** The title it had when the version was published, or its name: a version the owner wrote since and has not published does not change it. */
   title: string;
+  /** The layout it had when the version was published. */
   layout?: "document" | "slides" | "sheet" | null;
   owner: ArtifactOwner;
   /** The one version the caller reads. */
@@ -8840,7 +8842,7 @@ export type SharedArtifactDetail = {
 export type ArtifactGrant = {
   id: string;
   subject_type: "user" | "group" | "project" | "org";
-  /** A member's id, a group's name, a project's slug, or the organisation's id. */
+  /** A member's id, a group's bare name, a project's slug, or the organisation's id. */
   subject: string;
   /** The name a person reads for the subject. */
   display: string;
@@ -8863,11 +8865,11 @@ export type ArtifactGrants = {
 /** One share (S95-06): a subject, and for a restricted version the second confirmation. */
 export type ArtifactGrantCreate = {
   subject_type: "user" | "group" | "project" | "org";
-  /** A member's id or address, a group's name, a project's slug. Not needed for `org`. */
+  /** A member's id or address, a group's name, a project's slug. Not needed for `org`. No control character. A group is stored under its bare name, however it was spelled. */
   subject?: string | null;
-  /** The version a first share publishes; the latest when absent. */
+  /** The version a first share publishes; the latest when absent. Required with `confirm_restricted: true`. */
   version?: number | null;
-  /** The second confirmation a restricted version takes (ADR 0295 §10). */
+  /** The second confirmation a restricted version takes (ADR 0295 §10), given for the `version` named: 422 without one. */
   confirm_restricted?: boolean;
 };
 
@@ -8892,6 +8894,16 @@ export type ArtifactSharingRefused = {
   published_version?: number;
   /** With `restricted_confirmation_required`: the labels of the restricted sources the version's provenance names; empty when the restricted read names no source. */
   restricted_sources?: Array<string>;
+};
+
+/** The body of a refused `unkeepArtifact` (S95-04, S95-06): `code` says which of the two reasons it is. */
+export type ArtifactKeepRefused = {
+  type: string;
+  title: string;
+  status: number;
+  detail?: string;
+  instance?: string;
+  code: "shared" | "discussion_gone";
 };
 
 /** One page of a work item's timeline, oldest first (ADR 0206). */

@@ -6146,14 +6146,15 @@ paths:
       description: >-
         The owner stops keeping the artifact (S95-04): `kept_at` is cleared, and the artifact is erased with its
         discussion again. Idempotent: an artifact that is not kept is answered as it is. One audit row for a real
-        change (`artifact.unkeep`). Only its owner (404 otherwise). 409 once the discussion that wrote it no longer
-        exists: the artifact would belong to nothing and never be erased, so its owner erases it instead
-        (`DELETE /artifacts/{id}`).
+        change (`artifact.unkeep`). Only its owner (404 otherwise). 409 `shared` while a grant names anyone
+        (S95-06): sharing keeps, so the owner stops sharing it first. 409 `discussion_gone` once the discussion
+        that wrote it no longer exists: the artifact would belong to nothing and never be erased, so its owner
+        erases it instead (`DELETE /artifacts/{id}`).
       responses:
         "200": { description: The artifact, no longer kept, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactHead" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/Conflict" }
+        "409": { description: "`code` is `shared` (a grant exists: stop sharing first) or `discussion_gone` (the discussion no longer exists: erase it instead).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactKeepRefused" } } } }
   /artifacts/{id}/grants:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -6173,7 +6174,8 @@ paths:
       description: >-
         The owner shares the artifact with one subject (S95-06, ADR 0295 §7): a member of the organisation
         (`user`: their id or their address), a group (`group`: one of the organisation's own, or one the owner
-        carries), a project the owner reads (`project`: its slug; never a personal space) or the organisation
+        carries), a project the owner reads (`project`: its slug; neither archived nor a personal space) or the
+        organisation
         (`org`). The only role is `viewer`. The first share publishes a version, the latest unless `version` names
         one, and keeps the artifact (§6); a later share adds a reader of the version already published (409
         `already_published` for another `version`). A subject that does not exist and one the owner may not see
@@ -6183,7 +6185,9 @@ paths:
         The organisation's setting `artifacts.sharing` decides (§10): 403 `sharing_off` under `off`; 403
         `restricted_not_shared` for a restricted version under `not_restricted`; under `all` a restricted version
         needs `confirm_restricted: true`, and is otherwise refused 409 `restricted_confirmation_required` with
-        `restricted_sources`, the labels its provenance names.
+        `version`, the version it is about, and `restricted_sources`, the labels its provenance names. The
+        confirmation is for the version the caller names: `confirm_restricted: true` without `version` is
+        refused 422 (`code`: `confirmation_names_no_version`).
 
 
         201 for a new grant, with one audit row (`artifact.share`: the artifact, the subject, the version, whether
@@ -6199,7 +6203,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { description: "The organisation does not let this be shared: `code` is `sharing_off` or `restricted_not_shared`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactSharingRefused" } } } }
         "404": { $ref: "#/components/responses/NotFound" }
-        "409": { description: "`code` is `restricted_confirmation_required` (with `restricted_sources`), `already_published`, `too_many_grants` or `nothing_to_share`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactSharingRefused" } } } }
+        "409": { description: "`code` is `restricted_confirmation_required` (with `version` and `restricted_sources`), `already_published`, `too_many_grants` or `nothing_to_share`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactSharingRefused" } } } }
         "422": { $ref: "#/components/responses/ValidationError" }
   /artifacts/{id}/grants/{grant_id}:
     parameters:
@@ -6237,7 +6241,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { description: "The organisation does not let this be shared: `code` is `sharing_off` or `restricted_not_shared`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactSharingRefused" } } } }
         "404": { $ref: "#/components/responses/NotFound" }
-        "409": { description: "`code` is `restricted_confirmation_required` (with `restricted_sources`) or `not_shared`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactSharingRefused" } } } }
+        "409": { description: "`code` is `restricted_confirmation_required` (with `version` and `restricted_sources`) or `not_shared`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactSharingRefused" } } } }
         "422": { $ref: "#/components/responses/ValidationError" }
   /artifacts/{id}/versions/{version}:
     parameters:
@@ -18094,7 +18098,7 @@ components:
       required: [id, display_name]
       properties:
         id: { type: string }
-        display_name: { type: string }
+        display_name: { type: [string, "null"], description: "Null for an owner who has no name: their address is never shown instead." }
     SharedArtifact:
       type: object
       description: "An artifact shared with the caller (S95-06, ADR 0295 §9): its published version and who holds it. Nothing else of the artifact: not the discussion that wrote it, not its other versions nor whether it has any, not who else reads it, not whether it is kept."
@@ -18102,8 +18106,8 @@ components:
       properties:
         id: { type: string }
         access: { type: string, enum: [reader], default: reader, description: "What the caller is to the artifact: a reader." }
-        title: { type: string, description: "The title its owner gave it, or its name." }
-        layout: { type: [string, "null"], enum: [document, slides, sheet, null] }
+        title: { type: string, description: "The title it had when the version was published, or its name: a version the owner wrote since and has not published does not change it." }
+        layout: { type: [string, "null"], enum: [document, slides, sheet, null], description: "The layout it had when the version was published." }
         owner: { $ref: "#/components/schemas/ArtifactOwner" }
         published_version: { type: integer, minimum: 1, description: "The one version the caller reads." }
         published_at: { type: [string, "null"], format: date-time }
@@ -18142,7 +18146,7 @@ components:
       properties:
         id: { type: string }
         subject_type: { type: string, enum: [user, group, project, org] }
-        subject: { type: string, description: "A member's id, a group's name, a project's slug, or the organisation's id." }
+        subject: { type: string, description: "A member's id, a group's bare name, a project's slug, or the organisation's id." }
         display: { type: string, description: "The name a person reads for the subject." }
         role: { type: string, enum: [viewer], default: viewer, description: "The only role: a reader reads the published version, and decides nothing." }
         created_by: { type: [string, "null"] }
@@ -18162,9 +18166,9 @@ components:
       required: [subject_type]
       properties:
         subject_type: { type: string, enum: [user, group, project, org] }
-        subject: { type: [string, "null"], maxLength: 320, description: "A member's id or address, a group's name, a project's slug. Not needed for `org`." }
-        version: { type: [integer, "null"], minimum: 1, description: "The version a first share publishes; the latest when absent." }
-        confirm_restricted: { type: boolean, default: false, description: "The second confirmation a restricted version takes (ADR 0295 §10)." }
+        subject: { type: [string, "null"], maxLength: 320, description: "A member's id or address, a group's name, a project's slug. Not needed for `org`. No control character. A group is stored under its bare name, however it was spelled." }
+        version: { type: [integer, "null"], minimum: 1, description: "The version a first share publishes; the latest when absent. Required with `confirm_restricted: true`." }
+        confirm_restricted: { type: boolean, default: false, description: "The second confirmation a restricted version takes (ADR 0295 §10), given for the `version` named: 422 without one." }
     ArtifactPublish:
       type: object
       description: "The version the readers read from now on (S95-06, ADR 0295 §9)."
@@ -18186,6 +18190,17 @@ components:
         version: { type: integer, description: "The version the refusal is about, when it is about one." }
         published_version: { type: integer, description: "With `already_published`: the version that is published." }
         restricted_sources: { type: array, items: { type: string }, description: "With `restricted_confirmation_required`: the labels of the restricted sources the version's provenance names; empty when the restricted read names no source." }
+    ArtifactKeepRefused:
+      type: object
+      description: "The body of a refused `unkeepArtifact` (S95-04, S95-06): `code` says which of the two reasons it is."
+      required: [type, title, status, code]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string, enum: [shared, discussion_gone] }
     TimelinePage:
       type: object
       description: One page of a work item's timeline, oldest first (ADR 0206).

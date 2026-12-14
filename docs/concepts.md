@@ -83,40 +83,46 @@ or `off`; `null` returns to the default, anyone else gets `403`, and the change 
 
 A person **shares** an artifact by grant (ADR 0295 §7 to §11): `POST /artifacts/{id}/grants` names a
 member of the organisation (their id or their address), a group (one of the organisation's own, or
-one the owner carries), a project the owner reads (never a personal space) or the organisation
-itself; the only role is `viewer`, and an artifact has at most 100 grants. A subject that does not
-exist and one the owner may not see are refused with the same 422. The first share **publishes** a
-version, the latest unless the request names one, and keeps the artifact; a later share adds a
-reader of the version already published. `DELETE /artifacts/{id}/grants/{grant_id}` removes a grant
-(the last one removed clears `published_version`), `GET /artifacts/{id}/grants` lists them for the
-owner alone, and `POST /artifacts/{id}/publish` moves `published_version`: a version written after
-sharing, by the assistant's tools or otherwise, is its owner's alone until then.
+one the owner carries; stored under its bare name), a project the owner reads (neither archived nor
+a personal space) or the organisation itself; the only role is `viewer`, and an artifact has at most
+100 grants. A subject that does not exist and one the owner may not see are refused with the same
+422. The first share **publishes** a version, the latest unless the request names one, and keeps the
+artifact; a later share adds a reader of the version already published.
+`DELETE /artifacts/{id}/grants/{grant_id}` removes a grant (the last one removed clears
+`published_version`), `GET /artifacts/{id}/grants` lists them for the owner alone, and
+`POST /artifacts/{id}/publish` moves `published_version`: a version written after sharing, by the
+assistant's tools or otherwise, is its owner's alone until then.
 
 A **reader** is a person a grant names now: in person, through a group they carry, as a member of
 the named project, or as a member of the organisation at any level; never a machine account, and
 never someone who left the organisation. `GET /artifacts/{id}` answers them the reader's view
 (`access: reader`): the title, the layout, the owner's name, the published version with its type,
-digest, date, provenance and *restricted* mark, and nothing else — not the discussion that wrote
-it, not the other versions nor whether there are any, not who else reads it, not whether it is kept.
+digest, date, provenance and *restricted* mark, and nothing else — not the discussion that wrote it,
+not the other versions nor whether there are any, not who else reads it, not whether it is kept.
 They read that one version's metadata, content and exports; any other version, and every route that
 decides something (the grants, publishing, keeping, erasing), answers 404, as for an artifact that
-does not exist. `GET /me/artifacts/shared` lists what is shared with the caller, the last published
-first. Membership, the grant and the organisation's setting are read at every request, before any
-cached export: a removed grant answers 404 at the next one.
+does not exist. The title and the layout they are shown, and their exports are named and laid out
+by, are those the artifact had when that version was published: a later write changes the owner's
+only. An artifact whose owner left the organisation has no reader: the removal takes its grants.
+`GET /me/artifacts/shared` lists what is shared with the caller, the last published first.
+Membership, the grant and the organisation's setting are read at every request, before any cached
+export: a removed grant answers 404 at the next one.
 
-The organisation's setting decides what is shared, on a share, on a publish and on every read:
-under `off` nothing is (403 `sharing_off`, and readers are answered 404 while it lasts); under
-`not_restricted` a restricted version is not (403 `restricted_not_shared`); under `all` a
-restricted version takes a second confirmation (`confirm_restricted: true`; without it 409
-`restricted_confirmation_required`, with the labels of the restricted sources its provenance
-names), asked again for every new reader. Sharing with a person queues one personal notice
-(`artifact_shared`, ADR 0246): a fixed sentence and a link, never the title, the owner or the
-content; a share asked again queues none, and a group, a project or the organisation is not told
-member by member. Each gesture leaves one audit row without content (`artifact.share`,
-`artifact.unshare`, `artifact.publish`, beside `artifact.keep` and `artifact.erase`), and so does a
-reader's **first** read of a version (`artifact.read`); the owner's own reads are not audited.
-Erasing the artifact removes its grants, and deleting one of the organisation's groups removes the
-grants that named it.
+The organisation's setting decides what is shared, on a share, on a publish and on every read: under
+`off` nothing is (403 `sharing_off`, and readers are answered 404 while it lasts); under
+`not_restricted` a restricted version is not (403 `restricted_not_shared`); under `all` a restricted
+version takes a second confirmation (`confirm_restricted: true`; without it 409
+`restricted_confirmation_required`, with the labels of the restricted sources its provenance names),
+asked again for every new reader and given for a version the request names (`version`; 422 without
+one). Sharing with a person queues one personal notice (`artifact_shared`, ADR 0246): a fixed
+sentence and a link, never the title, the owner or the content; a share asked again queues none,
+shared again after an unshare tells them once, a person who no longer reads it when the notice would
+leave is told nothing, and a group, a project or the organisation is not told member by member. Each
+gesture leaves one audit row without content (`artifact.share`, `artifact.unshare`,
+`artifact.publish`, beside `artifact.keep` and `artifact.erase`), and so does a reader's **first**
+read of a version (`artifact.read`); the owner's own reads are not audited. Erasing the artifact
+removes its grants, and deleting one of the organisation's groups removes the grants that named it.
+A shared artifact cannot be un-kept (409 `shared`): the owner stops sharing it first.
 
 A workflow also says, from its YAML alone, how documents travel between its steps (the artifact
 flow, `graph.artifacts`): for each name, the transitions that output it, the ones that list it in
