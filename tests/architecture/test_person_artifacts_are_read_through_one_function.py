@@ -116,7 +116,7 @@ INTERNAL: dict[str, dict[str, str]] = {
         "refuse_what_is_not_shared": "looks at the work item's revision it is handed; it reads nothing",
         "copy_output": "a write under the owner the caller names: `shared_outputs` asked whether they read "
         "the work item",
-        "restated": "the same content again, of the head a door returned; `artifact_grants` asked who owns it",
+        "restated": "the same content again, of a head a door returned; `artifact_grants` asked whose it is",
         "copied_versions": "version numbers of the heads a door returned to their owner",
         "forget_bytes": "deletes the one object a refused copy wrote; it reads nothing",
         "erase_copies": "erases by work item at the platform scope; answers a count",
