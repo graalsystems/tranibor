@@ -6,7 +6,8 @@ executes NOTHING: it stores a `ConversationAction` of kind `launch` with the res
 kind, ADR 0168), `proposed`, the arguments as the model gave them, a summary built here and, in `target`,
 the project, the workflow and a `form`: the fields of the workflow's `metadata.inputs` (name, type, whether
 required, its default, the value the model filled), which the person edits before the one gesture that
-confirms it. The restricted knowledge bases the discussion was served go in `target.restricted_knowledge`.
+confirms it. The restricted knowledge bases it inherits (`_restricted_marks`) go in
+`target.restricted_knowledge`.
 
 It is offered when ALL of these hold, read from the person's own rights at each turn:
 
@@ -20,9 +21,9 @@ confirming person's own request, and any change answers 409 or 403 and creates n
 project (403 `item_forbidden`), the switch (409 `start_workflows_bound`), the workflow still active (409
 `workflow_inactive`) and still requestable (409 `workflow_not_requestable`), and the fields against
 `metadata.inputs` (422, with their paths). The work item is then filed through the one creation path
-(`tickets.create_work_item`), the person its reporter and initiator, and marked with the discussion's
-restricted bases (ADR 0114: what a discussion served from a restricted base stays restricted, so what it
-starts is read only by those who read that base). The result records the work item's id and key, for the
+(`tickets.create_work_item`), the person its reporter and initiator, and marked with the bases the card
+named (ADR 0114: what a discussion wrote from a restricted base stays restricted, so what it starts is read
+only by those who read that base). The result records the work item's id and key, for the
 discussion to follow what it started.
 
 Each call writes a line of the reads journal (ADR 0133 point 6): the need `tranibor`, the operation
@@ -45,7 +46,14 @@ from tranibor_core.prompt_loop import LoopTool
 from tranibor_core.start_workflows import StartWorkflows
 
 from ..audit import record as audit
-from ..db.models import AgentSessionRecord, ConversationAction, Organization, Project, WorkflowDef
+from ..db.models import (
+    AgentSessionRecord,
+    ConversationAction,
+    KnowledgeBase,
+    Organization,
+    Project,
+    WorkflowDef,
+)
 from ..errors import ApiError, conflict
 from ..rbac import Permission, Principal
 from ..schemas.tickets import WorkItemCreate
@@ -196,16 +204,35 @@ def _problems(schema: dict[str, Any] | None, fields: dict[str, Any], workflow: s
     ][:5]
 
 
-async def _restricted_served(session: AsyncSession, record: AgentSessionRecord) -> dict[str, str]:
-    """`{slug: name}` of the restricted bases this discussion is served (its installation's and the ones
-    bound to it that its person reads): everything it proposes inherits them (ADR 0114)."""
+async def _restricted_assigned(session: AsyncSession, record: AgentSessionRecord) -> dict[str, str]:
+    """`{slug: name}` of the restricted bases given to this assistant (its own and the bound ones its person
+    reads): everything it proposes inherits them, read in this discussion or not (ADR 0114)."""
+    from .conversation_knowledge import assigned_bases
+
+    return {b.slug: b.name for b in await assigned_bases(session, record) if b.restricted}
+
+
+async def _restricted_marks(session: AsyncSession, record: AgentSessionRecord) -> dict[str, str]:
+    """`{slug: name}` of the restricted bases what this discussion proposes now inherits (ADR 0114): the ones
+    given to the assistant, and the ones the discussion READ. A base it only could have read, because its
+    person may (`reach: person`), marks nothing: it would mark every ticket of whoever reads one restricted
+    base. A discussion tainted before its reads were recorded inherits every one it is offered."""
     from .conversation_knowledge import installation_bases
+    from .conversation_web import restricted_read
 
-    return {b.slug: b.name for b in await installation_bases(session, record) if b.restricted}
-
-
-async def _restricted_bases(session: AsyncSession, record: AgentSessionRecord) -> list[str]:
-    return sorted(await _restricted_served(session, record))
+    read = restricted_read(record)
+    if read is None:
+        return {b.slug: b.name for b in await installation_bases(session, record) if b.restricted}
+    marks = await _restricted_assigned(session, record)
+    if missing := [slug for slug in read if slug not in marks]:
+        rows = await session.execute(
+            select(KnowledgeBase.slug, KnowledgeBase.name).where(
+                KnowledgeBase.org_id == record.org_id, KnowledgeBase.slug.in_(missing)
+            )
+        )
+        names = {row.slug: row.name for row in rows}
+        marks |= {slug: names.get(slug, slug) for slug in missing}  # a deleted base still closes (ADR 0114)
+    return marks
 
 
 async def call(session: AsyncSession, record: AgentSessionRecord, arguments: dict[str, Any]) -> str:
@@ -258,7 +285,7 @@ async def call(session: AsyncSession, record: AgentSessionRecord, arguments: dic
             "not proposed: the fields do not match the workflow's inputs: " + "; ".join(problems) + ". "
             "Nothing was proposed; call the tool again with fields that match."
         )
-    served = await _restricted_served(session, record)
+    marks = await _restricted_marks(session, record)
     summary = f"Create the work item “{title.strip()}” in {project.slug} ({workflow.metadata.name})"
     action = ConversationAction(
         org_id=record.org_id,
@@ -275,9 +302,9 @@ async def call(session: AsyncSession, record: AgentSessionRecord, arguments: dic
             "project_name": project.name,
             "workflow": workflow.metadata.name,
             "form": _form(workflow, dict(given)),
-            "restricted_knowledge": sorted(served),
+            "restricted_knowledge": sorted(marks),
             #: What the card says the work item may contain, in the bases' own names (S63-63).
-            "restricted_names": [served[slug] for slug in sorted(served)],
+            "restricted_names": [marks[slug] for slug in sorted(marks)],
         },
     )
     marked = carry_mark(record, action)
@@ -350,7 +377,9 @@ async def confirm(
         )
     refuse_reserved_fields(values)
     validate_fields(workflow.metadata.inputs, values, workflow.metadata.name)
-    marks = sorted({*(target.get("restricted_knowledge") or []), *await _restricted_bases(session, record)})
+    # What was read after the proposal is not in it: the card's bases, and the assistant's own as of now.
+    assigned = await _restricted_assigned(session, record)
+    marks = sorted({*(target.get("restricted_knowledge") or []), *assigned})
     body = (
         f"Proposed in the discussion {record.id}, confirmed by {principal.email}.\n\n"
         f"```json\n{json.dumps(values, indent=2, ensure_ascii=False)}\n```"

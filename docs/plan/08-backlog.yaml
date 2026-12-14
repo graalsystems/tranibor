@@ -5268,6 +5268,14 @@ stories:
     size: S
     depends_on: [S63-128]
     notes: "`AgentTurnUsage` gains `cache_read_tokens`, `cache_write_tokens`, `model_calls` and `context` (a `ContextBreakdown`); the model list and the details name `model_info.provider_model`."
+  - id: S63-142
+    title: "fix(api): a ticket proposed in a discussion is marked with the restricted bases the discussion read"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-71]
+    notes: "Amends ADR 0114: with `reach: person`, every ticket proposed by Ask for a person who reads one restricted base was marked with it."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64

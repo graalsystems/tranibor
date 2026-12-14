@@ -3008,6 +3008,10 @@ pull request's body is the link (the code still ships), a finding is filed as "R
 with no evidence and no Slack message; the work item writes no shared memory, and its fan-out children
 and findings are born with the same mark.
 
+A ticket proposed by Ask or another assistant is marked the same way, and its card says so before you
+confirm: with the restricted bases given to the assistant, and those this discussion read. A restricted base
+you may read but the discussion did not open marks nothing.
+
 #### A knowledge base as code
 
 `tranibor knowledge apply -f kb.yaml [--org <slug>] [--dry-run] [--prune]` makes a base match a

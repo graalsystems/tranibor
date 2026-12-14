@@ -158,15 +158,13 @@ async def readable_bases(session: AsyncSession, record: AgentSessionRecord) -> l
     return readable
 
 
-async def installation_bases(session: AsyncSession, record: AgentSessionRecord) -> list[KnowledgeBase]:
-    """The active bases of the conversation's installation (`index` and `files`), its seeded copies and the
-    bound bases its person may read at this turn; with `knowledge: [{reach: person}]`, every other base the
-    person may read too (`readable_bases`). None for any other conversation. A base hidden from Ask is
-    never in it."""
+async def assigned_bases(session: AsyncSession, record: AgentSessionRecord) -> list[KnowledgeBase]:
+    """The active bases GIVEN to the conversation's installation (`index` and `files`): its own, its seeded
+    copies and the bound ones its person may read at this turn. None for any other conversation. A base
+    hidden from Ask is never in it."""
     if record.kind != "conversation" or not record.installation_id:
         return []
     from .assistant_knowledge_bindings import served_bases
-    from .assistants import manifest
 
     bound = await served_bases(session, record)
     rows = await session.execute(
@@ -181,7 +179,17 @@ async def installation_bases(session: AsyncSession, record: AgentSessionRecord) 
         .order_by(KnowledgeBase.slug)
     )
     own = list(rows.scalars())
-    bases = own + [b for b in bound if b.id not in {x.id for x in own} and not b.hidden_from_ask]
+    return own + [b for b in bound if b.id not in {x.id for x in own} and not b.hidden_from_ask]
+
+
+async def installation_bases(session: AsyncSession, record: AgentSessionRecord) -> list[KnowledgeBase]:
+    """The bases the conversation may read: the ones given to its installation (`assigned_bases`) and, with
+    `knowledge: [{reach: person}]`, every other base the person may read too (`readable_bases`)."""
+    if record.kind != "conversation" or not record.installation_id:
+        return []
+    from .assistants import manifest
+
+    bases = await assigned_bases(session, record)
     installation = await session.get(AssistantInstallation, record.installation_id)
     if installation is not None and declares_person_reach(await manifest(session, installation)):
         held = {b.id for b in bases}
@@ -360,6 +368,11 @@ def _pick(bases: list[KnowledgeBase], name: Any) -> list[KnowledgeBase] | None:
     return chosen or None
 
 
+def listed_bases(bases: list[KnowledgeBase], name: Any) -> list[KnowledgeBase]:
+    """The bases one `knowledge_list` call lists: the `files` ones among those it names."""
+    return [b for b in _pick(bases, name) or [] if b.serving_mode == "files"]
+
+
 async def serve(
     session: AsyncSession,
     bases: list[KnowledgeBase],
@@ -392,7 +405,7 @@ async def serve(
         for each in chosen:
             turn.reached("base", each.slug)
     if name == LIST_TOOL:
-        return await _listing(session, [b for b in chosen if b.serving_mode == "files"])
+        return await _listing(session, listed_bases(bases, arguments.get("base")))
     if name == SEARCH_TOOL:
         chosen = [b for b in chosen if b.serving_mode == "index"]
         if not chosen:

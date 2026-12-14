@@ -61,6 +61,10 @@ if TYPE_CHECKING:
 
 #: What first tainted the conversation: `restricted_passage`, `marked_work_item` or `discussion_file`.
 TAINTED_BY = "tainted_by"
+#: The slugs of the restricted bases whose content the conversation read: a passage, a listing of titles, or
+#: a work item one of them marked. What it proposes is marked with these (ADR 0114), never with a base the
+#: person could have read and the conversation did not.
+RESTRICTED_READ = "restricted_read"
 #: The slug prefix of a person's discussion-files base (ADR 0237).
 DISCUSSION_FILES_PREFIX = "discussion-files-"
 
@@ -108,8 +112,32 @@ def carry_mark(record: AgentSessionRecord, action: Any) -> dict[str, bool]:
     return {"tainted_restricted": True}
 
 
-def taint(record: AgentSessionRecord, reason: str) -> bool:
-    """Marks the conversation, once and for good; whether this call is the one that marked it."""
+def restricted_read(record: AgentSessionRecord) -> list[str] | None:
+    """The restricted bases the conversation read; `None` when it was tainted before they were recorded, so
+    that which ones is not known."""
+    context = record.context or {}
+    if RESTRICTED_READ not in context and is_tainted(record):
+        return None
+    return list(context.get(RESTRICTED_READ) or [])
+
+
+def note_restricted_read(record: AgentSessionRecord, slugs: Iterable[str]) -> None:
+    """Adds the bases to what the conversation read; only ever added to. It does not withdraw the web: that
+    is `taint`. A conversation whose earlier reads are unknown stays so."""
+    known = restricted_read(record)
+    if known is None:
+        return
+    merged = sorted({*known, *slugs})
+    if merged != known or RESTRICTED_READ not in (record.context or {}):
+        record.context = {**(record.context or {}), RESTRICTED_READ: merged}
+
+
+def taint(record: AgentSessionRecord, reason: str, bases: Iterable[str] | None = None) -> bool:
+    """Marks the conversation, once and for good; whether this call is the one that marked it. `bases` are
+    the restricted bases the content came from (none for a discussion's file); left out, they are unknown and
+    what the conversation proposes is marked with every restricted base it is offered."""
+    if bases is not None:
+        note_restricted_read(record, bases)
     if is_tainted(record):
         return False
     record.context = {**(record.context or {}), TAINTED_RESTRICTED: True, TAINTED_BY: reason}
@@ -125,9 +153,9 @@ def taint_from_reads(
     for item in cited:
         slug = item.get("base") or ""
         if slug.startswith(DISCUSSION_FILES_PREFIX):
-            taint(record, "discussion_file")
+            taint(record, "discussion_file", ())
         elif getattr(by_slug.get(slug), "restricted", False):
-            taint(record, "restricted_passage")
+            taint(record, "restricted_passage", (slug,))
 
 
 def names_web_search(spec: AgentSpec) -> bool:

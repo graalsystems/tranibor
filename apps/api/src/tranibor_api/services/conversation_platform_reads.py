@@ -31,8 +31,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core.prompt_cache import append_to_system, content_text
 from tranibor_core.prompt_loop import LoopTool
 
-from ..db.models import AgentSessionRecord, HumanRequest, Organization, WorkItem
+from ..db.models import AgentSessionRecord, HumanRequest, Organization, Run, WorkItem
 from ..errors import ApiError
+from ..knowledge.marked import readable
 from ..mcp.caller import Caller
 from ..mcp.tools import TITLES_ARE_DATA, WORK_ITEM_IS_DATA, Context, Tool, ToolRefused, core_tools
 from ..tenant_host import org_base_url
@@ -168,6 +169,7 @@ async def call(
         return f"error: {refused}"
     text = _in_plain_words(tool.name, _without_restricted(text, structured), structured)
     await _taint_if_marked(session, record, structured)
+    await _note_listed_marks(session, record, tool.name, structured)
     if len(text) > RESULT_MAX:
         text = text[:RESULT_MAX]
         if text.count("<project_notes>") > text.count("</project_notes>"):
@@ -181,14 +183,41 @@ async def call(
 async def _taint_if_marked(session: AsyncSession, record: AgentSessionRecord, structured: Any) -> None:
     """A read that served a work item marked by a restricted base (ADR 0114, S63-71) taints the discussion:
     the web is withdrawn from it from now on (ADR 0238, S63-72)."""
-    work_item = structured.get("work_item") if isinstance(structured, dict) else None
+    if not isinstance(structured, dict):
+        return
+    work_item, run_id = structured.get("work_item"), structured.get("run")
+    if not work_item and isinstance(run_id, str) and run_id:  # a run's summary names only its run
+        run = await session.get(Run, run_id)
+        work_item = run.work_item_id if run is not None else None
     if not isinstance(work_item, str) or not work_item:
         return
     item = await session.get(WorkItem, work_item)
     if item is not None and item.restricted_knowledge:
         from .conversation_web import taint
 
-        taint(record, "marked_work_item")
+        taint(record, "marked_work_item", item.restricted_knowledge)
+
+
+#: The lists that carry words of the tickets themselves (a question, an event's detail), and not only the
+#: key, title and state every reader of the project sees (ADR 0114, point B).
+_LISTS_WITH_CONTENT: dict[str, str] = {"whats_changed": "changes", "whats_waiting": "waiting"}
+
+
+async def _note_listed_marks(
+    session: AsyncSession, record: AgentSessionRecord, tool: str, structured: Any
+) -> None:
+    """A list that served words of marked work items: what the discussion proposes next inherits their
+    bases (ADR 0114)."""
+    key = _LISTS_WITH_CONTENT.get(tool)
+    rows = structured.get(key) if key and isinstance(structured, dict) else None
+    ids = {r["work_item_id"] for r in rows or [] if isinstance(r, dict) and r.get("work_item_id")}
+    if not ids:
+        return
+    found = await session.execute(select(WorkItem.restricted_knowledge).where(WorkItem.id.in_(ids)))
+    if slugs := {slug for marks in found.scalars() for slug in marks or []}:
+        from .conversation_web import note_restricted_read
+
+        note_restricted_read(record, slugs)
 
 
 def _numbered(tool: str, structured: Any, arguments: Mapping[str, Any], console: str = "") -> int | None:
@@ -670,6 +699,18 @@ async def _project(ctx: Context, project_id: str) -> tuple[list[str], str | None
     return lines, data.get("notes")
 
 
+async def _note_focus_marks(session: AsyncSession, ctx: Context, record: AgentSessionRecord) -> None:
+    """The card of a marked work item is read at every turn, without a call: what the discussion proposes
+    inherits its bases (ADR 0114). Nothing when the person does not read the item: the card says only that."""
+    item = await session.get(WorkItem, record.scope_ref)
+    if item is None or not item.restricted_knowledge:
+        return
+    if await readable(session, ctx.caller.principal, item, record.org_id):
+        from .conversation_web import note_restricted_read
+
+        note_restricted_read(record, item.restricted_knowledge)
+
+
 async def focus_card(session: AsyncSession, record: AgentSessionRecord) -> str | None:
     """The data message of this turn, built as the person (`None`: no person, no card). Only a discussion
     about a ticket or a project has one: an organisation's discussion is about nothing in particular, so it
@@ -683,6 +724,7 @@ async def focus_card(session: AsyncSession, record: AgentSessionRecord) -> str |
     notes: str | None = None  # the project's notes for Ask: fenced data, kept out of the truncation below
     if record.scope_kind == "work_item":
         lines = await _ticket(session, ctx, record.scope_ref)
+        await _note_focus_marks(session, ctx, record)
         about = "the ticket"
     else:
         lines, notes = await _project(ctx, record.scope_ref)

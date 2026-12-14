@@ -55,6 +55,18 @@ an artefact carries any visibility today (finding #1042).
   body): the code is the deliverable, and attaching a restricted base to a coding agent is the project's
   choice. Alternative: a marked work item opens no pull request and stops before delivery.
 
+## Amendment, 2026-12-14: a discussion marks with what it read (S63-142)
+
+A work item proposed in a discussion is born marked with the restricted bases **given** to the assistant (its
+own and the bound ones) and the ones the discussion **read**: a passage, a document, a listing of titles, a
+marked work item (its content, a run's summary, its card, or a list that quotes it). A base the discussion
+could only have read, because its person may (`reach: person`,
+[ADR 0238](0238-the-house-assistant-reads-what-its-person-may-read-and-the-web-when-allowed.md)), marks
+nothing. The first implementation marked with every base offered: since `reach: person`, whoever read one
+restricted base had every ticket proposed by Ask marked with it. The work item gets the mark its card
+announced; what is read after the proposal does not change it. A discussion tainted before its reads were
+recorded keeps the first rule.
+
 ## Not decided here
 
 - **Egress during the run.** An agent can still send what it read through a tool (`web_fetch`, a

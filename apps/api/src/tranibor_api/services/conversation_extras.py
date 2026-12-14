@@ -96,7 +96,7 @@ class ConversationExtras:
 
             return await call_memory_tool(session, self.record, name, arguments)
         from ..knowledge.backends.base import is_external
-        from .conversation_knowledge import serve
+        from .conversation_knowledge import LIST_TOOL, listed_bases, serve
         from .conversation_signals import note_citations
 
         cited: list[dict[str, str]] = []
@@ -108,8 +108,12 @@ class ConversationExtras:
             reader = await reader_of_user(session, self.record.org_id, self.record.user_id)
         text = await serve(session, self.knowledge, name, arguments, cited, self.restrict, reader)
         await note_citations(session, self.record, cited)
-        from .conversation_web import taint_from_reads
+        from .conversation_web import note_restricted_read, taint_from_reads
 
+        if name == LIST_TOOL:  # a listing cites nothing, but the titles of a restricted base were read
+            listed = listed_bases(self.knowledge, arguments.get("base"))
+            if slugs := [b.slug for b in listed if b.restricted]:
+                note_restricted_read(self.record, slugs)
         taint_from_reads(self.record, self.knowledge, cited)
         return text
 
