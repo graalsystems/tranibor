@@ -346,7 +346,7 @@ What ends takes its grants with it, each leaving its `artifact.unshare` row with
 removed from the organisation, by an administrator or by a sign-in whose identity provider no longer maps
 it, could unshare nothing, and nobody else could: their artifacts there stop being shared
 (`owner_removed`) and stay, read by nobody, until the erasure of the person's data (a copy of a ticket's
-output, whose original the ticket keeps, until the retention's next pass). A person removed is
+output, whose original the ticket keeps, for thirty days). A person removed is
 named by no grant any more (`member_removed`): added back, they do not find what was shared with them. A
 group deleted, or renamed by the identity provider that pushes it, leaves its name without a grant
 (`group_removed`), so a group that takes the name later inherits nothing. An edition that ends a
@@ -391,7 +391,7 @@ everything above. The ticket's own artifact keeps its project's rights, and no r
 | The ticket becomes restricted after the share | Its readers get 404 at the next request, until the owner confirms the version again, which publishes it as restricted. An owner the mark closes the ticket to cannot confirm: their readers read nothing. Another base added to a mark that was already confirmed asks nothing again |
 | The owner no longer reads the ticket | The published version stays shared, and the owner may withdraw or erase it. Nothing more is shared or published from it (403 `source_not_readable`), and the owner is no longer told which ticket it was. **The owner keeps what they copied**: revoking a right on a project does not reach a copy made while it was held, as it does not reach a file downloaded then |
 | The owner asks an assistant to erase everything about them | Every copy they hold in the organisation goes, bytes first, **whichever assistant is asked**: a copy belongs to none. Its readers get 404, and the grants and first-read marks that name the owner on other people's copies go too. The answer counts the copies apart (`artifact_copies`) |
-| The owner leaves the organisation | The copies stop being shared at once. The owner may still erase them through any assistant of the organisation; the retention's next pass erases them in any case, since an organisation with no assistant would otherwise keep a copy nobody can delete. The ticket keeps the original |
+| The owner leaves the organisation | The copies stop being shared at once. The owner may still erase them through any assistant of the organisation; the retention erases them in any case thirty days later (`artifact_heads.owner_left_at`), since an organisation with no assistant would otherwise keep a copy nobody can delete. Back within the thirty days, the owner finds them, shared with nobody, and shares again. The ticket keeps the original |
 | A subject is erased from an assistant | The copies of the outputs of the task runs that read about the subject go, whoever holds them, before those outputs; the audit rows name no output |
 | The ticket or its project is deleted, or its artifacts erased | The copies go: by foreign key in the database, and through `person_artifacts.erase_copies`, bytes first, on the erasures the platform performs. A share and an erasure of the same ticket happen one after the other, so that a share made at that instant leaves no copy. A row deleted directly in the database leaves the copy's bytes in the object store, unnamed and unreadable through the API |
 

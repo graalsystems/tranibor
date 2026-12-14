@@ -36,6 +36,7 @@ NAMES = (
     "artifact_heads.installation_id",
     "8d4b2f6e1a35",
     "artifact_heads.source_work_item_id",
+    "artifact_heads.owner_left_at",
     "artifact_copies",
     "left_copies",
     "DELETE /api/v1/me/assistants/{org}/{slug}",

@@ -171,7 +171,8 @@ Claude in its public documentation):
     names the subject. As built (S95-08): the erasures of ADR 0133 §6 are an installation's, so a head
     remembers the installation whose discussion wrote it (`artifact_heads.installation_id`), and each erasure
     reaches that installation's artifacts and no other installation's. A copy of a work item's output (point 14)
-    belongs to no installation: what the erasures do with it is said there. A person removed from the
+    belongs to no installation: what the erasures do with it is said there, and what the retention does once its
+    owner left. A person removed from the
     organisation still asks theirs. The snapshot of §10 holds references and never a subject, so a revision names the subject when its
     discussion had read about it by the time it was written, which the reads journal says. A head left with no
     revision goes; one whose published revision went is published to nobody, and no other version is published
@@ -223,9 +224,15 @@ Claude in its public documentation):
       nothing: the work item keeps the original. The question says it before, and the answer counts the copies
       apart (`artifact_copies`, beside `artifacts`).
     - **Once the owner left the organisation**, their copies are read by nobody (point 8) and they are answered
-      404 on them. They erase them like the rest, through an assistant; the retention's next pass erases them in
-      any case, since an organisation may have no assistant, and nobody could then ever do it. What a discussion
-      wrote may be the only one, and waits for its owner; a copy is not, and does not.
+      404 on them. They erase them like the rest, through an assistant; the retention erases them in any case
+      **thirty days after** the owner lost their role, since an organisation may have no assistant, and nobody
+      could then ever do it. What a discussion wrote may be the only one, and waits for its owner; a copy is not.
+      The thirty days are for a membership that ended by mistake (a wrong click, an identity provider that for a
+      day maps nobody): back within them, the owner finds their copies, published to nobody, and shares again.
+      The day is written on the copy by the end of the organisation's role (`artifact_heads.owner_left_at`),
+      each time it ends; a role in a project that ends later does not move it, and neither does anything else.
+      `updated_at` could not be that day: it says when the artifact was last written, and an old copy would go at
+      once. A copy whose owner is gone and that holds no day is given the day of the first pass that sees it.
     - **Erased with a subject**: the copies of the outputs of the task runs whose reads were about the subject,
       whoever holds them, before those outputs. The export counts them with the other revisions
       (`person_artifact_revisions`). A copy has no title and no layout of its own, so none is left to say what
