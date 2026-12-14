@@ -629,6 +629,41 @@ def json_delta(event: dict[str, str]) -> str:
     return str(_data(event)["delta"])
 
 
+async def test_a_hosted_deployment_offers_a_turn_at_the_runner_s_run_door_never_at_the_cluster_s_address(
+    runner_door: Any,
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Any,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    runner_http: AsyncClient,
+) -> None:
+    """S89-89 (ADR 0262 §12): on a hosted deployment the platform's pods call the cluster's own address
+    (`TRANIBOR_INTERNAL_API_URL`), which no laptop is told. A turn placed on a person's runner names the run
+    door of `TRANIBOR_RUNNER_API_URL` instead, and is answered there; without that setting the same turn is
+    not offered (`no_run_door`), as before."""
+    from tranibor_api.config import get_settings
+    from tranibor_api.services import runner_turns
+    from tranibor_api.services.turn_follow import start_turn
+
+    daemon, conversation = await _on_a_runner(client, admin, monkeypatch)
+    settings = get_settings()
+    monkeypatch.setattr(settings, "internal_api_url", "http://tranibor-api:8000")
+    monkeypatch.setattr(settings, "run_door_hosts", ["runs.northwind.example"])
+    assert runner_turns.api_url() == "http://tranibor-api:8000/api/v1/internal"
+    unoffered = await _final(start_turn(await _principal(admin), conversation, "Hello there"))
+    assert unoffered["event"] == "response.failed" and "no run door" in str(unoffered), unoffered
+
+    monkeypatch.setattr(settings, "runner_api_url", "https://runs.northwind.example/")
+    assert runner_turns.api_url() == "https://runs.northwind.example/api/v1/internal"
+    run = start_turn(await _principal(admin), conversation, "Hello there")
+    (offer,) = await _claimed(daemon, client)
+    assert offer["api_url"] == "https://runs.northwind.example/api/v1/internal"
+    answered = await _result(runner_http, offer, 1, text="Hello", turns=1, tool_calls=0)
+    assert answered.status_code == 200, answered.text
+    assert (await _final(run))["event"] == "response.completed"
+
+
 async def test_the_next_turn_is_told_the_history_the_first_one_booked(
     runner_door: Any,
     client: AsyncClient,

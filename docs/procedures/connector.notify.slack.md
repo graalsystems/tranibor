@@ -32,7 +32,7 @@ For a project owner. Procedure `connector.notify.slack`, version 1, reviewed 202
 ## In Tranibor
 
 1. Project settings, Connectors, **Notify**, type **Slack** (or an organisation connector).
-2. `channel`: for example `#choregos`.
+2. `channel`: for example `#tranibor`. A project or a destination that names its own channel uses that one.
 3. `public_url`: this platform's console address, `<public_url>`. Messages carry a button that opens
    the item here.
 4. Paste **one** of `webhook_url` or `bot_token` in its password field (sealed, shown once).
@@ -55,7 +55,7 @@ mode it checks that a webhook URL is set. Then trigger a notification and look a
 | Field | What to put in it |
 | :-- | :-- |
 | `bot_token` | a bot token (the mode that posts to any channel it is in) |
-| `channel` | the channel notifications go to, for example #choregos |
+| `channel` | the channel notifications go to, for example #tranibor |
 | `public_url` | this platform's console address, used for the buttons' links |
 | `webhook_url` | an incoming webhook URL (simple mode) |
 

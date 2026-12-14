@@ -381,7 +381,16 @@ only ([Deployment](deployment.md#outposts-adrs-0147-0149)).
   them, which a laptop's network may resolve to anyone. The workers judge it on their own settings: the
   personal bundle gives them the API's list; the chart gives it to the workers only where
   `global.outposts.personalRunners` is enabled with a run door hostname (S89-86, [deployment](deployment.md#personal-runners-on-a-hosted-deployment)),
-  so a hosted deployment that did not enable it refuses every offer.
+  so a hosted deployment that did not enable it refuses every offer. On a hosted deployment the address is
+  `TRANIBOR_RUNNER_API_URL` (the chart's first run door, over TLS), written in the offer of a run or a
+  conversation turn placed on a runner and in no other run's callback: the platform's own pods keep
+  `TRANIBOR_INTERNAL_API_URL`, the cluster's address (S89-89).
+- **Beside the platform's executor.** A personal installation's only executor is the outpost's. A hosted
+  deployment that serves personal runners (`TRANIBOR_PERSONAL_RUNNERS`) has the outpost executor beside its
+  own (`PlacedRunExecutor`, S89-89): a run placed on its work owner's runner is offered there, every other run
+  starts on the platform's executor, and neither is ever started at the other's place. What follows the start
+  (status, cancel, logs, renewal, suspension) reaches the executor that took the run, by the kind its row
+  keeps (`runs.executor_kind`).
 - **What the run says.** Unclaimed, the run is `queued`, "waiting for *owner*'s runner"; claimed, it runs;
   ended, it follows the exit code; lost, it fails (`runner_lease_lost`) and the run is closed `lost`. A cancel
   withdraws the offer, and a claimed one reaches its machine in `cancel_runs`. Its log is a pointer to the

@@ -54,6 +54,8 @@ export function ConnectorForm({
     actuel?.config ?? {},
   );
   const [secrets, setSecrets] = useState<Record<string, SecretDraft>>({});
+  // One save at a time: a second click sent the same connector twice, and the second write was refused.
+  const [saving, setSaving] = useState(false);
   const choisi = types.find((candidate) => candidate.type === type);
   const schema = (choisi?.config_schema ?? {
     type: "object",
@@ -77,18 +79,20 @@ export function ConnectorForm({
       className="mt-3 space-y-3 border-t border-line pt-3 text-sm"
       onSubmit={(event) => {
         event.preventDefault();
+        if (saving) return;
         const kept = Object.fromEntries(
           states
             .filter((s) => s.source === "reference" && s.reference)
             .map((s) => [s.field, s.reference as string]),
         );
         const { secret_values, secret_refs } = bodyOfDrafts(secrets);
+        setSaving(true);
         void onSave({
           type,
           config,
           secret_refs: { ...kept, ...secret_refs },
           secret_values,
-        });
+        }).finally(() => setSaving(false));
       }}
     >
       <label className="block space-y-1">
@@ -169,7 +173,9 @@ export function ConnectorForm({
           size="sm"
           tone="primary"
           type="submit"
-          disabled={!type || manquants.length > 0 || illisibles.length > 0}
+          disabled={
+            saving || !type || manquants.length > 0 || illisibles.length > 0
+          }
         >
           {t("project.connectorForm.save")}
         </Button>

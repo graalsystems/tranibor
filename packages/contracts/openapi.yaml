@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.32.0
+  version: 0.32.2
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -2895,6 +2895,59 @@ paths:
       requestBody:
         content: { application/json: { schema: { type: object, properties: { reason: { type: string } } } } }
       responses: { "202": { description: Abort passed on } }
+  /projects/{id}/notice-options:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [session]
+      operationId: getProjectNoticeOptions
+      description: "What the project's `notify.destinations` and `notify.rules` may name (ADR 0294 §3, §4): the events the core and the installed plugins declare, and the organisation's connectors available to this project that post to a place, each with the JSON Schema of its target. `own_connector`: the project declares no destination, and its own `notify` connector takes every event."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NoticeOptions" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /projects/{id}/notices:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [session]
+      operationId: listProjectNotices
+      description: "The project's last notices, newest first, and what became of each (ADR 0294 §8). Kept 30 days once closed. The title of a work item restricted since is withheld."
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NoticeRecordList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /projects/{id}/notice-destinations/{destination}/test:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: destination, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    post:
+      tags: [session]
+      operationId: testProjectNoticeDestination
+      description: "Sends one test notice to a destination as it is saved (`default` for the project's own connector). 422 when it cannot be told. Whoever may edit the project's settings. Audited as `project.notice_test`."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NoticeDestinationTest" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /projects/{id}/notice-destinations/{destination}/signing-key:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: destination, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    post:
+      tags: [session]
+      operationId: mintNoticeSigningKey
+      description: "Mints the key the project's webhook is signed with, and shows it this once. Asked again, it makes a new one and the one before stops signing. 422 when the destination is not a saved webhook; 409 when the installation cannot seal a secret. Whoever may edit the project's settings. Audited as `project.notice_key_minted`, without the key."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NoticeSigningKey" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /projects/{id}/findings:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -5088,7 +5141,7 @@ paths:
     get:
       tags: [session]
       operationId: getMyNoticeChannels
-      description: "The caller's order of notice channels in an organisation (ADR 0246 §4): the channels a personal notice tries, first to last, and whether the order is the platform's default (`web_push`, `slack`, `email`) or the person's own. An empty order tells the person nothing outside the console. The person's own session only (403 for a token, a machine account or a run); 404 for an organisation the caller does not belong to."
+      description: "The caller's order of notice channels in an organisation (ADR 0246 §4): the channels a personal notice tries, first to last, and whether the order is the organisation's or the person's own. A channel is `web_push` or the name of one of the organisation's connectors (ADR 0294 §2). Only the channels the organisation offers are listed (`offered`, with what each still needs from the person: a linked account, a device); an offer withdrawn leaves the order without it. An empty order tells the person nothing outside the console. The person's own session only (403 for a token, a machine account or a run); 404 for an organisation the caller does not belong to."
       parameters:
         - { name: org, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 120 } }
       responses:
@@ -5099,7 +5152,7 @@ paths:
     put:
       tags: [session]
       operationId: putMyNoticeChannels
-      description: "Writes the caller's order of notice channels in an organisation: a list of distinct channels, possibly empty. Audited as `notice.channels`. 422 for a repeated channel or one the platform does not offer (`teams` is not offered yet). The person's own session only (403 otherwise)."
+      description: "Writes the caller's order of notice channels in an organisation: a list of distinct channels, possibly empty. Audited as `notice.channels`. 422 for a repeated channel or one the organisation does not offer (`PUT /orgs/{org}/notice-connectors`). The person's own session only (403 otherwise)."
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/NoticeChannelsPut" } } }
@@ -7521,6 +7574,98 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AskKnowledge" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/notice-rules:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      tags: [session]
+      operationId: getOrgNoticeRules
+      description: "Where the organisation's own events go, an agent's monthly budget and the memory report (ADR 0294 §3): its destinations, its rules, and what they may name. For the organisation's administrator (`tools:grant`)."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/OrgNoticeRules" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [session]
+      operationId: putOrgNoticeRules
+      description: "Writes them, whole: what is left out is removed. 422 for a rule that names an unknown destination or an event nobody declares, a connector that posts to no place, or a target its type does not take; what was already saved and has since stopped being valid may be written again. Audited as `org.notice_rules`. The organisation's administrator only."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/OrgNoticeRulesPut" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/OrgNoticeRules" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/notices:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      tags: [session]
+      operationId: listOrgNotices
+      description: "The notices of the organisation's own events, newest first, and what became of each. The organisation's administrator only."
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NoticeRecordList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/notice-destinations/{destination}/test:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: destination, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    post:
+      tags: [session]
+      operationId: testOrgNoticeDestination
+      description: "Sends one test notice to one of the organisation's destinations as it is saved. 422 when it cannot be told. The organisation's administrator only. Audited as `org.notice_test`."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NoticeDestinationTest" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/notice-connectors:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      tags: [session]
+      operationId: getOrgNoticeConnectors
+      description: "The connectors through which the organisation tells its members, in order, those it could also offer, and the connector types of the installation that tell a person (ADR 0246 §4, ADR 0294 §1): the platform names no provider, an extension's is listed like the core's. For the organisation's administrator (`tools:grant`)."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NoticeConnectors" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [session]
+      operationId: putOrgNoticeConnectors
+      description: "Lists the connectors offered, whole and in order: one left out is no longer offered to the members, whose orders are kept and read without it. Audited as `org.notice_connectors`. 422 for a connector that does not exist, whose type tells no person, or that lacks the secret it sends with. The organisation's administrator only."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/NoticeConnectorsPut" } } }
+      responses:
+        "200": { description: Written, content: { application/json: { schema: { $ref: "#/components/schemas/NoticeConnectors" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/notice-connectors/{connector}/test:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: connector, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    post:
+      tags: [session]
+      operationId: testOrgNoticeConnector
+      description: "Sends the calling administrator, and nobody else, one test notice through a connector the organisation offers (422 otherwise). No destination is taken: it goes to their own address or their own verified account. The administrator's own session only (403 for a token)."
+      responses:
+        "200": { description: "What became of it", content: { application/json: { schema: { $ref: "#/components/schemas/NoticeConnectorTest" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /orgs/{org}/ask/connectors:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -9989,21 +10134,158 @@ components:
         auth: { type: string, minLength: 1, maxLength: 64 }
     NoticeChannel:
       type: string
-      enum: [web_push, slack, email]
-      description: "A channel a personal notice may go to (ADR 0246 §4)."
+      minLength: 1
+      maxLength: 64
+      description: "A channel a personal notice may go to: `web_push`, the installation's own, or the name of one of the organisation's connectors (ADR 0294 §2)."
     NoticeChannels:
       type: object
-      required: [org, channels, is_default]
+      required: [org, channels, offered, is_default]
       properties:
         org: { type: string }
-        channels: { type: array, items: { $ref: "#/components/schemas/NoticeChannel" }, description: "First to try first; empty tells the person nothing outside the console." }
+        channels: { type: array, items: { $ref: "#/components/schemas/NoticeChannel" }, description: "First to try first, among the channels offered; empty tells the person nothing outside the console." }
+        offered: { type: array, items: { $ref: "#/components/schemas/NoticeChannelOffer" }, description: "Every channel the organisation offers its members, in the organisation's order." }
         is_default: { type: boolean, description: "True while the person has written no order of their own." }
+    NoticeChannelOffer:
+      type: object
+      required: [channel, label, reach]
+      properties:
+        channel: { $ref: "#/components/schemas/NoticeChannel" }
+        label: { type: [string, "null"], description: "What its type calls itself to a member, for example `Microsoft Teams`; null for Web Push." }
+        reach: { type: string, enum: [ready, link_account, no_device], description: "What the channel still needs from the person: nothing, their account in the chat tool linked and verified, or a device registered for Web Push." }
+    NoticeConnectorSetting:
+      type: object
+      required: [connector, state, connector_type, label, sign_in_type, members_can_link]
+      properties:
+        connector: { type: string, description: "The organisation's connector, by name." }
+        state: { type: string, enum: [ready, missing, incomplete], description: "`missing`: it no longer exists; `incomplete`: it lacks the secret it sends with. Only a `ready` one is offered to the members." }
+        connector_type: { type: [string, "null"], description: "`<kind>/<type>`, for example `chat/teams`; null when it no longer exists." }
+        label: { type: [string, "null"], description: "What its type calls itself to a member." }
+        sign_in_type: { type: [string, "null"], description: "The connector type through which a member proves their account in the tool; null for one that needs no account." }
+        members_can_link: { type: [boolean, "null"], description: "Whether the organisation has such a sign-in connector; null where none is needed." }
+    NoticeProvider:
+      type: object
+      description: "A connector type of the installation that can tell a person (ADR 0294 §1)."
+      required: [connector_type, label, needs, elsewhere, reaches]
+      properties:
+        connector_type: { type: string }
+        label: { type: string }
+        needs: { type: [string, "null"], description: "The secret it cannot send without; null when it may send without one." }
+        elsewhere: { type: array, items: { type: string }, description: "The fields of the type that play no part in a notice." }
+        reaches: { type: string, enum: [email, account], description: "`email`: the address the member signs in with; `account`: their own verified linked account." }
+    NoticeConnectors:
+      type: object
+      required: [org, web_push, offered, available, providers]
+      properties:
+        org: { type: string }
+        web_push: { type: boolean, description: "Whether the installation sends Web Push; the operator's setting, not the organisation's." }
+        offered: { type: array, items: { $ref: "#/components/schemas/NoticeConnectorSetting" }, description: "In the order a member with no order of their own is told." }
+        available: { type: array, items: { $ref: "#/components/schemas/NoticeConnectorSetting" }, description: "The organisation's other connectors that can tell a person." }
+        providers: { type: array, items: { $ref: "#/components/schemas/NoticeProvider" } }
+    NoticeConnectorsPut:
+      type: object
+      description: "The connectors offered, whole and in order, each once: one left out is no longer offered."
+      required: [connectors]
+      properties:
+        connectors: { type: array, maxItems: 20, items: { type: string, minLength: 1, maxLength: 64 } }
+    NoticeDestination:
+      type: object
+      description: "A place several people read: one of the organisation's connectors, or a project's own webhook. One of the two."
+      required: [name]
+      properties:
+        name: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$" }
+        connector: { type: [string, "null"], minLength: 1, maxLength: 64 }
+        webhook: { type: [string, "null"], pattern: "^https://[^\\s]+$", maxLength: 500, description: "A URL that takes the signed document of `notice-webhook.schema.json`, in place of a connector. A project only, and only to a host the organisation's egress list opens." }
+        target: { type: object, additionalProperties: true, description: "what the connector's type asks to know where to post (`target_schema`)" }
+    NoticeRule:
+      type: object
+      description: "Every rule that matches applies; a destination named by two is told once."
+      required: [events, to]
+      properties:
+        events: { type: array, minItems: 1, maxItems: 20, items: { type: string }, description: "an event (`finding.recorded`), a family (`finding.*`) or every event (`*`)" }
+        min_severity: { type: [string, "null"], enum: [low, medium, high, critical, null], description: "narrows `finding.recorded` to this severity and above" }
+        to: { type: array, minItems: 1, maxItems: 20, items: { type: string } }
+    NoticeEventView:
+      type: object
+      required: [name, label]
+      properties:
+        name: { type: string }
+        label: { type: string }
+    NoticePlaceConnector:
+      type: object
+      required: [connector, connector_type, label, target_schema, ready]
+      properties:
+        connector: { type: string }
+        connector_type: { type: string }
+        label: { type: string }
+        target_schema: { type: object, additionalProperties: true, description: "the JSON Schema of a destination's `target`" }
+        ready: { type: boolean, description: "false while it lacks the secret it sends with: a destination that names it is refused" }
+    NoticeOptions:
+      type: object
+      required: [events, connectors, own_connector]
+      properties:
+        events: { type: array, items: { $ref: "#/components/schemas/NoticeEventView" } }
+        connectors: { type: array, items: { $ref: "#/components/schemas/NoticePlaceConnector" } }
+        own_connector: { type: boolean }
+        signed_webhooks: { type: array, items: { type: string }, description: "the project's webhooks that have their signing key; nothing leaves for another" }
+    NoticeSigningKey:
+      type: object
+      description: "Shown once, by the call that minted it."
+      required: [key, version]
+      properties:
+        key: { type: string }
+        version: { type: integer }
+    OrgNoticeRules:
+      type: object
+      required: [destinations, rules, events, connectors]
+      properties:
+        destinations: { type: array, items: { $ref: "#/components/schemas/NoticeDestination" } }
+        rules: { type: array, items: { $ref: "#/components/schemas/NoticeRule" } }
+        events: { type: array, items: { $ref: "#/components/schemas/NoticeEventView" } }
+        connectors: { type: array, items: { $ref: "#/components/schemas/NoticePlaceConnector" } }
+    OrgNoticeRulesPut:
+      type: object
+      properties:
+        destinations: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/NoticeDestination" } }
+        rules: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/NoticeRule" } }
+    NoticeRecord:
+      type: object
+      required: [id, event, destination, title, line, url, status, attempts, outcome, error, created_at, closed_at]
+      properties:
+        id: { type: string }
+        event: { type: string }
+        destination: { type: string, description: "empty when no rule chose one" }
+        title: { type: string }
+        line: { type: string }
+        url: { type: string }
+        status: { type: string, enum: [queued, sent, moot, undelivered, unrouted], description: "`moot`: the decision it asked for was taken first; `unrouted`: no rule chose a destination" }
+        attempts: { type: integer }
+        outcome: { type: [string, "null"] }
+        error: { type: [string, "null"], description: "the class of the last error, never a body" }
+        created_at: { type: string, format: date-time }
+        closed_at: { type: [string, "null"], format: date-time }
+    NoticeRecordList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/NoticeRecord" } }
+    NoticeDestinationTest:
+      type: object
+      required: [outcome]
+      properties:
+        outcome: { type: string, enum: [sent, not_reachable, failed] }
+        detail: { type: [string, "null"], description: "why it did not leave; never a secret" }
+    NoticeConnectorTest:
+      type: object
+      required: [outcome]
+      properties:
+        outcome: { type: string, enum: [sent, link_account, not_reachable, failed], description: "`link_account`: the caller has no verified account in the tool; `not_reachable`: the tool refuses them, for example a Teams bot not installed for them; `failed`: refused or unreachable. `detail` says why." }
+        detail: { type: [string, "null"] }
     NoticeChannelsPut:
       type: object
       required: [org, channels]
       properties:
         org: { type: string, minLength: 1, maxLength: 120 }
-        channels: { type: array, maxItems: 3, items: { $ref: "#/components/schemas/NoticeChannel" } }
+        channels: { type: array, maxItems: 21, items: { $ref: "#/components/schemas/NoticeChannel" } }
     PushSubscriptionCreate:
       type: object
       required: [endpoint, keys, device_name]

@@ -8923,6 +8923,21 @@ stories:
       - "Windows has no native runner (ADR 0262 §10): the mode is refused there or uses the outpost image, and the status row says which"
       - "Invariants: enrolment by the owner only (device flow, fresh authentication, fingerprint compared by the person); no console IPC, since this mode opens no console WebView; no subscription credential on the platform side; the app runs no agent"
     notes: "PLAN-2026-11-26-personal-use, phase C. Scenario 3, decided by the product owner on 2026-11-30: a person of an organisation, the runner on their laptop. S89-86 is what lets that runner receive runs. Its row cannot claim a run executed on a hosted deployment, nor signed builds (S89-50)."
+  - id: S89-89
+    title: "feat(adapters,orchestrator,charts): a hosted deployment's runs reach their work owner's runner"
+    stream: S89
+    sprint: 20
+    priority: 6
+    size: M
+    depends_on: [S89-17, S89-18, S89-86]
+    acceptance:
+      - "On a deployment that serves personal runners (TRANIBOR_PERSONAL_RUNNERS written true) the workers put the outpost executor beside the platform's: a run placed on its work owner's runner is offered there, minted no token and no gateway key, and never started on the platform; every other run starts on the platform's executor as before"
+      - "Only the run's recorded placement sends it to a runner (StageJobSpec.placed_on_a_runner); what follows the start reaches the executor that took the run"
+      - "A run or a conversation turn placed on a runner calls back at TRANIBOR_RUNNER_API_URL, a run door; every other run keeps the cluster's own address, which is never written in an offer"
+      - "The chart renders TRANIBOR_RUNNER_API_URL from the first run door and no longer asks for global.internalApiUrl to be a run door"
+      - "Off, nothing changes: a run a policy places on a runner is still refused at its start (subscription_needs_personal_runner)"
+      - "Invariants: never downgraded to the platform, never another person's runner, no subscription credential on the platform side, no contract change"
+    notes: "PLAN-2026-11-26-personal-use, phase C. Found on 2026-12-13 on a hosted deployment whose owner asked where to give their Claude sign-in: S89-85, S89-86 and S89-88 let a person enrol a machine there, and no run could reach it. Its row cannot claim a run executed on a real laptop against a real hosted deployment."
   - id: S92-00
     title: "docs(plan): a desk where a small team works with agents, stream S92 and its backlog stories"
     stream: S92
@@ -9125,3 +9140,108 @@ stories:
     acceptance:
       - "The nightly live job passes the ten variables of the Ecphoria knowledge test from secrets, and a test fails if the job stops passing one"
     notes: "The repository holds none of these secrets yet: the row says no night has run it."
+  - id: S94-01
+    title: "docs(adr): 0294 notices go through open providers, and each project routes its own"
+    stream: S94
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "ADR 0294 is proposed and indexed (tests/docs/test_adr_index.py)"
+      - "Stream S94 and its stories are in the backlog and have a status row"
+  - id: S94-02
+    title: "contract(api,adapters): a connector type says whom it can reach, and a channel is an organisation's connector"
+    stream: S94
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S94-01]
+    acceptance:
+      - "A connector type registered by a test alone, with `notifies.person`, is offered by the administrator, ordered by a member and told a notice, with no change in the core or the console"
+      - "A stored order and offer naming teams, slack or email become the connectors that carried them, replayed down and up on PostgreSQL"
+      - "Two connectors of one type are offered side by side"
+  - id: S94-03
+    title: "feat(api,orchestrator): the project's and the organisation's notices go through the outbox"
+    stream: S94
+    sprint: 1
+    priority: 2
+    size: M
+    depends_on: [S94-01]
+    acceptance:
+      - "A notice whose destination fails twice then answers is sent once, and its state is readable"
+      - "A notice that cannot leave fails no activity, and a replayed activity queues nothing twice"
+      - "A finding's notice carries no evidence, and a restricted item's no title"
+  - id: S94-04
+    title: "contract(contracts,api): a project's destinations and rules, the organisation's own for its events"
+    stream: S94
+    sprint: 2
+    priority: 2
+    size: L
+    depends_on: [S94-02, S94-03]
+    acceptance:
+      - "Two events of one project reach two destinations, and a destination named by two rules is told once"
+      - "An event no rule matches is recorded as unrouted"
+      - "A project with slack_channel or emails and no destinations keeps its target; one with neither is sent nothing on #choregos"
+      - "A destination whose connector is not available to the project is refused"
+  - id: S94-05
+    title: "feat(web): the project's Notifications page, destinations, rules, a test and what was sent"
+    stream: S94
+    sprint: 2
+    priority: 3
+    size: M
+    depends_on: [S94-04]
+    acceptance:
+      - "An owner adds a destination and a rule, tries it, and reads the last notices with their state"
+      - "A failed or unrouted notice is visible there"
+  - id: S94-06
+    title: "contract(adapters,api): notify/webhook, one signed document"
+    stream: S94
+    sprint: 2
+    priority: 2
+    size: S
+    depends_on: [S94-02]
+    acceptance:
+      - "A receiver verifies the signature with the documented recipe, and a retry carries the same Idempotency-Key"
+      - "A host off the allowlist, a private address and a redirect are refused"
+      - "The task deliveries sign through the same module, their header unchanged"
+  - id: S94-07
+    title: "contract(contracts,adapters): the notify profile a plugin's server implements"
+    stream: S94
+    sprint: 3
+    priority: 3
+    size: M
+    depends_on: [S94-02, S94-04]
+    acceptance:
+      - "An example plugin's server sends a notice to a person and to a place with no change in the core"
+      - "A server that misses a tool of the profile is refused at validation"
+      - "No run and no conversation is offered the profile's tools"
+  - id: S94-08
+    title: "docs(adr): a member proves a phone number and consents to be told there"
+    stream: S94
+    sprint: 3
+    priority: 4
+    size: S
+    depends_on: [S94-01]
+    acceptance:
+      - "An ADR decides the code, its limits, the consent and its withdrawal"
+  - id: S94-09
+    title: "feat(plugins): WhatsApp through Meta's Cloud API"
+    stream: S94
+    sprint: 4
+    priority: 4
+    size: M
+    depends_on: [S94-07, S94-08]
+    acceptance:
+      - "A notice reaches a proven number against the fake Cloud API, and an unproven number is never sent to"
+      - "The procedure says what Meta asks: the verified business, the number, the approved template"
+  - id: S94-10
+    title: "refactor(api): an assistant's task deliveries and Web Push through the same providers"
+    stream: S94
+    sprint: 4
+    priority: 5
+    size: M
+    depends_on: [S94-03, S94-06]
+    acceptance:
+      - "A task's email, Teams and webhook deliveries go through the organisation's connectors, once per revision"
+      - "A person told on a device is not told again on the next channel"
