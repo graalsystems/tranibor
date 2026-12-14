@@ -11,8 +11,15 @@ connector, never raised: the configuration is kept and the card says why it fail
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable
+from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_adapters.project_repository import (
+    covered_configurations,
+    needs_a_repository,
+    with_project_repository,
+)
 from tranibor_core import utcnow
 
 from ..config import get_settings
@@ -20,25 +27,72 @@ from ..db.models import Connector
 from ..deps import ProjectContext
 from ..schemas import ConnectorCheck, ConnectorTestResult
 from ..secret_store import resolved_configuration
+from .github_app import pin_for_runtime
+
+
+async def _adapter(session: AsyncSession, ctx: ProjectContext, row: Connector, used: dict[str, Any]) -> Any:
+    """The connector's adapter on one configuration, as a run would build it: a GitHub owner whose
+    installation this organisation did not claim is refused, never discovered (ADR 0073)."""
+    from tranibor_adapters import build
+
+    from .plugin_tracker import pin_plugin_tracker
+
+    org_id = ctx.project.org_id
+    pinned = await pin_for_runtime(session, org_id, row.kind, row.type, used)
+    # Secrets are RESOLVED here, in this process: a reference it cannot read is a failed
+    # test that names it, not an adapter that falls back to its default value.
+    config = await resolved_configuration(
+        session, org_id, row.kind, row.type, pinned, row.secret_refs, row.secret_ref
+    )
+    return build(row.kind, row.type, await pin_plugin_tracker(session, org_id, row.kind, row.type, config))
+
+
+async def _other_repositories(
+    session: AsyncSession, ctx: ProjectContext, row: Connector, used: dict[str, Any], limit_s: float
+) -> list[ConnectorCheck]:
+    """One check per other repository of the project this connector reaches (ADR 0298): a connector that
+    answers for the primary alone read "connected" while a run on another repository would fail."""
+    from tranibor_core.redaction import redact
+
+    names: list[str] = []
+    tests: list[Awaitable[Any]] = []
+    checks: list[ConnectorCheck] = []
+    for name, config in covered_configurations(row.kind, row.type, used, ctx.project.config).items():
+        try:
+            tester = getattr(await _adapter(session, ctx, row, config), "test", None)
+        except Exception as exc:  # one repository's refusal says nothing of the others
+            checks.append(ConnectorCheck(name=name, ok=False, detail=f"{name}: {redact(str(exc))[:500]}"))
+            continue
+        if tester is not None:
+            names.append(name)
+            tests.append(asyncio.wait_for(tester(), timeout=limit_s))
+    for name, result in zip(names, await asyncio.gather(*tests, return_exceptions=True), strict=True):
+        if isinstance(result, TimeoutError):
+            checks.append(
+                ConnectorCheck(
+                    name=name, ok=False, detail=f"{name}: the test did not answer in {limit_s:g} s"
+                )
+            )
+        elif isinstance(result, BaseException):
+            checks.append(ConnectorCheck(name=name, ok=False, detail=f"{name}: {redact(str(result))[:500]}"))
+        else:
+            checks.append(ConnectorCheck(name=name, ok=bool(result.get("ok", True)), detail=name))
+    return checks
 
 
 async def check_connector(session: AsyncSession, ctx: ProjectContext, row: Connector) -> ConnectorTestResult:
     """Build the connector's adapter, run its `test()`, store `status`, `last_check_at`, `last_error`."""
-    from tranibor_adapters import build, fakes_enabled
+    from tranibor_adapters import fakes_enabled
+    from tranibor_adapters.errors import ConfigurationError
     from tranibor_core.redaction import redact, redact_known
 
     timeout = get_settings().connector_test_timeout_s
     checks: list[ConnectorCheck] = []
     try:
-        # Secrets are RESOLVED here, in this process: a reference it cannot read is a failed
-        # test that names it, not an adapter that falls back to its default value.
-        config = await resolved_configuration(
-            session, ctx.project.org_id, row.kind, row.type, row.config, row.secret_refs, row.secret_ref
-        )
-        from .plugin_tracker import pin_plugin_tracker
-
-        config = await pin_plugin_tracker(session, ctx.project.org_id, row.kind, row.type, config)
-        adapter = build(row.kind, row.type, config)
+        used = with_project_repository(row.kind, row.type, row.config, ctx.project.config)
+        if needs_a_repository(row.kind, row.type, used):
+            raise ConfigurationError("no repository: neither this connector nor its project names one")
+        adapter = await _adapter(session, ctx, row, used)
         checks.append(ConnectorCheck(name="construction", ok=True, detail=type(adapter).__name__))
         tester = getattr(adapter, "test", None)
         if tester is not None:
@@ -56,6 +110,7 @@ async def check_connector(session: AsyncSession, ctx: ProjectContext, row: Conne
                     detail="fakes active" if fakes_enabled() else "no specific test for this type",
                 )
             )
+        checks += await _other_repositories(session, ctx, row, used, timeout)
     except TimeoutError:
         checks.append(
             ConnectorCheck(name="connection", ok=False, detail=f"the test did not answer in {timeout:g} s")

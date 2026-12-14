@@ -70,6 +70,7 @@ from .broker import (
     ArgumentsOutsideGrant,
     ArgumentsRefused,
     BrokerTool,
+    announced_name,
     call,
     call_id,
     check_arguments,
@@ -129,7 +130,7 @@ class Proposable:
             f"run it, it proposes it: {how}"
         )
         if self.reached_as:
-            description = f"[{self.tool.connector.name}] {description}"
+            description = f"[{announced_name(self.tool.connector)}] {description}"
             if "exports_data" in effects_of(self.tool):
                 # Static (ADR 0283): the refusal is at the proposal, and the list never changes with it.
                 description += (

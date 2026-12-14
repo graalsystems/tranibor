@@ -20,7 +20,8 @@ export function focusOfChoice(value: string): Focus {
 
 /**
  * A compact native select inside the composer: "Everything" or a project. Native, so it is keyboard and
- * screen-reader friendly for free; the label says what it is for, the icon is decoration.
+ * screen-reader friendly for free; the label says what it is for, the icon is decoration. It is a control like
+ * the effort beside it, not a pill (ADR 0210): it keeps the controls' corners, square under a square theme.
  */
 export function ScopeChip({
   org,
@@ -50,7 +51,7 @@ export function ScopeChip({
         value={value}
         disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
-        className="h-7 w-auto min-w-28 max-w-44 truncate rounded-pill py-0 pl-2.5 text-xs pointer-coarse:min-h-11"
+        className="h-7 w-auto min-w-28 max-w-44 truncate py-0 pl-2.5 text-xs pointer-coarse:min-h-11"
       >
         <option value={EVERYTHING_VALUE}>{t("home.scope.everything")}</option>
         {items.map((project) => (

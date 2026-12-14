@@ -5260,6 +5260,30 @@ stories:
     size: M
     depends_on: [S63-118]
     notes: "The allowed write operations of a reached connector as proposals the person confirms, run as the person."
+  - id: S63-139
+    title: "feat(core,api): past a size, Ask names the connectors' tools in an index and loads the ones it needs (ADR 0296)"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: M
+    depends_on: [S63-138]
+    notes: "`TRANIBOR_ASK_DIRECT_TOOL_TOKENS` (30000; 0 never): above it or above the cap, one `load_tools` names every tool; loaded definitions join the loop's list after the stable prefix and stay for the discussion."
+  - id: S63-140
+    title: "contract(api), feat(api,web): an answer's details show the cache, the calls and the context, and models read by their provider's name"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-128]
+    notes: "`AgentTurnUsage` gains `cache_read_tokens`, `cache_write_tokens`, `model_calls` and `context` (a `ContextBreakdown`); the model list and the details name `model_info.provider_model`."
+  - id: S63-138
+    title: "feat(core,api,web): a tool's schema is shown without its generator's noise, and the model menu says what a change costs"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-128]
+    notes: "`tranibor_core.tool_schemas.concise` in `BrokerTool.announcement`; the stored definition and its pin do not move; calls are checked against the stored schema."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64
@@ -8923,6 +8947,52 @@ stories:
       - "Windows has no native runner (ADR 0262 §10): the mode is refused there or uses the outpost image, and the status row says which"
       - "Invariants: enrolment by the owner only (device flow, fresh authentication, fingerprint compared by the person); no console IPC, since this mode opens no console WebView; no subscription credential on the platform side; the app runs no agent"
     notes: "PLAN-2026-11-26-personal-use, phase C. Scenario 3, decided by the product owner on 2026-11-30: a person of an organisation, the runner on their laptop. S89-86 is what lets that runner receive runs. Its row cannot claim a run executed on a hosted deployment, nor signed builds (S89-50)."
+  - id: S89-89
+    title: "feat(adapters,orchestrator,charts): a hosted deployment's runs reach their work owner's runner"
+    stream: S89
+    sprint: 20
+    priority: 6
+    size: M
+    depends_on: [S89-17, S89-18, S89-86]
+    acceptance:
+      - "On a deployment that serves personal runners (TRANIBOR_PERSONAL_RUNNERS written true) the workers put the outpost executor beside the platform's: a run placed on its work owner's runner is offered there, minted no token and no gateway key, and never started on the platform; every other run starts on the platform's executor as before"
+      - "Only the run's recorded placement sends it to a runner (StageJobSpec.placed_on_a_runner); what follows the start reaches the executor that took the run"
+      - "A run or a conversation turn placed on a runner calls back at TRANIBOR_RUNNER_API_URL, a run door; every other run keeps the cluster's own address, which is never written in an offer"
+      - "The chart renders TRANIBOR_RUNNER_API_URL from the first run door and no longer asks for global.internalApiUrl to be a run door"
+      - "Off, nothing changes: a run a policy places on a runner is still refused at its start (subscription_needs_personal_runner)"
+      - "Invariants: never downgraded to the platform, never another person's runner, no subscription credential on the platform side, no contract change"
+    notes: "PLAN-2026-11-26-personal-use, phase C. Found on 2026-12-13 on a hosted deployment whose owner asked where to give their Claude sign-in: S89-85, S89-86 and S89-88 let a person enrol a machine there, and no run could reach it. Its row cannot claim a run executed on a real laptop against a real hosted deployment."
+  - id: S89-90
+    title: "feat(web): the console links to My runner where personal runners are served"
+    stream: S89
+    sprint: 20
+    priority: 6
+    size: S
+    depends_on: [S89-54, S89-86]
+    acceptance:
+      - "The account menu, under the person's name in the header and at the bottom of the sidebar, links to My runner (/me/runners) with the page's own name, after the person's access tokens"
+      - "The link is shown only where the deployment serves personal runners, which GET /me/runners alone says (a list, or 404): it is asked when the menu opens, a 404 is not asked again on its own, and a 404 or any other error shows no link and no message"
+      - "Opened where the route answers 404, My runner says in one sentence that personal runners are not turned on for this deployment and who turns them on, not a failed read; any other failure stays a failed read with its retry"
+      - "No API or contract change: the console reads the existing route only"
+    notes: "PLAN-2026-11-26-personal-use, phase C. S89-54's row named the gap: My runner was reached by typing its address or from a run stopped on subscription_login_required. Its row cannot claim a link in the navigation's sections, nor that the console knows of the setting before the menu is opened."
+  - id: S89-91
+    title: "contract(api), feat(api,web): a person lends their own subscription to the platform's executors from their account"
+    stream: S89
+    sprint: 20
+    priority: 7
+    size: M
+    depends_on: [S89-89]
+    acceptance:
+      - "Off unless the operator turns it on (TRANIBOR_LENT_SUBSCRIPTIONS, off by default in every posture): nothing can be lent (404), the account page shows no card and no index entry, but a person whose token was sealed while it was on still sees it and withdraws it, token_for answers nothing and lent_providers is empty"
+      - "On, a person pastes what `claude setup-token` printed in My account, My subscription: PUT /me/lent-subscriptions/{provider}?org= takes a person's session authenticated less than 15 minutes ago, never an API token or a machine account, for an organisation the caller is a member of and a provider whose token can be lent (anthropic), 404 otherwise"
+      - "Only a whole token of that provider is taken: a refresh token, a provider API key, a credentials file, another provider's token, a token with a space or a line end around it, an empty or an over-long value are a 422 that never repeats what was sent"
+      - "The token is sealed in org_secrets under user/<user id>/subscription/<provider> by put_lent_subscription, 409 without a secrets key; put still refuses every subscription shape under every name, in both stores"
+      - "No route, log or audit entry holds the value: the answers say lent and updated_at, the audit names the provider and the version"
+      - "A person lists, replaces and withdraws their own only: a teammate's is never listed nor withdrawn; DELETE removes the row at once, a second one is a 404"
+      - "The account page's card is there only where the route answered a list (a 404 is not asked again), one row per organisation of the person; the box is a password box emptied once the token left; withdrawing asks for a confirmation"
+      - "Contract: listMyLentSubscriptions, lendMySubscription, withdrawMySubscription, with their schemas, in this PR with the routes and the console's client; no CONTRACT_ONLY and no NO_CLIENT_YET entry"
+      - "Invariants: never returned, never someone else's, never a sign-in of the platform's own, the vendor never called; every other door of ADR 0264 still refuses the shape"
+    notes: "PLAN-2026-11-26-personal-use, phase C. ADR 0297, the product owner's decision of 2026-12-13: the account's side only. Its row cannot claim that a run uses a lent token (S89-92: placement, the start, the executors, the runner off an outpost, the chart's value), nor anything seen in a real browser, nor that the vendor's terms allow it: they are read, not proven."
   - id: S92-00
     title: "docs(plan): a desk where a small team works with agents, stream S92 and its backlog stories"
     stream: S92
@@ -9125,6 +9195,111 @@ stories:
     acceptance:
       - "The nightly live job passes the ten variables of the Ecphoria knowledge test from secrets, and a test fails if the job stops passing one"
     notes: "The repository holds none of these secrets yet: the row says no night has run it."
+  - id: S94-01
+    title: "docs(adr): 0294 notices go through open providers, and each project routes its own"
+    stream: S94
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "ADR 0294 is proposed and indexed (tests/docs/test_adr_index.py)"
+      - "Stream S94 and its stories are in the backlog and have a status row"
+  - id: S94-02
+    title: "contract(api,adapters): a connector type says whom it can reach, and a channel is an organisation's connector"
+    stream: S94
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S94-01]
+    acceptance:
+      - "A connector type registered by a test alone, with `notifies.person`, is offered by the administrator, ordered by a member and told a notice, with no change in the core or the console"
+      - "A stored order and offer naming teams, slack or email become the connectors that carried them, replayed down and up on PostgreSQL"
+      - "Two connectors of one type are offered side by side"
+  - id: S94-03
+    title: "feat(api,orchestrator): the project's and the organisation's notices go through the outbox"
+    stream: S94
+    sprint: 1
+    priority: 2
+    size: M
+    depends_on: [S94-01]
+    acceptance:
+      - "A notice whose destination fails twice then answers is sent once, and its state is readable"
+      - "A notice that cannot leave fails no activity, and a replayed activity queues nothing twice"
+      - "A finding's notice carries no evidence, and a restricted item's no title"
+  - id: S94-04
+    title: "contract(contracts,api): a project's destinations and rules, the organisation's own for its events"
+    stream: S94
+    sprint: 2
+    priority: 2
+    size: L
+    depends_on: [S94-02, S94-03]
+    acceptance:
+      - "Two events of one project reach two destinations, and a destination named by two rules is told once"
+      - "An event no rule matches is recorded as unrouted"
+      - "A project with slack_channel or emails and no destinations keeps its target; one with neither is sent nothing on #choregos"
+      - "A destination whose connector is not available to the project is refused"
+  - id: S94-05
+    title: "feat(web): the project's Notifications page, destinations, rules, a test and what was sent"
+    stream: S94
+    sprint: 2
+    priority: 3
+    size: M
+    depends_on: [S94-04]
+    acceptance:
+      - "An owner adds a destination and a rule, tries it, and reads the last notices with their state"
+      - "A failed or unrouted notice is visible there"
+  - id: S94-06
+    title: "contract(adapters,api): notify/webhook, one signed document"
+    stream: S94
+    sprint: 2
+    priority: 2
+    size: S
+    depends_on: [S94-02]
+    acceptance:
+      - "A receiver verifies the signature with the documented recipe, and a retry carries the same Idempotency-Key"
+      - "A host off the allowlist, a private address and a redirect are refused"
+      - "The task deliveries sign through the same module, their header unchanged"
+  - id: S94-07
+    title: "contract(contracts,adapters): the notify profile a plugin's server implements"
+    stream: S94
+    sprint: 3
+    priority: 3
+    size: M
+    depends_on: [S94-02, S94-04]
+    acceptance:
+      - "An example plugin's server sends a notice to a person and to a place with no change in the core"
+      - "A server that misses a tool of the profile is refused at validation"
+      - "No run and no conversation is offered the profile's tools"
+  - id: S94-08
+    title: "docs(adr): a member proves a phone number and consents to be told there"
+    stream: S94
+    sprint: 3
+    priority: 4
+    size: S
+    depends_on: [S94-01]
+    acceptance:
+      - "An ADR decides the code, its limits, the consent and its withdrawal"
+  - id: S94-09
+    title: "feat(plugins): WhatsApp through Meta's Cloud API"
+    stream: S94
+    sprint: 4
+    priority: 4
+    size: M
+    depends_on: [S94-07, S94-08]
+    acceptance:
+      - "A notice reaches a proven number against the fake Cloud API, and an unproven number is never sent to"
+      - "The procedure says what Meta asks: the verified business, the number, the approved template"
+  - id: S94-10
+    title: "refactor(api): an assistant's task deliveries and Web Push through the same providers"
+    stream: S94
+    sprint: 4
+    priority: 5
+    size: M
+    depends_on: [S94-03, S94-06]
+    acceptance:
+      - "A task's email, Teams and webhook deliveries go through the organisation's connectors, once per revision"
+      - "A person told on a device is not told again on the next channel"
   - id: S95-01
     title: "docs(adr): 0295 an artifact belongs to a work item or to a person, keeps its source, and is shared by grant"
     stream: S95
@@ -9157,7 +9332,7 @@ stories:
     acceptance:
       - "write_artifact stores Markdown as version 1 and edit_artifact makes version 2 from one replaced passage, with no file kept as a discussion file"
       - "An edit whose passage is not found answers with the current text, bounded, and makes no version"
-      - "The export of one revision to pptx, docx and xlsx is rendered once, served from the cache the second time, and is never a row"
+      - "The export of one revision to pptx, docx and xlsx is rendered once, served from memory the second time, and is never a row nor a stored object"
       - "The panel lists the versions the server numbered and previews the export with the viewers a ticket uses"
       - "The row records tranibor_ask_tool_definition_tokens before and after the two definitions"
     notes: "The rework of S63-137 (pull request #3096): its renderer, child process, panel and shared viewer stay; its storage and its versions by file name go."
@@ -9169,7 +9344,7 @@ stories:
     size: M
     depends_on: [S95-03]
     acceptance:
-      - "An artifact nobody kept is erased with its discussion, bytes and exports first"
+      - "An artifact nobody kept is erased with its discussion, bytes first"
       - "A kept artifact is still read, exported and listed after its discussion is erased"
       - "The page lists the person's kept artifacts with their layout, version and date, and opens one in the viewer"
   - id: S95-05
@@ -9216,7 +9391,7 @@ stories:
     size: M
     depends_on: [S95-04]
     acceptance:
-      - "The erasure by user deletes the person's heads, revisions, exports and grants, bytes first, and their readers get 404"
+      - "The erasure by user deletes the person's heads, revisions and grants, bytes first, and their readers get 404"
       - "An erasure the object store refuses deletes nothing and can be asked again"
       - "The erasure by subject deletes the revisions whose provenance names the subject"
       - "The upgrade notes say that kept artifacts live in the object store and that its backup is the deployment's to turn on"

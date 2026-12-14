@@ -39,6 +39,10 @@ async def play() -> tuple[str, dict[str, list[Any]], Any]:
 
     @activity.defn(name="ingest_sources")
     async def ingest_sources(payload: dict[str, Any]) -> dict[str, Any]:
+        # The run that continues this one cycles until its stop signal arrives: its cycles are not counted.
+        run_id = activity.info().workflow_run_id
+        if asked.setdefault("first_run", [run_id]) != [run_id]:
+            return {"facts": 0}
         asked["ingest"].append(payload)
         if len(asked["ingest"]) == 1:
             raise ApplicationError("ReadTimeout", type="ReadTimeout", non_retryable=True)

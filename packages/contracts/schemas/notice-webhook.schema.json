@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tranibor.dev/schemas/notice-webhook.schema.json",
+  "title": "NoticeWebhook",
+  "description": "What the platform posts to a `notify/webhook` (ADR 0294 \u00a75). It is signed: `X-Tranibor-Signature: t=<unix>,v1=<hex HMAC-SHA256 of \"<t>.<body>\">`. It holds references, a title and a link: no evidence, no question, no log. A decision is taken in the console, never from an answer to this document.",
+  "type": "object",
+  "required": [
+    "version",
+    "id",
+    "event",
+    "organisation",
+    "project",
+    "severity",
+    "finding_severity",
+    "title",
+    "line",
+    "refs",
+    "url",
+    "created_at"
+  ],
+  "properties": {
+    "version": {
+      "const": 1,
+      "description": "The shape's version: a field removed or given another meaning is another one; a receiver ignores a field it does not know."
+    },
+    "id": {
+      "type": "string",
+      "maxLength": 80,
+      "description": "The notice's identity, also in `Idempotency-Key`. A delivery is at least once: a second document with this id is the same notice."
+    },
+    "event": {
+      "type": "string",
+      "maxLength": 80,
+      "description": "`work_item.decision_needed`, `finding.recorded`, a plugin's own, or `notice.test` for the console's test."
+    },
+    "organisation": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "The organisation's slug."
+    },
+    "project": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 64,
+      "description": "The project's slug; null for the organisation's own events."
+    },
+    "severity": {
+      "enum": [
+        "info",
+        "success",
+        "warning",
+        "error"
+      ],
+      "description": "The tone of the notice."
+    },
+    "finding_severity": {
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical",
+        null
+      ],
+      "description": "The severity of the finding the notice is about; null for any other event."
+    },
+    "title": {
+      "type": "string",
+      "description": "Words the platform chose, and references."
+    },
+    "line": {
+      "type": "string",
+      "description": "The one free text: the title of a work item or of a finding, `Withheld` when its work item is restricted."
+    },
+    "refs": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Identifiers the API reads: `work_item_id`, `request_id`."
+    },
+    "url": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The page of the console."
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the event happened, whatever the attempt."
+    }
+  }
+}

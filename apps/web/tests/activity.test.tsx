@@ -37,7 +37,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       cancelRun: vi.fn(),
       runEvents: vi.fn(),
       agents: vi.fn(),
-      projects: vi.fn(),
+      projects: vi.fn(), allProjects: vi.fn(),
     },
   };
 });
@@ -80,6 +80,7 @@ beforeEach(() => {
   throughTheMock();
   vi.mocked(api.agents).mockResolvedValue([{ slug: "coordinator" }, { slug: "reviewer" }] as never);
   vi.mocked(api.projects).mockResolvedValue({ items: [{ slug: "billing-api" }], meta: { has_more: false } } as never);
+  vi.mocked(api.allProjects).mockResolvedValue([{ slug: "billing-api" }] as never);
   vi.mocked(api.runEvents).mockResolvedValue([]);
   // A reader who manages no assistant: a turn's assistant is said by its id.
   vi.mocked(assistantsApi.installations).mockRejectedValue(new ApiError(403, { title: "Forbidden" }));

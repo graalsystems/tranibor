@@ -546,6 +546,7 @@ export const partsB = {
   "partsB.runScripts.col.answer": "Answer",
   "partsB.runScripts.openProposal": "Open the proposal",
   "partsB.schemaForm.required": "(required)",
+  "partsB.schemaForm.byDefault": "Default: {value}",
   "partsB.schemaForm.removeItem": "Remove item {n}",
   "partsB.schemaForm.addItem": "Add an item",
   "partsB.schemaForm.commaSeparated": "Comma separated",

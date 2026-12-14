@@ -153,6 +153,8 @@ async def _dto(
     if plugins is None:
         plugins = await connector_view.plugin_descriptions(session, [instance])
     dto.description, dto.description_source = connector_view.description_of(instance, plugins)
+    dto.title, dto.title_source = connector_view.title_of(instance)
+    dto.website_url, dto.website_url_source = connector_view.website_of(instance)
     dto.version = connector_view.version_of(instance)
     dto.url = connector_view.url_of(instance)
     dto.auth_mode = connector_view.auth_mode_of(instance)
@@ -345,6 +347,8 @@ async def declare_org_connector(
         catalogue_entry=catalogue_entry,
         availability=body.availability,
         description=(body.description or "").strip() or None,
+        title=(body.title or "").strip() or None,
+        website_url=body.website_url or None,
         outpost_id=outpost.id if outpost is not None else None,
     )
     session.add(instance)
@@ -422,7 +426,9 @@ async def update_org_connector(
         )
     if "description" in body.model_fields_set:
         await _describe(session, principal, organisation, instance, body.description)
-    if body.model_fields_set <= {"description", "manager_groups", "user_groups"}:
+    if body.model_fields_set & {"title", "website_url"}:
+        await _name(session, principal, organisation, instance, body)
+    if body.model_fields_set <= {"description", "title", "website_url", "manager_groups", "user_groups"}:
         # Only its words or who manages and uses it change: its configuration, its secrets and its state
         # are not touched, and a plugin's server is not rolled.
         await _set_groups(session, principal, organisation, instance, body)
@@ -573,6 +579,36 @@ async def _set_groups(
         session,
         principal,
         "org.connector.groups",
+        org_id=organisation.id,
+        target_type="org_connector",
+        target_id=instance.id,
+        name=instance.name,
+        previous=before,
+        **after,
+    )
+
+
+async def _name(
+    session: AsyncSession,
+    principal: Me,
+    organisation: Organization,
+    instance: OrgConnector,
+    body: OrgConnectorUpdate,
+) -> None:
+    """Set the name people read and the link to the application (ADR 0292); an empty text clears either, and
+    what the server announces shows. `name` never changes: tool names, URLs, accounts and audits hold it."""
+    before = {"title": instance.title, "website_url": instance.website_url}
+    if "title" in body.model_fields_set:
+        instance.title = (body.title or "").strip() or None
+    if "website_url" in body.model_fields_set:
+        instance.website_url = body.website_url or None
+    after = {"title": instance.title, "website_url": instance.website_url}
+    if before == after:
+        return
+    await record(
+        session,
+        principal,
+        "org.connector.rename",
         org_id=organisation.id,
         target_type="org_connector",
         target_id=instance.id,
