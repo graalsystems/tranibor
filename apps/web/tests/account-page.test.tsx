@@ -145,7 +145,7 @@ describe("my account, your roles", () => {
     vi.mocked(api.edition).mockResolvedValue({ edition: "community", features: [] } as never);
     listSessions([]);
     const notServed = vi.mocked(api.myLentSubscriptions).getMockImplementation();
-    vi.mocked(api.myLentSubscriptions).mockResolvedValue({ items: [{ provider: "anthropic", lent: false, updated_at: null }] });
+    vi.mocked(api.myLentSubscriptions).mockResolvedValue({ open: true, items: [{ provider: "anthropic", lent: false, updated_at: null }] });
     try {
       wrap();
       const card = (await screen.findByRole("heading", { level: 2, name: "My subscription" })).closest("section")!;

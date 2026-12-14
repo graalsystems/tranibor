@@ -111,7 +111,7 @@ export function ModelChip({
           title={t("ask.modelChip", { name: current })}
           data-testid="model-chip"
           className={cn(
-            "inline-flex h-8 max-w-full items-center gap-1.5 rounded-pill px-2.5 text-xs font-medium text-ink-muted transition-colors sm:max-w-48",
+            "inline-flex h-8 max-w-full items-center gap-1.5 rounded px-2.5 text-xs font-medium text-ink-muted transition-colors sm:max-w-48",
             "hover:bg-surface-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:h-10",
           )}
         >

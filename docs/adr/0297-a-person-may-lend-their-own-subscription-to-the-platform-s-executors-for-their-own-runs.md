@@ -68,7 +68,8 @@ someone else, a request routed through a platform component.
    token: a token that expired or was revoked ends the run `subscription_login_required` (ADR 0264 §8), and
    the person lends a new one.
 4. **Off unless the operator turns it on.** `TRANIBOR_LENT_SUBSCRIPTIONS` (chart: `global.lentSubscriptions.enabled`,
-   default false). Off: the three routes answer 404, placement reads no lent token, and a run recorded
+   default false). Off: nothing can be lent (404), a person whose token was sealed while it was on still
+   sees that and may withdraw it, placement reads no lent token, and a run recorded
    `platform`/`subscription` is refused at its start (`lent_subscriptions_off`), not retried. The operator who
    turns it on has read the vendor's terms for their deployment; the deployment guide says so where the value
    is documented.

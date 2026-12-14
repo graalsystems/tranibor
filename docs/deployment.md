@@ -113,7 +113,7 @@ agent pod is scheduled beside it. The `cluster-proof` CI job runs both, on kind 
 
 ```bash
 helm upgrade --install tranibor oci://ghcr.io/graalsystems/charts/tranibor \
-  --version 0.32.0 --namespace tranibor --create-namespace \
+  --version 0.32.2 --namespace tranibor --create-namespace \
   -f my-values.yaml
 ```
 
@@ -1608,7 +1608,7 @@ guide for whoever runs an outpost in their own network is [Running an outpost](o
 | `TRANIBOR_OUTPOSTS_CALLS_PER_MINUTE_PER_OUTPOST` | `600` | the most calls one outpost is handed in a minute: the calls placed in the last sixty seconds, counted from their rows where the next one is admitted, so every replica reads the same number. One more is refused before anything is written, and the caller is told to come back (a tool error `outpost_not_admitted`, 429) |
 | `TRANIBOR_OUTPOSTS_CALLS_PER_MINUTE_PER_ORGANISATION` | `2400` | the same bound over all the outposts of one organisation |
 | `TRANIBOR_PERSONAL_RUNNERS` | unset | whether a person may enrol their own machines as their personal runner, through `/api/v1/me/runners` ([ADR 0262](adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md) §2; [Outposts](outposts.md#a-persons-own-runner)). Unset, it follows the posture: on in a personal installation (`TRANIBOR_ENV=personal`), off everywhere else; `on` or `off` overrides it. Off, every route of `/me/runners` answers 404, and so does a device sign-in of kind `runner` (`tranibor-outpost personal enrol`, [ADR 0248](adr/0248-a-responsible-person-s-step-runs-at-their-runner.md) §10), which a personal installation also answers 404, on either door: its runner enrols with an owner ticket on the loopback door. An enrolment token still needs `TRANIBOR_OUTPOSTS` on and the door's signing key |
-| `TRANIBOR_LENT_SUBSCRIPTIONS` | `false` | whether a person may lend their own model subscription to the platform's executors, for their own runs, by pasting what `claude setup-token` printed in *My account, My subscription* ([ADR 0297](adr/0297-a-person-may-lend-their-own-subscription-to-the-platform-s-executors-for-their-own-runs.md); [Security](security.md#a-subscription-a-person-lends-to-the-platforms-executors-adr-0297)). Off by default in every posture, a personal installation included. Off, the three routes under `/api/v1/me/lent-subscriptions` answer 404, the account page shows no *My subscription* card and no lent token is read. On, the token is sealed in `org_secrets` under the person's own name, which needs `TRANIBOR_SECRETS_KEKS` (409 without it). **Read the vendor's terms for your deployment before you turn it on**: the vendor's legal page says a developer may not collect, store or intermediate subscription credentials, while its authentication and GitHub Actions pages tell a person to keep the same token in a CI system's secret store; ADR 0297 reads a deployment as that secret store, for the person's own runs only, and records that this is a reading. An operator who hosts the platform for other organisations takes it with their own counsel. The API reads the variable today; the workers read it and the chart renders it (`global.lentSubscriptions.enabled`) with the run's side (S89-92), which is what opens a lent token for a run: without it the variable is set by hand in the API's environment, and no run uses a lent token |
+| `TRANIBOR_LENT_SUBSCRIPTIONS` | `false` | whether a person may lend their own model subscription to the platform's executors, for their own runs, by pasting what `claude setup-token` printed in *My account, My subscription* ([ADR 0297](adr/0297-a-person-may-lend-their-own-subscription-to-the-platform-s-executors-for-their-own-runs.md); [Security](security.md#a-subscription-a-person-lends-to-the-platforms-executors-adr-0297)). Off by default in every posture, a personal installation included. Off, nothing can be lent (`/api/v1/me/lent-subscriptions` answers 404), the account page shows no *My subscription* card and no lent token is read; a person whose token was sealed while it was on still sees it there and withdraws it. On, the token is sealed in `org_secrets` under the person's own name, which needs `TRANIBOR_SECRETS_KEKS` (409 without it). **Read the vendor's terms for your deployment before you turn it on**: the vendor's legal page says a developer may not collect, store or intermediate subscription credentials, while its authentication and GitHub Actions pages tell a person to keep the same token in a CI system's secret store; ADR 0297 reads a deployment as that secret store, for the person's own runs only, and records that this is a reading. An operator who hosts the platform for other organisations takes it with their own counsel. The API reads the variable today; the workers read it and the chart renders it (`global.lentSubscriptions.enabled`) with the run's side (S89-92), which is what opens a lent token for a run: without it the variable is set by hand in the API's environment, and no run uses a lent token |
 | `TRANIBOR_CHAT_SOCKET` | unset | whether this replica holds a Slack Socket Mode connection for each `slack` chat connector whose `mode` is `socket` ([ADR 0273](adr/0273-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §6): it opens `apps.connections.open` with the connector's sealed `app_token`, acknowledges each envelope before processing it and hands it to the chat door's intake, so no public address is needed. Unset, it follows the posture: on in a personal installation (`TRANIBOR_ENV=personal`), off everywhere else; `on` or `off` overrides it. Off, no loop starts. Several replicas each hold a connection and an event is still routed once (the intake deduplicates on the vendor's event id). `TRANIBOR_CHAT_SOCKET_SCAN_S` (default 30) is how often connectors are looked at |
 
 **With the chart.** `global.outposts` renders these settings, the door's route and, if you ask for it,
@@ -2576,7 +2576,7 @@ and Ecphoria the chart already carried, the two pieces a bare cluster lacked:
 | The egress proxy and NetworkPolicies | **On**, with the egress gate; the object store and Keycloak are walled like the PostgreSQL (the store admits only the API, the backup and its bucket Job; a runner reaches neither) |
 
 ```bash
-helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.32.0 \
+helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.32.2 \
   -n tranibor --create-namespace \
   -f values/all-in-one.yaml -f my-site.yaml     # all-in-one.yaml is in charts/tranibor/values/ of the chart
 ```
@@ -3110,7 +3110,7 @@ being killed by its liveness probe (#2139) can return to the defaults.
 
 ```bash
 curl -s https://<api-host>/edition
-{"edition":"community","features":[],"version":"0.32.0","publisher":null,"edition_version":null}
+{"edition":"community","features":[],"version":"0.32.2","publisher":null,"edition_version":null}
 ```
 
 `version` is the core's. `publisher` and `edition_version` are announced by the edition's plugin:

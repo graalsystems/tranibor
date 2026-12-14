@@ -135,11 +135,39 @@ async def test_a_deployment_that_did_not_turn_it_on_serves_none_of_the_three_rou
     assert TOKEN not in malformed.text
     assert await _rows() == [], "nothing was sealed"
 
+
+async def test_turned_off_again_a_person_still_sees_and_withdraws_what_they_lent_and_lends_nothing(
+    client: AsyncClient, admin: str, sealed_store: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR 0297 §4: the switch stops what the platform does with a token, never what its owner may do."""
     _switch(monkeypatch, True)
-    assert (await _lend(client)).status_code == 200
+    await add_member(client, CAROL, "contributor")
+    lent = await _lend(client)
+    assert lent.status_code == 200
     _switch(monkeypatch, False)
-    assert (await _mine(client)).status_code == 404, "turned off again: not even what was lent is told"
-    assert (await _withdraw(client)).status_code == 404
+
+    listed = await _mine(client)
+    assert listed.status_code == 200, listed.text
+    assert listed.json() == {
+        "open": False,
+        "items": [{"provider": "anthropic", "lent": True, "updated_at": lent.json()["updated_at"]}],
+    }
+    assert TOKEN not in listed.text
+    replaced = await _lend(client, SECOND)
+    assert replaced.status_code == 404 and "TRANIBOR_LENT_SUBSCRIPTIONS" in replaced.json()["detail"]
+    assert [row.version for row in await _rows()] == [1], "nothing is replaced while it is off"
+
+    await as_user(client, CAROL)
+    assert (await _mine(client)).status_code == 404, "a teammate who lent nothing is told nothing"
+    assert (await _withdraw(client)).status_code == 404, "and withdraws nobody's"
+    assert len(await _rows()) == 1
+
+    await as_user(client, ADMIN)
+    assert (await _withdraw(client)).status_code == 204
+    assert await _rows() == [], "nothing is kept"
+    assert [e.action for e in await _audit()] == ["subscription.lent", "subscription.withdrawn"]
+    for gone in (await _mine(client), await _withdraw(client)):
+        assert gone.status_code == 404 and TOKEN not in gone.text
 
 
 # ───────────────────────────── the person's own gestures ─────────────────────────────
@@ -150,7 +178,10 @@ async def test_a_person_lends_replaces_and_withdraws_their_token_and_it_is_never
 ) -> None:
     before = await _mine(client)
     assert before.status_code == 200, before.text
-    assert before.json() == {"items": [{"provider": "anthropic", "lent": False, "updated_at": None}]}
+    assert before.json() == {
+        "open": True,
+        "items": [{"provider": "anthropic", "lent": False, "updated_at": None}],
+    }
 
     with structlog.testing.capture_logs() as logs:
         lent = await _lend(client)
@@ -164,7 +195,8 @@ async def test_a_person_lends_replaces_and_withdraws_their_token_and_it_is_never
     listed = await _mine(client)
     assert TOKEN not in listed.text
     assert listed.json() == {
-        "items": [{"provider": "anthropic", "lent": True, "updated_at": body["updated_at"]}]
+        "open": True,
+        "items": [{"provider": "anthropic", "lent": True, "updated_at": body["updated_at"]}],
     }, "lent, and since when"
 
     _, user_id = await _ids(ADMIN)

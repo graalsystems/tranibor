@@ -32,10 +32,13 @@ const SUBSCRIPTIONS: Record<string, string> = { anthropic: "Claude" };
 function Subscription({
   org,
   named,
+  open,
   state,
 }: {
   org: string;
   named: boolean;
+  /** Whether one can be lent here now; false leaves only Withdraw. */
+  open: boolean;
   state: MyLentSubscription;
 }) {
   const client = useQueryClient();
@@ -83,34 +86,43 @@ function Subscription({
           <Badge tone="neutral">{t("shell.lentSubscription.notLent")}</Badge>
         )}
       </div>
+      {!open && (
+        <p className="text-xs text-ink-muted">
+          {t("shell.lentSubscription.closed")}
+        </p>
+      )}
       <form
         className="flex flex-wrap items-center gap-2"
         onSubmit={(event) => {
           event.preventDefault();
-          if (token) void lend();
+          if (open && token) void lend();
         }}
       >
-        <Input
-          type="password"
-          autoComplete="off"
-          spellCheck={false}
-          value={value}
-          onChange={(event) => setValue(event.target.value)}
-          aria-label={t("shell.lentSubscription.tokenFor", {
-            subscription: named ? `${subscription} (${org})` : subscription,
-          })}
-          className="max-w-sm"
-        />
-        <Button
-          type="submit"
-          size="sm"
-          tone="primary"
-          disabled={busy || !token}
-        >
-          {state.lent
-            ? t("shell.lentSubscription.replace")
-            : t("shell.lentSubscription.lend")}
-        </Button>
+        {open && (
+          <>
+            <Input
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              value={value}
+              onChange={(event) => setValue(event.target.value)}
+              aria-label={t("shell.lentSubscription.tokenFor", {
+                subscription: named ? `${subscription} (${org})` : subscription,
+              })}
+              className="max-w-sm"
+            />
+            <Button
+              type="submit"
+              size="sm"
+              tone="primary"
+              disabled={busy || !token}
+            >
+              {state.lent
+                ? t("shell.lentSubscription.replace")
+                : t("shell.lentSubscription.lend")}
+            </Button>
+          </>
+        )}
         {state.lent && (
           <ConfirmedGesture
             question={t("shell.lentSubscription.withdrawQuestion", {
@@ -137,8 +149,9 @@ function Subscription({
 
 /**
  * My subscription (ADR 0297): where I say that the runs I am responsible for may run on the platform's own
- * runners with my own model subscription, and take it back. There only where the deployment serves it: a
- * 404 of the route, or no answer yet, shows nothing, and no error.
+ * runners with my own model subscription, and take it back. There only where the deployment serves it, or
+ * where I still have one sealed from a time it did, which I can then only withdraw: a 404 of the route, or no
+ * answer yet, shows nothing, and no error.
  */
 export function MyLentSubscriptionCard({
   organisations,
@@ -160,12 +173,13 @@ export function MyLentSubscriptionCard({
         {t("shell.lentSubscription.intro")}
       </p>
       <ul className="space-y-3">
-        {answered.flatMap(({ org, items }) =>
+        {answered.flatMap(({ org, open, items }) =>
           items.map((state) => (
             <Subscription
               key={`${org}/${state.provider}`}
               org={org}
               named={answered.length > 1}
+              open={open}
               state={state}
             />
           )),
