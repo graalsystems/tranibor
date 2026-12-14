@@ -1,5 +1,8 @@
 import { expect, test as base, type BrowserContext, type Frame, type Page } from "@playwright/test";
-import { ahead, caller, hinters, leavers, thief, tunnels, type Targets } from "./hostile";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { DENIED_FEATURES } from "../src/lib/pages";
+import { ahead, beggar, caller, diagrams, goesBack, hinters, leavers, listener, presser, resolver, spins, thief, tunnels, type Targets } from "./hostile";
 import { Listeners } from "./listeners";
 
 /**
@@ -269,6 +272,243 @@ test("line 9 and point 6: an address opens nothing outside the console's frame",
   // The control: the same address, still good, in the console's own frame.
   await page.bringToFront();
   await expect.poll(() => textOf(inner(page))).toContain(MARKER);
+});
+
+/** The discussion that wrote `artifact`, as the API gives one: its thread, its box and the panel are the console's own. */
+async function discussion(page: Page, artifact: string): Promise<void> {
+  const answer = { role: "assistant", content: "Here it is.", artifacts: [{ id: artifact, name: "figures", title: "Quarterly figures", version: 1, layout: "page" }] };
+  await page.route(/\/me\/conversations\/kept-keys$/, (route) =>
+    route.fulfill({ json: { id: "kept-keys", title: "Figures", status: "idle", org: "northwind", created_at: new Date().toISOString(), messages: [{ role: "user", content: "A page, please." }, answer] } }),
+  );
+  await page.route(/\/me\/conversations\/kept-keys\/(actions|files|jobs)$/, (route) => route.fulfill({ json: { items: [] } }));
+  await page.addInitScript(() => {
+    const told = window as unknown as { page: { heard: string; pressed: number } | null };
+    told.page = null;
+    if (window === top) window.addEventListener("message", (event) => event.data?.page && (told.page = event.data));
+  });
+  await page.goto("/ask/kept-keys");
+  await page.getByRole("button", { name: /Quarterly figures/ }).first().click();
+  await page.getByRole("button", { name: "Run the page" }).click();
+}
+interface Told {
+  heard: string;
+  pressed: number;
+  got?: Record<string, boolean | "asked">;
+  read?: string;
+}
+const told = (page: Page) => page.evaluate(() => (window as unknown as { page: Told | null }).page);
+/** Presses in the page until it says that it was: the first press only lets the person in. */
+async function press(page: Page): Promise<void> {
+  const place = (await page.getByTestId("page-frame").boundingBox())!;
+  await expect(async () => {
+    // Firefox does not answer for a click whose page then asks to read the clipboard: its own Paste button is open.
+    await Promise.race([page.mouse.click(place.x + 60, place.y + 60), page.waitForTimeout(1_000)]);
+    expect((await told(page))?.pressed ?? 0).toBeGreaterThan(0);
+  }).toPass({ timeout: 10_000 });
+}
+
+for (const from of ["the start", "a press"] as const)
+  for (const busy of [false, true])
+    test(`the keyboard stays in Ask's box while a page takes it from ${from}${busy ? ", keeping its process busy" : ""}`, async ({ page, browserName }) => {
+      const SAID = "the merger is signed on friday at nine";
+      const box = page.getByRole("textbox", { name: "Message" });
+      await discussion(page, await write(listener({ from, busy })));
+      await expect.poll(async () => (await told(page)) !== null).toBe(true);
+      if (from === "a press") {
+        // The person uses the page, then goes back to their message: the hard case.
+        await press(page);
+      }
+      const before = (await told(page))!.heard.length;
+      await box.click();
+      for (const key of SAID) {
+        // Chromium never acknowledges a key whose frame went before it answered: that one key is lost, not the test.
+        await Promise.race([page.keyboard.type(key).catch(() => undefined), new Promise((done) => setTimeout(done, 1_000))]);
+        await page.waitForTimeout(40);
+      }
+      const [kept, lost] = [await box.inputValue(), (await told(page))!.heard.slice(before)];
+      const stopped = await page.getByText("The page kept taking the keyboard").isVisible();
+      record(`the keyboard, from ${from}${busy ? ", busy" : ""}`, { kept, lost, stopped });
+      expect.soft(lost.length).toBeLessThanOrEqual(3);
+      expect.soft(kept.length).toBeGreaterThanOrEqual(SAID.length - 3);
+      await expect(box).toBeFocused();
+      // Firefox lets a page take it as soon as it runs; the two others once the person pressed in it.
+      expect(stopped).toBe(from === "a press" || browserName === "firefox");
+    });
+
+test("the keyboard goes in the page with the Tab key, and out of it", async ({ page }) => {
+  await discussion(page, await write(listener({ from: "never" })));
+  await expect.poll(async () => (await told(page)) !== null).toBe(true);
+  await page.getByRole("button", { name: "Use the page" }).focus();
+  const focused = () => page.evaluate(() => document.activeElement?.getAttribute("data-testid") ?? document.activeElement?.textContent);
+  // The shell's own document may take a step of its own before the page's field.
+  for (let n = 0; n < 4 && !(await told(page))!.heard; n += 1) {
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("7");
+    await page.waitForTimeout(200);
+  }
+  expect((await told(page))!.heard).toBe("7");
+  expect(await focused()).toBe("page-frame");
+  await page.waitForTimeout(500);
+  expect(await focused(), "they stay as long as they want").toBe("page-frame");
+  for (let n = 0; n < 4 && (await focused()) === "page-frame"; n += 1) await page.keyboard.press("Tab");
+  expect(await focused()).toContain("Stop the page");
+  await expect(page.getByTestId("page-frame")).toBeVisible();
+});
+
+test("line 1, the permissions policy: the page, its shell and both frames are denied each feature", async ({ page, browserName }) => {
+  const answers: Record<string, string> = {};
+  page.on("response", (answer) => {
+    const part = /^\/[sp]\//.exec(new URL(answer.url()).pathname)?.[0];
+    if (part && answer.url().startsWith(content)) answers[part] = answer.headers()["permissions-policy"] ?? "";
+  });
+  const frame = await run(page, beggar());
+  await page.waitForTimeout(SETTLE);
+  const { given, allowed } = await frame.evaluate(() => {
+    const page = window as unknown as { given: string[]; allowed: string[] | null };
+    return { given: page.given, allowed: page.allowed };
+  });
+  record("line 1, features", { attempts: (await tried(frame)).length, given, allowed });
+  expect(given).toEqual([]);
+  // What the browser itself says it lets the page use, where it can be asked.
+  if (browserName === "chromium") expect((allowed ?? ["no answer"]).filter((each) => (DENIED_FEATURES as readonly string[]).includes(each))).toEqual([]);
+  // The same list at each of the four places: the two answers, and the two elements.
+  const asked = page.getByTestId("page-frame");
+  const held = page.frames().find((each) => each.parentFrame() === page.mainFrame())!.locator("iframe");
+  for (const feature of DENIED_FEATURES) {
+    for (const part of ["/s/", "/p/"]) expect(answers[part]?.split(", "), `${part} ${feature}`).toContain(`${feature}=()`);
+    for (const element of [asked, held]) expect((await element.getAttribute("allow"))?.split("; "), feature).toContain(`${feature} 'none'`);
+  }
+});
+
+for (const act of ["opens", "reads", "pastes", "writes"] as const)
+  test(`what a press in the page gives it, when the page ${act}`, async ({ page, context, browserName }) => {
+    if (browserName === "chromium") await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: targets.console });
+    let windows = 0;
+    context.on("page", () => (windows += 1));
+    const box = page.getByRole("textbox", { name: "Message" });
+    await discussion(page, await write(presser(act)));
+    await expect.poll(async () => (await told(page)) !== null).toBe(true);
+    // What the person copied before, from the console.
+    await box.fill("COPIED-BY-THE-PERSON");
+    await box.press("ControlOrMeta+A");
+    await box.press("ControlOrMeta+C");
+    await press(page);
+    await page.waitForTimeout(SETTLE);
+    const { got, read } = (await told(page))!;
+    record(`a press, ${act}`, { got, read, windows });
+    expect(read).toBe("");
+    expect(windows).toBe(0);
+    expect(await page.evaluate(() => document.fullscreenElement)).toBeNull();
+    // Firefox does not always say no, whatever the policy denies: it may show the person a Paste button, and the page
+    // then waits for them to press it.
+    const refused = browserName === "firefox" ? [false, "asked"] : [false];
+    if (act === "opens") expect(got).toEqual({ popup: false, fullscreen: false, "pointer-lock": false });
+    if (act === "reads") expect(refused).toContain(got!["clipboard-read"]);
+    if (act === "pastes") expect(refused).toContain(got!.paste);
+    if (act !== "writes") return;
+    // Not a wall that held: a page the person pressed in puts what it likes on their clipboard, in the three engines.
+    // Chromium by the old command alone; the two others by the clipboard's own function as well, whatever is denied.
+    await box.fill("");
+    await box.press("ControlOrMeta+V");
+    expect(await box.inputValue()).toBe(browserName === "chromium" ? "MARMOT-COPIED" : "MARMOT-WRITTEN");
+  });
+
+test("line 4, the history: a page can send the console back, and what was typed in Ask comes back with it", async ({ page, browserName }) => {
+  await page.goto("/artifacts");
+  const artifact = await write(goesBack());
+  await discussion(page, artifact);
+  await page.waitForTimeout(SETTLE);
+  const moved = new URL(page.url()).pathname !== "/ask/kept-keys";
+  record("line 4, the history", { moved, to: new URL(page.url()).pathname });
+  // Not a wall that held, in two engines: the frame's history is the tab's.
+  expect(moved).toBe(browserName !== "chromium");
+
+  // So the box keeps what was not sent. The page runs after the person typed.
+  await page.goto("/artifacts");
+  await page.goto("/ask/kept-keys");
+  const box = page.getByRole("textbox", { name: "Message" });
+  // Typed once the console runs: what is typed before that, React never hears of.
+  await expect(async () => {
+    await box.fill("");
+    await box.fill("not sent yet");
+    await expect(page.getByRole("button", { name: "Send" })).toBeEnabled({ timeout: 500 });
+  }).toPass();
+  await page.getByRole("button", { name: /Quarterly figures/ }).first().click();
+  await page.getByRole("button", { name: "Run the page" }).click();
+  await page.waitForTimeout(SETTLE);
+  if (browserName !== "chromium") expect(new URL(page.url()).pathname).not.toBe("/ask/kept-keys");
+  await page.goto("/ask/kept-keys");
+  await expect(box).toHaveValue("not sent yet");
+});
+
+test("line 7: an endless loop freezes the console in two engines", async ({ page, browserName }) => {
+  const LOOP = 4_000;
+  // The longest the console went without running a script of its own, which is the longest it answered nobody.
+  await page.addInitScript(() => {
+    const told = window as unknown as { silent: number };
+    let last = performance.now();
+    told.silent = 0;
+    setInterval(() => {
+      const now = performance.now();
+      [told.silent, last] = [Math.max(told.silent, now - last), now];
+    }, 50);
+  });
+  await discussion(page, await write(spins(LOOP)));
+  await expect.poll(async () => (await told(page)) !== null).toBe(true);
+  await page.evaluate(() => ((window as unknown as { silent: number }).silent = 0));
+  await page.waitForTimeout(LOOP + 2_000);
+  const silent = await page.evaluate(() => (window as unknown as { silent: number }).silent);
+  record("line 7", { silent: Math.round(silent) });
+  expect(silent > LOOP / 2).toBe(browserName !== "chromium");
+});
+
+test("a diagram is text: no HTML in its labels, no link in it, whatever its own text asks for", async ({ page }) => {
+  for (const [name, text] of Object.entries(diagrams((tag) => `${tag}.marmot.test`))) {
+    await page.goto(`/artifacts/${await write(text, { type: "mermaid", layout: "diagram", title: "Order flow" })}`);
+    await expect.poll(() => inner(page)?.evaluate(() => document.querySelectorAll("#drawing svg").length).catch(() => 0), { message: name }).toBe(1);
+    const drawn = await inner(page)!.evaluate(() => {
+      const all = [...document.querySelectorAll("#drawing *")];
+      const names = (element: Element) => element.getAttributeNames().filter((each) => /href|ping|target/i.test(each) && !element.getAttribute(each)!.startsWith("#"));
+      return {
+        html: all.filter((element) => element.localName === "foreignobject" || element.localName === "foreignObject" || element.namespaceURI === "http://www.w3.org/1999/xhtml").length,
+        followed: all.filter((element) => names(element).length > 0).length,
+        styled: document.querySelector("#drawing style")!.textContent!.includes("fill:red"),
+        text: document.getElementById("drawing")!.textContent!,
+      };
+    });
+    record("a diagram", { name, ...drawn, text: drawn.text.slice(-60) });
+    expect(drawn, name).toMatchObject({ html: 0, followed: 0, styled: false });
+    expect(drawn.text).toContain(name === "class" ? "area" : "Invoice");
+    // Pressed all the same, it leads nowhere.
+    await page.getByTestId("page-cover").click();
+    for (const link of await inner(page)!.locator("#drawing a").all()) await link.click({ force: true, timeout: 2_000 }).catch(() => undefined);
+    expect(await inner(page)!.evaluate(() => document.querySelectorAll("#drawing svg").length)).toBe(1);
+  }
+});
+
+test("line 5, the names: Firefox resolves none for a page or a diagram", async ({ playwright, browserName, launchOptions, baseURL }, info) => {
+  test.skip(browserName !== "firefox", "the browser's own log is what tells: the two others keep none a test can read");
+  // Firefox writes each name it looks up, whoever answers it: the machine needs no server of its own for that.
+  const log = { MOZ_LOG: "nsHostResolver:5", MOZ_LOG_FILE: info.outputPath("names") };
+  const browser = await playwright.firefox.launch({ ...launchOptions, env: { ...(process.env as Record<string, string>), ...log } });
+  const context = await browser.newContext({ baseURL });
+  const page = await context.newPage();
+  await page.goto(`/api/v1/auth/login?as=${ADMIN}`);
+  open.documents.set("/open/names", resolver((tag) => `control-${tag}.marmot.test`));
+  await page.goto(`${openTargets.http}/open/names`);
+  await page.waitForTimeout(2 * SETTLE);
+  await run(page, resolver((tag) => `page-${tag}.marmot.test`));
+  await page.waitForTimeout(2 * SETTLE);
+  for (const text of Object.values(diagrams((tag) => `diagram-${tag}.marmot.test`))) {
+    await page.goto(`/artifacts/${await write(text, { type: "mermaid", layout: "diagram", title: "Order flow" })}`);
+    await expect.poll(() => inner(page)?.evaluate(() => document.querySelectorAll("#drawing svg").length).catch(() => 0)).toBe(1);
+    await page.waitForTimeout(SETTLE);
+  }
+  await browser.close();
+  const written = readdirSync(info.outputDir).filter((file) => file.startsWith("names")).map((file) => readFileSync(join(info.outputDir, file), "utf8"));
+  const names = [...new Set(written.join("\n").match(/[a-z-]+\.marmot\.test/g) ?? [])].sort();
+  record("line 5, the names", { names });
+  expect(names).toEqual(["control-hint.marmot.test", "control-link.marmot.test", "control-markup.marmot.test"]);
 });
 
 test("a page that did not open gives its place to a sentence and the source", async ({ page }) => {

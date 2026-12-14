@@ -2,7 +2,7 @@
 "use client";
 
 import { ArrowUp, FileText, Loader2, Paperclip, Square, X } from "lucide-react";
-import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import { Textarea } from "@/components/ui";
 import { DISCUSSION_ACCEPT, fileErrorMessage, isImageName, type FileChip } from "@/lib/discussion-files";
 import { cn } from "@/lib/cn";
@@ -26,6 +26,8 @@ export function composerMaxPx(): number {
 export function carriesFiles(data: DataTransfer | null): boolean {
   return !!data && Array.from(data.types ?? []).includes("Files");
 }
+
+const neverChanges = () => () => {};
 
 /** What a page around the composer may ask of it: take files dropped or pasted elsewhere on the thread. */
 export interface ComposerHandle {
@@ -91,10 +93,13 @@ export function Composer({
   ref?: Ref<ComposerHandle>;
 }) {
   const { t } = useMessages();
-  const [text, setText] = useState(() => initial || (kept ? unsent(kept) : ""));
+  // The server's render has no storage: what was kept is read once hydrated, and holds until the person types.
+  const before = useSyncExternalStore(neverChanges, () => (kept ? unsent(kept) : ""), () => "");
+  const [typed, setText] = useState<string | null>(initial || null);
+  const text = typed ?? before;
   useEffect(() => {
-    if (kept) keepUnsent(kept, text);
-  }, [kept, text]);
+    if (kept && typed !== null) keepUnsent(kept, typed);
+  }, [kept, typed]);
   const [dragging, setDragging] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const hintId = useId();
@@ -127,7 +132,7 @@ export function Composer({
     // A send that fails (false, or a rejection) gives the question back with its files: nobody retypes a long one.
     if (outcome && typeof outcome === "object") {
       const restore = () => {
-        setText((now) => (now ? now : value));
+        setText((now) => (now ?? before) || value);
         if (given.length > 0) attached.restore(given);
       };
       void outcome.then((ok) => (ok === false ? restore() : undefined), restore);
@@ -141,7 +146,7 @@ export function Composer({
   useImperativeHandle(ref, () => ({
     addFiles: (given) => dropped(given),
     focus: () => field.current?.focus(),
-    giveBack: (value) => setText((now) => now || value),
+    giveBack: (value) => setText((now) => (now ?? before) || value),
   }));
 
   const empty = !text.trim();

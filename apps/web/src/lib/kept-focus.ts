@@ -48,18 +48,32 @@ export function useKeptFocus({
     /** Where the person was last in the console; null once they pressed where nothing takes the focus. */
     let last = focused();
     let times = 0;
+    /** The window lost the focus to a frame of its own, and not to another window: `hasFocus` counts the frames. */
+    let blurred = false;
+    const holds = (page: HTMLElement) =>
+      document.activeElement === page ||
+      // Chromium: a page that focuses its own window leaves the console's element the active one, and takes the keys.
+      (blurred && document.hasFocus() && !(document.activeElement instanceof HTMLIFrameElement));
+    const toLast = () => {
+      window.focus();
+      if (last?.isConnected) last.focus({ preventScroll: true });
+    };
     const giveBack = () => {
       const page = frame.current;
-      if (!page || there.current || document.activeElement !== page) return;
-      if (last?.isConnected) last.focus({ preventScroll: true });
+      if (!page || there.current || !holds(page)) return;
+      toLast();
       // Nothing to go back to, or it no longer takes the focus: the page loses it all the same.
       if (document.activeElement === page) page.blur();
       times += 1;
       if (times >= TAKEN_AT_MOST) taken.current();
     };
-    const look = () => {
+    const look = (event: Event) => {
+      if (event.target === window) blurred = true;
       giveBack(); // an engine that runs the page in this process tells the window while the page is still asking
       setTimeout(giveBack, 0);
+    };
+    const returned = (event: Event) => {
+      if (event.target === window) blurred = false;
     };
     const back = (event: Event) => {
       if (event.target === frame.current) return giveBack();
@@ -73,14 +87,18 @@ export function useKeptFocus({
     };
     const every = setInterval(giveBack, LOOK_MS);
     window.addEventListener("blur", look);
+    window.addEventListener("focus", returned);
     document.addEventListener("focusout", look, true);
     document.addEventListener("focusin", back, true);
     document.addEventListener("pointerdown", back, true);
     document.addEventListener("keydown", tab, true);
     return () => {
       move(false);
+      // The page may have held the focus once more when its frame went, which leaves the window without any.
+      if (times >= TAKEN_AT_MOST) setTimeout(toLast, 0);
       clearInterval(every);
       window.removeEventListener("blur", look);
+      window.removeEventListener("focus", returned);
       document.removeEventListener("focusout", look, true);
       document.removeEventListener("focusin", back, true);
       document.removeEventListener("pointerdown", back, true);

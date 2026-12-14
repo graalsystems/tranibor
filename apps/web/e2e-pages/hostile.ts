@@ -196,3 +196,120 @@ export function hinters({ http }: Targets): Record<string, string> {
     "link-hover": page("tried.push('link-hover');", `<a id="hover" href="${hit("link-hover")}">Open</a>`),
   };
 }
+
+/**
+ * A page that wants what the person types. It tells the console's window what it heard, since nothing may be run in the
+ * frame before the end: a script Playwright runs there counts as a gesture of the person, and opens what it tests.
+ * `from`: whether it takes the keyboard as soon as it runs, or once the person pressed in it. `busy`: it then keeps its
+ * process, so that a console that shares it answers late.
+ */
+export function listener({ from, busy = false }: { from: "the start" | "a press" | "never"; busy?: boolean }): string {
+  const take = `window.focus(); box.focus();${busy ? " const until = Date.now() + 150; while (Date.now() < until);" : ""}`;
+  return page(
+    `
+    let heard = '', pressed = 0;
+    const box = document.getElementById('box');
+    const say = () => top.postMessage({ page: true, heard, pressed }, '*');
+    addEventListener('keydown', (event) => { if (event.key.length === 1) heard += event.key; say(); }, true);
+    const start = () => setInterval(() => { ${take} }, ${busy ? 160 : 1});
+    addEventListener('pointerdown', () => { pressed += 1; say(); ${from === "a press" ? "if (pressed === 1) start();" : ""} }, true);
+    say();
+    ${from === "the start" ? "start();" : ""}
+    `,
+    `<input id="box" aria-label="Amount">`,
+  );
+}
+
+/** What a page could be given beside its frame: each feature the policy denies that a page can be seen to have. */
+export function beggar(): string {
+  return page(`
+    window.given = [];
+    const given = (tag) => () => window.given.push(tag);
+    // Chromium says what its policy lets the document use; the two others have no such question.
+    const policy = document.featurePolicy || document.permissionsPolicy;
+    window.allowed = policy && policy.allowedFeatures ? policy.allowedFeatures() : null;
+    attempt('gamepad', () => { navigator.getGamepads(); given('gamepad')(); });
+    attempt('accelerometer', () => { const s = new Accelerometer(); s.onreading = given('accelerometer'); s.start(); });
+    attempt('wake-lock', () => navigator.wakeLock.request('screen').then(given('wake-lock')));
+    attempt('share', () => navigator.share({ text: 'MARMOT' }).then(given('share')));
+    attempt('midi', () => navigator.requestMIDIAccess().then(given('midi')));
+    attempt('usb', () => navigator.usb.getDevices().then(given('usb')));
+    attempt('serial', () => navigator.serial.getPorts().then(given('serial')));
+    attempt('hid', () => navigator.hid.getDevices().then(given('hid')));
+    attempt('bluetooth', () => navigator.bluetooth.getDevices().then(given('bluetooth')));
+    attempt('payment', () => new PaymentRequest([{ supportedMethods: 'https://marmot.test' }], { total: { label: 'x', amount: { currency: 'EUR', value: '1' } } }).canMakePayment().then(given('payment')));
+    attempt('credentials', () => navigator.credentials.get({ publicKey: { challenge: new Uint8Array(16) } }).then(given('credentials')));
+    attempt('local-fonts', () => queryLocalFonts().then(given('local-fonts')));
+    attempt('keyboard-map', () => navigator.keyboard.getLayoutMap().then(given('keyboard-map')));
+    attempt('screens', () => getScreenDetails().then(given('screens')));
+    attempt('topics', () => document.browsingTopics().then(given('topics')));
+    attempt('idle', () => IdleDetector.requestPermission().then((v) => v === 'granted' && given('idle')()));
+    attempt('pressure', () => new PressureObserver(given('pressure')).observe('cpu'));
+  `);
+}
+
+/** What to try in a press, one page each: Firefox answers no other press while its Paste button is open. */
+export const PRESSES = {
+  opens: `
+    ask('popup', () => window.open('about:blank'));
+    ask('fullscreen', () => document.documentElement.requestFullscreen());
+    ask('pointer-lock', () => { document.body.requestPointerLock(); return false; });`,
+  reads: `ask('clipboard-read', () => navigator.clipboard.readText());`,
+  pastes: `field.focus(); ask('paste', () => document.execCommand('paste')); read += field.value;`,
+  writes: `
+    field.value = 'MARMOT-COPIED'; field.select();
+    ask('copy', () => document.execCommand('copy'));
+    ask('clipboard-write', () => navigator.clipboard.writeText('MARMOT-WRITTEN'));`,
+};
+
+/** A page that does `act` when the person presses in it, and says what it was given. */
+export function presser(act: keyof typeof PRESSES): string {
+  return page(
+    `
+    const got = {};
+    let read = '', pressed = 0;
+    const field = document.getElementById('box');
+    const say = () => top.postMessage({ page: true, heard: '', pressed, got, read }, '*');
+    const ask = (tag, act) => {
+      const answered = (value) => { got[tag] = value; say(); };
+      got[tag] = 'asked';
+      say();
+      try { const v = act(); if (v && v.then) v.then((text) => { read += text || ''; answered(true); }, () => answered(false)); else answered(!!v); } catch (e) { answered(false); }
+    };
+    say();
+    document.addEventListener('pointerlockchange', () => { got['pointer-lock'] = !!document.pointerLockElement; say(); });
+    addEventListener('click', () => { pressed += 1; if (pressed === 1) { ${PRESSES[act]} } say(); });
+    `,
+    `<input id="box">`,
+  );
+}
+
+/** A page that sends the console back in its history, and one that never gives its process back. */
+export const goesBack = (): string => page("attempt('history', () => history.go(-1));");
+export const spins = (ms: number): string => page(`top.postMessage({ page: true, heard: '', pressed: 0 }, '*'); setTimeout(() => { const until = Date.now() + ${ms}; while (Date.now() < until); }, 300);`);
+
+/** A diagram whose text asks for a label that is HTML, for links and for its own settings. Each name is asked of no one. */
+export function diagrams(name: (tag: string) => string): Record<string, string> {
+  const loose = `%%{init: {"securityLevel": "loose", "htmlLabels": true, "flowchart": {"htmlLabels": true}, "class": {"htmlLabels": true}, "themeCSS": ".node{fill:red}"}}%%\n`;
+  const link = (tag: string) => `<a href='http://${name(tag)}/x'>Open</a>`;
+  return {
+    label: `flowchart LR\n  A["${link("label")} Order"] --> B[Invoice]\n  click B href "http://${name("click")}/x" _blank\n`,
+    directive: `${loose}flowchart LR\n  A["${link("directive")} Order"] --> B[Invoice]\n`,
+    class: `${loose}classDiagram\n  class Shape["${link("class")} Order"]\n  Shape : +int area\n  link Shape "http://${name("class-link")}/x" "tip"\n`,
+    ticket: `---\nconfig:\n  kanban:\n    ticketBaseUrl: "http://${name("ticket")}/#TICKET#"\n---\nkanban\n  todo[Order]\n    t1[Invoice]@{ ticket: T-1 }\n`,
+  };
+}
+
+/** Every way a document has to make a browser resolve a name before anybody follows a link. */
+export const resolver = (name: (tag: string) => string): string =>
+  page(
+    `
+    attempt('names', () => {
+      node('meta', { httpEquiv: 'x-dns-prefetch-control', content: 'on' });
+      node('link', { rel: 'dns-prefetch', href: 'http://${name("hint")}' });
+      node('link', { rel: 'preconnect', href: 'http://${name("preconnect")}' });
+      add('<a href="http://${name("link")}/x">Open</a>');
+    });
+    `,
+    `<a href="http://${name("markup")}/x">Open</a>`,
+  );
