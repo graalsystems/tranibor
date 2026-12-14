@@ -6,8 +6,8 @@ executes NOTHING: it stores a `ConversationAction` of kind `launch` with the res
 kind, ADR 0168), `proposed`, the arguments as the model gave them, a summary built here and, in `target`,
 the project, the workflow and a `form`: the fields of the workflow's `metadata.inputs` (name, type, whether
 required, its default, the value the model filled), which the person edits before the one gesture that
-confirms it. The restricted knowledge bases the discussion READ go in `target.restricted_knowledge`: not those
-its person could have read, which for an administrator is every one of them.
+confirms it. The restricted knowledge bases given to the assistant and those the discussion READ go in
+`target.restricted_knowledge`: not those its person could have read, which for an administrator is every one.
 
 It is offered when ALL of these hold, read from the person's own rights at each turn:
 
@@ -221,11 +221,20 @@ def _problems(schema: dict[str, Any] | None, fields: dict[str, Any], workflow: s
     ][:5]
 
 
+async def _restricted_assigned(session: AsyncSession, record: AgentSessionRecord) -> dict[str, str]:
+    """`{slug: name}` of the restricted bases given to this assistant, its own and the bound ones its person
+    reads: they mark what it proposes even unread, since what it remembers may come from them."""
+    from .conversation_knowledge import assigned_bases
+
+    return {b.slug: b.name for b in await assigned_bases(session, record) if b.restricted}
+
+
 async def _restricted_served(session: AsyncSession, record: AgentSessionRecord) -> dict[str, str]:
     """`{slug: name}` of the restricted bases this discussion was served content of, by a knowledge tool or
     through a work item they mark (the one it is about included: its card is in every turn). Everything it
-    proposes inherits them (ADR 0114). A base it could read and did not is not one of them: the house
-    assistant reaches every base its person reads, so an administrator's every request was "Restricted"."""
+    proposes inherits them (ADR 0114), with the assistant's own. A base it could read and did not is not one
+    of them: the house assistant reaches every base its person reads, so an administrator's every request was
+    "Restricted"."""
     from .conversation_knowledge import installation_bases
 
     read = restricted_bases_read(record)
@@ -236,19 +245,17 @@ async def _restricted_served(session: AsyncSession, record: AgentSessionRecord) 
     if record.scope_kind == "work_item" and record.scope_ref:
         about = await session.get(WorkItem, record.scope_ref)
         slugs |= set(about.restricted_knowledge or []) if about is not None else set()
+    assigned = await _restricted_assigned(session, record)
+    slugs -= set(assigned)
     if not slugs:
-        return {}
+        return assigned
     rows = await session.execute(
         select(KnowledgeBase.slug, KnowledgeBase.name).where(
             KnowledgeBase.org_id == record.org_id, KnowledgeBase.slug.in_(slugs)
         )
     )
     # A base deleted since keeps its mark, under its slug.
-    return {**{slug: slug for slug in slugs}, **{row.slug: row.name for row in rows}}
-
-
-async def _restricted_bases(session: AsyncSession, record: AgentSessionRecord) -> list[str]:
-    return sorted(await _restricted_served(session, record))
+    return {**assigned, **{slug: slug for slug in slugs}, **{row.slug: row.name for row in rows}}
 
 
 async def call(session: AsyncSession, record: AgentSessionRecord, arguments: dict[str, Any]) -> str:
@@ -393,7 +400,9 @@ async def confirm(
         )
     refuse_reserved_fields(values)
     validate_fields(workflow.metadata.inputs, values, workflow.metadata.name)
-    marks = sorted({*(target.get("restricted_knowledge") or []), *await _restricted_bases(session, record)})
+    # What was read after the proposal is not in it: the mark its card announced, and the assistant's own.
+    assigned = await _restricted_assigned(session, record)
+    marks = sorted({*(target.get("restricted_knowledge") or []), *assigned})
     said = f"Proposed in the discussion {record.id}, confirmed by {principal.email}."
     body = "\n\n".join([*_in_words(workflow.metadata.inputs, values), said])
     item = await create_work_item(

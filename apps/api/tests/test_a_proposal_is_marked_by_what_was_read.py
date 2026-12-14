@@ -17,10 +17,12 @@ from typing import Any
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select
+from sqlalchemy import select, update
+from tranibor_core import utcnow
 
 from .kits.assistant_install import offline  # noqa: F401
-from .kits.conversation_proposals import ADMIN, FORM, ME, _confirm, _conversation, _propose, _set_up
+from .kits.conversation_proposals import ADMIN, FORM, ME, _confirm, _conversation, _propose
+from .kits.conversation_proposals import _set_up as _install
 from .kits.conversations import _open, _record, _say
 from .kits.synthetic_installation import synthetic_installation  # noqa: F401
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
@@ -30,22 +32,38 @@ pytestmark = pytest.mark.usefixtures("synthetic_installation")
 ASKED = FORM | {"fields": {"supplier": "Acme"}}
 
 
+@pytest.fixture(autouse=True)
+def reach_person(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The assistant reads every base its person may read, as the house assistant does (ADR 0238)."""
+    from tranibor_api.services import conversation_knowledge
+
+    monkeypatch.setattr(conversation_knowledge, "declares_person_reach", lambda document: True)
+
+
+async def _set_up(client: AsyncClient, project: dict[str, Any], offline: Path) -> None:
+    """The assistant installed, its own base open: an assistant's own restricted base always marks
+    (`test_conversation_proposals.py`)."""
+    from tranibor_api.db.models import KnowledgeBase
+    from tranibor_api.db.session import session_scope
+
+    await _install(client, project, offline)
+    async with session_scope(orgs="*") as session:
+        await session.execute(update(KnowledgeBase).values(restricted=False))
+
+
 async def _restricted(slug: str, *, text: str | None, mode: str = "files") -> str | None:
-    """A restricted base of the assistant, and the id of its one document (`text` None: it has none)."""
+    """A restricted base its person reads, and the id of its one document (`text` None: it has none)."""
     from tranibor_api.db.models import KnowledgeBase, KnowledgeDocument, Organization
     from tranibor_api.db.session import session_scope
     from tranibor_api.knowledge.index import index_document
 
-    from .kits.assistant_launches import installation_id
-
-    installation = await installation_id()
     async with session_scope(orgs="*") as session:
         org = (
             await session.execute(select(Organization).where(Organization.slug == "northwind"))
         ).scalar_one()
         base = KnowledgeBase(
             org_id=org.id, slug=slug, name=f"The {slug}", scope="org", restricted=True,
-            serving_mode=mode, installation_id=installation,
+            serving_mode=mode,
         )  # fmt: skip
         session.add(base)
         await session.flush()
@@ -165,6 +183,53 @@ async def test_a_marked_work_item_that_was_read_hands_its_mark_over(
     assert marks == ["hr"]
 
 
+@pytest.mark.parametrize("question", ["Is band E4 right?", None])
+async def test_what_waits_hands_a_mark_over_only_when_it_quotes_the_question(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream, question: str | None
+) -> None:
+    """Without a question the list says the title, which every list says (ADR 0114, point B)."""
+    from tranibor_api.db.models import HumanRequest
+    from tranibor_api.db.session import session_scope
+
+    await _set_up(client, project, offline)
+    item = await _marked_item(project["id"], ["hr"])
+    async with session_scope(orgs="*") as session:
+        session.add(
+            HumanRequest(work_item_id=item, project_id=project["id"], kind="approval",
+                         requested_at=utcnow(), payload={"question": question} if question else {})
+        )  # fmt: skip
+    conversation = await _conversation()
+    upstream.model.call("platform_whats_waiting", {}).say("One thing.")
+    assert (await _say(client, conversation, "What waits for me?")).status_code == 200
+    (_, last) = upstream.model.requests[-1]
+    served = " ".join(str(m["content"]) for m in last["messages"] if m["role"] == "tool")
+    assert (question or "Late supplier") in served, served
+
+    _, marks = await _filed(client, upstream, conversation)
+    assert (marks or []) == (["hr"] if question else [])
+
+
+async def test_a_base_read_after_the_proposal_does_not_mark_it(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    """The work item gets the mark its card announced."""
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+
+    await _set_up(client, project, offline)
+    document = await _restricted("board-notes", text="The merger.")
+    conversation = await _conversation()
+    (action,) = await _propose(client, upstream, conversation, "propose_work_item", ASKED)
+    upstream.model.call("knowledge_get", {"base": "board-notes", "document_id": document}).say("Read.")
+    assert (await _say(client, conversation, "And the notes?")).status_code == 200
+    assert (await _record(conversation)).context["restricted_bases_read"] == ["board-notes"]
+    done = await _confirm(client, conversation, action)
+    assert done.status_code == 200, done.text
+    async with session_scope(orgs="*") as session:
+        item = await session.get(WorkItem, done.json()["result"]["work_item_id"])
+        assert item is not None and not item.restricted_knowledge
+
+
 async def test_a_discussion_about_a_marked_work_item_hands_its_mark_over_without_a_read(
     client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
 ) -> None:
@@ -233,7 +298,7 @@ async def test_a_discussion_marked_before_the_bases_were_recorded_keeps_the_wide
     assert (await _say(client, conversation, "What do the notes say?")).status_code == 200
 
     _, marks = await _filed(client, upstream, conversation)
-    assert marks == ["board-notes", "hr-files", "investment-assistant-investment-policy"]
+    assert marks == ["board-notes", "hr-files"]
     assert (await client.get(f"{ME}/{conversation}")).status_code == 200
 
 

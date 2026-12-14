@@ -62,8 +62,10 @@ A work item proposed by a discussion (ADR 0158, S63-61) was marked with every re
 reads (ADR 0238), it is all of them, and an administrator's every request left as "Restricted work item".
 
 The mark is now the bases the discussion was **served content of**: a passage, a document, or a listing that
-showed one; a marked work item it read (the item, its run, the detail of a change, the report of a task), or
-the one it is about. A base offered and never read, or read and empty, marks nothing. The list is kept in
+showed one; a marked work item it read (the item, its run, the detail of a change, the question that waits,
+the report of a task), or the one it is about. The restricted bases **given** to the assistant, its own and
+the bound ones, still always mark: what it remembers from one carries no base. The work item gets the mark
+its card announced: what is read after the proposal is not in it. Any other base offered and never read, or read and empty, marks nothing. The list is kept in
 `context.restricted_bases_read` and only ever added to. A discussion that was tainted before the list existed
 keeps the former, wide mark: nobody knows which base it read.
 

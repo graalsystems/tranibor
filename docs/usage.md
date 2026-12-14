@@ -3007,8 +3007,8 @@ carries no run summary, a question is posted as a link to the console (on the tr
 pull request's body is the link (the code still ships), a finding is filed as "Restricted work item"
 with no evidence and no Slack message; the work item writes no shared memory, and its fan-out children
 and findings are born with the same mark. A work item proposed in a discussion is marked with the
-restricted bases the discussion **read**, directly or through a marked work item; a base Ask could have
-searched and did not marks nothing.
+restricted bases given to the assistant and those the discussion **read** before proposing it, directly or
+through a marked work item; a base Ask could have searched and did not marks nothing.
 
 #### A knowledge base as code
 

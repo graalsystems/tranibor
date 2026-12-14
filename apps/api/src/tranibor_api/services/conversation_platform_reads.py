@@ -179,8 +179,9 @@ async def call(
 
 
 async def _items_served(session: AsyncSession, structured: Any) -> set[str]:
-    """The ids of the work items whose content a read served: the one it was about, its run's, and those of
-    the changes it detailed. A change without a detail says what any list says: the key and the state."""
+    """The ids of the work items whose content a read served: the one it was about, its run's, those of the
+    changes it detailed and those whose question it quoted among what waits. A change without a detail, or a
+    wait told by the item's title, says what any list says: the key, the title and the state."""
     if not isinstance(structured, dict):
         return set()
     found = {structured.get("work_item")}
@@ -191,6 +192,13 @@ async def _items_served(session: AsyncSession, structured: Any) -> set[str]:
     for change in changes if isinstance(changes, list) else []:
         if isinstance(change, dict) and change.get("detail"):
             found.add(change.get("work_item_id"))
+    waiting = structured.get("waiting")
+    rows = [w for w in waiting if isinstance(w, dict)] if isinstance(waiting, list) else []
+    if said := {(w["work_item_id"], w.get("what")) for w in rows if w.get("work_item_id")}:
+        titles = await session.execute(
+            select(WorkItem.id, WorkItem.title).where(WorkItem.id.in_({i for i, _ in said}))
+        )
+        found |= {i for i, _ in said - {(row.id, row.title) for row in titles}}
     return {i for i in found if isinstance(i, str) and i}
 
 

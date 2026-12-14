@@ -22,6 +22,7 @@ from tranibor_adapters.fakes import FakeObjectStore
 
 from .agent_scopes_kit import add_member, as_user
 from .kits.assistant_install import offline  # noqa: F401
+from .kits.assistant_launches import installation_id
 from .kits.conversation_proposals import (
     ADMIN,
     FORM,
@@ -432,7 +433,9 @@ async def test_confirming_creates_the_work_item_through_the_one_path_and_records
     row = await _row(body["result"]["work_item_id"])
     assert row.tracker_key == key and row.fields == {"supplier": "Acme"}
     assert row.reporter == ADMIN and row.initiated_by == f"person:{ADMIN}", row.initiated_by
-    assert not row.restricted_knowledge, "the assistant's own restricted base was offered, never read"
+    assert row.restricted_knowledge == ["investment-assistant-investment-policy"], (
+        "the assistant's own restricted base"
+    )
     assert body["result"]["url"].endswith(f"/p/billing-api/items/{row.id}")
 
     again = await _confirm(client, conversation, action)
@@ -622,6 +625,45 @@ async def test_a_bound_organisation_is_offered_no_generic_proposal(
     await _say(client, second, "Start something.")
     (_, last) = upstream.model.requests[-1]
     assert "propose_work_item" not in {t["function"]["name"] for t in last["tools"]}
+
+
+async def test_the_restricted_mark_of_the_discussion_is_carried_to_the_work_item(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    from tranibor_api.db.models import KnowledgeBase, Organization
+    from tranibor_api.db.session import session_scope
+
+    await _set_up(client, project, offline)
+    async with session_scope(orgs="*") as session:
+        org = (
+            await session.execute(select(Organization).where(Organization.slug == "northwind"))
+        ).scalar_one()
+        session.add(
+            KnowledgeBase(
+                org_id=org.id,
+                slug="board-notes",
+                name="board",
+                scope="org",
+                restricted=True,
+                serving_mode="files",
+                installation_id=await installation_id(),
+            )
+        )
+    conversation = await _conversation()
+    (action,) = await _propose(
+        client, upstream, conversation, "propose_work_item", FORM | {"fields": {"supplier": "Acme"}}
+    )
+    assert action["target"]["restricted_knowledge"] == [
+        "board-notes",
+        "investment-assistant-investment-policy",
+    ]
+
+    done = await _confirm(client, conversation, action)
+    assert done.status_code == 200, done.text
+    assert (await _row(done.json()["result"]["work_item_id"])).restricted_knowledge == [
+        "board-notes",
+        "investment-assistant-investment-policy",
+    ]
 
 
 async def test_two_proposals_are_two_cards_and_confirming_one_leaves_the_other(
