@@ -79,7 +79,16 @@ SKIPPED = ("migrations/",)
 #: The functions of `services/person_artifacts.py` that answer a caller who holds a principal about a head:
 #: each asks `artifact_access.readable`, itself or through a private function of the module that does.
 DOORS = frozenset(
-    {"readable_head", "owned_head", "list_heads", "list_shared", "heads_of_conversation", "reads_now"}
+    {
+        "readable_head",
+        "owned_head",
+        "list_heads",
+        "list_shared",
+        # S95-16: the organisation's search, over the same two selections as the two listings
+        "search_heads",
+        "heads_of_conversation",
+        "reads_now",
+    }
 )
 #: What the owner decides: each asks `artifact_access.owns` of the head a door returned.
 GESTURES: dict[str, frozenset[str]] = {
@@ -142,6 +151,8 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         ),
         "services/conversation_steps.py": frozenset({"LAYOUTS", "heads_of_conversation"}),
         "services/conversations.py": frozenset({"erase_of_conversation"}),
+        # S95-16: the search's own door, and no other read of a head
+        "services/global_search.py": frozenset({"search_heads"}),
         "services/personal_notices.py": frozenset({"reads_now"}),
     },
     "services/artifact_grants.py": {

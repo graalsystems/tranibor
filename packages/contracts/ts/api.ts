@@ -6474,15 +6474,15 @@ export type AssistantNeed = {
 };
 
 /** A kind the organisation's search reads (ADR 0266), in the order the console shows them. */
-export type SearchKind = "project" | "work_item" | "agent" | "assistant" | "workflow" | "skill" | "knowledge_base" | "connector" | "member";
+export type SearchKind = "project" | "work_item" | "artifact" | "agent" | "assistant" | "workflow" | "skill" | "knowledge_base" | "connector" | "member";
 
 /** One item found, enough to name it and open its page. */
 export type SearchHit = {
   kind: SearchKind;
-  /** what the item's page is addressed by: a slug, a name, an id (a work item, a member's user id) */
+  /** what the item's page is addressed by: a slug, a name, an id (a work item, an artifact, a member's user id) */
   key: string;
   title: string;
-  /** a second line: a work item's key and state, a description, a member's e-mail */
+  /** a second line: a work item's key and state, a description, a member's e-mail; the layout of an artifact of the caller's own, the display name of who shared one with them (null when they have none, never an address) */
   detail?: string | null;
   /** the project the item lives in (a work item, a workflow) */
   project?: string | null;

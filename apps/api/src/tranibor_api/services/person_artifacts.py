@@ -10,7 +10,7 @@ per distinct content, a row that never changes.
 
 It is its owner's, and once shared (S95-06, §7 to §9) its readers' for the one version that is published.
 A head is only ever handed to a caller by the doors (`readable_head`, `owned_head`, `list_heads`,
-`list_shared`, `heads_of_conversation`; `reads_now` answers whether one would be), which ask
+`list_shared`, `search_heads`, `heads_of_conversation`; `reads_now` answers whether one would be), which ask
 `artifact_access.readable`; the other reads take the head they returned. No route and no other service
 selects a head or a head's revisions (`tests/architecture/
 test_person_artifacts_are_read_through_one_function.py`). On PostgreSQL the database says most of it too: a
@@ -43,7 +43,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import and_, delete, func, or_, select, tuple_, update
+from sqlalchemy import Select, and_, delete, func, or_, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
@@ -93,6 +93,8 @@ MAX_REVISION_BYTES = 10 * 1024 * 1024
 #: How an output is laid out: a fact of display, not a type (ADR 0295 §4).
 LAYOUTS = ("document", "slides", "sheet")
 TITLE_CHARS = 300
+#: How many of the heads shared with a person that match the words a search reads (`search_heads`).
+SEARCH_SCAN = 200
 #: Types that say what a ticket's value is, or that the platform measures: never a person's output.
 _NOT_A_PERSONS = CHECKED_TYPES | {DIFF_ARTIFACT}
 _NAME = re.compile(ARTIFACT_NAME_PATTERN)
@@ -182,6 +184,18 @@ class SharedListed:
 
     head: ArtifactHead
     published: ArtifactRecord
+    owner_name: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Found:
+    """A head the organisation's search found (S95-16), as its caller may know it: the title THEY are shown,
+    and its layout for its owner; for a reader, the name of who shared it, or `None` when they have none."""
+
+    id: str
+    title: str
+    access: Access
+    layout: str | None = None
     owner_name: str | None = None
 
 
@@ -574,6 +588,30 @@ async def owned_head(session: AsyncSession, principal: Principal, head_id: str) 
     return head
 
 
+def _own_heads(principal: Principal, *, kept: bool | None = None) -> Select[ArtifactHead]:
+    """The heads `principal` owns in the organisations they still belong to; `kept` keeps those the person
+    kept (`True`) or did not (`False`). What their listing and their search select from."""
+    organisations = select(Organization.id).where(Organization.slug.in_(sorted(principal.org_roles)))
+    query = select(ArtifactHead).where(
+        ArtifactHead.owner_user_id == principal.user_id, ArtifactHead.org_id.in_(organisations)
+    )
+    if kept is None:
+        return query
+    return query.where(ArtifactHead.kept_at.is_not(None) if kept else ArtifactHead.kept_at.is_(None))
+
+
+def _heads_shared_with(principal: Principal, naming: Any) -> Select[ArtifactHead]:
+    """The published heads a grant of `naming` (`_naming`) names `principal` for, never their own. What the
+    listing and the search of what is shared with them select from; `artifact_access.readable` then decides
+    each."""
+    return select(ArtifactHead).where(
+        ArtifactHead.id.in_(select(ArtifactGrant.head_id).where(naming)),
+        ArtifactHead.owner_user_id != principal.user_id,
+        ArtifactHead.published_version.is_not(None),
+        ArtifactHead.published_at.is_not(None),
+    )
+
+
 async def list_heads(
     session: AsyncSession,
     principal: Principal,
@@ -585,14 +623,9 @@ async def list_heads(
     """One page of the heads `principal` reads, the last written first (ADR 0206); `conversation` keeps those
     one discussion wrote, `kept` those the person kept (`True`) or did not (`False`). Each comes with what its
     latest revision is."""
-    organisations = select(Organization.id).where(Organization.slug.in_(sorted(principal.org_roles)))
-    query = select(ArtifactHead).where(
-        ArtifactHead.owner_user_id == principal.user_id, ArtifactHead.org_id.in_(organisations)
-    )
+    query = _own_heads(principal, kept=kept)
     if conversation is not None:
         query = query.where(ArtifactHead.origin == conversation)
-    if kept is not None:
-        query = query.where(ArtifactHead.kept_at.is_not(None) if kept else ArtifactHead.kept_at.is_(None))
 
     async def keep(heads: list[ArtifactHead]) -> list[ArtifactHead]:
         return [head for head in heads if artifact_access.readable(principal, head)]
@@ -615,12 +648,7 @@ async def list_shared(
     naming = _naming(principal, organisations)
     if naming is None:
         return [], PageMeta(next_cursor=None, has_more=False)
-    query = select(ArtifactHead).where(
-        ArtifactHead.id.in_(select(ArtifactGrant.head_id).where(naming)),
-        ArtifactHead.owner_user_id != principal.user_id,
-        ArtifactHead.published_version.is_not(None),
-        ArtifactHead.published_at.is_not(None),
-    )
+    query = _heads_shared_with(principal, naming)
     told: dict[str, Shared] = {}
 
     async def keep(heads: list[ArtifactHead]) -> list[ArtifactHead]:
@@ -641,6 +669,64 @@ async def list_shared(
         if (published := told[head.id].published) is not None
     ]
     return listed, meta
+
+
+def _titled(title: Any, needle: str) -> Any:
+    """Whether the title a person is SHOWN holds `needle`, in SQL: `title`, or the head's name without one, as
+    `Opened.title` and `published_title` read them. `%` and `_` are the characters typed."""
+    return func.coalesce(func.nullif(title, ""), ArtifactHead.name).icontains(needle, autoescape=True)
+
+
+async def search_heads(
+    session: AsyncSession, principal: Principal, organisation: Organization, needle: str, limit: int
+) -> list[Found]:
+    """The heads of `organisation` whose title holds `needle` (S95-16, ADR 0266), the latest first: at most
+    `limit`. Found only where the console's Artifacts page lists them: the caller's own that they KEPT, by
+    the title they have now, dated by their last write; and those shared with them, by the title they were
+    PUBLISHED under, dated by their publication. A title written since is compared with nothing a reader
+    typed, so that finding nothing says nothing of it.
+
+    Each is asked of `artifact_access.readable`, like a head read by its id. Finding is not reading: no read
+    is noted. A fixed number of queries, whatever is found; at most `SEARCH_SCAN` shared heads that match are
+    read to find those the caller reads."""
+    matching = ArtifactHead.org_id == organisation.id
+    own = await session.execute(
+        _own_heads(principal, kept=True)
+        .where(matching, _titled(ArtifactHead.title, needle))
+        .order_by(ArtifactHead.updated_at.desc(), ArtifactHead.id.desc())
+        .limit(limit)
+    )
+    found = [
+        (head.updated_at, head)
+        for head in own.scalars()
+        if artifact_access.readable(principal, head) is Access.OWNER
+    ]
+    organisations = await _say_who_reads(session, principal)
+    naming = _naming(principal, organisations)
+    if naming is not None:
+        matched = await session.execute(
+            _heads_shared_with(principal, naming)
+            .where(matching, _titled(ArtifactHead.published_title, needle))
+            .order_by(ArtifactHead.published_at.desc(), ArtifactHead.id.desc())
+            .limit(SEARCH_SCAN)
+        )
+        heads = list(matched.scalars())
+        told = await _shared(session, principal, heads, organisations)
+        found += [
+            (head.published_at, head)
+            for head in heads
+            if head.published_at is not None
+            and artifact_access.readable(principal, head, told.get(head.id)) is Access.READER
+        ][:limit]
+    found.sort(key=lambda dated: dated[0], reverse=True)
+    chosen = [head for _, head in found[:limit]]
+    names = await _names(session, [head for head in chosen if not artifact_access.owns(principal, head)])
+    return [
+        Found(head.id, head.title or head.name, Access.OWNER, head.layout if head.layout in LAYOUTS else None)
+        if artifact_access.owns(principal, head)
+        else Found(head.id, published_title(head), Access.READER, owner_name=names.get(head.owner_user_id))
+        for head in chosen
+    ]
 
 
 async def heads_of_conversation(

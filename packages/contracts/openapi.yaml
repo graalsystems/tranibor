@@ -4394,11 +4394,13 @@ paths:
       summary: The console's search box, every kind in one request (OR-1204-23, ADR 0266)
       description: >-
         What the caller may read in the organisation whose names contain `q` (case ignored): projects, work items,
-        agents, assistants, workflows, skills, knowledge bases, connectors and members, grouped by kind in that
-        order. Each kind is read under the rule of its own list route (`listProjects`, `listWorkItems` of the
+        artifacts, agents, assistants, workflows, skills, knowledge bases, connectors and members, grouped by kind
+        in that order. Each kind is read under the rule of its own list route (`listProjects`, `listWorkItems` of the
         projects the caller reads, `listAgents`, `listMyAssistants`, `listWorkflows`, `listSkills`,
         `listKnowledgeBases`, `listOrgConnectors`, `listMembers` organisation-wide): a kind the caller may not read
-        is absent, an empty kind too. Each group holds at most `limit` items and `more` says others match. A
+        is absent, an empty kind too. Artifacts are those the caller kept (`listMyArtifacts` with `kept`), by their
+        title, and those shared with them (`listArtifactsSharedWithMe`), by the title they were published under;
+        nobody else's, whatever the caller's role. Each group holds at most `limit` items and `more` says others match. A
         stranger to the organisation gets 403 before the lookup.
       parameters:
         - { name: q, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 200 } }
@@ -15625,7 +15627,7 @@ components:
         bound: { type: [boolean, "null"], description: "whether the installation bound it; null outside an installation" }
     SearchKind:
       type: string
-      enum: [project, work_item, agent, assistant, workflow, skill, knowledge_base, connector, member]
+      enum: [project, work_item, artifact, agent, assistant, workflow, skill, knowledge_base, connector, member]
       description: A kind the organisation's search reads (ADR 0266), in the order the console shows them.
     SearchHit:
       type: object
@@ -15633,9 +15635,9 @@ components:
       description: One item found, enough to name it and open its page.
       properties:
         kind: { $ref: "#/components/schemas/SearchKind" }
-        key: { type: string, description: "what the item's page is addressed by: a slug, a name, an id (a work item, a member's user id)" }
+        key: { type: string, description: "what the item's page is addressed by: a slug, a name, an id (a work item, an artifact, a member's user id)" }
         title: { type: string }
-        detail: { type: [string, "null"], description: "a second line: a work item's key and state, a description, a member's e-mail" }
+        detail: { type: [string, "null"], description: "a second line: a work item's key and state, a description, a member's e-mail; the layout of an artifact of the caller's own, the display name of who shared one with them (null when they have none, never an address)" }
         project: { type: [string, "null"], description: "the project the item lives in (a work item, a workflow)" }
     SearchGroup:
       type: object
