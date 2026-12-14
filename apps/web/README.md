@@ -13,6 +13,7 @@ NEXT_PUBLIC_API_MODE=mock pnpm dev         # demo mode: fixtures, no API
 pnpm lint && pnpm typecheck && pnpm test   # what the CI checks
 pnpm e2e                                   # Playwright journeys (demo mode)
 pnpm e2e:live                              # live journeys: the real API on fakes (uv), CI job `web-live`
+pnpm e2e:pages                             # a hostile page in three browsers (uv), CI job `web-pages`
 ```
 
 ## Screens

@@ -17,6 +17,7 @@
     "e2e:live": "playwright test -c playwright.live.config.ts",
     "e2e:embed": "playwright test -c playwright.embed.config.ts",
     "e2e:assistants": "playwright test -c playwright.assistants.config.ts",
+    "e2e:pages": "playwright test -c playwright.pages.config.ts",
     "mock:api": "prism mock ../../packages/contracts/openapi.yaml -p 4010"
   },
   "dependencies": {
