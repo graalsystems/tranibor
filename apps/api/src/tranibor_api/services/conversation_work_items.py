@@ -40,7 +40,7 @@ from fastapi import status as http
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import Workflow
-from tranibor_core import utcnow
+from tranibor_core import parse_workflow, utcnow
 from tranibor_core.domain import TRACKER_FIELD
 from tranibor_core.prompt_loop import LoopTool
 from tranibor_core.start_workflows import StartWorkflows
@@ -193,12 +193,20 @@ def _form(workflow: Workflow, values: dict[str, Any]) -> dict[str, Any]:
     return {"title_max": TITLE_MAX, "fields": entries}
 
 
-def _in_words(schema: dict[str, Any] | None, values: dict[str, Any]) -> list[str]:
-    """The fields as a person reads them in the ticket, each under its name: the body is what an external
-    tracker shows, and a JSON block showed a paragraph as one line full of `\\n`."""
+def _declared_names(row: WorkflowDef) -> list[str]:
+    """The workflow's fields in the order its author wrote them. Only the YAML keeps it: the stored document
+    and the proposal's arguments are `jsonb`, which sorts keys by length."""
+    written, _ = parse_workflow(row.yaml, strict=False, stored=True)
+    return list((written.metadata.inputs or {}).get("properties") or {})
+
+
+def _in_words(schema: dict[str, Any] | None, values: dict[str, Any], order: list[str]) -> list[str]:
+    """The fields as a person reads them in the ticket, each under its name and in `order`: the body is what
+    an external tracker shows, and a JSON block showed a paragraph as one line full of `\\n`."""
     declared = (schema or {}).get("properties") or {}
     said: list[str] = []
-    for name, value in values.items():
+    for name in [*(n for n in order if n in values), *(n for n in values if n not in order)]:
+        value = values[name]
         if value is None or value == "":
             continue
         spec = declared.get(name)
@@ -404,7 +412,7 @@ async def confirm(
     assigned = await _restricted_assigned(session, record)
     marks = sorted({*(target.get("restricted_knowledge") or []), *assigned})
     said = f"Proposed in the discussion {record.id}, confirmed by {principal.email}."
-    body = "\n\n".join([*_in_words(workflow.metadata.inputs, values), said])
+    body = "\n\n".join([*_in_words(workflow.metadata.inputs, values, _declared_names(row)), said])
     item = await create_work_item(
         session,
         principal,

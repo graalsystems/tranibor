@@ -310,7 +310,9 @@ async def test_the_ticket_says_what_was_asked_in_words(
 
     await _set_up(client, project, offline)
     conversation = await _conversation()
-    asked = FORM | {"fields": {"supplier": "Acme is late:\n\n- twice in May;\n- once in June.", "days": 3}}
+    # Filled in another order than the workflow declares them: the ticket follows the workflow. PostgreSQL's
+    # `jsonb` gives them back sorted by length of name whatever the model sent.
+    asked = FORM | {"fields": {"days": 3, "supplier": "Acme is late:\n\n- twice in May;\n- once in June."}}
     (action,) = await _propose(client, upstream, conversation, "propose_work_item", asked)
     done = await _confirm(client, conversation, action)
     assert done.status_code == 200, done.text
