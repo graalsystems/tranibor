@@ -52,6 +52,8 @@ const head = (held: Held) => ({
   name: held.title.toLowerCase(),
   title: held.title,
   layout: "document",
+  // Not the organisation the console opens on (the first of the fake API's): its members are the ones offered.
+  org: "acme",
   origin: "c1",
   origin_exists: true,
   kept: true,
@@ -102,7 +104,7 @@ async function serve(page: Page) {
   ];
   const asked: { what: string; body: unknown }[] = [];
   await page.route(
-    (url) => /^\/api\/v1\/orgs\/[^/]+\/members$/.test(url.pathname),
+    (url) => url.pathname === "/api/v1/orgs/acme/members",
     (route) =>
       route.fulfill({
         json: {
@@ -151,9 +153,10 @@ async function serve(page: Page) {
       }
       if (what === "grants" && method === "GET") return route.fulfill({ json: grantsOf(artifact) });
       if (what === "grants" && method === "POST") {
-        // The second confirmation (ADR 0295 §10): a restricted version is refused until it is asked for again.
-        // A confirmation is of one version: one that names none is not a confirmation.
-        if (body?.confirm_restricted === true && body.version == null) return route.fulfill(problem(422, { detail: "`confirm_restricted` names the version it confirms" }));
+        // Refused in the API's order: a confirmation that names no version, an unknown subject, and last the second
+        // confirmation of a restricted version (ADR 0295 §10).
+        if (body?.confirm_restricted === true && body.version == null) return route.fulfill(problem(422, { detail: "`confirm_restricted` names the version it confirms", code: "confirmation_names_no_version" }));
+        if (body?.subject_type !== "org" && body?.subject !== "u2") return route.fulfill(problem(422, { detail: "unknown subject", code: "unknown_subject" }));
         if (artifact.restricted && body?.confirm_restricted !== true)
           return route.fulfill(problem(409, { detail: "this version is restricted", code: "restricted_confirmation_required", version: artifact.version, restricted_sources: ["Board minutes"] }));
         if (artifact.grants.length === 0) artifact.published = (body?.version as number | undefined) ?? artifact.version;
@@ -234,6 +237,13 @@ test("a restricted version is shared only after a second confirmation that names
   await expect(knowledge.first()).toContainText("Board minutes");
   await expect(knowledge.first()).toContainText("Restricted");
 
+  // An unknown subject is refused before anything is asked to be confirmed.
+  await dialog.getByLabel("Share with").selectOption({ label: "a group" });
+  await dialog.getByLabel("Group").fill("nobody-s");
+  await dialog.getByRole("button", { name: "Share", exact: true }).click();
+  await expect(dialog.getByText(/^It cannot be shared with that name/)).toBeVisible();
+  await expect(dialog.getByTestId("share-confirm")).toHaveCount(0);
+
   await dialog.getByLabel("Share with").selectOption({ label: "the organisation" });
   await dialog.getByRole("button", { name: "Share", exact: true }).click();
   const confirm = dialog.getByRole("group", { name: "Version 1 is restricted" });
@@ -247,6 +257,7 @@ test("a restricted version is shared only after a second confirmation that names
   await expect(dialog.getByTestId("share-grants")).toContainText("Acme");
   await expect(confirm).toHaveCount(0);
   expect(asked).toEqual([
+    { what: "POST a2/grants", body: { subject_type: "group", subject: "nobody-s", version: 1, confirm_restricted: false } },
     { what: "POST a2/grants", body: { subject_type: "org", version: 1, confirm_restricted: false } },
     { what: "POST a2/grants", body: { subject_type: "org", version: 1, confirm_restricted: true } },
   ]);

@@ -46,6 +46,7 @@ const head = (id: string, ...versions: number[]) => ({
   name: "plan",
   title: "Plan",
   layout: "document",
+  org: "northwind",
   origin: "c1",
   version: versions[0],
   created_at: "2026-12-13T08:00:00Z",
@@ -242,7 +243,7 @@ describe("the artifacts an answer wrote", () => {
   it("say that one whose discussion is gone cannot stop being kept, and leave it kept", async () => {
     mocks.conversation.mockResolvedValue(discussion(answer(written("a1"))));
     mocks.artifact.mockImplementation(async (id: string) => ({ ...head(id, 1), kept: true, kept_at: "2026-12-13T09:00:00Z" }));
-    mocks.unkeepArtifact.mockRejectedValue(new ApiError(409, { title: "State conflict", detail: "the discussion that wrote this artifact no longer exists" }));
+    mocks.unkeepArtifact.mockRejectedValue(new ApiError(409, { title: "State conflict", detail: "the discussion that wrote this artifact no longer exists", code: "discussion_gone" }));
     view();
     fireEvent.click(await screen.findByRole("button", { name: "Preview Plan, version 1" }));
     const opened = await panel();

@@ -3899,6 +3899,7 @@ const mockNotesVersion = (version: number, minutesAgo: number): Artifact => ({
 });
 const mockNotes = {
   id: MOCK_NOTES_ID,
+  org: "acme",
   name: "release-notes-0-31",
   title: "Release notes 0.31",
   layout: "document" as "document" | "slides" | "sheet",
@@ -4151,7 +4152,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       throw new ApiError(409, { title: "State conflict", detail: "this artifact is shared: stop sharing it first", code: "shared" });
     }
     if (method === "DELETE" && heldArtifact.kept && !heldArtifact.origin_exists) {
-      throw new ApiError(409, { title: "State conflict", detail: "the discussion that wrote this artifact no longer exists: it stays kept until you erase it" });
+      throw new ApiError(409, { title: "State conflict", detail: "the discussion that wrote this artifact no longer exists: it stays kept until you erase it", code: "discussion_gone" });
     }
     if (method === "PUT" && !heldArtifact.kept) heldArtifact.kept_at = iso(0);
     if (method === "DELETE") heldArtifact.kept_at = null;

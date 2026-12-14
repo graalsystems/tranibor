@@ -10,26 +10,24 @@ import { ApiError } from "@/lib/api";
 import { assistantsApi, type ArtifactGrant, type ArtifactGrantCreate, type ArtifactSharingRefused } from "@/lib/assistants-api";
 import { shortDate } from "@/lib/format";
 import { useMessages, type MessageKey } from "@/lib/i18n";
-import { useSession } from "@/lib/session";
 import { MadeFrom } from "./made-from";
 
 /** Who an artifact may be shared with (ADR 0295 §7): the kinds of a knowledge base's grant, and the organisation. */
 const KINDS: readonly SubjectKind[] = ["user", "email", "group", "project", "org"];
-/** The refusals the server names (`code`), each said in the person's language. */
-const REFUSALS = ["sharing_off", "restricted_not_shared", "already_published", "too_many_grants", "nothing_to_share", "not_shared"] as const;
+/** The refusals the server names (`code`), each said in the person's language: what may be shared, then who may be named. */
+const REFUSALS = ["unknown_subject", "subject_is_owner", "sharing_off", "restricted_not_shared", "already_published", "too_many_grants", "nothing_to_share", "not_shared"] as const;
 
 /** What the person asked for: it is asked again, confirmed, when the server wants the second confirmation. */
 type Gesture = { what: "share"; body: ArtifactGrantCreate } | { what: "publish"; version: number };
 
 type Translate = (key: MessageKey, values?: Record<string, string | number>) => string;
 
-/** A refusal in one sentence: the server's code when it names one, an unknown or unseen subject (422), else its words. */
+/** A refusal in one sentence: the server's code when the console has words for it, else the server's own. */
 function refusalOf(cause: unknown, t: Translate): string {
   if (cause instanceof ApiError) {
-    const refused = cause.problem as Partial<ArtifactSharingRefused>;
+    const refused = cause.problem as Partial<Omit<ArtifactSharingRefused, "code">> & { code?: string };
     const code = REFUSALS.find((each) => each === refused.code);
     if (code) return t(`shell.artifacts.share.refused.${code}`, { n: refused.published_version ?? refused.version ?? "" });
-    if (cause.status === 422) return t("shell.artifacts.share.refused.subject");
   }
   return t("shell.artifacts.share.failed", { reason: cause instanceof Error ? cause.message : String(cause) });
 }
@@ -44,18 +42,20 @@ function refusalOf(cause: unknown, t: Translate): string {
  */
 export function ShareDialog({
   id,
+  org,
   name,
   version,
   onClose,
 }: {
   id: string;
+  /** The slug of the organisation the artifact belongs to, which may not be the one in view: its members, its projects. */
+  org: string;
   name: string;
   /** The version in view: the one a first share publishes, and the one "Publish" offers. Every request names its version. */
   version: number;
   onClose: () => void;
 }) {
   const { t } = useMessages();
-  const { org } = useSession();
   const client = useQueryClient();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();

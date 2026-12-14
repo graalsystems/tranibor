@@ -70,6 +70,7 @@ const OWNED = {
   name: "guide",
   title: "My guide",
   layout: "document",
+  org: "northwind",
   origin: "c1",
   origin_exists: true,
   kept: true,

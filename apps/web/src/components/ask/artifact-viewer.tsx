@@ -8,7 +8,7 @@ import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { FileViewer, useObjectUrl, type Shown } from "@/components/file-viewer";
 import { ShareDialog } from "@/components/person-artifacts/share-dialog";
 import { Badge, Empty, ErrorNote, Select } from "@/components/ui";
-import { ApiError } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { assistantsApi, isShared, type ArtifactHead, type ArtifactHeadDetail, type ExportFormat, type MessageArtifact } from "@/lib/assistants-api";
 import { cn } from "@/lib/cn";
 import { useMessages } from "@/lib/i18n";
@@ -205,8 +205,8 @@ export function ArtifactViewer({
 /**
  * Whether the person keeps the artifact (S95-04, ADR 0295 §6), and the gesture that changes it: kept, it stays
  * after its discussion is erased. The server answers before the state shown moves. Stopping to keep an artifact
- * whose discussion is gone is refused (409): it would belong to nothing, so the person is told to erase it. So is
- * stopping to keep one that others read (409 `shared`): the toggle is not offered then, and says what to do first.
+ * whose discussion is gone is refused (409 `discussion_gone`): it would belong to nothing, so the person is told to
+ * erase it. So is stopping to keep one that others read (409 `shared`): the toggle is not offered then, and says what to do first.
  */
 function KeepToggle({ id, latest, head }: { id: string; latest: number; head: ArtifactHeadDetail | undefined }) {
   const { t } = useMessages();
@@ -223,6 +223,7 @@ function KeepToggle({ id, latest, head }: { id: string; latest: number; head: Ar
       return client.invalidateQueries({ queryKey: MY_ARTIFACTS_KEY });
     },
   });
+  const refused = change.error instanceof ApiError ? change.error.problem.code : undefined;
   const Icon = kept ? BookmarkCheck : Bookmark;
   return (
     <div className="space-y-2">
@@ -244,9 +245,11 @@ function KeepToggle({ id, latest, head }: { id: string; latest: number; head: Ar
       </div>
       {change.error && (
         <ErrorNote>
-          {change.error instanceof ApiError && change.error.status === 409
-            ? t(change.error.problem.code === "shared" ? "ask.artifactUnkeepShared" : "ask.artifactUnkeepRefused")
-            : t("ask.artifactKeepFailed", { reason: change.error.message })}
+          {refused === "shared"
+            ? t("ask.artifactUnkeepShared")
+            : refused === "discussion_gone"
+              ? t("ask.artifactUnkeepRefused")
+              : t("ask.artifactKeepFailed", { reason: change.error.message })}
         </ErrorNote>
       )}
     </div>
@@ -255,19 +258,29 @@ function KeepToggle({ id, latest, head }: { id: string; latest: number; head: Ar
 
 /**
  * Who else reads the artifact (S95-07, ADR 0295 §7 to §9), in one line, and the dialog that changes it: nobody, or
- * the readers of its published version, which may not be the one in view. Where the organisation lets nothing be
- * shared the button says so instead of failing after a click; an artifact does not say whose organisation it is in,
- * so that is known beforehand only for a person who has one organisation, and the dialog says it for anyone else.
+ * the readers of its published version, which may not be the one in view. Where the organisation THE ARTIFACT belongs
+ * to (the head's `org`, not the one in view) lets nothing be shared, the button says so instead of failing after a
+ * click.
  */
 function ShareGesture({ id, name, version, head }: { id: string; name: string; version: number; head: ArtifactHeadDetail | undefined }) {
   const { t } = useMessages();
   const { orgs, moreOrgs } = useSession();
+  const slug = head?.org;
+  const known = orgs?.find((each) => each.slug === slug);
+  // A person with many organisations: the session holds its first page, and the artifact's may be on another.
+  const other = useQuery({
+    queryKey: ["orgs", "slug", slug],
+    queryFn: async () => (await api.orgs({ slug: slug! })).items.find((each) => each.slug === slug) ?? null,
+    enabled: slug !== undefined && known === undefined && moreOrgs === true,
+    retry: false,
+  });
+  const organisation = known ?? other.data;
   const hint = useId();
   const [open, setOpen] = useState(false);
   const shared = head?.shared === true;
   const published = head?.published_version ?? null;
   // What is shared already stays reachable: its owner may still remove who reads it.
-  const off = !shared && !moreOrgs && orgs?.length === 1 && orgs[0]?.artifacts_sharing === "off";
+  const off = !shared && organisation?.artifacts_sharing === "off";
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
       <button type="button" aria-describedby={hint} disabled={!head || off} onClick={() => setOpen(true)} className={cn(GESTURE, AT_REST)}>
@@ -283,7 +296,7 @@ function ShareGesture({ id, name, version, head }: { id: string; name: string; v
               ? t("ask.artifactSharedThis")
               : t("ask.artifactSharedOther", { n: published })}
       </span>
-      {open && <ShareDialog id={id} name={name} version={version} onClose={() => setOpen(false)} />}
+      {open && head && <ShareDialog id={id} org={head.org} name={name} version={version} onClose={() => setOpen(false)} />}
     </div>
   );
 }
