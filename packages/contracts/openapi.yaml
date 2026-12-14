@@ -6140,6 +6140,86 @@ paths:
             image/jpeg: { schema: { type: string, format: binary } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /me/artifacts:
+    get:
+      tags: [agents]
+      operationId: listMyArtifacts
+      description: >-
+        The artifacts the caller holds (S95-02, ADR 0295), the last written first, one page at a time (ADR 0206):
+        each with its name, its layout, the discussion that first wrote it and what its latest revision is, never a
+        content. Only the caller's own: an artifact is its owner's alone, and no role reads another person's.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+        - { name: conversation, in: query, required: false, schema: { type: string, maxLength: 64 }, description: "Only those this discussion wrote (its id)." }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactHeadPage" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /artifacts/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [agents]
+      operationId: getArtifact
+      description: >-
+        An artifact a person holds (ADR 0295) and one page of its revisions, the newest first: `cursor` and `limit`
+        page the revisions. Only its owner reads it; anyone else, an administrator included, is answered 404.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactHeadDetail" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [agents]
+      operationId: deleteArtifact
+      description: >-
+        The owner erases the artifact: the bytes of its files first, then its revisions and its head; one audit row
+        (`artifact.erase`: who, which artifact and name, never a content). Only its owner (404 otherwise). 502 when
+        the object store refuses to delete a file: nothing was erased, ask again.
+      responses:
+        "204": { description: Erased }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "502": { description: The object store refused; nothing was erased, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /artifacts/{id}/versions/{version}:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      tags: [agents]
+      operationId: getArtifactVersion
+      description: >-
+        One revision of an artifact a person holds, without its content: its type, media type, size, sha256 digest
+        and its producer (`assistant:<discussion id>`). Only the artifact's owner (404 otherwise).
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Artifact" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /artifacts/{id}/versions/{version}/content:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      tags: [agents]
+      operationId: getArtifactVersionContent
+      description: >-
+        The bytes of a revision, with its media type, once their sha256 has been checked again. Content that no
+        longer matches its digest is refused (409), never served. Served sandboxed (CSP), as a work item's
+        artifact is. Only the artifact's owner (404 otherwise).
+      parameters:
+        - { name: download, in: query, description: "attachment rather than inline", schema: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: The content; `X-Tranibor-Digest` and `ETag` carry the digest.
+          content: { "*/*": { schema: { type: string, format: binary } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /me/conversations/{conversation_id}/jobs:
     parameters:
       - { name: conversation_id, in: path, required: true, schema: { type: string } }
@@ -18114,6 +18194,46 @@ components:
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/Artifact" } }
         meta: { $ref: "#/components/schemas/PageMeta" }
+    ArtifactHead:
+      type: object
+      description: "A named output a person holds (S95-02, ADR 0295), with what its latest revision is; never a content."
+      required: [id, name, origin, created_at, updated_at]
+      properties:
+        id: { type: string }
+        name: { type: string, description: "The output's name, unique in the discussion that wrote it." }
+        title: { type: [string, "null"] }
+        layout: { type: [string, "null"], enum: [document, slides, sheet, null], description: "How the content is laid out: a fact of display, not a type." }
+        origin: { type: string, description: "The id of the discussion that first wrote it; it may name a discussion that no longer exists." }
+        version: { type: [integer, "null"], description: "The number of its latest revision." }
+        type: { type: [string, "null"], description: "The type of its latest revision." }
+        media_type: { type: [string, "null"] }
+        size: { type: [integer, "null"], description: "The size of its latest revision, in bytes." }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time, description: "When it was last written." }
+    ArtifactHeadPage:
+      type: object
+      description: One page of the caller's artifacts, the last written first (ADR 0206).
+      required: [items, meta]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ArtifactHead" } }
+        meta: { $ref: "#/components/schemas/PageMeta" }
+    ArtifactHeadDetail:
+      type: object
+      description: "An artifact a person holds and one page of its revisions, the newest first (S95-02, ADR 0295)."
+      required: [id, name, origin, created_at, updated_at, versions]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        title: { type: [string, "null"] }
+        layout: { type: [string, "null"], enum: [document, slides, sheet, null] }
+        origin: { type: string }
+        version: { type: [integer, "null"] }
+        type: { type: [string, "null"] }
+        media_type: { type: [string, "null"] }
+        size: { type: [integer, "null"] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        versions: { $ref: "#/components/schemas/ArtifactPage" }
     TimelinePage:
       type: object
       description: One page of a work item's timeline, oldest first (ADR 0206).

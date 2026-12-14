@@ -2570,7 +2570,7 @@
   ],
   "uniques": []
  },
- "artifacts": {
+ "artifact_heads": {
   "checks": [],
   "columns": [
    {
@@ -2582,8 +2582,155 @@
    },
    {
     "default": null,
-    "name": "work_item_id",
+    "name": "owner_user_id",
     "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "name",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=128)"
+   },
+   {
+    "default": null,
+    "name": "title",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=300)"
+   },
+   {
+    "default": null,
+    "name": "layout",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=16)"
+   },
+   {
+    "default": null,
+    "name": "origin",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=64)"
+   },
+   {
+    "default": null,
+    "name": "published_version",
+    "nullable": true,
+    "server_default": null,
+    "type": "Integer()"
+   },
+   {
+    "default": null,
+    "name": "kept_at",
+    "nullable": true,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function uuid7>",
+    "name": "id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "created_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "updated_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   }
+  ],
+  "foreign_keys": [
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_artifact_heads_org_id_organizations"
+   ],
+   [
+    [
+     "owner_user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_artifact_heads_owner_user_id_users"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_artifact_heads_org_id",
+    [
+     "artifact_heads.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_artifact_heads_owner_user_id",
+    [
+     "artifact_heads.owner_user_id"
+    ],
+    false
+   ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": [
+   [
+    "uq_artifact_heads_owner_origin_name",
+    [
+     "owner_user_id",
+     "origin",
+     "name"
+    ]
+   ]
+  ]
+ },
+ "artifacts": {
+  "checks": [
+   [
+    "ck_artifacts_work_item_or_head",
+    "(work_item_id IS NULL) <> (head_id IS NULL)"
+   ]
+  ],
+  "columns": [
+   {
+    "default": null,
+    "name": "org_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "work_item_id",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "head_id",
+    "nullable": true,
     "server_default": null,
     "type": "String(length=36)"
    },
@@ -2724,6 +2871,17 @@
   "foreign_keys": [
    [
     [
+     "head_id"
+    ],
+    [
+     "artifact_heads.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_artifacts_head_id_artifact_heads"
+   ],
+   [
+    [
      "org_id"
     ],
     [
@@ -2747,6 +2905,13 @@
   ],
   "indexes": [
    [
+    "ix_artifacts_head_id",
+    [
+     "artifacts.head_id"
+    ],
+    false
+   ],
+   [
     "ix_artifacts_org_id",
     [
      "artifacts.org_id"
@@ -2765,6 +2930,13 @@
    "id"
   ],
   "uniques": [
+   [
+    "uq_artifacts_head_version",
+    [
+     "head_id",
+     "version"
+    ]
+   ],
    [
     "uq_artifacts_version",
     [
