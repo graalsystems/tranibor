@@ -481,7 +481,8 @@ organisation's setting `artifacts.pages` says how far, and is read again each ti
 Whatever the value, these never run: a restricted version, or one written from a restricted source; one written in a
 discussion that read a file or something restricted; one whose provenance is missing, cut short or not understood, which
 includes every version written before provenance was recorded; an output of a restricted ticket, or of a ticket that
-holds a file handed to it, since a step may have written that file back; a page over 2 MiB.
+holds a file handed to it, since a step may have written that file back; a page over 2 MiB. A person's copy of a
+ticket's output runs only where that output would: the ticket is asked as it is when the page is opened.
 
 The rule reads what was recorded as a source. It does not see the assistant's own instructions, nor what it remembers of
 the person; and what a step wrote, read in a discussion from a ticket that holds a handed file, counts there as a source
