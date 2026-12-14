@@ -1113,8 +1113,8 @@ async def _readable_text(row: ArtifactRecord) -> tuple[str, bool]:
     suffix = f".{filename_of(row).rsplit('.', 1)[-1].lower()}" if "." in filename_of(row) else ""
     if not is_text and suffix not in FORMATS:
         raise ToolRefused(
-            f"{label} is a {row.type} file ({row.media_type}): it holds no text to read here. "
-            "Open it in the console."
+            f"{label} is a {row.type} file ({row.media_type}, {row.size} bytes): it holds no text to read "
+            "here. Open it in the console."
         )
     if row.size > ARTIFACT_READ_BYTES:
         raise ToolRefused(f"{label} is {row.size} bytes: too large to read here. Open it in the console.")
@@ -2080,7 +2080,10 @@ async def announced_tools(ctx: Context) -> list[Tool]:
         visible = await assistant_tools(ctx)
         return _within_agent(ctx, visible)
     visible = []
-    for tool in core_tools(ctx):
+    # A person's artifacts (S95-09): `list_artifacts`, and `read_artifact` by `id`, on a person's door only.
+    from .artifact_tools import with_a_persons_artifacts
+
+    for tool in with_a_persons_artifacts(ctx, core_tools(ctx)):
         if tool.write:
             if not ctx.caller.writes:
                 continue
