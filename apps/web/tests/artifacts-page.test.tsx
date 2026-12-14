@@ -38,6 +38,7 @@ const kept = (id: string, title: string, more: Record<string, unknown> = {}) => 
   name: title.toLowerCase(),
   title,
   layout: "document",
+  org: "northwind",
   origin: `c-${id}`,
   origin_exists: true,
   kept: true,
@@ -197,7 +198,7 @@ describe("the Artifacts page", () => {
 
   it("stops keeping the ticked ones, and says which the server refused because its discussion is gone", async () => {
     mocks.unkeepArtifact.mockImplementation(async (id: string) => {
-      if (id === "a2") throw new ApiError(409, { title: "State conflict", detail: "the discussion that wrote this artifact no longer exists" });
+      if (id === "a2") throw new ApiError(409, { title: "State conflict", detail: "the discussion that wrote this artifact no longer exists", code: "discussion_gone" });
       return { ...PLAN, kept: false, kept_at: null };
     });
     view();

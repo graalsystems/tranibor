@@ -55,10 +55,13 @@ describe("the demo's sharing of an artifact", () => {
     expect(await refusal(send("POST", `${NOTES}/publish`, { version: 2 }))).toMatchObject({ status: 409, code: "not_shared" });
   });
 
-  it("answers 422 for a subject that does not exist, in the same words as for the person themselves", async () => {
-    expect((await refusal(send("POST", `${NOTES}/grants`, { subject_type: "user", subject: "nobody@acme.dev" }))).status).toBe(422);
-    expect((await refusal(send("POST", `${NOTES}/grants`, { subject_type: "user", subject: "u1" }))).status).toBe(422);
-    expect((await refusal(send("POST", `${NOTES}/grants`, { subject_type: "project", subject: "no-such-project" }))).status).toBe(422);
+  it("answers 422 for a subject that does not exist, for the person themselves and for no subject, each as the API names it", async () => {
+    expect(await refusal(send("POST", `${NOTES}/grants`, { subject_type: "user", subject: "nobody@acme.dev" }))).toMatchObject({ status: 422, code: "unknown_subject" });
+    expect(await refusal(send("POST", `${NOTES}/grants`, { subject_type: "user", subject: "u1" }))).toMatchObject({ status: 422, code: "subject_is_owner" });
+    expect(await refusal(send("POST", `${NOTES}/grants`, { subject_type: "project", subject: "no-such-project" }))).toMatchObject({ status: 422, code: "unknown_subject" });
+    expect((await refusal(send("POST", `${NOTES}/grants`, { subject_type: "group" }))).code).toBeUndefined();
+    // A restricted version: an unknown subject is refused before any confirmation is asked for.
+    expect(await refusal(send("POST", `${REVIEW}/grants`, { subject_type: "group", subject: "tranibor:elsewhere:finance", version: 1 }))).toMatchObject({ status: 422, code: "unknown_subject" });
     expect((await mockApi<ArtifactGrants>(`${NOTES}/grants`)).grants).toEqual([]);
   });
 
@@ -77,7 +80,7 @@ describe("the demo's sharing of an artifact", () => {
     await setting(null);
 
     // A confirmation names the version it confirms.
-    expect((await refusal(send("POST", `${REVIEW}/grants`, { ...share, confirm_restricted: true }))).status).toBe(422);
+    expect(await refusal(send("POST", `${REVIEW}/grants`, { ...share, confirm_restricted: true }))).toMatchObject({ status: 422, code: "confirmation_names_no_version" });
     const confirmed = await send<ArtifactGrants>("POST", `${REVIEW}/grants`, { ...share, version: 1, confirm_restricted: true });
     // Others read it: it stays kept until its owner stops sharing it.
     expect(await refusal(send("DELETE", `${REVIEW}/keep`))).toMatchObject({ status: 409, code: "shared" });

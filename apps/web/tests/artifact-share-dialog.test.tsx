@@ -16,7 +16,7 @@ const session = vi.hoisted(() => ({ org: "northwind", orgs: [{ slug: "northwind"
 vi.mock("@/lib/session", () => ({ useSession: () => session }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
-  return { ...real, api: { ...real.api, members: vi.fn(), projects: vi.fn() } };
+  return { ...real, api: { ...real.api, members: vi.fn(), projects: vi.fn(), orgs: vi.fn() } };
 });
 const mocks = vi.hoisted(() => ({
   artifact: vi.fn(),
@@ -67,7 +67,7 @@ function open(version = 2) {
   const onClose = vi.fn();
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <ShareDialog id="a1" name="Plan" version={version} onClose={onClose} />
+      <ShareDialog id="a1" org="northwind" name="Plan" version={version} onClose={onClose} />
     </QueryClientProvider>,
   );
   return { onClose };
@@ -235,7 +235,11 @@ describe("the share dialog", () => {
     [409, "too_many_grants", {}, "It is already shared with as many people, groups and projects as an artifact takes: share it with a group, a project or the organisation instead."],
     [409, "nothing_to_share", {}, "It has no version to share yet."],
     [409, "not_shared", {}, "It is shared with nobody: share it, and this version is published."],
-    [422, undefined, {}, "It cannot be shared with that name: no such person, group or project exists in this organisation, or it is one you may not name."],
+    [422, "subject_is_owner", {}, "It is yours: you already read it, so it is not shared with you."],
+    // Another 422 is not about the subject: the server's own words, never "no such person".
+    [422, "confirmation_names_no_version", {}, "It could not be done: the server's own words"],
+    [422, undefined, {}, "It could not be done: the server's own words"],
+    [422, "unknown_subject", {}, "It cannot be shared with that name: no such person, group or project exists in this organisation, or it is one you may not name."],
     [500, undefined, {}, "It could not be done: the server's own words"],
   ])("says a refusal in one sentence (%i %s)", async (status, code, more, sentence) => {
     mocks.shareArtifact.mockRejectedValueOnce(refused(status, code, more));
@@ -396,6 +400,7 @@ describe("the share dialog", () => {
 /** The head as `GET /artifacts/{id}` gives it to its owner. */
 const head = (more: Record<string, unknown> = {}) => ({
   id: "a1",
+  org: "northwind",
   name: "plan",
   title: "Plan",
   layout: "document",
@@ -493,18 +498,62 @@ describe("sharing from the viewer", () => {
     expect(await gesture()).toBeDisabled();
   });
 
-  it("still opens the dialog for what is shared already, and for a person of several organisations: the server says", async () => {
-    session.orgs = [{ slug: "northwind", name: "Northwind", artifacts_sharing: "off" }];
-    mocks.artifact.mockResolvedValue(head({ shared: true, published_version: 3, kept: true }));
+  it("reads the setting of the artifact's own organisation, whichever the person has in view", async () => {
+    session.org = "northwind";
+    session.orgs = [
+      { slug: "northwind", name: "Northwind" },
+      { slug: "acme", name: "Acme", artifacts_sharing: "off" },
+    ];
+    mocks.artifact.mockResolvedValue(head({ org: "acme" }));
     viewer(3);
-    await waitFor(async () => expect(await gesture()).toBeEnabled());
+    await waitFor(() => expect(state()).toHaveTextContent("Your organisation does not let its members share artifacts."));
+    expect(await gesture()).toBeDisabled();
+    expect(api.orgs).not.toHaveBeenCalled();
 
+    // The one in view forbids it, and the artifact's does not.
     session.orgs = [
       { slug: "northwind", name: "Northwind", artifacts_sharing: "off" },
       { slug: "acme", name: "Acme" },
     ];
-    mocks.artifact.mockResolvedValue(head());
     viewer(3);
     await waitFor(() => expect(screen.getAllByRole("button", { name: "Share" })[1]).toBeEnabled());
+  });
+
+  it("asks for the artifact's organisation when the session holds only some of the person's", async () => {
+    session.moreOrgs = true;
+    vi.mocked(api.orgs).mockResolvedValue({ items: [{ slug: "acme", name: "Acme", artifacts_sharing: "off" }], meta: { has_more: false } } as never);
+    mocks.artifact.mockResolvedValue(head({ org: "acme" }));
+    viewer(3);
+    await waitFor(() => expect(state()).toHaveTextContent("Your organisation does not let its members share artifacts."));
+    expect(api.orgs).toHaveBeenCalledWith({ slug: "acme" });
+    expect(await gesture()).toBeDisabled();
+  });
+
+  it("offers the members of the artifact's organisation, not of the one in view", async () => {
+    session.orgs = [{ slug: "northwind", name: "Northwind" }, { slug: "acme", name: "Acme" }];
+    mocks.artifact.mockResolvedValue(head({ org: "acme" }));
+    viewer(3);
+    await waitFor(async () => expect(await gesture()).toBeEnabled());
+    fireEvent.click(await gesture());
+    await form();
+    await waitFor(() => expect(api.members).toHaveBeenCalled());
+    expect(vi.mocked(api.members).mock.calls.every(([org]) => org === "acme")).toBe(true);
+  });
+
+  it("still opens the dialog for what is shared already where nothing may be shared: its owner may remove who reads it", async () => {
+    session.orgs = [{ slug: "northwind", name: "Northwind", artifacts_sharing: "off" }];
+    mocks.artifact.mockResolvedValue(head({ shared: true, published_version: 3, kept: true }));
+    viewer(3);
+    await waitFor(async () => expect(await gesture()).toBeEnabled());
+  });
+
+  it("says the server's own words for a refusal to stop keeping that names neither reason", async () => {
+    mocks.artifact.mockResolvedValue(head({ kept: true }));
+    mocks.unkeepArtifact.mockRejectedValue(refused(409, undefined));
+    viewer(3);
+    const keep = await screen.findByRole("button", { name: "Keep" });
+    await waitFor(() => expect(keep).toBeEnabled());
+    fireEvent.click(keep);
+    expect(await screen.findByText("It could not be changed: the server's own words")).toBeInTheDocument();
   });
 });

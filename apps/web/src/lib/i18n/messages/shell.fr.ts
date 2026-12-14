@@ -827,7 +827,8 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.artifacts.share.refused.too_many_grants": "Il est déjà partagé avec autant de personnes, de groupes et de projets qu’un artefact en accepte : partagez-le plutôt avec un groupe, un projet ou l’organisation.", // lang: fr-ok
   "shell.artifacts.share.refused.nothing_to_share": "Il n’a pas encore de version à partager.", // lang: fr-ok
   "shell.artifacts.share.refused.not_shared": "Il n’est partagé avec personne : partagez-le, et cette version est publiée.", // lang: fr-ok
-  "shell.artifacts.share.refused.subject": "Il ne peut pas être partagé avec ce nom : cette personne, ce groupe ou ce projet n’existe pas dans cette organisation, ou vous ne pouvez pas le nommer.", // lang: fr-ok
+  "shell.artifacts.share.refused.subject_is_owner": "Il est à vous : vous le lisez déjà, il ne se partage pas avec vous.", // lang: fr-ok
+  "shell.artifacts.share.refused.unknown_subject": "Il ne peut pas être partagé avec ce nom : cette personne, ce groupe ou ce projet n’existe pas dans cette organisation, ou vous ne pouvez pas le nommer.", // lang: fr-ok
   "shell.artifacts.share.failed": "Action impossible : {reason}", // lang: fr-ok
   "shell.eventRules.title": "Règles d'événements", // lang: fr-ok
   "shell.eventRules.lead": "Ce que fait un événement qui vous est adressé dans Slack, Teams ou Notion, essayé dans cet ordre : la première règle qui correspond agit, et ne fait qu'une chose. Seuls vos propres gestes peuvent lancer une tâche ou créer un élément ; ce qu'un autre a écrit ne peut que vous prévenir ou proposer.", // lang: fr-ok
