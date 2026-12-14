@@ -1,5 +1,5 @@
 /**
- * Copies what the Python side of the theme needs out of the graal design system (ADR 0297; before it:
+ * Copies what the Python side of the theme needs out of the graal design system (ADR 0299; before it:
  * S39-03, ADR 0064, which generated the defaults from `theme.css`).
  *
  * - `@graalsystems/theme`'s `dist/data/` (what `graal-theme data` writes): the two JSON Schemas, `budget.json`,

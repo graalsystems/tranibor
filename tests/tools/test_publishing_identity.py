@@ -117,7 +117,7 @@ def test_a_literal_in_code_is_refused(small: pathlib.Path) -> None:
 
 
 def test_the_design_system_packages_are_a_dependency_not_the_identity(small: pathlib.Path) -> None:
-    """ADR 0297: their npm names pass in code; every other name under the same owner is still refused."""
+    """ADR 0299: their npm names pass in code; every other name under the same owner is still refused."""
     scope = pi.DESIGN_SYSTEM_SCOPE
     packages = "".join(f'import "{scope}/{name}/x.css";\n' for name in pi.DESIGN_SYSTEM_PACKAGES)
     _write(small, "apps/web/src/x.ts", packages + f"// `{scope}/*`, https://example.org/{scope}/theme@0.1\n")

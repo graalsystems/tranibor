@@ -2741,6 +2741,7 @@ const githubRepoProperty = {
   type: "string",
   format: "github-repo",
   description: "The repository, as owner/repo; the Tranibor App must be installed on its owner.",
+  "x-from-project": "delivery.repo.url",
 };
 const objet = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties, required });
 export const connectorTypes: ConnectorType[] = [
@@ -2757,13 +2758,13 @@ export const connectorTypes: ConnectorType[] = [
     kind: "tracker",
     type: "github-issues",
     display: "GitHub Issues (App tranibor-bot)",
-    config_schema: objet({ repo: githubRepoProperty }, ["repo"]),
+    config_schema: objet({ repo: githubRepoProperty }),
     capabilities: ["tracker"],
     secret_fields: ["webhook_secret"],
   },
-  { kind: "scm", type: "github", display: "GitHub (App tranibor-bot)", config_schema: objet({ repo: githubRepoProperty }, ["repo"]), capabilities: ["scm"], secret_fields: [] },
+  { kind: "scm", type: "github", display: "GitHub (App tranibor-bot)", config_schema: objet({ repo: { ...githubRepoProperty, "x-covers": "delivery.repositories" } }), capabilities: ["scm"], secret_fields: [] },
   { kind: "ci", type: "tekton", display: "Tekton Pipelines", config_schema: objet({ namespace: { type: "string" } }), capabilities: ["ci"], secret_fields: [] },
-  { kind: "cd", type: "argocd", display: "Argo CD + Rollouts", config_schema: objet({ gitops_repo: { type: "string" } }, ["gitops_repo"]), capabilities: ["cd"], secret_fields: ["token"] },
+  { kind: "cd", type: "argocd", display: "Argo CD + Rollouts", config_schema: objet({ gitops_repo: { type: "string", "x-from-project": "delivery.gitops.repo_url" } }), capabilities: ["cd"], secret_fields: ["token"] },
   { kind: "cd", type: "demo", display: "Demo stand-in (simulated CD)", config_schema: objet({ url: { type: "string" } }), capabilities: ["cd"], secret_fields: [] },
   { kind: "runtime", type: "agent_sandbox", display: "Kubernetes · agent-sandbox (warm pool)", config_schema: objet({ runtime_class: { type: "string" } }), capabilities: ["runtime"], secret_fields: [] },
   { kind: "runtime", type: "k8s_job", display: "Kubernetes Job", config_schema: objet({ service_account: { type: "string" } }), capabilities: ["runtime"], secret_fields: [] },

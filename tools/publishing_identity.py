@@ -14,7 +14,7 @@ The image prefix (`image_prefix`, ADR 0176 R3) is a word, not an address: it cou
 image or chart name under the registry, `<registry>/<prefix>-api` or `<registry>/charts/<prefix>`,
 and is rewritten there with the registry.
 
-The design system's npm packages (`DESIGN_SYSTEM_PACKAGES`, ADR 0297) carry the name of an organisation on
+The design system's npm packages (`DESIGN_SYSTEM_PACKAGES`, ADR 0299) carry the name of an organisation on
 npm. They are a dependency's address, not where Tranibor is published: they do not move with the
 identity, so the check and the rewrite leave exactly those names alone.
 
@@ -202,7 +202,7 @@ _NAME_CHAR = "A-Za-z0-9_-"
 _NAME = re.compile(f"[{_NAME_CHAR}]")
 
 
-#: The design system on npm (ADR 0297): a dependency, whose name stays when the publisher moves.
+#: The design system on npm (ADR 0299): a dependency, whose name stays when the publisher moves.
 #: Names in full: any other `<owner>/…` (a team, a repository, another package) is the identity's.
 DESIGN_SYSTEM_SCOPE = "@graalsystems"
 DESIGN_SYSTEM_PACKAGES = ("brand", "fonts", "outputs", "react", "tailwind", "theme", "themes", "tokens")

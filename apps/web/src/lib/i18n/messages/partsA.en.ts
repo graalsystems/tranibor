@@ -271,6 +271,7 @@ export const partsA = {
   "partsA.githubRepo.public": "public",
   "partsA.githubRepo.noMatch": "No repository matches.",
   "partsA.githubRepo.typeInstead": "Type it instead",
+  "partsA.githubRepo.typeUrl": "Enter a URL (GitLab, Azure DevOps…)",
   "partsA.githubRepo.anotherAccount": "Install on another account",
   "partsA.glossary.agent.term": "Agent",
   "partsA.glossary.agent.definition":

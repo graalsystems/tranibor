@@ -149,7 +149,13 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // 2026-12-14 (T-1 merged with main at 342c165ca): 4075 -> 4110 kB. Main's own budget went to 4040 kB for the notices
 // (S94-05); with the design system's `toCss` and colour science (about 60 kB) the build measures 4096 kB. No new
 // dependency in this merge.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4110);
+// 2026-12-14 (S89-91, ADR 0297): 4040 -> 4060 kB. 4045 measured: My account's My subscription card (the card, its
+// read per organisation, three client operations, its English and French messages), 5 kB. No new dependency; loading
+// it on demand would not lower a total that counts every chunk.
+// 2026-12-14 (T-1 merged with main at d2abc7602): 4110 -> 4130 kB, the 20 kB main added to its own budget above. The
+// build measures 4109 kB: the subscription card and the connector's repository screens came with main. No new
+// dependency in this merge.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4130);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

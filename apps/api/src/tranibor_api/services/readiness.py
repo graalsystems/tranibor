@@ -23,6 +23,7 @@ import httpx
 import yaml
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_adapters.project_repository import with_project_repository
 from tranibor_adapters.storage import ObjectStoreError
 from tranibor_contracts import ARTIFACT_TYPES, ProjectConfig
 from tranibor_core import ModelResolutionError, backend_enabled, checksum, parse_workflow
@@ -1016,7 +1017,8 @@ async def _github_owners(
     for kind, connector in connectors.items():
         if not github_app.served_by_the_app(kind, connector.type) or connector.config.get("api_url"):
             continue
-        owner = github_app.owner_of(github_app.repo_of(kind, connector.type, connector.config))
+        used = with_project_repository(kind, connector.type, connector.config, project.config)
+        owner = github_app.owner_of(github_app.repo_of(kind, connector.type, used))
         if owner is None:
             continue
         claimed = await github_app.claimed_installation_for(session, project.org_id, owner) is not None

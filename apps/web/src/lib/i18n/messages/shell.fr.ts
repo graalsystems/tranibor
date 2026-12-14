@@ -386,6 +386,20 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.accountPage.tokens": "Jetons d'accès", // lang: fr-ok
   "shell.accountPage.connectorSecrets": "Secrets de connecteur", // lang: fr-ok
   "shell.accountPage.linkedAccounts": "Comptes liés", // lang: fr-ok
+  "shell.lentSubscription.title": "Mon abonnement", // lang: fr-ok
+  "shell.lentSubscription.intro":
+    "Les exécutions dont vous êtes responsable peuvent tourner sur les exécuteurs de la plateforme avec votre abonnement Claude. Lancez `claude setup-token` sur votre machine et collez ce qu'il affiche. Le jeton est scellé, ne s'affiche plus jamais, ne sert qu'à vos propres exécutions, et vous pouvez le retirer ici.", // lang: fr-ok
+  "shell.lentSubscription.closed":
+    "Le prêt est désactivé sur ce déploiement : le jeton est toujours scellé et aucune exécution ne démarre dessus. Vous pouvez le retirer.", // lang: fr-ok
+  "shell.lentSubscription.lentSince": "Prêté depuis le {when}", // lang: fr-ok
+  "shell.lentSubscription.notLent": "Non prêté", // lang: fr-ok
+  "shell.lentSubscription.tokenFor": "Jeton de votre abonnement {subscription}", // lang: fr-ok
+  "shell.lentSubscription.lend": "Prêter", // lang: fr-ok
+  "shell.lentSubscription.replace": "Remplacer", // lang: fr-ok
+  "shell.lentSubscription.withdraw": "Retirer", // lang: fr-ok
+  "shell.lentSubscription.sealed": "Scellé. Il ne s'affiche plus.", // lang: fr-ok
+  "shell.lentSubscription.withdrawQuestion":
+    "Retirer l'abonnement {subscription} que vous avez prêté ? Plus aucune de vos exécutions ne démarrera dessus.", // lang: fr-ok
   "shell.accountPage.roles": "Rôles", // lang: fr-ok
   "shell.accountPage.preferences": "Préférences", // lang: fr-ok
   "shell.accountPage.title": "Mon compte", // lang: fr-ok
@@ -629,7 +643,8 @@ export const shell: Record<keyof typeof english, string> = {
     "Lettres minuscules, chiffres et tirets uniquement", // lang: fr-ok
   "shell.newProject.slugProcess": "arrivee-salarie", // lang: fr-ok
   "shell.newProject.nameProcess": "Arrivée d'un salarié", // lang: fr-ok
-  "shell.newProject.repoInvalid": "Attendu : `owner/repo` ou une URL https", // lang: fr-ok
+  "shell.newProject.repoInvalid": 
+    "Attendu : l'URL complète, comme https://github.com/acme/app ou https://gitlab.com/acme/app", // lang: fr-ok
   "shell.newProject.waitOtherRepos": "Corrigez les autres dépôts pour continuer", // lang: fr-ok
   "shell.newProject.otherRepositories": "Autres dépôts", // lang: fr-ok
   "shell.newProject.otherRepositoriesHint":
@@ -653,6 +668,14 @@ export const shell: Record<keyof typeof english, string> = {
     "D'autres connecteurs (un stockage de documents, un SIRH ou un outil de tickets, des notifications) s'ajoutent dans les paramètres du projet.", // lang: fr-ok
   "shell.newProject.otherSoftware":
     "Les autres connecteurs (SCM, CI, CD, passerelle) se règlent dans les paramètres du projet.", // lang: fr-ok
+  "shell.newProject.pickOnGitHub": "Choisir plutôt sur GitHub", // lang: fr-ok
+  "shell.newProject.change": "Changer", // lang: fr-ok
+  "shell.newProject.changeRepository": "Changer : {label}", // lang: fr-ok
+  "shell.newProject.sumScm": "Code source", // lang: fr-ok
+  "shell.newProject.scmComes": "GitHub, connecté avec le projet", // lang: fr-ok
+  "shell.newProject.scmLater": "À connecter dans les paramètres du projet", // lang: fr-ok
+  "shell.newProject.otherWithScm":
+    "GitHub est connecté avec le projet ; les autres connecteurs (CI, CD, passerelle) se règlent dans les paramètres du projet.", // lang: fr-ok
   "shell.newProject.retryNote":
     "— une nouvelle tentative reprend à partir de là, ou", // lang: fr-ok
   "shell.newProject.openProject": "ouvrez le projet", // lang: fr-ok
