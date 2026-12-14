@@ -234,3 +234,75 @@ async def test_installing_from_the_catalogue_copies_the_entrys_description(
     entry = next(e for e in entries if e["id"] == "github")
     assert installed.json()["description"] == entry["description"]
     assert installed.json()["description_source"] == "organisation"
+
+
+# ---- the name people read and the link to the application (ADR 0292) ----
+
+
+async def test_the_organisations_name_and_link_win_and_the_technical_name_stays(
+    client: AsyncClient, project: dict[str, Any], vendor: Any
+) -> None:
+    from sqlalchemy import select
+    from tranibor_api.db.models import AuditLog
+    from tranibor_api.db.session import session_scope
+
+    created = await _declare(client)
+    assert (created["title"], created["title_source"]) == ("vendor", "name")
+    assert created["website_url"] is None and created["website_url_source"] is None
+    await client.post(f"{ORG}/connectors/vendor/discover")
+    renamed = await client.patch(
+        f"{ORG}/connectors/vendor", json={"title": "  Keystone ", "website_url": "https://keystone.test/app"}
+    )
+    assert renamed.status_code == 200, renamed.text
+    shown = renamed.json()
+    assert (shown["name"], shown["title"], shown["title_source"]) == ("vendor", "Keystone", "organisation")
+    assert (shown["website_url"], shown["website_url_source"]) == (
+        "https://keystone.test/app",
+        "organisation",
+    )
+    assert shown["status"] == "ok", "a name resets neither the state nor the discovery"
+    cleared = (await client.patch(f"{ORG}/connectors/vendor", json={"title": "", "website_url": ""})).json()
+    assert cleared["title_source"] != "organisation" and cleared["website_url_source"] != "organisation"
+    async with session_scope() as session:
+        actions = [r.action for r in (await session.execute(select(AuditLog))).scalars()]
+    assert actions.count("org.connector.rename") == 2
+
+
+@pytest.mark.parametrize(
+    "address", ["javascript:alert(1)", "keystone.test", "https://", "https://me:pw@keystone.test"]
+)
+async def test_a_link_a_browser_would_run_or_that_holds_a_credential_is_refused(
+    client: AsyncClient, project: dict[str, Any], vendor: Any, address: str
+) -> None:
+    await _declare(client)
+    refused = await client.patch(f"{ORG}/connectors/vendor", json={"website_url": address})
+    assert refused.status_code == 422, refused.text
+
+
+async def test_only_the_administrator_renames_a_connector(
+    client: AsyncClient, project: dict[str, Any], vendor: Any
+) -> None:
+    await _declare(client)
+    await add_member(client, "owner@northwind.dev", "project_owner", "billing-api")
+    await project_only(client, "owner@northwind.dev")
+    refused = await client.patch(f"{ORG}/connectors/vendor", json={"title": "Mine"})
+    assert refused.status_code == 403
+
+
+def test_a_servers_own_title_and_https_link_show_without_the_organisations() -> None:
+    from tranibor_api.db.models import OrgConnector
+    from tranibor_api.services.broker import announced_name
+    from tranibor_api.services.connector_view import title_of, website_of
+
+    told = OrgConnector(
+        name="pharos-bi", server_info={"title": "Pharos", "websiteUrl": "https://pharos.test"}
+    )
+    assert title_of(told) == ("Pharos", "server")
+    assert website_of(told) == ("https://pharos.test", "server")
+    # What the model reads of a connector is the administrator's word, never an unreviewed announcement.
+    assert announced_name(told) == "pharos-bi"
+    told.title = "Group figures"
+    assert title_of(told) == ("Group figures", "organisation")
+    assert announced_name(told) == "Group figures, pharos-bi"
+    unsafe = OrgConnector(name="x", server_info={"websiteUrl": "javascript:alert(1)"})
+    assert website_of(unsafe) == (None, None)

@@ -36,6 +36,7 @@ from tranibor_core import telemetry
 from tranibor_core.argument_grants import conditional_policy, interpolate, narrowed, violation
 from tranibor_core.mcp import data_once, serializes
 from tranibor_core.temporal_connection import organisation_scope
+from tranibor_core.tool_schemas import concise
 
 if TYPE_CHECKING:
     from ..schemas.actions import ApprovalSpec
@@ -189,18 +190,27 @@ class BrokerTool:
             )
         elif self.is_write:
             description += " — runs as a governed action: journaled, done once, undone if a later step fails"
-        schema = narrowed(self.operation.input_schema, [c.schema for c in self.constraints])
+        # Shown shorter than it is stored; a call is checked against the stored one (`check_arguments`).
+        schema = narrowed(concise(self.operation.input_schema), [c.schema for c in self.constraints])
         if not keep_confirm and (confirms := two_step_argument(self)) is not None:
             # ADR 0290: the confirm argument is the platform's, never the model's: it is not offered.
             schema = without_property(schema, confirms)
             description += "; the platform sets the server's own confirmation when the call is allowed"
         return {
             "name": self.name,
-            "description": f"[{self.connector.name}] {description}",
+            # The organisation's own name for it too (ADR 0292), so a question that says it finds the tools.
+            # Never the server's announced title: no digest guards it, as one does the operations.
+            "description": f"[{announced_name(self.connector)}] {description}",
             # What the model reads is what the broker enforces: the operation's schema AND the bounds.
             "inputSchema": schema,
             "annotations": {"readOnlyHint": self.access == "read" and not self.conditional},
         }
+
+
+def announced_name(connector: Any) -> str:
+    """`Keystone, ophelie` when the organisation renamed the connector, else its technical name."""
+    title = getattr(connector, "title", None)
+    return f"{title}, {connector.name}" if title and title != connector.name else str(connector.name)
 
 
 def is_job_step(run: Run) -> bool:

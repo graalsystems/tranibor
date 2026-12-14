@@ -24,7 +24,7 @@ export function useMemberPages(org: string, opts: { project?: string; enabled?: 
 }
 
 /**
- * The memberships a picker offers: the server filters on the e-mail (`q`) and the first page (200 at most)
+ * The memberships a picker offers: the server filters on the e-mail and the name (`q`) and the first page (200 at most)
  * is what a select shows, so a long organisation is searched, never loaded whole into the browser.
  */
 export function useMemberPicker(org: string, q: string, enabled = true) {

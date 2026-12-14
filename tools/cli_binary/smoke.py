@@ -43,6 +43,10 @@ and for the dependencies to grow, not for a regression in kind:
   (Windows, whose antivirus scans each new executable it maps; the Intel Mac). A CLI that imported
   the whole core at start-up again (0.5 s of imports instead of 0.3) stays under it: the import
   time is guarded by the Python tests, this budget catches a binary that unpacks itself each call.
+  The Intel Mac reports it as a warning (`--warm-start-advisory`, in the workflows' matrix): three
+  runs of v0.32.1 (2026-12-13) measured 4.1, 4.3 and 9.4 s where 0.32.0, the same code but for its
+  version strings, had 1.65 s, and the build step went from 1,175 s to 1,795, 2,128 and 5,720 s
+  alongside: the number there is the runner's speed. The other targets enforce the budget.
 
 `tranibor-outpost` (S89-26), the daemon and the runner in one file: `--version` prints the daemon's
 version, under its own budgets; `doctor --json`, against a policy the driver writes (a person's runner in
@@ -461,6 +465,7 @@ def smoke(
     container: str | None = None,
     max_size_mb: float = MAX_SIZE_MB,
     max_warm_start_s: float = MAX_WARM_START_S,
+    warm_start_advisory: bool = False,
 ) -> dict[str, Any]:
     if not binary.is_file():
         raise SmokeError(f"no binary at {binary}")
@@ -496,7 +501,10 @@ def smoke(
     if size / 1_000_000 > max_size_mb:
         raise SmokeError(f"{binary.name} is {size / 1_000_000:.1f} MB, over the {max_size_mb} MB budget")
     if warm > max_warm_start_s:
-        raise SmokeError(f"`--version` takes {warm:.2f} s warm, over the {max_warm_start_s} s budget")
+        over = f"`--version` takes {warm:.2f} s warm, over the {max_warm_start_s} s budget"
+        if not warm_start_advisory:
+            raise SmokeError(over)
+        report["warnings"] = [f"{binary.name}: {over} (a warning on this target)"]
     return report
 
 
@@ -677,9 +685,17 @@ def main() -> int:
     parser.add_argument("--container", help="also run the checks in this image (Linux, no Python in it)")
     parser.add_argument("--max-size-mb", type=float, help="the size budget (default: the program's)")
     parser.add_argument("--max-warm-start-s", type=float, help="the start-up budget (default: the program's)")
+    parser.add_argument(
+        "--warm-start-advisory",
+        action="store_true",
+        help="the CLI's start-up budget is a warning: for a runner too uneven to time anything",
+    )
     parser.add_argument("--report", type=pathlib.Path, help="write the measures there, as JSON")
     args = parser.parse_args()
     outpost = (args.program or program_of(args.binary)) == "outpost"
+    if outpost and args.warm_start_advisory:
+        parser.error("--warm-start-advisory is for the CLI's binary")
+    advisory = {"warm_start_advisory": True} if args.warm_start_advisory else {}
     try:
         report = (outpost_smoke if outpost else smoke)(
             args.binary.resolve(),
@@ -688,11 +704,14 @@ def main() -> int:
             max_size_mb=args.max_size_mb or (OUTPOST_MAX_SIZE_MB if outpost else MAX_SIZE_MB),
             max_warm_start_s=args.max_warm_start_s
             or (OUTPOST_MAX_WARM_START_S if outpost else MAX_WARM_START_S),
+            **advisory,
         )
     except SmokeError as failure:
         print(f"SMOKE FAILED: {failure}", file=sys.stderr)
         return 1
     print("\n".join(report["log"]))
+    for warning in report.get("warnings", []):
+        print(f"::warning::{warning}")
     print(
         f"OK {report['binary']} {report['version']}: {report['size_mb']} MB, "
         f"--version {report['cold_start_s']} s cold, {report['warm_start_s']} s warm"

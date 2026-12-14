@@ -3,8 +3,8 @@ id: connector.ci.github-actions
 title: Dispatch and follow GitHub Actions workflows
 applies_to: {connector: ci/github-actions}
 audience: project_owner
-version: 1
-reviewed: 2026-11-20
+version: 2
+reviewed: 2026-12-13
 vendor_docs:
   - {title: "GitHub Actions workflow runs API", url: "https://docs.github.com/en/rest/actions/workflow-runs"}
   - {title: "Create a workflow dispatch event", url: "https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event"}
@@ -13,7 +13,7 @@ vendor_docs:
 egress: [api.github.com]
 values: ["webhook_url:github"]
 fields:
-  repo: "owner/repo, picked from the repositories the App's installations show"
+  repo: "blank for the project's repository; or another owner/repo, picked from the repositories the App's installations show"
   workflow: "the workflow file to dispatch and read, for example ci.yml; empty reads every workflow"
   inputs: "workflow_dispatch inputs sent with every trigger"
   api_url: "https://api.github.com, or your GitHub Enterprise Server API"
@@ -41,7 +41,7 @@ fields:
 ## In Tranibor
 
 1. Project settings, Connectors, **CI**, type **GitHub Actions**.
-2. `repo`, and `workflow` (the file name, for example `ci.yml`). `inputs`: the dispatch inputs, if the
+2. `repo`: nothing to fill, it is the project's unless you name another. `workflow` (the file name, for example `ci.yml`). `inputs`: the dispatch inputs, if the
    workflow declares any.
 
 ## Test it

@@ -309,7 +309,8 @@ describe("a forge the organisation's network keeps closed (OR-1204-17)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Declare" }));
     const modal = await screen.findByTestId("egress-modal");
     expect(within(modal).getByText("api.github.com")).toBeTruthy();
-    fireEvent.click(within(modal).getByRole("button", { name: "Allow and continue" }));
+    // The drawer draws its content, then opens in an effect: until then its buttons are not accessible.
+    fireEvent.click(await within(modal).findByRole("button", { name: "Allow and continue" }));
     await waitFor(() => expect(api.declareMemberLinkedAccount).toHaveBeenCalledTimes(2));
     expect(vi.mocked(api.declareMemberLinkedAccount).mock.calls.map((c) => c[2])).toEqual([
       { provider: "github", base_url: null, login: "octocat" },
@@ -330,7 +331,7 @@ describe("a forge the organisation's network keeps closed (OR-1204-17)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Declare" }));
     const modal = await screen.findByTestId("egress-modal");
     expect(within(modal).getByTestId("egress-approvers").textContent).toContain("augustin@acme.dev");
-    fireEvent.click(within(modal).getByRole("button", { name: "Ask an administrator" }));
+    fireEvent.click(await within(modal).findByRole("button", { name: "Ask an administrator" }));
     await waitFor(() =>
       expect(api.requestOrgEgress).toHaveBeenCalledWith(
         "acme",

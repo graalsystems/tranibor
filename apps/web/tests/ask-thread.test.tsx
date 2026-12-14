@@ -185,7 +185,9 @@ describe("the thread", () => {
     const { unmount } = wrap(<AskThread id="c1" conversation={costed as never} />);
     fireEvent.click(screen.getByRole("button", { name: "Details of this answer" }));
     const details = screen.getByTestId("answer-details");
-    expect(details).toHaveTextContent("claude-sonnet");
+    expect(details).toHaveTextContent("Claude Sonnet");
+    expect(details).not.toHaveTextContent("cache");
+    expect(screen.queryByTestId("answer-context")).not.toBeInTheDocument();
     expect(details).toHaveTextContent("32,913");
     expect(details).toHaveTextContent("896");
     expect(details).toHaveTextContent("Tools called4");
@@ -194,6 +196,29 @@ describe("the thread", () => {
     unmount();
     wrap(<AskThread id="c1" conversation={said as never} />);
     expect(screen.queryByRole("button", { name: "Details of this answer" })).not.toBeInTheDocument();
+  });
+
+  it("splits the tokens in by what the cache served, and shows what filled the context (S63-140)", () => {
+    const sections = { system: 1650, "tools.platform": 7175, "tools.mcp": 67217, skills: 0, knowledge: 0, memory: 0, messages: 33492, backend: 0 };
+    const usage = {
+      model: "platform/claude-opus", provider_model: "anthropic/claude-opus-5-5", input_tokens: 443665, cache_read_tokens: 334307,
+      cache_write_tokens: 109346, output_tokens: 1132, model_calls: 6, tool_calls: 8, cost_usd: 0.6363, duration_s: 36.8,
+      context: { call: 8, at: "2026-12-13T12:14:22Z", model: "platform/claude-opus", prompt_tokens: 109534, max_input_tokens: 1000000, source: "loop", sections },
+    };
+    const costed = { ...said, messages: [said.messages[0], { ...said.messages[1], usage }] };
+    wrap(<AskThread id="c1" conversation={costed as never} />);
+    fireEvent.click(screen.getByRole("button", { name: "Details of this answer" }));
+    const details = screen.getByTestId("answer-details");
+    expect(details).toHaveTextContent("Claude Opus 5.5");
+    expect(details).toHaveTextContent("Calls6");
+    expect(details).toHaveTextContent("read from the cache334,307");
+    expect(details).toHaveTextContent("written to the cache109,346");
+    expect(details).toHaveTextContent("not cached12");
+    const context = screen.getByTestId("answer-context");
+    expect(context).toHaveTextContent("109,534 / 1,000,000 (11.0%)");
+    expect(context).toHaveTextContent("MCP tools67,2176.7%");
+    expect(context).toHaveTextContent("Free space890,46689.0%");
+    expect(context).not.toHaveTextContent("Skills");
   });
 
   it("says an answer's details in French when the locale is French (S63-87)", () => {

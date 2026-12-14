@@ -33,10 +33,16 @@ export function installedConnectorHref(name: string): string {
   return `/connectors/installed/${encodeURIComponent(name)}`;
 }
 
+/** The name people read of a connector (ADR 0292): the organisation's, its server's, else its technical name. */
+export function connectorTitle(connector: Pick<OrgConnector, "name" | "title">): string {
+  return connector.title || connector.name;
+}
+
 /** The text a row of the installed table is found by: its name, type, kind, description and version. */
 export function searchTextOf(connector: OrgConnector): string {
   return [
     connector.name,
+    connector.title ?? "",
     connector.type,
     connector.kind,
     connector.description ?? "",

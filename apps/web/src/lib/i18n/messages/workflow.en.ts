@@ -476,10 +476,8 @@ export const workflow = {
   "workflow.assignee.group": "the group {group}",
   "workflow.assignee.assignedTo": "Assigned to",
   "workflow.assignee.reassigned": " (reassigned)",
-  "workflow.assignee.search": "Search people",
   "workflow.assignee.searchPlaceholder": "Search by e-mail",
   "workflow.assignee.person": "Person",
-  "workflow.assignee.nobody": "nobody",
   "workflow.assignee.groupLabel": "Group",
   "workflow.assignee.both":
     "With both, the person is asked first and the group may answer once the SLA has passed.",

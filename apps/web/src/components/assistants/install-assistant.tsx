@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { GroupsPicker } from "@/components/pickers/directory";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
@@ -15,7 +16,6 @@ import {
   Empty,
   ErrorNote,
   Field,
-  Input,
   Select,
 } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -38,14 +38,6 @@ export function audienceLabel(
     : groups
         .map((g) => (g === MEMBERS ? t("assistants.audience.members") : g))
         .join(", ");
-}
-
-/** `a, b` as `["a", "b"]`. */
-export function groupsOf(text: string): string[] {
-  return text
-    .split(",")
-    .map((g) => g.trim())
-    .filter(Boolean);
 }
 
 /**
@@ -73,8 +65,8 @@ export function InstallAssistant({
   });
   const [name, setName] = useState("");
   const [config, setConfig] = useState<Record<string, unknown>>({});
-  const [audience, setAudience] = useState<string | null>(null);
-  const [owners, setOwners] = useState("");
+  const [audience, setAudience] = useState<string[] | null>(null);
+  const [owners, setOwners] = useState<string[]>([]);
   const [channel, setChannel] = useState<"stable" | "candidate">("stable");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -103,10 +95,8 @@ export function InstallAssistant({
         plugin,
         assistant: name,
         config,
-        owner_groups: groupsOf(owners),
-        audience_groups: groupsOf(
-          audience ?? (chosen?.suggested_groups ?? []).join(", "),
-        ),
+        owner_groups: owners,
+        audience_groups: audience ?? chosen?.suggested_groups ?? [],
         channel,
       });
       await client.invalidateQueries({ queryKey: ["installations", org] });
@@ -202,10 +192,12 @@ export function InstallAssistant({
                   hint={t("assistants.install.audienceHint")}
                 >
                   {(props) => (
-                    <Input
+                    <GroupsPicker
                       {...props}
-                      value={audience ?? chosen.suggested_groups.join(", ")}
-                      onChange={(e) => setAudience(e.target.value)}
+                      org={org}
+                      value={audience ?? chosen.suggested_groups}
+                      onChange={setAudience}
+                      extra={[{ value: MEMBERS, label: t("assistants.audience.members") }]}
                     />
                   )}
                 </Field>
@@ -214,10 +206,11 @@ export function InstallAssistant({
                   hint={t("assistants.install.ownerHint")}
                 >
                   {(props) => (
-                    <Input
+                    <GroupsPicker
                       {...props}
+                      org={org}
                       value={owners}
-                      onChange={(e) => setOwners(e.target.value)}
+                      onChange={setOwners}
                     />
                   )}
                 </Field>
