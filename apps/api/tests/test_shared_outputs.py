@@ -425,7 +425,7 @@ async def test_one_artifact_per_person_ticket_and_output(
     await enter(READER, **OUTSIDE)
     listing = f"{API}/work-items/{ticket.id}/artifacts"
     before = (await owner.get(listing)).json()
-    assert before["my_shares"] == [] and before["org"] == "acme", "whose members it may be shared with"
+    assert before["my_shares"] == [] and before["org"] == "northwind", "whose members it may be shared with"
     head = await shared(owner, ticket)
     assert (await owner.get(listing)).json()["my_shares"] == [
         {"output": "report", "artifact_id": head, "published_version": 1, "suspended": False}
@@ -807,6 +807,36 @@ async def test_a_deleted_ticket_leaves_no_copy_to_read(
     await reads_nothing(reader, head)
     assert (await owner.get(f"{API}/artifacts/{head}")).status_code == 404
     assert await copies() == [] and await _revisions(head) == []
+
+
+async def test_removing_an_imported_history_erases_the_copies_and_their_bytes(
+    client: AsyncClient, enter: Enter, ticket: Ticket, store: FakeObjectStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The one path that deletes work items today (ADR 0216): the rows of a copy would go with its work item,
+    and its bytes would stay in the store."""
+    from tranibor_api.config import reset_settings_cache
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+
+    await file_output(ticket, store)
+    before = set(store.objects)
+    owner = await enter(OWNER)
+    reader = await enter(READER, **OUTSIDE)
+    head = await shared(owner, ticket, READER, "deck")
+    copied = set(store.objects) - before
+    assert len(copied) == 1
+    async with session_scope(orgs="*") as session:
+        await session.execute(update(WorkItem).where(WorkItem.id == ticket.id).values(imported=True))
+    monkeypatch.setenv("TRANIBOR_DEMO_HISTORY_IMPORT", "1")
+    reset_settings_cache()
+    try:
+        removed = await client.delete(f"{API}/projects/{ticket.project_id}/demo-history")
+    finally:
+        monkeypatch.undo()
+        reset_settings_cache()
+    assert removed.status_code == 200 and removed.json()["work_items"] == 1, removed.text
+    await reads_nothing(reader, head)
+    assert await copies() == [] and not copied & set(store.objects)
 
 
 # ───────────────────────── what is written of it ─────────────────────────
