@@ -90,7 +90,8 @@ at the end of its retention, the artifact is erased with it. To hold on to one, 
    would belong to nothing: the page says so, and you erase it instead.
 5. To erase one for good, tick it and press **Erase**, then confirm. Every version of it is erased.
 
-A kept artifact stays until you erase it. Keeping does not share it: nobody else reads it.
+A kept artifact stays until you erase it, or until you press **Erase everything about me** in that assistant,
+which erases every artifact it wrote for you, kept or not. Keeping does not share it: nobody else reads it.
 
 ### Thumbs and feedback
 
@@ -142,7 +143,8 @@ per memory space the assistant keeps about you.
 - **Export** downloads one space as a file. **Export everything** at the top downloads all of them.
 - **Forget all** empties one space, after a confirmation.
 - **Erase everything about me**, under the cards, removes every conversation and every remembered fact
-  this assistant holds about you, after a confirmation. This cannot be undone.
+  this assistant holds about you, and every artifact it wrote for you, the ones you kept or shared included,
+  after a confirmation. This cannot be undone.
 
 Each card says who may write to the space, under its name (`writes: agent_proposes`, for example, means
 the assistant proposes and you decide).

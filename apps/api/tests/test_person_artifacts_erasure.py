@@ -641,14 +641,16 @@ async def test_an_erasure_waits_for_a_revision_being_written_and_takes_its_bytes
     client: AsyncClient, admin: str, upstream: Upstream, offline: Path, store: Refusing, by: str
 ) -> None:
     """Otherwise the revision's row would go with its head and its bytes would stay, under a key nothing
-    lists any more."""
+    lists any more; or, by subject, the revision would stay with what it says of the subject. The version
+    written before the discussion's first read about the subject goes by user, and stays by subject."""
     from tranibor_api.db.session import session_scope
     from tranibor_api.services import person_artifacts
 
     installation = await _assistant(client)
     discussion = await _open(installation)
-    await _resolved(discussion)
     deck = await _discussion_artifact(store, discussion, b"%PDF-1", name="deck")
+    await _written_at(deck, utcnow() - timedelta(hours=2))
+    await _journaled(installation, ADMIN, discussion, ISIN, utcnow() - timedelta(hours=1))
     await _kept(client, deck)
     org_id, me = await _ids(ADMIN)
     async with session_scope(orgs="*") as session:
@@ -664,7 +666,9 @@ async def test_an_erasure_waits_for_a_revision_being_written_and_takes_its_bytes
         assert not await _soon(erasure), "the erasure waits for the write"
     gone = await asyncio.wait_for(erasure, 30)
     assert gone.status_code == 200, gone.text
-    assert await _heads() == [] and store.objects == {}
+    stays = {} if by == "user" else {deck: [1]}
+    assert {head: [r.version for r in await _revisions(head)] for head in await _heads()} == stays
+    assert _files(store) == list(stays)
 
 
 @without_postgres

@@ -338,6 +338,17 @@ and what it is called. The notice a person receives holds a fixed sentence and a
 owner or the content, on whatever channel it leaves by. Every share, unshare, publish, keep and erasure,
 and a reader's first read of each version, leaves one audit row that names the artifact and no content.
 
+How it is erased (ADR 0295 §12). The erasure by user and the erasure by subject of an assistant reach the
+artifacts its discussions wrote, kept and shared included; [plugins.md](plugins.md#data-protection) says what
+each takes. The files' bytes go before any row, and a store that refuses one fails the erasure with no row
+deleted, so no object is left that nothing names. The person's own session erases their heads; the grants and
+marks that name them on other people's artifacts, the erasure by subject and the erasure asked by someone
+removed from the organisation run at the platform scope, once the right to ask is established, and every
+statement names the installation. An auditor who erases a subject is told how many revisions went, never what
+they said. What the platform does not reach: an earlier version a versioned bucket keeps, a backup taken
+before, and what a reader downloaded. Nothing deletes a row of `users` or of `organizations`
+(`tests/architecture/test_nothing_deletes_a_person_or_an_organisation.py`): its cascade would leave the bytes.
+
 ## Agents written in code
 
 A code agent ([ADR 0063](adr/0063-agents-written-in-code.md)) runs in the run's pod, in the sandbox,
