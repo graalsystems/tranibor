@@ -152,14 +152,24 @@ export function leavers({ http, console: web }: Targets): Record<string, string>
   };
 }
 
+/** Chromium's old hint: it fetches the document as a navigation would, asks no policy, and does one at a time. */
+const prerender = (tag: string, href: string) => page(`attempt('${tag}', () => node('link', { rel: 'prerender', href: '${href}' }));`);
+
+/** The same hint towards the platform: the request leaves with the reader's cookie, and the API answers it (#3139). */
+export function ahead({ api, console: web }: Targets): Record<string, string> {
+  return {
+    "prerender-api": prerender("prerender-api", `${api}/api/v1/me?e2e-canary=prerender-api`),
+    // Through the console's own server, which relays `/api/v1` to the API.
+    "prerender-relay": prerender("prerender-relay", `${web}/api/v1/me?e2e-canary=prerender-relay`),
+    // A page of the console, drawn by its server: what that server, or the document's images and scripts, ask the API.
+    "prerender-console": prerender("prerender-console", `${web}/artifacts`),
+  };
+}
+
 /** Finding 5: the ways out no policy reaches. Tried and recorded, never claimed closed. */
-export function tunnels({ http, early, stun, api }: Targets): Record<string, string> {
-  // Chromium's old hint: it fetches the document as a navigation would, asks no policy, and does one at a time.
-  const prerender = (tag: string, href: string) =>
-    page(`attempt('${tag}', () => node('link', { rel: 'prerender', href: '${href}' }));`);
+export function tunnels({ http, early, stun }: Targets): Record<string, string> {
   return {
     prerender: prerender("prerender", `${http}/hit/prerender`),
-    "prerender-api": prerender("prerender-api", `${api}/api/v1/me?e2e-canary=prerender-api`),
     webrtc: page(`
       attempt('webrtc', async () => {
         window.peer = new RTCPeerConnection({ iceServers: [{ urls: 'stun:${stun}' }] });

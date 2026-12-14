@@ -232,7 +232,7 @@ with nothing around it, to know what those servers would have heard.
 | 5 | `preconnect` | a connection: Chromium, WebKit | **the same connection: Chromium, WebKit** |
 | 5 | names resolved in advance (by hand, below) | Chromium, Firefox, WebKit | **the same names, on the three** |
 | 5 | `<link rel="prerender">`, to another server | a request: Chromium | **the same request: Chromium** |
-| 2 | `<link rel="prerender">`, to the API | a request: Chromium | **a GET with the reader's cookie: Chromium**; the page reads nothing of the answer |
+| 2 | `<link rel="prerender">`, to the API, directly and through the console's server | a GET with the reader's cookie: Chromium | the same GET, **refused by the API (403) before any route**; a console page asked for that way asks the API nothing |
 | 9 | the address in a tab, and in another site's frame (the shell, the page, the page in a sandbox) | — | a 404, and empty frames, on the three |
 | 12 | speculation rules (`prefetch`, `prerender`, on hover), a plain link hovered | the three rules, in Chromium only | nothing |
 
@@ -243,10 +243,18 @@ only: Firefox leaks more than they do. Point 2 is still its only answer.
 
 **One way out was not foreseen: Chromium's `<link rel="prerender">`.** The browser fetches the address itself, as a
 navigation, and asks no policy of the page or of the shell (`prefetch-src 'none'` and `navigate-to 'none'` change
-nothing). To another server it carries what the page puts in the address, so it belongs to finding 5. To the API it
-is a GET with the session cookie, which `SameSite=Lax` lets through: finding 2 does not hold for that one hint. It is
-what any site its reader opens can already do, it is blind, and no GET of the API is meant to change anything; issue
-#3139 proposes that the API refuse it. The hint is silent in a private context and in Playwright's smaller shell, so
+nothing). **To another server** it carries what the page puts in the address: it belongs to finding 5, and it
+remains, since only the engine could stop it. **To the API** it is a GET with the session cookie, which
+`SameSite=Lax` lets through, from a page as from any site its reader opens. The request still arrives, and the API
+refuses it (`origin_guard.py`, #3139): with the session cookie, what `Sec-Purpose` calls a `prefetch` must be
+announced `same-origin` or `none` by `Sec-Fetch-Site`. It is a 403 before the session is read or a route is looked
+for, which no cache keeps. `same-site` is refused too: from the host of the pages, the sibling of the console's, the
+hint is announced `cross-site` in the frame and `same-site` outside it, and the console calls the API on its own
+origin only. Over plain http, where a browser sends no `Sec-Fetch-Site`, the `Referer` must be a console's: a
+console opened in advance from the address bar makes its own calls with `Sec-Purpose` and must work. The console's
+server has no such gap: its pages read no session, and it relays `/api/v1` with these headers. One case is left, and
+it is not a page's: a sibling site's speculation rules are announced `none`, as the address bar is; the policy of a
+page stops those rules (finding 12). The hint is silent in a private context and in Playwright's smaller shell, so
 the suite runs the whole browser with a profile on disk.
 
 Finding 12 is closed for the rules tried.

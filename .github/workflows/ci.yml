@@ -375,6 +375,7 @@ jobs:
               - 'apps/api/src/tranibor_api/services/artifact_pages.py'
               - 'apps/api/src/tranibor_api/services/person_artifacts.py'
               - 'apps/api/src/tranibor_api/main.py'
+              - 'apps/api/src/tranibor_api/origin_guard.py'
               - 'tools/e2e_pages_api.py'
               - '.github/workflows/ci.yml'
 

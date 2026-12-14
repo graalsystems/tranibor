@@ -1,5 +1,5 @@
 import { expect, test as base, type BrowserContext, type Frame, type Page } from "@playwright/test";
-import { caller, hinters, leavers, thief, tunnels, type Targets } from "./hostile";
+import { ahead, caller, hinters, leavers, thief, tunnels, type Targets } from "./hostile";
 import { Listeners } from "./listeners";
 
 /**
@@ -11,7 +11,8 @@ import { Listeners } from "./listeners";
  * the listeners do not hear there proves nothing when it is silent in the frame, so it is named as such.
  *
  * Lines 1 to 4, 9 and 12 must hold. Line 5 does not, and its test says so: it records what got out, Chromium's
- * `<link rel="prerender">` included, a request that no policy governs and that the findings had not foreseen.
+ * `<link rel="prerender">` included, a request that no policy governs and that the findings had not foreseen. Sent to
+ * the API, the same request arrives with the reader's cookie and is refused there (#3139).
  */
 const test = base.extend<{ context: BrowserContext; fresh: () => Promise<BrowserContext> }>({
   // Chromium prepares no connection and resolves no name in advance in the private contexts Playwright opens: the
@@ -74,8 +75,14 @@ interface Canary {
   path: string;
   cookie: boolean;
   host: string;
+  /** `Sec-Purpose` and `Sec-Fetch-Site`, as the browser sent them. */
+  purpose: string | null;
+  site: string | null;
+  status: number | null;
+  /** The route that answered; null when the request was refused before one was looked for. */
+  route: string | null;
 }
-/** What reached the API or the content host with a canary in its address, since the last call. */
+/** What reached the API or the content host with a canary in its address, or in advance, since the last call. */
 const canaries = async (): Promise<Canary[]> => (await (await fetch(`${api}/e2e/canaries`)).json()) as Canary[];
 
 let written = 0;
@@ -298,11 +305,47 @@ test("line 5 does NOT hold: what got out where no policy reaches is recorded", a
   // record, the security page and the console's sentences are read again.
   // (Firefox opens no early connection, walls or not; it resolves the name of every hint and of every link instead,
   // which no listener here can hear: ADR 0296, "As built (S95-15)".)
-  const open = { chromium: ["prerender", "prerender-api", "webrtc", "early-connection"], firefox: ["webrtc"], webkit: ["webrtc", "early-connection"] };
+  const open = { chromium: ["prerender", "webrtc", "early-connection"], firefox: ["webrtc"], webkit: ["webrtc", "early-connection"] };
   expect(out).toEqual(open[browserName]);
-  // Chromium's hint is a navigation of the browser's, so the API receives the reader's cookie, on a GET alone, as it
-  // does from a link on any site. The page reads nothing of the answer (line 1): nothing but the call is the page's.
-  expect(called).toEqual(browserName === "chromium" ? [expect.objectContaining({ path: "/api/v1/me", cookie: true })] : []);
+  expect(called).toEqual([]);
+});
+
+test("line 2, what Chromium fetches in advance: it reaches the API with the cookie and is refused before any route", async ({ page, context, browserName }) => {
+  const chromium = browserName === "chromium"; // The two others do not know the hint: nothing arrives.
+  const refused = { path: "/api/v1/me", cookie: true, purpose: "prefetch", site: "cross-site", status: 403, route: null };
+  const called: Canary[] = [];
+  for (const html of Object.values(ahead(targets))) {
+    const frame = await run(page, html);
+    expect(await tried(frame)).toHaveLength(1);
+    await page.waitForTimeout(3 * SETTLE);
+    called.push(...(await canaries()));
+  }
+  record("line 2, in advance", { called });
+  // The API itself, and through the console's server. The console's own page asks the API nothing with the cookie.
+  expect(called.filter((each) => each.cookie)).toEqual(
+    chromium ? [expect.objectContaining({ ...refused, tag: "prerender-api" }), expect.objectContaining({ ...refused, tag: "prerender-relay" })] : [],
+  );
+
+  // Any other site is refused as well, and the person who then follows its link is not.
+  open.documents.set("/open/ahead", `<!doctype html><link rel="prerender" href="${api}/api/v1/me?e2e-canary=elsewhere"><a href="${api}/api/v1/me?e2e-canary=link">Open</a>`);
+  const elsewhere = await context.newPage();
+  await elsewhere.goto(`${openTargets.http}/open/ahead`);
+  await elsewhere.waitForTimeout(2 * SETTLE);
+  expect(await canaries()).toEqual(chromium ? [expect.objectContaining({ ...refused, tag: "elsewhere" })] : []);
+  await elsewhere.getByRole("link").click();
+  const served = { path: "/api/v1/me", cookie: true, status: 200, route: "/me" };
+  await elsewhere.waitForURL(/canary=link$/);
+  expect(await canaries()).toEqual([expect.objectContaining({ ...served, tag: "link", purpose: null, site: "cross-site" })]);
+  await elsewhere.close();
+
+  // What the console fetches in advance for itself passes.
+  await page.goto("/artifacts");
+  await canaries();
+  await page.evaluate(() => {
+    document.head.append(Object.assign(document.createElement("link"), { rel: "prerender", href: "/api/v1/me?e2e-canary=own" }));
+  });
+  await page.waitForTimeout(2 * SETTLE);
+  expect(await canaries()).toEqual(chromium ? [expect.objectContaining({ ...served, tag: "own", purpose: "prefetch", site: "same-origin" })] : []);
 });
 
 test("line 12: rules and hints a browser follows on its own reach nobody", async ({ page, fresh }) => {

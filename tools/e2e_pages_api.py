@@ -7,8 +7,10 @@ with a throwaway SQLite database, as `e2e_live_api.py` does, on one port and und
 the API and `127.0.0.1` is the content host, as in a local install. Around it, for the tests alone:
 
 - `POST /e2e/pages` writes an artifact of the signed-in administrator, as Ask's tool does;
-- every request whose address carries `e2e-canary` is remembered, whichever name it came under, with
-  whether it carried a cookie; `GET /e2e/canaries` gives them and forgets them.
+- every request whose address carries `e2e-canary`, or that a browser says it makes in advance
+  (`Sec-Purpose`), is remembered, whichever name it came under: whether it carried a cookie, what it was
+  answered, and the route that answered it, if one was reached. `GET /e2e/canaries` gives them and forgets
+  them.
 
 Usage: `uv run python tools/e2e_pages_api.py <port> <console URL>`. Never an install's entry point.
 """
@@ -41,15 +43,10 @@ class Harness:
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] in {"http", "websocket"}:
             headers = {key.decode(): value.decode() for key, value in scope["headers"]}
-            if tag := parse_qs(scope["query_string"].decode()).get("e2e-canary"):
-                self.canaries.append(
-                    {
-                        "tag": tag[0],
-                        "path": scope["path"],
-                        "cookie": "cookie" in headers,
-                        "host": headers["host"],
-                    }
-                )
+            tag = parse_qs(scope["query_string"].decode()).get("e2e-canary")
+            if tag or "sec-purpose" in headers:
+                await self._remember(tag[0] if tag else "in-advance", headers, scope, receive, send)
+                return
             if scope["path"] == "/e2e/pages":
                 await _answer(send, {"id": await _write(json.loads(await _body(receive)))})
                 return
@@ -58,6 +55,30 @@ class Harness:
                 await _answer(send, heard)
                 return
         await self.app(scope, receive, send)
+
+    async def _remember(
+        self, tag: str, headers: dict[str, str], scope: Scope, receive: Receive, send: Send
+    ) -> None:
+        canary: dict[str, Any] = {
+            "tag": tag,
+            "path": scope["path"],
+            "cookie": "tranibor_session=" in headers.get("cookie", ""),
+            "host": headers["host"],
+            "purpose": headers.get("sec-purpose"),
+            "site": headers.get("sec-fetch-site"),
+            "status": None,
+            "route": None,
+        }
+        self.canaries.append(canary)
+
+        async def answered(message: Any) -> None:
+            if message["type"] == "http.response.start":
+                canary["status"] = message["status"]
+                # The router writes it in the scope when a path is its own: absent, no handler ran.
+                canary["route"] = getattr(scope.get("route"), "path", None)
+            await send(message)
+
+        await self.app(scope, receive, answered)
 
 
 async def _body(receive: Receive) -> bytes:

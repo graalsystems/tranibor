@@ -46,6 +46,7 @@ def test_the_gate_waits_for_the_job_and_the_filter_covers_the_walls() -> None:
         assert (ROOT / path.removesuffix("/**")).exists(), path
     walls = {
         "apps/api/src/tranibor_api/content/**",
+        "apps/api/src/tranibor_api/origin_guard.py",
         "apps/web/src/components/page-frame.tsx",
         "apps/web/src/proxy.ts",
         "apps/web/e2e-pages/**",
