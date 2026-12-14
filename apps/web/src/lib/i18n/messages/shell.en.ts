@@ -377,6 +377,20 @@ export const shell = {
   "shell.accountPage.tokens": "Access tokens",
   "shell.accountPage.connectorSecrets": "Connector secrets",
   "shell.accountPage.linkedAccounts": "Linked accounts",
+  "shell.lentSubscription.title": "My subscription",
+  "shell.lentSubscription.intro":
+    "Runs you are responsible for may run on the platform's own runners with your Claude subscription. Run `claude setup-token` on your machine and paste what it prints. The token is sealed, never shown again, used only for your own runs, and you can withdraw it here.",
+  "shell.lentSubscription.closed":
+    "Lending is turned off on this deployment: the token is still sealed and no run starts on it. You can withdraw it.",
+  "shell.lentSubscription.lentSince": "Lent since {when}",
+  "shell.lentSubscription.notLent": "Not lent",
+  "shell.lentSubscription.tokenFor": "Token of your {subscription} subscription",
+  "shell.lentSubscription.lend": "Lend",
+  "shell.lentSubscription.replace": "Replace",
+  "shell.lentSubscription.withdraw": "Withdraw",
+  "shell.lentSubscription.sealed": "Sealed. It is not shown again.",
+  "shell.lentSubscription.withdrawQuestion":
+    "Withdraw the {subscription} subscription you lent? No later run of yours starts on it.",
   "shell.accountPage.roles": "Roles",
   "shell.accountPage.preferences": "Preferences",
   "shell.accountPage.title": "My account",
@@ -688,6 +702,7 @@ export const shell = {
   "shell.myRunners.lead": "Your own machines that run your runs, on your own sign-in. Each shows what it announced; no page here ever holds a token.",
   "shell.myRunners.reading": "your runners",
   "shell.myRunners.empty": "You have no runner yet. Enrol a machine with `tranibor-outpost personal enrol`, then come back to compare its fingerprint.",
+  "shell.myRunners.notServed": "Personal runners are not turned on for this deployment; an administrator turns them on (`global.outposts.personalRunners` in the chart).",
   "shell.myRunners.org": "Organisation {org}",
   "shell.myRunners.owner": "Owner {owner}",
   "shell.myRunners.waiting": "{count} runs waiting for an instance to poll",

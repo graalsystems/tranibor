@@ -5293,6 +5293,46 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /me/lent-subscriptions:
+    parameters:
+      - { name: org, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 63 }, description: "the slug of an organisation the caller is a member of" }
+    get:
+      tags: [session]
+      operationId: listMyLentSubscriptions
+      description: "The model subscriptions the caller may lend to the platform's executors for their own runs in this organisation (ADR 0297): for each provider whose token can be lent, whether the caller lent one and when. Never a value. Where the deployment does not serve it (`TRANIBOR_LENT_SUBSCRIPTIONS`, off by default) it answers `open: false` with only what the caller lent while it was on, which they may withdraw, and 404 when that is nothing. 404 for an organisation the caller is not a member of."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MyLentSubscriptionList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/lent-subscriptions/{provider}:
+    parameters:
+      - { name: provider, in: path, required: true, schema: { type: string, pattern: "^[a-z][a-z0-9-]{0,62}$" }, description: "the provider whose subscription is lent; today `anthropic`. A provider whose token cannot be lent is a 404." }
+      - { name: org, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 63 }, description: "the slug of an organisation the caller is a member of" }
+    put:
+      tags: [session]
+      operationId: lendMySubscription
+      description: "The caller lends, or replaces, their own subscription token for this provider (ADR 0297 §3): exactly what the provider's own sign-in printed on a machine of theirs (`claude setup-token` for `anthropic`), with nothing around it. Sealed (ADR 0058) in the caller's name, never returned, and opened only to start a run the caller is the work owner of. The person's own gesture: a console session, an embedded frame or a developer surface (403 `decision_requires_session` for an API token), authenticated less than 15 minutes ago (401 `step_up_required`). 422 for a value that is not a token of that provider; the answer never repeats the value. 404 when the deployment does not serve it, for an organisation the caller is not a member of and for a provider whose token cannot be lent; 409 when the deployment has no secrets key."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/LentSubscriptionValue" } } }
+      responses:
+        "200": { description: Lent, content: { application/json: { schema: { $ref: "#/components/schemas/MyLentSubscription" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [session]
+      operationId: withdrawMySubscription
+      description: "The caller withdraws the subscription they lent for this provider, at once (ADR 0297 §3): no later run starts on it. A person's session only; no fresh authentication, since withdrawing reveals nothing. It works where the deployment no longer serves lending too: what is sealed stays its owner's to take back. 404 when nothing is lent and for an organisation the caller is not a member of."
+      responses:
+        "204": { description: Withdrawn }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /me/linked-accounts:
     get:
       tags: [session]
@@ -10359,6 +10399,26 @@ components:
       required: [items]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/MyConnectorSecret" } }
+    LentSubscriptionValue:
+      type: object
+      additionalProperties: false
+      required: [value]
+      properties:
+        value: { type: string, minLength: 1, maxLength: 4096, writeOnly: true, description: "The caller's own subscription token, as the provider's sign-in printed it; sealed at rest and never returned (ADR 0297)." }
+    MyLentSubscription:
+      type: object
+      required: [provider, lent]
+      description: "Whether the caller lent their subscription of a provider to the platform's executors, and since when (ADR 0297). Never a value."
+      properties:
+        provider: { type: string, description: "the provider's name; today `anthropic`" }
+        lent: { type: boolean, description: "Whether the caller lent one in this organisation." }
+        updated_at: { type: [string, "null"], format: date-time, description: "When the caller last lent or replaced it; null when none is lent." }
+    MyLentSubscriptionList:
+      type: object
+      required: [open, items]
+      properties:
+        open: { type: boolean, description: "Whether a subscription can be lent here now. False: the operator turned it off, and what is listed serves no run and can only be withdrawn." }
+        items: { type: array, items: { $ref: "#/components/schemas/MyLentSubscription" } }
     ConnectorMemberSecretHolder:
       type: object
       required: [user_id, email, fields]

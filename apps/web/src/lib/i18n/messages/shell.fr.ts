@@ -386,6 +386,20 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.accountPage.tokens": "Jetons d'accès", // lang: fr-ok
   "shell.accountPage.connectorSecrets": "Secrets de connecteur", // lang: fr-ok
   "shell.accountPage.linkedAccounts": "Comptes liés", // lang: fr-ok
+  "shell.lentSubscription.title": "Mon abonnement", // lang: fr-ok
+  "shell.lentSubscription.intro":
+    "Les exécutions dont vous êtes responsable peuvent tourner sur les exécuteurs de la plateforme avec votre abonnement Claude. Lancez `claude setup-token` sur votre machine et collez ce qu'il affiche. Le jeton est scellé, ne s'affiche plus jamais, ne sert qu'à vos propres exécutions, et vous pouvez le retirer ici.", // lang: fr-ok
+  "shell.lentSubscription.closed":
+    "Le prêt est désactivé sur ce déploiement : le jeton est toujours scellé et aucune exécution ne démarre dessus. Vous pouvez le retirer.", // lang: fr-ok
+  "shell.lentSubscription.lentSince": "Prêté depuis le {when}", // lang: fr-ok
+  "shell.lentSubscription.notLent": "Non prêté", // lang: fr-ok
+  "shell.lentSubscription.tokenFor": "Jeton de votre abonnement {subscription}", // lang: fr-ok
+  "shell.lentSubscription.lend": "Prêter", // lang: fr-ok
+  "shell.lentSubscription.replace": "Remplacer", // lang: fr-ok
+  "shell.lentSubscription.withdraw": "Retirer", // lang: fr-ok
+  "shell.lentSubscription.sealed": "Scellé. Il ne s'affiche plus.", // lang: fr-ok
+  "shell.lentSubscription.withdrawQuestion":
+    "Retirer l'abonnement {subscription} que vous avez prêté ? Plus aucune de vos exécutions ne démarrera dessus.", // lang: fr-ok
   "shell.accountPage.roles": "Rôles", // lang: fr-ok
   "shell.accountPage.preferences": "Préférences", // lang: fr-ok
   "shell.accountPage.title": "Mon compte", // lang: fr-ok
@@ -706,6 +720,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.myRunners.lead": "Vos propres machines, qui exécutent vos runs avec votre propre connexion. Chacune montre ce qu'elle a annoncé ; aucune page ici ne détient un jeton.", // lang: fr-ok
   "shell.myRunners.reading": "vos runners", // lang: fr-ok
   "shell.myRunners.empty": "Vous n'avez pas encore de runner. Enrôlez une machine avec `tranibor-outpost personal enrol`, puis revenez comparer son empreinte.", // lang: fr-ok
+  "shell.myRunners.notServed": "Les runners personnels ne sont pas activés sur ce déploiement ; un administrateur les active (`global.outposts.personalRunners` dans le chart).", // lang: fr-ok
   "shell.myRunners.org": "Organisation : {org}", // lang: fr-ok
   "shell.myRunners.owner": "Propriétaire {owner}", // lang: fr-ok
   "shell.myRunners.waiting": "{count} runs attendent qu'une instance interroge", // lang: fr-ok

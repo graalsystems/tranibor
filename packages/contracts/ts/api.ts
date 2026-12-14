@@ -1210,6 +1210,27 @@ export type MyConnectorSecretList = {
   items: Array<MyConnectorSecret>;
 };
 
+export type LentSubscriptionValue = {
+  /** The caller's own subscription token, as the provider's sign-in printed it; sealed at rest and never returned (ADR 0297). */
+  value: string;
+};
+
+/** Whether the caller lent their subscription of a provider to the platform's executors, and since when (ADR 0297). Never a value. */
+export type MyLentSubscription = {
+  /** the provider's name; today `anthropic` */
+  provider: string;
+  /** Whether the caller lent one in this organisation. */
+  lent: boolean;
+  /** When the caller last lent or replaced it; null when none is lent. */
+  updated_at?: string | null;
+};
+
+export type MyLentSubscriptionList = {
+  /** Whether a subscription can be lent here now. False: the operator turned it off, and what is listed serves no run and can only be withdrawn. */
+  open: boolean;
+  items: Array<MyLentSubscription>;
+};
+
 export type ConnectorMemberSecretHolder = {
   user_id: string;
   email: string;
@@ -9426,6 +9447,7 @@ export interface Operations {
   jiraWebhook: { method: "POST"; path: "/webhooks/jira"; body: {
   [key: string]: unknown;
 }; response: WebhookAck };
+  lendMySubscription: { method: "PUT"; path: "/me/lent-subscriptions/{provider}"; body: LentSubscriptionValue; response: MyLentSubscription };
   listActions: { method: "GET"; path: "/projects/{id}/actions"; body: never; response: ActionPage };
   listAdminSections: { method: "GET"; path: "/ui/admin-sections"; body: never; response: Array<S.UiManifest> };
   listAgentCapabilityRequests: { method: "GET"; path: "/orgs/{org}/agents/{slug}/capability-requests"; body: never; response: CapabilitiesAsked };
@@ -9480,6 +9502,7 @@ export interface Operations {
   listMyDelegations: { method: "GET"; path: "/me/delegations"; body: never; response: DelegationList };
   listMyEventRules: { method: "GET"; path: "/me/event-rules"; body: never; response: EventRuleList };
   listMyInbox: { method: "GET"; path: "/me/inbox"; body: never; response: InboxList };
+  listMyLentSubscriptions: { method: "GET"; path: "/me/lent-subscriptions"; body: never; response: MyLentSubscriptionList };
   listMyLinkedAccounts: { method: "GET"; path: "/me/linked-accounts"; body: never; response: MyLinkedAccounts };
   listMyPasskeys: { method: "GET"; path: "/me/passkeys"; body: never; response: PasskeyList };
   listMyPending: { method: "GET"; path: "/me/pending"; body: never; response: PendingList };
@@ -9781,6 +9804,7 @@ export interface Operations {
   validateWorkflow: { method: "POST"; path: "/workflows/validate"; body: WorkflowValidateRequest; response: WorkflowValidation };
   watchAgent: { method: "PUT"; path: "/orgs/{org}/agents/{slug}/watch"; body: AgentWatchPut; response: AgentSocial };
   withdrawAskConnector: { method: "DELETE"; path: "/orgs/{org}/ask/connectors/{name}"; body: never; response: void };
+  withdrawMySubscription: { method: "DELETE"; path: "/me/lent-subscriptions/{provider}"; body: never; response: void };
 }
 
 export type OperationId = keyof Operations;

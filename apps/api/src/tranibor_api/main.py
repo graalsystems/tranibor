@@ -96,6 +96,7 @@ from .routers import (
     integrations,
     internal,
     knowledge,
+    lent_subscriptions,
     linked_accounts,
     machine_accounts,
     mcp_admin_routes,  # noqa: F401 - registers the routes the MCP door's administration tools call
@@ -705,6 +706,7 @@ def create_app() -> FastAPI:
         assistant_embed.router,
         connected_accounts.router,
         member_secrets.router,
+        lent_subscriptions.router,
         plugins.router,
         plugin_sources.router,
         knowledge.router,
