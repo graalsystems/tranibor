@@ -165,7 +165,9 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // the two drawing libraries are not here, see below.
 // 2026-12-15 (S89-93, ADR 0303): 4220 -> 4240 kB. 4222 measured on the merge with main: where a person's AI account
 // serves, the organisation's switch for it and their English and French messages. No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4240);
+// 2026-12-16 (S56-06): 4240 -> 4280 kB. 4262 measured on the merge with main: a project's triggers and start rules in
+// forms instead of JSON (two forms, the try by hand, their English and French messages). No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4280);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

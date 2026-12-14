@@ -874,46 +874,143 @@ export const project: Record<keyof typeof english, string> = {
   "project.agentsModels.saveBackend": "Enregistrer le moteur", // lang: fr-ok
   "project.triggers.created_work_item": "a démarré un nouveau dossier", // lang: fr-ok
   "project.triggers.already_open": "déjà ouvert : même clé", // lang: fr-ok
-  "project.triggers.ignored":
-    "ignoré : la charge utile ne correspond pas à `when`", // lang: fr-ok
   "project.triggers.reopened": "rouvert : le dossier terminé a redémarré", // lang: fr-ok
   "project.triggers.title": "Déclencheurs", // lang: fr-ok
-  "project.triggers.lead":
-    "Un autre système — un outil de supervision, un formulaire, ServiceNow — ouvre un dossier en appelant l'URL d'un déclencheur avec son jeton. Les déclencheurs et les règles de démarrage du suivi font partie de la configuration du projet ; modifiez-les ci-dessous.", // lang: fr-ok
   "project.triggers.reading": "Lecture…", // lang: fr-ok
-  "project.triggers.none": "Aucun déclencheur déclaré.", // lang: fr-ok
   "project.triggers.more": "Plus", // lang: fr-ok
-  "project.triggers.notJson": "Pas du JSON", // lang: fr-ok
-  "project.triggers.aList": "Une liste JSON : [ … ]", // lang: fr-ok
-  "project.triggers.objects": "Chaque entrée est un objet : { … }", // lang: fr-ok
-  "project.triggers.saved": "Déclencheurs et règles de démarrage enregistrés", // lang: fr-ok
-  "project.triggers.triggersLabel": "Déclencheurs (JSON)", // lang: fr-ok
-  "project.triggers.triggersHint":
-    "Chacun : name, title, et en option body, key, labels, fields, workflow, when, auth (« token » ou « signature »).", // lang: fr-ok
-  "project.triggers.rulesLabel": "Règles de démarrage du suivi (JSON)", // lang: fr-ok
-  "project.triggers.rulesHint":
-    "Un élément du suivi qui correspond à une règle démarre sans l'étiquette agent-ready : labels_any, labels_all, item_type, states.", // lang: fr-ok
-  "project.triggers.save": "Enregistrer", // lang: fr-ok
-  "project.triggers.payloadNotJson": "du JSON", // lang: fr-ok
-  "project.triggers.payloadObject": "un objet JSON", // lang: fr-ok
   "project.triggers.workflow": "le workflow {name}", // lang: fr-ok
   "project.triggers.routing": "le routage du projet", // lang: fr-ok
   "project.triggers.signed": "signé", // lang: fr-ok
   "project.triggers.tokenSet": "jeton défini", // lang: fr-ok
-  "project.triggers.noToken": "pas encore de jeton", // lang: fr-ok
   "project.triggers.chatDoor": "Alimenté par le connecteur de chat {connector} : ni URL, ni jeton, rien à déclencher à la main.", // lang: fr-ok
-  "project.triggers.mintNew": "Créer un nouveau jeton", // lang: fr-ok
-  "project.triggers.mint": "Créer le jeton", // lang: fr-ok
   "project.triggers.shownOnce":
     "Affiché une seule fois : copiez-le maintenant. L'ancien jeton ne fonctionne plus.", // lang: fr-ok
   "project.triggers.token": "Jeton : {token}", // lang: fr-ok
   "project.triggers.signingSecret":
     "Secret de signature (HMAC-SHA256 du corps, dans {header}) : {secret}", // lang: fr-ok
-  "project.triggers.fireLabel": "Déclencher à la main avec une charge utile", // lang: fr-ok
-  "project.triggers.payloadMust": "La charge utile doit être {what}.", // lang: fr-ok
   "project.triggers.fire": "Déclencher", // lang: fr-ok
   "project.triggers.alreadyReceived": "déjà reçu", // lang: fr-ok
   "project.triggers.in": " dans {workflow}", // lang: fr-ok
+  "project.triggers.ignored": "ignoré : l'appel ne remplit pas les conditions du déclencheur", // lang: fr-ok
+  "project.triggers.lead": "Un déclencheur donne à un autre outil (un formulaire, une supervision, ServiceNow…) une URL à appeler. Chaque appel ouvre un dossier et démarre son workflow. Le projet doit tenir ses dossiers dans Tranibor.", // lang: fr-ok
+  "project.triggers.none": "Aucun autre outil n'ouvre de dossier ici pour l'instant. Ajoutez un déclencheur pour obtenir son URL et son jeton.", // lang: fr-ok
+  "project.triggers.noneTitle": "Aucun déclencheur", // lang: fr-ok
+  "project.triggers.add": "Ajouter un déclencheur", // lang: fr-ok
+  "project.triggers.edit": "Modifier", // lang: fr-ok
+  "project.triggers.editNamed": "Modifier {name}", // lang: fr-ok
+  "project.triggers.remove": "Supprimer", // lang: fr-ok
+  "project.triggers.removeNamed": "Supprimer {name}", // lang: fr-ok
+  "project.triggers.removeQuestion": "Supprimer le déclencheur {name} ?", // lang: fr-ok
+  "project.triggers.removeExplained": "Son URL cesse de répondre tout de suite : l'outil qui l'appelle sera refusé. Les dossiers déjà ouverts restent.", // lang: fr-ok
+  "project.triggers.gone": "Il n'est plus dans la configuration du projet : quelqu'un d'autre l'a modifiée. Fermez, puis relisez la liste.", // lang: fr-ok
+  "project.triggers.saved": "Déclencheur enregistré", // lang: fr-ok
+  "project.triggers.removed": "Déclencheur supprimé", // lang: fr-ok
+  "project.triggers.opens": "Ouvre « {title} »", // lang: fr-ok
+  "project.triggers.onePer": "Un seul dossier par {key}", // lang: fr-ok
+  "project.triggers.onlyIf": "Seulement si {conditions}", // lang: fr-ok
+  "project.triggers.condition": "{pointer} vaut {values}", // lang: fr-ok
+  "project.triggers.copyUrl": "Copier l'URL de {name}", // lang: fr-ok
+  "project.triggers.copyToken": "Copier le jeton", // lang: fr-ok
+  "project.triggers.copySecret": "Copier le secret de signature", // lang: fr-ok
+  "project.triggers.mint": "Créer le jeton", // lang: fr-ok
+  "project.triggers.mintNew": "Remplacer le jeton", // lang: fr-ok
+  "project.triggers.noToken": "jeton à créer", // lang: fr-ok
+  "project.triggers.fireLabel": "Message d'exemple", // lang: fr-ok
+  "project.triggers.fireTitle": "Essayer", // lang: fr-ok
+  "project.triggers.firePaste": "Coller plutôt un message entier", // lang: fr-ok
+  "project.triggers.fireFields": "Revenir aux champs", // lang: fr-ok
+  "project.triggers.fireSummary": "ouvre un vrai dossier avec les valeurs que vous saisissez", // lang: fr-ok
+  "project.triggers.fireHint": "Ce que l'autre outil enverrait : un objet JSON.", // lang: fr-ok
+  "project.triggers.payloadMust": "Ce n'est pas un objet JSON : { … }", // lang: fr-ok
+  "project.triggers.form.new": "Nouveau déclencheur", // lang: fr-ok
+  "project.triggers.form.editing": "Déclencheur {name}", // lang: fr-ok
+  "project.triggers.form.name": "Nom", // lang: fr-ok
+  "project.triggers.form.nameHint": "Fait partie de son URL : lettres minuscules, chiffres et tirets.", // lang: fr-ok
+  "project.triggers.form.nameFixed": "Fait partie de son URL : pour le changer, supprimez le déclencheur et créez-en un autre.", // lang: fr-ok
+  "project.triggers.form.source": "Appelé par", // lang: fr-ok
+  "project.triggers.form.sourceHttp": "Un autre outil, par une URL", // lang: fr-ok
+  "project.triggers.form.sourceChat": "Les messages reçus par {connector}", // lang: fr-ok
+  "project.triggers.form.workflow": "Workflow à démarrer", // lang: fr-ok
+  "project.triggers.form.workflowRouted": "Choisi par le routage du projet", // lang: fr-ok
+  "project.triggers.form.example": "Partir d'un exemple (facultatif)", // lang: fr-ok
+  "project.triggers.form.exampleSummary": "les champs ci-dessous proposent alors ses valeurs", // lang: fr-ok
+  "project.triggers.form.exampleLabel": "Un message de l'autre outil", // lang: fr-ok
+  "project.triggers.form.exampleHint": "Collez ce qu'il envoie (JSON). Il n'est pas enregistré.", // lang: fr-ok
+  "project.triggers.form.exampleFound": "{n} valeur(s) trouvée(s) : choisissez-les dans les champs ci-dessous.", // lang: fr-ok
+  "project.triggers.form.title": "Titre du dossier", // lang: fr-ok
+  "project.triggers.form.titleHint": "{/emplacement} est remplacé par la valeur trouvée à cet endroit du message.", // lang: fr-ok
+  "project.triggers.form.body": "Description", // lang: fr-ok
+  "project.triggers.form.insert": "Insérer une valeur…", // lang: fr-ok
+  "project.triggers.form.insertIn": "Insérer une valeur dans : {field}", // lang: fr-ok
+  "project.triggers.form.preview": "Avec l'exemple : {text}", // lang: fr-ok
+  "project.triggers.form.key": "Un seul dossier par…", // lang: fr-ok
+  "project.triggers.form.keyHint": "L'endroit du message où se trouve son numéro. Un autre appel avec le même numéro n'ouvre rien tant que le dossier est ouvert. Vide : chaque appel en ouvre un.", // lang: fr-ok
+  "project.triggers.form.labels": "Étiquettes", // lang: fr-ok
+  "project.triggers.form.labelsHint": "Entrée en ajoute une. « trigger:{name} » est toujours ajoutée.", // lang: fr-ok
+  "project.triggers.form.fields": "Champs du dossier", // lang: fr-ok
+  "project.triggers.form.fieldsSummary": "{n} rempli(s) depuis le message", // lang: fr-ok
+  "project.triggers.form.fieldsLead": "Ce que le workflow demande, et où le trouver dans le message.", // lang: fr-ok
+  "project.triggers.form.missing": "Le workflow exige {fields} : sans cela, chaque appel est refusé.", // lang: fr-ok
+  "project.triggers.form.fieldName": "Champ", // lang: fr-ok
+  "project.triggers.form.fieldFrom": "Trouvé à", // lang: fr-ok
+  "project.triggers.form.addField": "Ajouter un champ", // lang: fr-ok
+  "project.triggers.form.removeRow": "Retirer la ligne {n}", // lang: fr-ok
+  "project.triggers.form.when": "Conditions", // lang: fr-ok
+  "project.triggers.form.whenAll": "chaque appel ouvre un dossier", // lang: fr-ok
+  "project.triggers.form.whenSummary": "{n} à remplir", // lang: fr-ok
+  "project.triggers.form.whenLead": "Toutes les conditions doivent être remplies ; sinon l'appel est accepté mais n'ouvre rien.", // lang: fr-ok
+  "project.triggers.form.whenAt": "La valeur à", // lang: fr-ok
+  "project.triggers.form.whenIs": "est l'une de", // lang: fr-ok
+  "project.triggers.form.addWhen": "Ajouter une condition", // lang: fr-ok
+  "project.triggers.form.more": "Sécurité et responsable", // lang: fr-ok
+  "project.triggers.form.auth": "Comment l'appelant s'identifie", // lang: fr-ok
+  "project.triggers.form.authToken": "Un jeton envoyé avec l'appel", // lang: fr-ok
+  "project.triggers.form.authSignature": "Une signature du message (HMAC)", // lang: fr-ok
+  "project.triggers.form.authHint": "Ne choisissez la signature que si l'autre outil signe ses webhooks.", // lang: fr-ok
+  "project.triggers.form.responsible": "Proposer chaque dossier à", // lang: fr-ok
+  "project.triggers.form.responsibleHint": "La personne l'accepte ou non. Vide : proposé à personne.", // lang: fr-ok
+  "project.triggers.form.nobody": "Personne", // lang: fr-ok
+  "project.triggers.form.save": "Enregistrer le déclencheur", // lang: fr-ok
+  "project.triggers.form.cancel": "Annuler", // lang: fr-ok
+  "project.triggers.form.review": "Certains champs sont à corriger.", // lang: fr-ok
+  "project.triggers.form.badName": "Lettres minuscules, chiffres et tirets, 63 au plus.", // lang: fr-ok
+  "project.triggers.form.nameTaken": "Un autre déclencheur porte ce nom.", // lang: fr-ok
+  "project.triggers.form.needTitle": "Un dossier a besoin d'un titre.", // lang: fr-ok
+  "project.triggers.form.tooLong": "Trop long.", // lang: fr-ok
+  "project.triggers.form.badPlaceholder": "Un {/emplacement} est mal écrit.", // lang: fr-ok
+  "project.triggers.form.badPointer": "Écrivez-le sous la forme /issue/id.", // lang: fr-ok
+  "project.triggers.form.tooManyLabels": "20 étiquettes au plus.", // lang: fr-ok
+  "project.triggers.form.fieldIncomplete": "Chaque ligne a besoin d'un champ et de l'endroit où le trouver.", // lang: fr-ok
+  "project.triggers.form.fieldTwice": "Un champ est rempli deux fois.", // lang: fr-ok
+  "project.triggers.form.whenIncomplete": "Chaque condition a besoin d'un emplacement et d'au moins une valeur.", // lang: fr-ok
+  "project.triggers.form.whenTwice": "Deux conditions lisent le même emplacement : regroupez leurs valeurs.", // lang: fr-ok
+  "project.triggers.form.badEmail": "Ce n'est pas une adresse e-mail.", // lang: fr-ok
+  "project.triggers.rules.title": "Démarrage automatique depuis l'outil de suivi", // lang: fr-ok
+  "project.triggers.rules.lead": "Avec un outil de suivi externe (Jira, GitHub, ServiceNow…), un ticket démarre tout seul quand il remplit toutes les conditions d'une de ces règles.", // lang: fr-ok
+  "project.triggers.rules.noneTitle": "Aucune règle", // lang: fr-ok
+  "project.triggers.rules.none": "Seuls les tickets étiquetés agent-ready démarrent.", // lang: fr-ok
+  "project.triggers.rules.add": "Ajouter une règle", // lang: fr-ok
+  "project.triggers.rules.new": "Nouvelle règle de démarrage", // lang: fr-ok
+  "project.triggers.rules.editing": "Règle de démarrage", // lang: fr-ok
+  "project.triggers.rules.named": "la règle {n}", // lang: fr-ok
+  "project.triggers.rules.type": "type {type}", // lang: fr-ok
+  "project.triggers.rules.state": "état {states}", // lang: fr-ok
+  "project.triggers.rules.all": "étiqueté {labels}", // lang: fr-ok
+  "project.triggers.rules.any": "au moins une étiquette parmi {labels}", // lang: fr-ok
+  "project.triggers.rules.starts": "Démarre un ticket : {conditions}", // lang: fr-ok
+  "project.triggers.rules.itemType": "Type de ticket", // lang: fr-ok
+  "project.triggers.rules.itemTypeHint": "Comme l'outil de suivi le nomme : Incident, Bug…", // lang: fr-ok
+  "project.triggers.rules.states": "Dans l'un de ces états", // lang: fr-ok
+  "project.triggers.rules.statesHint": "Entrée en ajoute un. Comme l'outil de suivi les nomme : New, To Do…", // lang: fr-ok
+  "project.triggers.rules.labelsAll": "Porte toutes ces étiquettes", // lang: fr-ok
+  "project.triggers.rules.labelsAny": "Porte au moins une de ces étiquettes", // lang: fr-ok
+  "project.triggers.rules.labelsHint": "Entrée en ajoute une.", // lang: fr-ok
+  "project.triggers.rules.needOne": "Renseignez au moins une condition : sans aucune, tous les tickets démarreraient.", // lang: fr-ok
+  "project.triggers.rules.save": "Enregistrer la règle", // lang: fr-ok
+  "project.triggers.rules.saved": "Règle de démarrage enregistrée", // lang: fr-ok
+  "project.triggers.rules.removed": "Règle de démarrage supprimée", // lang: fr-ok
+  "project.triggers.rules.removeQuestion": "Supprimer cette règle de démarrage ?", // lang: fr-ok
+  "project.triggers.rules.removeExplained": "Les tickets qu'elle aurait démarrés attendront une autre règle ou l'étiquette agent-ready.", // lang: fr-ok
   "project.general.needPrimary":
     "Renseignez l'URL du dépôt principal : les autres dépôts ont besoin d'un principal.", // lang: fr-ok
   "project.general.needUrl": "Chaque dépôt a besoin de son URL.", // lang: fr-ok

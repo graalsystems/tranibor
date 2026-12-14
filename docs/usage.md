@@ -4467,7 +4467,9 @@ A trigger can filter and sign (S56-04, S56-05):
 With `auth: signature` the bearer token is refused; the HMAC key is the signing secret shown with the
 token, and it changes when the token is minted again. The project's settings list its triggers beside
 the received events: their URL, their workflow, whether a token exists, a button to mint it (shown
-once) and a box to fire it with a payload.
+once) and a try by hand, with one field per value the trigger reads. A trigger is added, edited and deleted
+there in a form; an example of the sender's message, pasted in the page and never saved, turns each JSON pointer
+into a choice.
 
 ### Declaring your own finding types
 
@@ -4612,7 +4614,7 @@ When a tracker event (created, updated, labelled, moved) names an item the proje
 yet, the first rule whose every condition holds opens and starts it, as `agent-ready` does; the type
 and state compare without case. The backup poll that catches lost webhooks asks for them too: Jira
 by JQL, GitHub and GitLab by the labels a rule names (a rule on a type or a state is caught by the
-webhook only). Both lists can be edited as JSON in the project's *Triggers* card.
+webhook only). Rules are read as sentences and edited in a form, in the project's *Automatic start from the tracker* card.
 
 A template can ship them (`defaults.start_rules`, core 0.29.2): a project born of it takes the
 template's rules unless its creation request sets its own `start_rules`. The ServiceNow ITSM template

@@ -9580,3 +9580,12 @@ stories:
       - "An export is written in the presentation or the document an extension provides, without any of its text"
       - "A template that holds a macro or an embedded object, or that links outside itself, is refused before it is stored"
       - "What a person kept is erased after the number of days an extension says, and never without one"
+
+  - id: S56-06
+    title: "feat(web): a project's triggers and start rules are read in words and edited in forms, not in JSON"
+    stream: S56
+    sprint: 3
+    priority: 1
+    size: M
+    depends_on: [S56-02, S56-03]
+    notes: "ADR 0113, amendment of 2026-12-14 (product owner). Acceptance: no raw configuration on the page; every key of a trigger and of a rule has its field; a save changes one entry of the latest configuration."

@@ -106,7 +106,9 @@ import type {
   WorkItemCreate,
   WorkItemDto,
   WorkItemPage,
+  Trigger,
 } from "@/lib/types";
+import type { TriggerConfig } from "@/lib/triggers";
 import type { SearchGroup, SearchHit, SearchResults } from "@tranibor/contracts/api";
 import { normalizeSpec } from "@/lib/agent-diff";
 import { ApiError } from "@/lib/api";
@@ -181,6 +183,18 @@ export const projects: ProjectPage = {
       status: "active",
       template_ref: "github-tekton-argo-k8s@1.0.0",
       config: {
+        // One HTTP trigger (S56-02), in the contract's words; `ProjectDto["config"]` does not name it yet.
+        ...{
+          triggers: [
+            {
+              name: "incident",
+              title: "{/number} — {/short_description}",
+              key: "/sys_id",
+              labels: ["{/category}"],
+              fields: { number: "/number" },
+            },
+          ],
+        },
         ...projectConfig("billing-api"),
         notify: {
           destinations: [
@@ -4019,24 +4033,21 @@ const mockNetworkActivity: NetworkActivity = {
   ],
 };
 
-const mockTriggers = [
-  {
-    name: "incident",
-    url: "https://tranibor.example/api/v1/webhooks/triggers/acme/billing-api/incident",
-    title: "{/number} — {/short_description}",
-    workflow: null,
-    key: "/sys_id",
-    labels: ["{/category}"],
-    fields: { number: "/number" },
-    when: {},
-    auth: "token",
+/** The project's triggers as its configuration declares them, so that the demo lists what a form just wrote. */
+const mockTriggers = (path: string): Trigger[] => {
+  const slug = decodeURIComponent(/^\/projects\/([^/]+)/.exec(path)?.[1] ?? "").split(":").at(-1) ?? "";
+  const declared = (mockProject(slug).config as { triggers?: TriggerConfig[] }).triggers ?? [];
+  return declared.map(({ body: _body, responsible: _responsible, connector, ...trigger }) => ({
+    ...trigger,
+    connector: connector ?? null,
+    url: connector ? null : `https://tranibor.example/api/v1/webhooks/triggers/acme/${slug}/${trigger.name}`,
     has_token: false,
     token_created_at: null,
-  },
-];
+  }));
+};
 const mockTriggerToken = {
   name: "incident",
-  url: mockTriggers[0]!.url,
+  url: "https://tranibor.example/api/v1/webhooks/triggers/acme/billing-api/incident",
   token: "chtrg_demo",
   signing_secret: "chsig_demo",
 };
@@ -6036,7 +6047,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/projects\/[^/]+\/triggers\/[^/]+\/fire$/, mockTriggerAck],
     [
       /^\/projects\/[^/]+\/triggers$/,
-      pageOf(searched(mockTriggers, path, (t) => [t.name, t.title, t.workflow]), path.split("?")[1] ?? ""),
+      pageOf(searched(mockTriggers(path), path, (t) => [t.name, t.title, t.workflow]), path.split("?")[1] ?? ""),
     ],
     [/^\/workflows\/templates$/, [{ name: "default-simple", version: 1, display: "default-simple", description: "", yaml: workflow.yaml }]],
     [
