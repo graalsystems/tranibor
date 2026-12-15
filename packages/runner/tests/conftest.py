@@ -9,6 +9,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 from collections.abc import Collection
 from pathlib import Path
 from typing import Any
@@ -67,6 +68,22 @@ def toy_repo(tmp_path: Path) -> Path:
     git("remote", "add", "origin", str(origin), cwd=work)
     git("push", "-u", "origin", "main", cwd=work)
     return origin
+
+
+@pytest.fixture(autouse=True)
+def workers_temporary_directory(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> Path:
+    """The system's temporary directory, as a test of the runner sees it: its pytest worker's own (#3117).
+
+    The runner names an agent's home after the run, `<temporary directory>/tranibor-<run id>`, and every
+    stage of this kit carries the same run id. Two workers therefore shared one home, which `test_rtk_hook.py`
+    removes, and a second account of the machine could not write to it at all. The worker's directory holds
+    every `tmp_path`, so what the confinement lets an agent write still covers the test's workspace. A file
+    whose tests need a directory each sets its own over this one (`own_tmp`)."""
+    own = tmp_path_factory.getbasetemp()
+    monkeypatch.setattr(tempfile, "tempdir", str(own))
+    return own
 
 
 @pytest.fixture

@@ -40,6 +40,7 @@ from .artifacts import SENT_BY_A2A, SENT_BY_PERSON
 from .conversation_launches import person_of
 from .conversation_steps import TurnObserver, current, numbered
 from .human_assignee import assignee_of_the_request
+from .project_notes import kept_inside
 
 PREFIX = "platform_"
 #: The door's readers a discussion is offered, by the door's tool name (a name the door does not have yet is
@@ -168,6 +169,9 @@ async def call(
     except (ToolRefused, ApiError) as refused:
         return f"error: {refused}"
     text = _in_plain_words(tool.name, _without_restricted(text, structured), structured)
+    # Only the overview carries the notes of the project's owners: anywhere else their fence is a copy.
+    notes = structured.get("notes") if tool.name == "project_overview" and structured else None
+    text = kept_inside(text, notes)
     await _taint_if_marked(session, record, structured)
     if len(text) > RESULT_MAX:
         text = text[:RESULT_MAX]
@@ -766,6 +770,7 @@ async def focus_card(session: AsyncSession, record: AgentSessionRecord) -> str |
     body = "\n".join(lines)
     if len(body) > FOCUS_MAX:
         body = body[:FOCUS_MAX] + "\n[truncated]"
+    body = kept_inside(body)  # titles and names people wrote
     if notes:
         body += "\n" + notes
     return (

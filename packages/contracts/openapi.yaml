@@ -5393,7 +5393,7 @@ paths:
     get:
       tags: [session]
       operationId: listMyLentSubscriptions
-      description: "The model subscriptions the caller may lend to the platform's executors for their own runs in this organisation (ADR 0297): for each provider whose token can be lent, whether the caller lent one and when. Never a value. Where the deployment does not serve it (`TRANIBOR_LENT_SUBSCRIPTIONS`, off by default) it answers `open: false` with only what the caller lent while it was on, which they may withdraw, and 404 when that is nothing. 404 for an organisation the caller is not a member of."
+      description: "The model subscriptions the caller may lend to the platform's executors for their own runs in this organisation (ADR 0297): for each provider whose token can be lent, whether the caller lent one, when, what they chose for it (ADR 0303 §2) and what last stopped it; and the projects they may choose, with what the organisation's administrator decided. Never a value. Where the deployment does not serve it (`TRANIBOR_LENT_SUBSCRIPTIONS`, off by default) it answers `open: false` with only what the caller lent while it was on, which they may withdraw, and 404 when that is nothing. 404 for an organisation the caller is not a member of."
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MyLentSubscriptionList" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -5406,7 +5406,7 @@ paths:
     put:
       tags: [session]
       operationId: lendMySubscription
-      description: "The caller lends, or replaces, their own subscription token for this provider (ADR 0297 §3): exactly what the provider's own sign-in printed on a machine of theirs (`claude setup-token` for `anthropic`), with nothing around it. Sealed (ADR 0058) in the caller's name, never returned, and opened only to start a run the caller is the work owner of. The person's own gesture: a console session, an embedded frame or a developer surface (403 `decision_requires_session` for an API token), authenticated less than 15 minutes ago (401 `step_up_required`). 422 for a value that is not a token of that provider; the answer never repeats the value. 404 when the deployment does not serve it, for an organisation the caller is not a member of and for a provider whose token cannot be lent; 409 when the deployment has no secrets key."
+      description: "The caller lends, or replaces, their own subscription token for this provider (ADR 0297 §3): exactly what the provider's own sign-in printed on a machine of theirs (`claude setup-token` for `anthropic`), with nothing around it. Sealed (ADR 0058) in the caller's name, never returned, and opened only to start a run the caller is the work owner of. The person's own gesture: a console session, an embedded frame or a developer surface (403 `decision_requires_session` for an API token), authenticated less than 15 minutes ago (401 `step_up_required`). `choice` says where it serves and what follows a stop, as `PATCH` does; absent, the choice already made is kept, and a first one serves the caller's own space only. 422 for a value that is not a token of that provider; the answer never repeats the value. 404 when the deployment does not serve it, for an organisation the caller is not a member of and for a provider whose token cannot be lent; 409 when the deployment has no secrets key."
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/LentSubscriptionValue" } } }
@@ -5416,6 +5416,19 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    patch:
+      tags: [session]
+      operationId: chooseMyLentSubscription
+      description: "The caller says where the subscription they lent serves, and what follows a run it stops (ADR 0303 §2, §4), without giving the token again. It replaces the whole choice and changes the runs placed from then on. A person's session only (403 `decision_requires_session` for an API token). 404 when none is lent, when the deployment does not serve it and for an organisation the caller is not a member of; 422 for `projects` with no project, or a project the caller cannot read. Audited as `subscription.chosen`."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/LentSubscriptionChoice" } } }
+      responses:
+        "200": { description: Chosen, content: { application/json: { schema: { $ref: "#/components/schemas/MyLentSubscription" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
     delete:
       tags: [session]
@@ -10860,6 +10873,31 @@ components:
       required: [value]
       properties:
         value: { type: string, minLength: 1, maxLength: 4096, writeOnly: true, description: "The caller's own subscription token, as the provider's sign-in printed it; sealed at rest and never returned (ADR 0297)." }
+        choice: { oneOf: [{ $ref: "#/components/schemas/LentSubscriptionChoice" }, { type: "null" }], description: "Where it serves and what follows a stop; absent or null: what the caller chose before, else their own space only." }
+    LentSubscriptionChoice:
+      type: object
+      additionalProperties: false
+      required: [serves]
+      description: "What a person chose for the subscription they lent (ADR 0303 §2, §4). It serves runs they are the work owner of, never another person's."
+      properties:
+        serves: { type: string, enum: [personal, projects, all], description: "`personal`: the runs of their own space. `projects`: those, and their runs in the projects named. `all`: every run of theirs. A project is served only where the organisation's `project_subscriptions` lets it." }
+        projects: { type: array, items: { type: string }, maxItems: 500, default: [], description: "the slugs of the projects it serves, with `serves: projects` only (at least one then)" }
+        on_stop: { type: string, enum: [ask, organisation], default: ask, description: "what follows a run it stopped, signed out or at its usage limit. `ask`: the stage waits for its person. `organisation`: the stage runs again on the organisation's gateway, which pays for it, and the runs that follow go there too until the subscription answers again." }
+    LentSubscriptionStop:
+      type: object
+      required: [reason, at]
+      description: "The last run a lent subscription stopped since it was lent or replaced."
+      properties:
+        reason: { type: string, enum: [subscription_login_required, subscription_limit] }
+        at: { type: string, format: date-time }
+    LentSubscriptionProject:
+      type: object
+      required: [slug, name]
+      description: "A project the caller may choose for the subscription they lent."
+      properties:
+        slug: { type: string }
+        name: { type: string }
+        refused: { type: [string, "null"], enum: [masked, masking_required, null], default: null, description: "Why a lent subscription serves no run there now. `masked`: the project masks secrets, or masks or blocks personal data, on the gateway, and the organisation lets it serve only the projects that do neither. `masking_required`: the organisation's policy ceiling requires one of them. Null: nothing of the project's masking stands in the way." }
     MyLentSubscription:
       type: object
       required: [provider, lent]
@@ -10868,12 +10906,16 @@ components:
         provider: { type: string, description: "the provider's name; today `anthropic`" }
         lent: { type: boolean, description: "Whether the caller lent one in this organisation." }
         updated_at: { type: [string, "null"], format: date-time, description: "When the caller last lent or replaced it; null when none is lent." }
+        choice: { oneOf: [{ $ref: "#/components/schemas/LentSubscriptionChoice" }, { type: "null" }], default: null, description: "What the caller chose for it (ADR 0303 §2); null when none is lent." }
+        stopped: { oneOf: [{ $ref: "#/components/schemas/LentSubscriptionStop" }, { type: "null" }], default: null, description: "What last stopped a run on it since it was lent or replaced; null when nothing did." }
     MyLentSubscriptionList:
       type: object
       required: [open, items]
       properties:
         open: { type: boolean, description: "Whether a subscription can be lent here now. False: the operator turned it off, and what is listed serves no run and can only be withdrawn." }
         items: { type: array, items: { $ref: "#/components/schemas/MyLentSubscription" } }
+        in_projects: { type: [string, "null"], enum: [unmasked_projects, every_project, null], default: null, description: "The organisation's `project_subscriptions`: the projects a person's own subscription may serve; null: none, their own space only." }
+        projects: { type: array, items: { $ref: "#/components/schemas/LentSubscriptionProject" }, default: [], description: "The projects the caller reads in this organisation and may choose; empty while `in_projects` is null." }
     ConnectorMemberSecretHolder:
       type: object
       required: [user_id, email, fields]
@@ -15496,6 +15538,7 @@ components:
         artifacts_pages: { type: string, enum: [all, not_sourced, "off"], default: not_sourced, description: "which pages and diagrams a model wrote run in the console's frame, where the deployment declares a content origin (S95-15, ADR 0301 points 2 and 11), the organisation setting `artifacts.pages`: `not_sourced` (the default: only a version whose recorded provenance names no source outside the discussion; an output of a run counts as made from one), `all` (those made from such sources as well: a page that runs can send out what it shows) or `off` (none: an `html` artifact is a download and a `mermaid` one is text). A restricted, tainted, handed or unrecorded one runs with none of them. Read when a page's address is asked for and at every request for the page: turning it down stops an address already given. A stored value that is none of the three is `off`." }
         language: { type: [string, "null"], enum: [en, fr, null], default: null, description: "the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins." }
         connector_discovery_interval_s: { type: [integer, "null"], default: null, description: "how often the organisation's MCP connectors are discovered again without a person, in seconds, when it chose longer than the deployment (ADR 0254 §4); null follows the deployment's `TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S`." }
+        project_subscriptions: { type: [string, "null"], enum: [unmasked_projects, every_project, null], default: null, description: "whether a person's own AI subscription may serve their runs in a project that is not their personal space (ADR 0248 §6, ADR 0303 §3): `unmasked_projects`, in the projects whose policy masks neither secrets nor personal data; `every_project`, in every project, unmasked there, unless the organisation's policy ceiling requires masking; null, in none." }
     OrgCreate:
       type: object
       required: [slug, name]
@@ -15517,6 +15560,7 @@ components:
         artifacts_pages: { type: [string, "null"], enum: [all, not_sourced, "off", null], description: "which pages and diagrams run in the console's frame (S95-15, ADR 0301 point 11); org_admin only (403 otherwise). Absent: unchanged; `all`, `not_sourced` or `off`: the choice; null: back to the default, `not_sourced`. Audited in `org.update`." }
         language: { type: [string, "null"], enum: [en, fr, null], description: "the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`." }
         connector_discovery_interval_s: { type: [integer, "null"], minimum: 900, description: "how often its MCP connectors are discovered again without a person, in seconds (ADR 0254 §4); org_admin only (403 otherwise). Shorter than the deployment's interval changes nothing: the deployment's holds. Absent: unchanged; null: back to the deployment's. Audited in `org.update`." }
+        project_subscriptions: { type: [string, "null"], enum: [unmasked_projects, every_project, null], description: "the projects a person's own AI subscription may serve (ADR 0303 §3); org_admin only (403 otherwise). Absent: unchanged; null: none. Audited in `org.update`." }
     WorkItemCreate:
       type: object
       required: [title]

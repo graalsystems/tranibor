@@ -12,6 +12,7 @@ from tranibor_contracts.outpost import FINGERPRINT_PATTERN
 from tranibor_core.agent_completeness import OrgCompleteAgents
 from tranibor_core.artifact_pages import ArtifactPages
 from tranibor_core.artifact_sharing import ArtifactSharing
+from tranibor_core.project_subscriptions_switch import OrgProjectSubscriptions
 from tranibor_core.start_workflows import StartWorkflows
 from tranibor_core.tool_scripts_switch import OrgToolScripts
 
@@ -202,6 +203,9 @@ class OrgDto(Dto):
     #: How often its connectors are discovered again without a person, in seconds, when it chose longer than
     #: the deployment (ADR 0254 §4); `None` follows the deployment. Its administrator changes it.
     connector_discovery_interval_s: int | None = None
+    #: The projects a person's own AI subscription may serve their runs in (ADR 0303 §3); `None`: none, their
+    #: personal space only. Its administrator changes it.
+    project_subscriptions: OrgProjectSubscriptions | None = None
     #: What its members may share of their artifacts (S95-05, ADR 0295 §10): `all` (the default),
     #: `not_restricted` (never a revision written after a restricted read) or `off`. Its administrator
     #: changes it.
@@ -247,6 +251,8 @@ class OrgUpdate(Dto):
     #: §4); shorter than the deployment's interval changes nothing, the deployment's holds. `null`: back to
     #: the deployment's.
     connector_discovery_interval_s: int | None = Field(default=None, ge=900)
+    #: Absent: unchanged. `unmasked_projects` or `every_project`: the organisation's choice. `null`: none.
+    project_subscriptions: OrgProjectSubscriptions | None = None
     #: Absent: unchanged. `all`, `not_restricted` or `off`: the organisation's choice (ADR 0295 §10).
     #: `null`: back to the default (`all`), like `tool_scripts`.
     artifacts_sharing: ArtifactSharing | None = None

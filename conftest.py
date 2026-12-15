@@ -11,7 +11,8 @@ named on the command line are imported before any `pytest_configure`, and they r
 The `software-delivery` plugin's extension is registered for the whole suite (`_software_delivery`).
 
 Every test also leaves structlog's configuration as it found it, its processors list the same
-instance (`kept_structlog_configuration`).
+instance (`kept_structlog_configuration`), and the effects an extension declared still declared
+(`kept_declared_effects`).
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ import asyncio
 import contextlib
 import os
 import shutil
+import sys
 import tempfile
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager
@@ -126,6 +128,40 @@ def _structlog_configuration_put_back() -> Iterator[None]:
 def structlog_configuration_kept() -> Callable[[], AbstractContextManager[None]]:
     """The context manager every test runs in, for a test that proves it."""
     return kept_structlog_configuration
+
+
+@contextlib.contextmanager
+def kept_declared_effects() -> Iterator[None]:
+    """The governed actions' effects declared before are declared after, whatever ran inside.
+
+    A test of the actions ends with `effects.reset()`, which leaves the core's effects only. An extension
+    declares its own once per process: `gitops.sync` was gone for every test that came later on the same
+    worker, and publishing a template that deploys was refused (`unknown effect`), in some orders only.
+    What a test adds is its own to remove, and nothing is imported for a test that has no effect.
+    """
+    module = sys.modules.get("tranibor_api.effects")
+    declared = dict(module._EFFECTS) if module else {}
+    policies = dict(module._POLICIES) if module else {}
+    try:
+        yield
+    finally:
+        if module:
+            for name, execute in declared.items():
+                module._EFFECTS.setdefault(name, execute)
+            for name, policy in policies.items():
+                module._POLICIES.setdefault(name, policy)
+
+
+@pytest.fixture(autouse=True)
+def _declared_effects_put_back() -> Iterator[None]:
+    with kept_declared_effects():
+        yield
+
+
+@pytest.fixture
+def declared_effects_kept() -> Callable[[], AbstractContextManager[None]]:
+    """The context manager every test runs in, for a test that proves it."""
+    return kept_declared_effects
 
 
 @pytest.fixture(autouse=True)

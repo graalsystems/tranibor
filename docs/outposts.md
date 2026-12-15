@@ -421,7 +421,8 @@ before anything is reserved, and it reads the policy's `sandbox.personal_runner`
   of the personal space the run belongs to or, in any other project, the work item's accepted responsible
   person (ADR 0248 §4). An item nobody accepted has no work owner and no runner takes its run. Such a
   project places at a runner only where the organisation's switch `project_subscriptions` is on (off by
-  default, not yet offered: the legal reading of ADR 0248 §7 is owed); while it is off `required` refuses
+  default; its administrator turns it on in *Administration, Personal AI accounts*,
+  [ADR 0303](adr/0303-a-person-chooses-where-the-subscription-they-lent-serves.md) §3); while it is off `required` refuses
   (`project_subscriptions_off`) and `preferred` takes the platform.
 - **`required`** takes the work owner's runner or nothing: no runner, a policy whose `credential` leaves
   out `subscription`, a step a person's machine cannot honour (`sandbox.runtime` `gvisor` or `kata`, an
@@ -438,14 +439,15 @@ before anything is reserved, and it reads the policy's `sandbox.personal_runner`
   (`gateway_not_listed` when the policy lists only the subscription). **`never`** is the platform.
 - **On the platform, on a subscription its work owner lent** ([ADR 0297](adr/0297-a-person-may-lend-their-own-subscription-to-the-platform-s-executors-for-their-own-runs.md), where the
   deployment serves it: `TRANIBOR_LENT_SUBSCRIPTIONS`). A run that stays on the platform (`never`, or
-  `preferred` when the runner cannot take it) is placed `platform`, `subscription` when `credential` lists
-  `subscription` before `gateway`, or alone, and its work owner lent a token for the step's provider in
-  their account. The order is the organisation's word on who pays first: `[gateway, subscription]` keeps
-  such a run on the gateway. The same things keep a step off a lent subscription as off a runner, except
-  the runtime class, which a platform pod has: no work owner, `project_subscriptions` off in a project
-  that is not a personal space, a step no vendor's CLI carries, `sandbox.llm_security_analyzer`, a denied
-  provider host. Then the run goes to the gateway when the policy lists it, with what was passed over in
-  its `placement.decided` line (`no_lent_subscription` among them), and is refused `gateway_not_listed`
+  `preferred` when the runner cannot take it) is placed `platform`, `subscription` when its work owner lent a
+  token for the step's provider in their account and chose it for this project (ADR 0303 §2): their personal
+  space always, the projects they named, or all their runs. The order of `credential` does not decide it. The same
+  things keep a step off a lent subscription as off a runner, except the runtime class, which a platform pod has: no
+  work owner, `project_subscriptions` off in a project that is not a personal space, a step no vendor's CLI carries, a
+  denied provider host. `sandbox.llm_security_analyzer` and `content.pii` keep it off too where the organisation's ceiling requires
+  them, and in a project unless `project_subscriptions` is `every_project`; they do not in the person's own space. So
+  does an account that rests after it stopped a run. Then the run goes to the gateway when the policy lists it, with what was passed over in
+  its `placement.decided` line (`no_lent_subscription`, `lent_not_for_this_project`, `lent_model_not_served`, `lent_reviews_its_own` and `lent_at_rest` among them), and is refused `gateway_not_listed`
   when it does not. `required` is unchanged: the runner or nothing. Never the initiator's token, never a
   teammate's. Where the deployment does not serve it, nothing of this is read or said.
 - **The personal posture** defaults to `required` and `[subscription]` where the policy holds the schema's

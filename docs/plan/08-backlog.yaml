@@ -9034,6 +9034,24 @@ stories:
       - "A lent run calls back at the cluster's own address, and is never offered to a person's runner"
       - "Invariants: no contract change, never someone else's token, never in a payload, a row, a log or a pod specification, never moved to the organisation's gateway"
     notes: "PLAN-2026-11-26-personal-use, phase C. ADR 0297, the product owner's decision of 2026-12-13: the run's side, after S89-91's account side. Its row cannot claim a run on a real cluster, the vendor's real CLI accepting a real token, the cluster's egress to the provider, nor that the vendor's terms allow it: they are read, not proven. In a project that is not a personal space the organisation's switch project_subscriptions is still needed, and nothing writes it yet (ADR 0248 §7)."
+  - id: S89-93
+    title: "contract(api), feat(core,api,orchestrator,web): a person chooses where their AI account serves"
+    stream: S89
+    sprint: 20
+    priority: 9
+    size: L
+    depends_on: [S89-92]
+    acceptance:
+      - "The account page's section is My AI accounts: for the subscription a person lent it shows since when it is connected, where it serves (personal, projects named, all), what follows when it stops answering (ask, organisation) and its last stop; the choice is made with the paste or changed later without the token (PATCH /me/lent-subscriptions/{provider}?org=, a person's session, no fresh authentication, 404 when none is lent or the deployment serves none)"
+      - "An account whose person chose nothing, one lent before this story included, serves their personal space only; a choice of projects names at least one the person can read"
+      - "A run that stays on the platform is placed platform, subscription when its work owner chose their account for that project, whatever the order of sandbox.personal_runner.credential; never on the initiator's or a teammate's account; not chosen for the project, it goes to the gateway and says lent_not_for_this_project"
+      - "project_subscriptions is written by PATCH /orgs/{org}, by an organisation administrator (403 otherwise), audited, off by default: unmasked_projects, every_project or null; a stored true reads as unmasked_projects, any other value as off; the administration page has its card"
+      - "sandbox.llm_security_analyzer yields to the person in their own space and to every_project in a project, and never where the organisation's policy ceiling requires it; at a person's runner the rule is unchanged"
+      - "A run stopped by subscription_limit or subscription_login_required is followed by one on the gateway, its attempt given back, where its person chose organisation, and asks its person otherwise; the account then rests one hour after a limit, until it is lent again after a refusal (lent_at_rest)"
+      - "The row of lent_accounts is read and written by its owner alone (forced row-level security) and goes with the withdrawal"
+      - "ADR 0303 records the legal reading ADR 0248 §7 owed, with what stays unsettled in it"
+      - "Invariants: the token is returned by no route and is in no payload, row or log; nobody else's run; a history recorded before this story replays"
+    notes: "PLAN-2026-11-26-personal-use, phase C. ADR 0303, the product owner's decision of 2026-12-15. Its row cannot claim a run on a real cluster with a real token, nor that the vendor's terms allow it: they are read, not proven. A person's own API keys and other vendors' subscriptions are later stories."
   - id: S92-00
     title: "docs(plan): a desk where a small team works with agents, stream S92 and its backlog stories"
     stream: S92

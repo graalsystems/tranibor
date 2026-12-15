@@ -248,6 +248,21 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.startWorkflows.label": "Pour qui une discussion peut lancer", // lang: fr-ok
   "admin.startWorkflows.save": "Enregistrer le lancement des workflows", // lang: fr-ok
   "admin.startWorkflows.saved": "Lancement des workflows enregistré", // lang: fr-ok
+  "admin.personalAccounts.title": "Comptes IA personnels", // lang: fr-ok
+  "admin.personalAccounts.intro":
+    "Indique si l'abonnement IA qu'un membre a connecté dans son compte peut servir à ses propres exécutions dans les projets. Il sert toujours dans son espace personnel, et jamais aux exécutions d'une autre personne.", // lang: fr-ok
+  "admin.personalAccounts.label": "Comptes personnels dans les projets", // lang: fr-ok
+  "admin.personalAccounts.option.off": "Pas dans les projets", // lang: fr-ok
+  "admin.personalAccounts.option.unmasked": "Dans les projets qui ne masquent rien", // lang: fr-ok
+  "admin.personalAccounts.option.every": "Dans tous les projets", // lang: fr-ok
+  "admin.personalAccounts.meaning.off":
+    "Dans les projets, les exécutions utilisent la passerelle de l'organisation.", // lang: fr-ok
+  "admin.personalAccounts.meaning.unmasked":
+    "Ces exécutions appellent le fournisseur directement : ni les secrets ni les données personnelles ne sont masqués, et la dépense n'est pas comptée ici. Les projets qui masquent les uns ou les autres (les secrets le sont par défaut) restent sur la passerelle.", // lang: fr-ok
+  "admin.personalAccounts.meaning.every":
+    "Ces exécutions appellent le fournisseur directement, sans masquage des secrets ni des données personnelles, et sans dépense comptée ici, y compris dans les projets qui les masquent. Un plafond de politique qui exige le masquage les garde sur la passerelle.", // lang: fr-ok
+  "admin.personalAccounts.save": "Enregistrer les comptes personnels", // lang: fr-ok
+  "admin.personalAccounts.saved": "Comptes personnels enregistrés", // lang: fr-ok
   "admin.artifactsSharing.title": "Partage des artefacts", // lang: fr-ok
   "admin.artifactsSharing.intro": "Ce qu’un membre peut partager, avec d’autres personnes de l’organisation, de ce qu’Ask a écrit pour lui. Le réglage est lu à chaque partage et à chaque lecture : le restreindre arrête ce qui était partagé, et la liste des lecteurs est conservée.", // lang: fr-ok
   "admin.artifactsSharing.label": "Les membres peuvent partager", // lang: fr-ok

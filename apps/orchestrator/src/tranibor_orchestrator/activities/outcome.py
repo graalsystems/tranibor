@@ -22,6 +22,7 @@ from tranibor_api.db.models import Finding as FindingRow
 from tranibor_api.services import (
     DecidedBy,
     expire_pending,
+    lent_subscriptions,
     outputs_to_store,
     persist_event,
     record_cost,
@@ -41,6 +42,7 @@ from tranibor_core import Spend, elapsed_seconds, notice_events, utcnow
 from tranibor_core.decision_ledger import declared_confidences
 from tranibor_core.domain import REPOSITORIES_DOCUMENT, DiffSummary
 from tranibor_core.finding_types import refusal
+from tranibor_core.lent_choice import ORGANISATION
 from tranibor_core.placement import SUBSCRIPTION_KIND, provider_of
 from tranibor_core.run_stop import stopped_by_a_person
 from tranibor_core.temporal_connection import organisation_scope
@@ -103,7 +105,7 @@ async def book_spend(session: Any, bundle: Any, run: Run, settings: Any) -> dict
     key is revoked, in the activity that minted it. Counted once (`spend_collected`)."""
     if run.spend_collected or not await _claim_the_spend(session, run):
         booked = {**(run.tokens or {}), **await ticket_view(session, bundle, run.work_item_id)}
-        return {**booked, **_on_its_subscription(run)}
+        return {**booked, **await _on_its_subscription(session, bundle, run)}
     if run.credential == RunCredential.SUBSCRIPTION.value:
         return await _book_subscription(session, bundle, run, settings)
     spend = Spend()
@@ -268,15 +270,24 @@ async def _book_subscription(session: Any, bundle: Any, run: Run, settings: Any)
     # are closed here, as for any run, or they would hold the work item's and the day's money.
     await release_run_key(session, bundle, run)
     await session.flush()
-    return {**run.tokens, **await ticket_view(session, bundle, item.id), **_on_its_subscription(run)}
+    view = await ticket_view(session, bundle, item.id)
+    return {**run.tokens, **view, **await _on_its_subscription(session, bundle, run)}
 
 
-def _on_its_subscription(run: Run) -> dict[str, str]:
+async def _on_its_subscription(session: Any, bundle: Any, run: Run) -> dict[str, str]:
     """`credential: subscription` for a run on its work owner's own subscription, in what `collect_spend`
-    returns the interpreter, a retry's included; nothing for any other run, whose answer is unchanged."""
-    if run.credential == RunCredential.SUBSCRIPTION.value:
-        return {"credential": RunCredential.SUBSCRIPTION.value}
-    return {}
+    returns the interpreter, a retry's included; nothing for any other run, whose answer is unchanged.
+
+    A lent subscription that stopped the run is recorded on its owner's account here, and `on_stop:
+    organisation` says they chose the organisation's gateway then (ADR 0303 §4): the interpreter runs the
+    stage again, which placement puts on the gateway. The run's result is on its row before its spend is
+    read (`post_result`, `_closed`)."""
+    if run.credential != RunCredential.SUBSCRIPTION.value:
+        return {}
+    said = {"credential": RunCredential.SUBSCRIPTION.value}
+    if await lent_subscriptions.note_stop(session, bundle.project.org_id, run):
+        said["on_stop"] = ORGANISATION
+    return said
 
 
 async def _claim_the_spend(session: Any, run: Run) -> bool:

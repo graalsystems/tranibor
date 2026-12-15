@@ -163,7 +163,9 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // 2026-12-15 (S95-15, ADR 0301): 4195 -> 4220 kB. 4202 measured on S95-16 at 4182: the page's frame, the keyboard's
 // guard (`lib/kept-focus.ts`), the organisation's setting and their English and French messages. No new dependency:
 // the two drawing libraries are not here, see below.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4220);
+// 2026-12-15 (S89-93, ADR 0303): 4220 -> 4240 kB. 4222 measured on the merge with main: where a person's AI account
+// serves, the organisation's switch for it and their English and French messages. No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4240);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

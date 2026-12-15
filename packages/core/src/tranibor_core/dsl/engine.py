@@ -379,6 +379,12 @@ class WorkflowEngine:
         target = self._default_state("on_question") or escalation or transition.from_
         return Decision(target, escalated=True, reason=reason)
 
+    def after_subscription_handed_over(self, transition: Transition, reason: str) -> Decision:
+        """A run its person's lent subscription stopped, where that person chose the organisation's gateway
+        then (ADR 0303 §4): the stage runs again from where it started, not as a failed attempt. Placement
+        reads the stop on the person's account and puts that run on the gateway."""
+        return Decision(transition.from_, retried=True, reason=reason)
+
     def _runs_by_itself(self, state: str) -> bool:
         """Whether a step a runner executes, an agent's or a job's, leaves `state`: a work item there starts
         it with nobody asked."""

@@ -16,9 +16,10 @@ from typing import Any
 
 import pytest
 from sqlalchemy import select
-from tranibor_api.db.models import Membership, Project, WorkItem
+from tranibor_api.db.models import WorkItem
 
 from .conftest import Fixture
+from .kits.work_owner import holds, switch_project_subscriptions
 from .test_placement import (
     BOB,
     PREFERRED,
@@ -30,29 +31,6 @@ from .test_placement import (
     _scene,
     _scene_policy,
 )
-
-
-async def _holds(item_id: str, user_id: str, state: str = "accepted") -> None:
-    """The person, a contributor of the organisation, holds the item as the gestures of S89-76 leave it."""
-    from tranibor_api.db.session import session_scope
-    from tranibor_core import utcnow
-
-    async with session_scope() as session:
-        item = await session.get(WorkItem, item_id)
-        assert item is not None
-        project = await session.get(Project, item.project_id)
-        assert project is not None
-        known = (
-            await session.execute(
-                select(Membership.id).where(
-                    Membership.user_id == user_id, Membership.org_id == project.org_id
-                )
-            )
-        ).first()
-        if known is None:
-            session.add(Membership(user_id=user_id, org_id=project.org_id, role="contributor"))
-        item.responsible_user_id, item.responsible_state = user_id, state
-        item.responsible_since, item.responsible_source = utcnow(), "claim"
 
 
 async def test_the_work_owner_is_the_accepted_responsible_person(setup: Fixture) -> None:
@@ -71,13 +49,13 @@ async def test_the_work_owner_is_the_accepted_responsible_person(setup: Fixture)
     nobody = await _prepared(setup, attempt=1)
     assert (nobody.work_owner_user_id, nobody.on_behalf_of) == (None, f"initiator:{ids['bob']}")
 
-    await _holds(setup.work_item_id, ids["ada"], "offered")
+    await holds(setup.work_item_id, ids["ada"], "offered")
     offered = await _prepared(setup, attempt=2)
     assert (offered.work_owner_user_id, offered.on_behalf_of) == (None, f"initiator:{ids['bob']}"), (
         "an offer is not consent"
     )
 
-    await _holds(setup.work_item_id, ids["ada"])
+    await holds(setup.work_item_id, ids["ada"])
     accepted = await _prepared(setup, attempt=3)
     assert accepted.work_owner_user_id == ids["ada"]
     assert accepted.on_behalf_of == f"responsible:{ids['ada']}"
@@ -104,7 +82,7 @@ async def test_a_fan_out_child_is_owned_by_its_own_holder(setup: Fixture) -> Non
         personal_runner=PREFERRED,
         llm_security_analyzer=False,
     )
-    await _holds(setup.work_item_id, ids["ada"])
+    await holds(setup.work_item_id, ids["ada"])
     async with session_scope() as session:
         parent = await session.get(WorkItem, setup.work_item_id)
         assert parent is not None
@@ -122,7 +100,7 @@ async def test_a_fan_out_child_is_owned_by_its_own_holder(setup: Fixture) -> Non
         session.add_all(children.values())
         await session.flush()
         child_ids = {key: str(child.id) for key, child in children.items()}
-    await _holds(child_ids["CHILD-2"], ids["bob"])
+    await holds(child_ids["CHILD-2"], ids["bob"])
 
     async def run_of(child: str) -> Any:
         from tranibor_api.db.models import Run
@@ -155,7 +133,7 @@ async def test_the_owner_and_the_subject_come_from_one_reading_of_the_holder(
         personal_runner=PREFERRED,
         llm_security_analyzer=False,
     )
-    await _holds(setup.work_item_id, ids["ada"])
+    await holds(setup.work_item_id, ids["ada"])
     real, calls = responsibility.why_not_hold, []
 
     async def flipping(*args: Any, **kwargs: Any) -> str | None:
@@ -171,24 +149,6 @@ async def test_the_owner_and_the_subject_come_from_one_reading_of_the_holder(
 # ───────────────────────── S89-82: where a shared project's step runs ─────────────────────────
 
 
-async def _switch(setup: Fixture, on: bool | None) -> None:
-    """The organisation's switch `project_subscriptions` (ADR 0248 §6): on, off, or absent (off)."""
-    from tranibor_api.db.models import Organization, Project
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope() as session:
-        project = await session.get(Project, setup.project_id)
-        assert project is not None
-        org = await session.get(Organization, project.org_id)
-        assert org is not None
-        settings = {
-            key: value for key, value in (org.settings or {}).items() if key != "project_subscriptions"
-        }
-        if on is not None:
-            settings["project_subscriptions"] = on
-        org.settings = settings
-
-
 async def _shared(setup: Fixture, policy: dict[str, Any], **runners: str | None) -> dict[str, str]:
     """A team's project, started by Bob, whose accepted holder is Ada; the switch on."""
     ids = await _scene(
@@ -198,8 +158,8 @@ async def _shared(setup: Fixture, policy: dict[str, Any], **runners: str | None)
         llm_security_analyzer=False,
         **{"ada_runner": runners.get("ada"), "bob_runner": runners.get("bob")},
     )
-    await _holds(setup.work_item_id, ids["ada"])
-    await _switch(setup, True)
+    await holds(setup.work_item_id, ids["ada"])
+    await switch_project_subscriptions(setup, True)
     return ids
 
 
@@ -256,11 +216,11 @@ async def test_nobody_accepted_has_no_work_owner(setup: Fixture) -> None:
         personal_runner=REQUIRED,
         llm_security_analyzer=False,
     )
-    await _switch(setup, True)
+    await switch_project_subscriptions(setup, True)
 
     for held in (None, "offered"):
         if held:
-            await _holds(setup.work_item_id, ids["ada"], held)
+            await holds(setup.work_item_id, ids["ada"], held)
         error = await _refused(setup, attempt=1)
         assert "no_work_owner" in str(error), str(error)
         assert "take charge of it, accept it, and rerun the stage" in str(error), str(error)
@@ -313,29 +273,29 @@ async def test_a_subscription_outside_a_personal_space_needs_the_organisation_sw
     from tranibor_orchestrator.config import reset_settings_cache
 
     ids = await _shared(setup, REQUIRED, ada="online", bob=None)
-    await _switch(setup, None)
-    for off in (None, False, "enabled"):  # absent, off, and a value that is not exactly `true`
-        await _switch(setup, off)  # type: ignore[arg-type]
+    await switch_project_subscriptions(setup, None)
+    for off in (None, False, "enabled"):  # absent, off, and a value that is none of its choices
+        await switch_project_subscriptions(setup, off)
         error = await _refused(setup, attempt=1)
         assert "project_subscriptions_off" in str(error), str(error)
         await _no_run(setup)
     await _scene_policy(setup, PREFERRED)
-    await _switch(setup, False)
+    await switch_project_subscriptions(setup, False)
     assert (await _prepared(setup, attempt=2)).executed_at == "platform"
 
     await _scene_policy(setup, REQUIRED)
-    await _switch(setup, True)
+    await switch_project_subscriptions(setup, True)
     on = await _prepared(setup, attempt=3)
     assert (on.executed_at, on.credential) == (f"outpost:{ids['ada_runner']}", "subscription")
 
     # In a personal installation: no policy written, the posture's `required` and `subscription`.
-    await _switch(setup, False)
+    await switch_project_subscriptions(setup, False)
     await _scene_policy(setup, None)
     monkeypatch.setenv("TRANIBOR_ENV", "personal")
     reset_settings_cache()
     error = await _refused(setup, attempt=4)
     assert "project_subscriptions_off" in str(error), str(error)
-    await _switch(setup, True)
+    await switch_project_subscriptions(setup, True)
     posture = await _prepared(setup, attempt=5)
     assert (posture.executed_at, posture.credential) == (f"outpost:{ids['ada_runner']}", "subscription")
 
@@ -350,7 +310,7 @@ async def test_a_personal_spaces_own_run_needs_no_switch(setup: Fixture) -> None
         personal_runner=REQUIRED,
         llm_security_analyzer=False,
     )
-    await _switch(setup, None)
+    await switch_project_subscriptions(setup, None)
     run = await _prepared(setup)
     assert (run.executed_at, run.credential) == (f"outpost:{ids['ada_runner']}", "subscription")
 
@@ -373,7 +333,7 @@ async def test_an_item_handed_over_while_its_run_is_placed_places_no_run_for_the
         personal_runner=PREFERRED,
         llm_security_analyzer=False,
     )
-    await _holds(setup.work_item_id, ids["ada"])
+    await holds(setup.work_item_id, ids["ada"])
     real = stage.place_run
     handed = False
 
@@ -382,7 +342,7 @@ async def test_an_item_handed_over_while_its_run_is_placed_places_no_run_for_the
         placement = await real(*args, **kwargs)
         if not handed:
             handed = True
-            await _holds(setup.work_item_id, ids["bob"])
+            await holds(setup.work_item_id, ids["bob"])
         return placement
 
     monkeypatch.setattr(stage, "place_run", placed_then_handed_over)

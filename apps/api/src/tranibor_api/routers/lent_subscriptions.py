@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The model subscription a person lends to the platform's executors (ADR 0297, S89-91).
+"""The model subscription a person lends to the platform's executors (ADR 0297, S89-91; ADR 0303, S89-93).
 
-`GET /me/lent-subscriptions`, `PUT` and `DELETE /me/lent-subscriptions/{provider}`: the person says, in their
-own account, that their own runs may run on the platform's executors with their own subscription, and takes
-it back there. Where the operator did not turn it on (`TRANIBOR_LENT_SUBSCRIPTIONS`) lending answers 404
-before it reads a body, and so do the two others, but for a person whose token is still sealed from a time
-it was on: they are told so and may take it back (ADR 0297 §4). No route returns, logs or repeats the value, a
-refusal included.
+`GET /me/lent-subscriptions`, `PUT`, `PATCH` and `DELETE /me/lent-subscriptions/{provider}`: the person says,
+in their own account, that their own runs may run on the platform's executors with their own subscription,
+where it serves, what follows a run it stops, and takes it back there. Where the operator did not turn it on
+(`TRANIBOR_LENT_SUBSCRIPTIONS`) lending and choosing answer 404 before they read a body, and so do the two
+others, but for a person whose token is still sealed from a time it was on: they are told so and may take it
+back (ADR 0297 §4). No route returns, logs or repeats the value, a refusal included.
 """
 
 from __future__ import annotations
@@ -19,7 +19,14 @@ from fastapi import APIRouter, Depends, Path, Query, Response, status
 from ..decision_session import require_person_session
 from ..deps import Db, Me
 from ..freshness import require_fresh_authentication
-from ..schemas.lent_subscriptions import LentSubscriptionValue, MyLentSubscription, MyLentSubscriptionList
+from ..schemas.lent_subscriptions import (
+    LentSubscriptionChoice,
+    LentSubscriptionProject,
+    LentSubscriptionStop,
+    LentSubscriptionValue,
+    MyLentSubscription,
+    MyLentSubscriptionList,
+)
 from ..services import lent_subscriptions as service
 
 
@@ -35,6 +42,7 @@ router = APIRouter(tags=["session"])
 
 Provider = Annotated[str, Path(pattern=r"^[a-z][a-z0-9-]{0,62}$")]
 Org = Annotated[str, Query(min_length=1, max_length=63)]
+CHOOSING = "choosing where the subscription you lent serves"
 LENDING = "lending your own subscription to the platform's executors"
 WITHDRAWING = "withdrawing the subscription you lent"
 
@@ -45,7 +53,26 @@ def _aware(moment: datetime | None) -> datetime | None:
 
 
 def _state(state: service.LentState) -> MyLentSubscription:
-    return MyLentSubscription(provider=state.provider, lent=state.lent, updated_at=_aware(state.updated_at))
+    stopped_at = _aware(state.stopped_at)
+    return MyLentSubscription(
+        provider=state.provider,
+        lent=state.lent,
+        updated_at=_aware(state.updated_at),
+        choice=LentSubscriptionChoice(
+            serves=state.serves, projects=list(state.projects), on_stop=state.on_stop
+        )
+        if state.lent
+        else None,
+        stopped=LentSubscriptionStop.model_validate({"reason": state.stopped_reason, "at": stopped_at})
+        if state.stopped_reason and stopped_at
+        else None,
+    )
+
+
+def _chosen(choice: LentSubscriptionChoice) -> service.Chosen:
+    return service.Chosen(
+        serves=choice.serves, projects=tuple(dict.fromkeys(choice.projects)), on_stop=choice.on_stop
+    )
 
 
 @router.get(
@@ -54,7 +81,16 @@ def _state(state: service.LentState) -> MyLentSubscription:
 async def list_my_lent_subscriptions(org: Org, session: Db, principal: Me) -> MyLentSubscriptionList:
     """Switched off, only what the caller still has sealed here, and 404 when that is nothing."""
     states = await service.mine(session, principal, org)
-    return MyLentSubscriptionList(open=service.served(), items=[_state(state) for state in states])
+    switch, projects = await service.in_projects(session, principal, org)
+    return MyLentSubscriptionList(
+        open=service.served(),
+        items=[_state(state) for state in states],
+        in_projects=switch,
+        projects=[
+            LentSubscriptionProject.model_validate({"slug": p.slug, "name": p.name, "refused": p.refused})
+            for p in projects
+        ],
+    )
 
 
 @router.put(
@@ -70,7 +106,23 @@ async def lend_my_subscription(
     swapped from a workstation left open, and never by a token or a machine account (ADR 0297 §3)."""
     require_person_session(principal, LENDING)
     require_fresh_authentication(principal, service.FRESH_MINUTES, gesture=LENDING)
-    return _state(await service.lend(session, principal, org, provider, body.value))
+    chosen = _chosen(body.choice) if body.choice is not None else None
+    return _state(await service.lend(session, principal, org, provider, body.value, chosen))
+
+
+@router.patch(
+    "/me/lent-subscriptions/{provider}",
+    response_model=MyLentSubscription,
+    operation_id="chooseMyLentSubscription",
+    dependencies=[Depends(_served)],
+)
+async def choose_my_lent_subscription(
+    provider: Provider, org: Org, body: LentSubscriptionChoice, session: Db, principal: Me
+) -> MyLentSubscription:
+    """A person's session, as for lending; no fresh authentication: it changes which of their own runs their
+    own subscription serves, and neither shows nor swaps the token."""
+    require_person_session(principal, CHOOSING)
+    return _state(await service.choose(session, principal, org, provider, _chosen(body)))
 
 
 @router.delete(

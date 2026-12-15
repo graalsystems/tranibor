@@ -4211,6 +4211,24 @@ tranibor items list billing-api
 tranibor runs tail <run-id>        # live ACP log over SSE
 ```
 
+### My AI accounts
+
+Where the deployment serves it ([Deployment](deployment.md), `global.lentSubscriptions`), **My account**, **My AI
+accounts** connects your own Claude subscription to your own runs ([ADR 0303](adr/0303-a-person-chooses-where-the-subscription-they-lent-serves.md)):
+
+1. On your machine, run `claude setup-token` and sign in: it prints a token that lasts a year.
+2. Paste it and press **Connect**. It is sealed, never shown again, and used for nobody else's runs. **Withdraw** takes
+   it back; **Replace** puts a new one in its place.
+3. Say what it is for: **My personal space only**, **My personal space and the projects I choose**, or **All my runs**. A
+   run is yours in your personal space, and in a project when you took charge of its work item. The last two need an
+   organisation administrator to have allowed it, in **Administration**, **Personal AI accounts**. A project that masks
+   secrets or personal data is named there when your account does not serve it.
+4. Say what follows when it stops answering (its limit is reached, or the token expired): **Stop and ask me**, or
+   **Continue on the organisation's model**, which spends the organisation's budget. The page shows the last stop.
+
+The choice applies to the runs that start from then on. A run that used your subscription shows `platform` and
+`subscription` beside its credential; one that did not says why in its `placement.decided` line.
+
 ### Linked accounts
 
 A member links their own accounts on code forges (ADR 0161): **My account**, **Linked forge accounts**, **Link**

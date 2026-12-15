@@ -189,6 +189,7 @@ import type {
   ConnectorMemberSecrets,
   MyConnectorSecretField,
   MyConnectorSecretList,
+  LentSubscriptionChoice,
   MyLentSubscription,
   MyLentSubscriptionList,
   EventProposal,
@@ -1374,10 +1375,16 @@ export const api = {
    */
   myLentSubscriptions: (org: string) =>
     request<MyLentSubscriptionList>(`/me/lent-subscriptions?org=${encodeURIComponent(org)}`),
-  lendMySubscription: (provider: string, org: string, value: string) =>
+  lendMySubscription: (provider: string, org: string, value: string, choice?: LentSubscriptionChoice) =>
     request<MyLentSubscription>(
       `/me/lent-subscriptions/${encodeURIComponent(provider)}?org=${encodeURIComponent(org)}`,
-      { method: "PUT", body: JSON.stringify({ value }) },
+      { method: "PUT", body: JSON.stringify({ value, choice }) },
+    ),
+  /** Where it serves and what follows a stop (ADR 0303), without giving the token again. */
+  chooseMyLentSubscription: (provider: string, org: string, choice: LentSubscriptionChoice) =>
+    request<MyLentSubscription>(
+      `/me/lent-subscriptions/${encodeURIComponent(provider)}?org=${encodeURIComponent(org)}`,
+      { method: "PATCH", body: JSON.stringify(choice) },
     ),
   withdrawMySubscription: (provider: string, org: string) =>
     request<void>(

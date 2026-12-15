@@ -242,6 +242,20 @@ export const admin = {
   "admin.startWorkflows.label": "Who a discussion may start for",
   "admin.startWorkflows.save": "Save starting workflows",
   "admin.startWorkflows.saved": "Starting workflows saved",
+  "admin.personalAccounts.title": "Personal AI accounts",
+  "admin.personalAccounts.intro":
+    "Whether the AI subscription a member connected in their account may serve their own runs in projects. It always serves their personal space, and never another person's runs.",
+  "admin.personalAccounts.label": "Personal accounts in projects",
+  "admin.personalAccounts.option.off": "Not in projects",
+  "admin.personalAccounts.option.unmasked": "In projects that mask nothing",
+  "admin.personalAccounts.option.every": "In every project",
+  "admin.personalAccounts.meaning.off": "Runs in projects use the organisation's gateway.",
+  "admin.personalAccounts.meaning.unmasked":
+    "These runs call the provider directly: no masking of secrets or personal data, no spend counted here. Projects that mask either (secrets are masked by default) keep their runs on the gateway.",
+  "admin.personalAccounts.meaning.every":
+    "These runs call the provider directly, with no masking of secrets or personal data and no spend counted here, in projects that mask them too. A policy ceiling that requires masking still keeps them on the gateway.",
+  "admin.personalAccounts.save": "Save personal accounts",
+  "admin.personalAccounts.saved": "Personal accounts saved",
   "admin.artifactsSharing.title": "Sharing artifacts",
   "admin.artifactsSharing.intro": "What a member may share, with others in the organisation, of what Ask wrote for them. It is read at every share and at every read: turning it down stops what was shared before, and who it was shared with is kept.",
   "admin.artifactsSharing.label": "Members may share",

@@ -6,30 +6,45 @@ printed in their account. The value is sealed by the secret store under the pers
 (`user/<user id>/subscription/<provider>`, `secret_store.lent_subscription_name`), by the one write that
 takes a subscription shape (`put_lent_subscription`), and no route reads it back.
 
-Two readers, both on the workers' side: placement asks which providers a run's work owner lent
-(`lent_providers`, the store's metadata, never a value), and the activity that starts a run opens the token
-of that run's work owner (`token_for`). Never the initiator's, never another member's, never a project's.
+What they chose for it stands beside it (`lent_accounts`, ADR 0303): where it serves, what follows a run it
+stopped, and the last stop, which the workers write (`note_stop`). An account with no row serves its person's
+own space only.
 
-Off unless the operator turns it on (`TRANIBOR_LENT_SUBSCRIPTIONS`): nothing can be lent, `lent_providers` is
+Two readers, both on the workers' side: placement asks what a run's work owner lent and chose
+(`lent_choices`, never a value), and the activity that starts a run opens the token of that run's work owner
+(`token_for`). Never the initiator's, never another member's, never a project's.
+
+Off unless the operator turns it on (`TRANIBOR_LENT_SUBSCRIPTIONS`): nothing can be lent, `lent_choices` is
 empty and `token_for` is None. A token sealed while it was on stays its owner's to see and to withdraw.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Final
+from datetime import UTC, datetime
+from typing import Any, Final, cast
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_core.lent_choice import ON_STOP, ORGANISATION, PROJECTS, SERVES, LentChoice, OnStop, Serves
+from tranibor_core.placement import BACKEND_PROVIDERS, PLATFORM
+from tranibor_core.policy_ceiling import clamp, guards_model_calls, requires_guarded_calls
+from tranibor_core.project_subscriptions_switch import (
+    EVERY_PROJECT,
+    OrgProjectSubscriptions,
+    org_project_subscriptions,
+)
 from tranibor_core.redaction import remember_secret
 from tranibor_core.secrets import SecretNotFound
 from tranibor_core.subscription_credentials import LENT_TOKEN_SHAPES
+from tranibor_core.subscription_stop import SUBSCRIPTION_STOPS
 
 from ..audit import record
 from ..config import get_settings
-from ..db.models import Organization
+from ..db.models import LentAccount, Organization, PolicyDef, Project, Run
 from ..errors import ApiError, conflict, not_found, unprocessable
-from ..rbac import Principal
+from ..rbac import Permission, Principal
 from ..secret_store import (
     NotALentSubscription,
     SecretStoreUnavailable,
@@ -47,11 +62,36 @@ FRESH_MINUTES: Final = 15
 
 @dataclass(frozen=True, slots=True)
 class LentState:
-    """What a person is told of a subscription of theirs: whether it is lent and since when. Never a value."""
+    """What a person is told of a subscription of theirs: whether it is lent and since when, what they chose
+    for it and what last stopped it. Never a value."""
 
     provider: str
     lent: bool
     updated_at: datetime | None = None
+    serves: Serves = "personal"
+    #: The slugs of the projects named that still exist.
+    projects: tuple[str, ...] = ()
+    on_stop: OnStop = "ask"
+    stopped_reason: str | None = None
+    stopped_at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Chosen:
+    """What a person asks of a subscription they lend, projects by slug."""
+
+    serves: Serves
+    projects: tuple[str, ...] = ()
+    on_stop: OnStop = "ask"
+
+
+@dataclass(frozen=True, slots=True)
+class Choosable:
+    """A project a person may choose, and why its masking keeps a lent subscription out of it."""
+
+    slug: str
+    name: str
+    refused: str | None = None
 
 
 def served() -> bool:
@@ -87,10 +127,113 @@ async def _own_organisation(session: AsyncSession, principal: Principal, org: st
 async def _states(session: AsyncSession, org_id: str, user_id: str) -> list[LentState]:
     names = {provider: lent_subscription_name(user_id, provider) for provider in PROVIDERS}
     metas = await get_secret_store().meta(session, org_id, list(names.values()))
-    return [
-        LentState(provider, name in metas, metas[name].rotated_at if name in metas else None)
-        for provider, name in names.items()
-    ]
+    chosen = await _accounts(session, org_id, user_id)
+    slugs = await _slugs(session, org_id, [p for row in chosen.values() for p in row.project_ids])
+    states: list[LentState] = []
+    for provider, name in names.items():
+        if name not in metas:
+            states.append(LentState(provider, False))
+            continue
+        choice = _choice(chosen.get(provider))
+        states.append(
+            LentState(
+                provider,
+                True,
+                metas[name].rotated_at,
+                serves=choice.serves,
+                projects=tuple(sorted(slugs[p] for p in choice.project_ids if p in slugs)),
+                on_stop=choice.on_stop,
+                stopped_reason=choice.stopped_reason,
+                stopped_at=choice.stopped_at,
+            )
+        )
+    return states
+
+
+def _aware(moment: datetime | None) -> datetime | None:
+    """SQLite reads a date back without its zone; every date of these rows is UTC."""
+    return moment if moment is None or moment.tzinfo is not None else moment.replace(tzinfo=UTC)
+
+
+async def _accounts(session: AsyncSession, org_id: str, user_id: str) -> dict[str, LentAccount]:
+    """What this person chose in this organisation, by provider: their rows and nobody else's."""
+    rows = (
+        await session.execute(
+            select(LentAccount).where(LentAccount.org_id == org_id, LentAccount.user_id == user_id)
+        )
+    ).scalars()
+    return {row.provider: row for row in rows}
+
+
+async def _slugs(session: AsyncSession, org_id: str, ids: Sequence[str]) -> dict[str, str]:
+    if not ids:
+        return {}
+    found = await session.execute(
+        select(Project.id, Project.slug).where(Project.org_id == org_id, Project.id.in_(ids))
+    )
+    return {str(key): str(slug) for key, slug in found.tuples()}
+
+
+def _choice(row: LentAccount | None) -> LentChoice:
+    """A row as placement reads it; none, or a word this version does not know, is the narrowest choice."""
+    if row is None:
+        return LentChoice()
+    return LentChoice(
+        serves=cast(Serves, row.serves) if row.serves in SERVES else "personal",
+        project_ids=frozenset(row.project_ids or []),
+        on_stop=cast(OnStop, row.on_stop) if row.on_stop in ON_STOP else "ask",
+        stopped_reason=row.stopped_reason,
+        stopped_at=_aware(row.stopped_at),
+    )
+
+
+async def _readable(session: AsyncSession, principal: Principal, organisation: Organization) -> list[Project]:
+    """The organisation's projects the caller reads, by slug; never a personal space, theirs included (it is
+    always served)."""
+    from .personal_spaces import listed
+
+    rows = (
+        await session.execute(
+            select(Project).where(Project.org_id == organisation.id, listed()).order_by(Project.slug)
+        )
+    ).scalars()
+    return [row for row in rows if principal.can(Permission.PROJECT_READ, organisation.slug, row.slug)]
+
+
+async def in_projects(
+    session: AsyncSession, principal: Principal, org: str
+) -> tuple[OrgProjectSubscriptions | None, list[Choosable]]:
+    """What the organisation's administrator decided for projects, and the projects the caller may choose,
+    each with why its masking keeps a lent subscription out (ADR 0303 §3). Nothing to choose while it is
+    off, and where the deployment serves no lent subscription."""
+    from .definitions import ceiling_of, policy_model
+
+    organisation = await _own_organisation(session, principal, org)
+    switch = org_project_subscriptions(organisation.settings)
+    if switch is None or not served():
+        return switch, []
+    projects = await _readable(session, principal, organisation)
+    ceiling = ceiling_of(organisation)
+    policies = {
+        row.project_id: row
+        for row in (
+            await session.execute(
+                select(PolicyDef)
+                .where(PolicyDef.project_id.in_([p.id for p in projects]), PolicyDef.is_active.is_(True))
+                .order_by(PolicyDef.version)
+            )
+        ).scalars()
+    }
+
+    def refused(project: Project) -> str | None:
+        policy, _ = clamp(policy_model(policies.get(project.id)), ceiling)
+        if not guards_model_calls(policy):
+            return None
+        if requires_guarded_calls(ceiling):
+            return "masking_required"
+        return None if switch == EVERY_PROJECT else "masked"
+
+    return switch, [Choosable(p.slug, p.name, refused(p)) for p in projects]
 
 
 async def mine(session: AsyncSession, principal: Principal, org: str) -> list[LentState]:
@@ -106,8 +249,88 @@ async def mine(session: AsyncSession, principal: Principal, org: str) -> list[Le
     return kept
 
 
-async def lend(session: AsyncSession, principal: Principal, org: str, provider: str, value: str) -> LentState:
-    """The caller lends, or replaces, their own token. Sealed, audited by provider, never returned."""
+async def _choose(
+    session: AsyncSession,
+    principal: Principal,
+    organisation: Organization,
+    provider: str,
+    chosen: Chosen | None,
+    *,
+    again: bool,
+) -> None:
+    """Write the caller's choice; `chosen` None keeps the one they made, or makes the narrowest. `again`: the
+    token was just lent or replaced, so what stopped the one before says nothing of it."""
+    row = (await _accounts(session, organisation.id, principal.user_id)).get(provider)
+    if row is None:
+        row = LentAccount(
+            org_id=organisation.id,
+            user_id=principal.user_id,
+            provider=provider,
+            serves="personal",
+            project_ids=[],
+            on_stop="ask",
+        )
+        session.add(row)
+    if chosen is not None:
+        if (chosen.serves == PROJECTS) != bool(chosen.projects):
+            raise unprocessable("`projects` names at least one project with `serves: projects`, else none")
+        ids: dict[str, str] = {}
+        if chosen.projects:
+            ids = {p.slug: p.id for p in await _readable(session, principal, organisation)}
+            if unknown := sorted(set(chosen.projects) - set(ids)):
+                raise unprocessable(f"no project `{unknown[0]}` you can read in {organisation.slug}")
+        row.serves = chosen.serves
+        row.project_ids = sorted({ids[slug] for slug in chosen.projects})
+        row.on_stop = chosen.on_stop
+    if again:
+        row.stopped_reason = None
+        row.stopped_at = None
+    await session.flush()
+
+
+async def _state(session: AsyncSession, org_id: str, user_id: str, provider: str) -> LentState:
+    return next(state for state in await _states(session, org_id, user_id) if state.provider == provider)
+
+
+async def choose(
+    session: AsyncSession, principal: Principal, org: str, provider: str, chosen: Chosen
+) -> LentState:
+    """Where the subscription the caller lent serves, and what follows a stop. 404 when none is lent."""
+    require_served()
+    organisation = await _own_organisation(session, principal, org)
+    before = await _state(session, organisation.id, principal.user_id, _known(provider))
+    if not before.lent:
+        raise not_found("Lent subscription", provider)
+    await _choose(session, principal, organisation, provider, chosen, again=False)
+    after = await _state(session, organisation.id, principal.user_id, provider)
+    await record(
+        session,
+        principal,
+        "subscription.chosen",
+        org_id=organisation.id,
+        target_type="user",
+        target_id=principal.user_id,
+        provider=provider,
+        before=_audited(before),
+        after=_audited(after),
+    )
+    return after
+
+
+def _audited(state: LentState) -> dict[str, Any]:
+    return {"serves": state.serves, "projects": list(state.projects), "on_stop": state.on_stop}
+
+
+async def lend(
+    session: AsyncSession,
+    principal: Principal,
+    org: str,
+    provider: str,
+    value: str,
+    chosen: Chosen | None = None,
+) -> LentState:
+    """The caller lends, or replaces, their own token. Sealed, audited by provider, never returned. A choice
+    that cannot be kept is refused before anything is sealed."""
     organisation = await _own_organisation(session, principal, org)
     _known(provider)
     if len(value) > MAX_VALUE:
@@ -116,6 +339,7 @@ async def lend(session: AsyncSession, principal: Principal, org: str, provider: 
     seal = getattr(store, "put_lent_subscription", None)
     if seal is None:
         raise conflict("this deployment's secret store cannot hold a lent subscription")
+    await _choose(session, principal, organisation, provider, chosen, again=True)
     try:
         meta = await seal(session, organisation.id, principal.user_id, provider, value)
     except NotALentSubscription as refusal:
@@ -132,8 +356,9 @@ async def lend(session: AsyncSession, principal: Principal, org: str, provider: 
         target_id=principal.user_id,
         provider=provider,
         version=meta.version,
+        **({} if chosen is None else {"serves": chosen.serves, "on_stop": chosen.on_stop}),
     )
-    return LentState(provider, True, meta.rotated_at)
+    return await _state(session, organisation.id, principal.user_id, provider)
 
 
 async def withdraw(session: AsyncSession, principal: Principal, org: str, provider: str) -> None:
@@ -144,6 +369,8 @@ async def withdraw(session: AsyncSession, principal: Principal, org: str, provid
     if not await get_secret_store().delete(session, organisation.id, name):
         require_served()
         raise not_found("Lent subscription", provider)
+    if (row := (await _accounts(session, organisation.id, principal.user_id)).get(provider)) is not None:
+        await session.delete(row)  # lent again, it starts from the narrowest choice
     await record(
         session,
         principal,
@@ -155,12 +382,44 @@ async def withdraw(session: AsyncSession, principal: Principal, org: str, provid
     )
 
 
-async def lent_providers(session: AsyncSession, org_id: str, user_id: str | None) -> frozenset[str]:
-    """The providers `user_id` lent a subscription of in this organisation, for placement: the store's
-    metadata, never a value. Empty for nobody, and where the deployment does not serve it."""
+async def lent_choices(session: AsyncSession, org_id: str, user_id: str | None) -> dict[str, LentChoice]:
+    """What `user_id` lent in this organisation, by provider, and what they chose for each, for placement:
+    never a value. Empty for nobody, and where the deployment does not serve it."""
     if not user_id or not served():
-        return frozenset()
-    return frozenset(state.provider for state in await _states(session, org_id, user_id) if state.lent)
+        return {}
+    names = {provider: lent_subscription_name(user_id, provider) for provider in PROVIDERS}
+    metas = await get_secret_store().meta(session, org_id, list(names.values()))
+    chosen = await _accounts(session, org_id, user_id)
+    return {provider: _choice(chosen.get(provider)) for provider, name in names.items() if name in metas}
+
+
+async def note_stop(session: AsyncSession, org_id: str, run: Run) -> bool:
+    """Record on its work owner's account that a run on their lent subscription was stopped by it, and say
+    whether they chose to go on with the organisation's gateway (ADR 0303 §4). False for any other run.
+
+    Idempotent: the moment is the run's end. A token lent again since the run started is not the one that was
+    stopped: nothing is recorded against it, and the stage may run again on it."""
+    reason = str((run.result or {}).get("reason") or "")
+    provider = BACKEND_PROVIDERS.get(run.backend or "")
+    if (
+        run.executed_at != PLATFORM
+        or run.credential != "subscription"
+        or reason not in SUBSCRIPTION_STOPS
+        or provider is None
+        or run.work_owner_user_id is None
+    ):
+        return False
+    row = (await _accounts(session, org_id, run.work_owner_user_id)).get(provider.value)
+    if row is None:
+        return False  # lent before there was a choice, or withdrawn since: its person is asked
+    name = lent_subscription_name(run.work_owner_user_id, provider.value)
+    meta = (await get_secret_store().meta(session, org_id, [name])).get(name)
+    lent_at, started_at = _aware(meta.rotated_at if meta else None), _aware(run.started_at)
+    if lent_at is None or started_at is None or lent_at <= started_at:
+        row.stopped_reason = reason
+        row.stopped_at = run.ended_at or datetime.now(UTC)
+        await session.flush()
+    return row.on_stop == ORGANISATION
 
 
 async def token_for(
@@ -185,10 +444,15 @@ __all__ = [
     "FRESH_MINUTES",
     "MAX_VALUE",
     "PROVIDERS",
+    "Choosable",
+    "Chosen",
     "LentState",
+    "choose",
+    "in_projects",
     "lend",
-    "lent_providers",
+    "lent_choices",
     "mine",
+    "note_stop",
     "require_served",
     "served",
     "token_for",

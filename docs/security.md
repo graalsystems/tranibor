@@ -1702,15 +1702,15 @@ the token is cut between two of them. Test: `packages/runner/tests/test_serve_tu
 ### A subscription a person lends to the platform's executors ([ADR 0297](adr/0297-a-person-may-lend-their-own-subscription-to-the-platform-s-executors-for-their-own-runs.md))
 
 Off unless the operator turns it on (`TRANIBOR_LENT_SUBSCRIPTIONS`, off by default in every posture). On, a
-person may paste what `claude setup-token` printed on a machine of theirs in *My account, My subscription*,
+person may paste what `claude setup-token` printed on a machine of theirs in *My account, My AI accounts*,
 so that the runs they are the work owner of may run on the platform's executors with it. The account's side
 is S89-91: it seals the token and opens it for nothing. S89-92, the run's side, opens it: placement, the
 start of a run of that person's, the executors. What holds the token, and what does not:
 
-- **Three routes, the person's own** (`apps/api/src/tranibor_api/routers/lent_subscriptions.py`):
-  `GET /me/lent-subscriptions?org=`, `PUT` and `DELETE /me/lent-subscriptions/{provider}?org=`. While the
-  switch is off `PUT` answers 404, and so do the two others for whoever has nothing sealed; a person whose
-  token was sealed while it was on sees it (`open: false`) and withdraws it, no operator needed. Lending and withdrawing take a person's session (403
+- **Four routes, the person's own** (`apps/api/src/tranibor_api/routers/lent_subscriptions.py`):
+  `GET /me/lent-subscriptions?org=`, `PUT`, `PATCH` and `DELETE /me/lent-subscriptions/{provider}?org=`. While the
+  switch is off `PUT` and `PATCH` answer 404, and so do the two others for whoever has nothing sealed; a person whose
+  token was sealed while it was on sees it (`open: false`) and withdraws it, no operator needed. Lending, choosing and withdrawing take a person's session (403
   `decision_requires_session` for an API token; a machine account is never a person in a session), and lending
   an authentication less than 15 minutes old (401 `step_up_required`). An organisation the caller is not a
   member of is a 404, and so is a provider whose token cannot be lent (`LENT_TOKEN_SHAPES`: `anthropic` only).
@@ -1730,20 +1730,29 @@ start of a run of that person's, the executors. What holds the token, and what d
   and neither a teammate nor an administrator can list or withdraw another person's. The one read of the
   value, `services.lent_subscriptions.token_for(org, user, provider)`, is for the start of a run of that
   user's, and answers nothing while the switch is off, for another user, for another provider and for another
-  organisation; `lent_providers` reads the store's metadata, never a value.
+  organisation; `lent_choices` reads the store's metadata and the person's choice, never a value.
 - **Withdrawn at once.** `DELETE` removes the sealed row; a second one is a 404.
-- **Placed by the policy's order, for the work owner alone** (S89-92, `tranibor_core.placement.decide`). A
-  run that stays on the platform goes on its work owner's lent subscription only where
-  `sandbox.personal_runner.credential` lists `subscription` before `gateway`, or alone; placement is told
-  which providers that person lent (the store's metadata), never the initiator's or a teammate's. A project
-  that is not a personal space also needs the organisation's `project_subscriptions`. Where the switch is
-  off placement reads nothing of it.
+- **Placed by its person's choice, for the work owner alone** (S89-92, S89-93, `tranibor_core.placement.decide`;
+  [ADR 0303](adr/0303-a-person-chooses-where-the-subscription-they-lent-serves.md) §2). A run that
+  stays on the platform goes on its work owner's lent subscription where that person chose it for the project
+  (`lent_accounts`, a table only its owner reads under row-level security); placement is told what that person lent
+  and chose, never the initiator's or a teammate's. Their own space is all an account serves until they choose more.
+  Where the switch is off placement reads nothing of it.
+- **In a project, only where the organisation's administrator said so, and unmasked knowingly** (ADR 0303 §3). Such a
+  run's model calls do not cross the gateway: its secrets are not masked (ADR 0084), its personal data neither masked nor blocked by the gateway
+  (`content.pii`, ADR 0257 §7), and its spend is not counted.
+  `project_subscriptions` is off by default; `unmasked_projects` leaves every project that masks on the gateway, and
+  `every_project` gives the masking up for these runs. A policy ceiling that requires either (`guardrails.secret_masking`,
+  `content.secrets: mask`, `content.pii`) keeps every run on the gateway, in personal spaces too, whatever the person and the switch say. Writing the switch
+  takes an organisation administrator (403 otherwise) and is audited.
 - **Opened by the activity that starts the run, for its executor only.** `start_run` reads the token by the
   run's recorded work owner and puts it in `StageJobSpec.subscription_token`, a field left out of every dump
   and print of the specification: it is in no workflow or activity payload, not in `StageInput`, not on the
   `runs` row, not in the specification's variables. No gateway key is minted beside it. Withdrawn, or the
   switch turned off, since the run was placed, the start is refused (`lent_subscription_withdrawn`,
-  `lent_subscriptions_off`) and the run is not moved to the organisation's gateway.
+  `lent_subscriptions_off`) and the run is not moved to the organisation's gateway. A run that started and was then
+  stopped by the vendor (its limit, a token refused) is followed by one on the gateway only where its person chose that
+  (`on_stop: organisation`, ADR 0303 §4).
 - **In the run's own Secret, for that run's runner.** Each executor writes it where it writes the run token
   (`lent-subscription` in the run's Kubernetes Secret for `k8s_job`, `tekton` and `agent_sandbox`, which seals
   it to the pod's key; a job secret for `aca`; docker's own environment for `local_docker`) and names
@@ -1755,7 +1764,8 @@ start of a run of that person's, the executors. What holds the token, and what d
   to nothing else, everything it sends scrubbed by the exact value.
 
 Test: `apps/api/tests/test_lent_subscriptions.py`; the page's card,
-`apps/web/tests/my-lent-subscription.test.tsx`; the run's side,
+`apps/web/tests/my-lent-subscription.test.tsx`; the administrator's, `apps/web/tests/org-personal-ai-accounts.test.tsx`;
+the table's row-level security, `apps/api/tests/test_rls_postgres.py`; the run's side,
 `packages/core/tests/test_placement_lent.py`, `apps/orchestrator/tests/test_lent_subscription_runs.py`,
 `packages/adapters/tests/test_lent_subscription_executors.py`,
 `packages/runner/tests/test_subscription_run.py::test_a_lent_run_runs_at_the_platform_s_executor_on_its_person_s_token`.

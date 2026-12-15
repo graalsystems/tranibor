@@ -19,6 +19,7 @@ with workflow.unsafe.imports_passed_through():
     from tranibor_core import WorkflowEngine
     from tranibor_core.decision_ledger import declares_a_confidence
     from tranibor_core.gates import unchanged_run
+    from tranibor_core.lent_choice import ORGANISATION
     from tranibor_core.run_stop import STOPPED_BY_A_PERSON, stopped_by_a_person
     from tranibor_core.subscription_stop import stopped_on_its_subscription, subscription_question
 
@@ -39,6 +40,7 @@ from ..interpreter import (
     IDENTICAL_FAILURE_ESCALATES,
     RUN_STOPPED_GOES_TO_A_PERSON,
     STORED_DOCUMENT,
+    SUBSCRIPTION_HANDS_OVER,
     SUBSCRIPTION_NEVER_RETRIES,
     SUBSCRIPTION_OUTSIDE_THE_WORK_ITEM_BUDGET,
     SUSPEND_AROUND_HUMAN,
@@ -174,6 +176,7 @@ class StagesMixin(InterpreterBase):
         self.last_run = run_id  # `system` transitions evaluate their gates on this run
         # What the stage answered: the next selection reads it (S48-01). Taken from the result the
         # activity returned, so a replay reads the same values.
+        chose_this_step = self.last_outputs
         self.last_outputs = result.outputs.model_dump(mode="json", exclude_none=True) or None
 
         outcomes = await self._gates(params, transition, run_id)
@@ -190,7 +193,8 @@ class StagesMixin(InterpreterBase):
         # meet the same, and the organisation's gateway is not the person's to spend. The condition first,
         # `patched` next: a history without such a result never asks.
         if stopped_on_its_subscription(as_it_ended) and workflow.patched(SUBSCRIPTION_NEVER_RETRIES):
-            return await self._subscription_stopped(params, engine, transition, as_it_ended, run_id)
+            handed = self._handed_over(engine, transition, as_it_ended, spend, chose_this_step)
+            return handed or await self._subscription_stopped(params, engine, transition, as_it_ended, run_id)
         if (
             result.reason == "budget"
             and result.status is not StageStatus.DONE
@@ -302,6 +306,29 @@ class StagesMixin(InterpreterBase):
                 }
             )
         return result
+
+    def _handed_over(
+        self,
+        engine: WorkflowEngine,
+        transition: Any,
+        result: StageResult,
+        spend: dict[str, Any],
+        chose_this_step: dict[str, Any] | None,
+    ) -> Any:
+        """The stage runs again at once where its person chose the organisation's gateway for the subscription
+        they lent (ADR 0303 §4, what `collect_spend` answers); placement puts that run on the gateway. The
+        attempt is given back: the stage did not fail. So are the outputs that chose this step among the
+        state's transitions (`when`): the stopped run's, usually none, would choose another. None where its
+        person is asked instead. The condition first, `patched` next."""
+        if spend.get("on_stop") != ORGANISATION or not workflow.patched(SUBSCRIPTION_HANDS_OVER):
+            return None
+        key = transition.key
+        self.attempt_resets[key] = min(self.attempt_resets[key] + 1, self.attempts[key])
+        self.failure_signatures.pop(key, None)  # the next run is on another credential
+        self.last_outputs = chose_this_step
+        return engine.after_subscription_handed_over(
+            transition, f"{result.reason}: the stage runs again on the organisation's gateway"
+        )
 
     async def _subscription_stopped(
         self,

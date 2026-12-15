@@ -387,20 +387,40 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.accountPage.tokens": "Jetons d'accès", // lang: fr-ok
   "shell.accountPage.connectorSecrets": "Secrets de connecteur", // lang: fr-ok
   "shell.accountPage.linkedAccounts": "Comptes liés", // lang: fr-ok
-  "shell.lentSubscription.title": "Mon abonnement", // lang: fr-ok
+  "shell.lentSubscription.title": "Mes comptes IA", // lang: fr-ok
   "shell.lentSubscription.intro":
-    "Les exécutions dont vous êtes responsable peuvent tourner sur les exécuteurs de la plateforme avec votre abonnement Claude. Lancez `claude setup-token` sur votre machine et collez ce qu'il affiche. Le jeton est scellé, ne s'affiche plus jamais, ne sert qu'à vos propres exécutions, et vous pouvez le retirer ici.", // lang: fr-ok
+    "Connectez votre abonnement Claude : la plateforme l'utilise pour vos propres exécutions, sur ses exécuteurs, et pour celles de personne d'autre. Lancez `claude setup-token` sur votre machine et collez ce qu'il affiche. Ces exécutions appellent Claude directement : la plateforme n'y masque ni les secrets ni les données personnelles, et n'en compte pas la dépense. Le jeton est scellé et ne s'affiche plus jamais ; vous pouvez le retirer ici.", // lang: fr-ok
   "shell.lentSubscription.closed":
-    "Le prêt est désactivé sur ce déploiement : le jeton est toujours scellé et aucune exécution ne démarre dessus. Vous pouvez le retirer.", // lang: fr-ok
-  "shell.lentSubscription.lentSince": "Prêté depuis le {when}", // lang: fr-ok
-  "shell.lentSubscription.notLent": "Non prêté", // lang: fr-ok
+    "Les abonnements personnels sont désactivés sur ce déploiement : le jeton est toujours scellé et aucune exécution ne démarre dessus. Vous pouvez le retirer.", // lang: fr-ok
+  "shell.lentSubscription.lentSince": "Connecté depuis le {when}", // lang: fr-ok
+  "shell.lentSubscription.notLent": "Non connecté", // lang: fr-ok
   "shell.lentSubscription.tokenFor": "Jeton de votre abonnement {subscription}", // lang: fr-ok
-  "shell.lentSubscription.lend": "Prêter", // lang: fr-ok
+  "shell.lentSubscription.lend": "Connecter", // lang: fr-ok
   "shell.lentSubscription.replace": "Remplacer", // lang: fr-ok
   "shell.lentSubscription.withdraw": "Retirer", // lang: fr-ok
   "shell.lentSubscription.sealed": "Scellé. Il ne s'affiche plus.", // lang: fr-ok
   "shell.lentSubscription.withdrawQuestion":
-    "Retirer l'abonnement {subscription} que vous avez prêté ? Plus aucune de vos exécutions ne démarrera dessus.", // lang: fr-ok
+    "Retirer votre abonnement {subscription} ? Plus aucune de vos exécutions ne démarrera dessus.", // lang: fr-ok
+  "shell.aiAccounts.serves.legend": "L'utiliser pour", // lang: fr-ok
+  "shell.aiAccounts.serves.personal": "Mon espace personnel seulement", // lang: fr-ok
+  "shell.aiAccounts.serves.projects": "Mon espace personnel et les projets que je choisis", // lang: fr-ok
+  "shell.aiAccounts.serves.all": "Toutes mes exécutions", // lang: fr-ok
+  "shell.aiAccounts.serves.mine":
+    "Une exécution est la vôtre dans votre espace personnel et, dans un projet, quand vous êtes responsable de sa tâche.", // lang: fr-ok
+  "shell.aiAccounts.projectsOff":
+    "Votre organisation n'autorise pas les comptes IA personnels dans les projets. Un administrateur le change dans Administration, Comptes IA personnels.", // lang: fr-ok
+  "shell.aiAccounts.projects": "Projets", // lang: fr-ok
+  "shell.aiAccounts.masked":
+    "Non utilisé dans {projects} : les secrets ou les données personnelles y sont masqués par la passerelle de l'organisation, que votre compte n'emprunte pas.", // lang: fr-ok
+  "shell.aiAccounts.onStop.label": "Quand il ne répond plus (limite atteinte, jeton expiré)", // lang: fr-ok
+  "shell.aiAccounts.onStop.ask": "Arrêter et me demander", // lang: fr-ok
+  "shell.aiAccounts.onStop.organisation": "Continuer sur le modèle de l'organisation", // lang: fr-ok
+  "shell.aiAccounts.stopped.limit": "Il a atteint sa limite d'utilisation le {when}.", // lang: fr-ok
+  "shell.aiAccounts.stopped.signedOut":
+    "Claude a refusé le jeton le {when} : relancez `claude setup-token` et remplacez-le.", // lang: fr-ok
+  "shell.aiAccounts.save": "Enregistrer le choix", // lang: fr-ok
+  "shell.aiAccounts.saved":
+    "Enregistré. Cela s'applique aux exécutions qui démarrent à partir de maintenant.", // lang: fr-ok
   "shell.accountPage.roles": "Rôles", // lang: fr-ok
   "shell.accountPage.preferences": "Préférences", // lang: fr-ok
   "shell.accountPage.title": "Mon compte", // lang: fr-ok

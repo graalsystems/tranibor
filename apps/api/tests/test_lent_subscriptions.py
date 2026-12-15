@@ -35,6 +35,9 @@ SECOND = "sk-ant-oat01-" + "Wz8" * 30  # gitleaks:allow
 CAROLS = "sk-ant-oat01-" + "Cx2" * 30  # gitleaks:allow
 REFRESH = "sk-ant-ort01-" + "Rf5" * 30  # gitleaks:allow
 API_KEY = "sk-ant-api03-" + "Kp9" * 30  # gitleaks:allow
+#: What the list says of a provider nothing is lent of, and of an organisation that made no choice.
+NOT_LENT = {"provider": "anthropic", "lent": False, "updated_at": None, "choice": None, "stopped": None}
+NOTHING_IN_PROJECTS: dict[str, Any] = {"in_projects": None, "projects": []}
 GOOGLE = "ya29." + "a0AfB_" * 10  # gitleaks:allow
 
 
@@ -148,10 +151,7 @@ async def test_turned_off_again_a_person_still_sees_and_withdraws_what_they_lent
 
     listed = await _mine(client)
     assert listed.status_code == 200, listed.text
-    assert listed.json() == {
-        "open": False,
-        "items": [{"provider": "anthropic", "lent": True, "updated_at": lent.json()["updated_at"]}],
-    }
+    assert listed.json() == {**NOTHING_IN_PROJECTS, "open": False, "items": [lent.json()]}
     assert TOKEN not in listed.text
     replaced = await _lend(client, SECOND)
     assert replaced.status_code == 404 and "TRANIBOR_LENT_SUBSCRIPTIONS" in replaced.json()["detail"]
@@ -178,26 +178,21 @@ async def test_a_person_lends_replaces_and_withdraws_their_token_and_it_is_never
 ) -> None:
     before = await _mine(client)
     assert before.status_code == 200, before.text
-    assert before.json() == {
-        "open": True,
-        "items": [{"provider": "anthropic", "lent": False, "updated_at": None}],
-    }
+    assert before.json() == {**NOTHING_IN_PROJECTS, "open": True, "items": [NOT_LENT]}
 
     with structlog.testing.capture_logs() as logs:
         lent = await _lend(client)
     assert lent.status_code == 200, lent.text
     body = lent.json()
-    assert set(body) == {"provider", "lent", "updated_at"}, "the one item, and no value"
+    assert set(body) == set(NOT_LENT), "the one item, and no value"
+    assert body["choice"] == {"serves": "personal", "projects": [], "on_stop": "ask"}, "the narrowest choice"
     assert (body["provider"], body["lent"]) == ("anthropic", True) and body["updated_at"]
     assert TOKEN not in lent.text
     assert TOKEN not in json.dumps(logs, default=str), "no log holds the value"
 
     listed = await _mine(client)
     assert TOKEN not in listed.text
-    assert listed.json() == {
-        "open": True,
-        "items": [{"provider": "anthropic", "lent": True, "updated_at": body["updated_at"]}],
-    }, "lent, and since when"
+    assert listed.json() == {**NOTHING_IN_PROJECTS, "open": True, "items": [body]}, "lent, and since when"
 
     _, user_id = await _ids(ADMIN)
     (row,) = await _rows()
@@ -212,9 +207,7 @@ async def test_a_person_lends_replaces_and_withdraws_their_token_and_it_is_never
     assert row.version == 2, "replaced, not duplicated"
 
     assert (await _withdraw(client)).status_code == 204
-    assert (await _mine(client)).json()["items"] == [
-        {"provider": "anthropic", "lent": False, "updated_at": None}
-    ]
+    assert (await _mine(client)).json()["items"] == [NOT_LENT]
     assert await _rows() == [], "withdrawn: nothing is kept"
     assert (await _withdraw(client)).status_code == 404, "nothing left to withdraw"
 
@@ -341,6 +334,10 @@ async def test_lending_is_a_persons_own_gesture_not_a_tokens(
         refused = await _lend(scripted, SECOND)
         assert refused.status_code == 403 and refused.json()["code"] == "decision_requires_session"
         assert SECOND not in refused.text
+        chosen = await scripted.patch(
+            f"{ME}/anthropic", params=NORTHWIND, json={"serves": "all", "on_stop": "organisation"}
+        )
+        assert chosen.status_code == 403 and chosen.json()["code"] == "decision_requires_session"
         withdrawn = await _withdraw(scripted)
         assert withdrawn.status_code == 403 and withdrawn.json()["code"] == "decision_requires_session"
         assert (await _mine(scripted)).status_code == 200, "reading whether one is lent is not refused"
@@ -500,10 +497,10 @@ async def test_the_token_is_opened_for_its_owner_and_provider_only_and_never_wit
         assert await service.token_for(session, org_id, admin_id, "google") is None
         assert await service.token_for(session, org_id, admin_id, None) is None
         assert await service.token_for(session, "another-organisation", admin_id, "anthropic") is None
-        assert await service.lent_providers(session, org_id, admin_id) == frozenset({"anthropic"})
-        assert await service.lent_providers(session, org_id, carol_id) == frozenset()
-        assert await service.lent_providers(session, org_id, None) == frozenset()
-        assert await service.lent_providers(session, "another-organisation", admin_id) == frozenset()
+        assert set(await service.lent_choices(session, org_id, admin_id)) == {"anthropic"}
+        assert await service.lent_choices(session, org_id, carol_id) == {}
+        assert await service.lent_choices(session, org_id, None) == {}
+        assert await service.lent_choices(session, "another-organisation", admin_id) == {}
 
     _switch(monkeypatch, False)
     async with session_scope(orgs=ALL_ORGS) as session:
@@ -511,11 +508,201 @@ async def test_the_token_is_opened_for_its_owner_and_provider_only_and_never_wit
         assert await service.token_for(session, org_id, admin_id, "anthropic") is None, (
             "off: the sealed row is still there and nothing opens it (ADR 0297 §4)"
         )
-        assert await service.lent_providers(session, org_id, admin_id) == frozenset()
+        assert await service.lent_choices(session, org_id, admin_id) == {}
     assert len(await _rows()) == 1
 
     _switch(monkeypatch, True)
     assert (await _withdraw(client)).status_code == 204
     async with session_scope(orgs=ALL_ORGS) as session:
         assert await service.token_for(session, org_id, admin_id, "anthropic") is None, "withdrawn"
-        assert await service.lent_providers(session, org_id, admin_id) == frozenset()
+        assert await service.lent_choices(session, org_id, admin_id) == {}
+
+
+# ───────────────────────────── the person's choice (S89-93, ADR 0303) ─────────────────────────────
+
+
+async def _choose(client: AsyncClient, **choice: Any) -> Any:
+    return await client.patch(f"{ME}/anthropic", params=NORTHWIND, json=choice)
+
+
+async def _switch_projects(client: AsyncClient, value: str | None) -> Any:
+    return await client.patch("/api/v1/orgs/northwind", json={"project_subscriptions": value})
+
+
+async def _project(client: AsyncClient, slug: str) -> None:
+    made = await client.post(
+        "/api/v1/orgs/northwind/projects",
+        json={"slug": slug, "name": slug.title(), "config": {"slug": slug, "org": "northwind"}},
+    )
+    assert made.status_code == 201, made.text
+
+
+async def _policy(slug: str, *, masks: bool, pii: str = "off") -> None:
+    """The project's active policy, its masking of secrets and its guard of personal data set."""
+    from tranibor_api.db.models import PolicyDef, Project
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+    from tranibor_api.services.definitions import policy_model
+
+    async with session_scope(orgs=ALL_ORGS) as session:
+        row = (
+            await session.execute(
+                select(PolicyDef)
+                .join(Project, Project.id == PolicyDef.project_id)
+                .where(Project.slug == slug, PolicyDef.is_active.is_(True))
+            )
+        ).scalar_one()
+        document = policy_model(row).model_dump(mode="json", exclude_none=True)
+        row.json_doc = {
+            **document,
+            "sandbox": {**document["sandbox"], "llm_security_analyzer": masks},
+            "content": {**document.get("content", {}), "pii": {"mode": pii}},
+        }
+
+
+async def test_only_the_organisation_s_administrator_lets_subscriptions_into_projects(
+    client: AsyncClient, admin: str
+) -> None:
+    """Off until it is chosen, read by every member, and taken back by `null` (ADR 0303 §3)."""
+
+    async def read() -> Any:
+        return (await client.get("/api/v1/orgs")).json()["items"][0]["project_subscriptions"]
+
+    assert await read() is None
+    for value in ("unmasked_projects", "every_project", None):
+        changed = await _switch_projects(client, value)
+        assert changed.status_code == 200 and changed.json()["project_subscriptions"] == value, changed.text
+        assert await read() == value
+    for value in ("yes", "", "true"):
+        assert (await _switch_projects(client, value)).status_code == 422
+    await _switch_projects(client, "every_project")
+    await add_member(client, CAROL, "contributor")
+    await as_user(client, CAROL)
+    refused = await _switch_projects(client, None)
+    assert refused.status_code == 403
+    assert "its org_admin's choice" in refused.text, "refused a platform administrator who is not one too"
+    assert await read() == "every_project", "a member reads what was decided"
+
+
+async def test_the_projects_a_person_may_choose_say_why_masking_keeps_one_out(
+    client: AsyncClient, admin: str, sealed_store: None, lending: None
+) -> None:
+    for slug, masks, pii in (
+        ("open-one", False, "off"),
+        ("masked-one", True, "off"),
+        ("pii-one", False, "mask"),
+    ):
+        await _project(client, slug)
+        await _policy(slug, masks=masks, pii=pii)
+
+    async def refused() -> dict[str, Any]:
+        listed = (await _mine(client)).json()
+        return {p["slug"]: p["refused"] for p in listed["projects"] if p["slug"].endswith("-one")}
+
+    assert (await _mine(client)).json()["projects"] == [], "nothing to choose while it is off"
+    await _switch_projects(client, "unmasked_projects")
+    assert await refused() == {"masked-one": "masked", "pii-one": "masked", "open-one": None}
+    await _switch_projects(client, "every_project")
+    assert await refused() == {"masked-one": None, "pii-one": None, "open-one": None}
+
+    from tranibor_api.db.models import Organization
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+
+    for ceiling in ({"guardrails": {"secret_masking": "required"}}, {"content": {"pii": {"mode": "mask"}}}):
+        async with session_scope(orgs=ALL_ORGS) as session:
+            org = (
+                await session.execute(select(Organization).where(Organization.slug == "northwind"))
+            ).scalar_one()
+            org.settings = {**(org.settings or {}), "policy_ceiling": {"ceiling": ceiling}}
+        assert set((await refused()).values()) == {"masking_required"}, "no switch lifts the ceiling"
+
+
+async def test_a_person_chooses_where_their_subscription_serves_and_keeps_it_when_replacing_the_token(
+    client: AsyncClient, admin: str, sealed_store: None, lending: None
+) -> None:
+    await _project(client, "ledger")
+    assert (await _choose(client, serves="all")).status_code == 404, "nothing is lent"
+    lent = await client.put(
+        f"{ME}/anthropic",
+        params=NORTHWIND,
+        json={"value": TOKEN, "choice": {"serves": "projects", "projects": ["ledger"]}},
+    )
+    assert lent.status_code == 200, lent.text
+    assert lent.json()["choice"] == {"serves": "projects", "projects": ["ledger"], "on_stop": "ask"}
+
+    chosen = await _choose(client, serves="all", on_stop="organisation")
+    assert chosen.status_code == 200, chosen.text
+    assert chosen.json()["choice"] == {"serves": "all", "projects": [], "on_stop": "organisation"}
+    assert (await _mine(client)).json()["items"][0] == chosen.json()
+
+    # A stop the workers wrote is shown, and forgotten once the token is replaced; the choice is kept.
+    org_id, user_id = await _ids(ADMIN)
+    await _stopped(user_id, "subscription_limit")
+    assert (await _mine(client)).json()["items"][0]["stopped"]["reason"] == "subscription_limit"
+    replaced = await _lend(client, SECOND)
+    assert replaced.json()["stopped"] is None
+    assert replaced.json()["choice"] == {"serves": "all", "projects": [], "on_stop": "organisation"}
+
+    # Withdrawn and lent again, it starts from the narrowest choice.
+    assert (await _withdraw(client)).status_code == 204
+    assert (await _lend(client)).json()["choice"]["serves"] == "personal"
+
+    [entry] = [e for e in await _audit() if e.action == "subscription.chosen"]
+    assert entry.payload["before"]["projects"] == ["ledger"] and entry.payload["after"]["serves"] == "all"
+    assert (entry.org_id, entry.actor_id) == (org_id, user_id)
+
+
+async def _stopped(user_id: str, reason: str) -> None:
+    from datetime import UTC, datetime
+
+    from tranibor_api.db.models import LentAccount
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+
+    async with session_scope(orgs=ALL_ORGS) as session:
+        row = (await session.execute(select(LentAccount).where(LentAccount.user_id == user_id))).scalar_one()
+        row.stopped_reason, row.stopped_at = reason, datetime.now(UTC)
+
+
+async def test_a_choice_that_cannot_be_kept_is_refused_and_seals_nothing(
+    client: AsyncClient, admin: str, sealed_store: None, lending: None
+) -> None:
+    await _project(client, "ledger")
+    wrong: list[dict[str, Any]] = [
+        {"serves": "projects"},
+        {"serves": "projects", "projects": ["nowhere"]},
+        {"serves": "all", "projects": ["ledger"]},
+        {"serves": "everybody"},
+        {"serves": "all", "on_stop": "retry"},
+        {"on_stop": "ask"},
+    ]
+    for choice in wrong:
+        refused = await client.put(
+            f"{ME}/anthropic", params=NORTHWIND, json={"value": TOKEN, "choice": choice}
+        )
+        assert refused.status_code == 422, (choice, refused.text)
+        assert TOKEN not in refused.text
+    assert await _rows() == []
+    assert (await _lend(client)).status_code == 200
+    for choice in wrong:
+        assert (await _choose(client, **choice)).status_code == 422, choice
+    assert (await _mine(client)).json()["items"][0]["choice"]["serves"] == "personal"
+
+
+async def test_a_member_chooses_only_projects_they_read_and_only_for_themselves(
+    client: AsyncClient, admin: str, sealed_store: None, lending: None
+) -> None:
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+    from tranibor_api.services import lent_subscriptions as service
+
+    await _switch_projects(client, "every_project")
+    await add_member(client, CAROL, "contributor")
+    assert (await _lend(client)).status_code == 200
+    await as_user(client, CAROL)
+    assert (await _choose(client, serves="all")).status_code == 404, "the administrator's is not hers"
+    assert (await _lend(client, CAROLS)).status_code == 200
+    assert (await _choose(client, serves="all")).status_code == 200
+    org_id, admin_id = await _ids(ADMIN)
+    _, carol_id = await _ids(CAROL)
+    async with session_scope(orgs=ALL_ORGS) as session:
+        mine = await service.lent_choices(session, org_id, admin_id)
+        hers = await service.lent_choices(session, org_id, carol_id)
+    assert (mine["anthropic"].serves, hers["anthropic"].serves) == ("personal", "all")

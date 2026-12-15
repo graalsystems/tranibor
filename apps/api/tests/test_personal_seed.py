@@ -517,8 +517,6 @@ async def test_a_stage_of_the_seeded_workflow_is_placed_on_the_owner_s_runner(
                 bundle,
                 item,
                 backend=str(backend),
-                remote=False,
-                hosted=False,
                 environment=environment,
                 # The run's deny list (S89-24): the starter's policy has no `deny_domains`, and the space has
                 # no ceiling or instance list here.

@@ -24,7 +24,7 @@ import { useMyLentSubscriptions } from "@/lib/lent-subscriptions-query";
 import { isMultiOrg, membershipGroups } from "@/lib/memberships";
 import { useSession } from "@/lib/session";
 
-/** My subscription (ADR 0297): a section only where the deployment lets a person lend one. */
+/** My AI accounts (ADR 0297, ADR 0303): a section only where the deployment lets a person lend one. */
 const LENT_SUBSCRIPTION = "lent-subscription";
 
 /** The page's sections, in order: the side index and the cards share these anchors. */

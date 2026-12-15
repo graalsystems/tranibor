@@ -1229,6 +1229,32 @@ export type MyConnectorSecretList = {
 export type LentSubscriptionValue = {
   /** The caller's own subscription token, as the provider's sign-in printed it; sealed at rest and never returned (ADR 0297). */
   value: string;
+  /** Where it serves and what follows a stop; absent or null: what the caller chose before, else their own space only. */
+  choice?: LentSubscriptionChoice | null;
+};
+
+/** What a person chose for the subscription they lent (ADR 0303 §2, §4). It serves runs they are the work owner of, never another person's. */
+export type LentSubscriptionChoice = {
+  /** `personal`: the runs of their own space. `projects`: those, and their runs in the projects named. `all`: every run of theirs. A project is served only where the organisation's `project_subscriptions` lets it. */
+  serves: "personal" | "projects" | "all";
+  /** the slugs of the projects it serves, with `serves: projects` only (at least one then) */
+  projects?: Array<string>;
+  /** what follows a run it stopped, signed out or at its usage limit. `ask`: the stage waits for its person. `organisation`: the stage runs again on the organisation's gateway, which pays for it, and the runs that follow go there too until the subscription answers again. */
+  on_stop?: "ask" | "organisation";
+};
+
+/** The last run a lent subscription stopped since it was lent or replaced. */
+export type LentSubscriptionStop = {
+  reason: "subscription_login_required" | "subscription_limit";
+  at: string;
+};
+
+/** A project the caller may choose for the subscription they lent. */
+export type LentSubscriptionProject = {
+  slug: string;
+  name: string;
+  /** Why a lent subscription serves no run there now. `masked`: the project masks secrets, or masks or blocks personal data, on the gateway, and the organisation lets it serve only the projects that do neither. `masking_required`: the organisation's policy ceiling requires one of them. Null: nothing of the project's masking stands in the way. */
+  refused?: "masked" | "masking_required" | null;
 };
 
 /** Whether the caller lent their subscription of a provider to the platform's executors, and since when (ADR 0297). Never a value. */
@@ -1239,12 +1265,20 @@ export type MyLentSubscription = {
   lent: boolean;
   /** When the caller last lent or replaced it; null when none is lent. */
   updated_at?: string | null;
+  /** What the caller chose for it (ADR 0303 §2); null when none is lent. */
+  choice?: LentSubscriptionChoice | null;
+  /** What last stopped a run on it since it was lent or replaced; null when nothing did. */
+  stopped?: LentSubscriptionStop | null;
 };
 
 export type MyLentSubscriptionList = {
   /** Whether a subscription can be lent here now. False: the operator turned it off, and what is listed serves no run and can only be withdrawn. */
   open: boolean;
   items: Array<MyLentSubscription>;
+  /** The organisation's `project_subscriptions`: the projects a person's own subscription may serve; null: none, their own space only. */
+  in_projects?: "unmasked_projects" | "every_project" | null;
+  /** The projects the caller reads in this organisation and may choose; empty while `in_projects` is null. */
+  projects?: Array<LentSubscriptionProject>;
 };
 
 export type ConnectorMemberSecretHolder = {
@@ -5993,6 +6027,8 @@ export type Org = {
   language?: "en" | "fr" | null;
   /** how often the organisation's MCP connectors are discovered again without a person, in seconds, when it chose longer than the deployment (ADR 0254 §4); null follows the deployment's `TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S`. */
   connector_discovery_interval_s?: number | null;
+  /** whether a person's own AI subscription may serve their runs in a project that is not their personal space (ADR 0248 §6, ADR 0303 §3): `unmasked_projects`, in the projects whose policy masks neither secrets nor personal data; `every_project`, in every project, unmasked there, unless the organisation's policy ceiling requires masking; null, in none. */
+  project_subscriptions?: "unmasked_projects" | "every_project" | null;
 };
 
 export type OrgCreate = {
@@ -6022,6 +6058,8 @@ export type OrgUpdate = {
   language?: "en" | "fr" | null;
   /** how often its MCP connectors are discovered again without a person, in seconds (ADR 0254 §4); org_admin only (403 otherwise). Shorter than the deployment's interval changes nothing: the deployment's holds. Absent: unchanged; null: back to the deployment's. Audited in `org.update`. */
   connector_discovery_interval_s?: number | null;
+  /** the projects a person's own AI subscription may serve (ADR 0303 §3); org_admin only (403 otherwise). Absent: unchanged; null: none. Audited in `org.update`. */
+  project_subscriptions?: "unmasked_projects" | "every_project" | null;
 };
 
 export type WorkItemCreate = {
@@ -9460,6 +9498,7 @@ export interface Operations {
   checkOrgEgress: { method: "POST"; path: "/orgs/{org}/egress/check"; body: EgressCheck; response: EgressCheckResult };
   checkPluginUpdates: { method: "POST"; path: "/orgs/{org}/plugins/check-updates"; body: never; response: PluginList };
   checkSkillUpdate: { method: "GET"; path: "/orgs/{org}/skills/{slug}/update"; body: never; response: SkillUpdate };
+  chooseMyLentSubscription: { method: "PATCH"; path: "/me/lent-subscriptions/{provider}"; body: LentSubscriptionChoice; response: MyLentSubscription };
   claimWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/claim"; body: never; response: WorkItem };
   clearConnectorSecret: { method: "DELETE"; path: "/projects/{id}/connectors/{kind}/secrets/{field}"; body: never; response: Connector };
   clearOrgConnectorSecret: { method: "DELETE"; path: "/orgs/{org}/connectors/{name}/secrets/{field}"; body: never; response: OrgConnector };

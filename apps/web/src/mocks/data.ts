@@ -127,6 +127,7 @@ import { readSandboxNetwork } from "@/lib/policy-network";
 import { journeyInProgress, journeyFinished, journeyOf } from "./journey";
 import { egressApi } from "./egress";
 import { mcpRequestsApi } from "./mcp-requests";
+import { lentSubscriptionsApi } from "./lent-subscriptions";
 import { providersApi } from "./providers";
 import { MOCK_INSTALLATIONS, activityApi } from "./activity";
 import { peopleOps, peopleOpsApi, peopleOpsFixtures } from "./joiners-leavers";
@@ -4640,6 +4641,9 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   if (network !== undefined) return network as T;
   const mcpAsks = mcpRequestsApi(method, path.split("?")[0] ?? path, path.split("?")[1] ?? "", body);
   if (mcpAsks !== undefined) return mcpAsks as T;
+  // The person's own AI accounts (ADR 0303).
+  const lent = lentSubscriptionsApi(method, bare, body);
+  if (lent !== undefined) return lent as T;
   // The model providers of the organisation and of the platform (S91-23, ADR 0258).
   const providers = providersApi(method, path.split("?")[0] ?? path, body);
   if (providers !== undefined) return providers as T;
