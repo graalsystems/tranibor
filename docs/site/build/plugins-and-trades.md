@@ -44,7 +44,7 @@ the platform's own processes.
 | Setup procedures for its connectors | yes | |
 | Tools of an outside system | an MCP server (an image pinned by digest), governed tool by tool | |
 | A connector type (a tracker, a directory, a market data feed) | an MCP server that implements the tracker profile | a connector type, through `tranibor_adapters.register`; a kind every project's adapters hold (a source control, a CI), through `declare_adapter_slot` (ADR 0181, round D) |
-| Effects of a governed action | | `effects.declare_effect` |
+| Effects of a governed action | | `effects.declare_effect`, `planned_effects.declare_planned_effect` |
 | Its own tables, its own routes | | the `tranibor.migrations` entry point, `extensions.declare_router` |
 | Gates and the facts they read | | `gates.gate` and `gates.context_provider`, with its `judged` hook ([ADR 0181](../../adr/0181-the-contracts-speak-no-trade.md), rounds C0 and C2) |
 | Step effects for `does:` | | `step_effects.step_effect` (ADR 0181, round C0) |

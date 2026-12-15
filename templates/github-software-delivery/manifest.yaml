@@ -2,22 +2,21 @@ apiVersion: tranibor/v1
 kind: Template
 metadata:
   name: github-software-delivery
-  version: 1.1.2
+  version: 1.2.0
   display: GitHub · software delivery (fix, study, feature)
   description: >-
     Three workflows for a software team on GitHub, run by agents from the catalogue. A bug or a small
-    fix goes from the issue to production with no human (dev-simple). A study ends with one
+    fix goes from the issue to the merge with no human (dev-simple). A study ends with one
     architecture decision record in MADR 4 format, approved by the architects and merged, never
     deployed (study). A feature documents itself, and waits for three people: a product owner on the specification, a
-    maintainer on the pull request, a release captain on production (dev-complex). Checks run in
-    GitHub Actions; the release train deploys.
+    maintainer on the pull request, a release captain on the deployment with Argo CD (dev-complex). Checks run
+    in GitHub Actions.
 requires:
   # The PR's checks are read through the repository: GitHub Actions is enough, no `ci` connector.
-  # On a demonstration tenant, `cd` can be the `demo` type; for real, Argo CD.
+  # `dev-complex` deploys through the organisation's Argo CD connector (the plugin `gitops-argocd`).
   connectors:
     tracker: github-issues
     scm: github
-    cd: argocd
 defaults:
   workflows: [./workflows/dev-simple.yaml, ./workflows/study.yaml, ./workflows/dev-complex.yaml]
   default_workflow: dev-simple

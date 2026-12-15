@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import pytest
 from httpx import AsyncClient
 
 REPO = {"full_name": "northwind/billing-api"}
@@ -76,6 +77,7 @@ async def test_the_work_item_keeps_the_labels_of_its_birth_and_follows_them(
     assert await _labels() == ["agent-ready", "hotfix"], "a label added after the birth"
 
 
+@pytest.mark.usefixtures("train_templates")
 async def test_the_webhook_boards_the_work_item_with_its_labels(
     client: AsyncClient, project: dict[str, Any]
 ) -> None:

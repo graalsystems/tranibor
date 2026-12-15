@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 from tranibor_contracts.delivery import RepoConfig
+from tranibor_testkit.delivery.train_templates import train_templates  # noqa: F401  (a fixture)
 
 from .github_app_kit import add_organisation, claim_for
 
@@ -166,6 +167,7 @@ async def test_a_branch_without_the_number_still_finds_its_member(client: AsyncC
 
 
 @needs_the_plugin
+@pytest.mark.usefixtures("train_templates")
 async def test_one_merged_member_of_two_is_recorded_and_signals_nothing(
     client: AsyncClient, admin: str
 ) -> None:
@@ -208,6 +210,7 @@ async def test_the_last_merged_member_signals_the_merge_once(client: AsyncClient
 
 
 @needs_the_plugin
+@pytest.mark.usefixtures("train_templates")
 async def test_a_change_set_the_platform_merged_delivers_its_merge_once(
     client: AsyncClient, admin: str
 ) -> None:

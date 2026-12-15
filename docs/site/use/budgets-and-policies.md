@@ -118,7 +118,7 @@ Three presets are a good starting point: `solo`, `team` and `regulated`. A templ
 
 A policy does not name who approves. The keys `approvals` and `review.require_human_for_risk` are
 accepted but nobody applies them. To make a person approve or review, put a human step in the
-**workflow** (see [Workflows](workflows.md)), or an approval on the release train's environment.
+**workflow** (see [Workflows](workflows.md)), or an action with an `approval`.
 
 ## Give one work item its own budget
 

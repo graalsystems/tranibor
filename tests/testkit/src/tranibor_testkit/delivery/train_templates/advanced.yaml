@@ -1,0 +1,183 @@
+# The full workflow: triage, approved scoping, plan, implementation, verification,
+# an agent review, then staging and production through two successive trains.
+apiVersion: tranibor/v1
+kind: Workflow
+metadata:
+  name: advanced
+  version: 4
+  description: "The full chain: plan, cross review, staging then production."
+actors:
+  sorter: { type: agent, role: triage, model: "profile:cheap", max_turns: 10 }
+  refiner: { type: agent, role: refine, model: "profile:standard" }
+  owner: { type: human, group: product-owners, sla_hours: 24, escalate_to: captain }
+  planner: { type: agent, role: plan, model: "profile:standard" }
+  dev: { type: agent, role: implement, model: "profile:by_size", needs: [scm] }
+  checker: { type: agent, role: verify, model: "profile:standard" }
+  reviewer: { type: agent, role: review, model: "profile:strong", fresh_context: true, needs: [scm] }
+  responder: { type: agent, role: address_review, model: "profile:by_size", needs: [scm] }
+  fixer: { type: agent, role: fix_ci, model: "profile:standard", needs: [scm] }
+  scribe: { type: agent, role: release_notes, model: "profile:cheap", needs: [scm] }
+  sentinel: { type: agent, role: verify_prod, model: "profile:standard", needs: [cd] }
+  maintainer: { type: human, group: maintainers, sla_hours: 8 }
+  captain: { type: human, group: release-captains, sla_hours: 4 }
+  ci: { type: system }
+states:
+  inbox: { display: To triage, kind: wait, tracker: { status: Todo } }
+  triaged: { display: Triaged, tracker: { status: Triaged } }
+  refining: { display: Refining, tracker: { status: Refining } }
+  awaiting_spec_approval: { display: Spec to approve, kind: wait, tracker: { status: Needs review } }
+  planning: { display: Planning, tracker: { status: Planning } }
+  ready: { display: Ready, tracker: { status: Ready } }
+  in_progress: { display: In progress, tracker: { status: In progress } }
+  verifying: { display: Verifying, tracker: { status: Verifying } }
+  agent_review: { display: Agent review, tracker: { status: Agent review } }
+  addressing_review: { display: Addressing the review, tracker: { status: Addressing review } }
+  notes_written: { display: Release notes written, tracker: { status: Agent review } }
+  pr_open: { display: PR open, kind: wait, tracker: { status: In review } }
+  fixing_ci: { display: Fixing CI, tracker: { status: Fixing CI } }
+  merged: { display: Merged, tracker: { status: Merged } }
+  deployed_staging: { display: In staging, tracker: { status: Staging } }
+  deployed_prod: { display: In production, tracker: { status: Prod }, production: true }
+  verified_prod: { display: Verified in production, terminal: true, tracker: { status: Done } }
+  needs_human: { display: Needs a human, kind: wait, tracker: { status: Blocked } }
+  abandoned: { display: Abandoned, terminal: true, tracker: { status: Cancelled } }
+transitions:
+  - id: t-triage
+    from: inbox
+    to: triaged
+    by: sorter
+    outputs: [size, risk]
+    on_fail: { to: inbox, max_attempts: 2, escalate_to: needs_human }
+  - id: t-refine
+    from: triaged
+    to: awaiting_spec_approval
+    by: refiner
+    outputs: [spec_markdown]
+    on_fail: { to: triaged, max_attempts: 2, escalate_to: needs_human }
+  - id: t-approve-spec
+    from: awaiting_spec_approval
+    to: planning
+    by: owner
+    on_reject: refining
+    timeout_hours: 72
+  - id: t-refine-again
+    from: refining
+    to: awaiting_spec_approval
+    by: refiner
+    on_fail: { to: refining, max_attempts: 2, escalate_to: needs_human }
+  - id: t-plan
+    from: planning
+    to: ready
+    by: planner
+    inputs: [spec_markdown]
+    outputs: [plan_markdown]
+    on_fail: { to: planning, max_attempts: 2, escalate_to: needs_human }
+  - id: t-implement
+    from: ready
+    to: in_progress
+    by: dev
+    inputs: [spec_markdown, plan_markdown, allowed_paths]
+    gates: [scope_respected, no_secrets, { name: diff_size_max, params: { files: 60, lines: 3000 } }]
+    on_fail: { to: ready, max_attempts: 3, escalate_to: needs_human }
+  - id: t-verify
+    from: in_progress
+    to: verifying
+    by: checker
+    gates: [evidence_present, { name: coverage_delta_min, params: { x: 0 } }]
+    inputs: [spec_markdown]
+    on_fail: { to: in_progress, max_attempts: 2, escalate_to: needs_human }
+  - id: t-agent-review
+    from: verifying
+    to: agent_review
+    by: reviewer
+    inputs: [spec_markdown]
+    review: { agents: [reviewer] }
+    on_changes_requested: { to: addressing_review, max_attempts: 3, escalate_to: needs_human }
+    on_fail: { to: verifying, max_attempts: 2, escalate_to: needs_human }
+  - id: t-address-review
+    from: addressing_review
+    to: verifying
+    by: responder
+    repairs: changes_requested
+    inputs: [spec_markdown]
+    on_fail: { to: addressing_review, max_attempts: 3, escalate_to: needs_human }
+  # The release notes are written BEFORE the PR: they go into its body. A `merged → merged`
+  # loop declared after the train was never chosen (#285).
+  - id: t-release-notes
+    from: agent_review
+    to: notes_written
+    by: scribe
+    outputs: [release_notes_markdown]
+    gates: [scope_respected]
+    on_fail: { to: agent_review, max_attempts: 2, escalate_to: needs_human }
+  # The platform opens the pull request: no run is this transition's own, so its scope is read on the
+  # work item's whole diff (`over: work_item`); what the release notes step wrote is judged on that step.
+  - id: t-open-pr
+    from: notes_written
+    to: pr_open
+    by: ci
+    gates: [evidence_present, { name: scope_respected, params: { over: work_item } }]
+    on_fail: { to: notes_written, max_attempts: 2, escalate_to: needs_human }
+    does: open_pr
+  # The repairer starts from the state where `t-merge` sends a red CI: from `pr_open`, it was
+  # only chosen on a result the interpreter had already forgotten (#284).
+  - id: t-fix-ci
+    from: fixing_ci
+    to: pr_open
+    by: fixer
+    repairs: ci_failed
+    inputs: [spec_markdown]
+    on_fail: { to: fixing_ci, max_attempts: 2, escalate_to: needs_human }
+  # Held to the merge (ADR 0171): the merge names the commit its own gates judged, so what the
+  # earlier steps were asked on the diff is asked again here, on the commit that is merged.
+  # The scope is read there on the work item's whole diff (`over: work_item`), whichever step ran
+  # last: no file under a path the policy forbids.
+  - id: t-merge
+    from: pr_open
+    to: merged
+    by: ci
+    gates: [ci_green, review_approved, scans_ok, no_secrets, { name: diff_size_max, params: { files: 60, lines: 3000 } }, { name: scope_respected, params: { over: work_item } }]
+    timeout_hours: 48
+    on_fail: { to: fixing_ci, max_attempts: 3, escalate_to: needs_human }
+    does: merge_pr
+  - id: t-deploy-staging
+    from: merged
+    to: deployed_staging
+    via: release_train
+    train: { env: staging, auto_sync: true }
+    timeout_hours: 24
+  - id: t-deploy-prod
+    from: deployed_staging
+    to: deployed_prod
+    via: release_train
+    train: { env: prod, approval: captain }
+    timeout_hours: 72
+  - id: t-verify-prod
+    from: deployed_prod
+    to: verified_prod
+    by: sentinel
+    outputs: [verdict]
+    on_fail: { to: deployed_prod, max_attempts: 2, escalate_to: needs_human }
+  - id: t-human-review
+    from: needs_human
+    to: in_progress
+    by: maintainer
+    on_reject: abandoned
+    timeout_hours: 168
+  - id: t-abandon
+    from: needs_human
+    to: abandoned
+    by: captain
+    timeout_hours: 336
+# What *About this ticket* shows besides the ticket's size and risk (ADR 0129).
+artifacts:
+  verdict: { show: facts, title: Verdict }
+  diff: { show: facts, title: Changes }
+defaults:
+  from_any_agent_state:
+    on_question: needs_human
+    on_budget_exceeded: needs_human
+    on_timeout: needs_human
+  needs_human:
+    on_answer: resume
+    on_abandon: abandoned
