@@ -140,6 +140,10 @@ def _action(t: Transition) -> str | None:
     if t.action is None:
         return None
     text = f"proposing the governed action `{t.action.kind}`"
+    # An extension's effect says what is done (`gitops.sync`); `connector.call` says only that a tool is.
+    named = [*dict.fromkeys(e.effect for e in t.action.effects if e.effect != "connector.call")]
+    if named:
+        text += f" ({_listed(named)})"
     if t.action.not_before:
         text += f" not before `{t.action.not_before}`"
     if t.action.approval is not None:

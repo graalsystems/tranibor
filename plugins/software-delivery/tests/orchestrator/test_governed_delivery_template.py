@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The `software-delivery-governed` template traversed in fakes mode (S33-07), with a real `ReleaseTrain`.
+"""The `software-delivery-governed` template traversed in fakes mode (S33-07).
 
 One ticket goes from the issue to production verified: research, a decision record the architects
 approve, specification, plan, implementation, QA, security review, supply-chain scan, a compliance
 review that people decide, documentation, release readiness, a pull request a maintainer approves,
-staging, production under the captain, verification. Every agent run names the catalogue agent the
-project received when it was born from the template (ADR 0040 §5).
+production once a person said the change is ready and another approved the plan, verification. Every agent run
+names the catalogue agent the project received when it was born from the template (ADR 0040 §5).
 
 "One ticket traverses it on the dev" (the backlog's acceptance) is a run on the dev tenant with real
 agents: not done here, and not claimed.
@@ -17,21 +17,19 @@ import asyncio
 from typing import Any
 
 import pytest
+from tranibor_testkit.delivery.gitops import Provider, declare_provider, proposed_action, settle_action
 from tranibor_testkit.delivery.software_delivery import (
     REPOSITORY,
     create_ticket,
     decide,
-    releases_of,
     report_ci_result,
     requests_of_item,
     runs_of,
     scripted_agents,
     start_interpreter,
-    start_requested_train,
     verdict_result,
     wait_for_state,
 )
-from tranibor_testkit.delivery.train_and_work_item import wait_until_state
 from tranibor_testkit.orchestrator import Fixture, stage_result
 
 pytestmark = pytest.mark.asyncio
@@ -78,9 +76,11 @@ def _devops_verification() -> Any:
 
 
 async def test_one_ticket_traverses_the_governed_workflow_to_production(
-    setup: Fixture, temporal_env: Any, worker_factory: Any
+    setup: Fixture, temporal_env: Any, worker_factory: Any, provider: Provider
 ) -> None:
     project_id = await _governed_project(setup)
+    provider.application, provider.settles_after = "dev", 0
+    await declare_provider(setup)
     item_id, key = await create_ticket(setup, project_id, 21, "governed-delivery")
     setup.adapters.scm.set_diff(
         REPOSITORY, "main", "choregos/21", [("src/billing/queue.py", 80, 2), ("docs/billing.md", 12, 0)]
@@ -130,26 +130,22 @@ async def test_one_ticket_traverses_the_governed_workflow_to_production(
             await wait_for_state(ticket, "awaiting_pr_approval")
             await decide(ticket)
             await report_ci_result(setup, ticket, "success", "ci-21")
-            staging, _ = await start_requested_train(temporal_env, "staging")
-            await wait_for_state(ticket, "staged")
-            prod, boarding = await start_requested_train(temporal_env, "prod")
-            assert boarding["approval"] == {"required": True, "group": "release-captains"}
-            await wait_until_state(prod, "status_query", lambda s: s["status"] == "awaiting_approval")
-            assert (await ticket.query("status"))["state"] == "staged", "production waits for its captain"
-            await prod.signal("approve", {"by": "marie"})
+            await wait_for_state(ticket, "integrated")
+            assert provider.synced == [], "merged, not deployed: somebody says it is ready"
+            await decide(ticket)
+            action = await proposed_action(setup, item_id)
+            assert (await ticket.query("status"))["state"] == "releasing", "production waits for its approver"
+            await settle_action(temporal_env, action, "approve")
             outcome = await asyncio.wait_for(ticket.result(), timeout=120)
-            for train in (staging, prod):
-                await train.signal("abort", {"by": "test"})
-                await train.result()
 
     assert outcome["state"] == "verified"
     assert await requests_of_item(item_id) == [
         "t-approve-architecture",
         "t-decide-compliance",
         "t-approve-pr",
+        "t-ready",
     ]
-    (release,) = await releases_of("prod")
-    assert release.approved_by == "marie", "production went through the train, under the captain"
+    assert [sync["name"] for sync in provider.synced] == ["dev"], "the platform synced, no agent"
     assert [agent for _, agent in await runs_of(item_id)] == [
         "triager",
         "researcher",

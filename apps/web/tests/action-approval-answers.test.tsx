@@ -174,3 +174,19 @@ describe("the decision box (ADR 0251 §5)", () => {
     expect(parsedArguments("{")).toBeNull();
   });
 });
+
+describe("the plan of a deployment (ADR 0302)", () => {
+  it("is a list the approver reads, and each effect is named by the operation it calls", async () => {
+    const sync = { effect: "connector.call", with: { connector: "argocd", operation: "sync_application", arguments: {} } };
+    await open({
+      ...proposed,
+      origin: "transition",
+      justification: "Deployment through `argocd`:\n\n- **api**: `aaa` → `bbb`.\n  - updates: Deployment/api",
+      effects: [sync],
+    } as unknown as Action);
+    const plan = within(screen.getByTestId("justification"));
+    expect(plan.getAllByRole("listitem")).toHaveLength(2);
+    expect(plan.getByText("api")).toBeInTheDocument();
+    expect(screen.getByText("argocd / sync_application")).toBeInTheDocument();
+  });
+});

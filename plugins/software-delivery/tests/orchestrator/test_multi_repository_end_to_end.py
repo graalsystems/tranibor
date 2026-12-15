@@ -15,8 +15,8 @@ end". The work item then goes through `default-simple` on the real interpreter (
   lists its three workspaces, the change set and one `change_request` link per pull request;
 - the merge's gates judge the whole change: a red CI on `platform-agents` fails `ci_green` naming it and
   sends the work item back to verification; green, the change set merges in order, `platform-agents` first
-  and the primary last, each at the commit the runner pushed; the forge's two merge webhooks deliver
-  `scm.pr.merged` to the work item once; the release train deploys it and the work item is done.
+  and the primary last, each at the commit the runner pushed; the work item is done, and
+  the forge's two merge webhooks, which arrive after, change nothing.
 
 A second work item has the forge refuse the primary's merge: `platform-agents` stays merged, the change set is
 `partially_merged`, and the work item escalates naming what merged and what did not.
@@ -33,8 +33,6 @@ What is faked, hop by hop:
   commit the runner made, and its diff, read from the bare repository); CI and reviews are scripted on it;
 - **the forge's webhooks** are posted to the real `POST /api/v1/webhooks/github` (the API in process); the
   API's Temporal gateway records each signal and forwards the work item's own to its running interpreter;
-- **the release train** is not run: Argo's `cd.rollout.completed` is signalled to the interpreter, as the
-  `default-simple` traversal does;
 - the refine and verify agents are scripted results, and the spec's approval is a signal.
 """
 
@@ -662,30 +660,15 @@ async def test_one_need_changes_two_of_three_repositories_and_reaches_production
             AGENTS: ("merged", agents_head),
         }
 
-        # ── the forge's two merge webhooks: the work item hears `scm.pr.merged` once ──
-        workflow_id = handle.id
+        # ── the merge is the end; the forge's two webhooks arrive on a finished work item ──
+        outcome = await handle.result()
         await scene.merged_on_the_forge(AGENTS)
         await scene.merged_on_the_forge(PRIMARY)
-        merged = scene.signals(workflow_id, "scm.pr.merged")
-        assert len(merged) == 1, merged
-        boarded = [payload for _, name, payload in scene.gateway.signals if name == "merged"]
-        assert [b["work_item_key"] for b in boarded] == [item["tracker_key"]], "the train is boarded once"
+        assert not [name for _, name, _ in scene.gateway.signals if name == "merged"], "no train is boarded"
 
-        # ── the train deploys it: the ticket is done ──
-        await handle.signal(
-            "inbound",
-            {
-                "type": "cd.rollout.completed",
-                "source": "argocd",
-                "delivery_id": "s58-17",
-                "payload": {"env": "prod"},
-            },
-        )
-        outcome = await handle.result()
-
-    assert outcome["state"] == "deployed_prod"
+    assert outcome["state"] == "merged"
     page = await scene.read(item["id"])
-    assert page["state"] == "deployed_prod" and page["state_display"] == "In production"
+    assert page["state"] == "merged" and page["state_display"] == "Merged"
     assert [(m["workspace"], m["state"]) for m in page["change_set"]] == [
         (PRIMARY, "merged"),
         (AGENTS, "merged"),

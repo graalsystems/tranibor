@@ -42,8 +42,14 @@ TEMPLATE_NAMES = (
     "spike",
     "incident-postmortem",
 )
-#: The core's workflows that ship nothing to production: they need no release train (`cd`).
+#: The core's workflows that deploy nothing. The first five deliver code and end at the merge (S58-29): what
+#: deploys it is the project's (its CI, a GitOps controller), or a step it adds (`gitops.sync`, ADR 0302).
 NOT_DEPLOYED = (
+    "default-simple",
+    "full-auto",
+    "dev-fix",
+    "refactoring",
+    "dependency-upgrade",
     "default-request",
     "blank",
     "decision-triage",

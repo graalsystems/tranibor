@@ -5,17 +5,18 @@ and so its delivery workflows (ADR 0034, S19-01; moved from the core's suite, S8
 The core deduces a project's requirements from what its workflows' gates, effects and carriers declare when
 their extension registers them (`packages/core/tests/test_requirements.py`, on a stand-in plugin). These
 are this plugin's declarations: a diff and a PR's checks read through the repository, a pull request opened
-and merged through it, the train to production through a `cd`.
+and merged through it. No shipped workflow takes a train any more (S58-29): none requires a `cd`.
 """
 
 from __future__ import annotations
 
 import pytest
 from tranibor_core import parse_workflow
-from tranibor_core.dsl import NOT_DEPLOYED, TEMPLATE_NAMES, template_yaml
+from tranibor_core.dsl import TEMPLATE_NAMES, load_template, template_yaml
 from tranibor_core.dsl.edition import edit
 from tranibor_core.dsl.requirements import requirements
 from tranibor_core.gates import gate_needs, known_gates
+from tranibor_testkit.delivery.train_templates import train_template
 
 ARRIVAL = """apiVersion: tranibor/v1
 kind: Workflow
@@ -32,9 +33,10 @@ transitions:
   - { id: t-validate, from: plan, to: validated, by: hr }
 """
 
-#: The core workflows that deliver code to production; `default-request` (ADR 0110), the `blank`
-#: skeleton (ADR 0112) and the catalogue's audits, studies and documentation (S59-02) do not.
-SOFTWARE_TEMPLATES = [name for name in TEMPLATE_NAMES if name not in NOT_DEPLOYED]
+#: The core workflows whose platform merges a pull request.
+SOFTWARE_TEMPLATES = [
+    name for name in TEMPLATE_NAMES if any(t.does == "merge_pr" for t in load_template(name).transitions)
+]
 
 
 def _capabilities(*texts: str) -> list[str]:
@@ -42,10 +44,10 @@ def _capabilities(*texts: str) -> list[str]:
 
 
 @pytest.mark.parametrize("name", SOFTWARE_TEMPLATES)
-def test_a_software_template_requires_a_repository_and_a_train_not_a_ci(name: str) -> None:
+def test_a_software_template_requires_a_repository_and_neither_a_train_nor_a_ci(name: str) -> None:
     """The PR's checks are read through the repository: GitHub Actions is enough, no `ci` connector."""
     found = {e.capability: e for e in requirements([parse_workflow(template_yaml(name))[0]])}
-    assert {"scm", "cd"} <= set(found)
+    assert "scm" in found and "cd" not in found
     reasons = found["ci"].reasons if "ci" in found else ()
     assert all("provenance_signed" in reason for reason in reasons), reasons
 
@@ -75,10 +77,16 @@ def test_what_the_platform_does_is_required_by_the_effect_not_by_the_name() -> N
         template_yaml("default-simple"),
         [
             {"op": "rename_state", "from": "pr_open", "to": "review"},
-            {"op": "rename_state", "from": "deployed_prod", "to": "in_service"},
         ],
     ).yaml
     workflow, _ = parse_workflow(text, strict=False)
     reasons = {e.capability: " ".join(e.reasons) for e in requirements([workflow])}
     assert "opens the pull request" in reasons["scm"]
-    assert "in_service is production" in reasons["cd"]
+
+
+def test_a_workflow_that_takes_a_train_still_requires_a_cd() -> None:
+    reasons = {
+        e.capability: " ".join(e.reasons)
+        for e in requirements([parse_workflow(train_template("default-simple"), strict=False)[0]])
+    }
+    assert "deployed_prod is production" in reasons["cd"]
