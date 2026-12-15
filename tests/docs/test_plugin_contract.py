@@ -282,6 +282,7 @@ def test_the_plugin_operations_and_their_routes() -> None:
         "PluginInstall",
         "PluginInstallPending",
         "PluginUpgrade",
+        "PluginHeldAgent",
         "PluginUpgradeResult",
         "PluginApproval",
         "PluginApprovalList",

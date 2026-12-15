@@ -15,6 +15,7 @@ import {
 import { OrgPageHeader } from "@/components/org-page-header";
 import {
   Gesture,
+  HeldAgents,
   OutcomeNote,
   usePluginsRefresh,
   why,
@@ -58,7 +59,7 @@ import {
   type PluginRow,
 } from "@/lib/plugins";
 import { useSession } from "@/lib/session";
-import type { PluginSource } from "@/lib/types";
+import type { PluginHeldAgent, PluginSource } from "@/lib/types";
 
 /**
  * Library → Plugins (S43-08, ADR 0093; OR-1209-plugins): one table with a row per plugin of the
@@ -90,6 +91,7 @@ const FILTER_LABEL: Record<PluginFilter, MessageKey> = {
 interface Bulk {
   outcome: BulkOutcome;
   waiting: { name: string; version: string; reason: string }[];
+  held: PluginHeldAgent[];
 }
 
 function Plugins() {
@@ -146,19 +148,25 @@ function Plugins() {
    */
   async function settle(
     rows: PluginRow[],
-    gesture: (row: PluginRow, waiting: Bulk["waiting"]) => Promise<unknown>,
+    gesture: (
+      row: PluginRow,
+      waiting: Bulk["waiting"],
+      held: Bulk["held"],
+    ) => Promise<unknown>,
   ) {
     setOutcome(null);
     setBulk(null);
     const waiting: Bulk["waiting"] = [];
+    const held: Bulk["held"] = [];
     const result = await onEach(
       rows,
       (row) => row.name,
-      (row) => gesture(row, waiting),
+      (row) => gesture(row, waiting, held),
     );
     setBulk({
       outcome: { ...result, done: result.done - waiting.length },
       waiting,
+      held,
     });
     await refresh();
   }
@@ -350,7 +358,7 @@ function Plugins() {
             .join(", "),
         }),
       run: (chosen) =>
-        settle(chosen, async (row, waiting) => {
+        settle(chosen, async (row, waiting, held) => {
           const latest = row.installed?.latest;
           if (!latest) throw new Error(t("assistants.plugins.noOffer"));
           const answer = await api.upgradePlugin(org, row.name, {
@@ -362,6 +370,7 @@ function Plugins() {
               version: latest,
               reason: answer.reason,
             });
+          else held.push(...answer.held);
         }),
     },
     {
@@ -454,6 +463,7 @@ function Plugins() {
               </Alert>
             </div>
           )}
+          <HeldAgents held={bulk.held} />
         </div>
       )}
       {sources.data?.sources
