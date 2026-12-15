@@ -1727,11 +1727,13 @@ need personal runners. The staging and prod presets leave it off, and `global.ex
   accounts* the person picks their personal space only (the default of an account lent before that record), the projects
   they name, or all their runs; no project's policy has to list it. Their personal space needs nothing else. For
   projects, an organisation administrator turns it on in *Administration, Personal AI accounts*
-  (`PATCH /orgs/{org}`, `project_subscriptions`; off by default): `unmasked_projects` for the projects whose
-  `sandbox.llm_security_analyzer` is `false`, which is few since it is on by default, or `every_project`.
-- **These runs are neither masked nor counted.** Their model calls go to the vendor directly: no secret masking
-  and no budget in USD, only the turn, minute and tool-call caps. An organisation that must always mask says so in its
-  policy ceiling (`sandbox.llm_security_analyzer: true`), which neither the person nor the switch lifts. Tell the members,
+  (`PATCH /orgs/{org}`, `project_subscriptions`; off by default): `unmasked_projects` for the projects whose policy
+  masks neither secrets (`sandbox.llm_security_analyzer`, on by default) nor personal data (`content.pii`), or
+  `every_project`. A model their provider does not serve, and a review `review.cross_backend` wants from another
+  backend, stay on the gateway.
+- **These runs are neither masked nor counted.** Their model calls go to the vendor directly: no masking of
+  secrets or personal data and no budget in USD, only the turn, minute and tool-call caps. An organisation that must always mask says so in its
+  policy ceiling (`guardrails.secret_masking: required`, or `content.secrets: mask`; `content.pii` for personal data), which neither the person nor the switch lifts. Tell the members,
   before turning it on, that the project's content is then sent under their own plan's terms.
 - **When the account stops answering** (its limit, a token refused) the run stops and asks its person, or, where they
   chose it, the stage runs again on the organisation's gateway and the account rests: an hour after a limit, until it

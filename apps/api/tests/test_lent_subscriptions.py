@@ -537,8 +537,8 @@ async def _project(client: AsyncClient, slug: str) -> None:
     assert made.status_code == 201, made.text
 
 
-async def _policy(slug: str, *, masks: bool) -> None:
-    """The project's active policy, its masking set."""
+async def _policy(slug: str, *, masks: bool, pii: str = "off") -> None:
+    """The project's active policy, its masking of secrets and its guard of personal data set."""
     from tranibor_api.db.models import PolicyDef, Project
     from tranibor_api.db.session import ALL_ORGS, session_scope
     from tranibor_api.services.definitions import policy_model
@@ -552,7 +552,11 @@ async def _policy(slug: str, *, masks: bool) -> None:
             )
         ).scalar_one()
         document = policy_model(row).model_dump(mode="json", exclude_none=True)
-        row.json_doc = {**document, "sandbox": {**document["sandbox"], "llm_security_analyzer": masks}}
+        row.json_doc = {
+            **document,
+            "sandbox": {**document["sandbox"], "llm_security_analyzer": masks},
+            "content": {**document.get("content", {}), "pii": {"mode": pii}},
+        }
 
 
 async def test_only_the_organisation_s_administrator_lets_subscriptions_into_projects(
@@ -582,9 +586,13 @@ async def test_only_the_organisation_s_administrator_lets_subscriptions_into_pro
 async def test_the_projects_a_person_may_choose_say_why_masking_keeps_one_out(
     client: AsyncClient, admin: str, sealed_store: None, lending: None
 ) -> None:
-    for slug, masks in (("open-one", False), ("masked-one", True)):
+    for slug, masks, pii in (
+        ("open-one", False, "off"),
+        ("masked-one", True, "off"),
+        ("pii-one", False, "mask"),
+    ):
         await _project(client, slug)
-        await _policy(slug, masks=masks)
+        await _policy(slug, masks=masks, pii=pii)
 
     async def refused() -> dict[str, Any]:
         listed = (await _mine(client)).json()
@@ -592,20 +600,20 @@ async def test_the_projects_a_person_may_choose_say_why_masking_keeps_one_out(
 
     assert (await _mine(client)).json()["projects"] == [], "nothing to choose while it is off"
     await _switch_projects(client, "unmasked_projects")
-    assert await refused() == {"masked-one": "masked", "open-one": None}
+    assert await refused() == {"masked-one": "masked", "pii-one": "masked", "open-one": None}
     await _switch_projects(client, "every_project")
-    assert await refused() == {"masked-one": None, "open-one": None}
+    assert await refused() == {"masked-one": None, "pii-one": None, "open-one": None}
 
     from tranibor_api.db.models import Organization
     from tranibor_api.db.session import ALL_ORGS, session_scope
 
-    async with session_scope(orgs=ALL_ORGS) as session:
-        org = (
-            await session.execute(select(Organization).where(Organization.slug == "northwind"))
-        ).scalar_one()
-        required = {"ceiling": {"guardrails": {"secret_masking": "required"}}}
-        org.settings = {**(org.settings or {}), "policy_ceiling": required}
-    assert (await refused())["masked-one"] == "masking_required", "no switch lifts the ceiling"
+    for ceiling in ({"guardrails": {"secret_masking": "required"}}, {"content": {"pii": {"mode": "mask"}}}):
+        async with session_scope(orgs=ALL_ORGS) as session:
+            org = (
+                await session.execute(select(Organization).where(Organization.slug == "northwind"))
+            ).scalar_one()
+            org.settings = {**(org.settings or {}), "policy_ceiling": {"ceiling": ceiling}}
+        assert set((await refused()).values()) == {"masking_required"}, "no switch lifts the ceiling"
 
 
 async def test_a_person_chooses_where_their_subscription_serves_and_keeps_it_when_replacing_the_token(

@@ -388,7 +388,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.accountPage.linkedAccounts": "Comptes liés", // lang: fr-ok
   "shell.lentSubscription.title": "Mes comptes IA", // lang: fr-ok
   "shell.lentSubscription.intro":
-    "Connectez votre abonnement Claude : la plateforme l'utilise pour vos propres exécutions, sur ses exécuteurs, et pour celles de personne d'autre. Lancez `claude setup-token` sur votre machine et collez ce qu'il affiche. Le jeton est scellé et ne s'affiche plus jamais ; vous pouvez le retirer ici.", // lang: fr-ok
+    "Connectez votre abonnement Claude : la plateforme l'utilise pour vos propres exécutions, sur ses exécuteurs, et pour celles de personne d'autre. Lancez `claude setup-token` sur votre machine et collez ce qu'il affiche. Ces exécutions appellent Claude directement : la plateforme n'y masque ni les secrets ni les données personnelles, et n'en compte pas la dépense. Le jeton est scellé et ne s'affiche plus jamais ; vous pouvez le retirer ici.", // lang: fr-ok
   "shell.lentSubscription.closed":
     "Les abonnements personnels sont désactivés sur ce déploiement : le jeton est toujours scellé et aucune exécution ne démarre dessus. Vous pouvez le retirer.", // lang: fr-ok
   "shell.lentSubscription.lentSince": "Connecté depuis le {when}", // lang: fr-ok
@@ -410,7 +410,7 @@ export const shell: Record<keyof typeof english, string> = {
     "Votre organisation n'autorise pas les comptes IA personnels dans les projets. Un administrateur le change dans Administration, Comptes IA personnels.", // lang: fr-ok
   "shell.aiAccounts.projects": "Projets", // lang: fr-ok
   "shell.aiAccounts.masked":
-    "Non utilisé dans {projects} : les secrets y sont masqués par la passerelle de l'organisation, que votre compte n'emprunte pas.", // lang: fr-ok
+    "Non utilisé dans {projects} : les secrets ou les données personnelles y sont masqués par la passerelle de l'organisation, que votre compte n'emprunte pas.", // lang: fr-ok
   "shell.aiAccounts.onStop.label": "Quand il ne répond plus (limite atteinte, jeton expiré)", // lang: fr-ok
   "shell.aiAccounts.onStop.ask": "Arrêter et me demander", // lang: fr-ok
   "shell.aiAccounts.onStop.organisation": "Continuer sur le modèle de l'organisation", // lang: fr-ok

@@ -379,7 +379,7 @@ export const shell = {
   "shell.accountPage.linkedAccounts": "Linked accounts",
   "shell.lentSubscription.title": "My AI accounts",
   "shell.lentSubscription.intro":
-    "Connect your Claude subscription: the platform uses it for your own runs, on its own runners, and for nobody else's. Run `claude setup-token` on your machine and paste what it prints. The token is sealed and never shown again; you can withdraw it here.",
+    "Connect your Claude subscription: the platform uses it for your own runs, on its own runners, and for nobody else's. Run `claude setup-token` on your machine and paste what it prints. These runs call Claude directly: the platform neither masks secrets or personal data in them nor counts their spend. The token is sealed and never shown again; you can withdraw it here.",
   "shell.lentSubscription.closed":
     "Personal subscriptions are turned off on this deployment: the token is still sealed and no run starts on it. You can withdraw it.",
   "shell.lentSubscription.lentSince": "Connected since {when}",
@@ -401,7 +401,7 @@ export const shell = {
     "Your organisation does not let personal AI accounts serve projects. An administrator changes it in Administration, Personal AI accounts.",
   "shell.aiAccounts.projects": "Projects",
   "shell.aiAccounts.masked":
-    "Not used in {projects}: secrets are masked there on the organisation's gateway, which your account does not go through.",
+    "Not used in {projects}: secrets or personal data are masked there on the organisation's gateway, which your account does not go through.",
   "shell.aiAccounts.onStop.label": "When it stops answering (limit reached, token expired)",
   "shell.aiAccounts.onStop.ask": "Stop and ask me",
   "shell.aiAccounts.onStop.organisation": "Continue on the organisation's model",

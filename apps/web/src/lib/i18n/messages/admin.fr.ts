@@ -253,14 +253,14 @@ export const admin: Record<keyof typeof english, string> = {
     "Indique si l'abonnement IA qu'un membre a connecté dans son compte peut servir à ses propres exécutions dans les projets. Il sert toujours dans son espace personnel, et jamais aux exécutions d'une autre personne.", // lang: fr-ok
   "admin.personalAccounts.label": "Comptes personnels dans les projets", // lang: fr-ok
   "admin.personalAccounts.option.off": "Pas dans les projets", // lang: fr-ok
-  "admin.personalAccounts.option.unmasked": "Dans les projets qui ne masquent pas les secrets", // lang: fr-ok
+  "admin.personalAccounts.option.unmasked": "Dans les projets qui ne masquent rien", // lang: fr-ok
   "admin.personalAccounts.option.every": "Dans tous les projets", // lang: fr-ok
   "admin.personalAccounts.meaning.off":
     "Dans les projets, les exécutions utilisent la passerelle de l'organisation.", // lang: fr-ok
   "admin.personalAccounts.meaning.unmasked":
-    "Ces exécutions appellent le fournisseur directement : les secrets ne sont pas masqués et la dépense n'est pas comptée ici. Les projets qui masquent les secrets, ce qui est le réglage par défaut, restent sur la passerelle.", // lang: fr-ok
+    "Ces exécutions appellent le fournisseur directement : ni les secrets ni les données personnelles ne sont masqués, et la dépense n'est pas comptée ici. Les projets qui masquent les uns ou les autres (les secrets le sont par défaut) restent sur la passerelle.", // lang: fr-ok
   "admin.personalAccounts.meaning.every":
-    "Ces exécutions appellent le fournisseur directement, sans masquage des secrets ni dépense comptée ici, y compris dans les projets qui masquent les secrets. Un plafond de politique qui exige le masquage les garde sur la passerelle.", // lang: fr-ok
+    "Ces exécutions appellent le fournisseur directement, sans masquage des secrets ni des données personnelles, et sans dépense comptée ici, y compris dans les projets qui les masquent. Un plafond de politique qui exige le masquage les garde sur la passerelle.", // lang: fr-ok
   "admin.personalAccounts.save": "Enregistrer les comptes personnels", // lang: fr-ok
   "admin.personalAccounts.saved": "Comptes personnels enregistrés", // lang: fr-ok
   "admin.toolScripts.option.default": "Valeur par défaut du déploiement", // lang: fr-ok

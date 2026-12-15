@@ -16,7 +16,9 @@ from tranibor_core.lent_choice import REST, LentAccounts, LentChoice
 from tranibor_core.placement import (
     GATEWAY_NOT_LISTED,
     LENT_AT_REST,
+    LENT_MODEL_NOT_SERVED,
     LENT_NOT_FOR_THIS_PROJECT,
+    LENT_REVIEWS_ITS_OWN,
     NO_LENT_SUBSCRIPTION,
     NO_PERSONAL_RUNNER,
     NO_WORK_OWNER,
@@ -156,7 +158,7 @@ def test_masking_yields_to_the_person_at_home_and_to_the_administrator_in_a_proj
 ) -> None:
     """`sandbox.llm_security_analyzer` is on by default, and no lent subscription's run crosses the gateway
     that masks (ADR 0303 §3)."""
-    facts = RunFacts(backend="claude-code", llm_guard=True, masking_required=required)
+    facts = RunFacts(backend="claude-code", llm_guard=True, guarded_calls=True, guard_required=required)
     lent = _lent("anthropic", serves="all")
     placed = _decide(facts=facts, shared=shared, project_subscriptions=switch, lent=lent)
     assert placed.lent is served
@@ -164,6 +166,24 @@ def test_masking_yields_to_the_person_at_home_and_to_the_administrator_in_a_proj
         assert NOT_FOR_A_RUNNER in placed.passed_over
         assert ("policy ceiling requires it" in placed.why) is required
         assert ("project_subscriptions: every_project" in placed.why) is not required
+
+
+@pytest.mark.parametrize(
+    ("asks", "code"),
+    [
+        (
+            {"lent_model_refusal": "`bedrock/x` is not `anthropic`'s"},
+            LENT_MODEL_NOT_SERVED,
+        ),
+        ({"reviews_its_own": True}, LENT_REVIEWS_ITS_OWN),
+    ],
+)
+def test_what_the_gateway_gives_and_a_subscription_cannot_keeps_the_run_on_the_gateway(
+    asks: dict[str, Any], code: str
+) -> None:
+    """A person's choice never fails a step that ran on the gateway, nor gives up the policy's review."""
+    placed = _decide(facts=RunFacts(backend="claude-code", **asks), lent=_lent("anthropic", serves="all"))
+    assert placed.credential is RunCredential.GATEWAY and code in placed.passed_over
 
 
 def test_a_deployment_that_serves_none_places_every_run_as_before() -> None:

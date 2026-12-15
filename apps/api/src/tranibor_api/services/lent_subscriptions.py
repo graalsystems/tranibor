@@ -29,7 +29,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core.lent_choice import ON_STOP, ORGANISATION, PROJECTS, SERVES, LentChoice, OnStop, Serves
 from tranibor_core.placement import BACKEND_PROVIDERS, PLATFORM
-from tranibor_core.policy_ceiling import clamp, requires_masking
+from tranibor_core.policy_ceiling import clamp, guards_model_calls, requires_guarded_calls
 from tranibor_core.project_subscriptions_switch import (
     EVERY_PROJECT,
     OrgProjectSubscriptions,
@@ -227,9 +227,9 @@ async def in_projects(
 
     def refused(project: Project) -> str | None:
         policy, _ = clamp(policy_model(policies.get(project.id)), ceiling)
-        if not policy.sandbox.llm_security_analyzer:
+        if not guards_model_calls(policy):
             return None
-        if requires_masking(ceiling):
+        if requires_guarded_calls(ceiling):
             return "masking_required"
         return None if switch == EVERY_PROJECT else "masked"
 

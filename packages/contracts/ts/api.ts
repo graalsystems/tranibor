@@ -1253,7 +1253,7 @@ export type LentSubscriptionStop = {
 export type LentSubscriptionProject = {
   slug: string;
   name: string;
-  /** Why a lent subscription serves no run there now. `masked`: the project masks secrets and the organisation lets it serve only the projects that do not. `masking_required`: the organisation's policy ceiling requires masking. Null: nothing of the project's masking stands in the way. */
+  /** Why a lent subscription serves no run there now. `masked`: the project masks secrets, or masks or blocks personal data, on the gateway, and the organisation lets it serve only the projects that do neither. `masking_required`: the organisation's policy ceiling requires one of them. Null: nothing of the project's masking stands in the way. */
   refused?: "masked" | "masking_required" | null;
 };
 
@@ -6023,7 +6023,7 @@ export type Org = {
   language?: "en" | "fr" | null;
   /** how often the organisation's MCP connectors are discovered again without a person, in seconds, when it chose longer than the deployment (ADR 0254 §4); null follows the deployment's `TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S`. */
   connector_discovery_interval_s?: number | null;
-  /** whether a person's own AI subscription may serve their runs in a project that is not their personal space (ADR 0248 §6, ADR 0303 §3): `unmasked_projects`, in the projects that do not mask secrets; `every_project`, in every project, unmasked there, unless the organisation's policy ceiling requires masking; null, in none. */
+  /** whether a person's own AI subscription may serve their runs in a project that is not their personal space (ADR 0248 §6, ADR 0303 §3): `unmasked_projects`, in the projects whose policy masks neither secrets nor personal data; `every_project`, in every project, unmasked there, unless the organisation's policy ceiling requires masking; null, in none. */
   project_subscriptions?: "unmasked_projects" | "every_project" | null;
 };
 

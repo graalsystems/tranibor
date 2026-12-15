@@ -89,8 +89,6 @@ async def prepare_job(
         bundle,
         item,
         backend=JOB_BACKEND,
-        remote=False,
-        hosted=False,
         environment=settings.env,
         deny=run_network(bundle, None, settings).deny,
     )

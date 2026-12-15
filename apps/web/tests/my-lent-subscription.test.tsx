@@ -60,7 +60,7 @@ describe("my AI accounts", () => {
     expect(card.id).toBe("lent-subscription");
     expect(
       within(card).getByText(
-        "Connect your Claude subscription: the platform uses it for your own runs, on its own runners, and for nobody else's. Run `claude setup-token` on your machine and paste what it prints. The token is sealed and never shown again; you can withdraw it here.",
+        "Connect your Claude subscription: the platform uses it for your own runs, on its own runners, and for nobody else's. Run `claude setup-token` on your machine and paste what it prints. These runs call Claude directly: the platform neither masks secrets or personal data in them nor counts their spend. The token is sealed and never shown again; you can withdraw it here.",
       ),
     ).toBeTruthy();
     const row = within(card).getByTestId("lent-subscription-acme-anthropic");
@@ -228,7 +228,7 @@ describe("my AI accounts", () => {
     vi.mocked(api.lendMySubscription).mockResolvedValue({ provider: "anthropic", lent: true, updated_at: SINCE });
     wrap();
     expect(((await screen.findByLabelText("All my runs")) as HTMLInputElement).checked).toBe(true);
-    expect(screen.getByText(/^Not used in Vault: secrets are masked there/)).toBeTruthy();
+    expect(screen.getByText(/^Not used in Vault: secrets or personal data are masked there/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Token of your Claude subscription"), { target: { value: TOKEN } });
     fireEvent.change(screen.getByLabelText(/^When it stops answering/), { target: { value: "organisation" } });
     fireEvent.click(screen.getByRole("button", { name: "Connect" }));

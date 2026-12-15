@@ -6,7 +6,7 @@
   records, and [ADR 0264](0264-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
   §2 and §8; each clause is quoted under "Amended, and how")
 - **Concerns**: `tranibor_core.lent_choice`, `tranibor_core.project_subscriptions_switch`,
-  `tranibor_core.placement` (`decide`), `tranibor_core.policy_ceiling.requires_masking`,
+  `tranibor_core.placement` (`decide`), `tranibor_core.policy_ceiling` (`guards_model_calls`, `requires_guarded_calls`),
   `tranibor_core.dsl.engine.after_subscription_handed_over`; the orchestrator's `place_run`, its outcome and the
   interpreter's `_subscription_stopped`; the table `lent_accounts`; `PATCH /me/lent-subscriptions/{provider}` and
   `PATCH /orgs/{org}` (`project_subscriptions`); the account page's *My AI accounts* and the administration page's
@@ -42,25 +42,30 @@ organisation's team projects, answered yes.
    projects, before anything is saved. A run is a person's own in their personal space, and in a project once they
    accepted the work item ([ADR 0247](0247-a-work-item-has-a-responsible-person.md) §2, ADR 0248 §4). Never the
    initiator's account, never a teammate's: ADR 0297 §2 is unchanged.
+   Two things the gateway gives and one vendor's CLI cannot keep a run on the gateway whatever the person chose, so that
+   a choice never fails a step that ran, nor lifts a policy: a model their provider does not serve
+   (`lent_model_not_served`), and the review that `review.cross_backend` wants from another backend than the one that
+   wrote the code (`lent_reviews_its_own`).
 3. **The organisation decides whether personal accounts serve its projects.** `project_subscriptions`, a key of
    `Organization.settings`, is written by its administrator with `PATCH /orgs/{org}` (403 for anyone else, audited),
    and has three states:
    - absent, the default: personal spaces only;
-   - `unmasked_projects`: the projects whose policy does not mask secrets. `true`, the value ADR 0248 named, reads
+   - `unmasked_projects`: the projects whose policy masks neither secrets nor personal data. `true`, the value ADR 0248 named, reads
      as this one, the narrower; any other stored value reads as off;
    - `every_project`: every project, the ones that mask included.
 
    The last two differ because such a run's model calls do not cross the gateway, where secrets are masked
-   (ADR 0084) and money is counted. Masking (`sandbox.llm_security_analyzer`) therefore yields to a person in their
-   own space, where what is sent is theirs, and to an administrator who wrote `every_project`. **It never yields
-   where the organisation's policy ceiling requires it**: not to the person, not to the switch. At a person's
+   (`sandbox.llm_security_analyzer`, ADR 0084), personal data masked or blocked (`content.pii`, ADR 0257 §7) and money
+   counted. Both protections, "masking" here, therefore yield to a person in their
+   own space, where what is sent is theirs, and to an administrator who wrote `every_project`. **They never yield
+   where the organisation's policy ceiling requires one of them**: not to the person, not to the switch. At a person's
    runner nothing changes: any of the two states turns the switch of ADR 0248 §6 on, and a project that masks keeps
    its steps off the runner, as before.
 4. **What follows a stop is the person's choice.** When the vendor refuses the token
    (`subscription_login_required`) or the plan is at its limit (`subscription_limit`):
    - `ask`, the default: the run stops and its person is asked, as ADR 0264 §8 decided;
    - `organisation`: the stage runs again on the organisation's gateway, under its budget, and the stopped run does
-     not count as an attempt. The account is then left alone for an hour after a limit, because the vendor gives
+     not count as an attempt, nor change which step is taken. The account is then left alone for an hour after a limit, because the vendor gives
      the reset time in words only, and until it is lent again after a refusal. Runs placed meanwhile go to the gateway
      and say so (`lent_at_rest`).
 
@@ -131,6 +136,8 @@ off. An operator who hosts the platform for other organisations takes the questi
   the masking in its ceiling, which no one here lifts.
 - **A person's plan pays for an organisation's work.** The platform asks nobody to connect an account, and shows
   no one who did: no route lists another person's.
+- **Masking at home is given up by connecting an account**, for accounts lent before this record too: ADR 0297 kept them
+  off a space that masks. *My AI accounts* says so above the box.
 - **An hour is a guess.** A plan whose limit lifts later stops one run an hour until it does, each handed to the
   gateway.
 - **A person removed from the organisation** holds no work item there, so nothing reads their account. The sealed
@@ -142,8 +149,8 @@ off. An operator who hosts the platform for other organisations takes the questi
   until someone edits YAML in each project.
 - *One boolean for the organisation*: either it would lift the masking silently, or it would leave the switch on and
   almost every project still on the gateway, since masking is the default.
-- *Let each project opt out*: a project that must stay on the gateway writes the masking in its ceiling, or denies
-  the provider's host. A third way to say it is not worth a policy key yet.
+- *Let each project opt out*: a project that must stay on the gateway denies the provider's host in its
+  policy, which wins over every choice here. A third way to say it is not worth a policy key yet.
 - *Parse the reset time out of the vendor's message*: text for a person, in a form the vendor may change.
 - *Fall back to the gateway by default*: a run the person thought their plan paid for would spend the
   organisation's money without anyone choosing it.

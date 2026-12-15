@@ -444,10 +444,10 @@ before anything is reserved, and it reads the policy's `sandbox.personal_runner`
   space always, the projects they named, or all their runs. The order of `credential` does not decide it. The same
   things keep a step off a lent subscription as off a runner, except the runtime class, which a platform pod has: no
   work owner, `project_subscriptions` off in a project that is not a personal space, a step no vendor's CLI carries, a
-  denied provider host. `sandbox.llm_security_analyzer` keeps it off too where the organisation's ceiling requires
-  it, and in a project unless `project_subscriptions` is `every_project`; it does not in the person's own space. So
+  denied provider host. `sandbox.llm_security_analyzer` and `content.pii` keep it off too where the organisation's ceiling requires
+  them, and in a project unless `project_subscriptions` is `every_project`; they do not in the person's own space. So
   does an account that rests after it stopped a run. Then the run goes to the gateway when the policy lists it, with what was passed over in
-  its `placement.decided` line (`no_lent_subscription`, `lent_not_for_this_project` and `lent_at_rest` among them), and is refused `gateway_not_listed`
+  its `placement.decided` line (`no_lent_subscription`, `lent_not_for_this_project`, `lent_model_not_served`, `lent_reviews_its_own` and `lent_at_rest` among them), and is refused `gateway_not_listed`
   when it does not. `required` is unchanged: the runner or nothing. Never the initiator's token, never a
   teammate's. Where the deployment does not serve it, nothing of this is read or said.
 - **The personal posture** defaults to `required` and `[subscription]` where the policy holds the schema's

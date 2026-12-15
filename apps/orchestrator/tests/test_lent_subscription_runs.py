@@ -25,10 +25,13 @@ from typing import Any
 import pytest
 from sqlalchemy import select
 from temporalio.exceptions import ApplicationError
+from tranibor_orchestrator.activities import stage as stage_activities
 from tranibor_testkit.interpreter import start, wait_state
 from tranibor_testkit.workflows import use_workflow
 
-from .conftest import Fixture, recording_history, refine_result
+from .conftest import Fixture, recording_history, refine_result, stage_result
+from .kits.cross_backend import implemented_by, set_cross_backend, stage_plan
+from .kits.work_owner import holds, switch_project_subscriptions
 from .test_placement import (
     GATEWAY_ONLY,
     PREFERRED,
@@ -41,7 +44,6 @@ from .test_placement import (
     _scene_policy,
     _start,
 )
-from .test_placement_owner import _holds, _switch
 
 pytestmark = pytest.mark.asyncio
 
@@ -254,14 +256,14 @@ async def test_in_a_team_s_project_the_administrator_and_the_person_each_have_th
     """Ada accepted the item of a team's project whose policy masks secrets, as every policy does by default.
     Her subscription serves it when the organisation allows it in every project and she chose this one."""
     ids = await _scene(setup, personal=False, ada_runner=None, bob_runner=None, llm_security_analyzer=True)
-    await _holds(setup.work_item_id, ids["ada"])
+    await holds(setup.work_item_id, ids["ada"])
     await _lend(setup, ids["ada"], ADA_TOKEN)
     await _lend(setup, ids["bob"], BOB_TOKEN)
     await _choose(setup, ids["bob"], serves="all")
 
     async def placed(switch: Any, **choice: Any) -> str:
         await _reset(setup)
-        await _switch(setup, switch)
+        await switch_project_subscriptions(setup, switch)
         await _choose(setup, ids["ada"], **choice)
         run = await _prepared(setup)
         assert (run.executed_at, run.work_owner_user_id) == ("platform", ids["ada"])
@@ -277,9 +279,19 @@ async def test_in_a_team_s_project_the_administrator_and_the_person_each_have_th
     assert setup.adapters.executor.started[-1].lent_subscription == ("CLAUDE_CODE_OAUTH_TOKEN", ADA_TOKEN)
 
 
-async def test_the_organisation_s_ceiling_that_requires_masking_wins_over_both(
-    setup: Fixture, lending: None
+@pytest.mark.parametrize(
+    ("ceiling", "masks"),
+    [
+        ({"guardrails": {"secret_masking": "required"}}, True),
+        ({"content": {"secrets": "mask"}}, True),
+        ({"content": {"pii": {"mode": "mask", "types": ["email"]}}}, False),
+        ({"content": {"pii": {"mode": "block", "types": ["iban"]}}}, False),
+    ],
+)
+async def test_what_the_organisation_s_ceiling_has_the_gateway_guard_wins_over_both(
+    setup: Fixture, lending: None, ceiling: dict[str, Any], masks: bool
 ) -> None:
+    """Secrets masked, personal data masked or blocked: a lent run's calls cross no gateway that does it."""
     from tranibor_api.db.models import Organization
     from tranibor_api.db.session import session_scope
 
@@ -288,11 +300,48 @@ async def test_the_organisation_s_ceiling_that_requires_masking_wins_over_both(
     async with session_scope() as session:
         org = await session.get(Organization, await _org_id(setup))
         assert org is not None
-        required = {"ceiling": {"guardrails": {"secret_masking": "required"}}}
-        org.settings = {**(org.settings or {}), "policy_ceiling": required}
-    await _scene_policy(setup, None, llm_security_analyzer=True)
+        org.settings = {**(org.settings or {}), "policy_ceiling": {"ceiling": ceiling}}
+    await _scene_policy(setup, None, llm_security_analyzer=masks)
     run = await _prepared(setup)
     assert (run.executed_at, run.credential) == ("platform", "gateway"), "even in her own space"
+
+
+async def test_a_model_her_provider_does_not_serve_stays_on_the_gateway(
+    setup: Fixture, lending: None
+) -> None:
+    """Choosing "all my runs" never fails a step that worked: the project's profile names a model only the
+    gateway can route."""
+    from tranibor_api.db.models import Project
+    from tranibor_api.db.session import session_scope
+
+    ids = await _scene(setup, ada_runner=None)
+    await _lend(setup, ids["ada"], ADA_TOKEN)
+    await _choose(setup, ids["ada"], serves="all")
+    routed = {"litellm_model": "openrouter/anthropic/claude-sonnet"}
+    known = setup.adapters.gateway.models
+    known.append(known[0].model_copy(update={"model_name": routed["litellm_model"], **routed}))
+    async with session_scope() as session:
+        project = await session.get(Project, setup.project_id)
+        assert project is not None
+        profiles = dict.fromkeys(("cheap", "standard", "strong"), routed)
+        project.config = {**(project.config or {}), "models": {"profiles": profiles}}
+    run = await _prepared(setup)
+    assert (run.executed_at, run.credential) == ("platform", "gateway")
+
+
+@pytest.mark.parametrize("wrote", ["claude-code", "codex"])
+async def test_a_review_the_policy_wants_from_another_backend_is_not_her_subscription_s(
+    setup: Fixture, lending: None, wrote: str
+) -> None:
+    """`review.cross_backend` is the project's: Ada's choice does not have Claude review what Claude wrote.
+    It may review what another wrote."""
+    ids = await _scene(setup, ada_runner=None)
+    await set_cross_backend(setup.project_id, True)
+    await implemented_by(setup, wrote)
+    await _lend(setup, ids["ada"], ADA_TOKEN)
+    prepared = await stage_activities.prepare_stage(stage_plan(setup, "review", backend="claude-code"))
+    run = await _run(prepared["run_id"])
+    assert run.credential == ("gateway" if wrote == "claude-code" else "subscription")
 
 
 @pytest.mark.parametrize("on_stop", ["organisation", "ask"])
@@ -367,6 +416,64 @@ async def test_the_run_a_subscription_stopped_takes_no_attempt_of_the_stage(
         await handle.signal("control", {"action": "stop"})
         await handle.result()
     assert credentials == [*(["subscription"] if lends else []), "gateway", "gateway"]
+
+
+ROUTED = """apiVersion: tranibor/v1
+kind: Workflow
+metadata: { name: routed, version: 1 }
+initial: inbox
+actors:
+  sorter: { type: agent, role: refine, model: "profile:standard" }
+  dev: { type: agent, role: implement, model: "profile:standard" }
+  platform: { type: system }
+  lead: { type: human, group: maintainers, sla_hours: 8 }
+states:
+  inbox: { display: To do }
+  sorted: { display: Sorted }
+  finished: { display: Finished, terminal: true }
+  needs_human: { display: Needs a human, kind: wait }
+  abandoned: { display: Abandoned, terminal: true }
+transitions:
+  - { id: t-sort, from: inbox, to: sorted, by: sorter, outputs: [route] }
+  - { id: t-deliver, from: sorted, to: finished, by: dev, when: { route: deliver } }
+  - { id: t-person, from: sorted, to: needs_human, by: platform }
+  - { id: t-abandon, from: needs_human, to: abandoned, by: lead }
+defaults:
+  from_any_agent_state: { on_question: needs_human }
+  needs_human: { on_answer: resume, on_abandon: abandoned }
+"""
+
+
+async def test_the_stage_that_runs_again_is_the_one_that_was_stopped(
+    setup: Fixture, lending: None, temporal_env: Any, worker_factory: Any
+) -> None:
+    """The step was chosen by what the sorter answered (`when`), and the stopped run answered nothing."""
+    import asyncio
+
+    from tranibor_contracts import StageInput, StageResult, StageStatus
+
+    ids = await _scene(setup, ada_runner=None, bob_runner=None)
+    await _lend(setup, ids["ada"], ADA_TOKEN)
+    await _choose(setup, ids["ada"], on_stop="organisation")
+    await use_workflow(setup, ROUTED)
+    ran: list[tuple[str, str]] = []
+
+    async def run(stage_input: StageInput) -> StageResult:
+        credential = str((await _run(stage_input.run_id)).credential)
+        ran.append((stage_input.transition.id, credential))
+        if stage_input.transition.id == "t-sort":
+            return stage_result("sorted", outputs={"route": "deliver"})
+        if credential == "subscription":
+            return StageResult(status=StageStatus.FAILED, reason="subscription_limit", summary="at its limit")
+        return stage_result("delivered")
+
+    setup.adapters.executor.handler = run
+    with temporal_env.auto_time_skipping_disabled():
+        async with worker_factory():
+            handle = await start(temporal_env, setup)
+            outcome = await asyncio.wait_for(handle.result(), timeout=60)
+    assert ran == [("t-sort", "subscription"), ("t-deliver", "subscription"), ("t-deliver", "gateway")]
+    assert outcome["state"] == "finished"
 
 
 def _patches(history: Any) -> list[str]:

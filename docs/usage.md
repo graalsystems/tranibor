@@ -4210,7 +4210,7 @@ accounts** connects your own Claude subscription to your own runs ([ADR 0303](ad
 3. Say what it is for: **My personal space only**, **My personal space and the projects I choose**, or **All my runs**. A
    run is yours in your personal space, and in a project when you took charge of its work item. The last two need an
    organisation administrator to have allowed it, in **Administration**, **Personal AI accounts**. A project that masks
-   secrets is named there when your account does not serve it.
+   secrets or personal data is named there when your account does not serve it.
 4. Say what follows when it stops answering (its limit is reached, or the token expired): **Stop and ask me**, or
    **Continue on the organisation's model**, which spends the organisation's budget. The page shows the last stop.
 

@@ -247,13 +247,13 @@ export const admin = {
     "Whether the AI subscription a member connected in their account may serve their own runs in projects. It always serves their personal space, and never another person's runs.",
   "admin.personalAccounts.label": "Personal accounts in projects",
   "admin.personalAccounts.option.off": "Not in projects",
-  "admin.personalAccounts.option.unmasked": "In projects that do not mask secrets",
+  "admin.personalAccounts.option.unmasked": "In projects that mask nothing",
   "admin.personalAccounts.option.every": "In every project",
   "admin.personalAccounts.meaning.off": "Runs in projects use the organisation's gateway.",
   "admin.personalAccounts.meaning.unmasked":
-    "These runs call the provider directly: no secret masking, no spend counted here. Projects that mask secrets, which is the default, keep their runs on the gateway.",
+    "These runs call the provider directly: no masking of secrets or personal data, no spend counted here. Projects that mask either (secrets are masked by default) keep their runs on the gateway.",
   "admin.personalAccounts.meaning.every":
-    "These runs call the provider directly, with no secret masking and no spend counted here, in projects that mask secrets too. A policy ceiling that requires masking still keeps them on the gateway.",
+    "These runs call the provider directly, with no masking of secrets or personal data and no spend counted here, in projects that mask them too. A policy ceiling that requires masking still keeps them on the gateway.",
   "admin.personalAccounts.save": "Save personal accounts",
   "admin.personalAccounts.saved": "Personal accounts saved",
   "admin.toolScripts.option.default": "Deployment default",

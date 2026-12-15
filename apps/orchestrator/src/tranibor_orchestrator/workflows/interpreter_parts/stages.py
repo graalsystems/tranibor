@@ -176,6 +176,7 @@ class StagesMixin(InterpreterBase):
         self.last_run = run_id  # `system` transitions evaluate their gates on this run
         # What the stage answered: the next selection reads it (S48-01). Taken from the result the
         # activity returned, so a replay reads the same values.
+        chose_this_step = self.last_outputs
         self.last_outputs = result.outputs.model_dump(mode="json", exclude_none=True) or None
 
         outcomes = await self._gates(params, transition, run_id)
@@ -192,7 +193,8 @@ class StagesMixin(InterpreterBase):
         # meet the same, and the organisation's gateway is not the person's to spend. The condition first,
         # `patched` next: a history without such a result never asks.
         if stopped_on_its_subscription(as_it_ended) and workflow.patched(SUBSCRIPTION_NEVER_RETRIES):
-            return await self._subscription_stopped(params, engine, transition, as_it_ended, run_id, spend)
+            handed = self._handed_over(engine, transition, as_it_ended, spend, chose_this_step)
+            return handed or await self._subscription_stopped(params, engine, transition, as_it_ended, run_id)
         if (
             result.reason == "budget"
             and result.status is not StageStatus.DONE
@@ -304,6 +306,29 @@ class StagesMixin(InterpreterBase):
             )
         return result
 
+    def _handed_over(
+        self,
+        engine: WorkflowEngine,
+        transition: Any,
+        result: StageResult,
+        spend: dict[str, Any],
+        chose_this_step: dict[str, Any] | None,
+    ) -> Any:
+        """The stage runs again at once where its person chose the organisation's gateway for the subscription
+        they lent (ADR 0303 §4, what `collect_spend` answers); placement puts that run on the gateway. The
+        attempt is given back: the stage did not fail. So are the outputs that chose this step among the
+        state's transitions (`when`): the stopped run's, usually none, would choose another. None where its
+        person is asked instead. The condition first, `patched` next."""
+        if spend.get("on_stop") != ORGANISATION or not workflow.patched(SUBSCRIPTION_HANDS_OVER):
+            return None
+        key = transition.key
+        self.attempt_resets[key] = min(self.attempt_resets[key] + 1, self.attempts[key])
+        self.failure_signatures.pop(key, None)  # the next run is on another credential
+        self.last_outputs = chose_this_step
+        return engine.after_subscription_handed_over(
+            transition, f"{result.reason}: the stage runs again on the organisation's gateway"
+        )
+
     async def _subscription_stopped(
         self,
         params: InterpreterInput,
@@ -311,25 +336,13 @@ class StagesMixin(InterpreterBase):
         transition: Any,
         result: StageResult,
         run_id: str,
-        spend: dict[str, Any],
     ) -> Any:
         """The stage of a run its person's subscription stopped goes to that person, never to a retry (ADR
         0264 §8): a person's decision, as a budget stop is. The work item waits in the question state, else
         where a failed stage escalates (`after_subscription_stopped`), and in the question state a request
         names the remedy: sign in again on their runner, or replay the stage once the plan resets, at the
         time the CLI's words give. With nowhere to go, it holds where it is, paused, until a person resumes
-        it: replaying the stage now would be the retry that meets the same stop.
-
-        Where its person chose the organisation's gateway for the subscription they lent (ADR 0303 §4, what
-        `collect_spend` answers), the stage runs again instead, and placement puts that run on the gateway.
-        The attempt is given back: the stage did not fail. The condition first, `patched` next."""
-        if spend.get("on_stop") == ORGANISATION and workflow.patched(SUBSCRIPTION_HANDS_OVER):
-            key = transition.key
-            self.attempt_resets[key] = min(self.attempt_resets[key] + 1, self.attempts[key])
-            self.failure_signatures.pop(key, None)  # the next run is on another credential
-            return engine.after_subscription_handed_over(
-                transition, f"{result.reason}: the stage runs again on the organisation's gateway"
-            )
+        it: replaying the stage now would be the retry that meets the same stop."""
         decision = engine.after_subscription_stopped(transition, f"{result.reason}: {result.summary[:200]}")
         if decision.next_state == transition.from_:
             self.paused = True

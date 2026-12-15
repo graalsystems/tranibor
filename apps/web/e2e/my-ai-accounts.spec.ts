@@ -36,7 +36,7 @@ test("an administrator lets personal AI accounts serve projects", async ({ page 
   await page.goto("/admin");
   const card = page.getByTestId("org-personal-ai-accounts");
   await card.getByLabel("Personal accounts in projects").selectOption("every_project");
-  await expect(card.getByText(/with no secret masking and no spend counted here/)).toBeVisible();
+  await expect(card.getByText(/with no masking of secrets or personal data and no spend counted here/)).toBeVisible();
   await card.getByRole("button", { name: "Save personal accounts" }).click();
   await expect(card.getByText("Personal accounts saved")).toBeVisible();
   if (process.env.SHOTS) await card.screenshot({ path: `${process.env.SHOTS}/admin.png` });

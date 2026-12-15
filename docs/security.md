@@ -1502,10 +1502,11 @@ start of a run of that person's, the executors. What holds the token, and what d
   and chose, never the initiator's or a teammate's. Their own space is all an account serves until they choose more.
   Where the switch is off placement reads nothing of it.
 - **In a project, only where the organisation's administrator said so, and unmasked knowingly** (ADR 0303 §3). Such a
-  run's model calls do not cross the gateway: its secrets are not masked (ADR 0084) and its spend is not counted.
+  run's model calls do not cross the gateway: its secrets are not masked (ADR 0084), its personal data neither masked nor blocked by the gateway
+  (`content.pii`, ADR 0257 §7), and its spend is not counted.
   `project_subscriptions` is off by default; `unmasked_projects` leaves every project that masks on the gateway, and
-  `every_project` gives the masking up for these runs. A policy ceiling that requires `sandbox.llm_security_analyzer`
-  keeps every run on the gateway, in personal spaces too, whatever the person and the switch say. Writing the switch
+  `every_project` gives the masking up for these runs. A policy ceiling that requires either (`guardrails.secret_masking`,
+  `content.secrets: mask`, `content.pii`) keeps every run on the gateway, in personal spaces too, whatever the person and the switch say. Writing the switch
   takes an organisation administrator (403 otherwise) and is audited.
 - **Opened by the activity that starts the run, for its executor only.** `start_run` reads the token by the
   run's recorded work owner and puts it in `StageJobSpec.subscription_token`, a field left out of every dump

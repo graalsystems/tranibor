@@ -101,6 +101,10 @@ NO_LENT_SUBSCRIPTION: Final = "no_lent_subscription"
 LENT_NOT_FOR_THIS_PROJECT: Final = "lent_not_for_this_project"
 #: It stopped a run (signed out, at its limit) and its person chose the organisation's gateway then (§4).
 LENT_AT_REST: Final = "lent_at_rest"
+#: The step's model is not one its provider serves: the gateway can route it, the vendor's CLI cannot (§2).
+LENT_MODEL_NOT_SERVED: Final = "lent_model_not_served"
+#: The policy has another backend review the code, which a subscription's one vendor cannot give (§2).
+LENT_REVIEWS_ITS_OWN: Final = "lent_reviews_its_own"
 
 #: Why `start_run` refused a run that would start somewhere else than where it was placed.
 SUBSCRIPTION_NEEDS_PERSONAL_RUNNER: Final = "subscription_needs_personal_runner"
@@ -186,9 +190,16 @@ class RunFacts:
     hosted: bool = False
     #: The policy's `sandbox.llm_security_analyzer` (ADR 0084).
     llm_guard: bool = False
-    #: The organisation's ceiling requires that masking (`policy_ceiling.requires_masking`): no choice of the
+    #: The gateway masks secrets, or masks or blocks personal data, in this project's calls
+    #: (`policy_ceiling.guards_model_calls`); read for a lent subscription.
+    guarded_calls: bool = False
+    #: The organisation's ceiling requires it (`policy_ceiling.requires_guarded_calls`): no choice of the
     #: person's, nor the organisation's own switch, lifts it for a lent subscription (ADR 0303 §3).
-    masking_required: bool = False
+    guard_required: bool = False
+    #: Why the step's model cannot run on a subscription of its provider; None when it can.
+    lent_model_refusal: str | None = None
+    #: A review the policy wants from another backend than the one that wrote the code, which is this one.
+    reviews_its_own: bool = False
     #: The run's deny list: the instance's, the organisation's ceiling and the project's, merged
     #: (`EffectiveNetwork.deny`). A subscription whose provider's host it covers is refused (ADR 0264 §9).
     denied_hosts: tuple[str, ...] = ()
@@ -487,16 +498,26 @@ def _lent_obstacles(
                 "organisation's switch `project_subscriptions`, which is off (ADR 0264 §2, ADR 0248 §6)",
             )
         )
-    # The masking the project's policy turns on yields to the person's choice in their own space, and to the
-    # organisation's `every_project` in a project; the masking its ceiling requires yields to nothing.
+    # What the project's policy has the gateway mask or block yields to the person's choice in their own
+    # space, and to the organisation's `every_project` in a project; what its ceiling requires, to nothing.
     accepted = not shared or project_subscriptions == EVERY_PROJECT
-    masked = facts.llm_guard and (facts.masking_required or not accepted)
+    masked = facts.guarded_calls and (facts.guard_required or not accepted)
     reasons = not_for_a_subscription(replace(facts, llm_guard=False), on_a_runner=False)
     if masked:
         reasons.append(_masked_on_the_gateway(facts))
     if reasons:
         found.append((NOT_FOR_A_RUNNER, "; ".join(reasons)))
     provider = provider_of(facts.backend)
+    if facts.lent_model_refusal is not None:
+        found.append((LENT_MODEL_NOT_SERVED, facts.lent_model_refusal))
+    if facts.reviews_its_own:
+        found.append(
+            (
+                LENT_REVIEWS_ITS_OWN,
+                f"the policy has another backend than `{facts.backend}` review what `{facts.backend}` wrote "
+                "(`review.cross_backend`), and a subscription is one vendor's",
+            )
+        )
     choice = lent.choices.get(provider.value) if provider is not None else None
     if work_owner is not None and provider is not None and choice is None:
         found.append(
@@ -538,10 +559,10 @@ def _lent_obstacles(
 def _masked_on_the_gateway(facts: RunFacts) -> str:
     """Why a project that masks secrets keeps its runs off a lent subscription, and who can change it."""
     why = (
-        "the project masks secrets on the gateway's path (`sandbox.llm_security_analyzer`, ADR 0084), which "
-        "a subscription run's model calls do not cross"
+        "the project masks secrets (`sandbox.llm_security_analyzer`, ADR 0084) or guards personal data "
+        "(`content.pii`, ADR 0257) on the gateway's path, which a subscription run's model calls do not cross"
     )
-    if facts.masking_required:
+    if facts.guard_required:
         return f"{why}, and the organisation's policy ceiling requires it"
     return (
         f"{why}; the organisation's administrator decides whether a person's subscription serves such a "
@@ -693,7 +714,9 @@ __all__ = [
     "GATEWAY_NOT_LISTED",
     "ISOLATION_OF_MODE",
     "LENT_AT_REST",
+    "LENT_MODEL_NOT_SERVED",
     "LENT_NOT_FOR_THIS_PROJECT",
+    "LENT_REVIEWS_ITS_OWN",
     "LENT_SUBSCRIPTIONS_OFF",
     "LENT_SUBSCRIPTION_WITHDRAWN",
     "NATIVE",
