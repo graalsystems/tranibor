@@ -33,6 +33,7 @@ import { ReachLine, SourceList } from "./source-list";
 import { StepList } from "./step-list";
 import { useAutoScroll } from "./use-auto-scroll";
 import { useFirstMessage } from "./use-first-message";
+import { useLateDetails } from "./use-late-details";
 import { isHeld, useTurn } from "./use-turn";
 
 /** The accounts an answer says it could not use: the steps that failed for it, then any link in its text. */
@@ -309,6 +310,7 @@ export function AskThread({
   const reportAfter = kinds.slice(Math.max(lastUser, lastAnswer) + 1).some((k) => k === "report");
   const shown = turn.replacing && lastUser >= 0 ? messages.slice(0, lastUser) : messages;
   const idle = !turn.busy && !turn.following;
+  useLateDetails(id, idle && lastAnswer > lastUser ? messages[lastAnswer] : undefined);
   const decisionsShown = useMemo(() => latestDecisions(shown), [shown]);
 
   // A turn this page did not start: follow it once per hold.
@@ -533,9 +535,11 @@ export function AskThread({
           leaves this space empty, so the box rests at the bottom as it does once the discussion is long. */}
       <div aria-hidden className="flex-1" />
       <Composer
+        key={id}
         sticky
         ref={composer}
         files={{ conversation: id, ticket }}
+        kept={id}
         busy={turn.busy || turn.following}
         onStop={() => void turn.stop()}
         research={{ on: research, onChange: setResearch }}

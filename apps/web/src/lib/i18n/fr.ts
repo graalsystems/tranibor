@@ -154,6 +154,14 @@ export const fr: Messages = {
   "ask.source.tickets_waiting": "Tickets qui attendent une personne", // lang: fr-ok
   "ask.source.projects": "Vos projets", // lang: fr-ok
   "ask.source.workflows_found": "Workflows trouvés", // lang: fr-ok
+  "ask.source.tickets_found_in": "Tickets trouvés dans {project}", // lang: fr-ok
+  "ask.source.ticket_found": "Ticket trouvé : {key}", // lang: fr-ok
+  "ask.source.no_ticket_found": "Aucun ticket trouvé", // lang: fr-ok
+  "ask.source.no_ticket_found_in": "Aucun ticket trouvé dans {project}", // lang: fr-ok
+  "ask.source.tickets_waiting_in": "Tickets de {project} qui attendent une personne", // lang: fr-ok
+  "ask.source.workflows_in": "Workflows de {project}", // lang: fr-ok
+  "ask.source.workflow_found": "Workflow {workflow} du projet {project}", // lang: fr-ok
+  "ask.source.no_workflow_found": "Aucun workflow trouvé", // lang: fr-ok
   "ask.source.project": "Projet {project}", // lang: fr-ok
   "ask.source.workflow_of": "Fonctionnement de {project}", // lang: fr-ok
   "ask.source.changes_since": "Ce qui a changé depuis le {since}", // lang: fr-ok
@@ -359,14 +367,63 @@ export const fr: Messages = {
   "ask.artifactLayout.slides": "Diapositives", // lang: fr-ok
   "ask.artifactLayout.document": "Document", // lang: fr-ok
   "ask.artifactLayout.sheet": "Feuille de calcul", // lang: fr-ok
+  "ask.artifactLayout.page": "Page", // lang: fr-ok
+  "ask.artifactLayout.diagram": "Diagramme", // lang: fr-ok
   "ask.artifactVersion": "Version", // lang: fr-ok
   "ask.artifactVersionN": "Version {n}", // lang: fr-ok
   "ask.artifactVersionLatest": "Version {n} (la dernière)", // lang: fr-ok
+  "ask.artifactRestricted": "Restreint", // lang: fr-ok
+  "ask.artifactRestrictedWhy": "Cette version a été écrite après la lecture de contenu restreint par la discussion.", // lang: fr-ok
   "ask.artifactTabs": "Ce qui est affiché", // lang: fr-ok
   "ask.artifactTab.preview": "Aperçu", // lang: fr-ok
   "ask.artifactTab.source": "Source", // lang: fr-ok
   "ask.artifactLoading": "Chargement…", // lang: fr-ok
   "ask.artifactUnavailable": "Lecture impossible : {reason}", // lang: fr-ok
+  "ask.artifactDownloadFile": "Télécharger {name}", // lang: fr-ok
+  "ask.artifactKeep": "Conserver", // lang: fr-ok
+  "ask.artifactKeepHint": "Conservé, il reste après l’effacement de sa discussion ; sinon il est effacé avec elle.", // lang: fr-ok
+  "ask.artifactKeptHint": "Conservé : il reste sur votre page Artefacts après l’effacement de sa discussion.", // lang: fr-ok
+  "ask.artifactUnkeepRefused": "Sa discussion n’existe plus : il ne peut pas cesser d’être conservé. Effacez-le plutôt.", // lang: fr-ok
+  "ask.artifactUnkeepShared": "D’autres le lisent, il reste donc conservé : cessez d’abord de le partager.", // lang: fr-ok
+  "ask.artifactKeptShared": "Conservé tant que d’autres le lisent : cessez de le partager avant de cesser de le conserver.", // lang: fr-ok
+  "ask.artifactKeptTicket": "Une copie d’une sortie de ticket : elle reste sur votre page Artefacts jusqu’à ce que vous l’effaciez.", // lang: fr-ok
+  "ask.artifactKeepFailed": "Modification impossible : {reason}", // lang: fr-ok
+  "ask.artifactShare": "Partager", // lang: fr-ok
+  "ask.artifactShareHint": "Vous seul le lisez.", // lang: fr-ok
+  "ask.artifactSharedThis": "Partagé : ses lecteurs voient cette version.", // lang: fr-ok
+  "ask.artifactSharedOther": "Partagé : ses lecteurs voient la version {n}, pas celle-ci.", // lang: fr-ok
+  "ask.artifactShareOff": "Votre organisation ne laisse pas ses membres partager des artefacts.", // lang: fr-ok
+  "pages.by.assistant": "Un assistant a écrit cette page.", // lang: fr-ok
+  "pages.by.run": "Une étape du workflow de ce ticket a écrit cette page.", // lang: fr-ok
+  "pages.generated": "Son contenu a été généré : vérifiez ses chiffres avant de vous y fier. Elle s’exécute à part de la console et ne peut pas lire votre session. N’y tapez jamais de mot de passe.", // lang: fr-ok
+  "pages.generatedShort": "Contenu généré, exécuté à part de la console. Cliquez sur la page pour l’utiliser, et n’y tapez jamais de mot de passe.", // lang: fr-ok
+  "pages.run": "Exécuter la page", // lang: fr-ok
+  "pages.draw": "Dessiner le diagramme", // lang: fr-ok
+  "pages.stop": "Arrêter la page", // lang: fr-ok
+  "pages.hide": "Retirer le diagramme", // lang: fr-ok
+  "pages.again": "Réessayer", // lang: fr-ok
+  "pages.opening": "Ouverture…", // lang: fr-ok
+  "pages.skip": "Passer après la page", // lang: fr-ok
+  "pages.use": "Utiliser la page", // lang: fr-ok
+  "pages.setting": "Choisir les pages qui s’exécutent", // lang: fr-ok
+  "pages.settingElsewhere": "Un administrateur de votre organisation peut changer ce réglage.", // lang: fr-ok
+  "pages.height": "Hauteur", // lang: fr-ok
+  "pages.frame": "{name}, contenu généré", // lang: fr-ok
+  "pages.refused.not_a_page": "Seuls une page ou un diagramme s’exécutent ici. Voici sa source.", // lang: fr-ok
+  "pages.refused.no_content_origin": "Ce déploiement n’a pas d’hôte pour exécuter des pages : voici sa source. Un opérateur peut en déclarer un.", // lang: fr-ok
+  "pages.refused.pages_off": "Votre organisation n’exécute pas de pages : voici sa source.", // lang: fr-ok
+  "pages.refused.restricted": "Elle a été écrite après la lecture de contenu restreint et ne s’exécute donc jamais : une page qui s’exécute peut envoyer ce qu’elle montre. Voici sa source.", // lang: fr-ok
+  "pages.refused.tainted": "Elle a été écrite après la lecture d’un fichier et ne s’exécute donc jamais : une page qui s’exécute peut envoyer ce qu’elle montre. Voici sa source.", // lang: fr-ok
+  "pages.refused.provenance_unknown": "Ce dont elle est tirée n’est pas entièrement enregistré : elle ne s’exécute pas. Voici sa source.", // lang: fr-ok
+  "pages.refused.handed_file": "Un fichier a été remis à ce ticket et peut se trouver dans chacune de ses sorties : aucune ne s’exécute, car une page qui s’exécute peut envoyer ce qu’elle montre. Voici sa source.", // lang: fr-ok
+  "pages.refused.sourced": "Elle est tirée de sources extérieures à la discussion (un connecteur, une base de connaissances, le web, un ticket), et votre organisation n’exécute pas ces pages : une page qui s’exécute peut envoyer ce qu’elle montre. Voici sa source.", // lang: fr-ok
+  "pages.refused.too_many": "Vous avez ouvert beaucoup de pages en une minute : réessayez dans un instant. Voici sa source.", // lang: fr-ok
+  "pages.refused.keyboard": "La page prenait sans cesse le clavier à la console : elle a été arrêtée. Voici sa source.", // lang: fr-ok
+  "pages.refused.too_large": "Une page de plus de 2 Mio ne s’exécute pas. Voici sa source.", // lang: fr-ok
+  "pages.refused.no_browser_session": "Votre session ne peut plus ouvrir de pages : reconnectez-vous. Voici sa source.", // lang: fr-ok
+  "pages.refused.altered": "Son contenu stocké n’est pas celui qui a été écrit : elle ne s’exécute pas.", // lang: fr-ok
+  "pages.refused.closed": "La page ne s’est pas ouverte, ou a été fermée : son adresse dure cinq minutes et prend fin avec votre accès. Voici sa source.", // lang: fr-ok
+  "pages.refused.failed": "Elle n’a pas pu être ouverte : {reason}. Voici sa source.", // lang: fr-ok
   "next.dead.title": "Arrêté par une erreur", // lang: fr-ok
   "next.dead.detail": "Il ne bougera plus tant qu'il n'est pas relancé.", // lang: fr-ok
   "next.dead.detailIn":

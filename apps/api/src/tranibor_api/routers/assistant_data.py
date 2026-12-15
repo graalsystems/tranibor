@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """An assistant's data protection (S63-16, ADR 0133 point 6): the reads journal, erasure by user, erasure and
 export by subject. The journal and the subject routes are `assistant:audit`'s; the person's own erasure is
-open to any member of the organisation."""
+open to any member of the organisation, and to someone it removed for what they left there (S95-08)."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ from ..schemas.assistants import SLUG
 from ..services import assistants
 from ..services.agent_governance import is_member
 from ..services.assistant_access import holds
-from ..services.assistant_erasure import by_subject, digest, erase_user
+from ..services.assistant_erasure import by_subject, digest, erase_as_former_member, erase_user
 from ..services.assistant_reads import page_of_reads
 from ..services.organisations import organisation_by_slug
 
@@ -112,7 +112,8 @@ async def erase_subject(
 @router.delete("/me/assistants/{org}/{slug}", response_model=UserErasure, operation_id="eraseMyAssistantData")
 async def erase_my_data(org: str, slug: Slug, session: Db, principal: Me) -> UserErasure:
     if not is_member(principal, org):
-        raise forbidden(f"the data of an assistant of {org} is its members'")
+        # Removed from the organisation, their data is still theirs to erase; anyone else is refused.
+        return await erase_as_former_member(session, principal, org, slug)
     organisation = await organisation_by_slug(session, org)
     row = await assistants.installation(session, organisation.id, slug)
     return await erase_user(session, principal, org, row)

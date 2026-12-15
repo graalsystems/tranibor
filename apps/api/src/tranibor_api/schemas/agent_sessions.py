@@ -329,7 +329,9 @@ class MessageArtifact(Dto):
     title: str | None = None
     #: The version this answer wrote; the artifact may have later ones.
     version: int
-    layout: Literal["document", "slides", "sheet"] | None = None
+    layout: Literal["document", "slides", "sheet", "page", "diagram"] | None = None
+    #: Whether that version is restricted (S95-05, ADR 0295 §10): written after a restricted read.
+    restricted: bool = False
 
 
 class ConversationMessage(Dto):

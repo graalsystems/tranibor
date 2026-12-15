@@ -8,7 +8,7 @@ lent before it serves its person's own space, the narrowest choice. The downgrad
 it what each person chose.
 
 Revision ID: c41a7e90d2b8
-Revises: de5dfdbf3083
+Revises: 5e9a3c7d1b48
 Create Date: 2026-12-15 10:00:00+00:00
 """
 
@@ -21,7 +21,7 @@ from alembic import op
 from tranibor_api.db.base import Json
 
 revision: str = "c41a7e90d2b8"
-down_revision: str | None = "de5dfdbf3083"
+down_revision: str | None = "5e9a3c7d1b48"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

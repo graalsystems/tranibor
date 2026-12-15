@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.32.5
+  version: 0.32.6
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -2480,12 +2480,13 @@ paths:
       operationId: listWorkItemArtifacts
       description: >-
         The revisions of the work item's artifacts (ADR 0049), by name then version, one page at a time
-        (ADR 0206): its type, media type, size, sha256 digest and the run that produced it.
+        (ADR 0206): its type, media type, size, sha256 digest and the run that produced it. `my_shares` says
+        which of the outputs on the page the CALLER shares (S95-11, ADR 0295 §14), never that someone else does.
       parameters:
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
       responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactPage" } } } }
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItemArtifactPage" } } } }
         "422": { $ref: "#/components/responses/ValidationError" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -2521,6 +2522,97 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /work-items/{id}/artifacts/{ref}/export:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: ref, in: path, required: true, description: "`name` for the latest revision, `name@version` for a given one", schema: { type: string } }
+    get:
+      tags: [work-items]
+      operationId: exportWorkItemArtifact
+      description: >-
+        A Markdown revision of the work item as a file (S95-13, ADR 0295 §4): a `docx`, a `pptx` or an `xlsx` laid
+        out from it (a child process, nothing fetched, never a formula), or `md`, the source itself. A work item's
+        output has no layout: without `format`, a docx. Read under the rights of the revision's content
+        (`getWorkItemArtifactContent`): the project's, and the mark of a restricted work item (404). The content's
+        sha256 is checked again before anything is laid out or served: content that no longer matches its digest
+        is refused (409). Always a download, served sandboxed (CSP). Rendered on demand and kept in the API's
+        memory for a short while, never stored: the same export as a person's artifact
+        (`exportArtifactVersion`), with no row, no version and no object. 422 for a revision that is not
+        `markdown`, and for a content the format cannot hold (a workbook needs a table).
+      parameters:
+        - { name: format, in: query, required: false, schema: { type: string, enum: [pptx, docx, xlsx, md], default: docx }, description: "The file to lay out; a docx by default." }
+      responses:
+        "200":
+          description: The file, as an attachment named after the artifact.
+          content:
+            application/octet-stream: { schema: { type: string, format: binary } }
+            text/markdown: { schema: { type: string } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /work-items/{id}/artifacts/{ref}/page:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: ref, in: path, required: true, description: "`name` for the latest revision, `name@version` for a given one", schema: { type: string } }
+    post:
+      tags: [work-items]
+      operationId: openWorkItemArtifactPage
+      description: >-
+        The address the console opens this output of a run at, in a frame (S95-15, ADR 0301), as
+        `openArtifactPage` gives one for a person's artifact: an `html` page or a `mermaid` diagram, for the
+        person and the browser session that ask, five minutes. An output counts as made from sources outside a
+        discussion, so it runs where the organisation's setting is `all`, unless the work item is marked
+        restricted or a file was handed to it. For whoever reads the work item.
+      responses:
+        "200": { description: "The address, and until when it opens the page.", content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactPageAddress" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "`code` is `pages_off` (the organisation's setting), `restricted` (the work item is), `handed_file` (a file was handed to the work item, whichever output is asked for), `sourced` (the organisation's setting is not `all`) or `no_browser_session` (asked with a token, not from a signed-in browser); none when the person does not read the project.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `no_content_origin` (the deployment declares no host for pages) or `altered` (the bytes are not those of the revision's digest).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
+        "422": { description: "`code` is `not_a_page` (neither `html` nor `mermaid`) or `too_large` (a page over 2 MiB).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
+        "429": { description: "`code` is `too_many`: this browser session asked for more than thirty addresses in a minute (`Retry-After`).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
+  /work-items/{id}/artifacts/{ref}/share:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: ref, in: path, required: true, description: "`name` for the latest revision, `name@version` for a given one", schema: { type: string } }
+    post:
+      tags: [agents]
+      operationId: shareWorkItemArtifact
+      description: >-
+        A person who reads the work item shares one of its outputs with people who may not (S95-11, ADR 0295 §14).
+        The version chosen (`ref`, or `version` of the body; 422 `versions_disagree` when they name two) is COPIED to
+        an artifact of the caller's own, with the same content, type and digest, and published to the subject named;
+        the work item's artifact is not touched, and nothing of the work item is reachable from the copy: a reader
+        is told that it is "an output of a ticket", by the output's name. One artifact per person, work item and
+        output: shared again, the same one gains a reader of the version published (409 `already_published` for
+        another version). Everything after goes through `/artifacts/{id}`: its grants, its erasure, and publishing a
+        later version of the work item's output (`POST /artifacts/{id}/publish` with `source_version`).
+
+
+        Refused in this order: whoever does not read the work item now, as by its content route (404 when it does not
+        exist or a restricted base marks it that they do not read, 403 without a role on its project); a machine
+        account (403 `not_a_person`); a person with a role in a project only (403 `organisation_role_required`: an
+        artifact is held by a member of the organisation); a version the work item does not have (404); an output no
+        copy is made of (422: `handed`, a file given to the work item; `type`, a level, a metric, a key-value or a
+        diff; `too_large`, over 10 MiB); then what any share refuses (`shareArtifact`), the version named being the
+        work item's. The copy is `restricted` when a restricted base marks the work item (ADR 0114), and takes the
+        second confirmation. 409 also when the output no longer matches its digest; 422 `too_many` past 50 outputs of
+        one work item. 201 for a new grant, 200 for one that existed. One audit row (`artifact.share`), which names
+        the work item.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactGrantCreate" } } }
+      responses:
+        "200": { description: The grant existed; nothing changed, content: { application/json: { schema: { $ref: "#/components/schemas/SharedOutput" } } } }
+        "201": { description: Shared, content: { application/json: { schema: { $ref: "#/components/schemas/SharedOutput" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "No role on the work item's project (no `code`), or `code` is `not_a_person`, `organisation_role_required`, `sharing_off` or `restricted_not_shared`.", content: { application/problem+json: { schema: { anyOf: [{ $ref: "#/components/schemas/ArtifactSharingRefused" }, { $ref: "#/components/schemas/Problem" }] } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `restricted_confirmation_required` (with `version`, the work item's, and `restricted_sources`), `already_published` or `too_many_grants`; none when the content no longer matches its digest.", content: { application/problem+json: { schema: { anyOf: [{ $ref: "#/components/schemas/ArtifactSharingRefused" }, { $ref: "#/components/schemas/Problem" }] } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "502": { description: "The object store did not take the copy: nothing was shared.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /work-items/{id}/files:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     post:
@@ -4447,11 +4539,13 @@ paths:
       summary: The console's search box, every kind in one request (OR-1204-23, ADR 0266)
       description: >-
         What the caller may read in the organisation whose names contain `q` (case ignored): projects, work items,
-        agents, assistants, workflows, skills, knowledge bases, connectors and members, grouped by kind in that
-        order. Each kind is read under the rule of its own list route (`listProjects`, `listWorkItems` of the
+        artifacts, agents, assistants, workflows, skills, knowledge bases, connectors and members, grouped by kind
+        in that order. Each kind is read under the rule of its own list route (`listProjects`, `listWorkItems` of the
         projects the caller reads, `listAgents`, `listMyAssistants`, `listWorkflows`, `listSkills`,
         `listKnowledgeBases`, `listOrgConnectors`, `listMembers` organisation-wide): a kind the caller may not read
-        is absent, an empty kind too. Each group holds at most `limit` items and `more` says others match. A
+        is absent, an empty kind too. Artifacts are those the caller kept (`listMyArtifacts` with `kept`), by their
+        title, and those shared with them (`listArtifactsSharedWithMe`), by the title they were published under;
+        nobody else's, whatever the caller's role. Each group holds at most `limit` items and `more` says others match. A
         stranger to the organisation gets 403 before the lookup.
       parameters:
         - { name: q, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 200 } }
@@ -5657,10 +5751,21 @@ paths:
         Erasure by user (ADR 0133 point 6): removes what belongs to the caller in the installation, whatever the
         audience says today: their conversations with the transcripts, their `user` and `user_subject` memories, and
         (lot 2) their connected accounts and delegations. Journaled in the audit log. The reads journal keeps its lines.
+        The artifacts the installation's discussions wrote for the caller go too, kept or not, shared or not (ADR
+        0295 point 12): the bytes of their files first, then their grants, revisions and heads, so their readers are
+        answered 404; and the grants that name the caller on other people's artifacts of the installation, with the
+        caller's first-read marks. So do all the copies of work items' outputs the caller holds in the organisation,
+        whichever of its assistants is asked, since a copy belongs to none (ADR 0295 point 14). An export is never
+        stored: there is none to erase. `others` counts them (`artifacts` for what the discussions wrote,
+        `artifact_copies` for the copies, and for both together `artifact_revisions`, `artifact_files`,
+        `artifact_grants`, `artifact_grants_received`, `artifact_reads`). 502 when the object store refuses to delete a file: nothing was erased, ask again.
+        Someone removed from the organisation may still ask it for what they left there; 403 to anyone else it
+        holds nothing of, whatever exists.
       responses:
         "200": { description: What was removed, content: { application/json: { schema: { $ref: "#/components/schemas/UserErasure" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "502": { description: The object store refused; nothing was erased, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /orgs/{org}/assistants/{slug}/reads:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -5693,6 +5798,15 @@ paths:
         `by_subject`, else 409). `export` returns every memory of the subject across the installation's users and the
         conversations where it was resolved; `erase` deletes those memories and redacts (or deletes) those
         conversations. Journaled with who did it; the subject's key is recorded as a digest.
+        People's artifacts (ADR 0295 point 12): `erase` deletes the revisions a discussion of the installation wrote
+        once it had read about the subject (the reads journal names the discussion and the moment; a discussion that
+        resolved the subject with no line in the journal loses every revision it wrote), the bytes of their files
+        first. An artifact left with no revision goes with its grants; one whose published version went is published
+        to nobody until its owner publishes another; one written before the read stays. An artifact that keeps
+        earlier revisions loses its title and its layout, the published ones too, and is called by its name until it
+        is written again. The copies people hold of the outputs of the task runs whose reads were about the subject
+        go whole, whoever holds them (point 14). `export` says how many revisions an erasure would delete and lists none: an artifact is its owner's alone. 502 when the object
+        store refuses to delete a file: nothing was erased, ask again.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/SubjectErasureRequest" } } }
@@ -5702,6 +5816,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+        "502": { description: The object store refused; nothing was erased, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /me/conversations:
     get:
       tags: [agents]
@@ -6160,13 +6275,33 @@ paths:
       description: >-
         The artifacts the caller holds (S95-02, ADR 0295), the last written first, one page at a time (ADR 0206):
         each with its name, its layout, the discussion that first wrote it and what its latest revision is, never a
-        content. Only the caller's own: an artifact is its owner's alone, and no role reads another person's.
+        content. Only the caller's own: those shared with the caller are `GET /me/artifacts/shared`, and no role
+        reads another person's.
       parameters:
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
         - { name: conversation, in: query, required: false, schema: { type: string, maxLength: 64 }, description: "Only those this discussion wrote (its id)." }
+        - { name: kept, in: query, required: false, schema: { type: boolean }, description: "S95-04: only those the caller kept (`true`) or did not keep (`false`); every one when absent." }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactHeadPage" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/artifacts/shared:
+    get:
+      tags: [agents]
+      operationId: listArtifactsSharedWithMe
+      description: >-
+        The artifacts shared with the caller (S95-06, ADR 0295 §7 to §9), the last published first, one page at a
+        time (ADR 0206): those a grant names the caller for, in person, through one of their groups, through a
+        project they are a member of, or as a member of the organisation; never the caller's own. Each in the
+        reader's view (`SharedArtifact`): its title, its layout, who holds it and what its published version is.
+        Nothing else of the artifact: not the discussion that wrote it, not its other versions, not who else reads
+        it. An artifact whose grant was removed, or that its organisation no longer lets be shared, is absent.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/SharedArtifactPage" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "422": { $ref: "#/components/responses/ValidationError" }
   /artifacts/{id}:
@@ -6175,13 +6310,27 @@ paths:
       tags: [agents]
       operationId: getArtifact
       description: >-
-        An artifact a person holds (ADR 0295) and one page of its revisions, the newest first: `cursor` and `limit`
-        page the revisions. Only its owner reads it; anyone else, an administrator included, is answered 404.
+        An artifact a person holds (ADR 0295). Its owner reads the head and one page of its revisions, the newest
+        first (`ArtifactHeadDetail`, `access: owner`): `cursor` and `limit` page the revisions. A reader, someone a
+        grant names (S95-06, §7 to §9), reads the published version and who holds it, and nothing else
+        (`SharedArtifactDetail`, `access: reader`): not the discussion, not the other versions, not who else reads
+        it; their first read of a version leaves one audit row (`artifact.read`). Anyone else, an administrator
+        included, is answered 404, as for an artifact that does not exist; never 403.
       parameters:
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
       responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactHeadDetail" } } } }
+        "200":
+          description: The owner's view, or the reader's; `access` says which.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { $ref: "#/components/schemas/ArtifactHeadDetail" }
+                  - { $ref: "#/components/schemas/SharedArtifactDetail" }
+                discriminator:
+                  propertyName: access
+                  mapping: { owner: "#/components/schemas/ArtifactHeadDetail", reader: "#/components/schemas/SharedArtifactDetail" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
@@ -6189,14 +6338,144 @@ paths:
       tags: [agents]
       operationId: deleteArtifact
       description: >-
-        The owner erases the artifact: the bytes of its files first, then its revisions and its head; one audit row
-        (`artifact.erase`: who, which artifact and name, never a content). Only its owner (404 otherwise). 502 when
-        the object store refuses to delete a file: nothing was erased, ask again.
+        The owner erases the artifact: the bytes of its files first, then its revisions, its grants and its head;
+        one audit row (`artifact.erase`: who, which artifact and name, never a content). Its readers are answered
+        404 at their next request. Only its owner (404 otherwise, a reader included). 502 when the object store
+        refuses to delete a file: nothing was erased, ask again.
       responses:
         "204": { description: Erased }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "502": { description: The object store refused; nothing was erased, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /artifacts/{id}/keep:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      tags: [agents]
+      operationId: keepArtifact
+      description: >-
+        The owner keeps the artifact (S95-04, ADR 0295 §6): `kept_at` is set, and the artifact then outlives the
+        discussion that wrote it, until its owner erases it. Idempotent: asked again, the first date stays and
+        nothing else is written. One audit row for a real change (`artifact.keep`: who, which artifact and name,
+        never a content). Only its owner (404 otherwise, as if it did not exist).
+      responses:
+        "200": { description: The artifact, kept, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactHead" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [agents]
+      operationId: unkeepArtifact
+      description: >-
+        The owner stops keeping the artifact (S95-04): `kept_at` is cleared, and the artifact is erased with its
+        discussion again. Idempotent: an artifact that is not kept is answered as it is. One audit row for a real
+        change (`artifact.unkeep`). Only its owner (404 otherwise). 409 `shared` while a grant names anyone
+        (S95-06): sharing keeps, so the owner stops sharing it first. 409 `discussion_gone` once the discussion
+        that wrote it no longer exists: the artifact would belong to nothing and never be erased, so its owner
+        erases it instead (`DELETE /artifacts/{id}`). 409 `from_a_work_item` for a copy of a work item's output
+        (S95-11), which no discussion wrote.
+      responses:
+        "200": { description: The artifact, no longer kept, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactHead" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `shared` (a grant exists: stop sharing first) , `discussion_gone` (the discussion no longer exists: erase it instead) or `from_a_work_item` (a copy of a ticket's output: erase it instead).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactKeepRefused" } } } }
+  /artifacts/{id}/grants:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [agents]
+      operationId: listArtifactGrants
+      description: >-
+        Who the artifact is shared with (S95-06, ADR 0295 §7): its grants, the version its readers read and what
+        the organisation lets be shared now (`sharing`). Shown to its owner only: anyone else, a reader included,
+        is answered 404, so a reader never learns who else reads it.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactGrants" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [agents]
+      operationId: shareArtifact
+      description: >-
+        The owner shares the artifact with one subject (S95-06, ADR 0295 §7): a member of the organisation
+        (`user`: their id or their address), a group (`group`: one of the organisation's own, or one the owner
+        carries), a project the owner reads (`project`: its slug; neither archived nor a personal space) or the
+        organisation
+        (`org`). The only role is `viewer`. The first share publishes a version, the latest unless `version` names
+        one, and keeps the artifact (§6); a later share adds a reader of the version already published (409
+        `already_published` for another `version`). A subject that does not exist and one the owner may not see
+        are answered the same 422 (`code`: `unknown_subject`); the owner themselves is refused 422
+        `subject_is_owner`. At most 100 grants (409 `too_many_grants`). Refused in this order: not the owner's
+        (404), the organisation's setting (403), the subject (422), the restricted confirmation (409): a person is
+        asked to confirm only a share whose subject is known.
+
+
+        The organisation's setting `artifacts.sharing` decides (§10): 403 `sharing_off` under `off`; 403
+        `restricted_not_shared` for a restricted version under `not_restricted`; under `all` a restricted version
+        needs `confirm_restricted: true`, and is otherwise refused 409 `restricted_confirmation_required` with
+        `version`, the version it is about, and `restricted_sources`, the labels its provenance names. The
+        confirmation is for the version the caller names: `confirm_restricted: true` without `version` is
+        refused 422 (`code`: `confirmation_names_no_version`).
+
+
+        201 for a new grant, with one audit row (`artifact.share`: the artifact, the subject, the version, whether
+        the restricted confirmation was given; never a content) and, for a person, one notice (`artifact_shared`,
+        ADR 0246: a link, never the title or the content). 200 for a grant that existed: nothing changes and nobody
+        is told twice. Only its owner (404 otherwise).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactGrantCreate" } } }
+      responses:
+        "200": { description: The grant existed; nothing changed, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactGrants" } } } }
+        "201": { description: Shared, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactGrants" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "The organisation does not let this be shared: `code` is `sharing_off` or `restricted_not_shared`. `source_not_readable` (S95-11) for a copy of a ticket's output its owner no longer reads.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactSharingRefused" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `restricted_confirmation_required` (with `version` and `restricted_sources`), `already_published`, `too_many_grants` or `nothing_to_share`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactSharingRefused" } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /artifacts/{id}/grants/{grant_id}:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: grant_id, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [agents]
+      operationId: unshareArtifact
+      description: >-
+        The owner removes one grant (S95-06): its subject is answered 404 at the next request, whatever was
+        cached. Removing the last grant clears `published_version`; the artifact stays kept. One audit row
+        (`artifact.unshare`); nobody is told. Only its owner (404 otherwise, and for a grant the artifact does not
+        have).
+      responses:
+        "204": { description: Removed }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /artifacts/{id}/publish:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [agents]
+      operationId: publishArtifact
+      description: >-
+        The owner chooses the version the readers read (S95-06, ADR 0295 §9): a version written after sharing is
+        its owner's alone until it is published. The organisation's setting and the restricted confirmation apply
+        as for a share (403 `sharing_off` or `restricted_not_shared`; 409 `restricted_confirmation_required`). 409
+        `not_shared` for an artifact nobody reads: sharing is what publishes first. One audit row for a real
+        change (`artifact.publish`); the version already published changes nothing. Only its owner (404 otherwise,
+        and for a version the artifact does not have).
+
+
+        For a copy of a work item's output (S95-11, ADR 0295 §14), `source_version` publishes a version of the WORK
+        ITEM's output: it is copied as the artifact's next revision, then published. Its owner must read the work
+        item now (403 `source_not_readable`); 422 `not_from_a_work_item` for another artifact; 404 for a version the
+        work item does not have. A work item marked by a restricted base (ADR 0114) makes the version restricted,
+        whenever it was copied: its readers read nothing from then on, until its owner confirms it here.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactPublish" } } }
+      responses:
+        "200": { description: The artifact, with its published version, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactHead" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "The organisation does not let this be shared: `code` is `sharing_off` or `restricted_not_shared`. `source_not_readable` (S95-11) for a copy of a ticket's output its owner no longer reads.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactSharingRefused" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `restricted_confirmation_required` (with `version` and `restricted_sources`) or `not_shared`; none when the ticket's output no longer matches its digest.", content: { application/problem+json: { schema: { anyOf: [{ $ref: "#/components/schemas/ArtifactSharingRefused" }, { $ref: "#/components/schemas/Problem" }] } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "502": { description: "The object store did not take the copy: nothing was published.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /artifacts/{id}/versions/{version}:
     parameters:
       - { $ref: "#/components/parameters/Id" }
@@ -6206,7 +6485,11 @@ paths:
       operationId: getArtifactVersion
       description: >-
         One revision of an artifact a person holds, without its content: its type, media type, size, sha256 digest
-        and its producer (`assistant:<discussion id>`). Only the artifact's owner (404 otherwise).
+        and its producer (`assistant:<discussion id>`), what it was made from (`provenance`: references to the
+        sources its discussion had read, never their content) and whether it is `restricted` (S95-05, ADR 0295 §10).
+        The artifact's owner reads every version. A reader (S95-06) reads the published version only, and its
+        producer is `assistant`, without the discussion; any other version is answered 404 as an artifact that
+        does not exist, whether the artifact has it or not. Anyone else: 404.
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Artifact" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -6222,7 +6505,8 @@ paths:
       description: >-
         The bytes of a revision, with its media type, once their sha256 has been checked again. Content that no
         longer matches its digest is refused (409), never served. Served sandboxed (CSP), as a work item's
-        artifact is. Only the artifact's owner (404 otherwise).
+        artifact is. The artifact's owner, for every version; a reader (S95-06), for the published version only
+        (404 for any other, and for anyone else).
       parameters:
         - { name: download, in: query, description: "attachment rather than inline", schema: { type: boolean, default: false } }
       responses:
@@ -6242,11 +6526,15 @@ paths:
       operationId: exportArtifactVersion
       description: >-
         A Markdown revision as a file (S95-03, ADR 0295 §4): a `pptx`, a `docx` or an `xlsx` laid out from it (a
-        child process, nothing fetched, never a formula), or `md`, the source itself. Without `format`, the
+        child process, nothing fetched, never a formula), or `md`, the source itself. A page (`html`) or a diagram
+        (`mermaid`) has one export, its source: `md` or no format answers it as a plain text attachment named
+        `.html` or `.mmd`, and an Office format is refused (422, ADR 0301 point 12). Without `format`, the
         layout's own: slides give a pptx, a sheet an xlsx, anything else a docx. Always a download, served
         sandboxed (CSP). Rendered on demand and kept in the API's memory for a short while, never stored: an
-        export has no row, no version and no object. 422 for a revision that is not `markdown`, and for a
-        content the format cannot hold (a workbook needs a table). Only the artifact's owner (404 otherwise).
+        export has no row, no version and no object. 422 for a revision of any other type, and for a
+        content the format cannot hold (a workbook needs a table). The artifact's owner, for every version; a
+        reader (S95-06), for the published version only (404 for any other, and for anyone else). Who reads is
+        decided at every request, before the memory is looked at.
       parameters:
         - { name: format, in: query, required: false, schema: { type: string, enum: [pptx, docx, xlsx, md] }, description: "The file to lay out; by default the layout's own." }
       responses:
@@ -6255,10 +6543,35 @@ paths:
           content:
             application/octet-stream: { schema: { type: string, format: binary } }
             text/markdown: { schema: { type: string } }
+            text/plain: { schema: { type: string } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /artifacts/{id}/versions/{version}/page:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    post:
+      tags: [agents]
+      operationId: openArtifactPage
+      description: >-
+        The address the console opens this revision at, in a frame (S95-15, ADR 0301): an `html` page or a `mermaid`
+        diagram a model wrote, served by the deployment's content host. It is for the person and the browser
+        session that ask, for this one revision, and for five minutes; it opens nothing outside a frame. Everything
+        is asked again when it is opened: the session, the read, the revision's digest, its mark, its provenance
+        and the organisation's setting; whatever closed it, the content host answers the same 404. A page that may
+        not run is refused with a `code`. A copy of a work item's output (S95-11) runs only where that output would:
+        asked of the work item as it is now. The artifact's owner, for every version; a reader, for the published
+        version only (404 for any other, and for anyone else).
+      responses:
+        "200": { description: "The address, and until when it opens the page.", content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactPageAddress" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "`code` is `pages_off` (the organisation's setting), `restricted`, `tainted` (a file was read before it was written, or handed to the work item it copies an output of), `provenance_unknown` (what it was made from is not recorded, or not entirely), `sourced` (it names a source outside the discussion, and the organisation's setting is not `all`) or `no_browser_session` (asked with a token, not from a signed-in browser).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `no_content_origin` (the deployment declares no host for pages) or `altered` (the bytes are not those of the revision's digest).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
+        "422": { description: "`code` is `not_a_page` (neither `html` nor `mermaid`) or `too_large` (a page over 2 MiB).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
+        "429": { description: "`code` is `too_many`: this browser session asked for more than thirty addresses in a minute (`Retry-After`).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
   /me/conversations/{conversation_id}/jobs:
     parameters:
       - { name: conversation_id, in: path, required: true, schema: { type: string } }
@@ -9301,6 +9614,21 @@ paths:
                         type: [string, "null"]
                         pattern: "^[0-9a-f]{7,40}$"
                         description: the source revision the image was built from; null when the build did not record it
+                  pages:
+                    type: object
+                    required: [available, reason]
+                    description: >-
+                      whether a page written by a model (an `html` or `mermaid` artifact) can run on this
+                      deployment (ADR 0301 point 3), and what is missing when it cannot
+                    properties:
+                      available: { type: boolean, description: the deployment declares a content origin }
+                      reason:
+                        type: [string, "null"]
+                        enum: [no_content_origin, null]
+                        description: >-
+                          null when pages can run. `no_content_origin`: the deployment declares no host of its
+                          own for them (`TRANIBOR_CONTENT_ORIGIN`), so an html artifact is a download and a
+                          diagram is text
                   docs_url:
                     type: string
                     pattern: "^https?://"
@@ -15206,6 +15534,8 @@ components:
         tool_scripts: { type: [string, "null"], enum: [enabled, disabled, null], default: null, description: "whether the organisation's runs may be offered tool scripts (S57-05b, ADR 0122 §6): `enabled`, `disabled`, or null to follow the deployment's default (`TRANIBOR_TOOL_SCRIPTS`). Past it, the organisation's ceiling and each project's policy (`tools.scripts: offer`) decide; the deployment's brake (`TRANIBOR_TOOL_SCRIPTS_ALLOWED`) wins over it." }
         complete_agents: { type: [string, "null"], enum: [required, null], default: null, description: "whether a new version of an internal agent must inherit nothing from its project (S60-05, ADR 0127 §8): `required` refuses it with a 422 `agent_incomplete` naming the components it leaves out; null does not. A restore and a fork reproduce a version already accepted and are not judged." }
         start_workflows: { type: string, enum: [person, bound], default: person, description: "who a discussion may propose to start a workflow for (S63-60, ADR 0158 amended): `person` (the default) lets it propose any workflow its person may start (`item:control`) that is not `metadata.requestable: false`; `bound` only through a need bound to a workflow." }
+        artifacts_sharing: { type: string, enum: [all, not_restricted, "off"], default: all, description: "which revisions of an artifact a person holds may be shared (S95-05, ADR 0295 §10), the organisation setting `artifacts.sharing`: `all` (the default), `not_restricted` (only a revision that is not restricted) or `off` (none). Read on every share, every publish and every read of a shared artifact (S95-06): turning it down stops what was shared before, and the grants stay." }
+        artifacts_pages: { type: string, enum: [all, not_sourced, "off"], default: not_sourced, description: "which pages and diagrams a model wrote run in the console's frame, where the deployment declares a content origin (S95-15, ADR 0301 points 2 and 11), the organisation setting `artifacts.pages`: `not_sourced` (the default: only a version whose recorded provenance names no source outside the discussion; an output of a run counts as made from one), `all` (those made from such sources as well: a page that runs can send out what it shows) or `off` (none: an `html` artifact is a download and a `mermaid` one is text). A restricted, tainted, handed or unrecorded one runs with none of them. Read when a page's address is asked for and at every request for the page: turning it down stops an address already given. A stored value that is none of the three is `off`." }
         language: { type: [string, "null"], enum: [en, fr, null], default: null, description: "the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins." }
         connector_discovery_interval_s: { type: [integer, "null"], default: null, description: "how often the organisation's MCP connectors are discovered again without a person, in seconds, when it chose longer than the deployment (ADR 0254 §4); null follows the deployment's `TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S`." }
         project_subscriptions: { type: [string, "null"], enum: [unmasked_projects, every_project, null], default: null, description: "whether a person's own AI subscription may serve their runs in a project that is not their personal space (ADR 0248 §6, ADR 0303 §3): `unmasked_projects`, in the projects whose policy masks neither secrets nor personal data; `every_project`, in every project, unmasked there, unless the organisation's policy ceiling requires masking; null, in none." }
@@ -15226,6 +15556,8 @@ components:
         tool_scripts: { type: [string, "null"], enum: [enabled, disabled, null], description: "the organisation's switch for tool scripts (S57-05b); org_admin only, a platform administrator who is not one is refused (403). Absent: unchanged; `enabled` or `disabled`: the organisation's choice; null: back to the deployment's default. Audited in `org.update`." }
         complete_agents: { type: [string, "null"], enum: [required, null], description: "require complete agents (S60-05, ADR 0127 §8); org_admin only (403 otherwise). Absent: unchanged; `required`: required; null: no longer required. Audited in `org.update`." }
         start_workflows: { type: [string, "null"], enum: [person, bound, null], description: "who a discussion may propose to start a workflow for (S63-60); org_admin only (403 otherwise). Absent: unchanged; `person` or `bound`: the choice; null: back to the default, `person`. Audited in `org.update`." }
+        artifacts_sharing: { type: [string, "null"], enum: [all, not_restricted, "off", null], description: "which revisions of a person's artifacts may be shared (S95-05, ADR 0295 §10); org_admin only (403 otherwise). Absent: unchanged; `all`, `not_restricted` or `off`: the choice; null: back to the default, `all`. Audited in `org.update`." }
+        artifacts_pages: { type: [string, "null"], enum: [all, not_sourced, "off", null], description: "which pages and diagrams run in the console's frame (S95-15, ADR 0301 point 11); org_admin only (403 otherwise). Absent: unchanged; `all`, `not_sourced` or `off`: the choice; null: back to the default, `not_sourced`. Audited in `org.update`." }
         language: { type: [string, "null"], enum: [en, fr, null], description: "the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`." }
         connector_discovery_interval_s: { type: [integer, "null"], minimum: 900, description: "how often its MCP connectors are discovered again without a person, in seconds (ADR 0254 §4); org_admin only (403 otherwise). Shorter than the deployment's interval changes nothing: the deployment's holds. Absent: unchanged; null: back to the deployment's. Audited in `org.update`." }
         project_subscriptions: { type: [string, "null"], enum: [unmasked_projects, every_project, null], description: "the projects a person's own AI subscription may serve (ADR 0303 §3); org_admin only (403 otherwise). Absent: unchanged; null: none. Audited in `org.update`." }
@@ -15746,6 +16078,9 @@ components:
         conversations_redacted: { type: integer }
         conversations_deleted: { type: integer }
         task_artifacts_erased: { type: integer, description: "The artifacts of the task runs whose reads were about the subject, deleted." }
+        person_artifact_revisions: { type: integer, description: "`export`: how many revisions of people's artifacts an erasure would delete, the copies of the outputs of the task runs that read about the subject included (ADR 0295 points 12 and 14). A number, never a list: an artifact is its owner's alone." }
+        person_artifact_revisions_erased: { type: integer, description: "`erase`: the revisions of people's artifacts written in a discussion once it had read about the subject, and the copies of the outputs of the task runs that read about it, deleted." }
+        person_artifacts_erased: { type: integer, description: "`erase`: of the artifacts those revisions belonged to, those left with no revision, deleted with their grants." }
     UserErasure:
       type: object
       required: [conversations, memory_stores, memory_facts, memory_profiles]
@@ -15754,7 +16089,7 @@ components:
         memory_stores: { type: integer }
         memory_facts: { type: integer }
         memory_profiles: { type: integer }
-        others: { type: object, additionalProperties: { type: integer } }
+        others: { type: object, additionalProperties: { type: integer }, description: "What the other holders of a person's data removed, by name: `connected_accounts`, `delegations`, `task_subscriptions`, `task_artifacts`, and of the person's artifacts (ADR 0295 points 12 and 14) `artifacts`, `artifact_copies` (copies of work items' outputs, in the whole organisation), `artifact_revisions`, `artifact_files`, `artifact_grants`, `artifact_grants_received`, `artifact_reads`." }
     MemorySubject:
       type: object
       required: [type, key]
@@ -15898,7 +16233,7 @@ components:
         bound: { type: [boolean, "null"], description: "whether the installation bound it; null outside an installation" }
     SearchKind:
       type: string
-      enum: [project, work_item, agent, assistant, workflow, skill, knowledge_base, connector, member]
+      enum: [project, work_item, artifact, agent, assistant, workflow, skill, knowledge_base, connector, member]
       description: A kind the organisation's search reads (ADR 0266), in the order the console shows them.
     SearchHit:
       type: object
@@ -15906,10 +16241,11 @@ components:
       description: One item found, enough to name it and open its page.
       properties:
         kind: { $ref: "#/components/schemas/SearchKind" }
-        key: { type: string, description: "what the item's page is addressed by: a slug, a name, an id (a work item, a member's user id)" }
+        key: { type: string, description: "what the item's page is addressed by: a slug, a name, an id (a work item, an artifact, a member's user id)" }
         title: { type: string }
-        detail: { type: [string, "null"], description: "a second line: a work item's key and state, a description, a member's e-mail" }
+        detail: { type: [string, "null"], description: "a second line: a work item's key and state, a description, a member's e-mail; the layout of an artifact of the caller's own, the display name of who shared one with them (null when they have none, never an address)" }
         project: { type: [string, "null"], description: "the project the item lives in (a work item, a workflow)" }
+        layout: { type: [string, "null"], enum: [document, slides, sheet, page, diagram, null], description: "the layout of an artifact of the caller's own, which `detail` repeats as a word: a client names it in the reader's language. Null for every other hit, one shared with the caller included, whose `detail` is a person's name" }
     SearchGroup:
       type: object
       required: [kind, items]
@@ -16871,7 +17207,7 @@ components:
       required: [ts, kind, title]
       properties:
         ts: { type: string, format: date-time }
-        kind: { type: string, enum: [state_change, run, decision, finding, release, comment, error] }
+        kind: { type: string, enum: [state_change, run, decision, finding, release, comment, error, publication] }
         title: { type: string }
         detail: { type: [string, "null"] }
         actor: { type: [string, "null"] }
@@ -18296,25 +18632,75 @@ components:
         meta: { $ref: "#/components/schemas/PageMeta" }
     ArtifactPage:
       type: object
-      description: One page of a work item's artifact revisions, by name then version (ADR 0206).
+      description: One page of the revisions of an artifact a person holds, the newest first (ADR 0206).
       required: [items, meta]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/Artifact" } }
         meta: { $ref: "#/components/schemas/PageMeta" }
+    WorkItemArtifactPage:
+      type: object
+      description: One page of a work item's artifact revisions, by name then version (ADR 0206).
+      required: [items, meta]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Artifact" } }
+        my_shares: { type: array, items: { $ref: "#/components/schemas/MyArtifactShare" }, description: "S95-11 (ADR 0295 §14): which of the outputs on this page the CALLER shares; empty for a machine account. Never that another person shares one." }
+        org: { type: string, description: "S95-11: the slug of the work item's organisation: whose members and projects an output is shared with, and whose `artifacts.sharing` decides." }
+        meta: { $ref: "#/components/schemas/PageMeta" }
+    MyArtifactShare:
+      type: object
+      description: "The caller's own share of a work item's output (S95-11): their artifact, and the version of the WORK ITEM's output its readers read."
+      required: [output, artifact_id]
+      properties:
+        output: { type: string, description: "The output's name." }
+        artifact_id: { type: string, description: "The caller's artifact: `GET /artifacts/{id}`, its grants, its erasure." }
+        published_version: { type: [integer, "null"], description: "The work item's version its readers read; null when none is published." }
+        suspended: { type: boolean, default: false, description: "Its readers read nothing: a restricted base marked the work item since it was published (ADR 0114). Its owner confirms the version, or publishes another." }
+    ArtifactTicketSource:
+      type: object
+      description: "The work item's output an artifact was copied from (S95-11, ADR 0295 §14), told to its OWNER only: a reader is told \"an output of a ticket\". The five fields that name the work item are null once its owner no longer reads it: what is published stays shared, and nothing more is shared or published from it. The versions are the work item's, which the artifact's do not follow."
+      required: [output, readable]
+      properties:
+        output: { type: string }
+        readable: { type: boolean, description: "Whether its owner reads the work item now." }
+        work_item_id: { type: [string, "null"] }
+        key: { type: [string, "null"] }
+        title: { type: [string, "null"] }
+        project: { type: [string, "null"], description: "The slug of the work item's project." }
+        latest_version: { type: [integer, "null"], description: "The work item's latest version of the output." }
+        version: { type: [integer, "null"], description: "The work item's version the artifact's latest revision copies." }
+        published_version: { type: [integer, "null"], description: "The work item's version its readers read." }
+        suspended: { type: boolean, default: false, description: "Its readers read nothing: a restricted base marked the work item since it was published." }
+    SharedOutput:
+      type: object
+      description: "What sharing a work item's output made (S95-11): the caller's artifact, and who reads it."
+      required: [artifact, grants]
+      properties:
+        artifact: { $ref: "#/components/schemas/ArtifactHead" }
+        grants: { $ref: "#/components/schemas/ArtifactGrants" }
     ArtifactHead:
       type: object
       description: "A named output a person holds (S95-02, ADR 0295), with what its latest revision is; never a content."
-      required: [id, name, origin, created_at, updated_at]
+      required: [id, org, name, origin, created_at, updated_at]
       properties:
         id: { type: string }
+        org: { type: string, description: "S95-06: the slug of the organisation it belongs to, whose `artifacts.sharing` decides what is shared. A reader is not told it." }
+        access: { type: string, enum: [owner], default: owner, description: "S95-06: what the caller is to the artifact. These are its owner's fields; a reader is answered a `SharedArtifact`." }
         name: { type: string, description: "The output's name, unique in the discussion that wrote it." }
         title: { type: [string, "null"] }
-        layout: { type: [string, "null"], enum: [document, slides, sheet, null], description: "How the content is laid out: a fact of display, not a type." }
-        origin: { type: string, description: "The id of the discussion that first wrote it; it may name a discussion that no longer exists." }
+        layout: { type: [string, "null"], enum: [document, slides, sheet, page, diagram, null], description: "How the content is laid out: a fact of display, not a type." }
+        origin: { type: string, description: "The id of the discussion that first wrote it; it may name a discussion that no longer exists. For a copy of a work item's output (S95-11), `work-item:<id>`." }
+        source: { anyOf: [{ $ref: "#/components/schemas/ArtifactTicketSource" }, { type: "null" }], description: "S95-11 (ADR 0295 §14): the ticket's output it was copied from; null for what an assistant wrote. A reader is not told it." }
+        origin_exists: { type: boolean, default: false, description: "S95-04: whether the discussion `origin` names still exists; false once it was erased, which only a kept artifact outlives." }
+        kept: { type: boolean, default: false, description: "S95-04 (ADR 0295 §6): whether its owner kept it. A kept artifact outlives its discussion; one that is not is erased with it." }
+        kept_at: { type: [string, "null"], format: date-time, description: "Since when it is kept; null when it is not." }
         version: { type: [integer, "null"], description: "The number of its latest revision." }
         type: { type: [string, "null"], description: "The type of its latest revision." }
         media_type: { type: [string, "null"] }
         size: { type: [integer, "null"], description: "The size of its latest revision, in bytes." }
+        restricted: { type: boolean, default: false, description: "Whether its latest revision was written in a discussion that had read a restricted source (S95-05, ADR 0295 §10); an earlier revision may not be." }
+        shared: { type: boolean, default: false, description: "S95-06 (ADR 0295 §7): whether a grant names anyone. Its published version is then read by others." }
+        published_version: { type: [integer, "null"], description: "S95-06 (ADR 0295 §9): the one version its readers read; null while it is shared with nobody. `version` may be later: it is its owner's alone until it is published." }
+        published_at: { type: [string, "null"], format: date-time, description: "When `published_version` last moved." }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time, description: "When it was last written." }
     MessageArtifact:
@@ -18326,7 +18712,8 @@ components:
         name: { type: string, description: "The name the discussion knows it by." }
         title: { type: [string, "null"], description: "The title the person reads." }
         version: { type: integer, minimum: 1, description: "The version this answer wrote; the artifact may have later ones." }
-        layout: { type: [string, "null"], enum: [document, slides, sheet, null] }
+        layout: { type: [string, "null"], enum: [document, slides, sheet, page, diagram, null] }
+        restricted: { type: boolean, default: false, description: "Whether this version was written after the discussion read a restricted source (S95-05, ADR 0295 §10)." }
     ArtifactHeadPage:
       type: object
       description: One page of the caller's artifacts, the last written first (ADR 0206).
@@ -18337,20 +18724,157 @@ components:
     ArtifactHeadDetail:
       type: object
       description: "An artifact a person holds and one page of its revisions, the newest first (S95-02, ADR 0295)."
-      required: [id, name, origin, created_at, updated_at, versions]
+      required: [id, org, name, origin, created_at, updated_at, versions]
       properties:
         id: { type: string }
+        org: { type: string, description: "S95-06: the slug of the organisation it belongs to." }
+        access: { type: string, enum: [owner], default: owner, description: "S95-06: what the caller is to the artifact. These are its owner's fields; a reader is answered a `SharedArtifact`." }
         name: { type: string }
         title: { type: [string, "null"] }
-        layout: { type: [string, "null"], enum: [document, slides, sheet, null] }
+        layout: { type: [string, "null"], enum: [document, slides, sheet, page, diagram, null] }
         origin: { type: string }
+        source: { anyOf: [{ $ref: "#/components/schemas/ArtifactTicketSource" }, { type: "null" }], description: "S95-11 (ADR 0295 §14): the ticket's output it was copied from; null for what an assistant wrote. A reader is not told it." }
+        origin_exists: { type: boolean, default: false, description: "S95-04: whether the discussion `origin` names still exists; false once it was erased, which only a kept artifact outlives." }
+        kept: { type: boolean, default: false, description: "S95-04 (ADR 0295 §6): whether its owner kept it. A kept artifact outlives its discussion; one that is not is erased with it." }
+        kept_at: { type: [string, "null"], format: date-time, description: "Since when it is kept; null when it is not." }
         version: { type: [integer, "null"] }
         type: { type: [string, "null"] }
         media_type: { type: [string, "null"] }
         size: { type: [integer, "null"] }
+        restricted: { type: boolean, default: false, description: "Whether its latest revision is restricted (S95-05); each revision in `versions` says it for itself." }
+        shared: { type: boolean, default: false, description: "S95-06 (ADR 0295 §7): whether a grant names anyone. Its published version is then read by others." }
+        published_version: { type: [integer, "null"], description: "S95-06 (ADR 0295 §9): the one version its readers read; null while it is shared with nobody. `version` may be later: it is its owner's alone until it is published." }
+        published_at: { type: [string, "null"], format: date-time, description: "When `published_version` last moved." }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
         versions: { $ref: "#/components/schemas/ArtifactPage" }
+    ArtifactOwner:
+      type: object
+      description: "Who holds a shared artifact, as its reader is told (S95-06): a name, never an address."
+      required: [id, display_name]
+      properties:
+        id: { type: string }
+        display_name: { type: [string, "null"], description: "Null for an owner who has no name: their address is never shown instead." }
+    SharedArtifact:
+      type: object
+      description: "An artifact shared with the caller (S95-06, ADR 0295 §9): its published version and who holds it. Nothing else of the artifact: not the discussion that wrote it, not its other versions nor whether it has any, not who else reads it, not whether it is kept."
+      required: [id, access, title, owner, published_version, type, media_type, size]
+      properties:
+        id: { type: string }
+        access: { type: string, enum: [reader], default: reader, description: "What the caller is to the artifact: a reader." }
+        title: { type: string, description: "The title it had when the version was published, or its name: a version the owner wrote since and has not published does not change it." }
+        layout: { type: [string, "null"], enum: [document, slides, sheet, page, diagram, null], description: "The layout it had when the version was published." }
+        owner: { $ref: "#/components/schemas/ArtifactOwner" }
+        published_version: { type: integer, minimum: 1, description: "The one version the caller reads." }
+        published_at: { type: [string, "null"], format: date-time }
+        type: { type: string, description: "The type of the published revision." }
+        media_type: { type: string }
+        size: { type: integer, description: "The size of the published revision, in bytes." }
+        restricted: { type: boolean, default: false, description: "Whether the published revision was written after a restricted read (ADR 0295 §10)." }
+    SharedArtifactPage:
+      type: object
+      description: One page of the artifacts shared with the caller, the last published first (ADR 0206).
+      required: [items, meta]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/SharedArtifact" } }
+        meta: { $ref: "#/components/schemas/PageMeta" }
+    SharedArtifactDetail:
+      type: object
+      description: "A shared artifact and its published revision, as a reader reads it (S95-06, ADR 0295 §9): what the revision is, its digest, what it was made from (`provenance`: labels and references, never anything read from a source) and whether it is restricted. Its producer is `assistant`, without the discussion, and `storage_url` is null."
+      required: [id, access, title, owner, published_version, type, media_type, size, revision]
+      properties:
+        id: { type: string }
+        access: { type: string, enum: [reader], default: reader }
+        title: { type: string }
+        layout: { type: [string, "null"], enum: [document, slides, sheet, page, diagram, null] }
+        owner: { $ref: "#/components/schemas/ArtifactOwner" }
+        published_version: { type: integer, minimum: 1 }
+        published_at: { type: [string, "null"], format: date-time }
+        type: { type: string }
+        media_type: { type: string }
+        size: { type: integer }
+        restricted: { type: boolean, default: false }
+        revision: { $ref: "#/components/schemas/Artifact" }
+    ArtifactGrant:
+      type: object
+      description: "One subject an artifact is shared with (S95-06, ADR 0295 §7), as its owner reads it. The shape of a knowledge base's grant (ADR 0081), with the organisation as one more subject."
+      required: [id, subject_type, subject, display, role, created_at]
+      properties:
+        id: { type: string }
+        subject_type: { type: string, enum: [user, group, project, org] }
+        subject: { type: string, description: "A member's id, a group's bare name, a project's slug, or the organisation's id." }
+        display: { type: string, description: "The name a person reads for the subject." }
+        role: { type: string, enum: [viewer], default: viewer, description: "The only role: a reader reads the published version, and decides nothing." }
+        created_by: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+    ArtifactGrants:
+      type: object
+      description: "Who an artifact is shared with, the version they read, and what the organisation lets be shared now (S95-06)."
+      required: [sharing, grants]
+      properties:
+        sharing: { type: string, enum: [all, not_restricted, "off"], description: "The organisation's setting `artifacts.sharing` (ADR 0295 §10). It is read at every request: under `off` nothing is read by a reader, whatever the grants; under `not_restricted` a restricted published version is not." }
+        published_version: { type: [integer, "null"], description: "The version the readers read; null while there is no grant." }
+        published_at: { type: [string, "null"], format: date-time }
+        grants: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/ArtifactGrant" } }
+    ArtifactGrantCreate:
+      type: object
+      description: "One share (S95-06): a subject, and for a restricted version the second confirmation."
+      required: [subject_type]
+      properties:
+        subject_type: { type: string, enum: [user, group, project, org] }
+        subject: { type: [string, "null"], maxLength: 320, description: "A member's id or address, a group's name, a project's slug. Not needed for `org`. No control character. A group is stored under its bare name, however it was spelled." }
+        version: { type: [integer, "null"], minimum: 1, description: "The version a first share publishes; the latest when absent. Required with `confirm_restricted: true`." }
+        confirm_restricted: { type: boolean, default: false, description: "The second confirmation a restricted version takes (ADR 0295 §10), given for the `version` named: 422 without one." }
+    ArtifactPublish:
+      type: object
+      description: "The version the readers read from now on (S95-06, ADR 0295 §9): one of `version` and `source_version`, not both (422)."
+      properties:
+        version: { type: [integer, "null"], minimum: 1, description: "One of the artifact's own versions." }
+        source_version: { type: [integer, "null"], minimum: 1, description: "S95-11 (ADR 0295 §14): for a copy of a work item's output, a version of the WORK ITEM's, copied first." }
+        confirm_restricted: { type: boolean, default: false, description: "The second confirmation a restricted version takes (ADR 0295 §10)." }
+    ArtifactPageAddress:
+      type: object
+      description: "Where the console frames one revision that runs (S95-15, ADR 0301 point 6). Never kept: a new one is asked for each time the page is opened."
+      required: [url, expires_at]
+      properties:
+        url: { type: string, description: "On the deployment's content origin." }
+        expires_at: { type: string, format: date-time }
+    ArtifactPageRefused:
+      type: object
+      description: "The body of a page that does not run (S95-15, ADR 0301): `code` says why, for a console that names the reason."
+      required: [type, title, status]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string, enum: [not_a_page, no_content_origin, pages_off, restricted, tainted, provenance_unknown, handed_file, sourced, too_large, no_browser_session, altered, too_many] }
+    ArtifactSharingRefused:
+      type: object
+      description: "The body of a refused share or publish (S95-06, ADR 0295 §10): `code` says why, for a dialog that names the reason."
+      required: [type, title, status, code]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string, enum: [sharing_off, restricted_not_shared, restricted_confirmation_required, already_published, too_many_grants, nothing_to_share, not_shared, source_not_readable, not_a_person, organisation_role_required] }
+        version: { type: integer, description: "The version the refusal is about, when it is about one." }
+        published_version: { type: integer, description: "With `already_published`: the version that is published." }
+        restricted_sources: { type: array, items: { type: string }, description: "With `restricted_confirmation_required`: the labels of the restricted sources the version's provenance names; empty when the restricted read names no source." }
+    ArtifactKeepRefused:
+      type: object
+      description: "The body of a refused `unkeepArtifact` (S95-04, S95-06): `code` says which reason it is."
+      required: [type, title, status, code]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string, enum: [shared, discussion_gone, from_a_work_item] }
     TimelinePage:
       type: object
       description: One page of a work item's timeline, oldest first (ADR 0206).

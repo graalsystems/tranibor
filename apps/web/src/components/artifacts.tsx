@@ -6,28 +6,37 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { courte } from "@/components/passages";
 import { ArtifactValue } from "@/components/artifact-value";
+import { ExportLinks } from "@/components/export-links";
 import { FileViewer, iconOf, useObjectUrl } from "@/components/file-viewer";
+import { isSharedOutput, ShareOutput } from "@/components/person-artifacts/share-output";
+import { TicketPage } from "@/components/ticket-page";
 import { Badge, Empty, ErrorNote, Select } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, artifactExportUrl } from "@/lib/api";
 import {
   type ArtifactGroup,
+  exportable,
+  exportNameOf,
   filenameOf,
   firstToOpen,
   groupArtifacts,
   humanSize,
+  OFFICE_FORMATS,
   readersOf,
   shelve,
   titleOf,
 } from "@/lib/artifacts";
 import { shortDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
+import { isPage } from "@/lib/pages";
 import type { Artifact, HandOff } from "@/lib/types";
 
 /**
  * The work item's artifacts (S31-04, ADR 0049): one tab per named output, its revisions, who
  * produced each one and who read it (the hand-off receipts, S25-04), a viewer for what the console
  * can show safely, and a download for everything. The bytes come from the API, which checked their
- * digest before serving them; a refused read says so instead of showing anything.
+ * digest before serving them; a refused read says so instead of showing anything. A Markdown output
+ * is also exported to Word, PowerPoint and Excel (S95-13): the links the preview of an artifact Ask
+ * wrote offers, served by the work item's own route.
  */
 export function Artifacts({
   itemId,
@@ -193,6 +202,21 @@ function ArtifactPanel({
             {t("partsA.artifacts.download", { filename: filenameOf(artifact) })}
           </a>
         )}
+        {/* A Markdown output is a source: the API lays it out as an Office file when one is asked for (S95-13). */}
+        {url && exportable(artifact) && (
+          <ExportLinks
+            name={exportNameOf(artifact)}
+            formats={OFFICE_FORMATS}
+            href={(format) => artifactExportUrl(itemId, ref, format)}
+            label={(format) =>
+              t("partsA.artifacts.export", {
+                name: artifact.name,
+                format: t(`partsA.artifacts.exportFormat.${format}`),
+              })
+            }
+            text={(format) => t(`partsA.artifacts.exportFormat.${format}`)}
+          />
+        )}
       </div>
       <p className="text-xs text-ink-muted" data-testid="artifact-producer">
         {t("partsA.artifacts.producedBy")}{" "}
@@ -224,6 +248,13 @@ function ArtifactPanel({
           </>
         )}
       </p>
+      {isSharedOutput(artifact) && (
+        <ShareOutput
+          itemId={itemId}
+          artifact={artifact}
+          latest={group.latest.version}
+        />
+      )}
       {content.error ? (
         <ErrorNote>
           <span data-testid="artifact-refused">
@@ -234,6 +265,8 @@ function ArtifactPanel({
         </ErrorNote>
       ) : !content.data ? (
         <Empty>{t("partsA.artifacts.loading")}</Empty>
+      ) : isPage(artifact.type) ? (
+        <TicketPage key={ref} itemId={itemId} artifact={artifact} blob={content.data} />
       ) : (
         <FileViewer file={artifact} blob={content.data} url={url} />
       )}

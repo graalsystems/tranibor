@@ -513,6 +513,9 @@ def test_the_edition_schema_accepts_the_community_and_the_enterprise_shapes() ->
             "build": {"revision": "0123abc"},
         }
     )
+    # whether pages run (ADR 0301), optional like the rest
+    validator.validate({**base, "pages": {"available": True, "reason": None}})
+    validator.validate({**base, "pages": {"available": False, "reason": "no_content_origin"}})
 
 
 @pytest.mark.parametrize(
@@ -527,6 +530,9 @@ def test_the_edition_schema_accepts_the_community_and_the_enterprise_shapes() ->
         {"build": {}},
         {"build": {"revision": "NOT-A-SHA"}},
         {"build": {"revision": "abc"}},
+        {"pages": {"available": False}},
+        {"pages": {"available": "no", "reason": None}},
+        {"pages": {"available": False, "reason": "because"}},
     ],
 )
 def test_the_edition_schema_refuses_a_malformed_publisher_or_version(extra: dict[str, Any]) -> None:
@@ -611,6 +617,18 @@ def test_a_missed_status_comment_is_an_event_of_the_work_item() -> None:
     missed = "tranibor.workitem.status_comment_missed"
     assert EventType.WORKITEM_STATUS_COMMENT_MISSED.value == missed
     assert missed in contracts.load_schema("event.schema.json")["properties"]["type"]["description"]
+
+
+def test_what_a_workflow_publishes_is_an_event_of_the_work_item() -> None:
+    """S95-12: an output a workflow shared with an audience, and one it did not, with the reason."""
+    from tranibor_contracts.enums import EventType
+
+    said = contracts.load_schema("event.schema.json")["properties"]["type"]["description"]
+    for member, name in (
+        (EventType.WORKITEM_OUTPUT_PUBLISHED, "tranibor.workitem.output_published"),
+        (EventType.WORKITEM_OUTPUT_NOT_PUBLISHED, "tranibor.workitem.output_not_published"),
+    ):
+        assert member.value == name and name in said
 
 
 def test_the_network_denied_event_is_declared_and_the_openapi_names_the_four_operations() -> None:

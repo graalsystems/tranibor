@@ -190,3 +190,38 @@ async def test_the_owners_own_session_writes_reads_and_erases(pg_app: Any) -> No
         await person_artifacts.erase_head(session, store, mine)
     assert store.objects == {}
     assert await _seen(None, "*") == (2, 2, 1), "the two of the scene stay, the third went with its revisions"
+
+
+async def test_only_the_owners_session_keeps_and_stops_keeping(pg_app: Any) -> None:
+    """S95-04: `kept_at` is a column of the head, so the policy that hides the head from another member also
+    refuses their keeping it. The owner's own session keeps it, and stops keeping it only while the
+    discussion that wrote it exists."""
+    from tranibor_api.db.models import ArtifactHead
+    from tranibor_api.db.session import name_the_user, session_scope
+    from tranibor_api.errors import ApiError
+    from tranibor_api.rbac import Principal
+    from tranibor_api.services import person_artifacts
+    from tranibor_core import utcnow
+
+    ids = await _people_and_their_artifacts(pg_app)
+    async with session_scope(orgs=["a"]) as session:
+        await name_the_user(session, ids["other"])
+        kept = await session.execute(update(ArtifactHead).values(kept_at=utcnow()))
+        assert kept.rowcount == 0  # type: ignore[attr-defined]
+        assert await session.get(ArtifactHead, ids["plan"]) is None
+
+    owner = Principal(user_id=ids["owner"], email="owner@a.test")
+    async with session_scope(orgs=["a"]) as session:
+        await name_the_user(session, ids["owner"])
+        head = await session.get(ArtifactHead, ids["plan"])
+        assert head is not None and head.kept_at is None
+        written = head.updated_at
+        assert await person_artifacts.keep_head(session, head, owner) is True
+        assert head.kept_at is not None and head.updated_at == written
+        assert await person_artifacts.keep_head(session, head, owner) is False, "kept already"
+        with pytest.raises(ApiError) as refused:  # `conv-1` names no discussion
+            await person_artifacts.unkeep_head(session, head, owner)
+        assert refused.value.status_code == 409
+    async with session_scope(orgs="*") as session:
+        still = await session.get(ArtifactHead, ids["plan"])
+        assert still is not None and still.kept_at is not None

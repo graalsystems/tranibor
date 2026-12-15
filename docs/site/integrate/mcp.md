@@ -50,6 +50,8 @@ and `2025-03-26`.
 | `get_work_item` | a work item's state, recent timeline and pending decision, its runs (workflow, state, stage, waiting since) and its artefacts and handed files (name, kind, size), with its link | `mcp:read` |
 | `whats_waiting` | what waits for **you** in this organisation: the steps you may answer, the actions you may approve, the proposals of your conversations; longest wait first, each with what, since when and its link | `mcp:read` |
 | `project_overview` | one project at a glance: work items by state, waiting decisions, stale items (no event for 14 days) and this month's spend against the project's budget | `mcp:read` |
+| `list_my_artifacts` | the artifacts **you** hold (the documents, slides and sheets an assistant wrote for you) and those shared with you: id, title, layout, type, version, whether it is restricted and, for a shared one, who holds it; `scope` keeps `mine` or `shared`, `next_cursor` continues a list. Not announced to a token bound to a project | `mcp:read` |
+| `read_my_artifact` | by its `id`, an artifact of yours, or the published version of one shared with you, as its Markdown source; at most 12000 characters with a marker where it is cut. Not announced to a token bound to a project | `mcp:read` |
 | `read_artifact` | one artefact's content: text as it is, a PDF, Word, Excel or PowerPoint file converted to text; at most 12000 characters with a marker where it is cut; `name@3` for an older revision; pictures and videos hold no text | `mcp:read` |
 | `whats_changed` | what happened since a moment (a date, a time or `24h`, `7d`; seven days by default), newest first: of one work item (its timeline), of one project, or of every project you read; bounded by `limit` | `mcp:read` |
 | `summarize_run` | one agent run: stage, backend, model, status, cost, summary | `mcp:read` |
@@ -70,6 +72,20 @@ what waits for your decision and fill a draft of it: an answer, a reason, a task
 decides nothing. On the work item, the awaited decision shows it with the client that made it;
 **Take** fills the form, you check it and decide, or **Discard** removes it. Another person's request
 answers like one that does not exist.
+
+**Your artifacts, and those shared with you.** `list_my_artifacts` lists what you hold and what a
+colleague shared with you, and `read_my_artifact` reads one by its `id`: any version of your own
+(`version`; the latest by default), and of a shared one the version its owner published, never another.
+You get the Markdown source, cut at 12000 characters with a marker and the full length, its version,
+digest and date, whether it is restricted, and the labels of what it was made from. An Office file is an
+export: download it in the console. An id that does not exist, an artifact nobody shared with you and a
+share that was removed answer with the same words, and the tools only read: keeping, sharing and
+publishing stay in the console. They are served on `/mcp` to a token that is not bound to a project. A
+client registered as an **external agent** has them only when the agent's version names them in full,
+`list_my_artifacts` and `read_my_artifact`: a pattern such as `*` or `list_*` does not give them.
+
+What a colleague wrote reaches your client as data: the text is between two tags that carry a marker
+drawn for that answer, so a document cannot end its own quotation and speak for the platform.
 
 `docs_search` and `docs_read` serve the pages you are reading, from the instance itself: an assistant
 connected to the door answers how Tranibor works from the documentation of the version installed,

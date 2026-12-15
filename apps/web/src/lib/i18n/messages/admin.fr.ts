@@ -263,6 +263,29 @@ export const admin: Record<keyof typeof english, string> = {
     "Ces exécutions appellent le fournisseur directement, sans masquage des secrets ni des données personnelles, et sans dépense comptée ici, y compris dans les projets qui les masquent. Un plafond de politique qui exige le masquage les garde sur la passerelle.", // lang: fr-ok
   "admin.personalAccounts.save": "Enregistrer les comptes personnels", // lang: fr-ok
   "admin.personalAccounts.saved": "Comptes personnels enregistrés", // lang: fr-ok
+  "admin.artifactsSharing.title": "Partage des artefacts", // lang: fr-ok
+  "admin.artifactsSharing.intro": "Ce qu’un membre peut partager, avec d’autres personnes de l’organisation, de ce qu’Ask a écrit pour lui. Le réglage est lu à chaque partage et à chaque lecture : le restreindre arrête ce qui était partagé, et la liste des lecteurs est conservée.", // lang: fr-ok
+  "admin.artifactsSharing.label": "Les membres peuvent partager", // lang: fr-ok
+  "admin.artifactsSharing.option.all": "Tous les artefacts", // lang: fr-ok
+  "admin.artifactsSharing.option.not_restricted": "Seulement les versions non restreintes", // lang: fr-ok
+  "admin.artifactsSharing.option.off": "Rien", // lang: fr-ok
+  "admin.artifactsSharing.meaning.all": "Un membre partage n’importe lequel de ses artefacts. Une version écrite après la lecture de contenu restreint par sa discussion n’est partagée qu’après une seconde confirmation qui nomme ses sources restreintes.", // lang: fr-ok
+  "admin.artifactsSharing.meaning.not_restricted": "Un membre partage un artefact, sauf si la version a été écrite après la lecture de contenu restreint par sa discussion : cette version n’est ni partagée ni lue par quelqu’un d’autre.", // lang: fr-ok
+  "admin.artifactsSharing.meaning.off": "Personne ne partage d’artefact, et personne ne lit ceux qui étaient déjà partagés.", // lang: fr-ok
+  "admin.artifactsSharing.save": "Enregistrer le partage des artefacts", // lang: fr-ok
+  "admin.artifactsSharing.saved": "Partage des artefacts enregistré", // lang: fr-ok
+  "admin.artifactsPages.title": "Exécution des pages", // lang: fr-ok
+  "admin.artifactsPages.intro": "Ask et les étapes d’un workflow peuvent écrire une page (un tableau de bord, un graphique) ou un diagramme. La console l’exécute dans un cadre qui ne peut lire ni la session, ni la console, ni la plateforme. Le réglage est lu à chaque ouverture d’une page.", // lang: fr-ok
+  "admin.artifactsPages.label": "Pages et diagrammes", // lang: fr-ok
+  "admin.artifactsPages.option.not_sourced": "Exécuter ce qui vient de la seule discussion", // lang: fr-ok
+  "admin.artifactsPages.option.all": "Exécuter aussi ce qui vient de sources", // lang: fr-ok
+  "admin.artifactsPages.option.off": "Jamais exécutés", // lang: fr-ok
+  "admin.artifactsPages.meaning.not_sourced": "Une page s’exécute quand une personne le demande et un diagramme est dessiné aussitôt, si leur version n’est tirée que des mots de la discussion : ni connecteur, ni base de connaissances, ni page web, ni ticket, ni fichier. Ce qu’une étape de workflow a écrit compte comme tiré d’une source.", // lang: fr-ok
+  "admin.artifactsPages.meaning.all": "Une page qui s’exécute peut envoyer ce qu’elle montre, et aucun navigateur ne l’empêche : ne choisissez ceci que si ce que contiennent vos connecteurs, vos bases de connaissances et vos tickets peut sortir. Ce qui a été écrit après la lecture de contenu restreint ou d’un fichier ne s’exécute toujours pas.", // lang: fr-ok
+  "admin.artifactsPages.meaning.off": "Personne n’exécute de page ni ne voit de diagramme dessiné : chacun est montré par sa source et se télécharge.", // lang: fr-ok
+  "admin.artifactsPages.noHost": "Ce déploiement ne déclare pas d’hôte pour les pages (`TRANIBOR_CONTENT_ORIGIN`) : rien ne s’exécute, quel que soit ce choix.", // lang: fr-ok
+  "admin.artifactsPages.save": "Enregistrer", // lang: fr-ok
+  "admin.artifactsPages.saved": "Enregistré", // lang: fr-ok
   "admin.toolScripts.option.default": "Valeur par défaut du déploiement", // lang: fr-ok
   "admin.toolScripts.option.enabled": "Activés", // lang: fr-ok
   "admin.toolScripts.option.disabled": "Désactivés", // lang: fr-ok

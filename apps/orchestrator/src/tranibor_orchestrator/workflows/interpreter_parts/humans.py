@@ -133,6 +133,8 @@ class HumansMixin(InterpreterBase):
                 )
                 self.pending_request = None
                 approved = bool(decision.get("approved"))
+                # What the API read when it recorded the decision: the versions the person approved (S95-12).
+                self.accepted_versions = dict(decision.get("outputs") or {})
                 if is_task and approved and decision.get("values"):
                     # The task's values are fields: the API has already written them, an action
                     # date that depends on them is recomputed here.

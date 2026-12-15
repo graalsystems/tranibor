@@ -59,6 +59,7 @@ from ..gates import (
 from .dates import field_of
 from .groups import is_per_project, placeholder_error
 from .legacy import legacy_outputs
+from .publications import check_publications
 from .yamlsource import json_pointer, locate
 
 #: Still read for workflows written before #175; a production state is written `production: true`.
@@ -165,6 +166,7 @@ def validate_workflow(wf: Workflow, source: Any = None) -> ValidationReport:
     _check_effects(wf, report, source)
     _check_output_types(wf, report, source)
     _check_artifact_declarations(wf, report, source)
+    check_publications(wf, report, source)
     _check_unenforced_review(wf, report, source)
     _check_merge_holds_a_diff_guarantee(wf, report, source)
     _check_scope_readings(wf, report, source)

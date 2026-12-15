@@ -54,6 +54,7 @@ jobs:
       decisions-live: ${{ steps.filter.outputs.decisions-live }}
       skill-scanner: ${{ steps.filter.outputs.skill-scanner }}
       web-live: ${{ steps.filter.outputs.web-live }}
+      web-pages: ${{ steps.filter.outputs.web-pages }}
       cli-binary: ${{ steps.filter.outputs.cli-binary }}
       # Where the two long Python jobs run, and on how many workers. `PYTHON_RUNNER` (a repository variable) names
       # the label of our own runners; empty, they run at GitHub as everything else. The repository is public: a
@@ -362,6 +363,32 @@ jobs:
               - 'packages/contracts/**'
               - 'packages/adapters/src/tranibor_adapters/fakes/**'
               - 'tools/e2e_live_api.py'
+              - '.github/workflows/ci.yml'
+            # The walls around a page a model wrote (S95-15): the host that serves it, the frame that shows it, the
+            # console's own policy, and Playwright's version, which decides the engines.
+            web-pages:
+              - 'apps/web/e2e-pages/**'
+              - 'apps/web/playwright.pages.config.ts'
+              - 'apps/web/package.json'
+              - 'apps/web/pnpm-lock.yaml'
+              - 'apps/web/next.config.mjs'
+              - 'apps/web/src/proxy.ts'
+              - 'apps/web/src/lib/pages.ts'
+              - 'apps/web/src/lib/kept-focus.ts'
+              - 'apps/web/src/lib/unsent.ts'
+              - 'apps/web/src/components/page-frame.tsx'
+              - 'apps/web/src/components/ticket-page.tsx'
+              - 'apps/web/src/components/ask/artifact-viewer.tsx'
+              - 'apps/web/src/components/ask/composer.tsx'
+              - 'apps/api/src/tranibor_api/content/**'
+              - 'apps/api/src/tranibor_api/services/artifact_pages.py'
+              - 'apps/api/src/tranibor_api/services/artifact_provenance.py'
+              - 'apps/api/src/tranibor_api/services/person_artifacts.py'
+              - 'apps/api/src/tranibor_api/deps.py'
+              - 'apps/api/src/tranibor_api/main.py'
+              - 'apps/api/src/tranibor_api/origin_guard.py'
+              - 'packages/core/src/tranibor_core/artifact_pages.py'
+              - 'tools/e2e_pages_api.py'
               - '.github/workflows/ci.yml'
       - id: python-runner
         env:
@@ -1895,6 +1922,33 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with: { name: playwright-live-report, path: apps/web/test-results, retention-days: 7 }
+  web-pages:
+    # A hostile page in Chromium, Firefox and WebKit (S95-15, ADR 0301): the real API and its content host, the
+    # console, and servers that count what a page managed to send them. The walls are the browsers' behaviour,
+    # not the specification's, so an engine that changes its mind is seen here and nowhere else.
+    needs: changes
+    if: needs.changes.outputs.web-pages == 'true' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run: { working-directory: apps/web }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with: { enable-cache: true }
+      - run: uv sync --frozen
+        working-directory: .
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with: { package_json_file: apps/web/package.json }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: pnpm, cache-dependency-path: apps/web/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium firefox webkit
+      - run: pnpm e2e:pages
+        env: { CI: "true" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with: { name: playwright-pages-report, path: apps/web/test-results, retention-days: 7 }
   cli-binary:
     # The `tranibor` CLI as the release ships it (S62-07): the Linux x86_64 native binary, built with
     # Nuitka in the manylinux_2_28 image exactly as `release.yml` builds it, then smoke-tested where no
@@ -1954,7 +2008,7 @@ jobs:
     # 2026-10-05, the hosted runners stopped acquiring jobs, `python` came back
     # `abandoned`, and a PR's gate was green without a single Python test having run. Whatever
     # GitHub invents tomorrow will close the gate too: we enumerate what passes, not what breaks.
-    needs: [changes, python, python-postgres, core-without-plugins, contracts, web, vscode, android, desktop, desktop-e2e-linux, desktop-e2e-windows, charts, conformance-backends, images, local-install, relay-e2e, outpost-docker, scenario-one, personal-install, hosted-build, hosted-cosign, hosted-admission, hosted-gvisor, hosted-cluster, cluster-proof, hosted-foundry, hosted-images, hosted-docker, llm-guard, decisions-live, skill-scanner, web-live, cli-binary, secrets, dco, english]
+    needs: [changes, python, python-postgres, core-without-plugins, contracts, web, vscode, android, desktop, desktop-e2e-linux, desktop-e2e-windows, charts, conformance-backends, images, local-install, relay-e2e, outpost-docker, scenario-one, personal-install, hosted-build, hosted-cosign, hosted-admission, hosted-gvisor, hosted-cluster, cluster-proof, hosted-foundry, hosted-images, hosted-docker, llm-guard, decisions-live, skill-scanner, web-live, web-pages, cli-binary, secrets, dco, english]
     if: always()
     runs-on: ubuntu-latest
     steps:

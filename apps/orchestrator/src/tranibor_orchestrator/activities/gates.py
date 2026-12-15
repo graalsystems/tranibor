@@ -7,7 +7,7 @@ from dataclasses import replace
 from typing import Any
 
 from temporalio import activity
-from tranibor_api.db.models import CostLedger, Run
+from tranibor_api.db.models import CostLedger, Run, RunEvent
 from tranibor_contracts import StageResult
 from tranibor_contracts.open_lists import STORED
 from tranibor_core import GateContext, GateOutcome, evaluate
@@ -126,7 +126,6 @@ async def _journal(session: Any, run: Run, outcomes: list[GateOutcome], head: st
     pull a verdict down to 0, a number a run may still send.
     """
     from sqlalchemy import func, select
-    from tranibor_api.db.models import RunEvent
     from tranibor_core import utcnow
 
     last = (await session.execute(select(func.max(RunEvent.seq)).where(RunEvent.run_id == run.id))).scalar()

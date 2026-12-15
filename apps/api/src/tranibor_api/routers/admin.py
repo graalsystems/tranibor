@@ -480,6 +480,11 @@ async def remove_member(
     from ..services.agent_responsible import hand_over
 
     await hand_over(session, principal, organization, user_id, "member_removed")
+    # What they shared stops being shared once they hold no role here, and no grant names someone who
+    # left: nobody else could unshare it (ADR 0295 §7).
+    from ..services.artifact_grants import forget_member
+
+    await forget_member(session, principal, organization.id, user_id, project_id=project_id)
     await record(
         session,
         principal,
