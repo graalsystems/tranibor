@@ -308,6 +308,45 @@ def values_of(proc: Procedure, ctx: Context) -> dict[str, str]:
     return out
 
 
+#: The documentation site's folder of what is not a connector (a connector's folder is its kind).
+SITE_FOLDERS = {"source": "knowledge-sources", "door_client": "mcp-door-clients", "agent": "external-agents"}
+#: What a page's name drops from the id: `connector.ci.gitlab` is `ci/gitlab`, `agent.door.cursor` is
+#: `mcp-door-clients/cursor`.
+_ID_PREFIXES = {"source": ("source.",), "door_client": ("agent.door.", "door_client."), "agent": ("agent.",)}
+#: Stems the site takes for a folder's own index (as it does the folder's name): such a page would clash.
+_INDEX_STEMS = frozenset({"index", "readme"})
+
+
+def site_folder(proc: Procedure) -> str:
+    """The folder of a shipped procedure's page in the documentation site's connector section (ADR 0215)."""
+    area, value = proc.target
+    return value.split("/", 1)[0].replace("_", "-") if area == "connector" else SITE_FOLDERS[area]
+
+
+def site_name(proc: Procedure, folder: str) -> str:
+    """The page's name in `folder`, without dots (a dot in a URL reads as a file extension)."""
+    area, value = proc.target
+    prefixes = (
+        (f"connector.{value.split('/', 1)[0]}.",) if area == "connector" else _ID_PREFIXES.get(area, ())
+    )
+    name = next(
+        (proc.id[len(p) :] for p in prefixes if proc.id.startswith(p) and len(proc.id) > len(p)), proc.id
+    )
+    stem = name.replace(".", "-").replace("_", "-")
+    return f"{stem}-setup" if stem.lower() in _INDEX_STEMS | {folder.lower()} else stem
+
+
+def docs_page(proc: Procedure) -> str | None:
+    """Where the documentation site shows this procedure, relative to its root: `connectors/cd/argocd`.
+
+    `None` for a deployment's own procedure and for a plugin's: the site publishes what ships with the
+    platform, and nothing here tells whether a plugin is one of those it also publishes."""
+    if proc.origin != "shipped":
+        return None
+    folder = site_folder(proc)
+    return f"connectors/{folder}/{site_name(proc, folder)}"
+
+
 def render(proc: Procedure, ctx: Context) -> tuple[Section, ...]:
     return tuple(Section(s.key, s.title, fill(s.markdown, ctx)) for s in proc.sections)
 

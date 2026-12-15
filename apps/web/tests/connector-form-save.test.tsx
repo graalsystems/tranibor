@@ -5,6 +5,7 @@ import type { ConnectorType } from "@/lib/types";
 
 vi.mock("@/components/procedures/procedure-panel", () => ({
   ProcedurePanel: () => null,
+  useProcedure: () => ({ data: undefined }),
 }));
 
 const SCM = {

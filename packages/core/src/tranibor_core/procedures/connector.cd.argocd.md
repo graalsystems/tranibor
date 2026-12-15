@@ -3,59 +3,213 @@ id: connector.cd.argocd
 title: Promote through Argo CD
 applies_to: {connector: cd/argocd}
 audience: operator
-version: 2
-reviewed: 2026-12-13
+version: 3
+reviewed: 2026-12-14
 vendor_docs:
-  - {title: "Argo CD user management (API tokens)", url: "https://argo-cd.readthedocs.io/en/stable/operator-manual/user-management/"}
-  - {title: "Argo CD webhooks and notifications", url: "https://argo-cd.readthedocs.io/en/stable/operator-manual/notifications/"}
+  - {title: "Argo CD: local accounts and API tokens", url: "https://argo-cd.readthedocs.io/en/stable/operator-manual/user-management/"}
+  - {title: "Argo CD: RBAC", url: "https://argo-cd.readthedocs.io/en/stable/operator-manual/rbac/"}
+  - {title: "Argo CD: project roles and their tokens", url: "https://argo-cd.readthedocs.io/en/stable/user-guide/projects/#project-roles"}
+  - {title: "Argo CD: webhook notifications", url: "https://argo-cd.readthedocs.io/en/stable/operator-manual/notifications/services/webhook/"}
 egress: []
-values: ["webhook_url:argocd"]
+values: []
 fields:
-  gitops_repo: "owner/repo of the GitOps repository the promotions are written to; blank for the one the project declares"
-  base_url: "the Argo CD server's address"
-  app_pattern: "how an application is named, {app}-{env} by default"
-  path_prefix: "the directory of the applications in the GitOps repository, apps by default"
-  token: "an Argo CD API token, read only, typed once"
+  base_url: "what you type in the browser to open Argo CD, without a path: https://argocd.example.com"
+  gitops_repo: "owner/repo of the repository Argo CD deploys from, acme/gitops; blank for the one the project declares"
+  path_prefix: "the directory of that repository that holds one folder per application; blank for apps"
+  app_pattern: "leave it blank: not read yet"
+  token: "the API token of the account made for Tranibor in Argo CD (step 3 of the setup procedure); it starts with eyJ"
 ---
 
 ## Before you start
 
-- Argo CD, and a **GitOps repository** it watches. Tranibor never runs `kubectl apply`: a promotion is a
-  pull request on that repository, and Argo CD applies it.
-- The GitHub App of the platform installed on the GitOps repository (see the GitHub procedures): the
-  writes go through it.
-- The platform's shared webhook secret (`TRANIBOR_GENERIC_WEBHOOK_SECRET`).
+**Is this the connector you need?** It serves one thing: the **release train**, the workflow step that
+opens a promotion pull request, then follows the health of the applications.
+
+| You want | What to set up |
+| :-- | :-- |
+| A release train that promotes through a GitOps repository | this connector |
+| Agents that read applications, explain a drift, or sync after an approval | the `gitops-argocd` plugin (Library, Plugins), not this connector |
+
+If no workflow of your project has a `train` step, this connector has no effect.
+
+**What the GitOps repository must look like.** Tranibor changes the image tag in one file per application
+and environment, in a pull request. It never runs `kubectl apply`: Argo CD deploys what you merge.
+
+```text
+apps/billing/overlays/staging/kustomization.yaml
+apps/billing/overlays/prod/kustomization.yaml
+```
+
+- The layout is Kustomize, with a `newTag:` under `images:`. A Helm chart and its values are **not**
+  supported: the pull request would deploy nothing.
+- The tag written is the release's own, for example `R-2026.12.14-1`: your images must exist under it.
+
+**What you need at hand:**
+
+- The right to edit two ConfigMaps of Argo CD, `argocd-cm` and `argocd-rbac-cm`, or someone who has it.
+- The `argocd` command line, signed in as an administrator: `argocd login argocd.example.com`.
+- The platform's GitHub App installed on the GitOps repository.
 
 ## At Argo CD
 
-1. Create a local account or use a project role for the platform, and generate an **API token** for it
-   (`argocd account generate-token --account <name>`). Give it read access to the applications only.
-2. Send application health events to `{{webhook_url:argocd}}` with the header `X-Tranibor-Secret` set to
-   the shared secret (an Argo CD Notifications webhook service does this).
-3. Name applications by one pattern. The connector looks for `{app}-{env}` (for example `billing-prod`)
-   unless `app_pattern` says otherwise.
+Make an account for Tranibor alone: its rights stay small, and you can revoke it without touching anybody
+else. These steps were run on Argo CD 3.3. They suppose Argo CD runs in the namespace `argocd` and your
+applications belong to the Argo CD project `shop`: put your own names.
+
+### 1. Create the account
+
+`apiKey` means that the account holds tokens and cannot sign in to the Argo CD screens.
+
+```sh
+kubectl -n argocd patch configmap argocd-cm --type merge \
+  -p '{"data":{"accounts.tranibor":"apiKey"}}'
+```
+
+Check: `argocd account list` shows `tranibor`, enabled, with `apiKey`.
+
+If Argo CD is itself installed from git or by Helm, write the same line there instead (with the Helm chart,
+under `configs.cm`): a change made by hand would be undone.
+
+### 2. Give it the right to read your applications
+
+Open the rights, and **add** these two lines at the end of `policy.csv`. Keep what is already there: it holds
+everybody's rights.
+
+```sh
+kubectl -n argocd edit configmap argocd-rbac-cm
+```
+
+```yaml
+data:
+  policy.csv: |
+    p, role:tranibor, applications, get, shop/*, allow
+    g, tranibor, role:tranibor
+```
+
+The first line lets a role read every application of the project `shop`; the second gives that role to the
+account. Repeat the first line for each other project.
+
+Check: `argocd admin settings rbac can tranibor get applications 'shop/billing' --namespace argocd` answers
+`Yes`.
+
+### 3. Create the token
+
+```sh
+argocd account generate-token \
+  --account tranibor --id tranibor --expires-in 2160h
+```
+
+It is shown **once**: copy it, it goes in the **token** field. This one lasts 90 days (`2160h`); note the date.
+To replace it, generate another with a new `--id`, save it here, press **Test**, then remove the old one:
+`argocd account delete-token --account tranibor tranibor`.
+
+**You may not edit these ConfigMaps?** The owner of the Argo CD project can do without steps 1 to 3, with a role
+of the project that holds its own token:
+
+```sh
+argocd proj role create shop tranibor
+argocd proj role add-policy shop tranibor \
+  --action get --permission allow --object '*'
+argocd proj role create-token shop tranibor --expires-in 2160h
+```
+
+### 4. Optional: let Argo CD announce health changes
+
+Tranibor already asks Argo CD for the health of the applications. With this step Argo CD also tells it at
+once, so a train stops sooner. Skip it to get started.
+
+Store the platform's webhook secret (`TRANIBOR_GENERIC_WEBHOOK_SECRET`, ask whoever deployed the platform) in
+the secret `argocd-notifications-secret`, under the key `tranibor-webhook-secret`. Then add to the ConfigMap
+`argocd-notifications-cm`:
+
+```yaml
+data:
+  service.webhook.tranibor: |
+    url: {{webhook_url:argocd}}
+    headers:
+      - name: X-Tranibor-Secret
+        value: $tranibor-webhook-secret
+      - name: Content-Type
+        value: application/json
+  template.tranibor-health: |
+    webhook:
+      tranibor:
+        method: POST
+        body: |
+          {
+            "project": "{{index .app.metadata.labels "tranibor.io/project"}}",
+            "env": "{{index .app.metadata.labels "tranibor.io/env"}}",
+            "app": "{{.app.metadata.name}}",
+            "health": "{{.app.status.health.status}}",
+            "revision": "{{.app.status.sync.revision}}",
+            "delivery_id": "{{.app.metadata.name}}-{{.app.status.health.status}}-{{.app.status.health.lastTransitionTime}}"
+          }
+  trigger.tranibor-health: |
+    - when: app.status.health.status in ['Healthy', 'Degraded']
+      oncePer: app.status.health.lastTransitionTime
+      send: [tranibor-health]
+```
+
+Last, subscribe each application. The two labels say which Tranibor project (its slug) and which environment
+of the train the application belongs to; without them the event is received and ignored.
+
+```sh
+kubectl -n argocd label application billing \
+  tranibor.io/project=billing tranibor.io/env=prod
+kubectl -n argocd annotate application billing \
+  notifications.argoproj.io/subscribe.tranibor-health.tranibor=""
+```
 
 ## Permissions
 
-- The API token: `get` on applications, nothing more. Writes never use it.
-- The GitHub App: `contents` and `pull_requests` write on the GitOps repository.
+| Who | Right | What for |
+| :-- | :-- | :-- |
+| the Argo CD account | `applications, get` on your project | the test, and the health of the applications |
+| the GitHub App | `contents` and `pull_requests`, write, on the GitOps repository | the promotion pull request |
+
+Do not give the account `create`, `update`, `delete` or `*`.
+
+**The automatic rollback does not work yet**: Argo CD refuses the request Tranibor sends, whatever the rights.
+When a train fails after a promotion, roll back in Argo CD, or revert the pull request.
 
 ## In Tranibor
 
-1. Project settings, Connectors, **CD**, type **Argo CD**.
-2. `gitops_repo`: `owner/repo`, or nothing when the project declares its GitOps repository. `base_url`: the Argo CD server's address. `path_prefix` and `app_pattern`
-   if your layout differs from `apps/` and `{app}-{env}`.
-3. `token`: the API token, in the password field.
+Project settings, **Connections**, **CD**, type **Argo CD**. Two values are enough for most projects:
+
+| Field | Example | Where it comes from |
+| :-- | :-- | :-- |
+| **Argo CD address** (`base_url`) | `https://argocd.example.com` | your browser's address bar, without what follows the host |
+| **token** | `eyJhbGciOi…` | step 3 |
+| **GitOps repository** (`gitops_repo`) | `acme/gitops` | blank when the project declares one |
+| **Applications directory** (`path_prefix`) | `apps` | blank when the folders are under `apps/` |
+| **Application name pattern** (`app_pattern`) | blank | not read yet |
+
+**Which applications.** The names are the project's, in `delivery.gitops.apps`: by default one, the project's
+slug. Each name must be **both** a folder of the GitOps repository and the name of an Argo CD application. No
+screen edits that list yet: change it through the API, `PATCH {{api_url}}/api/v1/projects/<id>`.
 
 ## Test it
 
-Press **Test**: it calls Argo CD's `/api/version` and shows the version. A promotion on a test
-application then proves the GitOps write.
+Press **Test**. It checks the address, then that the token is accepted and sees at least one application; the
+answer gives the version of Argo CD and the number of applications. It does not check the GitOps repository: the
+first promotion, on an application you can afford to break, does.
+
+To check the token without Tranibor:
+
+```sh
+curl -H "Authorization: Bearer <token>" \
+  https://argocd.example.com/api/v1/applications/billing
+```
 
 ## When it fails
 
-- `401` or `403` on the test: the token is wrong, expired, or the account has no `get` right.
-- The pull request is not opened: the GitHub App is not installed on the GitOps repository, or lacks
-  `pull_requests: write`.
-- Health never changes on the work item: Argo CD's events do not reach the webhook, or the application's
-  name does not follow `app_pattern`.
+| What you see | Why | What to do |
+| :-- | :-- | :-- |
+| `401`, `no session information` | the token is wrong, incomplete, expired or deleted | generate another (step 3) |
+| shows it no application | the account has no right on any application | check the two lines of step 2 and the project's name |
+| `403`, `permission denied` on an application | no right on it, **or no application of that name**: Argo CD answers the same | compare with `argocd app list` |
+| the test did not answer, or a connection error | the platform does not reach Argo CD: a private address, a closed network rule | ask whoever deployed the platform to open it |
+| a certificate error | Argo CD's certificate is signed by an internal authority | serve one the platform trusts |
+| no pull request | the GitHub App is not installed on the GitOps repository, or cannot write to it | install it there |
+| a pull request that changes `releases/` only | no `kustomization.yaml` at the expected path | compare with the layout under **Before you start** |
+| Argo CD's events do nothing | a missing label, or another secret | step 4 |
