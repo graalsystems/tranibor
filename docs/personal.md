@@ -217,8 +217,9 @@ A run placed on the person's runner, on their own subscription
   CLI), `max_minutes` (which the offer carries to the runner; past it, plus ten minutes, the platform closes
   the run and withdraws its offer) and the tool-call caps.
 - At its end it is booked as one line of the cost ledger of kind `subscription`: cost 0, the provider
-  (`anthropic`), the model marked `(subscription)`, no token and no model-call count, and the run's tokens
-  say `priced_by: none` and `unmeasured`. No spend is read at a gateway. `kind=subscription` keeps those
+  (`anthropic`), the model marked `(subscription)`, the tokens the vendor's CLI counted
+  ([ADR 0304](adr/0304-a-subscription-run-s-tokens-and-its-plan-s-windows-come-from-the-vendor-s-cli.md)) and no model-call
+  count. The run's tokens say `priced_by: none`, and `unmeasured` when the CLI counted none. No spend is read at a gateway. `kind=subscription` keeps those
   lines alone in the cost reports (`GET /projects/{id}/costs`, `/orgs/{org}/costs` and both CSV exports).
 
 What the vendor counted against the person's plan is theirs to read on the vendor's side.

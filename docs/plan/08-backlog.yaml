@@ -9052,6 +9052,22 @@ stories:
       - "ADR 0303 records the legal reading ADR 0248 §7 owed, with what stays unsettled in it"
       - "Invariants: the token is returned by no route and is in no payload, row or log; nobody else's run; a history recorded before this story replays"
     notes: "PLAN-2026-11-26-personal-use, phase C. ADR 0303, the product owner's decision of 2026-12-15. Its row cannot claim a run on a real cluster with a real token, nor that the vendor's terms allow it: they are read, not proven. A person's own API keys and other vendors' subscriptions are later stories."
+  - id: S89-94
+    title: "contract(api), feat(core,runner,api,orchestrator,web): a subscription run's tokens are counted, and its person sees and keeps a part of their plan"
+    stream: S89
+    sprint: 20
+    priority: 10
+    size: L
+    depends_on: [S89-93]
+    acceptance:
+      - "A run on a person's own subscription, on the platform or at their runner, journals the tokens of each turn by model (model.usage) and each usage window of the plan the vendor named (subscription.usage), numbers only; a gateway run's session asks for nothing; a conversation taken up again counts the run's own turns only; a turn that failed counts"
+      - "The run, its one subscription ledger line and the work item's totals hold those tokens, once; cost 0, priced_by none, no USD cap counts them; unmeasured only when the CLI counted none"
+      - "The plan's windows are kept on the account as soon as they are journaled, for a run on the platform, on the token the run started with, of its work owner's; forgotten when the token is replaced or withdrawn; a window past its reset is empty, one said to be reset more than eight days ahead is not kept"
+      - "reserve_percent (0 to 90, 0 by default, a whole number) is the person's, with the paste or by PATCH: once a window is as full as 100 less it, their next run is placed on the gateway and says lent_reserved with no figure of the plan, or is refused where the policy lists no gateway; a running run goes on"
+      - "After a limit the account rests until the full window is reset, an hour when no full window is known"
+      - "My AI accounts shows a bar per window with its reset, when it was said, the caller's runs and tokens over seven days, until when the reserve holds, and that the plan's type is not given to this kind of token; nothing known is said, never shown as empty"
+      - "Invariants: the token in no line; the vendor never called by the platform; nothing of one person's plan shown to anyone else, the run's stored journal included, nor written by another's run; what a CLI or a run writes that is not a bounded number is dropped"
+    notes: "PLAN-2026-11-26-personal-use, phase C. ADR 0304, the product owner's request of 2026-12-15. Its row cannot claim a run on a real cluster with a real token; the CLI's messages were seen once on a real answer, the window field is one the vendor calls internal. Conversation turns at a person's runner still book no token."
   - id: S92-00
     title: "docs(plan): a desk where a small team works with agents, stream S92 and its backlog stories"
     stream: S92

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type {
   LentSubscriptionChoice,
+  LentSubscriptionUsage,
   LentSubscriptionValue,
   MyLentSubscription,
   MyLentSubscriptionList,
@@ -10,13 +11,31 @@ import type {
  * The demo's AI accounts of the signed-in person (ADR 0303): a Claude subscription, not connected at first, in an
  * organisation that lets it serve the projects that do not mask secrets. What is pasted is not kept.
  */
-const FIRST: LentSubscriptionChoice = { serves: "personal", projects: [], on_stop: "ask" };
+const FIRST: LentSubscriptionChoice = { serves: "personal", projects: [], on_stop: "ask", reserve_percent: 0 };
+
+/** The demo's account has served a few runs: a week more than half used, whatever its person keeps. */
+function usage(reserve: number): LentSubscriptionUsage {
+  const within = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+  const week = { window: "seven_day" as const, used_percent: 62, resets_at: within(61) };
+  return {
+    measured_at: within(-1),
+    windows: [{ window: "five_hour", used_percent: 18, resets_at: within(3) }, week],
+    reserved_until: reserve > 0 && week.used_percent >= 100 - reserve ? week.resets_at : null,
+    days: 7,
+    runs: 9,
+    tokens_in: 4_180_000,
+    tokens_out: 96_000,
+    tokens_cached: 3_720_000,
+  };
+}
+
 let account: MyLentSubscription = {
   provider: "anthropic",
   lent: false,
   updated_at: null,
   choice: null,
   stopped: null,
+  usage: null,
 };
 
 export function lentSubscriptionsApi(method: string, bare: string, body: unknown): unknown {
@@ -35,11 +54,13 @@ export function lentSubscriptionsApi(method: string, bare: string, body: unknown
   if (bare !== "/me/lent-subscriptions/anthropic") return undefined;
   if (method === "PUT") {
     const choice = (body as LentSubscriptionValue).choice ?? account.choice ?? FIRST;
-    account = { ...account, lent: true, updated_at: new Date().toISOString(), choice, stopped: null };
+    const at = new Date().toISOString();
+    account = { ...account, lent: true, updated_at: at, choice, stopped: null, usage: usage(choice.reserve_percent ?? 0) };
   } else if (method === "PATCH") {
-    account = { ...account, choice: body as LentSubscriptionChoice };
+    const choice = body as LentSubscriptionChoice;
+    account = { ...account, choice, usage: usage(choice.reserve_percent ?? 0) };
   } else if (method === "DELETE") {
-    account = { ...account, lent: false, updated_at: null, choice: null, stopped: null };
+    account = { ...account, lent: false, updated_at: null, choice: null, stopped: null, usage: null };
     return null;
   }
   return structuredClone(account);

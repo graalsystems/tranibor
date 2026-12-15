@@ -1456,3 +1456,23 @@ Where: `packages/core/src/tranibor_core/{lent_choice,project_subscriptions_switc
 The test that fails without it: `packages/core/tests/test_placement_lent.py` and `test_project_subscriptions_switch.py` (the decision), `apps/api/tests/test_lent_subscriptions.py` (the routes and the switch), `apps/api/tests/test_rls_postgres.py` (the row), `apps/orchestrator/tests/test_lent_subscription_runs.py` (prepare, the stop, the hand-over through a real interpreter), `tests/replay/histories/wi-subscription-hands-over-S89-93.json`, `apps/web/tests/my-lent-subscription.test.tsx` and `org-personal-ai-accounts.test.tsx`.
 
 ADR 0303, the product owner's decision of 2026-12-15. Its row cannot claim a run on a real cluster with a real token, nor that the vendor's terms allow it: they are read, not proven. A person's own API keys and other vendors' subscriptions are later stories.
+
+### S89-94 · contract(api), feat(core,runner,api,orchestrator,web): a subscription run's tokens are counted, and its person sees and keeps a part of their plan
+
+Phase C, wave 20, size L. Depends on: S89-93.
+
+Acceptance:
+
+- A run on a person's own subscription, on the platform or at their runner, journals the tokens of each turn by model (model.usage) and each usage window of the plan the vendor named (subscription.usage), numbers only; a gateway run's session asks for nothing; a conversation taken up again counts the run's own turns only; a turn that failed counts
+- The run, its one subscription ledger line and the work item's totals hold those tokens, once; cost 0, priced_by none, no USD cap counts them; unmeasured only when the CLI counted none
+- The plan's windows are kept on the account as soon as they are journaled, for a run on the platform, on the token the run started with, of its work owner's; forgotten when the token is replaced or withdrawn; a window past its reset is empty, one said to be reset more than eight days ahead is not kept
+- reserve_percent (0 to 90, 0 by default, a whole number) is the person's, with the paste or by PATCH: once a window is as full as 100 less it, their next run is placed on the gateway and says lent_reserved with no figure of the plan, or is refused where the policy lists no gateway; a running run goes on
+- After a limit the account rests until the full window is reset, an hour when no full window is known
+- My AI accounts shows a bar per window with its reset, when it was said, the caller's runs and tokens over seven days, until when the reserve holds, and that the plan's type is not given to this kind of token; nothing known is said, never shown as empty
+- Invariants: the token in no line; the vendor never called by the platform; nothing of one person's plan shown to anyone else, the run's stored journal included, nor written by another's run; what a CLI or a run writes that is not a bounded number is dropped
+
+Where: `packages/core/src/tranibor_core/{subscription_usage,lent_choice,placement}.py`, `packages/runner/src/tranibor_runner/{subscription_meter,runner}.py`, `packages/runner/src/tranibor_runner/acp/client.py`, `packages/runner/src/tranibor_runner/backends/claude_code.py`, `packages/contracts/openapi.yaml`, `apps/api/src/tranibor_api/{routers,schemas,services}/lent_subscriptions.py`, `apps/api/src/tranibor_api/routers/internal.py`, `apps/api/src/tranibor_api/db/models/lent_accounts.py`, `apps/orchestrator/src/tranibor_orchestrator/activities/outcome.py`, `apps/web/src/components/accounts/{ai-account-usage,ai-account-choice,my-lent-subscription}.tsx`.
+
+The test that fails without it: `packages/core/tests/test_subscription_usage.py` and `test_placement_lent.py`, `packages/runner/tests/test_subscription_usage_journal.py`, `apps/api/tests/test_lent_subscription_usage.py` and `test_lent_subscriptions.py`, `apps/orchestrator/tests/test_subscription_spend.py` and `test_lent_subscription_runs.py`, `apps/web/tests/my-lent-subscription.test.tsx`, `apps/web/e2e/my-ai-accounts.spec.ts`.
+
+ADR 0304, the product owner's request of 2026-12-15. Its row cannot claim a run on a real cluster with a real token; the CLI's messages were seen once on a real answer, the window field is one the vendor calls internal. Conversation turns at a person's runner still book no token.

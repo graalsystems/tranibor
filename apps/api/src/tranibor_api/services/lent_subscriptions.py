@@ -22,13 +22,13 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Final, cast
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core.lent_choice import ON_STOP, ORGANISATION, PROJECTS, SERVES, LentChoice, OnStop, Serves
-from tranibor_core.placement import BACKEND_PROVIDERS, PLATFORM
+from tranibor_core.placement import BACKEND_PROVIDERS, PLATFORM, SUBSCRIPTION_KIND
 from tranibor_core.policy_ceiling import clamp, guards_model_calls, requires_guarded_calls
 from tranibor_core.project_subscriptions_switch import (
     EVERY_PROJECT,
@@ -39,10 +39,11 @@ from tranibor_core.redaction import remember_secret
 from tranibor_core.secrets import SecretNotFound
 from tranibor_core.subscription_credentials import LENT_TOKEN_SHAPES
 from tranibor_core.subscription_stop import SUBSCRIPTION_STOPS
+from tranibor_core.subscription_usage import FURTHEST_RESET, WINDOWS, WindowUse, windows_of
 
 from ..audit import record
 from ..config import get_settings
-from ..db.models import LentAccount, Organization, PolicyDef, Project, Run
+from ..db.models import CostLedger, LentAccount, Organization, PolicyDef, Project, Run
 from ..errors import ApiError, conflict, not_found, unprocessable
 from ..rbac import Permission, Principal
 from ..secret_store import (
@@ -58,6 +59,24 @@ PROVIDERS: Final[tuple[str, ...]] = tuple(LENT_TOKEN_SHAPES)
 MAX_VALUE: Final = 4096
 #: A person's session must be younger than this to lend a subscription (ADR 0297 §3).
 FRESH_MINUTES: Final = 15
+#: The days of the caller's own runs the account page sums.
+USAGE_DAYS: Final = 7
+
+
+@dataclass(frozen=True, slots=True)
+class Usage:
+    """What is known of a lent subscription's use (ADR 0304): how full its plan's windows are, whoever filled
+    them, and what its person's runs used on it here over `USAGE_DAYS`."""
+
+    measured_at: datetime | None = None
+    #: A window's name, its share used now and when it is reset, in the order of `WINDOWS`.
+    windows: tuple[tuple[str, float, datetime], ...] = ()
+    #: Until when its person's reserve keeps their next runs off it; None when it does not.
+    reserved_until: datetime | None = None
+    runs: int = 0
+    tokens_in: int = 0
+    tokens_out: int = 0
+    tokens_cached: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,6 +93,8 @@ class LentState:
     on_stop: OnStop = "ask"
     stopped_reason: str | None = None
     stopped_at: datetime | None = None
+    reserve_percent: int = 0
+    usage: Usage | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +104,7 @@ class Chosen:
     serves: Serves
     projects: tuple[str, ...] = ()
     on_stop: OnStop = "ask"
+    reserve_percent: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,7 +156,8 @@ async def _states(session: AsyncSession, org_id: str, user_id: str) -> list[Lent
         if name not in metas:
             states.append(LentState(provider, False))
             continue
-        choice = _choice(chosen.get(provider))
+        row = chosen.get(provider)
+        choice = _choice(row)
         states.append(
             LentState(
                 provider,
@@ -145,9 +168,52 @@ async def _states(session: AsyncSession, org_id: str, user_id: str) -> list[Lent
                 on_stop=choice.on_stop,
                 stopped_reason=choice.stopped_reason,
                 stopped_at=choice.stopped_at,
+                reserve_percent=choice.reserve_percent,
+                usage=await _usage(session, org_id, user_id, provider, row),
             )
         )
     return states
+
+
+async def _usage(
+    session: AsyncSession, org_id: str, user_id: str, provider: str, row: LentAccount | None
+) -> Usage:
+    now = datetime.now(UTC)
+    stored = (row.plan_usage if row is not None else None) or {}
+    choice = _choice(row)
+    reserved = choice.reserved(now)
+    backends = [name for name, vendor in BACKEND_PROVIDERS.items() if vendor == provider]
+    spent = (
+        await session.execute(
+            select(
+                func.count(),
+                func.coalesce(func.sum(CostLedger.tokens_in), 0),
+                func.coalesce(func.sum(CostLedger.tokens_out), 0),
+                func.coalesce(func.sum(CostLedger.tokens_cached), 0),
+            )
+            .join(Run, Run.id == CostLedger.run_id)
+            .join(Project, Project.id == Run.project_id)
+            .where(
+                Project.org_id == org_id,
+                Run.work_owner_user_id == user_id,
+                Run.executed_at == PLATFORM,
+                Run.backend.in_(backends),
+                CostLedger.kind == SUBSCRIPTION_KIND,
+                CostLedger.ts >= now - timedelta(days=USAGE_DAYS),
+            )
+        )
+    ).one()
+    at = stored.get("at")
+    return Usage(
+        datetime.fromisoformat(at) if isinstance(at, str) else None,
+        tuple(
+            (name, choice.windows[name].now_used(now), choice.windows[name].resets_at)
+            for name in WINDOWS
+            if name in choice.windows
+        ),
+        reserved.resets_at if reserved is not None else None,
+        *(int(figure) for figure in spent),
+    )
 
 
 def _aware(moment: datetime | None) -> datetime | None:
@@ -184,6 +250,8 @@ def _choice(row: LentAccount | None) -> LentChoice:
         on_stop=cast(OnStop, row.on_stop) if row.on_stop in ON_STOP else "ask",
         stopped_reason=row.stopped_reason,
         stopped_at=_aware(row.stopped_at),
+        reserve_percent=row.reserve_percent or 0,
+        windows=windows_of(row.plan_usage),
     )
 
 
@@ -282,9 +350,11 @@ async def _choose(
         row.serves = chosen.serves
         row.project_ids = sorted({ids[slug] for slug in chosen.projects})
         row.on_stop = chosen.on_stop
-    if again:
+        row.reserve_percent = chosen.reserve_percent
+    if again:  # another account, perhaps: nothing known of the one before holds
         row.stopped_reason = None
         row.stopped_at = None
+        row.plan_usage = None
     await session.flush()
 
 
@@ -318,7 +388,12 @@ async def choose(
 
 
 def _audited(state: LentState) -> dict[str, Any]:
-    return {"serves": state.serves, "projects": list(state.projects), "on_stop": state.on_stop}
+    return {
+        "serves": state.serves,
+        "projects": list(state.projects),
+        "on_stop": state.on_stop,
+        "reserve_percent": state.reserve_percent,
+    }
 
 
 async def lend(
@@ -400,26 +475,58 @@ async def note_stop(session: AsyncSession, org_id: str, run: Run) -> bool:
     Idempotent: the moment is the run's end. A token lent again since the run started is not the one that was
     stopped: nothing is recorded against it, and the stage may run again on it."""
     reason = str((run.result or {}).get("reason") or "")
-    provider = BACKEND_PROVIDERS.get(run.backend or "")
-    if (
-        run.executed_at != PLATFORM
-        or run.credential != "subscription"
-        or reason not in SUBSCRIPTION_STOPS
-        or provider is None
-        or run.work_owner_user_id is None
-    ):
+    if reason not in SUBSCRIPTION_STOPS:
         return False
-    row = (await _accounts(session, org_id, run.work_owner_user_id)).get(provider.value)
+    row, still = await _account_of(session, org_id, run)
     if row is None:
         return False  # lent before there was a choice, or withdrawn since: its person is asked
-    name = lent_subscription_name(run.work_owner_user_id, provider.value)
-    meta = (await get_secret_store().meta(session, org_id, [name])).get(name)
-    lent_at, started_at = _aware(meta.rotated_at if meta else None), _aware(run.started_at)
-    if lent_at is None or started_at is None or lent_at <= started_at:
+    if still:
         row.stopped_reason = reason
         row.stopped_at = run.ended_at or datetime.now(UTC)
         await session.flush()
     return row.on_stop == ORGANISATION
+
+
+async def _account_of(session: AsyncSession, org_id: str, run: Run) -> tuple[LentAccount | None, bool]:
+    """The account a run on the platform used, and whether its token is still the one the run started with;
+    None for any other run, and where its person chose nothing for it."""
+    provider = BACKEND_PROVIDERS.get(run.backend or "")
+    if (
+        run.executed_at != PLATFORM
+        or run.credential != "subscription"
+        or provider is None
+        or run.work_owner_user_id is None
+    ):
+        return None, False
+    row = (await _accounts(session, org_id, run.work_owner_user_id)).get(provider.value)
+    if row is None:
+        return None, False
+    name = lent_subscription_name(run.work_owner_user_id, provider.value)
+    meta = (await get_secret_store().meta(session, org_id, [name])).get(name)
+    lent_at, started_at = _aware(meta.rotated_at if meta else None), _aware(run.started_at)
+    return row, lent_at is None or started_at is None or lent_at <= started_at
+
+
+async def note_usage(session: AsyncSession, org_id: str, run: Run, told: Sequence[Any]) -> None:
+    """Keep what the vendor said of the plan during a run on a lent subscription (ADR 0304 §2), `told` being
+    the run's `PLAN_USAGE_EVENT` lines in order. The windows it did not name are kept until they are reset: an
+    answer names those that count for its model. Nothing is kept of a token replaced since."""
+    now = datetime.now(UTC)
+    news: dict[str, WindowUse] = {}
+    for line in told:
+        news |= {name: w for name, w in windows_of(line).items() if w.resets_at <= now + FURTHEST_RESET}
+    row, still = await _account_of(session, org_id, run) if news else (None, False)
+    if row is None or not still:
+        return
+    kept = {name: window for name, window in windows_of(row.plan_usage).items() if now < window.resets_at}
+    row.plan_usage = {
+        "windows": {
+            name: {"used": window.used, "resets_at": window.resets_at.isoformat()}
+            for name, window in (kept | news).items()
+        },
+        "at": now.isoformat(),
+    }
+    await session.flush()
 
 
 async def token_for(
@@ -444,15 +551,18 @@ __all__ = [
     "FRESH_MINUTES",
     "MAX_VALUE",
     "PROVIDERS",
+    "USAGE_DAYS",
     "Choosable",
     "Chosen",
     "LentState",
+    "Usage",
     "choose",
     "in_projects",
     "lend",
     "lent_choices",
     "mine",
     "note_stop",
+    "note_usage",
     "require_served",
     "served",
     "token_for",

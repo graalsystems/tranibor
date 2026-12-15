@@ -101,6 +101,8 @@ NO_LENT_SUBSCRIPTION: Final = "no_lent_subscription"
 LENT_NOT_FOR_THIS_PROJECT: Final = "lent_not_for_this_project"
 #: It stopped a run (signed out, at its limit) and its person chose the organisation's gateway then (§4).
 LENT_AT_REST: Final = "lent_at_rest"
+#: The plan is as full as its person lets the runs make it, until its window is reset (ADR 0304 §3).
+LENT_RESERVED: Final = "lent_reserved"
 #: The step's model is not one its provider serves: the gateway can route it, the vendor's CLI cannot (§2).
 LENT_MODEL_NOT_SERVED: Final = "lent_model_not_served"
 #: The policy has another backend review the code, which a subscription's one vendor cannot give (§2).
@@ -543,6 +545,14 @@ def _lent_obstacles(
                 "organisation's gateway until it answers again",
             )
         )
+    if choice is not None and choice.reserved(lent.now) is not None:  # no figure: the project reads this
+        found.append(
+            (
+                LENT_RESERVED,
+                f"{owner_name} keeps what is left of their plan for themselves until it is reset, which "
+                "their account says (My AI accounts)",
+            )
+        )
     denied = denied_provider_hosts(facts)
     if denied:
         hosts = ", ".join(f"`{host}` (denied by `{pattern}`)" for host, pattern in denied)
@@ -716,6 +726,7 @@ __all__ = [
     "LENT_AT_REST",
     "LENT_MODEL_NOT_SERVED",
     "LENT_NOT_FOR_THIS_PROJECT",
+    "LENT_RESERVED",
     "LENT_REVIEWS_ITS_OWN",
     "LENT_SUBSCRIPTIONS_OFF",
     "LENT_SUBSCRIPTION_WITHDRAWN",

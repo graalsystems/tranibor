@@ -1241,12 +1241,40 @@ export type LentSubscriptionChoice = {
   projects?: Array<string>;
   /** what follows a run it stopped, signed out or at its usage limit. `ask`: the stage waits for its person. `organisation`: the stage runs again on the organisation's gateway, which pays for it, and the runs that follow go there too until the subscription answers again. */
   on_stop?: "ask" | "organisation";
+  /** what the person keeps of each of the plan's usage windows for themselves, in percent (ADR 0304 §3). Once the plan is that full, whoever filled it, no run of theirs starts on it until the window is reset: they go to the organisation's gateway, which pays for them. 0: nothing is kept. */
+  reserve_percent?: number;
 };
 
 /** The last run a lent subscription stopped since it was lent or replaced. */
 export type LentSubscriptionStop = {
   reason: "subscription_login_required" | "subscription_limit";
   at: string;
+};
+
+/** One of the plan's usage windows, as its vendor last said it. */
+export type LentSubscriptionWindow = {
+  window: "five_hour" | "seven_day" | "seven_day_opus" | "seven_day_sonnet";
+  /** how full it was, whoever filled it: this platform's runs or the person's own use; 0 once it was reset */
+  used_percent: number;
+  resets_at: string;
+};
+
+/** What is known of the use of a lent subscription (ADR 0304). */
+export type LentSubscriptionUsage = {
+  /** when the vendor last said how full the plan is, during a run; null when it never did since the subscription was lent or replaced */
+  measured_at?: string | null;
+  windows: Array<LentSubscriptionWindow>;
+  /** set when the plan is as full as its person lets the runs make it (`reserve_percent`): until then no run of theirs starts on it */
+  reserved_until?: string | null;
+  /** the number of days the figures below cover */
+  days: number;
+  /** the caller's runs on it here, in this organisation */
+  runs: number;
+  /** the tokens those runs sent, the cache's included */
+  tokens_in: number;
+  tokens_out: number;
+  /** the part of tokens_in read from the vendor's cache */
+  tokens_cached: number;
 };
 
 /** A project the caller may choose for the subscription they lent. */
@@ -1269,6 +1297,8 @@ export type MyLentSubscription = {
   choice?: LentSubscriptionChoice | null;
   /** What last stopped a run on it since it was lent or replaced; null when nothing did. */
   stopped?: LentSubscriptionStop | null;
+  /** What is known of its use; null when none is lent. */
+  usage?: LentSubscriptionUsage | null;
 };
 
 export type MyLentSubscriptionList = {

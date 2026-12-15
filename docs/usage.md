@@ -4223,8 +4223,16 @@ accounts** connects your own Claude subscription to your own runs ([ADR 0303](ad
    run is yours in your personal space, and in a project when you took charge of its work item. The last two need an
    organisation administrator to have allowed it, in **Administration**, **Personal AI accounts**. A project that masks
    secrets or personal data is named there when your account does not serve it.
-4. Say what follows when it stops answering (its limit is reached, or the token expired): **Stop and ask me**, or
+4. Say what you keep for yourself: **Keep for myself**, a part of the plan your runs leave alone. At 20 %, once a window
+   of your plan is 80 % used, by your runs or by you elsewhere, your next runs use the organisation's model until that
+   window is reset. A run that has started goes on.
+5. Say what follows when it stops answering (its limit is reached, or the token expired): **Stop and ask me**, or
    **Continue on the organisation's model**, which spends the organisation's budget. The page shows the last stop.
+
+Under the account's name the page shows how full your plan is: one bar for each window Claude names (five hours, a week,
+a week of one model family), when it is reset, and when Claude last said so, which is during a run. Below it are your
+runs on the account over the last seven days and their tokens. Claude does not tell the type of your plan (Pro, Max,
+Ultra) to this kind of token. Nobody else sees this page.
 
 The choice applies to the runs that start from then on. A run that used your subscription shows `platform` and
 `subscription` beside its credential; one that did not says why in its `placement.decided` line.
@@ -4802,7 +4810,7 @@ assistant (`assistant=<installation id>`: its conversations' turns and its tasks
 
 The panels read the cost report with a filter: `agent` (its slug), `workflow` (its name) and `work_item`
 narrow it, combined with each other and with `kind` (`model`, `tool`, `distill`, or `subscription`: the
-lines of runs on a person's own subscription, at 0 and unmeasured, see
+lines of runs on a person's own subscription, with their tokens and at cost 0, see
 [A personal installation](personal.md#what-a-run-on-the-subscription-spends)), `since` and `until`; `group_by=run` names each run by
 its work item's key and stage (`PAY-12 · review #2` for a second attempt). `assistant` (an assistant
 installation's id) narrows it to that assistant's conversation turns and tasks, and `group_by=assistant`

@@ -46,7 +46,7 @@ describe("the organisation's Personal AI accounts card", () => {
   it("saves the chosen value after saying that nothing masks secrets any more", async () => {
     wrap(null);
     fireEvent.change(select(), { target: { value: "every_project" } });
-    expect(meaning()).toHaveTextContent("with no masking of secrets or personal data and no spend counted here");
+    expect(meaning()).toHaveTextContent("only their tokens are counted, no money");
     fireEvent.click(button());
     await waitFor(() => expect(api.updateOrg).toHaveBeenCalledWith("northwind", { project_subscriptions: "every_project" }));
     expect(await screen.findByText("Personal accounts saved")).toBeTruthy();

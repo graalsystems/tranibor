@@ -371,3 +371,9 @@ switch of its own, off by default" of §2, and its §4 amends §8 for a subscrip
 executors ([ADR 0297](0297-a-person-may-lend-their-own-subscription-to-the-platform-s-executors-for-their-own-runs.md))
 and for that one only: where they chose it, a run stopped at the limit or signed out is followed by one on the
 organisation's gateway instead of a question. On a person's runner §8 is unchanged.
+
+## Amendment, 2026-12-15: a subscription line holds its tokens (S89-94)
+
+[ADR 0304](0304-a-subscription-run-s-tokens-and-its-plan-s-windows-come-from-the-vendor-s-cli.md) §1 and §2 replace, in §7, the line's "unmeasured": the vendor's CLI counts the tokens of each turn,
+the runner journals them and the line holds them, still at cost 0 and outside every USD budget. A run whose CLI
+counted none stays unmeasured, and so do the turns of a conversation at a runner.

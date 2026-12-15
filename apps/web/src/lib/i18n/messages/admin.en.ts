@@ -251,9 +251,9 @@ export const admin = {
   "admin.personalAccounts.option.every": "In every project",
   "admin.personalAccounts.meaning.off": "Runs in projects use the organisation's gateway.",
   "admin.personalAccounts.meaning.unmasked":
-    "These runs call the provider directly: no masking of secrets or personal data, no spend counted here. Projects that mask either (secrets are masked by default) keep their runs on the gateway.",
+    "These runs call the provider directly: no masking of secrets or personal data, and only their tokens are counted, no money. Projects that mask either (secrets are masked by default) keep their runs on the gateway.",
   "admin.personalAccounts.meaning.every":
-    "These runs call the provider directly, with no masking of secrets or personal data and no spend counted here, in projects that mask them too. A policy ceiling that requires masking still keeps them on the gateway.",
+    "These runs call the provider directly, with no masking of secrets or personal data, in projects that mask them too; only their tokens are counted, no money. A policy ceiling that requires masking still keeps them on the gateway.",
   "admin.personalAccounts.save": "Save personal accounts",
   "admin.personalAccounts.saved": "Personal accounts saved",
   "admin.artifactsSharing.title": "Sharing artifacts",

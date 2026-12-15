@@ -14,6 +14,7 @@ import {
   type LentInOrganisation,
 } from "@/lib/lent-subscriptions-query";
 import type { LentSubscriptionChoice, MyLentSubscription } from "@/lib/types";
+import { AiAccountUsage } from "./ai-account-usage";
 import { AiAccountChoice, complete, firstChoice, sameChoice } from "./ai-account-choice";
 
 /** The name a person knows a provider's subscription by. */
@@ -21,7 +22,8 @@ const SUBSCRIPTIONS: Record<string, string> = { anthropic: "Claude" };
 
 /**
  * My account of one provider in one organisation (ADR 0297, ADR 0303): whether it is connected and since when,
- * a box to paste the token the provider's own sign-in printed, where it serves, what follows when it stops
+ * how full its plan is and what my runs used (ADR 0304), a box to paste the token the provider's own sign-in
+ * printed, where it serves, what follows when it stops
  * answering, and a way to withdraw it. The token goes to the API once: nothing here holds it beyond the box, no
  * route returns it, and the box is empty again after it left.
  */
@@ -117,6 +119,13 @@ function Subscription({
             { when: shortDate(state.stopped.at) },
           )}
         </Alert>
+      )}
+      {state.usage && (
+        <AiAccountUsage
+          subscription={subscription}
+          usage={state.usage}
+          reserve={state.choice?.reserve_percent ?? 0}
+        />
       )}
       {open && (
         <AiAccountChoice

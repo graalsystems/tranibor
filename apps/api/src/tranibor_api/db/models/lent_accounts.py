@@ -4,8 +4,9 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, String, UniqueConstraint
+from sqlalchemy import DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..base import Base, Json, PkMixin, TimestampMixin
@@ -33,3 +34,8 @@ class LentAccount(Base, PkMixin, TimestampMixin):
     #: The last run it stopped since it was lent or replaced: why, and when.
     stopped_reason: Mapped[str | None] = mapped_column(String(40), nullable=True)
     stopped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: What the person keeps of each of the plan's windows for themselves, in percent (ADR 0304 §3).
+    reserve_percent: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    #: How full the plan was when the vendor last said so, since it was lent or replaced:
+    #: `{"windows": {name: {"used", "resets_at"}}, "at"}` (`tranibor_core.subscription_usage`).
+    plan_usage: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)

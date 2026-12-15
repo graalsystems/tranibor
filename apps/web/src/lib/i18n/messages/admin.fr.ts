@@ -258,9 +258,9 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.personalAccounts.meaning.off":
     "Dans les projets, les exécutions utilisent la passerelle de l'organisation.", // lang: fr-ok
   "admin.personalAccounts.meaning.unmasked":
-    "Ces exécutions appellent le fournisseur directement : ni les secrets ni les données personnelles ne sont masqués, et la dépense n'est pas comptée ici. Les projets qui masquent les uns ou les autres (les secrets le sont par défaut) restent sur la passerelle.", // lang: fr-ok
+    "Ces exécutions appellent le fournisseur directement : ni les secrets ni les données personnelles ne sont masqués, et seuls leurs tokens sont comptés, pas l'argent. Les projets qui masquent les uns ou les autres (les secrets le sont par défaut) restent sur la passerelle.", // lang: fr-ok
   "admin.personalAccounts.meaning.every":
-    "Ces exécutions appellent le fournisseur directement, sans masquage des secrets ni des données personnelles, et sans dépense comptée ici, y compris dans les projets qui les masquent. Un plafond de politique qui exige le masquage les garde sur la passerelle.", // lang: fr-ok
+    "Ces exécutions appellent le fournisseur directement, sans masquage des secrets ni des données personnelles, y compris dans les projets qui les masquent ; seuls leurs tokens sont comptés, pas l'argent. Un plafond de politique qui exige le masquage les garde sur la passerelle.", // lang: fr-ok
   "admin.personalAccounts.save": "Enregistrer les comptes personnels", // lang: fr-ok
   "admin.personalAccounts.saved": "Comptes personnels enregistrés", // lang: fr-ok
   "admin.artifactsSharing.title": "Partage des artefacts", // lang: fr-ok

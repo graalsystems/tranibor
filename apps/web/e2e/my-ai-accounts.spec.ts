@@ -13,13 +13,19 @@ test("a person connects their Claude subscription and says where it serves", asy
   await expect(card.getByText(/^Connected since/)).toBeVisible();
   await expect(card.getByText(/^Not used in Checkout web/)).toBeVisible();
 
+  await expect(card.getByRole("meter", { name: "Week, all models" })).toHaveAttribute("aria-valuenow", "62");
+  await expect(card.getByText(/^Your runs here in the last 7 days: 9\./)).toBeVisible();
+  await expect(card.getByText(/^Your reserve is reached/)).toHaveCount(0);
+
   await card.getByLabel("My personal space and the projects I choose").check();
   const save = card.getByRole("button", { name: "Save the choice" });
   await expect(save).toBeDisabled();
   await card.getByLabel("Projects", { exact: true }).fill("billing");
   await page.getByRole("option", { name: /billing-api/i }).click();
   await card.getByLabel(/^When it stops answering/).selectOption("organisation");
+  await card.getByLabel(/^Keep for myself/).selectOption("50");
   await save.click();
+  await expect(card.getByText(/^Your reserve is reached/)).toBeVisible();
   await expect(card.getByText("Saved. It applies to the runs that start from now on.")).toBeVisible();
 
   const choice = await page.evaluate(
@@ -28,7 +34,12 @@ test("a person connects their Claude subscription and says where it serves", asy
         .filter((w) => w.method === "PATCH" && w.path.startsWith("/me/lent-subscriptions/"))
         .at(-1)?.body,
   );
-  expect(choice).toEqual({ serves: "projects", projects: ["billing-api"], on_stop: "organisation" });
+  expect(choice).toEqual({
+    serves: "projects",
+    projects: ["billing-api"],
+    on_stop: "organisation",
+    reserve_percent: 50,
+  });
   if (process.env.SHOTS) await card.screenshot({ path: `${process.env.SHOTS}/account.png` });
 });
 
@@ -36,7 +47,7 @@ test("an administrator lets personal AI accounts serve projects", async ({ page 
   await page.goto("/admin");
   const card = page.getByTestId("org-personal-ai-accounts");
   await card.getByLabel("Personal accounts in projects").selectOption("every_project");
-  await expect(card.getByText(/with no masking of secrets or personal data and no spend counted here/)).toBeVisible();
+  await expect(card.getByText(/with no masking of secrets or personal data.* only their tokens are counted, no money/)).toBeVisible();
   await card.getByRole("button", { name: "Save personal accounts" }).click();
   await expect(card.getByText("Personal accounts saved")).toBeVisible();
   if (process.env.SHOTS) await card.screenshot({ path: `${process.env.SHOTS}/admin.png` });

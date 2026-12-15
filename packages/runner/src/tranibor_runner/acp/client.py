@@ -57,6 +57,8 @@ PermissionHandler = Callable[[dict[str, Any]], Awaitable[tuple[bool, str]]]
 #: asked with the path relative to the workspace (or the absolute path beneath the script directory).
 WriteGuard = Callable[[str], tuple[bool, str]]
 UpdateHandler = Callable[[dict[str, Any]], Awaitable[None]]
+#: A notification that is not ACP's own: its method and its parameters.
+ExtensionHandler = Callable[[str, dict[str, Any]], Awaitable[None]]
 
 
 class AgentUnreachableError(RuntimeError):
@@ -166,8 +168,16 @@ class AcpClient:
         launcher: Launcher | None = None,
         unset: Collection[str] = (),
         base: Mapping[str, str] | None = None,
+        session_meta: Mapping[str, Any] | None = None,
+        on_extension: ExtensionHandler | None = None,
     ) -> None:
         self.command = command
+        #: The `_meta` its session is opened, or reloaded, with; and who reads the notifications that are not
+        #: ACP's own, which the agent sends only when that asked for them.
+        self.session_meta = dict(session_meta or {})
+        self.on_extension = on_extension
+        #: Whether the session is an earlier conversation, reloaded.
+        self.reloaded = False
         #: Set when the agent runs in its own container (ADR 0146): it is started there, by the
         #: launcher, and this client talks to it over the launcher's connection.
         self.launcher = launcher
@@ -332,7 +342,7 @@ class AcpClient:
         return True
 
     async def new_session(self, cwd: str, mcp_servers: list[dict[str, Any]] | None = None) -> str:
-        params = {"cwd": cwd, "mcpServers": mcp_servers or []}
+        params = {"cwd": cwd, "mcpServers": mcp_servers or [], **self._meta()}
         response = await self.request(SESSION_NEW, params, timeout=120.0)
         if (
             response.failed
@@ -360,13 +370,17 @@ class AcpClient:
         `session/update` notifications, then the next prompt continues it."""
         response = await self.request(
             SESSION_LOAD,
-            {"sessionId": session_id, "cwd": cwd, "mcpServers": mcp_servers or []},
+            {"sessionId": session_id, "cwd": cwd, "mcpServers": mcp_servers or [], **self._meta()},
             timeout=120.0,
         )
         if response.failed:
             raise AgentProtocolError(f"session/load refused: {response.error}")
         self.session_id = session_id
+        self.reloaded = True
         return session_id
+
+    def _meta(self) -> dict[str, Any]:
+        return {"_meta": self.session_meta} if self.session_meta else {}
 
     def forget_replay(self, guard: TurnGuard) -> None:
         """What a `session/load` replayed (tool calls, words) is not the next prompt's: its counts, its
@@ -605,6 +619,8 @@ class AcpClient:
     async def _handle_notification(self, notification: Notification) -> None:
         if notification.method == SESSION_UPDATE:
             await self._on_update(notification.params)
+        elif self.on_extension is not None:
+            await self.on_extension(notification.method, notification.params or {})
 
     async def _handle_request(self, request: Request) -> None:
         if request.method == SESSION_REQUEST_PERMISSION:

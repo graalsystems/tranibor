@@ -158,3 +158,9 @@ off. An operator who hosts the platform for other organisations takes the questi
 ## Tests
 
 Named in the row of S89-93 in `docs/plan/status/S89.md`.
+
+## Amendment, 2026-12-15: the rest after a limit ends at the window's reset (S89-94)
+
+[ADR 0304](0304-a-subscription-run-s-tokens-and-its-plan-s-windows-come-from-the-vendor-s-cli.md) §4 replaces, in §4, "The account is then left alone for an hour after a limit, because the vendor
+gives the reset time in words only": the reset is also given as a number. The hour stays for a limit whose window is
+not known. The same record counts these runs' tokens, and lets a person keep a part of their plan.

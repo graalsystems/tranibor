@@ -446,8 +446,9 @@ before anything is reserved, and it reads the policy's `sandbox.personal_runner`
   work owner, `project_subscriptions` off in a project that is not a personal space, a step no vendor's CLI carries, a
   denied provider host. `sandbox.llm_security_analyzer` and `content.pii` keep it off too where the organisation's ceiling requires
   them, and in a project unless `project_subscriptions` is `every_project`; they do not in the person's own space. So
-  does an account that rests after it stopped a run. Then the run goes to the gateway when the policy lists it, with what was passed over in
-  its `placement.decided` line (`no_lent_subscription`, `lent_not_for_this_project`, `lent_model_not_served`, `lent_reviews_its_own` and `lent_at_rest` among them), and is refused `gateway_not_listed`
+  does an account that rests after it stopped a run, and one whose plan is as full as its person lets the runs make it
+  (`reserve_percent`, ADR 0304 §3). Then the run goes to the gateway when the policy lists it, with what was passed over in
+  its `placement.decided` line (`no_lent_subscription`, `lent_not_for_this_project`, `lent_model_not_served`, `lent_reviews_its_own`, `lent_at_rest` and `lent_reserved` among them), and is refused `gateway_not_listed`
   when it does not. `required` is unchanged: the runner or nothing. Never the initiator's token, never a
   teammate's. Where the deployment does not serve it, nothing of this is read or said.
 - **The personal posture** defaults to `required` and `[subscription]` where the policy holds the schema's

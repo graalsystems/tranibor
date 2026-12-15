@@ -10883,6 +10883,7 @@ components:
         serves: { type: string, enum: [personal, projects, all], description: "`personal`: the runs of their own space. `projects`: those, and their runs in the projects named. `all`: every run of theirs. A project is served only where the organisation's `project_subscriptions` lets it." }
         projects: { type: array, items: { type: string }, maxItems: 500, default: [], description: "the slugs of the projects it serves, with `serves: projects` only (at least one then)" }
         on_stop: { type: string, enum: [ask, organisation], default: ask, description: "what follows a run it stopped, signed out or at its usage limit. `ask`: the stage waits for its person. `organisation`: the stage runs again on the organisation's gateway, which pays for it, and the runs that follow go there too until the subscription answers again." }
+        reserve_percent: { type: integer, minimum: 0, maximum: 90, default: 0, description: "what the person keeps of each of the plan's usage windows for themselves, in percent (ADR 0304 §3). Once the plan is that full, whoever filled it, no run of theirs starts on it until the window is reset: they go to the organisation's gateway, which pays for them. 0: nothing is kept." }
     LentSubscriptionStop:
       type: object
       required: [reason, at]
@@ -10890,6 +10891,27 @@ components:
       properties:
         reason: { type: string, enum: [subscription_login_required, subscription_limit] }
         at: { type: string, format: date-time }
+    LentSubscriptionWindow:
+      type: object
+      required: [window, used_percent, resets_at]
+      description: "One of the plan's usage windows, as its vendor last said it."
+      properties:
+        window: { type: string, enum: [five_hour, seven_day, seven_day_opus, seven_day_sonnet] }
+        used_percent: { type: number, minimum: 0, description: "how full it was, whoever filled it: this platform's runs or the person's own use; 0 once it was reset" }
+        resets_at: { type: string, format: date-time }
+    LentSubscriptionUsage:
+      type: object
+      required: [windows, days, runs, tokens_in, tokens_out, tokens_cached]
+      description: "What is known of the use of a lent subscription (ADR 0304)."
+      properties:
+        measured_at: { type: [string, "null"], format: date-time, description: "when the vendor last said how full the plan is, during a run; null when it never did since the subscription was lent or replaced" }
+        windows: { type: array, items: { $ref: "#/components/schemas/LentSubscriptionWindow" } }
+        reserved_until: { type: [string, "null"], format: date-time, description: "set when the plan is as full as its person lets the runs make it (`reserve_percent`): until then no run of theirs starts on it" }
+        days: { type: integer, description: "the number of days the figures below cover" }
+        runs: { type: integer, description: "the caller's runs on it here, in this organisation" }
+        tokens_in: { type: integer, description: "the tokens those runs sent, the cache's included" }
+        tokens_out: { type: integer }
+        tokens_cached: { type: integer, description: "the part of tokens_in read from the vendor's cache" }
     LentSubscriptionProject:
       type: object
       required: [slug, name]
@@ -10908,6 +10930,7 @@ components:
         updated_at: { type: [string, "null"], format: date-time, description: "When the caller last lent or replaced it; null when none is lent." }
         choice: { oneOf: [{ $ref: "#/components/schemas/LentSubscriptionChoice" }, { type: "null" }], default: null, description: "What the caller chose for it (ADR 0303 §2); null when none is lent." }
         stopped: { oneOf: [{ $ref: "#/components/schemas/LentSubscriptionStop" }, { type: "null" }], default: null, description: "What last stopped a run on it since it was lent or replaced; null when nothing did." }
+        usage: { oneOf: [{ $ref: "#/components/schemas/LentSubscriptionUsage" }, { type: "null" }], default: null, description: "What is known of its use; null when none is lent." }
     MyLentSubscriptionList:
       type: object
       required: [open, items]

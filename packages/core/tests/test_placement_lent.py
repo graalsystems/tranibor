@@ -18,6 +18,7 @@ from tranibor_core.placement import (
     LENT_AT_REST,
     LENT_MODEL_NOT_SERVED,
     LENT_NOT_FOR_THIS_PROJECT,
+    LENT_RESERVED,
     LENT_REVIEWS_ITS_OWN,
     NO_LENT_SUBSCRIPTION,
     NO_PERSONAL_RUNNER,
@@ -41,6 +42,7 @@ from tranibor_core.subscription_stop import (
     SUBSCRIPTION_LOGIN_REQUIRED,
     subscription_question,
 )
+from tranibor_core.subscription_usage import WindowUse
 
 CLAUDE = RunFacts(backend="claude-code")
 NOW = datetime(2026, 12, 15, 12, tzinfo=UTC)
@@ -343,3 +345,27 @@ def test_a_refused_lent_subscription_asks_its_person_to_lend_it_again_not_to_sig
     assert "nor moved to the organisation's gateway" in lent
     at_a_runner = asked("the vendor's CLI is signed out of your subscription (Please run /login)")
     assert "on your runner" in at_a_runner and "lend" not in at_a_runner
+
+
+# ───────────────────────── what its person keeps for themselves (ADR 0304 §3) ─────────────────────────
+
+
+def _used(share: float, **choice: Any) -> LentAccounts:
+    window = WindowUse(share, NOW + timedelta(days=3))
+    return _lent("anthropic", windows={"seven_day": window}, **choice)
+
+
+def test_past_the_reserve_the_next_run_goes_to_the_organisation_s_gateway_and_says_no_figure() -> None:
+    placed = _decide(lent=_used(0.8, reserve_percent=20))
+    assert (placed.credential, placed.lent) == (RunCredential.GATEWAY, False)
+    assert LENT_RESERVED in placed.passed_over
+    assert "for themselves until it is reset" in placed.why
+    assert "80" not in placed.why and "20 %" not in placed.why, "the project's members read it"
+    assert _decide(lent=_used(0.79, reserve_percent=20)).lent
+    assert _decide(lent=_used(1.0)).lent, "its person keeps nothing for themselves"
+
+
+def test_past_the_reserve_a_policy_without_the_gateway_is_refused_with_the_reason() -> None:
+    with pytest.raises(PlacementRefused) as refused:
+        _decide(credential=("subscription",), lent=_used(0.95, reserve_percent=10))
+    assert LENT_RESERVED in str(refused.value)

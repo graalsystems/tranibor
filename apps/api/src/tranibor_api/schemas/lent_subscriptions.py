@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A person's lent model subscription (ADR 0297, ADR 0303): what the routes say. Never a value."""
+"""A person's lent model subscription (ADR 0297, ADR 0303, ADR 0304): what the routes say. Never a value."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Literal
 
 from pydantic import Field
-from tranibor_core.lent_choice import OnStop, Serves
+from tranibor_core.lent_choice import MAX_RESERVE, OnStop, Serves
 from tranibor_core.project_subscriptions_switch import OrgProjectSubscriptions
 
 from .base import Dto
@@ -20,6 +20,8 @@ class LentSubscriptionChoice(Dto):
     #: Slugs, with `serves: projects` only.
     projects: list[str] = Field(default_factory=list, max_length=500)
     on_stop: OnStop = "ask"
+    #: What the person keeps of each of the plan's windows for themselves (ADR 0304 §3).
+    reserve_percent: int = Field(default=0, ge=0, le=MAX_RESERVE)
 
 
 class LentSubscriptionValue(Dto):
@@ -36,6 +38,26 @@ class LentSubscriptionStop(Dto):
     at: datetime
 
 
+class LentSubscriptionWindow(Dto):
+    window: Literal["five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet"]
+    used_percent: float
+    resets_at: datetime
+
+
+class LentSubscriptionUsage(Dto):
+    #: When the vendor last said how full the plan is; None when it never did.
+    measured_at: datetime | None = None
+    windows: list[LentSubscriptionWindow]
+    #: Until when no run of the person's starts on it, for what they keep for themselves.
+    reserved_until: datetime | None = None
+    #: The days the figures below cover: the caller's runs on it, in this organisation.
+    days: int
+    runs: int
+    tokens_in: int
+    tokens_out: int
+    tokens_cached: int
+
+
 class MyLentSubscription(Dto):
     provider: str
     #: Whether the caller lent one in this organisation.
@@ -45,6 +67,8 @@ class MyLentSubscription(Dto):
     choice: LentSubscriptionChoice | None = None
     #: The last run it stopped since it was lent or replaced.
     stopped: LentSubscriptionStop | None = None
+    #: What is known of its use; None when none is lent.
+    usage: LentSubscriptionUsage | None = None
 
 
 class LentSubscriptionProject(Dto):

@@ -4,6 +4,7 @@
 import { useId } from "react";
 import { ProjectsPicker } from "@/components/pickers/directory";
 import { Alert, Field, Select } from "@/components/ui";
+import { percent } from "@/lib/format";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import type { LentInOrganisation } from "@/lib/lent-subscriptions-query";
 import type { LentSubscriptionChoice } from "@/lib/types";
@@ -16,6 +17,11 @@ const SERVES: { value: Serves; label: MessageKey }[] = [
   { value: "all", label: "shell.aiAccounts.serves.all" },
 ];
 
+/** What a person may keep of their plan for themselves, in percent; the API takes any whole number up to 90. */
+const RESERVES = [0, 10, 20, 50];
+/** What a new connection proposes: my runs stop at 80 %, and the rest of the plan stays mine. */
+const FIRST_RESERVE = 20;
+
 /** What the form starts from: what I chose, else the widest use my organisation accepts, which I can narrow
  * before anything is saved. The API's own default, for a client that says nothing, is the narrowest. */
 export function firstChoice(
@@ -27,6 +33,7 @@ export function firstChoice(
       serves: inProjects ? "all" : "personal",
       projects: [],
       on_stop: "ask",
+      reserve_percent: FIRST_RESERVE,
     }
   );
 }
@@ -34,7 +41,12 @@ export function firstChoice(
 /** The same choice, whatever the order of its projects. */
 export function sameChoice(a: LentSubscriptionChoice, b: LentSubscriptionChoice): boolean {
   const projects = (choice: LentSubscriptionChoice) => [...(choice.projects ?? [])].sort().join("\n");
-  return a.serves === b.serves && a.on_stop === b.on_stop && projects(a) === projects(b);
+  return (
+    a.serves === b.serves &&
+    a.on_stop === b.on_stop &&
+    (a.reserve_percent ?? 0) === (b.reserve_percent ?? 0) &&
+    projects(a) === projects(b)
+  );
 }
 
 /** A choice of projects that names none cannot be saved: the API refuses it. */
@@ -43,7 +55,8 @@ export function complete(choice: LentSubscriptionChoice): boolean {
 }
 
 /**
- * Where an AI account of mine serves, and what follows when it stops answering (ADR 0303). A project is
+ * Where an AI account of mine serves, what I keep of it for myself (ADR 0304) and what follows when it stops
+ * answering (ADR 0303). A project is
  * offered only where the organisation's administrator lets personal accounts serve projects; one that masks
  * secrets is listed with why my account does not serve it.
  */
@@ -63,6 +76,7 @@ export function AiAccountChoice({
   const { t } = useMessages();
   const group = useId();
   const refused = projects.filter((project) => project.refused);
+  const reserve = choice.reserve_percent ?? 0;
 
   function pick(serves: Serves) {
     onChange({
@@ -110,6 +124,27 @@ export function AiAccountChoice({
           })}
         </p>
       )}
+      <label className="flex max-w-sm flex-col gap-1">
+        <span className="text-xs text-ink-muted">{t("shell.aiAccounts.reserve.label")}</span>
+        <Select
+          value={String(reserve)}
+          onChange={(event) => onChange({ ...choice, reserve_percent: Number(event.target.value) })}
+        >
+          {[...new Set([...RESERVES, reserve])]
+            .sort((a, b) => a - b)
+            .map((kept) => (
+              <option key={kept} value={kept}>
+                {kept === 0
+                  ? t("shell.aiAccounts.reserve.none")
+                  : t("shell.aiAccounts.reserve.part", {
+                      kept: percent(kept / 100),
+                      limit: percent(1 - kept / 100),
+                    })}
+              </option>
+            ))}
+        </Select>
+        <span className="text-xs text-ink-muted">{t("shell.aiAccounts.reserve.help")}</span>
+      </label>
       <label className="flex max-w-sm flex-col gap-1">
         <span className="text-xs text-ink-muted">{t("shell.aiAccounts.onStop.label")}</span>
         <Select

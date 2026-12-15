@@ -38,6 +38,7 @@ from tranibor_core.permissions import Decision
 from tranibor_core.run_closure import run_is_closed
 from tranibor_core.run_journal import platform_written
 from tranibor_core.subscription_stop import disowned
+from tranibor_core.subscription_usage import PLAN_USAGE_EVENT
 from tranibor_core.workspace import is_read_only_scope
 
 from ..catalogue import call as call_catalogue_tool
@@ -86,6 +87,7 @@ from ..schemas.memory import RunMemoryHit, RunMemorySearch
 from ..schemas.network import EgressToken, NetworkDecisionBatch, RunNetwork
 from ..services import (
     effective_policy,
+    lent_subscriptions,
     new_human_request,
     persist_event,
     store_outputs,
@@ -199,20 +201,29 @@ async def post_events(id: str, body: RunEventsBatch, session: Db, claims: RunAut
         (await session.execute(select(RunEvent.seq).where(RunEvent.run_id == run.id))).scalars().all()
     )
     written = 0
+    plan_told: list[Any] = []
     for event in body.events:
         if event.seq in known:
             continue
+        payload = event.payload
+        if event.type == PLAN_USAGE_EVENT:
+            # How full a person's plan is, their own use included, is theirs: the journal, which the project's
+            # members read, keeps that it was said and not what (ADR 0304 §2).
+            plan_told.append(payload)
+            payload = {}
         session.add(
             RunEvent(
                 run_id=run.id,
                 seq=event.seq,
                 type=event.type,
-                payload=event.payload,
+                payload=payload,
                 ts=event.ts or utcnow(),
             )
         )
         known.add(event.seq)
         written += 1
+    if plan_told:  # at once: the person's next run is placed on what is left of their plan (ADR 0304 §2)
+        await lent_subscriptions.note_usage(session, project.org_id, run, plan_told)
     if written:
         await persist_event(
             session,

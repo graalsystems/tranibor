@@ -389,7 +389,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.accountPage.linkedAccounts": "Comptes liés", // lang: fr-ok
   "shell.lentSubscription.title": "Mes comptes IA", // lang: fr-ok
   "shell.lentSubscription.intro":
-    "Connectez votre abonnement Claude : la plateforme l'utilise pour vos propres exécutions, sur ses exécuteurs, et pour celles de personne d'autre. Lancez `claude setup-token` sur votre machine et collez ce qu'il affiche. Ces exécutions appellent Claude directement : la plateforme n'y masque ni les secrets ni les données personnelles, et n'en compte pas la dépense. Le jeton est scellé et ne s'affiche plus jamais ; vous pouvez le retirer ici.", // lang: fr-ok
+    "Connectez votre abonnement Claude : la plateforme l'utilise pour vos propres exécutions, sur ses exécuteurs, et pour celles de personne d'autre. Lancez `claude setup-token` sur votre machine et collez ce qu'il affiche. Ces exécutions appellent Claude directement : la plateforme n'y masque ni les secrets ni les données personnelles. Elle en compte les tokens, pas l'argent. Le jeton est scellé et ne s'affiche plus jamais ; vous pouvez le retirer ici.", // lang: fr-ok
   "shell.lentSubscription.closed":
     "Les abonnements personnels sont désactivés sur ce déploiement : le jeton est toujours scellé et aucune exécution ne démarre dessus. Vous pouvez le retirer.", // lang: fr-ok
   "shell.lentSubscription.lentSince": "Connecté depuis le {when}", // lang: fr-ok
@@ -412,6 +412,36 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.aiAccounts.projects": "Projets", // lang: fr-ok
   "shell.aiAccounts.masked":
     "Non utilisé dans {projects} : les secrets ou les données personnelles y sont masqués par la passerelle de l'organisation, que votre compte n'emprunte pas.", // lang: fr-ok
+  "shell.aiAccounts.usage.title":
+    "Remplissage de votre forfait", // lang: fr-ok
+  "shell.aiAccounts.usage.window.five_hour":
+    "Fenêtre de cinq heures", // lang: fr-ok
+  "shell.aiAccounts.usage.window.seven_day":
+    "Semaine, tous modèles", // lang: fr-ok
+  "shell.aiAccounts.usage.window.seven_day_opus":
+    "Semaine, Opus", // lang: fr-ok
+  "shell.aiAccounts.usage.window.seven_day_sonnet":
+    "Semaine, Sonnet", // lang: fr-ok
+  "shell.aiAccounts.usage.used":
+    "{used} utilisés, remise à zéro le {when}", // lang: fr-ok
+  "shell.aiAccounts.usage.measured":
+    "Indiqué par {subscription} le {when}, votre propre usage ailleurs compris.", // lang: fr-ok
+  "shell.aiAccounts.usage.unknown":
+    "Pas encore connu : {subscription} l'indique pendant une exécution.", // lang: fr-ok
+  "shell.aiAccounts.usage.reserved":
+    "Votre réserve est atteinte : vos prochaines exécutions passent par le modèle de l'organisation jusqu'au {when}.", // lang: fr-ok
+  "shell.aiAccounts.usage.spent":
+    "Vos exécutions ici sur les {days} derniers jours : {runs}. Tokens : {in} en entrée, dont {cached} depuis le cache, {out} en sortie.", // lang: fr-ok
+  "shell.aiAccounts.usage.plan":
+    "{subscription} n'indique pas le type de votre forfait (Pro, Max, Ultra) à ce genre de jeton.", // lang: fr-ok
+  "shell.aiAccounts.reserve.label":
+    "À garder pour moi", // lang: fr-ok
+  "shell.aiAccounts.reserve.none":
+    "Rien : mes exécutions peuvent tout utiliser", // lang: fr-ok
+  "shell.aiAccounts.reserve.part":
+    "{kept} : mes exécutions s'arrêtent à {limit}", // lang: fr-ok
+  "shell.aiAccounts.reserve.help":
+    "Au-delà, vos prochaines exécutions passent par le modèle de l'organisation jusqu'à la remise à zéro de la fenêtre du forfait. Une exécution déjà lancée continue.", // lang: fr-ok
   "shell.aiAccounts.onStop.label": "Quand il ne répond plus (limite atteinte, jeton expiré)", // lang: fr-ok
   "shell.aiAccounts.onStop.ask": "Arrêter et me demander", // lang: fr-ok
   "shell.aiAccounts.onStop.organisation": "Continuer sur le modèle de l'organisation", // lang: fr-ok

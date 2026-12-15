@@ -60,6 +60,7 @@ from tranibor_core.production import ENVIRONMENT_VARIABLE, is_production
 from tranibor_core.recap import build_recap, parse_journal
 from tranibor_core.redaction import REDACTED, redact
 from tranibor_core.subscription_stop import SUBSCRIPTION_STOPS, THEN_ITS_AGENTS_WORDS
+from tranibor_core.subscription_usage import PLAN_USAGE_EVENT
 from tranibor_core.write_roots import write_root_fault
 
 from . import compression, confine, run_dir, safe_files, tool_scripts
@@ -137,6 +138,7 @@ from .subscription import (
     vendor_cli_base,
     vendor_environment,
 )
+from .subscription_meter import SubscriptionMeter
 from .workspace import (
     Member,
     Workspace,
@@ -184,6 +186,8 @@ NO_WAIT = frozenset({"plan"})
 
 
 def _no_wait(type_: str, payload: dict[str, Any]) -> bool:
+    if type_ == PLAN_USAGE_EVENT:
+        return True  # the next runs' placement reads how full the plan is (ADR 0304 §3)
     if type_ != "session/update":
         return False
     update = payload.get("update", payload)
@@ -601,6 +605,7 @@ class Runner:
             await journal.record("session/request_permission", {**decision.to_event(), "params": params})
             return decision.allowed, decision.reason
 
+        meter = SubscriptionMeter(journal.record)
         diagnostics = Diagnostics()
         #: Filled by `_open_session` when a resumed run could not reload its conversation (ADR 0223).
         recap_text: list[str] = []
@@ -620,6 +625,9 @@ class Runner:
                     write_guard=file_system_guard(guards),
                     unset=self._agent_unset(),
                     base=self._agent_base(),
+                    # What a subscription run used is asked of its vendor's CLI (ADR 0304 §1).
+                    session_meta=backend.subscription_session_meta() if self.subscription else None,
+                    on_extension=meter if self.subscription else None,
                     # Enforced, not only prompted (S27-07): past max_turns tool calls, or one call
                     # repeated `loop_threshold` times in a row, the session is cancelled.
                     guard=TurnGuard(
@@ -636,6 +644,7 @@ class Runner:
                     where=(stage_input.transition.id, stage_input.work_item.title),
                 ),
             ) as agent:
+                meter.tally.reloaded = agent.reloaded
                 # 7. premier tour
                 prompt = _under_the_recap(
                     recap_text,

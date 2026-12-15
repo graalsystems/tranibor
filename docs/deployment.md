@@ -1814,13 +1814,16 @@ need personal runners. The staging and prod presets leave it off, and `global.ex
   masks neither secrets (`sandbox.llm_security_analyzer`, on by default) nor personal data (`content.pii`), or
   `every_project`. A model their provider does not serve, and a review `review.cross_backend` wants from another
   backend, stay on the gateway.
-- **These runs are neither masked nor counted.** Their model calls go to the vendor directly: no masking of
-  secrets or personal data and no budget in USD, only the turn, minute and tool-call caps. An organisation that must always mask says so in its
+- **These runs are not masked, and cost nothing here.** Their model calls go to the vendor directly: no masking of
+  secrets or personal data and no budget in USD, only the turn, minute and tool-call caps. Their tokens are counted from
+  what the vendor's CLI says ([ADR 0304](adr/0304-a-subscription-run-s-tokens-and-its-plan-s-windows-come-from-the-vendor-s-cli.md)). An organisation that must always mask says so in its
   policy ceiling (`guardrails.secret_masking: required`, or `content.secrets: mask`; `content.pii` for personal data), which neither the person nor the switch lifts. Tell the members,
   before turning it on, that the project's content is then sent under their own plan's terms.
 - **When the account stops answering** (its limit, a token refused) the run stops and asks its person, or, where they
-  chose it, the stage runs again on the organisation's gateway and the account rests: an hour after a limit, until it
-  is replaced after a refusal.
+  chose it, the stage runs again on the organisation's gateway and the account rests: after a limit until the full
+  window of the plan is reset (an hour when the vendor did not name it), until it is replaced after a refusal.
+- **A person may keep a part of their plan** (`reserve_percent`, ADR 0304 §3): once a window of it is that full, their
+  next runs go to the organisation's gateway until the window is reset, and the organisation pays for them.
 - **The run's pod reaches the vendor itself.** The model calls do not cross the gateway: the provider's hosts
   (`api.anthropic.com` among them) are added to that run's allowed hosts, and the cluster's own egress
   (network policies, an egress proxy) must let the runners' namespace reach them.

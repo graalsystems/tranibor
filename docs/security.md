@@ -1739,7 +1739,7 @@ start of a run of that person's, the executors. What holds the token, and what d
   Where the switch is off placement reads nothing of it.
 - **In a project, only where the organisation's administrator said so, and unmasked knowingly** (ADR 0303 §3). Such a
   run's model calls do not cross the gateway: its secrets are not masked (ADR 0084), its personal data neither masked nor blocked by the gateway
-  (`content.pii`, ADR 0257 §7), and its spend is not counted.
+  (`content.pii`, ADR 0257 §7), and it costs the organisation nothing: only its tokens are counted.
   `project_subscriptions` is off by default; `unmasked_projects` leaves every project that masks on the gateway, and
   `every_project` gives the masking up for these runs. A policy ceiling that requires either (`guardrails.secret_masking`,
   `content.secrets: mask`, `content.pii`) keeps every run on the gateway, in personal spaces too, whatever the person and the switch say. Writing the switch
@@ -1758,11 +1758,18 @@ start of a run of that person's, the executors. What holds the token, and what d
   `CLAUDE_CODE_OAUTH_TOKEN` for that run's runner container, by reference: the value is in no pod, Job,
   PipelineRun or claim, and on no command line. A run without a lent subscription names no such variable.
   The Secret goes with the run.
+- **What its use says of the person's plan is theirs** ([ADR 0304](adr/0304-a-subscription-run-s-tokens-and-its-plan-s-windows-come-from-the-vendor-s-cli.md)). The runner asks the
+  vendor's CLI for two of its messages and journals numbers only: the tokens by model, and each usage window's share and
+  reset. The stored journal, which the project's members read, keeps the tokens and not the
+  windows. Those are on the account, read by its owner alone, written only by
+  a run on that person's current token, and is dropped when the token is replaced or withdrawn. A run's own figures
+  can only move where that person's next runs go, and for eight days at most.
 - **Then the runner's own rules.** With `TRANIBOR_RUN_PLACE=platform` the runner does what it does at an
   outpost (the bullets of the section above): no gateway variable, the token by name to the vendor's CLI and
   to nothing else, everything it sends scrubbed by the exact value.
 
-Test: `apps/api/tests/test_lent_subscriptions.py`; the page's card,
+Test: `apps/api/tests/test_lent_subscriptions.py`; its use, `apps/api/tests/test_lent_subscription_usage.py` and
+`packages/runner/tests/test_subscription_usage_journal.py`; the page's card,
 `apps/web/tests/my-lent-subscription.test.tsx`; the administrator's, `apps/web/tests/org-personal-ai-accounts.test.tsx`;
 the table's row-level security, `apps/api/tests/test_rls_postgres.py`; the run's side,
 `packages/core/tests/test_placement_lent.py`, `apps/orchestrator/tests/test_lent_subscription_runs.py`,

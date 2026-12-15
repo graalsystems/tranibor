@@ -380,7 +380,7 @@ export const shell = {
   "shell.accountPage.linkedAccounts": "Linked accounts",
   "shell.lentSubscription.title": "My AI accounts",
   "shell.lentSubscription.intro":
-    "Connect your Claude subscription: the platform uses it for your own runs, on its own runners, and for nobody else's. Run `claude setup-token` on your machine and paste what it prints. These runs call Claude directly: the platform neither masks secrets or personal data in them nor counts their spend. The token is sealed and never shown again; you can withdraw it here.",
+    "Connect your Claude subscription: the platform uses it for your own runs, on its own runners, and for nobody else's. Run `claude setup-token` on your machine and paste what it prints. These runs call Claude directly: the platform does not mask secrets or personal data in them. It counts their tokens, and no money. The token is sealed and never shown again; you can withdraw it here.",
   "shell.lentSubscription.closed":
     "Personal subscriptions are turned off on this deployment: the token is still sealed and no run starts on it. You can withdraw it.",
   "shell.lentSubscription.lentSince": "Connected since {when}",
@@ -403,6 +403,27 @@ export const shell = {
   "shell.aiAccounts.projects": "Projects",
   "shell.aiAccounts.masked":
     "Not used in {projects}: secrets or personal data are masked there on the organisation's gateway, which your account does not go through.",
+  "shell.aiAccounts.usage.title": "How full your plan is",
+  "shell.aiAccounts.usage.window.five_hour": "Five-hour window",
+  "shell.aiAccounts.usage.window.seven_day": "Week, all models",
+  "shell.aiAccounts.usage.window.seven_day_opus": "Week, Opus",
+  "shell.aiAccounts.usage.window.seven_day_sonnet": "Week, Sonnet",
+  "shell.aiAccounts.usage.used": "{used} used, reset on {when}",
+  "shell.aiAccounts.usage.measured":
+    "Said by {subscription} on {when}, your own use elsewhere included.",
+  "shell.aiAccounts.usage.unknown":
+    "Not known yet: {subscription} says it during a run.",
+  "shell.aiAccounts.usage.reserved":
+    "Your reserve is reached: your next runs use the organisation's model until {when}.",
+  "shell.aiAccounts.usage.spent":
+    "Your runs here in the last {days} days: {runs}. Tokens: {in} in, {cached} of them from the cache, {out} out.",
+  "shell.aiAccounts.usage.plan":
+    "{subscription} does not tell the type of your plan (Pro, Max, Ultra) to this kind of token.",
+  "shell.aiAccounts.reserve.label": "Keep for myself",
+  "shell.aiAccounts.reserve.none": "Nothing: my runs may use all of it",
+  "shell.aiAccounts.reserve.part": "{kept}: my runs stop at {limit}",
+  "shell.aiAccounts.reserve.help":
+    "Past it, your next runs use the organisation's model until the plan's window is reset. A run that has started goes on.",
   "shell.aiAccounts.onStop.label": "When it stops answering (limit reached, token expired)",
   "shell.aiAccounts.onStop.ask": "Stop and ask me",
   "shell.aiAccounts.onStop.organisation": "Continue on the organisation's model",

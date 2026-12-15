@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MyLentSubscriptionCard } from "@/components/accounts/my-lent-subscription";
 import { api, ApiError } from "@/lib/api";
-import type { LentSubscriptionChoice, MyLentSubscription, MyLentSubscriptionList } from "@/lib/types";
+import type { LentSubscriptionChoice, LentSubscriptionUsage, MyLentSubscription, MyLentSubscriptionList } from "@/lib/types";
 
 /**
  * My AI accounts, on My account (ADR 0297, ADR 0303): a person lends their own subscription token to the platform's
@@ -34,6 +34,8 @@ function mine(lent: boolean, open = true, more: Partial<MyLentSubscription> = {}
 
 /** What a client that chose nothing sends: my personal space, and ask me when it stops. */
 const NARROWEST: LentSubscriptionChoice = { serves: "personal", projects: [], on_stop: "ask" };
+/** What the console proposes first: the same, and a fifth of the plan kept for me. */
+const PROPOSED: LentSubscriptionChoice = { ...NARROWEST, reserve_percent: 20 };
 
 /** The console's own defaults but for the delay: a retry, if one is asked, happens within the test. */
 function wrap(organisations: string[] = ["acme"]) {
@@ -60,7 +62,7 @@ describe("my AI accounts", () => {
     expect(card.id).toBe("lent-subscription");
     expect(
       within(card).getByText(
-        "Connect your Claude subscription: the platform uses it for your own runs, on its own runners, and for nobody else's. Run `claude setup-token` on your machine and paste what it prints. These runs call Claude directly: the platform neither masks secrets or personal data in them nor counts their spend. The token is sealed and never shown again; you can withdraw it here.",
+        "Connect your Claude subscription: the platform uses it for your own runs, on its own runners, and for nobody else's. Run `claude setup-token` on your machine and paste what it prints. These runs call Claude directly: the platform does not mask secrets or personal data in them. It counts their tokens, and no money. The token is sealed and never shown again; you can withdraw it here.",
       ),
     ).toBeTruthy();
     const row = within(card).getByTestId("lent-subscription-acme-anthropic");
@@ -109,7 +111,7 @@ describe("my AI accounts", () => {
     // What a terminal's selection carries around the token is not part of it.
     fireEvent.change(box, { target: { value: `  ${TOKEN} ` } });
     fireEvent.click(lend);
-    await waitFor(() => expect(api.lendMySubscription).toHaveBeenCalledWith("anthropic", "acme", TOKEN, NARROWEST));
+    await waitFor(() => expect(api.lendMySubscription).toHaveBeenCalledWith("anthropic", "acme", TOKEN, PROPOSED));
     expect(api.lendMySubscription).toHaveBeenCalledTimes(1);
     expect(await screen.findByRole("button", { name: "Replace" })).toBeTruthy();
     expect((screen.getByLabelText("Token of your Claude subscription") as HTMLInputElement).value).toBe("");
@@ -200,7 +202,7 @@ describe("my AI accounts", () => {
     vi.mocked(api.lendMySubscription).mockResolvedValue({ provider: "anthropic", lent: true, updated_at: SINCE });
     fireEvent.change(within(northwind).getByLabelText("Token of your Claude (northwind) subscription"), { target: { value: TOKEN } });
     fireEvent.click(within(northwind).getByRole("button", { name: "Connect" }));
-    await waitFor(() => expect(api.lendMySubscription).toHaveBeenCalledWith("anthropic", "northwind", TOKEN, NARROWEST));
+    await waitFor(() => expect(api.lendMySubscription).toHaveBeenCalledWith("anthropic", "northwind", TOKEN, PROPOSED));
   });
 
   const PROJECTS = [
@@ -237,6 +239,7 @@ describe("my AI accounts", () => {
         serves: "all",
         projects: [],
         on_stop: "organisation",
+        reserve_percent: 20,
       }),
     );
   });
@@ -278,6 +281,67 @@ describe("my AI accounts", () => {
     );
     wrap();
     expect(await screen.findByText(/^It reached its usage limit on /)).toBeTruthy();
+  });
+
+  const USAGE: LentSubscriptionUsage = {
+    measured_at: SINCE,
+    windows: [
+      { window: "five_hour", used_percent: 31, resets_at: "2026-12-13T14:00:00Z" },
+      { window: "seven_day", used_percent: 84.6, resets_at: "2026-12-18T20:00:00Z" },
+    ],
+    reserved_until: "2026-12-18T20:00:00Z",
+    days: 7,
+    runs: 12,
+    tokens_in: 4_180_000,
+    tokens_out: 96_000,
+    tokens_cached: 3_720_000,
+  };
+
+  it("shows how full each window of my plan is, where my runs stop, and what they used", async () => {
+    vi.mocked(api.myLentSubscriptions).mockResolvedValue(
+      accepting(true, { choice: { ...NARROWEST, reserve_percent: 20 }, usage: USAGE }),
+    );
+    wrap();
+    const week = await screen.findByRole("meter", { name: "Week, all models" });
+    expect(week.getAttribute("aria-valuenow")).toBe("84.6");
+    expect(week.getAttribute("aria-valuetext")).toMatch(/^85 % used, reset on 18\/12\/2026/);
+    expect((week.firstElementChild as HTMLElement).className).toContain("bg-warn");
+    expect((week.lastElementChild as HTMLElement).style.left).toBe("80%");
+    const hours = screen.getByRole("meter", { name: "Five-hour window" });
+    expect((hours.firstElementChild as HTMLElement).className).toContain("bg-primary");
+    expect(screen.getByText(/^Your reserve is reached: .* until 18\/12\/2026/)).toBeTruthy();
+    expect(screen.getByText(/^Said by Claude on 13\/12\/2026.* your own use elsewhere included\./)).toBeTruthy();
+    expect(
+      screen.getByText("Your runs here in the last 7 days: 12. Tokens: 4.2 M in, 3.7 M of them from the cache, 96 k out."),
+    ).toBeTruthy();
+    expect(screen.getByText(/Claude does not tell the type of your plan/)).toBeTruthy();
+  });
+
+  it("says that nothing is known of my plan before a run, rather than showing it empty", async () => {
+    const unknown = { ...USAGE, measured_at: null, windows: [], reserved_until: null, runs: 0 };
+    vi.mocked(api.myLentSubscriptions).mockResolvedValue(accepting(true, { choice: NARROWEST, usage: unknown }));
+    wrap();
+    expect(await screen.findByText(/^Not known yet: Claude says it during a run\./)).toBeTruthy();
+    expect(screen.queryByRole("meter")).toBeNull();
+    expect(screen.queryByText(/^Your reserve is reached/)).toBeNull();
+  });
+
+  it("changes what I keep for myself, and shows a part another client chose", async () => {
+    vi.mocked(api.myLentSubscriptions).mockResolvedValue(
+      accepting(true, { choice: { ...NARROWEST, reserve_percent: 35 } }),
+    );
+    vi.mocked(api.chooseMyLentSubscription).mockResolvedValue({ provider: "anthropic", lent: true, updated_at: SINCE });
+    wrap();
+    const reserve = (await screen.findByLabelText(/^Keep for myself/)) as HTMLSelectElement;
+    expect([...reserve.options].map((option) => option.value)).toEqual(["0", "10", "20", "35", "50"]);
+    expect(reserve.selectedOptions[0]!.textContent).toBe("35 %: my runs stop at 65 %");
+    const save = screen.getByRole("button", { name: "Save the choice" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.change(reserve, { target: { value: "50" } });
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(api.chooseMyLentSubscription).toHaveBeenCalledWith("anthropic", "acme", { ...NARROWEST, reserve_percent: 50 }),
+    );
   });
 });
 

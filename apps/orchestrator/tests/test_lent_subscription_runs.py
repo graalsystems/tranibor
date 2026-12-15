@@ -238,6 +238,30 @@ async def _account(user_id: str) -> Any:
         return (await session.execute(select(LentAccount).where(LentAccount.user_id == user_id))).scalar_one()
 
 
+async def test_past_what_the_person_keeps_for_themselves_their_next_run_is_the_organisation_s(
+    setup: Fixture, lending: None
+) -> None:
+    """ADR 0304 §3: what the vendor said of the plan during one run places the next. Ada keeps 20 %, so her
+    runs stop at 80 % until the window is reset, whatever she chose for a run that stops."""
+    from datetime import timedelta
+
+    from tranibor_core import utcnow
+
+    ids = await _scene(setup, ada_runner=None, personal_runner=None)
+    await _lend(setup, ids["ada"], ADA_TOKEN)
+
+    async def placed(used: float, *, hours: int = 5) -> str:
+        await _reset(setup)
+        window = {"used": used, "resets_at": (utcnow() + timedelta(hours=hours)).isoformat()}
+        usage = {"windows": {"seven_day": window}, "at": utcnow().isoformat()}
+        await _choose(setup, ids["ada"], reserve_percent=20, on_stop="ask", plan_usage=usage)
+        return str((await _prepared(setup)).credential)
+
+    assert await placed(0.79) == "subscription"
+    assert await placed(0.8) == "gateway"
+    assert await placed(0.8, hours=-1) == "subscription", "the window was reset since"
+
+
 @pytest.mark.parametrize("policy", [PREFERRED, GATEWAY_ONLY, None])
 async def test_the_person_s_choice_serves_whatever_the_project_s_policy_lists(
     setup: Fixture, lending: None, policy: dict[str, Any] | None

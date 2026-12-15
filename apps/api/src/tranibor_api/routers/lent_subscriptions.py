@@ -23,7 +23,9 @@ from ..schemas.lent_subscriptions import (
     LentSubscriptionChoice,
     LentSubscriptionProject,
     LentSubscriptionStop,
+    LentSubscriptionUsage,
     LentSubscriptionValue,
+    LentSubscriptionWindow,
     MyLentSubscription,
     MyLentSubscriptionList,
 )
@@ -59,19 +61,44 @@ def _state(state: service.LentState) -> MyLentSubscription:
         lent=state.lent,
         updated_at=_aware(state.updated_at),
         choice=LentSubscriptionChoice(
-            serves=state.serves, projects=list(state.projects), on_stop=state.on_stop
+            serves=state.serves,
+            projects=list(state.projects),
+            on_stop=state.on_stop,
+            reserve_percent=state.reserve_percent,
         )
         if state.lent
         else None,
         stopped=LentSubscriptionStop.model_validate({"reason": state.stopped_reason, "at": stopped_at})
         if state.stopped_reason and stopped_at
         else None,
+        usage=_usage(state.usage) if state.usage is not None else None,
+    )
+
+
+def _usage(usage: service.Usage) -> LentSubscriptionUsage:
+    return LentSubscriptionUsage(
+        measured_at=usage.measured_at,
+        windows=[
+            LentSubscriptionWindow.model_validate(
+                {"window": name, "used_percent": round(used * 100, 1), "resets_at": resets_at}
+            )
+            for name, used, resets_at in usage.windows
+        ],
+        reserved_until=usage.reserved_until,
+        days=service.USAGE_DAYS,
+        runs=usage.runs,
+        tokens_in=usage.tokens_in,
+        tokens_out=usage.tokens_out,
+        tokens_cached=usage.tokens_cached,
     )
 
 
 def _chosen(choice: LentSubscriptionChoice) -> service.Chosen:
     return service.Chosen(
-        serves=choice.serves, projects=tuple(dict.fromkeys(choice.projects)), on_stop=choice.on_stop
+        serves=choice.serves,
+        projects=tuple(dict.fromkeys(choice.projects)),
+        on_stop=choice.on_stop,
+        reserve_percent=choice.reserve_percent,
     )
 
 
