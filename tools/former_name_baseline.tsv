@@ -3,7 +3,7 @@
 # the diff: a ceiling that rises, or a file that enters, is justified in the pull request.
 2	.claude-plugin/marketplace.json
 2	.env.example
-22	.github/workflows/ci.yml
+8	.github/workflows/ci.yml
 2	.github/workflows/hosted-agent-examples.yml
 5	.github/workflows/nightly.yml
 7	.github/workflows/release.yml
