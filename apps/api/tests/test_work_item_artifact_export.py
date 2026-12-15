@@ -10,7 +10,6 @@ rendered or taken from memory, one child process per export and none the second 
 from __future__ import annotations
 
 import io
-from collections.abc import Iterator
 from typing import Any
 
 import pytest
@@ -21,13 +20,12 @@ from pptx import Presentation
 from tranibor_adapters.fakes import FakeObjectStore
 
 from .kits.artifacts import _run, _work_item
+from .kits.work_item_exports import REPORT, _reported, store
 from .test_knowledge_rights import _as, _checkout
 from .test_restricted_outputs import MEMBER, READER, STRANGER, _marked
 
-REPORT = (
-    "# Quarterly review\n\nRevenue grew on the ZEBRAQUOKKA line.\n\n"
-    "# Figures\n\n| Year | Revenue |\n|---|---|\n| 2025 | 12 |\n| 2026 | 19 |\n"
-)
+__all__ = ["store"]
+
 WORDS = "# Words\n\nOnly words, no table.\n"
 MEDIA = {
     "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -37,19 +35,6 @@ MEDIA = {
 OPENED = {"docx": Document, "pptx": Presentation, "xlsx": load_workbook}
 SANDBOX = "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'"
 OUTSIDER = "outsider@northwind.dev"
-
-
-@pytest.fixture(autouse=True)
-def store() -> Iterator[FakeObjectStore]:
-    from tranibor_api.object_store import use_object_store
-    from tranibor_api.services import artifact_exports
-
-    fake = FakeObjectStore()
-    use_object_store(fake)
-    artifact_exports.CACHE.clear()
-    yield fake
-    use_object_store(None)
-    artifact_exports.CACHE.clear()
 
 
 @pytest.fixture
@@ -92,28 +77,6 @@ async def _stored(item_id: str, store: FakeObjectStore, run_id: str, name: str, 
         )
         assert isinstance(row.storage_key, str)
         return row.storage_key
-
-
-async def _reported(
-    client: AsyncClient, project: dict[str, Any], outputs: dict[str, Any]
-) -> tuple[dict[str, Any], str]:
-    """A work item whose run answered with these inline outputs, and where its artifacts are read."""
-    from tranibor_api.db.models import Project, Run, WorkItem
-    from tranibor_api.db.session import session_scope
-    from tranibor_api.services.artifacts import record_inline_outputs
-
-    item = await _work_item(client, project)
-    await _run(item, project, "run-write", "write")
-    async with session_scope() as session:
-        work_item = await session.get(WorkItem, item["id"])
-        run = await session.get(Run, "run-write")
-        owner = await session.get(Project, project["id"])
-        assert work_item is not None and run is not None and owner is not None
-        recorded = await record_inline_outputs(
-            session, org_id=owner.org_id, item=work_item, run=run, outputs=outputs
-        )
-        assert len(recorded) == len(outputs)
-    return item, f"/api/v1/work-items/{item['id']}/artifacts"
 
 
 async def test_a_markdown_output_is_exported_to_the_three_formats_once_each_and_never_stored(

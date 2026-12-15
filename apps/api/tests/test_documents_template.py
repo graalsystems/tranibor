@@ -22,7 +22,7 @@ from tranibor_api.documents.errors import DocumentError
 from tranibor_api.documents.render import render, render_in_child
 from tranibor_api.documents.template import SAMPLE, check, check_in_child
 
-from .test_work_item_artifact_export import REPORT, _reported, store
+from .kits.work_item_exports import REPORT, _reported, store
 
 __all__ = ["store"]
 
