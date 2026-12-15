@@ -97,7 +97,8 @@ async def test_the_server_writes_no_address(
         while not server.started:
             await asyncio.sleep(0.01)
         port = server.servers[0].sockets[0].getsockname()[1]
-        async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}") as http:
+        # What is checked is the log, not how fast a loaded runner answers: httpx's 5 s timed out once in CI.
+        async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}", timeout=60) as http:
             for host in (CONTENT, "api.example.com"):
                 for path in (f"/s/{TOKEN}", f"/p/{TOKEN}?x=1", f"/%73/{TOKEN}", f"/p%2F{TOKEN}"):
                     await http.get(path, headers={"Host": host, "Sec-Fetch-Dest": "iframe"})
