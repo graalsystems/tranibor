@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib.metadata
 import pathlib
+import re
 from typing import Any
 
 import pytest
@@ -88,11 +89,17 @@ def test_every_link_is_https_and_listed_and_no_secret_shape_is_in_the_body(proc_
         core.resolve_placeholder(name, argument or None, _ctx())
 
 
+#: A vendor's own Go template, which a reader copies as it is (Argo CD's notifications): it reads a field,
+#: `{{.app…}}` or `{{index .app… "label"}}`, which none of our placeholders does.
+GO_TEMPLATE = re.compile(r"\{\{(?:index )?\.app\.[^{}]*\}\}")
+
+
 @pytest.mark.parametrize("proc_id", sorted(core.load().procedures))
 def test_a_procedure_renders_with_this_deployments_values(proc_id: str) -> None:
     proc = core.load().procedures[proc_id]
     sections = core.render(proc, _ctx())
-    assert not any("{{" in s.markdown for s in sections)
+    left = [GO_TEMPLATE.sub("", s.markdown) for s in sections]
+    assert not any("{{" in markdown for markdown in left)
     for value in core.values_of(proc, _ctx()).values():
         assert value.startswith("https://")
 

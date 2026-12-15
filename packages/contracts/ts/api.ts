@@ -5633,11 +5633,21 @@ export type PluginUpgrade = {
   version?: string;
 };
 
+/** An agent whose new revision is saved and not in production, its conversation suites refusing it (ADR 0140). */
+export type PluginHeldAgent = {
+  agent: string;
+  version: number;
+  /** the suites below their threshold and the cases that fail, or why they could not be played */
+  reason: string;
+};
+
 export type PluginUpgradeResult = {
   plugin: InstalledPlugin;
   previous_version: string;
   /** agent slugs the organisation changed: offered the update, not overwritten (ADR 0040) */
   offered: Array<string>;
+  /** agents whose new revision is saved but not in production: the previous one still answers */
+  held: Array<PluginHeldAgent>;
 };
 
 export type RelayOutboundProxy = {
@@ -6101,6 +6111,8 @@ export type Procedure = ProcedureSummary & {
   }>;
   /** `shipped`, `extra` or `plugin:<name>` */
   origin: string;
+  /** The procedure's page on the documentation site, relative to `docs_url` (`GET /edition`): `connectors/cd/argocd`. Null for a deployment's own procedure and for a plugin's. */
+  docs_page?: string | null;
 };
 
 /** `*`: the REST API and the CLI. `mcp:read`, `mcp:write`, `mcp:admin`: the MCP door only (ADR 0030, ADR 0271) — such a token is refused by the REST API, and the door refuses `*`. `mcp:admin` adds the administration tools for an organisation's administrator. `a2a`: the A2A door only (ADR 0078), which also refuses `*`. */

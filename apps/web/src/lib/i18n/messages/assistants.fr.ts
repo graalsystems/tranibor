@@ -819,6 +819,9 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.plugins.moved": "{name} est passé de {from} à {to}.", // lang: fr-ok
   "assistants.plugins.offered":
     " Modifiés par l'organisation, donc mise à jour proposée et non écrasée : {list}.", // lang: fr-ok
+  "assistants.plugins.heldTitle": "Pas en production ({count})", // lang: fr-ok
+  "assistants.plugins.held":
+    "{agent} : la version {version} est enregistrée, et la précédente répond toujours. Corrigez la cause, puis publiez la version depuis la page de l'agent. Raison : {reason}", // lang: fr-ok
   "assistants.plugins.checkedTitle": "Sources vérifiées", // lang: fr-ok
   "assistants.plugins.upToDate":
     "Chaque plugin installé est à la version la plus récente que propose sa source.", // lang: fr-ok
