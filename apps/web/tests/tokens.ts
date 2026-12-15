@@ -1,13 +1,18 @@
 /**
- * Reads the console's colour tokens, for the contrast and provenance tests (ADR 0043):
- * `src/styles/theme.css` is read by postcss, its `var()` and `color-mix(in srgb, ...)` resolved,
- * mode by mode. Dark is `:root`, light is `:root` then `:root[data-theme="light"]`.
+ * Reads the console's colour tokens, for the tests that reason about colours (ADR 0043).
+ *
+ * The colours are the design system's now (`@graalsystems/tokens`): the former `--tranibor-*` names are the
+ * aliases `@graalsystems/tailwind/compat/tranibor.css` declares (`--tranibor-ink-muted: var(--g-muted-foreground)`),
+ * and a role's value is what `effectiveTokens` evaluates for the default theme, mode by mode. A test that
+ * asks for `--tranibor-accent-soft` therefore gets the colour the console really paints for it.
  */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { effectiveTokens, type ResolvedTheme } from "@graalsystems/theme";
 import postcss from "postcss";
 
-export const THEME_SHEET = resolve(import.meta.dirname, "../src/styles/theme.css");
+/** The compat layer: the console's former token names, as aliases of the design system's roles. */
+export const THEME_SHEET = resolve(import.meta.dirname, "../node_modules/@graalsystems/tailwind/compat/tranibor.css");
 
 export type Mode = "dark" | "light";
 export type Declarations = Map<string, string>;
@@ -19,8 +24,6 @@ export function declarationsOf(path: string, selector: string): Declarations {
   root.walkRules((rule) => {
     // One selector of the list is enough.
     if (!rule.selectors.some((s) => s.trim() === selector)) return;
-    // Top level only (not inside an @media).
-    if (rule.parent?.type !== "root") return;
     rule.walkDecls((declaration) => {
       if (declaration.prop.startsWith("--")) found.set(declaration.prop, declaration.value.trim());
     });
@@ -28,10 +31,24 @@ export function declarationsOf(path: string, selector: string): Declarations {
   return found;
 }
 
+const DEFAULT_THEME = {
+  id: "graal",
+  product_name: "graal",
+  default_mode: "dark",
+  tokens: { dark: {}, light: {} },
+} as ResolvedTheme;
+
+/** `--tranibor-<name>` to the resolved colour of the role it aliases, in one mode (opaque colours only). */
 export function tokensOfMode(mode: Mode): Declarations {
-  const dark = declarationsOf(THEME_SHEET, ":root");
-  if (mode === "dark") return dark;
-  return new Map([...dark, ...declarationsOf(THEME_SHEET, ':root[data-theme="light"]')]);
+  const roles = effectiveTokens(DEFAULT_THEME, mode);
+  const aliases = declarationsOf(THEME_SHEET, ":root");
+  const tokens: Declarations = new Map();
+  for (const [name, value] of aliases) {
+    const role = /^var\(--g-([a-z0-9-]+)\)$/.exec(value)?.[1];
+    const colour = role === undefined ? undefined : roles[role];
+    if (name.startsWith("--tranibor-") && colour !== undefined) tokens.set(name, colour);
+  }
+  return tokens;
 }
 
 type Rgba = [number, number, number, number];

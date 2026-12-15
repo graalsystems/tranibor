@@ -67,7 +67,7 @@ export function TagList({
           {link ? (
             <Link
               href={`/agents?tag=${encodeURIComponent(tag)}`}
-              className={`${CHIP} hover:bg-accent-soft hover:text-accent-strong`}
+              className={`${CHIP} hover:bg-primary-subtle hover:text-primary-text`}
               data-verbatim
             >
               {tag}
@@ -174,7 +174,7 @@ export function TagEditor({
       </datalist>
       <p
         id={`${id}-hint`}
-        className={`text-xs ${problem ? "text-danger" : "text-ink-muted"}`}
+        className={`text-xs ${problem ? "text-danger-text" : "text-ink-muted"}`}
         role={problem ? "alert" : undefined}
       >
         {problem ?? hint}
@@ -200,7 +200,7 @@ export function TagFilter({
   const seen = new Set<string>();
   for (const agent of agents) for (const tag of agent.tags ?? []) seen.add(tag);
   const chip = (active: boolean) =>
-    `rounded-pill border px-3 py-1 text-xs ${active ? "border-accent-line bg-accent-soft text-accent-strong" : "border-line text-ink-muted hover:bg-surface-muted"}`;
+    `rounded-pill border px-3 py-1 text-xs ${active ? "border-primary-line bg-primary-subtle text-primary-text" : "border-line text-ink-muted hover:bg-surface-muted"}`;
   const all = [...new Set([...seen, ...value])].sort();
   if (all.length === 0) return null;
   return (

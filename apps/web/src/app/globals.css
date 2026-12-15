@@ -1,152 +1,44 @@
 /*
- * The console owns its primitives and its tokens (ADR 0048): Tailwind, the console's theme
- * (`styles/theme.css`, Radix Colors with a contrast budget per mode) and nothing else. The look is
- * an operations console in the manner of Temporal's UI; a third-party design system is no
- * longer a dependency.
+ * The console's look is the graal design system's (`@graalsystems/*`): the preset maps its roles
+ * (`--g-*`) to Tailwind, the compat layer keeps the console's former utility names and
+ * `--tranibor-*` aliases working, and `styles/theme.css` holds what is the console's own.
+ * Tailwind comes first, then the preset, then the compat layer (it reads the preset's variables).
  */
 @import "tailwindcss";
+@import "@graalsystems/fonts/fonts.css";
+@import "@graalsystems/tailwind/preset.css";
+@import "@graalsystems/tailwind/compat/tranibor.css";
+@import "@graalsystems/react/styles.css";
 @import "../styles/theme.css";
 
-/* `dark:` follows the chosen theme (`data-theme` on <html>), not the system alone. */
-@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+/* `dark:` follows the chosen mode (`data-mode` on <html>), not the system alone. The preset declares it too. */
+@custom-variant dark (&:where([data-mode="dark"], [data-mode="dark"] *));
+
+/*
+ * Physical colours. The preset removes Tailwind's palette (`--color-*: initial`) and keeps only the design
+ * system's roles, so `bg-white`, `text-black` and `bg-black/40` would silently generate nothing. The
+ * console uses these four on purpose, and a role (which follows the mode) would be wrong for each: a
+ * vendor's logo tile and a QR code are white whatever the mode (a scanner and a brand need it), a document
+ * preview is a sheet of paper, the scrim behind a dialog is black, and white text is read on a vendor's
+ * own coloured tile and on the photograph's scrim.
+ */
+@theme inline {
+  --color-white: #fff;
+  --color-black: #000;
+}
 
 /* `rail:` : la barre latérale repliée (`data-sidebar="rail"` sur <html>, S24-03). */
 @custom-variant rail (&:where([data-sidebar="rail"], [data-sidebar="rail"] *));
 
 /*
- * Small radii (ADR 0048): 4 px on controls (`rounded`, `rounded-sm`), 6 px on surfaces
- * (`rounded-md` and above). Pills (badges, chips, counters, bars) take `rounded-pill`, whose radius a
- * theme may set (`radius.pill`, S39-03d; round by default); dots, avatars and circular icons stay
- * round (`rounded-full`).
+ * The radius scale is the design system's (`--g-radius-control` 6 px on controls, `--g-radius-surface`
+ * 8 px on surfaces; the compat layer maps `rounded-sm`/`rounded` to the control and `rounded-md` and up
+ * to the surface). Pills (badges, chips, counters, bars) take `rounded-pill` (`--g-radius-pill`, which a
+ * theme may set; round by default); dots, avatars and circular icons stay round (`rounded-full`).
+ * The tiles menu (ADR 0259) is derived from the scale by the compat layer (`rounded-panel`,
+ * `rounded-nav-item`, `rounded-tile`), so a theme that squares the surfaces squares the menu too; today's
+ * look (14, 9 and 7 px) is the ceiling.
  */
-@theme {
-  --radius-xs: 2px;
-  --radius-sm: 4px;
-  --radius: 4px;
-  --radius-md: 6px;
-  --radius-lg: 6px;
-  --radius-xl: 6px;
-  --radius-2xl: 6px;
-  --radius-3xl: 6px;
-  --radius-4xl: 6px;
-  --radius-pill: 9999px;
-  /*
-   * The tiles menu (ADR 0259) is derived from the scale, so a theme that squares the surfaces
-   * (`radius.surface`: 0) squares the menu too. Today's look (14, 9 and 7 px) is the default
-   * (surface 6 px) and the ceiling: a larger surface radius does not round the menu further.
-   */
-  --radius-panel: min(14px, calc(var(--radius-xl) * 7 / 3));
-  --radius-nav-item: min(9px, calc(var(--radius-lg) * 3 / 2));
-  --radius-tile: min(7px, calc(var(--radius-md) * 7 / 6));
-}
-
-/*
- * The colour roles, as Tailwind colours. The three actors of a run: plum is what acts on its own —
- * an agent —, ink is the human, grey is the platform. What is plum runs without you.
- */
-@theme inline {
-  --color-surface: var(--tranibor-surface);
-  --color-surface-muted: var(--tranibor-surface-muted);
-  --color-surface-sunken: var(--tranibor-surface-sunken);
-  --color-line: var(--tranibor-line);
-  --color-line-strong: var(--tranibor-line-strong);
-  --color-ink: var(--tranibor-ink);
-  --color-ink-muted: var(--tranibor-ink-muted);
-  --color-ink-subtle: var(--tranibor-ink-subtle);
-  --color-ink-placeholder: var(--tranibor-ink-placeholder);
-  --color-inverse: var(--tranibor-inverse);
-  --color-inverse-ink: var(--tranibor-inverse-ink);
-  --color-inverse-hover: var(--tranibor-inverse-hover);
-  --color-ok: var(--tranibor-ok);
-  --color-warn: var(--tranibor-warn);
-  --color-danger: var(--tranibor-danger);
-  --color-accent: var(--tranibor-accent);
-  --color-accent-hover: var(--tranibor-accent-hover);
-  --color-accent-ink: var(--tranibor-accent-ink);
-  --color-accent-strong: var(--tranibor-accent-strong);
-  --color-accent-soft: var(--tranibor-accent-soft);
-  --color-focus: var(--tranibor-focus);
-
-  --color-agent: var(--tranibor-agent-solid);
-  --color-human: var(--tranibor-ink);
-  --color-system: var(--tranibor-ink-muted);
-
-  /* Sans for what is read; mono only for what is compared, copied or typed (ids, code, numbers). */
-  --font-sans: var(--tranibor-font-sans);
-  --font-mono: var(--tranibor-font-mono);
-
-  --ease-standard: var(--tranibor-easing);
-
-  --color-raised: var(--tranibor-raised);
-  --color-accent-line: var(--tranibor-accent-line);
-  --color-sidebar: var(--tranibor-sidebar);
-  --shadow-raised: var(--tranibor-shadow-raised);
-
-  --color-running: var(--tranibor-running-solid);
-  --color-running-soft: var(--tranibor-running-soft);
-  --color-running-line: var(--tranibor-running-line);
-  --color-running-ink: var(--tranibor-running-ink);
-  --color-waiting: var(--tranibor-waiting-solid);
-  --color-waiting-soft: var(--tranibor-waiting-soft);
-  --color-waiting-line: var(--tranibor-waiting-line);
-  --color-waiting-ink: var(--tranibor-waiting-ink);
-  --color-succeeded: var(--tranibor-succeeded-solid);
-  --color-succeeded-soft: var(--tranibor-succeeded-soft);
-  --color-succeeded-line: var(--tranibor-succeeded-line);
-  --color-succeeded-ink: var(--tranibor-succeeded-ink);
-  --color-failed: var(--tranibor-failed-solid);
-  --color-failed-soft: var(--tranibor-failed-soft);
-  --color-failed-line: var(--tranibor-failed-line);
-  --color-failed-ink: var(--tranibor-failed-ink);
-  --color-retrying: var(--tranibor-retrying-solid);
-  --color-retrying-soft: var(--tranibor-retrying-soft);
-  --color-retrying-line: var(--tranibor-retrying-line);
-  --color-retrying-ink: var(--tranibor-retrying-ink);
-  --color-neutral: var(--tranibor-neutral-solid);
-  --color-neutral-soft: var(--tranibor-neutral-soft);
-  --color-neutral-line: var(--tranibor-neutral-line);
-  --color-neutral-ink: var(--tranibor-neutral-ink);
-  --color-agent-soft: var(--tranibor-agent-soft);
-  --color-agent-line: var(--tranibor-agent-line);
-  --color-agent-ink: var(--tranibor-agent-ink);
-
-  /* Colour that orients (ADR 0120): the categorical hues and the info tone. */
-  --color-info: var(--tranibor-info);
-  --color-info-soft: var(--tranibor-info-soft);
-  --color-info-line: var(--tranibor-info-line);
-  --color-cat-1: var(--tranibor-cat-1-solid);
-  --color-cat-1-soft: var(--tranibor-cat-1-soft);
-  --color-cat-1-line: var(--tranibor-cat-1-line);
-  --color-cat-1-ink: var(--tranibor-cat-1-ink);
-  --color-cat-2: var(--tranibor-cat-2-solid);
-  --color-cat-2-soft: var(--tranibor-cat-2-soft);
-  --color-cat-2-line: var(--tranibor-cat-2-line);
-  --color-cat-2-ink: var(--tranibor-cat-2-ink);
-  --color-cat-3: var(--tranibor-cat-3-solid);
-  --color-cat-3-soft: var(--tranibor-cat-3-soft);
-  --color-cat-3-line: var(--tranibor-cat-3-line);
-  --color-cat-3-ink: var(--tranibor-cat-3-ink);
-  --color-cat-4: var(--tranibor-cat-4-solid);
-  --color-cat-4-soft: var(--tranibor-cat-4-soft);
-  --color-cat-4-line: var(--tranibor-cat-4-line);
-  --color-cat-4-ink: var(--tranibor-cat-4-ink);
-  --color-cat-5: var(--tranibor-cat-5-solid);
-  --color-cat-5-soft: var(--tranibor-cat-5-soft);
-  --color-cat-5-line: var(--tranibor-cat-5-line);
-  --color-cat-5-ink: var(--tranibor-cat-5-ink);
-  --color-cat-6: var(--tranibor-cat-6-solid);
-  --color-cat-6-soft: var(--tranibor-cat-6-soft);
-  --color-cat-6-line: var(--tranibor-cat-6-line);
-  --color-cat-6-ink: var(--tranibor-cat-6-ink);
-  --color-cat-7: var(--tranibor-cat-7-solid);
-  --color-cat-7-soft: var(--tranibor-cat-7-soft);
-  --color-cat-7-line: var(--tranibor-cat-7-line);
-  --color-cat-7-ink: var(--tranibor-cat-7-ink);
-  --color-cat-8: var(--tranibor-cat-8-solid);
-  --color-cat-8-soft: var(--tranibor-cat-8-soft);
-  --color-cat-8-line: var(--tranibor-cat-8-line);
-  --color-cat-8-ink: var(--tranibor-cat-8-ink);
-}
 
 /*
  * Nothing pushes the page out of the window (S23-01), two causes, measured on 8 Oct:
@@ -392,7 +284,7 @@
 .flow-ring {
   position: absolute;
   inset: -3px;
-  border-radius: calc(var(--radius-pill) + 3px); /* the halo of a flow node, a pill: it follows the theme */
+  border-radius: calc(var(--g-radius-pill) + 3px); /* the halo of a flow node, a pill: it follows the theme */
   background: conic-gradient(
     from var(--flow-angle),
     transparent 0 45%,

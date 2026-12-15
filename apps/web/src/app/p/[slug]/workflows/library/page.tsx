@@ -226,7 +226,7 @@ function CatalogueCard({
               <li
                 key={agent.actor}
                 className={
-                  agent.resolution === "unresolved" ? "text-danger" : undefined
+                  agent.resolution === "unresolved" ? "text-danger-text" : undefined
                 }
               >
                 <code>{agent.slug}</code> —{" "}

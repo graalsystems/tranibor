@@ -213,14 +213,14 @@ async def upgrade_plugin(
                 await approvals.record_waiver(
                     session, principal, org_id, plugin, gate, action=approvals.UPGRADE
                 )
-            previous, offered = await installer.upgrade(
+            previous, offered, held = await installer.upgrade(
                 session, org_id, row, plugin, settings, principal,
                 approval=approvals.SOURCE_POLICY if waived else None,
             )  # fmt: skip
     except SUPPLY_ERRORS as error:
         raise _supply_error(error) from error
     return PluginUpgradeResult(
-        plugin=await installer.to_dto(row, supply), previous_version=previous, offered=offered
+        plugin=await installer.to_dto(row, supply), previous_version=previous, offered=offered, held=held
     )
 
 

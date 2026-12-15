@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DocsProvider, HelpEntry, LearnMore } from "@/components/docs-link";
 import { PageHeader } from "@/components/page-header";
 import { api } from "@/lib/api";
-import { DEFAULT_DOCS_URL, DOC_SLUGS, DOCS_BY_ROUTE, docsBase, docsSlugFor, docsUrl } from "@/lib/docs";
+import { DEFAULT_DOCS_URL, DOC_SLUGS, DOCS_BY_ROUTE, docsBase, docsPageUrl, docsSlugFor, docsUrl } from "@/lib/docs";
 import { DOCUMENTATION } from "@/lib/publishing";
 import type { Edition } from "@/lib/types";
 
@@ -65,6 +65,14 @@ describe("the documentation's pages and the screens that point to them (S62-11)"
     ];
     for (const [route, slug] of expected) expect(docsSlugFor(route), route).toBe(slug);
     expect(docsSlugFor(null)).toBeNull();
+  });
+
+  it("a page the API names is joined to the base, and nothing but a plain path is", () => {
+    expect(docsPageUrl("https://docs.example/", "connectors/cd/argocd")).toBe("https://docs.example/connectors/cd/argocd");
+    expect(docsPageUrl(null, "connectors/cd/argocd")).toBe(`${DEFAULT_DOCS_URL}/connectors/cd/argocd`);
+    for (const bad of [null, undefined, "", "/x", "../x", "//evil.example", "https://evil.example", "a?b", "a#b"]) {
+      expect(docsPageUrl("https://docs.example", bad), String(bad)).toBeNull();
+    }
   });
 
   it("the base is an http(s) address without its trailing slash, else the public site", () => {

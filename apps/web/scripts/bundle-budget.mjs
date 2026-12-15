@@ -131,6 +131,14 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // and a page per plugin, the Identity page's summaries, the audit log's entry page and its renderers by action
 // (#2951, #2953, #2954), and Ask's sources (the composer chip, the admin and member tables, #2959), with their
 // English and French messages: the build measures 3904 kB with main at 663bb861f. No new dependency.
+// 2026-12-12 (T-1, the console on the graal design system): 4000 -> 4050 kB. Main measures 3904 kB; the build on
+// `@graalsystems/*` measures 4018 kB, 114 kB more. All of it is `toCss` and `normaliseLegacy` of `@graalsystems/theme`, which
+// the browser runs when an organisation's theme replaces the instance's (`lib/served-theme.ts`): they pull in the
+// colour science of `@graalsystems/tokens` (the oklch conversions, the derivation formulas and the default colours) in
+// one 96 kB chunk. The stylesheet is not counted here, and `geist` (CSS and fonts) left the JS for `@graalsystems/fonts`.
+// 2026-12-13 (T-1 merged with main at 9cf0639f1): 4050 -> 4075 kB. Main went from 3904 to 3997 kB (S93's external
+// index screens, #3085, among others), 3 kB under its own budget; with the design system the build measures
+// 4053 kB. No new dependency in this merge.
 // 2026-12-13 (S63-136): 4000 -> 4025 kB. Main sits on the 4000 kB line; a connector's name and link (the link
 // component, the "Rename or link" form) and their messages bring the build to 4002 kB. No new dependency.
 // 2026-12-13 (org-notice-channels, ADR 0246's amendment): still 4025 kB. Administration > Notifications (one card
@@ -138,10 +146,16 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // dependency.
 // 2026-12-13 (S94-05): 4025 -> 4040 kB. 4030 measured: the editor of a project's and an organisation's notices
 // (destinations, rules, a test) and their history, 21 kB for the two pages that share them.
+// 2026-12-14 (T-1 merged with main at 342c165ca): 4075 -> 4110 kB. Main's own budget went to 4040 kB for the notices
+// (S94-05); with the design system's `toCss` and colour science (about 60 kB) the build measures 4096 kB. No new
+// dependency in this merge.
 // 2026-12-14 (S89-91, ADR 0297): 4040 -> 4060 kB. 4045 measured: My account's My subscription card (the card, its
 // read per organisation, three client operations, its English and French messages), 5 kB. No new dependency; loading
 // it on demand would not lower a total that counts every chunk.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4060);
+// 2026-12-14 (T-1 merged with main at d2abc7602): 4110 -> 4130 kB, the 20 kB main added to its own budget above. The
+// build measures 4109 kB: the subscription card and the connector's repository screens came with main. No new
+// dependency in this merge.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4130);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

@@ -1,0 +1,6 @@
+{
+  "name": "no-layers",
+  "description": "No layer at all gives the graal theme",
+  "op": "resolve",
+  "layers": []
+}

@@ -104,7 +104,7 @@ export function Access({ acces }: { acces?: RunAccess }) {
                     <td className="text-xs">
                       {row.requests}
                       {row.refusals > 0 && (
-                        <span className="text-danger">
+                        <span className="text-danger-text">
                           {" "}
                           ·{" "}
                           {t("partsA.access.refusedCount", {

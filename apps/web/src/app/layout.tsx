@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Metadata, Viewport } from "next";
-import { GeistMono } from "geist/font/mono";
-import { GeistSans } from "geist/font/sans";
 import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -40,7 +38,7 @@ export const metadata: Metadata = {
 };
 
 // Both themes exist: the browser draws its native controls (scrollbars,
-// selectors) in the page's one, which `data-theme` sets (ADR 0043).
+// selectors) in the page's one, which `data-mode` sets (ADR 0043).
 export const viewport: Viewport = { colorScheme: "dark light" };
 
 export default async function RootLayout({
@@ -62,13 +60,8 @@ export default async function RootLayout({
   const locale = localeFromCookie((await cookies()).get(LOCALE_KEY)?.value);
   await loadCatalogue(locale);
   return (
-    // The font variables on <html>: the theme tokens (`:root`) read them at this level.
-    <html
-      lang={locale}
-      suppressHydrationWarning
-      data-default-theme={theme.default_mode}
-      className={`${GeistSans.variable} ${GeistMono.variable}`}
-    >
+    // The fonts are the design system's (`@graalsystems/fonts`, imported by `globals.css`): self-hosted, `font-src 'self'`.
+    <html lang={locale} suppressHydrationWarning data-default-theme={theme.default_mode}>
       <head>
         {/* The served theme as CSS variables, in the page itself: styles may be inline (CSP), and the
             first paint is already themed. The organisation swap rewrites this element's text. */}

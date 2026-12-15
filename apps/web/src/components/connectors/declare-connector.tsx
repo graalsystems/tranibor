@@ -188,7 +188,7 @@ export function DeclareInstance({ org }: { org: string }) {
               <span
                 id="declare-connector-name-rule"
                 className={
-                  nameInvalid ? "text-xs text-danger" : "text-xs text-ink-muted"
+                  nameInvalid ? "text-xs text-danger-text" : "text-xs text-ink-muted"
                 }
               >
                 {t("admin.connectors.nameRule")}
