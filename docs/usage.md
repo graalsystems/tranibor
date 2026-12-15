@@ -1058,7 +1058,8 @@ curl         $API/projects/acme:hr/workflows                                    
   or running an agent answers `409`: pause it, let the run finish, then migrate. A parked or
   paused item moves at once, its pin follows the new version, and its timeline shows
   `workitem.migrated`; if its state changed in between, the migration is refused
-  (`workitem.migration_refused`) and the item carries on, on its own version.
+  (`workitem.migration_refused`) and the item carries on, on its own version. An item nobody
+  started yet moves the same way, under the same checks, and stays unstarted: no agent runs.
 
 ### The workflow catalogue
 

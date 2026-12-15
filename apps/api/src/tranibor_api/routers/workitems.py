@@ -764,8 +764,9 @@ async def reassign_human_request(
 
 async def _migration_target(
     session: Any, item: WorkItem, project: Project, body: WorkItemAction
-) -> dict[str, Any]:
-    """The target definition of a `migrate`, read and checked HERE (ADR 0031).
+) -> tuple[WorkflowDef, str, dict[str, Any]]:
+    """The target definition of a `migrate`, the state the work item takes in it, and what the
+    interpreter receives, read and checked HERE (ADR 0031).
 
     The interpreter does no I/O: it receives the definition itself, not its
     identifier. The ticket's current state must exist in the target, or be mapped to it — otherwise 422,
@@ -791,10 +792,31 @@ async def _migration_target(
         )
     target = workflow_model(definition_row)
     try:
-        WorkflowEngine(target).can_migrate_to(target, item.state, body.state_mapping)
+        state = WorkflowEngine(target).can_migrate_to(target, item.state, body.state_mapping)
     except ValueError as error:
         raise unprocessable(str(error)) from error
-    return target.model_dump(mode="json", by_alias=True, exclude_none=True)
+    return definition_row, state, target.model_dump(mode="json", by_alias=True, exclude_none=True)
+
+
+async def _migrate_before_start(
+    session: Any, project: Project, item: WorkItem, target: WorkflowDef, state: str
+) -> None:
+    """A work item nobody started has no interpreter to receive the migration: the pin and the state
+    change here, as `_reroute` does, and its timeline says it as `record_migration` writes it. Nothing is
+    started: the interpreter reads the pin when a person, or the tracker, starts the work item."""
+    from_state, item.workflow_def_id, item.state = item.state, target.id, state
+    await persist_event(
+        session,
+        EventType.WORKITEM_MIGRATED,
+        project_id=project.id,
+        work_item_id=item.id,
+        project_slug=project.slug,
+        subject=item.tracker_key,
+        from_state=from_state,
+        to_state=state,
+        workflow_def_id=target.id,
+        workflow=f"{target.name}@{target.version}",
+    )
 
 
 async def _reroute(
@@ -943,20 +965,29 @@ async def post_action(id: str, body: WorkItemAction, session: Db, principal: Me)
         if body.action == "rerun_stage":
             await grant_top_up(session, principal, project, item, body.top_up_usd)
             await supersede_parking_requests(session, item, principal.email)
-        target = await _migration_target(session, item, project, body) if body.action == "migrate" else None
-        control = Control(
-            action=body.action,
-            workflow_def_id=body.workflow_def_id,
-            workflow=target,
-            state_mapping=body.state_mapping,
-            run_id=body.run_id,
-            reason=body.reason,
-            by=principal.email,
-        )
-        try:
-            await deliver_control(project.slug, item.tracker_key, control)
-        except InterpreterNotRunningError as gone:
-            raise await _control_not_delivered(item, body.action, gone) from gone
+        definition: dict[str, Any] | None = None
+        started = True
+        if body.action == "migrate":
+            target, state, definition = await _migration_target(session, item, project, body)
+            # An eval item never has an interpreter, and an ended one no longer moves: both are refused below.
+            ended, by_eval = item.closed_at is not None, item.created_by == "eval"
+            started = item.temporal_wf_id is not None or ended or by_eval
+            if not started:
+                await _migrate_before_start(session, project, item, target, state)
+        if started:
+            control = Control(
+                action=body.action,
+                workflow_def_id=body.workflow_def_id,
+                workflow=definition,
+                state_mapping=body.state_mapping,
+                run_id=body.run_id,
+                reason=body.reason,
+                by=principal.email,
+            )
+            try:
+                await deliver_control(project.slug, item.tracker_key, control)
+            except InterpreterNotRunningError as gone:
+                raise await _control_not_delivered(item, body.action, gone) from gone
 
     await record(
         session,
