@@ -340,7 +340,7 @@ export function pluginsApi(method: string, path: string, body: unknown, connecto
     if (CATALOGUE[current.name]!.servers.length > 0) return pending("upgrade", current.source, current.name, version);
     const made = { ...current, version, digest: digest(`${current.name.length}${version.replace(/\D/g, "")}ab`), latest: latestOf(current.source, current.name, version) };
     put(made, connectors);
-    return { plugin: structuredClone(made), previous_version: current.version, offered: current.name === "triage" ? ["triage-lead"] : [] };
+    return { plugin: structuredClone(made), previous_version: current.version, offered: current.name === "triage" ? ["triage-lead"] : [], held: [] };
   }
   const uninstall = /^\/orgs\/[^/]+\/plugins\/([^/]+)$/.exec(path);
   if (method === "DELETE" && uninstall) {
