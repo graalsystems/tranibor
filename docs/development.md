@@ -1030,6 +1030,36 @@ Product code never opens an unscoped session, so this hides nothing; `test_rls_p
 real fail-closed behaviour. Three defects only showed there (webhooks routing nothing, `POST /orgs`
 answering 500, a project role becoming an organisation role).
 
+## What the suites read once per process
+
+Each test of the API has its own application and its own database. Two things are the same for all of them
+and are kept, by the test kit only: the API's resolved routes (`tranibor_testkit.kept_routes`) and what a
+YAML text parses to (`tranibor_testkit.kept_yaml`). On PostgreSQL, only the tables a test wrote to are emptied.
+
+## Our own runner for the two long jobs
+
+`python` and `python-postgres` run where the repository variable `PYTHON_RUNNER` says: the label of our own
+runners, or GitHub when it is empty. **Empty it when our machine is off**: a job waits for its label, it does
+not fall back. The repository is public, so a fork's pull request and a dependency bump always run at GitHub.
+That choice lives in the workflow, which a fork's pull request may rewrite: the repository must also require an
+approval for every outside contributor's run (Settings, Actions, General), and each job has a container of its
+own, destroyed after it, with nothing of the host mounted (no home, no key, no Docker socket).
+
+[`tools/ci_runner/`](../tools/ci_runner/) holds the image and the service. On the machine, with `docker` and a
+`gh` signed in as an administrator of the repository:
+
+```sh
+mkdir -p ~/tranibor-runner && cp tools/ci_runner/* ~/tranibor-runner/
+echo "REPOSITORY=$(gh repo view --json nameWithOwner -q .nameWithOwner)" > ~/tranibor-runner/config
+docker build -t tranibor-runner:local ~/tranibor-runner
+cp ~/tranibor-runner/tranibor-runner@.service ~/.config/systemd/user/
+systemctl --user enable --now tranibor-runner@1 tranibor-runner@2
+gh variable set PYTHON_RUNNER --body tranibor-heavy
+```
+
+Our runner has the Docker client and no daemon: the two tests of the suite that need one run in
+`conformance-backends`, at GitHub.
+
 ## A test that hangs
 
 `TRANIBOR_TEST_TIMEOUT_S=<seconds>` arms a limit per test (`tranibor_testkit.hang_watch`, registered by the
