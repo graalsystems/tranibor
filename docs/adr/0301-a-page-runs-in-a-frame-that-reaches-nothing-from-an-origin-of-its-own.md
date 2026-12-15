@@ -159,6 +159,35 @@ other frame could still load.
   keeps state, a link that works without a session. Each needs the bridge that point 9 refuses, and a record
   of its own.
 
+## As built (S95-14)
+
+The host, its walls and its configuration. No page runs yet (S95-15). What was built differs from the text above,
+or settles what it left open, in these points; where they disagree, this section and the code win.
+
+- **The chart's value is `global.contentOrigin`**, since the API and the console both read it; the Ingress's
+  annotations and TLS secret are `tranibor-api.contentRoute`. The chart refuses the host of every other door it
+  knows too (custom hosts, run doors, the outposts' door, the identity provider), not only the
+  console's and the API's, and the API refuses to start on the same list.
+- **The origin is a DNS name over `https`, or `127.0.0.1`.** Another address cannot be named in a policy's source
+  list, so a page under it would be refused by its own walls; plain `http` is accepted for `localhost` and
+  `127.0.0.1` only. The chart accepts `https` only.
+- **A host is compared without its port.** A cookie ignores ports, so the console's host on another port is
+  still the console's host. `X-Forwarded-Host` is not read; one `Host` line among several is enough to be the
+  content host's request, so a doubtful request gets the host that holds nothing.
+- **The shell's `frame-ancestors` names one console origin**, the one the page was asked from, which a custom
+  host (ADR 0175) makes different from the instance's. A refusal knows no page, so it names the instance's
+  console and the content origin: on a custom host the browser shows its own message instead of the refusal's.
+- **The console's address must be one a policy can name** once an origin is declared: an IPv6 literal, an
+  underscore or a final dot in `TRANIBOR_PUBLIC_URL` stops the start, since the content host could not say who may
+  frame its answers.
+- **An address stays out of the platform's own logs** (finding 8 speaks of the ingress's): the server's access
+  line, the API's log and its metrics hold `/s/{token}`, whatever the host.
+- **The embedded component's page (ADR 0139) never gains the source** in its `frame-src`: it is framed by other
+  sites and shows no artifact.
+- **`GET /edition` says whether pages can run and what is missing** (`pages`), and the start-up log says it too.
+- **The list of libraries is empty.** The manifest, its checks (version in the file's name, digest, licence) and
+  the route exist; Mermaid and the chart library come with the story that draws with them.
+
 ## Alternatives discarded
 
 - **Claiming that nothing leaves.** Finding 5: no mechanism exists, and ADR 0010 does not let a prompt stand

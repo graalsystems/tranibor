@@ -54,6 +54,7 @@ from tranibor_core.subscription_credentials import refuse_in_environment as refu
 
 from .. import __version__
 from ..config import Settings, get_settings
+from ..content.address import keep_addresses_out_of_server_logs
 from ..db.session import dispose_engine, get_engine
 from ..errors import REQUEST_ID_PATTERN, install_error_handlers, internal_error
 from ..events import PostgresRelay
@@ -151,6 +152,8 @@ def create_app() -> FastAPI:
         title="Tranibor, the outposts' door", version=__version__, lifespan=lifespan, openapi_url=None
     )
     install_error_handlers(app)
+    # A page's address sent here by a misrouted host is no more this log's than the API's (ADR 0301).
+    keep_addresses_out_of_server_logs()
 
     @app.middleware("http")
     async def logged(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:

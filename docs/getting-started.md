@@ -21,6 +21,9 @@ When the console is ready, open **http://localhost:3000**. Development sign-in i
 with the demo administrator (`admin@choregos.local`): click *enter* and you land on the
 **demo project**, with one work item, `DEMO-1`, already waiting for your approval. Approve
 it, or send it back, from its page. A work item you create in the demo project runs the same way.
+Use `localhost`, for the console and for the API (`http://localhost:8000`), not `127.0.0.1`: that other name of
+the API is kept for the pages a model writes
+([the content host](deployment.md#the-content-host-where-a-page-written-by-a-model-runs-adr-0301)).
 
 A second project, **`sourcing-demo`** (open it from the project list), shows a trade's journey: a purchasing
 consultation with **three supplier offers** (a PDF, a Word file, a spreadsheet) already handed to a work

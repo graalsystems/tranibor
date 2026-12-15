@@ -154,6 +154,14 @@ export const fr: Messages = {
   "ask.source.tickets_waiting": "Tickets qui attendent une personne", // lang: fr-ok
   "ask.source.projects": "Vos projets", // lang: fr-ok
   "ask.source.workflows_found": "Workflows trouvés", // lang: fr-ok
+  "ask.source.tickets_found_in": "Tickets trouvés dans {project}", // lang: fr-ok
+  "ask.source.ticket_found": "Ticket trouvé : {key}", // lang: fr-ok
+  "ask.source.no_ticket_found": "Aucun ticket trouvé", // lang: fr-ok
+  "ask.source.no_ticket_found_in": "Aucun ticket trouvé dans {project}", // lang: fr-ok
+  "ask.source.tickets_waiting_in": "Tickets de {project} qui attendent une personne", // lang: fr-ok
+  "ask.source.workflows_in": "Workflows de {project}", // lang: fr-ok
+  "ask.source.workflow_found": "Workflow {workflow} du projet {project}", // lang: fr-ok
+  "ask.source.no_workflow_found": "Aucun workflow trouvé", // lang: fr-ok
   "ask.source.project": "Projet {project}", // lang: fr-ok
   "ask.source.workflow_of": "Fonctionnement de {project}", // lang: fr-ok
   "ask.source.changes_since": "Ce qui a changé depuis le {since}", // lang: fr-ok
