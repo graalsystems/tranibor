@@ -51,10 +51,19 @@ class PluginUpgrade(Dto):
     version: str | None = Field(default=None, min_length=1, max_length=128)
 
 
+class PluginHeldAgent(Dto):
+    """An agent whose new revision is saved and not in production: its conversation suites refuse it."""
+
+    agent: str
+    version: int
+    reason: str
+
+
 class PluginUpgradeResult(Dto):
     plugin: InstalledPlugin
     previous_version: str
     offered: list[str]
+    held: list[PluginHeldAgent]
 
 
 class PluginInstallPending(Dto):

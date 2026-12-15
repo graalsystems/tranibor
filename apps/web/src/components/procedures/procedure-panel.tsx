@@ -2,6 +2,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { ExternalLink } from "lucide-react";
 import Link from "next/link";
 import {
   useEffect,
@@ -11,6 +12,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { useDocsPageUrl } from "@/components/docs-link";
 import { MarkdownView } from "@/components/markdown-view";
 import { buttonClasses } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -81,24 +83,7 @@ export function ProcedurePanel({
 }) {
   const { t } = useMessages();
   const key = useId();
-  const targets = (
-    typeof target === "string" ? [target] : [...(target ?? [])]
-  ).filter(Boolean);
-  const found = useQuery({
-    queryKey: ["procedure-for", ...targets, cardHost ?? "", preset ?? ""],
-    queryFn: () => firstProcedure(targets, cardHost, preset),
-    enabled: !procedure && targets.length > 0,
-    staleTime: Infinity,
-    retry: false,
-  });
-  const id = procedure ?? found.data?.id;
-  const detail = useQuery({
-    queryKey: ["procedure", id],
-    queryFn: () => api.getProcedure(id!),
-    enabled: Boolean(id),
-    staleTime: Infinity,
-    retry: false,
-  });
+  const detail = useProcedure({ target, cardHost, preset, procedure });
   const open = useSyncExternalStore(
     subscribe,
     () => activeKey === key,
@@ -145,6 +130,41 @@ export function ProcedurePanel({
 }
 
 /**
+ * The procedure a form is filled with: what the panel shows, and what a form says under its fields. Both ask
+ * here, so a page reads it once.
+ */
+export function useProcedure({
+  target,
+  cardHost,
+  preset,
+  procedure,
+}: {
+  target?: string | readonly string[];
+  cardHost?: string;
+  preset?: string;
+  procedure?: string;
+}) {
+  const targets = (
+    typeof target === "string" ? [target] : [...(target ?? [])]
+  ).filter(Boolean);
+  const found = useQuery({
+    queryKey: ["procedure-for", ...targets, cardHost ?? "", preset ?? ""],
+    queryFn: () => firstProcedure(targets, cardHost, preset),
+    enabled: !procedure && targets.length > 0,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const id = procedure ?? found.data?.id;
+  return useQuery({
+    queryKey: ["procedure", id],
+    queryFn: () => api.getProcedure(id!),
+    enabled: Boolean(id),
+    staleTime: Infinity,
+    retry: false,
+  });
+}
+
+/**
  * The first candidate `GET /procedures?for=` has a procedure for: it answers an empty list when it has none,
  * which moves on to the next. An error stops the lookup, and the panel stays away.
  */
@@ -183,6 +203,7 @@ function Panel({
   useEffect(() => {
     ref.current?.scrollTo?.({ top: 0 });
   }, [procedure.id]);
+  const docs = useDocsPageUrl(procedure.docs_page);
   const links = allowedLinks(procedure);
   const values = Object.entries(procedure.values);
   const fields = Object.entries(procedure.fields);
@@ -193,11 +214,11 @@ function Panel({
       data-testid="procedure-panel"
       className={
         inline
-          ? "mt-3 basis-full border border-line p-3 text-sm"
+          ? "mt-3 min-w-0 basis-full rounded-md border border-line p-4 text-sm"
           : "raised fixed inset-x-0 bottom-0 z-40 max-h-[75dvh] overflow-y-auto border-t border-line p-4 text-sm shadow-raised xl:inset-y-0 xl:left-auto xl:right-0 xl:max-h-none xl:w-[26rem] xl:border-l xl:border-t-0"
       }
     >
-      <div className="space-y-4 break-words">
+      <div className="space-y-6 break-words">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <h2 id={titleId} className="text-base font-semibold text-ink">
@@ -210,6 +231,25 @@ function Panel({
                 reviewed: procedure.reviewed,
               })}
             </p>
+            {docs && (
+              <a
+                href={docs}
+                target="_blank"
+                rel="noreferrer"
+                data-testid="procedure-docs"
+                className="inline-flex items-center gap-1 underline"
+              >
+                {t("workflow.procedure.readOnSite")}
+                <ExternalLink
+                  aria-hidden
+                  className="size-3"
+                  strokeWidth={1.75}
+                />
+                <span className="sr-only">
+                  , {t("partsA.docsLink.newTab")}
+                </span>
+              </a>
+            )}
           </div>
           <button
             type="button"
@@ -234,10 +274,12 @@ function Panel({
           <section
             key={section.key}
             data-testid={`procedure-section-${section.key}`}
-            className="space-y-1"
+            className="space-y-3 border-t border-line pt-4"
           >
-            <h3 className="font-semibold text-ink">{section.title}</h3>
-            <MarkdownView text={section.markdown} links={links} />
+            <h3 className="text-base font-semibold text-ink">
+              {section.title}
+            </h3>
+            <MarkdownView text={section.markdown} links={links} prose />
           </section>
         ))}
         {fields.length > 0 && (

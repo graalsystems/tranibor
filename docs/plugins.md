@@ -667,7 +667,10 @@ dismisses it (`…/dismiss`); both are final, and both are on the installation p
 The suites of an installed assistant reach the gate: the installation registers its manifest's eval files, read
 from the installed plugin, plus the accepted cases (`services/installed_suites.py`). A `SuitePlayer` plays them.
 Production is then refused below a suite's threshold, whether the revision is released explicitly (409) or
-saved with `on_publish: stable` (production stays where it is).
+saved with `on_publish: stable` (production stays where it is). A plugin's upgrade publishes its agents' new
+revisions, so it plays these suites too: those of the version being installed, never those it replaces. A revision
+they refuse is saved and the previous one still answers; the upgrade succeeds and says it (`held`: the agent, its
+version and the reason, also in the console). Once the cause is fixed, release the version from the agent's page.
 
 **The default player.** With no player registered (`set_suite_player`: tests and CI register `scripted_player`
 on a scripted model) the platform's own plays each case through the prompt loop on the platform's model gateway
