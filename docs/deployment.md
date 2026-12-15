@@ -1588,6 +1588,89 @@ answers "All hosts are taken by other resources". That interaction, and whether 
 master whose TLS secret does not exist yet, are not proved by the chart's tests (no cluster): try one
 host on dev first.
 
+## The content host: where a page written by a model runs (ADR 0301)
+
+An `html` artifact is a page a model wrote, with its scripts, and a `mermaid` one is drawn by a script. They
+run in a frame of the console, and only from a host of their own, the **content host**. Nothing runs without
+one, and nothing else changes: an `html` artifact stays a download and a diagram stays text.
+
+**Why another host.** What a model writes follows what its sources told it, so the script of such a page is
+treated as hostile. The frame is the first wall: the page has no origin, no storage, and a policy that opens no
+connection. The host is the second, for the day the first one has a hole: the console's session cookie belongs
+to the console's host alone (it has no `Domain`), so a browser never sends it to the content host, and a page
+there is a stranger to the console and to the API.
+
+**Which name.** Best, a name on **another registrable domain** than the console's (`example-content.net` beside
+`app.example.com`): a browser then treats the two as different sites, which also covers what it decides per
+site (a cookie some other application of yours sets for all of `example.com`, the process a page runs in). A
+**sibling sub-domain** (`content.example.com`) is acceptable when that is what the deployment can have: the
+platform sets no cookie for a whole domain, and a test refuses one. Never the console's host, the API's, or
+one of them on another port: a browser sends a host's cookies to each of its ports.
+
+**What to provide**, for `https://content.example.com`:
+
+1. a **DNS** record for the name, to the same ingress as the API's;
+2. a **certificate** for it. `kind: ingress`: in the Secret `tranibor-content-tls` of the release's namespace,
+   which cert-manager fills when the Ingress carries your issuer's annotation. `kind: httproute`: on the
+   Gateway, with a listener whose hostname covers the name (a route cannot add a listener);
+3. the **value**:
+
+   ```yaml
+   global:
+     contentOrigin: https://content.example.com
+   tranibor-api:
+     contentRoute:                      # `ingress.kind: ingress` only
+       annotations:
+         cert-manager.io/cluster-issuer: letsencrypt
+       tlsSecretName: tranibor-content-tls
+   ```
+
+   | Value | Default | What it does |
+   | :-- | :-- | :-- |
+   | `global.contentOrigin` | `""` | the origin: `https://`, a lower-case DNS name, an optional port, nothing after it. Empty: no page runs |
+   | `tranibor-api.contentRoute.annotations` | `{}` | the annotations of the Ingress `tranibor-content`. The API Ingress's are **not** copied to it: give it your issuer's, and a rate limit if you want one |
+   | `tranibor-api.contentRoute.tlsSecretName` | `tranibor-content-tls` | the Secret of its certificate. Empty: no `tls` block, the controller's default certificate or a TLS terminated in front of it |
+
+The chart then renders one more object, `tranibor-content`, of the kind, class and gateway of the API's route
+(`tranibor-api.ingress`): the host to the API's Service for `/s`, `/p` and `/libs`, and no other path. It
+tells the API and the console the origin (`TRANIBOR_CONTENT_ORIGIN`): the API to know the host, the console
+to allow it, alone, in its policy's `frame-src`. Where the API's route is made outside the chart
+(`tranibor-api.ingress.enabled: false`), make this one too; the variables are set in both cases. The proxy in
+front must hand over `Host` as it received it: the API tells the content host by that header alone, and does
+not read `X-Forwarded-Host` for it.
+
+**What answers there.** The API's process, but none of its routes: the shell that frames a page (`/s/…`), the
+page (`/p/…`) and the scripts the platform serves to pages (`/libs/…`), by GET and HEAD. Everything else is a
+404, `/api`, `/mcp`, `/docs`, `/healthz` and `/metrics` included. No cookie is read or set, and nothing
+redirects. A page's address carries a token, and the API cuts it (`/s/{token}`) in all it writes: its log, its
+metrics and the server's own access line, however the process is started and whatever host the request came
+under. Your ingress writes a log of its own, where the address is whole: it opens the page for a few minutes,
+in its reader's session.
+Probes are not concerned: they use the pod's address.
+
+**What is refused.** The render fails, naming the value at fault, on an origin that is not one and on a host
+that is also the console's, the API's, a custom host, a run door, the outposts' door, the identity provider's
+(`global.oidc.issuer` or the embedded one), or under a wildcard of one of them. The API refuses to start on the
+same, from its own settings, and on plain `http` anywhere but `localhost` and `127.0.0.1`. A name is compared
+whatever its case, port and final dot. The chart cannot turn other letters into their `xn--` form, so once a
+content origin is declared it asks for that form in every host; the API converts them itself. Both also refuse a
+console address no policy can name (`global.publicUrl`, `TRANIBOR_PUBLIC_URL`): an IPv6 address, an underscore, a
+final dot. An organisation that claims the content host as
+its own (ADR 0175) is not served on it.
+
+**How to know.** `GET /api/v1/edition` says `"pages": {"available": true, "reason": null}`, or `false` and
+`no_content_origin`; the API logs `content_origin.declared` or `content_origin.none` when it starts. From
+outside, `curl -i https://content.example.com/healthz` answers 404 (the ingress's or the API's), and the same
+path on the API's host answers 200.
+
+**On a laptop** (`docker compose up`) there is nothing to do: the console is `http://localhost:3000` and the
+content origin is `http://127.0.0.1:8000`, the API's own listener under its other name. So call the API as
+`http://localhost:8000`: under `127.0.0.1:8000` it answers the three paths above and a 404 to the rest. Open
+the console as `localhost` as well. At `http://127.0.0.1:3000` it still answers, but a sign-in there ends on
+`localhost`, its changes are refused as another origin's (as before), and it can frame no page. A personal
+installation ([personal](personal.md)) is reached as `127.0.0.1`, so it has no second name to give: it
+declares none and runs no page.
+
 ## Outposts (ADRs 0147-0149)
 
 An outpost is a place an organisation's administrator enrols, which only dials out to the platform
@@ -3234,6 +3317,19 @@ value>` on the first model call. Nothing said the key had never resolved.
 
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
+
+## Upgrading past 0.32.5: a deployment may declare a content origin
+
+([ADR 0301](adr/0301-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md), S95-14.)
+One optional value, `global.contentOrigin` (`TRANIBOR_CONTENT_ORIGIN`), names the host a page written by a
+model is served from: [The content host](#the-content-host-where-a-page-written-by-a-model-runs-adr-0301).
+Left empty, the chart renders what it rendered before and no pod restarts for it.
+
+| What | What happens | What to do |
+| :-- | :-- | :-- |
+| Pages (`html`) and diagrams (`mermaid`) | Nothing runs yet, declared or not: this version ships the host and its walls, the viewer follows (S95-15). Without the origin they will stay a download and a text. | Choose a name, its DNS record and its certificate now if you want pages when they come. |
+| `docker compose up` | The API answers under `127.0.0.1:8000` as the content host: three paths, and a 404 to the rest. | Call it as `http://localhost:8000`, the address the documentation has always given. A health check of yours inside the API's container uses `localhost` too. |
+| `global.extraEnv` | `TRANIBOR_CONTENT_ORIGIN` there fails the render: the route and the console need it as well. | Set `global.contentOrigin`. |
 
 ## Upgrading past 0.32.5: the release train is deprecated
 

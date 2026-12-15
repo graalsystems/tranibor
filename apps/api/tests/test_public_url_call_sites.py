@@ -34,7 +34,15 @@ PER_ORGANISATION = {
 #: The instance's: an identity provider, a provider or the forge registered ONE address, a cookie or an
 #: origin is the instance's, or the page is not about one organisation.
 INSTANCE = {
-    "apps/api/src/tranibor_api/config.py": (3, "the setting itself, its https check"),
+    "apps/api/src/tranibor_api/config.py": (
+        5,
+        "the setting itself, its https check, a host the content origin may not take and who may frame it "
+        "(ADR 0301)",
+    ),
+    "apps/api/src/tranibor_api/content/host.py": (
+        1,
+        "who may frame a refusal: it knows no page, so no organisation (ADR 0301)",
+    ),
     "apps/api/src/tranibor_api/internal_api_guard.py": (3, "the guard's own hosts (public by declaration)"),
     "apps/api/src/tranibor_api/origin_guard.py": (
         2,

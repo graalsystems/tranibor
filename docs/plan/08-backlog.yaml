@@ -5300,6 +5300,14 @@ stories:
     size: S
     depends_on: [S63-71]
     notes: "Amends ADR 0114. `context.restricted_bases_read`; the filed ticket's body is in words, not a JSON block."
+  - id: S63-144
+    title: "fix(api,web): every source of an answer opens a page, and an answer's details arrive without a reload"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-140]
+    notes: "A search's source says what it found and opens it, never the words searched (ADR 0235 §5); the console reads the conversation again until `turn.usage` is written."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64

@@ -35,10 +35,48 @@ def _emitted() -> list[tuple[str, dict[str, str]]]:
                 titled = _list_title(tool, structured, arguments, "https://c")
                 if titled is not None:
                     out.append((titled[0], titled[1]))
+    ticket = {"key": "REC-13", "console_url": "https://c/p/billing-api/items/w1"}
+    flow = {"project": "northwind:billing-api", "project_name": "Billing API", "name": "delivery"}
+    for tool, structured in (
+        ("search_work_items", {"work_items": [ticket]}),
+        ("search_work_items", {"work_items": [ticket, ticket]}),
+        ("search_work_items", {"project_name": "Billing API", "work_items": [ticket, ticket]}),
+        ("list_workflows", {"workflows": [flow]}),
+        ("list_workflows", {"workflows": [flow, flow]}),
+        ("list_workflows", {"workflows": [flow, {**flow, "project": "northwind:ledger"}]}),
+    ):
+        titled = _list_title(tool, structured, {}, "https://c")
+        assert titled is not None
+        out.append((titled[0], titled[1]))
     for structured in ({"stage": "triage", "status": "succeeded"}, {"status": "failed"}, {}):
         phrase, params = _run_title(structured)
         out.append((phrase, params))
     return out
+
+
+def test_every_list_read_opens_a_page_of_the_console() -> None:
+    """S63-144 (seen in production 2026-12-14): four sources of seven had no link, the searches among them."""
+    for tool in TOOLS:
+        page = "https://c/p/billing-api" if tool in ("project_overview", "describe_workflow") else ""
+        structured = {"project_name": "Billing API", **({"console_url": page} if page else {})}
+        titled = _list_title(tool, structured, {}, "https://c")
+        assert titled is not None and titled[2].startswith("https://c/"), (tool, titled)
+
+
+def test_a_search_opens_what_it_found_and_a_restricted_ticket_is_not_counted() -> None:
+    ticket = {"key": "REC-13", "console_url": "https://c/p/billing-api/items/w1"}
+    hidden = {"key": "REC-14", "console_url": "https://c/p/billing-api/items/w2", "restricted": True}
+    scope = {"project_name": "Billing API", "console_url": "https://c/p/billing-api/items"}
+
+    def titled(**structured: object) -> object:
+        return _list_title("search_work_items", structured, {}, "https://c")
+
+    found = ("ask.source.ticket_found", {"key": "REC-13"}, ticket["console_url"])
+    assert titled(**scope, work_items=[ticket]) == found
+    assert titled(**scope, work_items=[ticket, hidden]) == found
+    none = ("ask.source.no_ticket_found_in", {"project": "Billing API"}, scope["console_url"])
+    assert titled(**scope, work_items=[hidden]) == none
+    assert titled(work_items=[]) == ("ask.source.no_ticket_found", {}, "https://c/projects")
 
 
 def test_a_run_is_titled_by_its_stage_and_its_status_code() -> None:

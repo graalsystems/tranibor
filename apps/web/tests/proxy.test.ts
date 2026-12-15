@@ -45,6 +45,50 @@ describe("the content security policy (S21-05)", () => {
   });
 });
 
+describe("the content origin in the policy (S95-14, ADR 0301 point 3)", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  const without = ["'self'", "blob:"];
+
+  it("frames nothing more when the deployment declares no content origin", async () => {
+    expect((await directives()).get("frame-src")).toEqual(without);
+    vi.stubEnv("TRANIBOR_CONTENT_ORIGIN", "");
+    expect((await directives()).get("frame-src")).toEqual(without);
+  });
+
+  it("adds the declared origin to frame-src, and to no other directive", async () => {
+    const before = await directives();
+    vi.stubEnv("TRANIBOR_CONTENT_ORIGIN", "https://content.example.com");
+    const after = await directives();
+    expect(after.get("frame-src")).toEqual([...without, "https://content.example.com"]);
+    for (const [name, values] of after) {
+      if (name === "frame-src" || name === "script-src") continue;
+      expect(values, name).toEqual(before.get(name));
+    }
+    expect(after.get("script-src")!.join(" ")).not.toContain("content.example.com");
+  });
+
+  it("reads it at each request, with a port too", async () => {
+    vi.stubEnv("TRANIBOR_CONTENT_ORIGIN", "http://127.0.0.1:8000");
+    expect((await directives()).get("frame-src")).toEqual([...without, "http://127.0.0.1:8000"]);
+  });
+
+  it.each(["https://a.example; script-src *", "*", "https://a.example/x", "https:", "javascript:alert(1)", "https://a.example https://b.example"])(
+    "leaves out what is not an origin: %s",
+    async (value) => {
+      vi.stubEnv("TRANIBOR_CONTENT_ORIGIN", value);
+      expect((await directives()).get("frame-src")).toEqual(without);
+    },
+  );
+
+  it("never lets the embedded component's page frame it", async () => {
+    vi.stubEnv("TRANIBOR_CONTENT_ORIGIN", "https://content.example.com");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ embed_origins: ["https://app.northwind.test"] })));
+    expect((await directives("/embed/assistants/northwind/coach")).get("frame-src")).toEqual(without);
+    vi.unstubAllGlobals();
+  });
+});
+
 describe("the embedded component's frame-ancestors (S63-12)", () => {
   afterEach(() => vi.unstubAllGlobals());
 
