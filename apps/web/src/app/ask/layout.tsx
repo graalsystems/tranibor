@@ -14,7 +14,8 @@ import { useMessages } from "@/lib/i18n";
  * closed by a choice, Escape or the backdrop. Ctrl+Shift+O (Cmd+Shift+O) opens a new discussion from anywhere in
  * Ask. On a small screen an open discussion takes the whole width; its head also links back to the list (S63-91).
  * At every width the open discussion fills the height under the top bar, so its box rests at the bottom of the
- * window even when the discussion is short (S63-91).
+ * window even when the discussion is short (S63-91). While an artifact is previewed on the right (ADR 0295), the list
+ * gives its room to the discussion, except on a very wide screen.
  */
 export default function AskLayout({ children }: { children: ReactNode }) {
   const { t } = useMessages();
@@ -43,9 +44,9 @@ export default function AskLayout({ children }: { children: ReactNode }) {
     // Below, a column at least as tall: the discussion takes what the drawer's bar leaves.
     <div
       data-full-width
-      className="-mt-8 -mb-8 flex min-h-[calc(100dvh-3rem)] flex-col lg:grid lg:h-[calc(100dvh-3rem)] lg:grid-cols-[17.5rem_minmax(0,1fr)] lg:gap-6"
+      className="group/ask -mt-8 -mb-8 flex min-h-[calc(100dvh-3rem)] flex-col lg:grid lg:h-[calc(100dvh-3rem)] lg:grid-cols-[17.5rem_minmax(0,1fr)] lg:gap-6 lg:max-[1799px]:has-[[data-artifact-preview]]:grid-cols-[minmax(0,1fr)]"
     >
-      <aside className="hidden min-h-0 py-4 lg:flex lg:flex-col">
+      <aside className="hidden min-h-0 py-4 lg:flex lg:flex-col lg:max-[1799px]:group-has-[[data-artifact-preview]]/ask:hidden">
         <DiscussionSidebar selected={selected} />
       </aside>
       <div className="flex items-center gap-1 border-b border-line py-2 lg:hidden">

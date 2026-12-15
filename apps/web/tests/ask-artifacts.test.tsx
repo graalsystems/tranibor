@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * The artifacts an answer wrote (S95-03, ADR 0295 §4 and §5): their cards, and the preview beside the discussion,
+ * with the versions the server numbered, the export in the viewers, the source and the downloads.
+ */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AskThread } from "@/components/ask/ask-thread";
+import { ConversationView } from "@/components/assistants/conversation-view";
+import { SIDE_PANEL_WIDTH_VAR } from "@/components/side-panel";
+import { ApiError } from "@/lib/api";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/ask/c1" }));
+vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind", me: { memberships: [] } }) }));
+
+const mocks = vi.hoisted(() => ({
+  conversation: vi.fn(),
+  conversationActions: vi.fn(),
+  artifact: vi.fn(),
+  artifactExport: vi.fn(),
+  myAssistants: vi.fn(),
+  streamTurn: vi.fn(),
+}));
+vi.mock("@/lib/assistants-api", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/assistants-api")>();
+  return { ...real, assistantsApi: { ...real.assistantsApi, ...mocks }, streamTurn: mocks.streamTurn };
+});
+
+const written = (id: string, version = 1, title = "Plan", layout = "document") => ({ id, name: title.toLowerCase(), title, version, layout });
+const answer = (...artifacts: unknown[]) => ({ role: "assistant", content: "Here it is.", artifacts });
+const discussion = (...answers: unknown[]) => ({
+  id: "c1",
+  title: "Plan",
+  agent: "ask",
+  status: "open",
+  messages: answers.flatMap((a) => [{ role: "user", content: "Write it" }, a]),
+});
+/** The head as `GET /artifacts/{id}` gives it: its versions, the newest first, numbered by the server. */
+const head = (id: string, ...versions: number[]) => ({
+  id,
+  name: "plan",
+  title: "Plan",
+  layout: "document",
+  origin: "c1",
+  version: versions[0],
+  created_at: "2026-12-13T08:00:00Z",
+  updated_at: "2026-12-13T08:00:00Z",
+  versions: { items: versions.map((version) => ({ name: "plan", type: "markdown", kind: "markdown", media_type: "text/markdown", version })), meta: { has_more: false } },
+});
+
+const OFFICE = { pptx: "deck.pptx", docx: "memo.docx", xlsx: "book.xlsx" } as const;
+const fixture = (name: string): ArrayBuffer => {
+  const data = readFileSync(join(__dirname, "fixtures/office", name));
+  return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
+};
+/** What the Word viewer shows of `memo.docx`, and the PowerPoint viewer of `deck.pptx`. */
+const memo = async (opened: HTMLElement) => within(await within(opened).findByTestId("office-docx")).getByRole("heading", { level: 1, name: "Board memo" });
+
+function view() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <ConversationView id="c1" />
+    </QueryClientProvider>,
+  );
+  return { again: () => client.invalidateQueries({ queryKey: ["conversation", "c1"] }) };
+}
+const wide = (matches: boolean) => vi.stubGlobal("matchMedia", () => ({ matches, addEventListener: () => {}, removeEventListener: () => {} }));
+const panel = (name = "Preview of Plan") => screen.findByRole("complementary", { name });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  wide(true);
+  mocks.conversationActions.mockResolvedValue({ items: [] });
+  mocks.myAssistants.mockResolvedValue({ items: [] });
+  mocks.artifact.mockImplementation(async (id: string) => head(id, 2, 1));
+  // The export is a real Office file, as the API lays one out: the panel hands it to the viewers a ticket uses.
+  mocks.artifactExport.mockImplementation(async (id: string, version: number, format: keyof typeof OFFICE | "md") =>
+    format === "md" ? new Blob([`# Source of ${id} v${version}`], { type: "text/markdown" }) : new Blob([fixture(OFFICE[format])]),
+  );
+  URL.createObjectURL = vi.fn(() => "blob:local/1");
+  URL.revokeObjectURL = vi.fn();
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("the artifacts an answer wrote", () => {
+  it("are one card each under it, with what they are and a download that needs no preview", () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AskThread id="c1" conversation={discussion(answer(written("a1", 2, "Deck", "slides"))) as never} />
+      </QueryClientProvider>,
+    );
+    const cards = screen.getByRole("list", { name: "Documents written" });
+    expect(cards).toHaveTextContent("Slides · version 2");
+    const download = within(cards).getByRole("link", { name: "Download Deck as PPTX" });
+    expect(download).toHaveAttribute("href", expect.stringMatching(/\/artifacts\/a1\/versions\/2\/export$/));
+    expect(download).toHaveAttribute("download", "Deck.pptx");
+    expect(within(cards).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("open beside the discussion, which stays in use; Escape closes and gives the focus back", async () => {
+    mocks.conversation.mockResolvedValue(discussion(answer(written("a1"))));
+    mocks.artifact.mockImplementation(async (id: string) => head(id, 1));
+    view();
+    const card = await screen.findByRole("button", { name: "Preview Plan, version 1" });
+    expect(screen.queryByRole("complementary", { name: /Preview/ })).not.toBeInTheDocument();
+    expect(mocks.artifactExport).not.toHaveBeenCalled();
+    card.focus();
+    fireEvent.click(card);
+    const opened = await panel();
+    // The default export of a document, read by the viewer a ticket's docx is read by.
+    expect(await memo(opened)).toBeInTheDocument();
+    expect(mocks.artifactExport).toHaveBeenCalledWith("a1", 1, "docx");
+    expect(opened).toContainElement(document.activeElement as HTMLElement);
+    expect(document.documentElement.style.getPropertyValue(SIDE_PANEL_WIDTH_VAR)).toBe("560px");
+    expect(screen.getByLabelText("Message")).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Plan, version 1, shown in the preview" })).toBe(card);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("complementary", { name: /Preview/ })).not.toBeInTheDocument();
+    expect(card).toHaveFocus();
+  });
+
+  it("open by themselves when just written, without taking the focus, and only where there is room", async () => {
+    mocks.conversation.mockResolvedValue(discussion(answer()));
+    const { again } = view();
+    const box = await screen.findByLabelText("Message");
+    await screen.findByText("Here it is.");
+    box.focus();
+    mocks.conversation.mockResolvedValue(discussion(answer(), answer(written("a1"))));
+    await again();
+    await panel();
+    expect(box).toHaveFocus();
+
+    // An edit while the panel is open: the next version takes the view, and the versions are read again.
+    mocks.conversation.mockResolvedValue(discussion(answer(), answer(written("a1")), answer(written("a1", 2))));
+    await again();
+    await waitFor(() => expect(mocks.artifactExport).toHaveBeenLastCalledWith("a1", 2, "docx"));
+    expect(await memo(await panel())).toBeInTheDocument();
+    expect(mocks.artifact).toHaveBeenCalledTimes(2);
+    expect(box).toHaveFocus();
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    wide(false);
+    mocks.conversation.mockResolvedValue(discussion(answer(), answer(written("a1")), answer(written("a1", 2)), answer(written("a2", 1, "Other"))));
+    await again();
+    await screen.findByRole("button", { name: "Preview Other, version 1" });
+    expect(screen.queryByRole("complementary", { name: /Preview/ })).not.toBeInTheDocument();
+  });
+
+  it("list the versions the server numbered, whatever the answers of this page name", async () => {
+    // One answer names version 3; the server holds 3, 2 and 1 (an earlier answer is gone, or was never loaded).
+    mocks.conversation.mockResolvedValue(discussion(answer(written("a1", 3), written("x", 1, "Other"))));
+    mocks.artifact.mockImplementation(async (id: string) => head(id, 3, 2, 1));
+    view();
+    fireEvent.click(await screen.findByRole("button", { name: "Preview Plan, version 3" }));
+    const opened = await panel();
+    const versions = within(opened).getByLabelText("Version");
+    await waitFor(() => expect(within(versions).getAllByRole("option").map((o) => o.textContent)).toEqual(["Version 3 (latest)", "Version 2", "Version 1"]));
+    expect(mocks.artifact).toHaveBeenCalledWith("a1");
+    expect(versions).toHaveDisplayValue("Version 3 (latest)");
+    await memo(opened);
+    expect(mocks.artifactExport).toHaveBeenLastCalledWith("a1", 3, "docx");
+    fireEvent.change(versions, { target: { value: "1" } });
+    await waitFor(() => expect(mocks.artifactExport).toHaveBeenLastCalledWith("a1", 1, "docx"));
+    expect(versions).toHaveDisplayValue("Version 1");
+    expect(await memo(opened)).toBeInTheDocument();
+  });
+
+  it("show the source in a second tab and offer the downloads of the version in view", async () => {
+    mocks.conversation.mockResolvedValue(discussion(answer(written("a1", 2, "Deck", "slides"))));
+    view();
+    fireEvent.click(await screen.findByRole("button", { name: "Preview Deck, version 2" }));
+    const opened = await panel("Preview of Deck");
+    expect(await within(opened).findByTestId("office-pptx")).toHaveTextContent("Quarterly business review");
+    expect(mocks.artifactExport).toHaveBeenCalledWith("a1", 2, "pptx");
+    expect(within(opened).getByRole("tab", { name: "Preview" })).toHaveAttribute("aria-selected", "true");
+    const links = ["PPTX", "DOCX", "MD"].map((format) => within(opened).getByRole("link", { name: `Download Deck as ${format}` }));
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(
+      ["pptx", "docx", "md"].map((format) => expect.stringMatching(new RegExp(`/artifacts/a1/versions/2/export\\?format=${format}$`))),
+    );
+    expect(links.map((link) => link.getAttribute("download"))).toEqual(["Deck.pptx", "Deck.docx", "Deck.md"]);
+    expect(within(opened).queryByRole("link", { name: /XLSX/ })).not.toBeInTheDocument();
+
+    fireEvent.click(within(opened).getByRole("tab", { name: "Source" }));
+    expect(await within(opened).findByRole("heading", { name: "Source of a1 v2" })).toBeInTheDocument();
+    expect(within(opened).queryByTestId("office-pptx")).not.toBeInTheDocument();
+    expect(mocks.artifactExport).toHaveBeenLastCalledWith("a1", 2, "md");
+    expect(within(opened).getByRole("tab", { name: "Source" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("say why one cannot be read, and close when it is erased", async () => {
+    mocks.conversation.mockResolvedValue(discussion(answer(written("a1"))));
+    mocks.artifactExport.mockRejectedValue(new ApiError(404, { title: "Not found", detail: "Artifact a1" }));
+    const { again } = view();
+    fireEvent.click(await screen.findByRole("button", { name: "Preview Plan, version 1" }));
+    expect(await within(await panel()).findByText(/It could not be read/)).toBeInTheDocument();
+    // Erased: the server no longer puts it under any answer.
+    mocks.conversation.mockResolvedValue(discussion(answer()));
+    await again();
+    await waitFor(() => expect(screen.queryByRole("complementary", { name: /Preview/ })).not.toBeInTheDocument());
+  });
+});

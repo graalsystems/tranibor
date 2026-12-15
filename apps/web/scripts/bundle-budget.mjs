@@ -155,7 +155,9 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // 2026-12-14 (T-1 merged with main at d2abc7602): 4110 -> 4130 kB, the 20 kB main added to its own budget above. The
 // build measures 4109 kB: the subscription card and the connector's repository screens came with main. No new
 // dependency in this merge.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4130);
+// 2026-12-14 (S95-03, ADR 0293 and 0295): 4130 -> 4150 kB. 4129 measured on the merge with main: the artifact cards
+// and the preview panel of Ask, on the viewers already shipped, with their messages. No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4150);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

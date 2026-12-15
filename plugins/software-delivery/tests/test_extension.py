@@ -72,7 +72,8 @@ def test_the_entry_point_is_declared_under_the_plugin_s_name() -> None:
 
 
 def test_the_twelve_are_the_plugin_s_and_the_core_registers_none_of_them() -> None:
-    assert set(GATES) == set(PLUGIN_GATES) and len(GATES) == 12
+    # The thirteenth reads a GitOps provider, through its own provider (ADR 0302, `gitops_sync.py`).
+    assert set(GATES) | {"applications_healthy"} == set(PLUGIN_GATES) and len(GATES) == 12
     for name in GATES:
         assert gate_plugin(name) == NAME, name
     source = CORE_GATES.read_text(encoding="utf-8")

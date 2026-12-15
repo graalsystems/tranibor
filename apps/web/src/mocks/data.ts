@@ -4149,6 +4149,53 @@ const mockDiscussions = [
   retention_days: 30,
 }));
 
+/**
+ * The artifact the demo's Ask wrote in `c-release-notes` (S95-03, ADR 0295): a Markdown document in two versions,
+ * the second from one edited passage. Its Office exports are the demo's sample files, not a layout of this text.
+ */
+const MOCK_NOTES_V1 = "# Release notes 0.31\n\n## What is new\n\n- Ask writes documents, previewed beside the discussion.\n- A work item's artifacts open in the same viewers.\n\n## Upgrading\n\nNo migration to run by hand.\n";
+const MOCK_NOTES_V2 = MOCK_NOTES_V1.replace("No migration to run by hand.", "One migration runs at start-up; nothing to do by hand.");
+const MOCK_NOTES_SOURCE: Record<number, string> = { 1: MOCK_NOTES_V1, 2: MOCK_NOTES_V2 };
+const MOCK_NOTES_ID = "a-release-notes";
+const mockNotesVersion = (version: number, minutesAgo: number): Artifact => ({
+  ...artifactOf("release-notes-0-31", version, "markdown", "markdown", "text/markdown", MOCK_NOTES_SOURCE[version]!.length, "assistant:c-release-notes", "", minutesAgo),
+  produced_by: { run_id: "assistant:c-release-notes", stage: null, attempt: null, agent: null, agent_version: null },
+});
+const mockNotes = {
+  id: MOCK_NOTES_ID,
+  name: "release-notes-0-31",
+  title: "Release notes 0.31",
+  layout: "document" as const,
+  origin: "c-release-notes",
+  version: 2,
+  type: "markdown",
+  media_type: "text/markdown",
+  size: MOCK_NOTES_V2.length,
+  created_at: iso(60 * 50),
+  updated_at: iso(60 * 49),
+  versions: { items: [mockNotesVersion(2, 60 * 49), mockNotesVersion(1, 60 * 50)], meta: { has_more: false } },
+};
+const mockNotesMessages = [
+  { role: "user", content: "Draft the release notes for 0.31 as a document." },
+  { role: "assistant", content: "The notes are written: what is new, and how to upgrade.", response: 1, artifacts: [{ id: MOCK_NOTES_ID, name: mockNotes.name, title: mockNotes.title, version: 1, layout: mockNotes.layout }] },
+  { role: "user", content: "Say that one migration runs at start-up." },
+  { role: "assistant", content: "Done: the Upgrading section now says so.", response: 2, artifacts: [{ id: MOCK_NOTES_ID, name: mockNotes.name, title: mockNotes.title, version: 2, layout: mockNotes.layout }] },
+];
+
+/** A version of the demo's artifact as a file: its Markdown for `md`, a sample Office file otherwise. */
+export async function mockArtifactExport(id: string, version: number, format?: string): Promise<Blob> {
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  const source = id === MOCK_NOTES_ID ? MOCK_NOTES_SOURCE[version] : undefined;
+  if (source === undefined) {
+    const { ApiError } = await import("@/lib/api");
+    throw new ApiError(404, { title: "Not found", detail: `Artifact ${id}@${version}` });
+  }
+  if (format === "md") return new Blob([source], { type: "text/markdown" });
+  if (format === "pptx") return new Blob([fromBase64(DECK)], { type: PPTX_TYPE });
+  if (format === "xlsx") return new Blob([fromBase64(WORKBOOK)], { type: XLSX_TYPE });
+  return new Blob([fromBase64(MEMO)], { type: DOCX_TYPE });
+}
+
 export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<T> {
   const method = (init.method ?? "GET").toUpperCase();
   await new Promise((resolve) => setTimeout(resolve, 40));
@@ -4283,8 +4330,10 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   const myDiscussion = /^\/me\/conversations\/([^/]+)$/.exec(bare);
   if (method === "GET" && myDiscussion) {
     const found = mockDiscussions.find((d) => d.id === myDiscussion[1]);
-    if (found) return structuredClone({ ...found, messages: [] }) as T;
+    if (found) return structuredClone({ ...found, messages: found.id === mockNotes.origin ? mockNotesMessages : [] }) as T;
   }
+  // The artifact a discussion's answers wrote (S95-03): its head and the versions the server numbered.
+  if (method === "GET" && bare === `/artifacts/${MOCK_NOTES_ID}`) return structuredClone(mockNotes) as T;
   // The secrets a plugin's server asks of each member (ADR 0278): the demo's server asks one, never shows it.
   if (method === "GET" && bare === "/me/connector-secrets") {
     return structuredClone({

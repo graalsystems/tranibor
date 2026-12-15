@@ -17,6 +17,8 @@ export type SlideParagraph = {
   /** A multiple of the font size, as PowerPoint's percentage spacing; single spacing is about 1.2. */
   lineHeight: number;
 };
+/** One cell of a table: its text and the colour behind it. */
+export type SlideCell = { paragraphs: SlideParagraph[]; fill?: string };
 export type SlideShape = {
   x: number;
   y: number;
@@ -33,7 +35,7 @@ export type SlideShape = {
   /** `wrap="none"`: the text keeps to one line per paragraph. */
   noWrap?: boolean;
   paragraphs: SlideParagraph[];
-  table?: SlideParagraph[][][];
+  table?: SlideCell[][];
   chart?: boolean;
 };
 export type Slide = { background?: string; backgroundImage?: string; shapes: SlideShape[] };
@@ -284,7 +286,10 @@ class SlideReader {
     if (!table) return { ...placed, paragraphs: [], chart: true };
     const styles = [child(child(this.master?.root, "txStyles"), "otherStyle")];
     const rows = children(table, "tr").map((row) =>
-      children(row, "tc").map((cell) => this.paragraphs(child(cell, "txBody"), styles, false)),
+      children(row, "tc").map((cell) => ({
+        paragraphs: this.paragraphs(child(cell, "txBody"), styles, false),
+        fill: colorOf(child(child(cell, "tcPr"), "solidFill"), this.theme),
+      })),
     );
     return { ...placed, paragraphs: [], table: rows };
   }

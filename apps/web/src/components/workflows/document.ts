@@ -67,6 +67,7 @@ export type ReadTransition = {
     justification?: string;
     params?: Record<string, unknown>;
     effects?: unknown[];
+    approval?: { approvers?: { role?: string }[] } | null;
   } | null;
   spawn?: Record<string, unknown> | null;
 };

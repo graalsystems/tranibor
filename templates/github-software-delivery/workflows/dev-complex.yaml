@@ -1,6 +1,6 @@
 # A feature, or anything that is not small: the same chain as `dev-simple`, with three human decisions:
-# the specification (product owners), the pull request (maintainers) and production (release captains,
-# through the train: ADR 0041).
+# the specification (product owners), the pull request (maintainers) and production (a release captain
+# says when, and the deployment is approved on its plan: ADR 0302).
 #
 # The change documents itself: after the tests, the docs writer updates the documentation from the diff
 # and the `docs_updated` guarantee checks that a documentation file really changed. The writer stays
@@ -10,13 +10,13 @@
 #
 # A refusal sends the work back with its reason (`human_feedback`). A red CI after the pull request
 # approval goes to the fixer, then the pull request asks for approval again: what changed was not seen.
-# Staging first, with no approval; production next, under the captain.
+# No agent deploys: the platform does, what was approved.
 apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: dev-complex
-  version: 3
-  description: "A feature or a large change: specification approved by a product owner, plan, implementation, tests, documentation, agent and security reviews, release notes, pull request approved by a maintainer, staging, production approved by a release captain, production check."
+  version: 4
+  description: "A feature or a large change: specification approved by a product owner, plan, implementation, tests, documentation, agent and security reviews, release notes, pull request approved by a maintainer, deployment with Argo CD approved on its plan, production check."
 initial: inbox
 actors:
   triager: { type: agent, role: triage, agent: triager, model: "profile:cheap" }
@@ -30,7 +30,7 @@ actors:
   responder: { type: agent, role: address_review, agent: review-responder, model: "profile:standard", needs: [scm] }
   notes_writer: { type: agent, role: release_notes, agent: release-notes-writer, model: "profile:cheap", needs: [scm] }
   ci_fixer: { type: agent, role: fix_ci, agent: ci-fixer, model: "profile:standard", needs: [scm] }
-  prod_verifier: { type: agent, role: verify_prod, agent: prod-verifier, model: "profile:standard", needs: [cd] }
+  prod_verifier: { type: agent, role: verify_prod, agent: prod-verifier, model: "profile:standard" }
   platform: { type: system }
   product_owners: { type: human, group: product-owners, sla_hours: 24 }
   maintainers: { type: human, group: maintainers, sla_hours: 24 }
@@ -51,8 +51,8 @@ states:
   awaiting_pr_approval: { display: Pull request to approve, kind: wait, tracker: { status: In review } }
   pr_approved: { display: Pull request approved, tracker: { status: In review } }
   fixing_ci: { display: Fixing the CI, tracker: { status: In progress } }
-  integrated: { display: Merged, tracker: { status: Merged } }
-  staged: { display: In staging, tracker: { status: Staging } }
+  integrated: { display: "Merged, to deploy", kind: wait, tracker: { status: Merged } }
+  releasing: { display: Deploying, tracker: { status: Merged } }
   live: { display: In production, production: true, tracker: { status: Deployed } }
   verified: { display: Verified in production, terminal: true, tracker: { status: Done } }
   needs_human: { display: Needs a human, kind: wait, tracker: { status: Blocked } }
@@ -166,18 +166,27 @@ transitions:
     repairs: ci_failed
     gates: [scope_respected, no_secrets]
     on_fail: { to: fixing_ci, max_attempts: 2, escalate_to: needs_human }
-  - id: t-stage
+  # The change is merged; what deploys it (an image, a commit in the GitOps repository) comes after. A
+  # release captain says when, and the deployment itself is approved on its plan (ADR 0302).
+  - id: t-ready
     from: integrated
-    to: staged
-    via: release_train
-    train: { env: staging }
-    timeout_hours: 72
-  - id: t-release
-    from: staged
-    to: live
-    via: release_train
-    train: { env: prod, approval: captain }
+    to: releasing
+    by: captain
     timeout_hours: 96
+  - id: t-release
+    from: releasing
+    to: live
+    by: platform
+    action:
+      kind: delivery.deploy
+      title: "Deploy {{ work_item.key }}: {{ work_item.title }}"
+      effects:
+        - effect: gitops.sync
+      approval: { approvers: [{ role: approver }] }
+    gates: [applications_healthy]
+    timeout_hours: 24
+    on_reject: integrated
+    on_fail: { to: integrated, max_attempts: 3, escalate_to: needs_human }
   - id: t-verify-prod
     from: live
     to: verified

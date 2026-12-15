@@ -240,6 +240,10 @@ export const fr: Messages = {
   "ask.step.get_pending_decision.done": "Décision lue", // lang: fr-ok
   "ask.step.draft_decision.doing": "Préparation de votre réponse", // lang: fr-ok
   "ask.step.draft_decision.done": "Votre réponse est préparée", // lang: fr-ok
+  "ask.step.write_artifact.doing": "Rédaction de {what}", // lang: fr-ok
+  "ask.step.write_artifact.done": "{what} : rédigé", // lang: fr-ok
+  "ask.step.edit_artifact.doing": "Modification de {what}", // lang: fr-ok
+  "ask.step.edit_artifact.done": "{what} : modifié", // lang: fr-ok
   "ask.step.run_task.doing": "Démarrage de la tâche", // lang: fr-ok
   "ask.step.run_task.done": "Tâche lancée", // lang: fr-ok
   "ask.step.launch_status.doing": "Vérification de ce qui a été lancé", // lang: fr-ok
@@ -346,6 +350,23 @@ export const fr: Messages = {
   "ask.imageClose": "Fermer l'image", // lang: fr-ok
   "ask.imagesOfMessage": "{n} images jointes", // lang: fr-ok
   "ask.imageUnnamed": "Image",
+  "ask.artifacts": "Documents rédigés", // lang: fr-ok
+  "ask.artifactPreview": "Aperçu de {name}, version {n}", // lang: fr-ok
+  "ask.artifactPreviewed": "{name}, version {n}, affiché dans l’aperçu", // lang: fr-ok
+  "ask.artifactDownload": "Télécharger {name} en {format}", // lang: fr-ok
+  "ask.artifactPanel": "Aperçu de {name}", // lang: fr-ok
+  "ask.artifactMeta": "{layout} · version {n}", // lang: fr-ok
+  "ask.artifactLayout.slides": "Diapositives", // lang: fr-ok
+  "ask.artifactLayout.document": "Document", // lang: fr-ok
+  "ask.artifactLayout.sheet": "Feuille de calcul", // lang: fr-ok
+  "ask.artifactVersion": "Version", // lang: fr-ok
+  "ask.artifactVersionN": "Version {n}", // lang: fr-ok
+  "ask.artifactVersionLatest": "Version {n} (la dernière)", // lang: fr-ok
+  "ask.artifactTabs": "Ce qui est affiché", // lang: fr-ok
+  "ask.artifactTab.preview": "Aperçu", // lang: fr-ok
+  "ask.artifactTab.source": "Source", // lang: fr-ok
+  "ask.artifactLoading": "Chargement…", // lang: fr-ok
+  "ask.artifactUnavailable": "Lecture impossible : {reason}", // lang: fr-ok
   "next.dead.title": "Arrêté par une erreur", // lang: fr-ok
   "next.dead.detail": "Il ne bougera plus tant qu'il n'est pas relancé.", // lang: fr-ok
   "next.dead.detailIn":

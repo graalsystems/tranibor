@@ -5,8 +5,8 @@ leavers, data change — that agents and people move forward under budgets and c
 
 It drives agents (Claude Code, Codex, Gemini CLI, Goose, OpenCode…) behind one protocol (ACP), gives
 each run a disposable sandbox, a model, a budget and a workflow to follow, and makes every write to a
-third-party system wait for a re-authenticated human approval. For software, it serialises deployments
-behind a *release train*.
+third-party system wait for a re-authenticated human approval. For software, it deploys
+what a person approved, at the commit they read.
 
 Tranibor is published by [GRAAL.SYSTEMS SAS](https://github.com/graalsystems) under the Apache 2.0
 licence. It is the open core of the graal Agentic Platform.
@@ -25,7 +25,7 @@ repository's About panel).
    launch; only the runners talk to the agents.
 3. **The runner is disposable; memory and results are durable.**
 4. **Every guarantee is a mechanism** (gate, sandbox, diff check), never a sentence in a prompt.
-5. **Production is a lock:** merge queue, release train, declarative guardrails.
+5. **Production is a lock:** merge queue, approved deployments, declarative guardrails.
 
 ## Architecture
 

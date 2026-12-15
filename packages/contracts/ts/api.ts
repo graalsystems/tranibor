@@ -2492,6 +2492,8 @@ export type ConversationMessage = {
   reach?: AgentReach | null;
   /** S63-64: the requests this answer left a draft for; the console shows each under the decision bar. */
   decisions?: Array<AgentDecision>;
+  /** S95-03 (ADR 0295 §5): the artifacts the turn of this answer wrote, each at the version it wrote, those that still exist; `GET /artifacts/{id}` lists the versions and `/artifacts/{id}/versions/{version}/export` serves each as a file. */
+  artifacts?: Array<MessageArtifact>;
   /** S63-78: on the notice a finished task posted, its report (summary, numbered sources, link), read from the quoted message the transcript leaves out; null elsewhere. */
   report?: ConversationReport | null;
   /** S63-93: the discussion's images this message of the person attached (ids of `GET .../files`; `.../files/{id}/content` serves each). */
@@ -8944,6 +8946,19 @@ export type ArtifactHead = {
   updated_at: string;
 };
 
+/** A version of an artifact an answer's turn wrote (S95-03, ADR 0295 §5): where to read it, never its content. */
+export type MessageArtifact = {
+  /** The artifact's id: `GET /artifacts/{id}`. */
+  id: string;
+  /** The name the discussion knows it by. */
+  name: string;
+  /** The title the person reads. */
+  title?: string | null;
+  /** The version this answer wrote; the artifact may have later ones. */
+  version: number;
+  layout?: "document" | "slides" | "sheet" | null;
+};
+
 /** One page of the caller's artifacts, the last written first (ADR 0206). */
 export type ArtifactHeadPage = {
   items: Array<ArtifactHead>;
@@ -9321,6 +9336,7 @@ export interface Operations {
   estimateKnowledgeDistillation: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/distill/estimate"; body: never; response: KnowledgeDistillEstimate };
   exchangeDevicePairing: { method: "POST"; path: "/auth/device/session"; body: DevicePairingExchange; response: void };
   exportAgent: { method: "GET"; path: "/orgs/{org}/agents/{slug}/export"; body: never; response: S.AgentExport };
+  exportArtifactVersion: { method: "GET"; path: "/artifacts/{id}/versions/{version}/export"; body: never; response: void };
   exportGlobalMemory: { method: "GET"; path: "/orgs/{org}/memories/{slug}/export"; body: never; response: void };
   exportKnowledgeBase: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/export"; body: never; response: void };
   exportMemory: { method: "GET"; path: "/projects/{id}/memory/export"; body: never; response: void };

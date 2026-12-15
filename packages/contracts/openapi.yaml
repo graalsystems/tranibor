@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.32.3
+  version: 0.32.5
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -6220,6 +6220,32 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /artifacts/{id}/versions/{version}/export:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      tags: [agents]
+      operationId: exportArtifactVersion
+      description: >-
+        A Markdown revision as a file (S95-03, ADR 0295 §4): a `pptx`, a `docx` or an `xlsx` laid out from it (a
+        child process, nothing fetched, never a formula), or `md`, the source itself. Without `format`, the
+        layout's own: slides give a pptx, a sheet an xlsx, anything else a docx. Always a download, served
+        sandboxed (CSP). Rendered on demand and kept in the API's memory for a short while, never stored: an
+        export has no row, no version and no object. 422 for a revision that is not `markdown`, and for a
+        content the format cannot hold (a workbook needs a table). Only the artifact's owner (404 otherwise).
+      parameters:
+        - { name: format, in: query, required: false, schema: { type: string, enum: [pptx, docx, xlsx, md] }, description: "The file to lay out; by default the layout's own." }
+      responses:
+        "200":
+          description: The file, as an attachment named after the artifact.
+          content:
+            application/octet-stream: { schema: { type: string, format: binary } }
+            text/markdown: { schema: { type: string } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /me/conversations/{conversation_id}/jobs:
     parameters:
       - { name: conversation_id, in: path, required: true, schema: { type: string } }
@@ -11697,6 +11723,7 @@ components:
         response: { type: [integer, "null"], description: "S63-54: the 1-based position of this answer among all the answers of the conversation, the `response` a thumb names (a replaced turn keeps its number)." }
         reach: { oneOf: [{ $ref: "#/components/schemas/AgentReach" }, { type: "null" }], description: "S63-54: what that turn read, counted by the server, for the line `Searched: 3 projects, 5 bases`; null when unknown." }
         decisions: { type: array, items: { $ref: "#/components/schemas/AgentDecision" }, description: "S63-64: the requests this answer left a draft for; the console shows each under the decision bar." }
+        artifacts: { type: array, items: { $ref: "#/components/schemas/MessageArtifact" }, description: "S95-03 (ADR 0295 §5): the artifacts the turn of this answer wrote, each at the version it wrote, those that still exist; `GET /artifacts/{id}` lists the versions and `/artifacts/{id}/versions/{version}/export` serves each as a file." }
         report: { oneOf: [{ $ref: "#/components/schemas/ConversationReport" }, { type: "null" }], description: "S63-78: on the notice a finished task posted, its report (summary, numbered sources, link), read from the quoted message the transcript leaves out; null elsewhere." }
         images: { type: array, items: { type: string }, description: "S63-93: the discussion's images this message of the person attached (ids of `GET .../files`; `.../files/{id}/content` serves each)." }
         usage: { oneOf: [{ $ref: "#/components/schemas/AgentTurnUsage" }, { type: "null" }], description: "S63-87: what the turn that gave this answer cost (model, tokens, tool calls, money, time), from its `turn.usage` row; null on a question, or when the turn did not settle." }
@@ -18246,6 +18273,16 @@ components:
         size: { type: [integer, "null"], description: "The size of its latest revision, in bytes." }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time, description: "When it was last written." }
+    MessageArtifact:
+      type: object
+      description: "A version of an artifact an answer's turn wrote (S95-03, ADR 0295 §5): where to read it, never its content."
+      required: [id, name, version]
+      properties:
+        id: { type: string, description: "The artifact's id: `GET /artifacts/{id}`." }
+        name: { type: string, description: "The name the discussion knows it by." }
+        title: { type: [string, "null"], description: "The title the person reads." }
+        version: { type: integer, minimum: 1, description: "The version this answer wrote; the artifact may have later ones." }
+        layout: { type: [string, "null"], enum: [document, slides, sheet, null] }
     ArtifactHeadPage:
       type: object
       description: One page of the caller's artifacts, the last written first (ADR 0206).

@@ -1,5 +1,8 @@
 # A train is frozen and nothing departs
 
+> Release trains are deprecated ([ADR 0302](../adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md)).
+> This page is for the projects that still use one.
+
 ## How to know it is this
 
 - The `ChoregosTrainFrozen` alert fires (frozen for more than 2 h).

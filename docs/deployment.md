@@ -113,7 +113,7 @@ agent pod is scheduled beside it. The `cluster-proof` CI job runs both, on kind 
 
 ```bash
 helm upgrade --install tranibor oci://ghcr.io/graalsystems/charts/tranibor \
-  --version 0.32.3 --namespace tranibor --create-namespace \
+  --version 0.32.5 --namespace tranibor --create-namespace \
   -f my-values.yaml
 ```
 
@@ -2586,7 +2586,7 @@ and Ecphoria the chart already carried, the two pieces a bare cluster lacked:
 | The egress proxy and NetworkPolicies | **On**, with the egress gate; the object store and Keycloak are walled like the PostgreSQL (the store admits only the API, the backup and its bucket Job; a runner reaches neither) |
 
 ```bash
-helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.32.3 \
+helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.32.5 \
   -n tranibor --create-namespace \
   -f values/all-in-one.yaml -f my-site.yaml     # all-in-one.yaml is in charts/tranibor/values/ of the chart
 ```
@@ -3120,7 +3120,7 @@ being killed by its liveness probe (#2139) can return to the defaults.
 
 ```bash
 curl -s https://<api-host>/edition
-{"edition":"community","features":[],"version":"0.32.3","publisher":null,"edition_version":null}
+{"edition":"community","features":[],"version":"0.32.5","publisher":null,"edition_version":null}
 ```
 
 `version` is the core's. `publisher` and `edition_version` are announced by the edition's plugin:
@@ -3234,6 +3234,34 @@ value>` on the first model call. Nothing said the key had never resolved.
 
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
+
+## Upgrading past 0.32.5: the release train is deprecated
+
+([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md).) Nothing breaks: a project that
+uses a release train keeps its workflow, its policy, its `cd` connector and its trains page. The train will be removed
+in a later release. What changes:
+
+- **No shipped workflow takes a train.** `default-simple`, `full-auto`, `dev-fix`, `refactoring`,
+  `dependency-upgrade` and `dev-simple` end at the merge. `advanced`, `dev-feature`, `hotfix`,
+  `vulnerability-fix`, `dev-complex` and `governed-delivery` deploy with Argo CD. A project keeps the version it has
+  until someone publishes the new one.
+- **No `cd` connector is asked for** by these workflows. The organisation installs the plugin `gitops-argocd` once
+  instead ([Deploy with Argo CD](usage.md#deploy-with-argo-cd)).
+- **A project whose workflow deploys with Argo CD is not ready without that connector**: its readiness says so, and
+  who installs it.
+- **A workflow that ends at its merge closes its issue** in the tracker, with a comment naming the pull request. It
+  stayed open before: only a delivery by a train closed it. `study`, whose decision record is merged, does it too.
+- **Publishing a workflow with `via: release_train` warns** (`workflow.release_train_deprecated`).
+
+Before a project leaves its train: the **DORA figures** and the memory's deployments are read from the train's
+releases. A deployment by `gitops.sync` is not recorded there yet
+([#3158](https://github.com/graalsystems/tranibor/issues/3158)), so a project that leaves reads no new deployment.
+
+To leave a train: install `gitops-argocd` and make it available to the project; name the applications in
+`delivery.gitops.apps`; on the workflow's map, take the transition off the train and fill in **Deploy with Argo CD**;
+publish. What the train did and where it goes: the schedule and the windows become Argo CD **sync windows**, the canary
+**Argo Rollouts**, the approval the action's own, and the rollback a decision a person takes. Let the train finish
+or abort its batch first: a work item that waits in it waits for that train.
 
 ## Upgrading past 0.32.2: each project routes its own notices
 

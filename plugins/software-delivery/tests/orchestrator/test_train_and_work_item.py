@@ -25,7 +25,7 @@ from tranibor_testkit.delivery.train_and_work_item import (
 )
 from tranibor_testkit.orchestrator import Fixture, project_notices, recording_history
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("train_templates")]
 
 CAPTAINS = {"required": True, "group": "release-captains"}
 HISTORIES = pathlib.Path(__file__).resolve().parents[4] / "tests" / "replay" / "histories"

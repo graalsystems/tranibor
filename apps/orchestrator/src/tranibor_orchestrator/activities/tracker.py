@@ -7,7 +7,7 @@ from typing import Any
 
 from sqlalchemy import select, update
 from temporalio import activity
-from tranibor_api.db.models import Deployment, Finding, HumanRequest, Release, Run, WorkItem
+from tranibor_api.db.models import Action, Deployment, Finding, HumanRequest, Release, Run, WorkItem
 from tranibor_api.logging import get_logger
 from tranibor_api.services import (
     ForgeAssignees,
@@ -25,8 +25,9 @@ from tranibor_api.services import (
     restart_payload,
 )
 from tranibor_api.services.initiator import initiator
-from tranibor_contracts import EventType, HumanActor, HumanRequestKind, StageResult, wire
+from tranibor_contracts import ActionStatus, EventType, HumanActor, HumanRequestKind, StageResult, wire
 from tranibor_contracts.open_lists import STORED
+from tranibor_contracts.workflow import is_production_state, transition_effect
 from tranibor_core import Message, TrackerStateMapping, elapsed_seconds, notice_events, utcnow
 from tranibor_core.domain import TRACKER_FIELD, TRIAL_STATE
 from tranibor_core.gates import ALREADY_FIXED_GATE
@@ -526,6 +527,7 @@ async def close_out(payload: dict[str, Any]) -> dict[str, Any]:
         if item.closed_at is None:
             item.closed_at = utcnow()
         await record_terminal_outcome(session, item.id, await _terminal_outcome(session, item))
+        await _close_open_requests(session, item)
         # A child work item (S38-12) tells its parent once it is closed, after the commit below.
         settled = parent_of(item)
         await persist_event(
@@ -578,6 +580,23 @@ async def close_out(payload: dict[str, Any]) -> dict[str, Any]:
     return {"closed": True, "state": state, "tracker_closed": tracker_closed}
 
 
+async def _close_open_requests(session: Any, item: WorkItem) -> None:
+    """An ended work item waits for nobody: the requests still open are closed as superseded (FON-319).
+
+    The escalation's request outlived the abandon step decided after it: an abandoned work item kept
+    an "Approve" on the board that could only answer 409 (its interpreter had completed). Idempotent:
+    a replay finds nothing open. A superseded close judges no decision (`_judge_the_decisions`)."""
+    await session.execute(
+        update(HumanRequest)
+        .where(HumanRequest.work_item_id == item.id, HumanRequest.decided_at.is_(None))
+        .values(
+            decided_at=utcnow(),
+            decided_by="the platform",
+            decision={"approved": False, "superseded": f"the work item ended in `{item.state}`"},
+        )
+    )
+
+
 async def _terminal_outcome(session: Any, item: WorkItem) -> str:
     """How the work item ended, for its decisions (ADR 0121 §6): its terminal state's outcome, or
     `cancelled` when it was stopped outside a terminal state."""
@@ -593,22 +612,30 @@ async def _close_delivered_item(session: Any, bundle: Any, item: WorkItem) -> bo
     Nothing ever closed the issue: `close_out` mirrored the terminal state (the *Done* column) and
     stopped there, and the pull request only says "Work item: ..." since a merge is not a delivery.
     Delivered means a terminal state other than the abandon state, reached by a work item that a
-    release train deployed (`deployed_release`, set by `finish_release`). The tracker is a courtesy
+    release train deployed (`deployed_release`, set by `finish_release`) or that an action of its
+    workflow took to production (ADR 0302). A workflow that ends at its merge (S58-29) has nothing
+    left to do either: its issue is closed as merged. The tracker is a courtesy
     here: a failure is logged and never fails the end of the work item."""
     workflow = await work_item_workflow(session, item)
     state = workflow.states.get(item.state)
     defaults = workflow.defaults.needs_human if workflow.defaults else None
     abandon = defaults.on_abandon if defaults else None
-    release_id = (item.documents or {}).get("deployed_release")
-    if state is None or not state.terminal or item.state == abandon or not release_id:
+    if state is None or not state.terminal or item.state == abandon:
         return False
-    release = await session.get(Release, str(release_id))
-    name = await _release_name(session, release) if release is not None else str(release_id)
-    env = f" to `{release.env}`" if release is not None else ""
-    text = (
-        f"{DELIVERED_MARKER}\n### Tranibor — delivered\n"
-        f"Delivered{env} in release `{name}` and closed as **{state.display}**."
-    )
+    title = "delivered"
+    release_id = (item.documents or {}).get("deployed_release")
+    if release_id:
+        release = await session.get(Release, str(release_id))
+        name = await _release_name(session, release) if release is not None else str(release_id)
+        env = f" to `{release.env}`" if release is not None else ""
+        how = f"Delivered{env} in release `{name}`"
+    elif await _deployed_by_an_action(session, item, workflow):
+        how = "Delivered to production"
+    elif item.pr_url and _ends_at_its_merge(item, workflow):
+        title, how = "done", f"{item.pr_url} is merged"
+    else:
+        return False
+    text = f"{DELIVERED_MARKER}\n### Tranibor — {title}\n{how} and closed as **{state.display}**."
     try:
         await tracker_for(bundle, item).upsert_status_comment(item.tracker_key, text, DELIVERED_MARKER)
         await tracker_for(bundle, item).close_item(item.tracker_key)
@@ -617,6 +644,31 @@ async def _close_delivered_item(session: Any, bundle: Any, item: WorkItem) -> bo
         logger.warning("delivered work item NOT closed in the tracker", key=item.tracker_key, error=str(exc))
         return False
     return True
+
+
+def _ends_at_its_merge(item: WorkItem, workflow: Any) -> bool:
+    """Whether the state the work item ended in is the one its workflow merges into."""
+    return any(t.to == item.state and transition_effect(t) == "merge_pr" for t in workflow.transitions)
+
+
+async def _deployed_by_an_action(session: Any, item: WorkItem, workflow: Any) -> bool:
+    """Whether, in this pass, an action of the workflow that leads to production was played to its end."""
+    doors = {
+        t.key
+        for t in workflow.transitions
+        if t.action and is_production_state(t.to, workflow.states.get(t.to))
+    }
+    if not doors:
+        return False
+    query = select(Action.proposed_by).where(
+        Action.work_item_id == item.id, Action.status == ActionStatus.SUCCEEDED.value
+    )
+    if item.recurred_at is not None:
+        query = query.where(Action.created_at >= item.recurred_at)
+    return any(
+        (proposed_by or {}).get("transition") in doors
+        for proposed_by in (await session.execute(query)).scalars()
+    )
 
 
 async def _close_already_fixed_item(session: Any, bundle: Any, item: WorkItem) -> bool:
