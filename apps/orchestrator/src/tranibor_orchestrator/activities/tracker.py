@@ -373,7 +373,9 @@ async def create_human_request(payload: dict[str, Any]) -> dict[str, Any]:
             else payload.get("payload", {})
         )
         console = await console_base(bundle)
-        markdown = render_human_request(payload["kind"], outward, console, item.tracker_key)
+        # The work item's own page: the console's home left the person to look for the request.
+        page = f"{console}/p/{bundle.slug}/items/{item.id}"
+        markdown = render_human_request(payload["kind"], outward, page, item.tracker_key)
         await tracker_for(bundle, item).comment(item.tracker_key, markdown)
         # A courtesy, not the request: the request exists (in the database) and can be read (comment, console,
         # API) without it. A row of the project's outbox is written beside it; nothing is sent from here.

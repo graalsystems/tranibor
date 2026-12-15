@@ -56,7 +56,9 @@ async def test_a_question_links_the_work_item_on_the_organisations_host(setup: F
     _declare(verified=True)
     urls, comments = await _ask(setup)
     assert urls and all(url.startswith(f"http://{HOST}/p/billing-api/items/") for url in urls), urls
-    assert comments and f"http://{HOST}" in " ".join(comments)
+    # The request's own page, not the console's home (found in production, 2026-12-14).
+    page = f"Answer in the console: http://{HOST}/p/billing-api/items/{setup.work_item_id}"
+    assert comments and page in " ".join(comments)
 
 
 async def test_without_a_verified_host_the_link_is_the_instances(setup: Fixture) -> None:

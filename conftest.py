@@ -26,6 +26,7 @@ from contextlib import AbstractContextManager
 from pathlib import Path
 
 import pytest
+from tranibor_testkit.kept_yaml import keep_yaml
 
 # A test that hangs is named and its worker ends, when `TRANIBOR_TEST_TIMEOUT_S` is set (the nightly sets it).
 pytest_plugins = ["tranibor_testkit.hang_watch"]
@@ -80,6 +81,9 @@ def _software_delivery() -> None:
     register()
 
 
+# The YAML texts the suites read over and over are parsed once per process. Before the extension below, which
+# reads the plugin's files.
+keep_yaml()
 _software_delivery()
 
 
