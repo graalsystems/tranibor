@@ -466,6 +466,16 @@ def widenings(policy: Policy, ceiling: PolicyCeiling | None) -> list[str]:
     return [excess.message() for excess in _excesses(policy, ceiling)]
 
 
+def requires_masking(ceiling: PolicyCeiling | None) -> bool:
+    """The organisation requires secret masking on the gateway's path: `guardrails.secret_masking`, or
+    `content.secrets: mask`, which `clamp` applies as the same setting."""
+    if ceiling is None:
+        return False
+    return ceiling.guardrails.secret_masking is not None or (
+        ceiling.content is not None and ceiling.content.secrets == "mask"
+    )
+
+
 def clamp(policy: Policy, ceiling: PolicyCeiling | None) -> tuple[Policy, list[str]]:
     """The policy brought down to the ceiling, and what was brought down."""
     if ceiling is None:
@@ -527,5 +537,6 @@ __all__ = [
     "ceiling_preset",
     "clamp",
     "forbids_tool_scripts",
+    "requires_masking",
     "widenings",
 ]

@@ -100,6 +100,7 @@ from .knowledge import (
     MemoryProfile,
     MemoryStore,
 )
+from .lent_accounts import LentAccount
 from .memory_ingestion import MemoryIngestionRecord
 from .notices import NoticeChannel, PersonalNotice, PlaceNotice
 from .offered_knowledge import KnowledgeSeedTombstone
@@ -308,6 +309,7 @@ __all__ = [
     "KnowledgeSource",
     "KnowledgeUpdateProposal",
     "LargeBinary",
+    "LentAccount",
     "LinkedAccount",
     "MachineAccount",
     "Mapped",

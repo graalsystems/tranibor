@@ -170,7 +170,7 @@ async def test_the_owner_and_the_subject_come_from_one_reading_of_the_holder(
 # ───────────────────────── S89-82: where a shared project's step runs ─────────────────────────
 
 
-async def _switch(setup: Fixture, on: bool | None) -> None:
+async def _switch(setup: Fixture, on: bool | str | None) -> None:
     """The organisation's switch `project_subscriptions` (ADR 0248 §6): on, off, or absent (off)."""
     from tranibor_api.db.models import Organization, Project
     from tranibor_api.db.session import session_scope
@@ -313,8 +313,8 @@ async def test_a_subscription_outside_a_personal_space_needs_the_organisation_sw
 
     ids = await _shared(setup, REQUIRED, ada="online", bob=None)
     await _switch(setup, None)
-    for off in (None, False, "enabled"):  # absent, off, and a value that is not exactly `true`
-        await _switch(setup, off)  # type: ignore[arg-type]
+    for off in (None, False, "enabled"):  # absent, off, and a value that is none of its choices
+        await _switch(setup, off)
         error = await _refused(setup, attempt=1)
         assert "project_subscriptions_off" in str(error), str(error)
         await _no_run(setup)

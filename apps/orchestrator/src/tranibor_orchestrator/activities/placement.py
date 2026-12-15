@@ -48,6 +48,7 @@ from tranibor_api.services.run_placement import (
     work_owner_of,
 )
 from tranibor_contracts.enums import RunCredential, SubscriptionProvider
+from tranibor_core.lent_choice import LentAccounts
 from tranibor_core.models import ModelPolicy, SubscriptionResolver
 from tranibor_core.placement import (
     ISOLATION_OF_MODE,
@@ -64,6 +65,7 @@ from tranibor_core.placement import (
     outpost_of,
     provider_of,
 )
+from tranibor_core.policy_ceiling import requires_masking
 
 logger = structlog.get_logger("tranibor.placement")
 
@@ -133,6 +135,7 @@ async def place_run(
         remote=remote,
         hosted=hosted,
         llm_guard=bool(bundle.policy.sandbox.llm_security_analyzer),
+        masking_required=requires_masking(getattr(bundle, "ceiling", None)),
         denied_hosts=tuple(deny),
         job=backend == JOB_BACKEND,
     )
@@ -144,10 +147,10 @@ async def place_run(
             runner=runner,
             facts=facts,
             shared=shared,
-            project_subscriptions=bool(getattr(bundle, "org_project_subscriptions", False)),
-            # What the work owner lent to the platform's executors (ADR 0297): theirs, never the
-            # initiator's; the store's metadata, no value. None where the deployment serves none.
-            lent=await _lent(session, bundle.project.org_id, owner),
+            project_subscriptions=getattr(bundle, "org_project_subscriptions", None),
+            # What the work owner lent to the platform's executors and chose for it (ADR 0297, ADR 0303
+            # §2): theirs, never the initiator's; no value. None where the deployment serves none.
+            lent=await _lent(session, bundle.project, owner),
         )
     except PlacementRefused as refusal:
         logger.info(
@@ -186,13 +189,13 @@ async def place_run(
     return placed
 
 
-async def _lent(session: Any, org_id: str, owner: str | None) -> frozenset[str] | None:
-    """The providers the run's work owner lent a subscription of to the platform's executors (ADR 0297):
-    theirs alone, the store's metadata, no value. None where the deployment serves none, and placement then
+async def _lent(session: Any, project: Any, owner: str | None) -> LentAccounts | None:
+    """What the run's work owner lent to the platform's executors, by provider, and what they chose for each
+    (ADR 0297, ADR 0303 §2): theirs alone, no value. None where the deployment serves none, and placement then
     reads and says nothing of a lent subscription."""
     if not lent_subscriptions.served():
         return None
-    return await lent_subscriptions.lent_providers(session, org_id, owner)
+    return LentAccounts(await lent_subscriptions.lent_choices(session, project.org_id, owner), project.id)
 
 
 async def hold_the_holder(session: Any, bundle: Any, item: Any, placement: Placement) -> None:

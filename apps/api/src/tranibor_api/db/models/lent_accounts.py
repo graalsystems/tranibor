@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+"""What a person chose for an AI account they lent to the platform's executors (ADR 0303)."""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from sqlalchemy import DateTime, ForeignKey, String, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column
+
+from ..base import Base, Json, PkMixin, TimestampMixin
+
+
+class LentAccount(Base, PkMixin, TimestampMixin):
+    """Where one person's lent subscription serves in one organisation, what follows a stop, and the last stop
+    (ADR 0303 §2, §4). Never the token, which the secret store seals under the person's name (ADR 0297 §5).
+
+    Under forced row-level security with an owner-only policy; deleted with its person, its organisation, and
+    by the person's own withdrawal."""
+
+    __tablename__ = "lent_accounts"
+    __table_args__ = (UniqueConstraint("org_id", "user_id", "provider", name="uq_lent_accounts_one_each"),)
+
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    provider: Mapped[str] = mapped_column(String(32))
+    #: `personal`, `projects` or `all` (`tranibor_core.lent_choice`).
+    serves: Mapped[str] = mapped_column(String(16), default="personal")
+    #: The ids of the projects named, with `serves` at `projects`.
+    project_ids: Mapped[list[str]] = mapped_column(Json, default=list)
+    #: `ask` or `organisation`.
+    on_stop: Mapped[str] = mapped_column(String(16), default="ask")
+    #: The last run it stopped since it was lent or replaced: why, and when.
+    stopped_reason: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    stopped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

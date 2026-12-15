@@ -35,7 +35,7 @@ SIGN_IN: Mapping[SubscriptionProvider, str] = MappingProxyType(
 #: What its person runs to lend again a subscription they lent to the platform's executors (ADR 0297): the
 #: vendor's own sign-in on a machine of theirs, then their account in the application.
 LEND_AGAIN: Mapping[SubscriptionProvider, str] = MappingProxyType(
-    {SubscriptionProvider.ANTHROPIC: '`claude setup-token`, then your account\'s "My subscription"'}
+    {SubscriptionProvider.ANTHROPIC: '`claude setup-token`, then your account\'s "My AI accounts"'}
 )
 #: How the runner begins the summary of a lent subscription its vendor refuses (`signed_out_summary`): the
 #: question reads it there, as it reads a reset time in a limit's words, to name the remedy, which is in the

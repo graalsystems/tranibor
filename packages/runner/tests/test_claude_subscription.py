@@ -547,7 +547,7 @@ async def test_a_lent_subscription_its_vendor_refuses_says_to_lend_it_again(
     assert (result.status, result.reason) == (StageStatus.FAILED, "subscription_login_required")
     assert outcome.exit_code.name == "SUBSCRIPTION_SIGNED_OUT", outcome.detail
     assert result.summary.startswith(LENT_SIGNED_OUT), result.summary
-    assert "My subscription" in result.summary and SIGN_IN not in result.summary
+    assert "My AI accounts" in result.summary and SIGN_IN not in result.summary
     asked = subscription_question(result)
     assert "lend it again" in asked and "on your runner" not in asked
     assert TOKEN not in json.dumps(client.events) + result.model_dump_json()

@@ -363,3 +363,11 @@ ended while no daemon watched them. Tests: `packages/outpost/tests/test_runhost_
 `::test_a_run_that_ended_leaves_no_container_that_holds_a_secret`, and the real-Docker
 `::test_a_real_docker_runs_a_trivial_runner_with_its_secrets_by_name`), `packages/outpost/tests/test_cli.py`
 (`::test_signing_out_on_a_runner_removes_the_ended_runs_that_hold_the_token`).
+
+## Amendment, 2026-12-15: the switch of §2 is offered, and a stop may hand over to the gateway (S89-93)
+
+[ADR 0303](0303-a-person-chooses-where-the-subscription-they-lent-serves.md) §3 offers the "organisation
+switch of its own, off by default" of §2, and its §4 amends §8 for a subscription its person lent to the platform's
+executors ([ADR 0297](0297-a-person-may-lend-their-own-subscription-to-the-platform-s-executors-for-their-own-runs.md))
+and for that one only: where they chose it, a run stopped at the limit or signed out is followed by one on the
+organisation's gateway instead of a question. On a person's runner §8 is unchanged.

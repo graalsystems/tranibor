@@ -248,6 +248,21 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.startWorkflows.label": "Pour qui une discussion peut lancer", // lang: fr-ok
   "admin.startWorkflows.save": "Enregistrer le lancement des workflows", // lang: fr-ok
   "admin.startWorkflows.saved": "Lancement des workflows enregistré", // lang: fr-ok
+  "admin.personalAccounts.title": "Comptes IA personnels", // lang: fr-ok
+  "admin.personalAccounts.intro":
+    "Indique si l'abonnement IA qu'un membre a connecté dans son compte peut servir à ses propres exécutions dans les projets. Il sert toujours dans son espace personnel, et jamais aux exécutions d'une autre personne.", // lang: fr-ok
+  "admin.personalAccounts.label": "Comptes personnels dans les projets", // lang: fr-ok
+  "admin.personalAccounts.option.off": "Pas dans les projets", // lang: fr-ok
+  "admin.personalAccounts.option.unmasked": "Dans les projets qui ne masquent pas les secrets", // lang: fr-ok
+  "admin.personalAccounts.option.every": "Dans tous les projets", // lang: fr-ok
+  "admin.personalAccounts.meaning.off":
+    "Dans les projets, les exécutions utilisent la passerelle de l'organisation.", // lang: fr-ok
+  "admin.personalAccounts.meaning.unmasked":
+    "Ces exécutions appellent le fournisseur directement : les secrets ne sont pas masqués et la dépense n'est pas comptée ici. Les projets qui masquent les secrets, ce qui est le réglage par défaut, restent sur la passerelle.", // lang: fr-ok
+  "admin.personalAccounts.meaning.every":
+    "Ces exécutions appellent le fournisseur directement, sans masquage des secrets ni dépense comptée ici, y compris dans les projets qui masquent les secrets. Un plafond de politique qui exige le masquage les garde sur la passerelle.", // lang: fr-ok
+  "admin.personalAccounts.save": "Enregistrer les comptes personnels", // lang: fr-ok
+  "admin.personalAccounts.saved": "Comptes personnels enregistrés", // lang: fr-ok
   "admin.toolScripts.option.default": "Valeur par défaut du déploiement", // lang: fr-ok
   "admin.toolScripts.option.enabled": "Activés", // lang: fr-ok
   "admin.toolScripts.option.disabled": "Désactivés", // lang: fr-ok

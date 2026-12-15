@@ -4,7 +4,8 @@
   [ADR 0264](0264-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md) §2, §4
   and §6 and its table "What is refused", and
   [ADR 0262](0262-a-person-s-own-machine-runs-that-person-s-runs.md) §9; each clause is quoted under "Amended, and
-  how". Everything else of both records stands)
+  how". Everything else of both records stands; amended by [ADR 0303](0303-a-person-chooses-where-the-subscription-they-lent-serves.md)
+  §2 to §4, 2026-12-15: the person's own choice places their runs, no longer the order of the policy's `credential` (1))
 - **Concerns**: `tranibor_core.placement` (`decide`, `refusal_at_start`), the orchestrator's `place_run`,
   `start_facts` and `start_run`, `StageJobSpec`, the platform's executors (`agent_sandbox`, `k8s_job`, `tekton`,
   `aca`, `local_docker`), the runner's refusal off an outpost (`tranibor_runner.subscription`), the secret

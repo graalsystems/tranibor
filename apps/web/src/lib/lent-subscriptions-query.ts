@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * The one read behind My subscription, on My account, and behind its entry in the page's index (ADR 0297).
+ * The one read behind My AI accounts, on My account, and behind its entry in the page's index (ADR 0303).
  * `GET /me/lent-subscriptions?org=` answers 404 on a deployment that does not let a person lend a subscription
  * (`TRANIBOR_LENT_SUBSCRIPTIONS` off, the default) unless the person still has one sealed there (`open` is then
  * false), and a list otherwise: that answer is all the console knows of the setting, so the card and the index
@@ -8,7 +8,7 @@
  */
 import { useQueries } from "@tanstack/react-query";
 import { api, ApiError } from "./api";
-import type { MyLentSubscription } from "./types";
+import type { MyLentSubscription, MyLentSubscriptionList } from "./types";
 
 export const lentSubscriptionsKey = (org: string) =>
   ["my-lent-subscriptions", org] as const;
@@ -24,6 +24,10 @@ export interface LentInOrganisation {
   /** Whether one can be lent here now; false: what is listed can only be withdrawn. */
   open: boolean;
   items: MyLentSubscription[];
+  /** The projects my organisation's administrator lets a personal account serve; null: none. */
+  inProjects: NonNullable<MyLentSubscriptionList["in_projects"]> | null;
+  /** The projects I may choose, each with why its masking keeps my account out. */
+  projects: NonNullable<MyLentSubscriptionList["projects"]>;
 }
 
 /**
@@ -54,6 +58,8 @@ export function useMyLentSubscriptions(
                 org: organisations[at]!,
                 open: result.data.open,
                 items: result.data.items,
+                inProjects: result.data.in_projects ?? null,
+                projects: result.data.projects ?? [],
               },
             ]
           : [],

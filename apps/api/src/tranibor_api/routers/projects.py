@@ -13,6 +13,8 @@ from tranibor_core import utcnow
 from tranibor_core.agent_completeness import ORG_SETTING as COMPLETE_AGENTS_SETTING
 from tranibor_core.agent_completeness import org_requires_complete
 from tranibor_core.memory_scope import MEMORY_KEY_SETTING, memory_key
+from tranibor_core.project_subscriptions_switch import ORG_SETTING as PROJECT_SUBSCRIPTIONS_SETTING
+from tranibor_core.project_subscriptions_switch import org_project_subscriptions
 from tranibor_core.start_workflows import ORG_SETTING as START_WORKFLOWS_SETTING
 from tranibor_core.start_workflows import start_workflows_of
 from tranibor_core.temporal_connection import organisation_scope
@@ -175,6 +177,7 @@ def _display_fields(organisation: Organization) -> dict[str, Any]:
         "fx_rate_set_on": display.set_on,
         "language": language if language in ("en", "fr") else None,
         "connector_discovery_interval_s": (organisation.settings or {}).get(DISCOVERY_SETTING),
+        "project_subscriptions": org_project_subscriptions(organisation.settings),
     }
 
 
@@ -218,6 +221,7 @@ def _audited(organisation: Organization) -> dict[str, Any]:
         "start_workflows": start_workflows_of(organisation.settings),
         "language": (organisation.settings or {}).get(LANGUAGE_SETTING),
         "connector_discovery_interval_s": (organisation.settings or {}).get(DISCOVERY_SETTING),
+        "project_subscriptions": org_project_subscriptions(organisation.settings),
     }
 
 
@@ -232,6 +236,10 @@ def _refuse_admin_switches(org: str, body: OrgUpdate) -> None:
         raise forbidden(f"who may start a workflow from a discussion in {org} is its org_admin's choice")
     if "connector_discovery_interval_s" in body.model_fields_set:
         raise forbidden(f"how often the connectors of {org} are discovered is its org_admin's choice")
+    if "project_subscriptions" in body.model_fields_set:
+        raise forbidden(
+            f"whether a person's own subscription serves {org}'s projects is its org_admin's choice"
+        )
 
 
 @router.patch("/orgs/{org}", response_model=OrgDto, operation_id="updateOrg")
@@ -316,6 +324,7 @@ async def update_org(org: str, body: OrgUpdate, session: Db, principal: Me) -> O
         ("start_workflows", START_WORKFLOWS_SETTING),
         ("language", LANGUAGE_SETTING),
         ("connector_discovery_interval_s", DISCOVERY_SETTING),
+        ("project_subscriptions", PROJECT_SUBSCRIPTIONS_SETTING),
     ):
         if field in body.model_fields_set:
             settings = {k: v for k, v in (organisation.settings or {}).items() if k != key}

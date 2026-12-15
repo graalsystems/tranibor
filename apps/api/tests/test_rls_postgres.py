@@ -1176,6 +1176,36 @@ async def test_push_subscriptions_and_their_deliveries_are_the_persons_own(
         assert (await session.execute(select(PushSubscription))).scalars().all() == []
 
 
+async def test_what_a_person_chose_for_an_account_they_lent_is_their_own(
+    two_organisations: dict[str, str],
+) -> None:
+    """My AI accounts (S89-93, ADR 0303): only the person, and the platform scope the workers run in, read or
+    write a row, whatever organisations the session names; a session with no person reads nothing."""
+    from sqlalchemy.exc import DBAPIError
+    from tranibor_api.db.models import LentAccount, Organization, User
+    from tranibor_api.db.session import name_the_user, session_scope
+
+    async with session_scope(orgs="*") as session:
+        org_id = (await session.execute(select(Organization.id).where(Organization.slug == "a"))).scalar_one()
+        users = {n: User(oidc_sub=f"dev|{n}", email=f"{n}@t.test", display_name=n) for n in ("ann", "bob")}
+        session.add_all(users.values())
+        await session.flush()
+        ann, bob = users["ann"].id, users["bob"].id
+        for who in (ann, bob):
+            session.add(LentAccount(org_id=org_id, user_id=who, provider="anthropic", project_ids=[]))
+    async with session_scope(orgs=["a"]) as session:
+        await name_the_user(session, ann)
+        assert (await session.execute(select(LentAccount.user_id))).scalars().all() == [ann]
+    async with session_scope(orgs=["a"]) as session:
+        assert (await session.execute(select(LentAccount))).scalars().all() == [], "no person, no row"
+    with pytest.raises(DBAPIError):  # a row for bob written by ann's session is refused by the policy
+        async with session_scope(orgs=["a"]) as session:
+            await name_the_user(session, ann)
+            session.add(LentAccount(org_id=org_id, user_id=bob, provider="other", project_ids=[]))
+    async with session_scope(orgs="*") as session:
+        assert len((await session.execute(select(LentAccount))).scalars().all()) == 2
+
+
 async def test_chat_events_are_isolated(two_organisations: dict[str, str]) -> None:
     """The chat door's journal (S89-64): org `a` reads none of `b`'s rows, writes none into it, and a
     session without a scope sees nothing."""
