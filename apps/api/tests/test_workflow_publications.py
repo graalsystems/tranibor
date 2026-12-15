@@ -438,20 +438,33 @@ async def test_who_the_workflow_acts_for(
     assert detail is not None and f"who {because} the ticket" in detail
 
 
-async def test_a_child_ticket_acts_for_who_started_its_parent(
-    enter: Enter, ticket: Ticket, store: FakeObjectStore
+@pytest.mark.parametrize("recorded", [True, False])
+async def test_a_child_ticket_acts_for_who_started_the_parent_it_records(
+    enter: Enter, ticket: Ticket, store: FakeObjectStore, recorded: bool
 ) -> None:
+    """A ticket an action of another project filed carries a key too, which may be another ticket's here: it
+    records no parent, acts for nobody and publishes nothing."""
     from tranibor_api.db.models import WorkItem
     from tranibor_api.db.session import session_scope
+    from tranibor_core.domain import PARENT
 
     await enter(OTHER, **ACTS)
     async with session_scope(orgs="*") as session:
         parent = WorkItem(project_id=ticket.project_id, tracker_key="PARENT-1", title="P", state="review")
         parent.initiated_by = f"person:{OTHER}"
         session.add(parent)
+        await session.flush()
+        if recorded:
+            child = await session.get(WorkItem, ticket.id)
+            assert child is not None
+            child.documents = {**(child.documents or {}), PARENT: {"work_item_id": parent.id}}
     await started_by(ticket, "work_item:PARENT-1")
-    await step(ticket, store)
-    assert (await _the_copy()).owner_user_id == await _user(OTHER)
+    done = await step(ticket, store)
+    if recorded:
+        assert (await _the_copy()).owner_user_id == await _user(OTHER)
+    else:
+        assert done == {"published": [], "refused": {"nobody": [{"type": "org"}]}}
+        assert await copies() == [] and await grants() == set()
 
 
 async def test_the_readers_keep_one_address_while_its_owner_may_act(
