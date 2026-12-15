@@ -796,6 +796,9 @@ export const assistants = {
   "assistants.plugins.moved": "{name} moved from {from} to {to}.",
   "assistants.plugins.offered":
     " Changed by the organisation, so offered the update and not overwritten: {list}.",
+  "assistants.plugins.heldTitle": "Not in production ({count})",
+  "assistants.plugins.held":
+    "{agent}: version {version} is saved, and the previous one still answers. Fix the cause, then release the version from the agent's page. Reason: {reason}",
   "assistants.plugins.checkedTitle": "Sources checked",
   "assistants.plugins.upToDate":
     "Every installed plugin is at the newest version its source offers.",

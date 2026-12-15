@@ -5,6 +5,7 @@ the plugin named and linked, the fields as a table, prose the site's MDX reader 
 
 from __future__ import annotations
 
+import dataclasses
 import importlib.util
 import json
 import pathlib
@@ -66,6 +67,19 @@ def test_one_page_per_procedure_of_the_platform_and_of_the_plugin(site: dict[str
     assert not any("." in pathlib.PurePosixPath(name).stem for name in pages), (
         "a dot in a URL reads as an extension"
     )
+
+
+def test_the_page_the_console_links_is_one_the_site_has() -> None:
+    """`docs_page`, which the API gives and the setup panel links, against what the site really writes."""
+    linked = {core.docs_page(p) for p in core.load().procedures.values()}
+    assert linked == {f"connectors/{name.removesuffix('.md')}" for name in _pages(export_docs.render_site())}
+
+
+def test_a_procedure_the_site_does_not_publish_has_no_page() -> None:
+    proc = core.load().procedures["connector.tracker.jira"]
+    assert core.docs_page(proc) == "connectors/tracker/jira"
+    for origin in ("extra", "plugin:hello"):
+        assert core.docs_page(dataclasses.replace(proc, origin=origin)) is None
 
 
 def test_without_plugins_only_the_platform_s_pages() -> None:

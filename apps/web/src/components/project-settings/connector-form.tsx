@@ -3,7 +3,10 @@
 
 import { useState } from "react";
 import { ProjectRepositories } from "@/components/project-settings/project-repositories";
-import { ProcedurePanel } from "@/components/procedures/procedure-panel";
+import {
+  ProcedurePanel,
+  useProcedure,
+} from "@/components/procedures/procedure-panel";
 import {
   SchemaForm,
   missingFields,
@@ -25,7 +28,11 @@ import {
   repositoryFromProject,
   type ProjectConfigLike,
 } from "@/lib/connector-repository";
-import { connectorTarget, presetOfMcpUrl } from "@/lib/procedures";
+import {
+  connectorTarget,
+  presetOfMcpUrl,
+  withFieldHelp,
+} from "@/lib/procedures";
 import type { ConnectorDto, ConnectorType } from "@/lib/types";
 import { useMessages } from "@/lib/i18n";
 
@@ -91,6 +98,14 @@ export function ConnectorForm({
         Object.entries(config).filter(([name]) => name !== inherited.key),
       )
     : config;
+  const asked = choisi
+    ? {
+        target: connectorTarget(choisi.kind, choisi.type),
+        preset: choisi.kind === "mcp" ? presetOfMcpUrl(config.url) : undefined,
+      }
+    : {};
+  // What to put in each field, from the procedure: beside the field, not only in the panel.
+  const help = useProcedure(asked).data?.fields ?? {};
   const manquants = missingFields(drawnSchema, config);
   const illisibles = Object.values(secrets).filter(
     (draft) => problemOfDraft(draft) !== null,
@@ -104,6 +119,8 @@ export function ConnectorForm({
     ...states.map((s) => s.field),
     ...adding,
   ]);
+  const hintOf = (field: string): JsonSchema | undefined =>
+    Object.hasOwn(help, field) ? { "x-help": help[field] } : undefined;
   return (
     <form
       className="mt-3 space-y-3 border-t border-line pt-3 text-sm"
@@ -155,10 +172,7 @@ export function ConnectorForm({
           data-testid="connector-procedure"
         >
           <ProcedurePanel
-            target={connectorTarget(choisi.kind, choisi.type)}
-            preset={
-              choisi.kind === "mcp" ? presetOfMcpUrl(config.url) : undefined
-            }
+            {...asked}
             autoOpen={!actuel}
             inline
           />
@@ -171,7 +185,11 @@ export function ConnectorForm({
           onOverride={() => setOverride(true)}
         />
       )}
-      <SchemaForm schema={drawnSchema} value={config} onChange={setConfig} />
+      <SchemaForm
+        schema={withFieldHelp(drawnSchema, help)}
+        value={config}
+        onChange={setConfig}
+      />
       {fields.length > 0 && (
         <fieldset className="space-y-2">
           <legend className="text-xs text-ink-muted">
@@ -184,6 +202,7 @@ export function ConnectorForm({
                 key={field}
                 field={field}
                 state={fieldState}
+                hint={hintOf(field)}
                 onSave={(draft) => onSecret(field, draft)}
                 onClear={() => onClearSecret(field)}
               />
@@ -191,6 +210,7 @@ export function ConnectorForm({
               <SecretField
                 key={field}
                 field={field}
+                hint={hintOf(field)}
                 draft={secrets[field] ?? EMPTY_DRAFT}
                 onChange={(draft) => setSecrets({ ...secrets, [field]: draft })}
               />
