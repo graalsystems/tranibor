@@ -1,0 +1,159 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The headers of what the content host answers (ADR 0301 points 4 to 7), as pure functions.
+
+A page is hostile until proven otherwise, and these headers are one of its two walls (the frame's
+attributes, `shell_document`, are the other): each function returns the whole set for one kind of answer,
+and no answer of the content host is built without one of them.
+"""
+
+from __future__ import annotations
+
+import re
+from html import escape
+
+#: The powerful features a page never gets, denied twice: by the frame's `allow` attribute and by the
+#: response's `Permissions-Policy`.
+DENIED_FEATURES = (
+    "accelerometer",
+    "ambient-light-sensor",
+    "autoplay",
+    "bluetooth",
+    "browsing-topics",
+    "camera",
+    "clipboard-read",
+    "clipboard-write",
+    "compute-pressure",
+    "display-capture",
+    "encrypted-media",
+    "fullscreen",
+    "gamepad",
+    "geolocation",
+    "gyroscope",
+    "hid",
+    "identity-credentials-get",
+    "idle-detection",
+    "keyboard-map",
+    "local-fonts",
+    "magnetometer",
+    "microphone",
+    "midi",
+    "otp-credentials",
+    "payment",
+    "picture-in-picture",
+    "publickey-credentials-create",
+    "publickey-credentials-get",
+    "screen-wake-lock",
+    "serial",
+    "storage-access",
+    "usb",
+    "web-share",
+    "window-management",
+    "xr-spatial-tracking",
+)
+PERMISSIONS_POLICY = ", ".join(f"{feature}=()" for feature in DENIED_FEATURES)
+ALLOW = "; ".join(f"{feature} 'none'" for feature in DENIED_FEATURES)
+
+#: One source of a policy: an origin, with no character that would end the directive or add a source.
+_SOURCE = re.compile(r"https?://[A-Za-z0-9.-]+(?::[0-9]{1,5})?")
+
+
+def _source(origin: str) -> str:
+    if not _SOURCE.fullmatch(origin):
+        raise ValueError(f"`{origin}` is not an origin a policy can name")
+    return origin
+
+
+def _answer(policy: tuple[str, ...], *, frame_only: bool) -> dict[str, str]:
+    headers = {
+        "Content-Security-Policy": "; ".join(policy),
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+        "Cache-Control": "no-store",
+        "Permissions-Policy": PERMISSIONS_POLICY,
+    }
+    if frame_only:
+        headers["Vary"] = "Sec-Fetch-Dest"
+    return headers
+
+
+def shell_headers(content_origin: str, console_origin: str) -> dict[str, str]:
+    """Point 4: no script, one frame, and only the content host in it whoever navigates it."""
+    return _answer(
+        (
+            "default-src 'none'",
+            "style-src 'unsafe-inline'",
+            f"frame-src {_source(content_origin)}",
+            f"frame-ancestors {_source(console_origin)}",
+        ),
+        frame_only=True,
+    )
+
+
+def page_headers(content_origin: str) -> dict[str, str]:
+    """Point 5: the frame's walls, repeated by the response so that they do not depend on the element."""
+    origin = _source(content_origin)
+    return _answer(
+        (
+            "sandbox allow-scripts",
+            "default-src 'none'",
+            f"script-src 'unsafe-inline' {origin}/libs/",
+            "style-src 'unsafe-inline'",
+            "img-src data: blob:",
+            "media-src data: blob:",
+            "font-src data:",
+            "connect-src 'none'",
+            "form-action 'none'",
+            "base-uri 'none'",
+            "frame-src 'none'",
+            "worker-src 'none'",
+            "object-src 'none'",
+            "webrtc 'block'",
+            f"frame-ancestors {origin}",
+        ),
+        frame_only=True,
+    )
+
+
+def refusal_headers(content_origin: str, console_origin: str, *, frame_only: bool = True) -> dict[str, str]:
+    """What is not served, a frame's refusal and any other path alike: a document that can do nothing,
+    framed by the shell and the console at most."""
+    return _answer(
+        (
+            "sandbox",
+            "default-src 'none'",
+            "form-action 'none'",
+            "base-uri 'none'",
+            f"frame-ancestors {_source(console_origin)} {_source(content_origin)}",
+        ),
+        frame_only=frame_only,
+    )
+
+
+def library_headers() -> dict[str, str]:
+    """Point 7: a page's origin is opaque, so its browser asks for the script across origins. The name of a
+    library's file holds its version, so its bytes never change."""
+    return {
+        "Access-Control-Allow-Origin": "*",
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+    }
+
+
+def shell_document(content_origin: str, token: str) -> bytes:
+    """The shell: no script, and one frame that gives the page nothing (points 4 and 5)."""
+    address = escape(f"{_source(content_origin)}/p/{token}", quote=True)
+    return (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Page</title>'
+        "<style>html,body{margin:0;height:100%}iframe{display:block;border:0;width:100%;height:100%}</style>"
+        f'</head><body><iframe title="Page" src="{address}" sandbox="allow-scripts" '
+        f'referrerpolicy="no-referrer" allow="{escape(ALLOW, quote=True)}"></iframe></body></html>'
+    ).encode()
+
+
+#: The same for an expired address, a foreign one, one that never existed and a request no frame made.
+REFUSAL = (
+    b'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Not available</title>'
+    b'<meta name="color-scheme" content="light dark"></head>'
+    b"<body><p>This page is not available. Open it again from the console.</p></body></html>"
+)

@@ -513,6 +513,9 @@ def test_the_edition_schema_accepts_the_community_and_the_enterprise_shapes() ->
             "build": {"revision": "0123abc"},
         }
     )
+    # whether pages run (ADR 0301), optional like the rest
+    validator.validate({**base, "pages": {"available": True, "reason": None}})
+    validator.validate({**base, "pages": {"available": False, "reason": "no_content_origin"}})
 
 
 @pytest.mark.parametrize(
@@ -527,6 +530,9 @@ def test_the_edition_schema_accepts_the_community_and_the_enterprise_shapes() ->
         {"build": {}},
         {"build": {"revision": "NOT-A-SHA"}},
         {"build": {"revision": "abc"}},
+        {"pages": {"available": False}},
+        {"pages": {"available": "no", "reason": None}},
+        {"pages": {"available": False, "reason": "because"}},
     ],
 )
 def test_the_edition_schema_refuses_a_malformed_publisher_or_version(extra: dict[str, Any]) -> None:
