@@ -41,6 +41,7 @@ from ..db.models import (
     OrgConnector,
 )
 from . import assistants
+from .project_notes import kept_inside
 
 TOOL_NAMES = ("memory_search", "memory_get_profile", "memory_propose")
 #: Tokens injected per space when the manifest names none: small on purpose.
@@ -689,7 +690,9 @@ async def injection_text(session: AsyncSession, record: AgentSessionRecord) -> s
             kept.append(line)
         if kept:
             blocks.append(
-                f'<memory space="{name}" scope="{decl["scope"]}">\n' + "\n".join(kept) + "\n</memory>"
+                f'<memory space="{name}" scope="{decl["scope"]}">\n'
+                + kept_inside("\n".join(kept))
+                + "\n</memory>"
             )
     if not blocks:
         return None
