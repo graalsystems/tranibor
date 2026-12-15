@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.32.5
+  version: 0.32.6
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -9523,6 +9523,21 @@ paths:
                         type: [string, "null"]
                         pattern: "^[0-9a-f]{7,40}$"
                         description: the source revision the image was built from; null when the build did not record it
+                  pages:
+                    type: object
+                    required: [available, reason]
+                    description: >-
+                      whether a page written by a model (an `html` or `mermaid` artifact) can run on this
+                      deployment (ADR 0301 point 3), and what is missing when it cannot
+                    properties:
+                      available: { type: boolean, description: the deployment declares a content origin }
+                      reason:
+                        type: [string, "null"]
+                        enum: [no_content_origin, null]
+                        description: >-
+                          null when pages can run. `no_content_origin`: the deployment declares no host of its
+                          own for them (`TRANIBOR_CONTENT_ORIGIN`), so an html artifact is a download and a
+                          diagram is text
                   docs_url:
                     type: string
                     pattern: "^https?://"
