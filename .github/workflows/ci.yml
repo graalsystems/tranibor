@@ -55,6 +55,11 @@ jobs:
       skill-scanner: ${{ steps.filter.outputs.skill-scanner }}
       web-live: ${{ steps.filter.outputs.web-live }}
       cli-binary: ${{ steps.filter.outputs.cli-binary }}
+      # Where the two long Python jobs run, and on how many workers. `PYTHON_RUNNER` (a repository variable) names
+      # the label of our own runners; empty, they run at GitHub as everything else. The repository is public: a
+      # fork's pull request and a dependency bump always run at GitHub. Our runner carries PostgreSQL itself.
+      python-runner: ${{ steps.python-runner.outputs.label }}
+      python-workers: ${{ steps.python-runner.outputs.workers }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -358,24 +363,32 @@ jobs:
               - 'packages/adapters/src/tranibor_adapters/fakes/**'
               - 'tools/e2e_live_api.py'
               - '.github/workflows/ci.yml'
+      - id: python-runner
+        env:
+          OURS: ${{ vars.PYTHON_RUNNER }}
+          TRUSTED: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') }}
+        run: |
+          if [ "$TRUSTED" = true ] && [ -n "$OURS" ]; then label="$OURS" workers=10; else label=ubuntu-latest workers=4; fi
+          echo "label=$label" >> "$GITHUB_OUTPUT"; echo "workers=$workers" >> "$GITHUB_OUTPUT"
 
   python:
     needs: changes
     if: needs.changes.outputs.python == 'true' || needs.changes.outputs.contracts == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ needs.changes.outputs.python-runner }}
     # A real PostgreSQL: RLS does not exist on SQLite, and it was "tested" for a
     # week without ever running (status review of 2026-09-24). `test_rls_postgres.py` only
     # runs if TRANIBOR_TEST_DATABASE_URL is set.
     services:
       postgres:
         # PostgreSQL 16 with pgvector: the knowledge index's hybrid ranking runs in CI (ADR 0051).
-        image: pgvector/pgvector:0.8.1-pg16@sha256:33198da2828a14c30348d2ccb4750833d5ed9a44c88d840a0e523d7417120337
-        env: { POSTGRES_USER: choregos, POSTGRES_PASSWORD: choregos, POSTGRES_DB: choregos_test }
+        # Empty on our own runner, which has this very image's server: the service is then not started.
+        image: ${{ needs.changes.outputs.python-runner == 'ubuntu-latest' && 'pgvector/pgvector:0.8.1-pg16@sha256:33198da2828a14c30348d2ccb4750833d5ed9a44c88d840a0e523d7417120337' || '' }}
+        env: { POSTGRES_USER: tranibor, POSTGRES_PASSWORD: tranibor, POSTGRES_DB: tranibor_test }
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U choregos" --health-interval 5s --health-timeout 5s --health-retries 10
+          --health-cmd "pg_isready -U tranibor" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      TRANIBOR_TEST_DATABASE_URL: postgresql+asyncpg://choregos:choregos@localhost:5432/choregos_test
+      TRANIBOR_TEST_DATABASE_URL: postgresql+asyncpg://tranibor:tranibor@localhost:5432/tranibor_test
       # The image carries pgvector: the knowledge index test then requires the hybrid ranking.
       TRANIBOR_TEST_EXPECT_PGVECTOR: "1"
     steps:
@@ -387,8 +400,15 @@ jobs:
         run: uv run ruff check packages apps/api apps/orchestrator plugins tools tests && uv run ruff format --check packages apps/api apps/orchestrator plugins tools tests
       - name: typing
         run: uv run mypy packages/*/src apps/api/src apps/orchestrator/src plugins/*/src tools
+      - name: no durability for a throwaway database
+        # A test's database dies with the job: nothing of it has to reach the disk.
+        env: { PGPASSWORD: tranibor }
+        run: >-
+          psql -q -h localhost -U tranibor -d tranibor_test -c "ALTER SYSTEM SET fsync = off"
+          -c "ALTER SYSTEM SET synchronous_commit = off" -c "ALTER SYSTEM SET full_page_writes = off"
+          -c "SELECT pg_reload_conf()"
       - name: tests and coverage
-        run: uv run pytest -n 4 --cov --cov-report=xml -q
+        run: uv run pytest -n ${{ needs.changes.outputs.python-workers }} --cov --cov-report=xml -q
       - name: the subscription canary (S89-33)
         # `tests/e2e` is out of the suite above (`norecursedirs`: the milestone scenarios need a cluster), so
         # this module is named. It runs in process (sqlite, the Temporal test server, a loopback API): a
@@ -421,28 +441,36 @@ jobs:
     # runner's cores (one database per worker, `conftest.py` at the root).
     needs: changes
     if: needs.changes.outputs.python == 'true' || needs.changes.outputs.contracts == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ needs.changes.outputs.python-runner }}
     services:
       postgres:
-        image: pgvector/pgvector:0.8.1-pg16@sha256:33198da2828a14c30348d2ccb4750833d5ed9a44c88d840a0e523d7417120337
-        env: { POSTGRES_USER: choregos, POSTGRES_PASSWORD: choregos, POSTGRES_DB: choregos_test }
+        # Empty on our own runner, which has this very image's server: the service is then not started.
+        image: ${{ needs.changes.outputs.python-runner == 'ubuntu-latest' && 'pgvector/pgvector:0.8.1-pg16@sha256:33198da2828a14c30348d2ccb4750833d5ed9a44c88d840a0e523d7417120337' || '' }}
+        env: { POSTGRES_USER: tranibor, POSTGRES_PASSWORD: tranibor, POSTGRES_DB: tranibor_test }
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U choregos" --health-interval 5s --health-timeout 5s --health-retries 10
+          --health-cmd "pg_isready -U tranibor" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      TRANIBOR_TEST_DATABASE_URL: postgresql+asyncpg://choregos:choregos@localhost:5432/choregos_test
+      TRANIBOR_TEST_DATABASE_URL: postgresql+asyncpg://tranibor:tranibor@localhost:5432/tranibor_test
       TRANIBOR_TEST_EXPECT_PGVECTOR: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with: { enable-cache: true }
       - run: uv sync --frozen
+      - name: no durability for a throwaway database
+        # A test's database dies with the job: nothing of it has to reach the disk.
+        env: { PGPASSWORD: tranibor }
+        run: >-
+          psql -q -h localhost -U tranibor -d tranibor_test -c "ALTER SYSTEM SET fsync = off"
+          -c "ALTER SYSTEM SET synchronous_commit = off" -c "ALTER SYSTEM SET full_page_writes = off"
+          -c "SELECT pg_reload_conf()"
       # The WHOLE API suite, a second time, on PostgreSQL under RLS (migrated schema, non-
       # superuser role). The first run plays it on SQLite, where RLS does not exist: three defects
       # only showed up there — webhooks that routed nothing, `POST /orgs` returning 500, and a
       # project role that became an organisation role (2026-09-29).
       - name: API suite on PostgreSQL
-        run: uv run pytest apps/api/tests tests/subscription -n 4 -q
+        run: uv run pytest apps/api/tests tests/subscription -n ${{ needs.changes.outputs.python-workers }} -q
         env:
           TRANIBOR_TEST_SUITE_ON_POSTGRES: "1"
       # The orchestrator's suite, on the same PostgreSQL. The orchestrator is the component that
@@ -453,7 +481,7 @@ jobs:
       # by the Alembic migrations and the suite runs as the non-superuser application role, so
       # forced RLS applies (S47-27).
       - name: orchestrator suite on PostgreSQL
-        run: uv run pytest apps/orchestrator/tests -n 4 -q
+        run: uv run pytest apps/orchestrator/tests -n ${{ needs.changes.outputs.python-workers }} -q
         env:
           TRANIBOR_TEST_ORCH_ON_POSTGRES: "1"
 
@@ -653,6 +681,13 @@ jobs:
         env:
           TRANIBOR_TEST_OBJECT_STORE_DOCKER: "1"
         run: uv run pytest tests/conformance/object_stores -m conformance -q
+      - name: the suite's tests that need a Docker daemon
+        # The `python` job may run where there is none (`python-runner`), and they skip there.
+        shell: bash
+        run: |
+          uv run pytest packages/outpost/tests/test_runhost_docker.py tests/deploy/test_personal_edge_networks.py -q -rs \
+            | tee pytest-docker.out
+          ! grep -qi skipped pytest-docker.out
 
   images:
     needs: changes

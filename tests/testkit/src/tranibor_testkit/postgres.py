@@ -105,16 +105,6 @@ DO $$ DECLARE name text; found boolean; BEGIN
 END $$
 """
 
-#: Every table but `alembic_version` emptied, sequences restarted: what dropping the schema and
-#: migrating again leaves, in one round trip instead of ninety-five migrations.
-_EMPTY_EVERY_TABLE = """
-DO $$ DECLARE tables text; BEGIN
-    SELECT string_agg(format('%I.%I', schemaname, tablename), ', ') INTO tables
-        FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'alembic_version';
-    IF tables IS NOT NULL THEN EXECUTE 'TRUNCATE ' || tables || ' RESTART IDENTITY CASCADE'; END IF;
-END $$
-"""
-
 #: Empty until this process has built the schema once; `False` when a migration seeds rows, which
 #: emptying the tables would remove: every test then rebuilds the schema, as it did before.
 _built: dict[str, str | bool] = {}
@@ -140,6 +130,44 @@ async def _query(url: str, statement: str) -> Any:
         await connection.close()
 
 
+async def empty_every_table(url: str) -> None:
+    """Every table but `alembic_version` emptied and its sequences restarted: what dropping the schema and
+    migrating again leaves.
+
+    Only the tables that hold rows are touched, a score of them after most tests. `TRUNCATE` of them all gave
+    each of the 122 tables and their 500 indexes a new file, between every two tests. The foreign keys and
+    the triggers are off for the deletion (`replica`): all that holds rows is emptied together. The `VACUUM`
+    gives the emptied tables back their first page, so that the next test's rows are read in the order they
+    were written, as from a new table.
+    """
+    import asyncpg
+
+    connection = await asyncpg.connect(url.replace("postgresql+asyncpg://", "postgresql://"))
+    try:
+        names = await connection.fetch(
+            "SELECT format('%I.%I', schemaname, tablename) AS name FROM pg_tables "
+            "WHERE schemaname = 'public' AND tablename <> 'alembic_version'"
+        )
+        if not names:
+            return
+        # The names come from the catalogue, quoted by `format('%I')`.
+        holds = " UNION ALL ".join(
+            f"SELECT '{t['name']}' AS name WHERE EXISTS (SELECT 1 FROM {t['name']})" for t in names
+        )
+        dirty = [row["name"] for row in await connection.fetch(holds)]
+        if dirty:
+            deletions = "; ".join(f"DELETE FROM {name}" for name in dirty)
+            await connection.execute(f"SET session_replication_role = replica; {deletions}")
+            await connection.execute(f"VACUUM {', '.join(dirty)}")
+        for row in await connection.fetch(
+            "SELECT format('%I.%I', schemaname, sequencename) AS name FROM pg_sequences "
+            "WHERE schemaname = 'public' AND last_value IS NOT NULL"
+        ):
+            await connection.execute(f"ALTER SEQUENCE {row['name']} RESTART")
+    finally:
+        await connection.close()
+
+
 async def reset(url: str) -> None:
     """An empty database, migrated by Alembic, the non-superuser role owning it.
 
@@ -155,7 +183,7 @@ async def reset(url: str) -> None:
         except Exception:  # schema dropped: no `alembic_version`
             current = None
         if current == fingerprint:
-            await administer(url, _EMPTY_EVERY_TABLE)
+            await empty_every_table(url)
             return
     await prepare(url)
     await migrate()
