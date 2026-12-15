@@ -36,6 +36,11 @@ spec:
               value: {{ ternary "mock" "live" .Values.global.fakes | quote }}
             - name: NODE_ENV
               value: production
+            {{- with .Values.global.contentOrigin }}
+            # The one origin the console may frame beside its own (ADR 0301): read at each request.
+            - name: TRANIBOR_CONTENT_ORIGIN
+              value: {{ . | quote }}
+            {{- end }}
           readinessProbe:
             httpGet: { path: /, port: http }
             initialDelaySeconds: 5

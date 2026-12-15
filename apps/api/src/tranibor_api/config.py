@@ -17,6 +17,8 @@ from tranibor_core.mcp import RESULT_CEILING_BYTES, RESULT_MAX_BYTES
 from tranibor_core.production import is_personal, is_production
 from tranibor_core.publishing import PUBLISHING
 
+from .content import origin as content_origins
+
 #: What a Go template engine writes when the variable does not exist: it renders this string
 #: literally instead of failing. Helm and the Infisical operator both do it.
 UNRESOLVED_TEMPLATE = ("<no value>", "<nil>")
@@ -563,6 +565,12 @@ class Settings(BaseSettings):
     procedures_extra: str = ""
     public_url: str = "http://localhost:3000"
     api_url: str = "http://localhost:8000"
+    #: The origin pages written by a model are served from (`TRANIBOR_CONTENT_ORIGIN`, ADR 0301 point 3):
+    #: `https://content.example.com`, a host routed to this API that nothing else of the platform is reached
+    #: by. Empty, the default: no page runs, an html artifact is a download and a diagram is text. Refused at
+    #: start-up when it is not an origin, is plain http off this machine, or shares its host with another
+    #: setting (`content/origin.py`).
+    content_origin: str = ""
     #: Where the native `tranibor` binaries, their `SHA256SUMS` and `manifest.json` lie (S62-07 puts
     #: them there in the API image). An absent directory is a build that bundles no CLI: the download
     #: routes answer 404 and say where the GitHub release is (S62-08, `routers/cli_downloads.py`). At this
@@ -944,6 +952,43 @@ class Settings(BaseSettings):
                         f"{name}: `{entry}` is not a hostname (no scheme, port or path; `*.` may lead)"
                     )
         return self
+
+    @model_validator(mode="after")
+    def _the_content_origin_is_a_host_of_its_own(self) -> Settings:
+        """A content origin that is the console's or the API's would run a model's page on the host that
+        holds the session (ADR 0301 point 3): refused here, naming the setting it collides with."""
+        try:
+            origin = content_origins.parse(self.content_origin)
+            if origin is not None:
+                content_origins.check_a_host_of_its_own(origin, self._hosts_of_the_platform())
+                content_origins.console_origin(self.public_url)
+        except ValueError as error:
+            raise ValueError(f"{content_origins.SETTING}: {error}") from None
+        return self
+
+    def _hosts_of_the_platform(self) -> list[tuple[str, str]]:
+        """Every name this deployment says the platform is reached by, with the setting that says it, and
+        the identity provider's, which holds the session a person signs in with. A
+        custom host the edition verified at run time is not here: `tenant_host.resolve_host` leaves the
+        content host out."""
+        return [
+            ("TRANIBOR_PUBLIC_URL", self.public_url),
+            ("TRANIBOR_API_URL", self.api_url),
+            ("TRANIBOR_LOOPBACK_URL", self.loopback_url),
+            ("TRANIBOR_INTERNAL_API_URL", self.internal_api_url),
+            ("TRANIBOR_OUTPOSTS_DOOR_URL", self.outposts_door_url),
+            ("TRANIBOR_OIDC_ISSUER", self.oidc_issuer),
+            ("TRANIBOR_OIDC_AUTHORIZATION_ENDPOINT", self.oidc_authorization_endpoint),
+            ("TRANIBOR_MCP_OAUTH_ISSUER", self.mcp_oauth_issuer),
+            *(("TRANIBOR_CORS_ORIGINS", entry) for entry in self.cors_list),
+            *(("TRANIBOR_PUBLIC_HOSTS", entry) for entry in self.public_hosts),
+            *(("TRANIBOR_RUN_DOOR_HOSTS", entry) for entry in self.run_door_hosts),
+        ]
+
+    @property
+    def content_origin_declared(self) -> content_origins.ContentOrigin | None:
+        """The content origin, in lower case and without a default port; `None` when none is declared."""
+        return content_origins.parse(self.content_origin)
 
     @model_validator(mode="after")
     def _the_web_push_key_is_a_p256_key(self) -> Settings:
