@@ -29,14 +29,18 @@ from __future__ import annotations
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .db.models import Action, ConnectorOperation, OrgConnector, Project
-from .services.mcp_gateway import Route, RouteRefusal, route_of
 from .services.platform_network import PlatformNetworkRefused, enforce_connector_call
+
+if TYPE_CHECKING:
+    # An extension declares its effects when it loads, in every process that loads it: the outposts' door
+    # served alone (ADR 0148) must not load what reaches an organisation's connectors for that.
+    from .services.mcp_gateway import Route
 
 
 class EffectRefused(Exception):  # noqa: N818 - a final refusal, answered as it is
@@ -157,6 +161,8 @@ async def _within_the_network_bounds(ctx: EffectContext, instance: OrgConnector,
     """The organisation's network bounds are read again at the moment of the call (ADR 0070): they
     may have been tightened since the action was approved. A refusal is final, the action compensates.
     Returns how the connector is reached."""
+    from .services.mcp_gateway import RouteRefusal, route_of
+
     # ADR 0105, ADR 0149: the route first (mode `required`, `off`, no gateway; an outpost that is paused
     # or revoked: final), then the host it reaches, when it reaches one.
     try:
@@ -179,7 +185,6 @@ async def _call_the_connector(ctx: EffectContext, params: dict[str, Any]) -> dic
     from tranibor_contracts import ActionStatus
 
     name, operation = str(params.get("connector", "")), str(params.get("operation", ""))
-    arguments = dict(params.get("arguments") or {})
     # An action nobody approved writes nothing (ADR 0035, ADR 0052): the workflow is started by the
     # decision, but a workflow started by anything else must not find a way to the device.
     approved = {ActionStatus.APPROVED.value, ActionStatus.RUNNING.value, ActionStatus.AWAITING_EVIDENCE.value}
@@ -187,6 +192,24 @@ async def _call_the_connector(ctx: EffectContext, params: dict[str, Any]) -> dic
         raise EffectRefused(
             f"{name}/{operation}: the action is {ctx.action.status}, not approved — nothing is done"
         )
+    return await _deliver(ctx, name, operation, dict(params.get("arguments") or {}))
+
+
+async def call_of_operation(
+    ctx: EffectContext, connector: str, operation: str, arguments: dict[str, Any]
+) -> dict[str, Any]:
+    """One operation called outside an approved action, for `planned_effects.call_unattended` alone, which
+    checks first that the project's policy allows it without a person."""
+    from .services.egress import egress_scope_for_org
+
+    async with egress_scope_for_org(ctx.session, ctx.project.org_id, "workers", f"connector:{connector}"):
+        return await _deliver(ctx, connector, operation, dict(arguments))
+
+
+async def _deliver(
+    ctx: EffectContext, name: str, operation: str, arguments: dict[str, Any]
+) -> dict[str, Any]:
+    """The operation's row, everything that decides the call, then the call."""
     instance = (
         await ctx.session.execute(
             select(OrgConnector).where(OrgConnector.org_id == ctx.project.org_id, OrgConnector.name == name)

@@ -117,7 +117,8 @@ async def propose(
 ) -> Action:
     """Record an action awaiting a decision; its effects must be declared, and none may call what
     this project forbids itself: a doomed action is not presented."""
-    from ..effects import declared_effects
+    from ..effects import EffectRefused, declared_effects
+    from ..planned_effects import expand, is_planned, justified
 
     known = declared_effects()
     named = {e.effect for e in body.effects} | {
@@ -127,6 +128,29 @@ async def propose(
     if unknown:
         raise unprocessable(f"unknown effects: {', '.join(unknown)} (known: {', '.join(sorted(known))})")
     effects = [e.model_dump(by_alias=True, exclude_none=True) for e in body.effects]
+    justification = body.justification
+    if any(is_planned(name) for name in named):
+        # What a planned effect comes down to is read now, so the person approves what will run (ADR 0302).
+        # The action is only what the plan is made FOR (its work item, its parameters): it is not stored.
+        planned_for = Action(
+            id=action_id or str(uuid.uuid4()),
+            org_id=project.org_id,
+            project_id=project.id,
+            work_item_id=body.work_item_id,
+            run_id=run_id,
+            origin=origin,
+            kind=body.kind,
+            title=body.title,
+            params=body.params,
+            effects=effects,
+            proposed_by=proposed_by,
+            decisions=[],
+        )
+        try:
+            effects, plan = await expand(session, project, planned_for, effects)
+        except EffectRefused as refused:
+            raise unprocessable(str(refused)) from refused
+        justification = justified(justification, plan)
     worst, reasons = await action_policy(session, project, effects, body.params)
     if worst == "forbidden":
         forbidden_ones = [m for m in reasons if m.endswith("forbidden")]
@@ -140,7 +164,7 @@ async def propose(
         origin=origin,
         kind=body.kind,
         title=body.title,
-        justification=body.justification,
+        justification=justification,
         params=body.params,
         effects=effects,
         proposed_by=proposed_by,
@@ -197,7 +221,10 @@ async def propose_for_transition(
     from ..effects import render
     from ..rbac import SYSTEM
 
-    identifier = str(uuid.uuid5(_TRANSITION_NAMESPACE, f"{item.id}:{transition}:{attempt}"))
+    # A work item that came back (ADR 0125) counts this transition's attempts from one again: without its pass
+    # in the key it was handed the action of the pass before, already played, and did nothing.
+    key = f"{item.id}:{transition}:{attempt}" + (f":{item.recurrence}" if item.recurrence else "")
+    identifier = str(uuid.uuid5(_TRANSITION_NAMESPACE, key))
     existing = await session.get(Action, identifier)
     if existing is not None:
         return existing

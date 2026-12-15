@@ -251,6 +251,9 @@ export const project = {
   "project.history.added": "added: ",
   "project.history.removed": "removed: ",
   "project.trains.read": "the policy's release trains",
+  "project.trains.deprecated":
+    "Release trains are deprecated and will be removed in a later release. Deploy with Argo CD from the workflow instead: the platform shows the plan, a person approves it, and the work item waits until the applications are healthy.",
+  "project.trains.howToReplace": "How to replace a train",
   "project.trains.noneTitle": "No release train",
   "project.trains.none":
     "This project's policy declares no release_train environment.",

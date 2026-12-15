@@ -69,6 +69,7 @@ from .events import persist_event
 from .handed_files import refuse_start_without_files
 from .human_assignee import StepAssignee, actor_of_the_step, assignee_from_actor, assignee_of_row
 from .initiator import of_principal
+from .pending_requests import by_default
 from .responsibility import Birth, birth_holder, record_birth
 from .routing import WorkItemBirth, new_work_item, verify_birth
 from .work_item_repository import RepositoryView, repository_views
@@ -240,7 +241,7 @@ async def work_item_dtos(
         key = row.id if row is not None else None
         if key not in models:
             models[key] = workflow_model(row)
-    # The latest queued or running run and the latest undecided request: each work item's first, newest first.
+    # The latest queued or running run of each work item: its first here, newest first.
     current: dict[str, Run] = {}
     for run in (
         await session.execute(
@@ -250,7 +251,8 @@ async def work_item_dtos(
         )
     ).scalars():
         current.setdefault(str(run.work_item_id), run)
-    pending: dict[str, HumanRequest] = {}
+    # The request shown is the one a decision answers by default: the abandon step last (FON-319).
+    waiting: dict[str, list[HumanRequest]] = {}
     for request in (
         await session.execute(
             select(HumanRequest)
@@ -258,7 +260,7 @@ async def work_item_dtos(
             .order_by(HumanRequest.requested_at.desc(), HumanRequest.id.desc())
         )
     ).scalars():
-        pending.setdefault(str(request.work_item_id), request)
+        waiting.setdefault(str(request.work_item_id), []).append(request)
     # What the ticket has cost is the ledger's sum — models AND tools (S27-03): the counter kept on
     # the row adds model spend only. A ticket with no ledger line keeps its counter.
     booked: dict[str, tuple[Any, Any]] = {
@@ -276,14 +278,15 @@ async def work_item_dtos(
     dtos = []
     for item in items:
         row = definitions[item.id]
+        workflow = models[row.id if row is not None else None]
         dtos.append(
             _work_item_dto(
                 item,
                 project,
                 row,
-                models[row.id if row is not None else None],
+                workflow,
                 current=current.get(item.id),
-                pending=pending.get(item.id),
+                pending=by_default(workflow, waiting.get(item.id, [])),
                 booked=booked.get(item.id, (None, None)),
                 repository=repositories[item.id],
                 estimate=estimates[item.id],

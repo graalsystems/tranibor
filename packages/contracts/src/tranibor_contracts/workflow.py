@@ -356,7 +356,8 @@ class State(Strict):
     #: How a terminal state ends the work item: `success` (the default), `declined` or `cancelled`.
     #: Only a terminal state may declare another outcome than the default.
     outcome: StateOutcome = StateOutcome.SUCCESS
-    #: A PRODUCTION state: it is only reached through a release train (`via: release_train`).
+    #: A PRODUCTION state: it is only reached by a governed action with an `approval` (ADR 0302), or
+    #: through a release train (`via: release_train`).
     #: It used to be the prefix of its name (`deployed_prod`): a rename lifted the lock (#175).
     production: bool = False
 
