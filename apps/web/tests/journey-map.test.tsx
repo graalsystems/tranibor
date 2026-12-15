@@ -161,7 +161,7 @@ describe("the journey's animated map (S22-02)", () => {
     const svg = screen.getByTestId("journey").querySelector("svg")!;
     expect([...svg.querySelectorAll("[data-step]")].every((g) => g.getAttribute("data-status") === "done")).toBe(true);
     expect(svg.querySelector('[data-arc="pr_approved->fixing_ci"]')).toHaveAttribute("data-times", "1");
-    expect(screen.getByTestId("step-t-release")).toHaveAccessibleName(/approved by leo/);
+    expect(screen.getByTestId("step-t-ready")).toHaveAccessibleName(/approved by leo/);
   });
 });
 

@@ -134,8 +134,7 @@ async def test_full_auto_a_red_ci_goes_through_the_fixer_then_merges(
                 await asyncio.sleep(0.1)
             await _state(work_item_run, "pr_open")
             await _ci(setup, work_item_run, "success", "ci-green")
-            await _state(work_item_run, "merged")
-            await work_item_run.cancel()
+            assert (await asyncio.wait_for(work_item_run.result(), timeout=60))["state"] == "merged"
     played = await _played_transitions(setup)
     assert played.count("t-fix-ci") == 1, played
     assert setup.adapters.scm.merge_queue, "the PR went to merge after the fix"

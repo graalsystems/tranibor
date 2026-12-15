@@ -10,16 +10,19 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
 from httpx import AsyncClient
 
 
-async def _project(client: AsyncClient) -> dict[str, Any]:
+async def _project(
+    client: AsyncClient, template: str | None = "github-software-delivery@1.0.0"
+) -> dict[str, Any]:
     created = await client.post(
         "/api/v1/orgs/northwind/projects",
         json={
             "slug": "dev",
             "name": "Development",
-            "template_ref": "github-software-delivery@1.0.0",
+            "template_ref": template,
             "config": {
                 "slug": "dev",
                 "org": "northwind",
@@ -82,14 +85,12 @@ async def test_a_project_with_only_a_tracker_and_a_repository_is_not_ready(
         assert put.status_code == 200, put.text
     body = await _readiness(client, project["id"])
     assert body["ready"] is False
-    assert _by_state(body, "todo") == {"connector-cd", "notifications", "people-release-captain"}, body[
-        "items"
-    ]
+    assert _by_state(body, "todo") == {"gitops-provider"}, body["items"]
     assert {"connector-tracker", "connector-scm"} <= _by_state(body, "done"), (
         "tested by the save itself (S40-05)"
     )
     assert "connector-runtime" in _by_state(body, "done"), "provided by the deployment"
-    assert body["summary"]["todo"] == 3
+    assert body["summary"]["todo"] == 1
     assert body["summary"]["done"] + body["summary"]["check"] + body["summary"]["todo"] == len(
         [i for i in body["items"] if i["state"] != "not_needed"]
     )
@@ -100,8 +101,60 @@ async def test_a_project_with_only_a_tracker_and_a_repository_is_not_ready(
     assert {"connector-tracker", "connector-scm"} <= _by_state(forgotten, "check"), "configured, never tested"
 
 
-async def test_configuring_cd_and_notify_moves_the_items(client: AsyncClient, admin: str) -> None:
+async def test_a_workflow_that_deploys_with_argo_cd_asks_for_its_connector(
+    client: AsyncClient, admin: str
+) -> None:
+    """`gitops.sync` finds its connector when it is planned, after the merge: said here, on the first day."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import Organization, OrgConnector
+    from tranibor_api.db.session import session_scope
+
+    async def item_of(project_id: str) -> dict[str, Any]:
+        items = (await _readiness(client, project_id))["items"]
+        return dict(next((i for i in items if i["id"] == "gitops-provider"), {}))
+
     project = await _project(client)
+    await _activate(project["id"])
+    item = await item_of(project["id"])
+    assert item["state"] == "todo" and "`dev-complex` deploys with Argo CD" in item["detail"]
+    assert item["fix"] == {"href": "/library/plugins/gitops-argocd", "by": "org_admin"}
+
+    async with session_scope(orgs="*") as session:
+        org = (
+            await session.execute(select(Organization).where(Organization.slug == "northwind"))
+        ).scalar_one()
+        connector = OrgConnector(
+            org_id=org.id,
+            name="argocd",
+            kind="mcp",
+            type="mcp",
+            config={},
+            availability="selected_projects",
+            plugin_server={"plugin": "gitops-argocd", "implements": ["gitops/gitops@1"]},
+        )
+        session.add(connector)
+        await session.flush()
+        identifier = connector.id
+    assert (await item_of(project["id"]))["state"] == "todo", "not available to this project"
+
+    async with session_scope(orgs="*") as session:
+        row = await session.get(OrgConnector, identifier)
+        assert row is not None
+        row.availability = "all_projects"
+    item = await item_of(project["id"])
+    assert item["state"] == "done" and "`argocd`" in item["detail"]
+
+
+async def test_a_workflow_that_ends_at_its_merge_asks_for_no_deployment(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    items = {i["id"] for i in (await _readiness(client, project["id"]))["items"]}
+    assert "repository" in items and "gitops-provider" not in items and "connector-cd" not in items
+
+
+@pytest.mark.usefixtures("train_templates")
+async def test_configuring_cd_and_notify_moves_the_items(client: AsyncClient, admin: str) -> None:
+    project = await _project(client, None)
     await _activate(project["id"])
     pid = project["id"]
     base = f"/api/v1/projects/{pid}"

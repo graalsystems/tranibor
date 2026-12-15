@@ -217,6 +217,10 @@ class Facts:
     #: `connector/operation` of each operation this project can reach that a change of its definition closed
     #: and that waits for a person (ADR 0254 §5), sorted
     drifted_operations: tuple[str, ...] = ()
+    #: (effect, workflow) of each governed effect an active workflow's transition asks for, sorted
+    workflow_effects: tuple[tuple[str, str], ...] = ()
+    #: (profile, connector) of each plugin server this project can reach, by what it implements, sorted
+    profile_connectors: tuple[tuple[str, str], ...] = ()
     now: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
@@ -1352,6 +1356,37 @@ async def _direct_mcp_connectors(session: AsyncSession, project: Project) -> tup
     )
 
 
+def _workflow_effects(workflows: list[Any]) -> tuple[tuple[str, str], ...]:
+    """What the active workflows' actions do, by effect: an extension's readiness item asks for what one
+    of its effects needs (a deployment needs a GitOps provider)."""
+    found = {
+        (effect.effect, workflow.metadata.name)
+        for workflow in workflows
+        for transition in workflow.transitions
+        if transition.action
+        for effect in transition.action.effects
+    }
+    return tuple(sorted(found))
+
+
+async def _profile_connectors(session: AsyncSession, project: Project) -> tuple[tuple[str, str], ...]:
+    """The plugin servers this project can reach, availability as the broker reads it, by profile."""
+    rows = (
+        (await session.execute(select(OrgConnector).where(OrgConnector.org_id == project.org_id)))
+        .scalars()
+        .all()
+    )
+    enabled = await enabled_ids(session, project)
+    return tuple(
+        sorted(
+            (str(profile), row.name)
+            for row in rows
+            if row.availability != SELECTED_PROJECTS or row.id in enabled
+            for profile in (row.plugin_server or {}).get("implements") or []
+        )
+    )
+
+
 async def _drifted_operations(session: AsyncSession, project: Project) -> tuple[str, ...]:
     """The operations a drift closed (a held definition) on the organisation's connectors this project can
     reach, availability as the broker reads it. The held definition is filtered in Python: the JSON column
@@ -1434,6 +1469,8 @@ async def load_facts(session: AsyncSession, project: Project, org_slug: str) -> 
         webhook_reach=await _webhook_reach(),
         direct_mcp_connectors=await _direct_mcp_connectors(session, project),
         drifted_operations=await _drifted_operations(session, project),
+        workflow_effects=_workflow_effects(workflows),
+        profile_connectors=await _profile_connectors(session, project),
         file_outputs=file_outputs,
         object_store=await probe_object_store() if file_outputs else None,
         runtime=runtime_fact(connectors, policy),

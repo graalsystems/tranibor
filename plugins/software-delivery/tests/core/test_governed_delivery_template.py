@@ -32,23 +32,28 @@ def test_the_workflow_validates_strictly() -> None:
 
 def test_the_happy_path_follows_the_plan_order() -> None:
     """study → architecture → plan → implement → QA, security, supply chain, compliance → docs →
-    readiness → pull request → train → verification (plan 2026-10-12, item 3)."""
+    readiness → pull request → deployment → verification (plan 2026-10-12, item 3)."""
     by_id = {t["id"]: t for t in _doc(WORKFLOW)["transitions"]}
     path = [
         "t-triage", "t-study", "t-architecture", "t-approve-architecture", "t-specify", "t-plan",
         "t-implement", "t-qa", "t-security-review", "t-supply-chain", "t-compliance",
         "t-decide-compliance", "t-document", "t-release-readiness", "t-open-pr", "t-approve-pr",
-        "t-merge", "t-stage", "t-release", "t-verify",
+        "t-merge", "t-ready", "t-release", "t-verify",
     ]  # fmt: skip
     for before, after in itertools.pairwise(path):
         assert by_id[before]["to"] == by_id[after]["from"], (before, after)
     assert _doc(WORKFLOW)["states"][by_id["t-verify"]["to"]].get("terminal")
 
 
-def test_production_goes_through_the_train_under_the_captain() -> None:
+def test_production_is_an_approved_deployment_a_captain_starts() -> None:
     transitions = _doc(WORKFLOW)["transitions"]
     (to_live,) = [t for t in transitions if t["to"] == "live"]
-    assert to_live["via"] == "release_train" and to_live["train"] == {"env": "prod", "approval": "captain"}
+    assert to_live["by"] == "platform" and "via" not in to_live, "no agent and no train"
+    assert to_live["action"]["effects"] == [{"effect": "gitops.sync"}]
+    assert to_live["action"]["approval"]["approvers"] == [{"role": "approver"}]
+    assert to_live["gates"] == ["applications_healthy"] and to_live["timeout_hours"]
+    (ready,) = [t for t in transitions if t["to"] == to_live["from"]]
+    assert ready["by"] == "captain" and to_live["on_reject"] == ready["from"]
 
 
 def test_the_template_installs_every_catalogue_agent_its_workflow_names() -> None:
