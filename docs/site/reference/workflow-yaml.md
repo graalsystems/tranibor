@@ -23,7 +23,8 @@ tranibor workflow show ship-a-change.yaml --process
 
 The `ship-a-change` workflow of a development project: an agent refines the request, the product
 owner approves the specification, an agent implements it under gates, another verifies, the platform
-opens and merges the pull request, and a release train ships it.
+opens and merges the pull request, then deploys it with Argo CD once a release captain says so and a person
+approves the plan.
 
 ```yaml
 apiVersion: tranibor/v1
@@ -53,7 +54,8 @@ states:
   in_progress: { display: In progress, tracker: { status: In progress } }
   verifying: { display: Verifying, tracker: { status: Verifying } }
   pr_open: { display: PR open, kind: wait, tracker: { status: In review } }
-  merged: { display: Merged, tracker: { status: Merged } }
+  merged: { display: "Merged, to deploy", kind: wait, tracker: { status: Merged } }
+  deploying: { display: Deploying, tracker: { status: Merged } }
   deployed_prod: { display: In production, terminal: true, production: true, tracker: { status: Done } }
   needs_human: { display: Needs a human, kind: wait, tracker: { status: Blocked } }
   abandoned: { display: Abandoned, terminal: true, outcome: cancelled, tracker: { status: Cancelled } }
@@ -111,12 +113,25 @@ transitions:
       - { name: scope_respected, params: { over: work_item } }
     timeout_hours: 48
     on_fail: { to: in_progress, max_attempts: 3, escalate_to: needs_human }
-  - id: t-deploy
+  - id: t-ready
     from: merged
-    to: deployed_prod
-    via: release_train
-    train: { env: prod, approval: captain }
+    to: deploying
+    by: captain
     timeout_hours: 72
+  - id: t-deploy
+    from: deploying
+    to: deployed_prod
+    by: ci
+    action:
+      kind: delivery.deploy
+      title: "Deploy {{ work_item.key }}: {{ work_item.title }}"
+      effects:
+        - effect: gitops.sync
+      approval: { approvers: [{ role: approver }] }
+    gates: [applications_healthy]
+    timeout_hours: 24
+    on_reject: merged
+    on_fail: { to: merged, max_attempts: 3, escalate_to: needs_human }
   - id: t-abandon
     from: needs_human
     to: abandoned
@@ -203,7 +218,7 @@ name is yours, and its playbook comes from the deployment (`TRANIBOR_PLAYBOOKS_D
 | `kind` | `work` | `work` (an actor is acting), `wait` (waiting for a person or an event) or `terminal` |
 | `terminal` | `false` | the work item ends here |
 | `outcome` | `success` | how a terminal state ends it: `success`, `declined` or `cancelled` |
-| `production` | `false` | a production state, reachable only `via: release_train` |
+| `production` | `false` | a production state, reachable only by an [action](#action) with an `approval`, or `via: release_train` |
 | `tracker` | | how an external tracker shows it: `status` and `label` |
 
 ## `transitions`
@@ -216,7 +231,7 @@ A transition has `from` and `to`, and either `by` (an actor) or `via: release_tr
 | `from` | a state, or `*agent` for any state an agent drives |
 | `to` | the state it leads to |
 | `by` | the actor that performs it |
-| `via` | `release_train`: the work item ships with the next departure of a release train |
+| `via` | `release_train` (deprecated, use [Deploy with Argo CD](#deploy-with-argo-cd)): the work item ships with the next departure of a release train |
 | `train` | with `via`: `env` (required), `approval` (a human actor who approves the departure), `auto_sync` |
 | `gates` | the checks that must pass before the work item moves ([gates](#gates)): a name, or `name` and `params` |
 | `inputs` | the documents and files the step receives |
@@ -257,6 +272,58 @@ proposed and whoever holds it when it is decided, so a hand-over never opens the
 A human step may be addressed the same way (`user: "{{ work_item.responsible }}"`): the work item's
 accepted responsible person answers it, resolved when the request is listed or answered; an offered person
 answers nothing. Add a `group` to let people answer while nobody has accepted the work item.
+
+#### Deploy with Argo CD
+
+The effect `gitops.sync` deploys applications through a connector of the plugin `gitops-argocd`, without an
+agent. When the action is proposed the platform has Argo CD read git again and reads what a sync would change:
+the approver sees that plan, and what runs is the revision it names.
+
+```yaml
+apiVersion: tranibor/v1
+kind: Workflow
+metadata: { name: deploy-a-change, version: 1 }
+actors:
+  platform: { type: system }
+  captain: { type: human, group: release-captains }
+states:
+  merged: { display: "Merged, to deploy", kind: wait }
+  deploying: { display: Deploying }
+  live: { display: In production, terminal: true, production: true }
+  needs_human: { display: Needs a human, kind: wait }
+  abandoned: { display: Abandoned, terminal: true, outcome: cancelled }
+transitions:
+  - { id: t-ready, from: merged, to: deploying, by: captain }
+  - id: t-deploy
+    from: deploying
+    to: live
+    by: platform
+    action:
+      kind: delivery.deploy
+      title: "Deploy {{ work_item.key }}"
+      effects:
+        - effect: gitops.sync
+          with: { applications: [billing-api] }
+      approval: { approvers: [{ role: approver }] }
+    gates: [applications_healthy]
+    timeout_hours: 4
+    on_reject: merged
+    on_fail: { to: merged, max_attempts: 3, escalate_to: needs_human }
+  - { id: t-abandon, from: needs_human, to: abandoned, by: captain }
+```
+
+A person says *ready* first, because what Argo CD deploys is built after the merge. A refusal and a failure go back
+to that person: the action is proposed again only when they say so.
+
+| `with` | Default | What it is |
+| --- | --- | --- |
+| `applications` | the project's `delivery.gitops.apps`, else its slug | the applications to deploy; `{project}` reads the project's slug |
+| `connector` | the only one this project may sync with | the GitOps connector, when the organisation has several |
+| `prune` | `false` | also delete what git no longer has |
+
+A guarantee that waits after an action needs `timeout_hours`. Nothing is rolled back automatically: a
+deployment that fails takes `on_fail`, to a person. The whole path is in
+[Deploy with Argo CD](../../usage.md#deploy-with-argo-cd).
 
 ### `spawn`
 
@@ -318,6 +385,7 @@ result and the diff; the others wait for an event.
 | `ci_green` | the pull request's CI passed (waits) |
 | `review_approved` | the pull request was approved (waits) |
 | `scans_ok` | the security scans passed (waits) |
+| `applications_healthy` | every application the transition's `gitops.sync` deployed runs the approved revision and is healthy; `params.grace_minutes` (10) is how long one that is neither is given (waits) |
 | `provenance_signed` | the build's provenance is signed (waits) |
 | `flag_present` | a high-risk work item names a feature flag that exists (waits) |
 | `action_succeeded` | the transition's governed action succeeded (waits) |

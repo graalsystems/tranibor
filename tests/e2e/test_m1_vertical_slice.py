@@ -139,20 +139,10 @@ async def test_issue_agent_ready_becomes_a_green_pr(platform: Platform, worker: 
                 "payload": {"conclusion": "success"},
             },
         )
-        await _wait_state(handle, "merged", timeout=90)
 
-        # ── 5. the train deploys, Argo confirms ──
-        await handle.signal(
-            "inbound",
-            {
-                "type": "cd.rollout.completed",
-                "source": "argocd",
-                "delivery_id": "m1-3",
-                "payload": {"env": "prod"},
-            },
-        )
+        # ── 5. the merge is the end of `default-simple` ──
         outcome = await handle.result()
-        assert outcome["state"] == "deployed_prod"
+        assert outcome["state"] == "merged"
 
     # ── 6. what the platform must have produced ──
     comment = platform.adapters.tracker.status_comment("northwind/billing-api#123")
@@ -178,8 +168,8 @@ async def test_issue_agent_ready_becomes_a_green_pr(platform: Platform, worker: 
 
     updated = await platform.work_item("northwind/billing-api#123")
     assert updated.pr_url, "a PR was opened"
-    assert updated.state == "deployed_prod"
-    assert updated.closed_at is not None, "the ticket is closed once in production"
+    assert updated.state == "merged"
+    assert updated.closed_at is not None, "the ticket is closed once merged"
     assert platform.adapters.tracker.items["northwind/billing-api#123"].state == "Done"
 
 

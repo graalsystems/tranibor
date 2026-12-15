@@ -2,7 +2,7 @@ apiVersion: tranibor/v1
 kind: Template
 metadata:
   name: github-aca
-  version: 1.0.0
+  version: 1.1.0
   display: GitHub · Azure Container Apps · Argo CD
   description: >-
     Agent runs execute as Azure Container Apps *jobs*: no cluster to keep for the runners,
@@ -14,7 +14,6 @@ requires:
     tracker: github-issues
     scm: github
     ci: tekton
-    cd: argocd
     runtime: aca
   azure_capabilities:
     - "Microsoft.App/managedEnvironments"

@@ -200,7 +200,7 @@ SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
         github_repository="repo",
     ),
     ("cd", "argocd"): ConnectorTypeSpec(
-        "Argo CD + Rollouts",
+        "Argo CD + Rollouts, for a release train (deprecated: deploy with the plugin gitops-argocd)",
         ("cd",),
         _object_schema(
             {

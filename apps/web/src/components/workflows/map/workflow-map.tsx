@@ -311,7 +311,9 @@ export function WorkflowMap({
       ? t("workflow.mapView.opensPr")
       : processSteps.get(main.id ?? "")?.who.includes("merges the pull request")
         ? t("workflow.mapView.mergesPr")
-        : "";
+        : processSteps.get(main.id ?? "")?.sentence.includes("`gitops.sync`")
+          ? t("workflow.journey.deploysWithArgo")
+          : "";
     return (
       <button
         type="button"
