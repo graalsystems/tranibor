@@ -83,6 +83,12 @@ describe("tables and numbered sources (S63-54)", () => {
     expect(screen.getByText("After")).toBeInTheDocument();
   });
 
+  it("reads a divider row of one or two dashes, as GitHub does", () => {
+    render(<MarkdownView text={"| You want | Set up |\n| :-- | - |\n| a train | this |"} />);
+    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["You want", "Set up"]);
+    expect(screen.getAllByRole("row")).toHaveLength(2);
+  });
+
   it("does not take a line with a bar for a table without its divider row", () => {
     render(<MarkdownView text={"a | b\nc | d"} />);
     expect(screen.queryByRole("table")).not.toBeInTheDocument();

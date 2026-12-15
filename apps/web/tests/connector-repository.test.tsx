@@ -12,6 +12,7 @@ import type { ConnectorType } from "@/lib/types";
 
 vi.mock("@/components/procedures/procedure-panel", () => ({
   ProcedurePanel: () => null,
+  useProcedure: () => ({ data: undefined }),
 }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme" }) }));
 vi.mock("@/lib/api", async (importOriginal) => {

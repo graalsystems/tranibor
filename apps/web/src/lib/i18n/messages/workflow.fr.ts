@@ -598,6 +598,7 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.procedure.howTo": "Comment configurer", // lang: fr-ok
   "workflow.procedure.versionReviewed":
     "version {version} · revue le {reviewed}", // lang: fr-ok
+  "workflow.procedure.readOnSite": "Lire sur le site de documentation", // lang: fr-ok
   "workflow.procedure.close": "Fermer", // lang: fr-ok
   "workflow.procedure.values": "Valeurs pour cette plateforme", // lang: fr-ok
   "workflow.procedure.fields": "Ce qui va dans chaque champ", // lang: fr-ok

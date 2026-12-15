@@ -512,6 +512,7 @@ export type {
   PluginTrust,
   PluginUninstallResult,
   PluginUpgrade,
+  PluginHeldAgent,
   PluginUpgradeResult,
 } from "@tranibor/contracts/api";
 

@@ -152,6 +152,7 @@ def mock_data() -> list[dict[str, Any]]:
                 "fields": dict(front.fields),
                 "vendor_docs": [{"title": d.title, "url": d.url} for d in front.vendor_docs],
                 "origin": proc.origin,
+                "docs_page": core.docs_page(proc),
             }
         )
     return out
@@ -209,15 +210,12 @@ KIND_LABELS = {
     "web_search": "Web search",
     "web_server": "Web servers",
 }
-#: The groups of what is not a connector: folder, sidebar label, what the target names.
+#: The groups of what is not a connector: sidebar label, what the target names.
 OTHER_AREAS = {
-    "source": ("knowledge-sources", "Knowledge sources", "the knowledge source kind"),
-    "door_client": ("mcp-door-clients", "Clients of the MCP door", "the MCP-door client"),
-    "agent": ("external-agents", "External agents", "the external agent kind"),
+    "source": ("Knowledge sources", "the knowledge source kind"),
+    "door_client": ("Clients of the MCP door", "the MCP-door client"),
+    "agent": ("External agents", "the external agent kind"),
 }
-#: What a page's file prefix drops: `connector.ci.gitlab` is `ci/gitlab.md`, `agent.door.cursor` is
-#: `mcp-door-clients/cursor.md`.
-_ID_PREFIXES = {"source": ("source.",), "door_client": ("agent.door.", "door_client."), "agent": ("agent.",)}
 #: A git ref as `--plugins-ref` takes it (the import of the pages takes the same, `import-docs.mjs`).
 _REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
 _FENCE_LINE = re.compile(r"^\s*(```|~~~)")
@@ -350,40 +348,20 @@ def _label(text: str) -> str:
     return _cell(text).replace("[", "\\[").replace("]", "\\]")
 
 
-def _page_name(proc: core.Procedure) -> str:
-    """A procedure's file on the site, without dots (a dot in a URL reads as a file extension)."""
-    area, value = proc.target
-    prefixes = (
-        (f"connector.{value.split('/', 1)[0]}.",) if area == "connector" else _ID_PREFIXES.get(area, ())
-    )
-    name = next(
-        (proc.id[len(p) :] for p in prefixes if proc.id.startswith(p) and len(proc.id) > len(p)), proc.id
-    )
-    return name.replace(".", "-").replace("_", "-")
-
-
-#: Stems Docusaurus takes for a folder's own index (`index`, `readme`, or the folder's name): a page
-#: named so would become the group's page and clash with its generated index (`mcp/mcp`).
-_INDEX_STEMS = frozenset({"index", "readme"})
-
-
-def _stem_in(folder: str, stem: str) -> str:
-    return f"{stem}-setup" if stem.lower() in _INDEX_STEMS | {folder.lower()} else stem
-
-
 def _group_of(proc: core.Procedure) -> tuple[str, str]:
     """The platform's group of a procedure: its folder and its sidebar label."""
     area, value = proc.target
     if area == "connector":
         kind = value.split("/", 1)[0]
-        return kind.replace("_", "-"), KIND_LABELS.get(kind, kind.replace("_", " ").capitalize())
-    folder, label, _what = OTHER_AREAS[area]
-    return folder, label
+        label = KIND_LABELS.get(kind, kind.replace("_", " ").capitalize())
+    else:
+        label = OTHER_AREAS[area][0]
+    return core.site_folder(proc), label
 
 
 def _applies_to(proc: core.Procedure) -> str:
     area, value = proc.target
-    what = "the connector type" if area == "connector" else OTHER_AREAS[area][2]
+    what = "the connector type" if area == "connector" else OTHER_AREAS[area][1]
     qualifiers = proc.qualifiers
     extra = ""
     if "preset" in qualifiers:
@@ -479,8 +457,8 @@ def render_site(
     for proc in sorted(core.load().procedures.values(), key=lambda p: p.id):
         folder, label = _group_of(proc)
         groups[folder] = (label, "Setup procedures shipped with the platform.")
-        _add(files, f"{folder}/{_stem_in(folder, _page_name(proc))}.md", render_site_page(proc))
-    others = [area[0] for area in OTHER_AREAS.values()]
+        _add(files, f"{folder}/{core.site_name(proc, folder)}.md", render_site_page(proc))
+    others = list(core.SITE_FOLDERS.values())
     ordered = sorted(
         groups, key=lambda f: (1, others.index(f), "") if f in others else (0, 0, groups[f][0].lower())
     )
@@ -492,7 +470,7 @@ def render_site(
             ordered.append(folder)
         _add(
             files,
-            f"{folder}/{_stem_in(folder, _page_name(source.procedure))}.md",
+            f"{folder}/{core.site_name(source.procedure, folder)}.md",
             render_site_page(source.procedure, source, plugins_ref),
         )
     for position, folder in enumerate(ordered, 1):

@@ -7,6 +7,7 @@
 
 import { tl, type MessageKey } from "@/lib/i18n";
 import { storedName } from "@/lib/stored-names";
+import type { JsonSchema } from "@/components/schema-form";
 import type { Procedure } from "@/lib/types";
 
 export type { Procedure };
@@ -81,6 +82,20 @@ export function markSeen(id: string): void {
 /** The only links a procedure's text may carry: its own vendor documents. */
 export function allowedLinks(procedure: Procedure): string[] {
   return procedure.vendor_docs.map((doc) => doc.url);
+}
+
+/**
+ * A form's schema with, under each field that says nothing of its own, what the procedure says to put in it.
+ * A field with a description or a help line keeps it: two sentences for one field would be one too many.
+ */
+export function withFieldHelp(schema: JsonSchema, help: Readonly<Record<string, string>>): JsonSchema {
+  const properties = Object.fromEntries(
+    Object.entries(schema.properties ?? {}).map(([name, field]) => [
+      name,
+      !field.description && !field["x-help"] && Object.hasOwn(help, name) ? { ...field, "x-help": help[name] } : field,
+    ]),
+  );
+  return { ...schema, properties };
 }
 
 const VALUE_LABELS: Record<string, MessageKey> = {
