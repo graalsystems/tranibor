@@ -60,6 +60,15 @@ publicHostnames: []
 runDoor:
   hostnames: []
   annotations: {}
+# The route of the content host (`global.contentOrigin`, ADR 0301), an object of its own (`tranibor-content`,
+# same `ingress.kind`, class and gateway as the API's): `/s`, `/p` and `/libs`, nothing else. Read only when
+# the origin is set. `kind: ingress`: `annotations` are that Ingress's alone (the API's are not copied: give
+# it your issuer's, `cert-manager.io/cluster-issuer: …`, or a rate limit), and `tlsSecretName` is the Secret
+# of its certificate, in the release's namespace; empty, no TLS block: the controller's default certificate,
+# or a TLS terminated in front of it. `kind: httproute`: the certificate is the Gateway listener's.
+contentRoute:
+  annotations: {}
+  tlsSecretName: tranibor-content-tls
 # Browser origins allowed to call the API directly (`TRANIBOR_CORS_ORIGINS`, also the voice socket's).
 # Empty: the console's public URL. List every origin when a second console, or the voice page served
 # elsewhere, calls the API.

@@ -1,0 +1,623 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The content host (S95-14, ADR 0301 points 3 to 7), through the real application and its `Host` header.
+
+The deployment these tests describe: a console on `app.example.com`, an API on `api.example.com`, and
+`pages.example.net`, the host the pages a model writes are served from. No page can be opened yet (S95-15):
+the tests that show one give the host a resolver of their own.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+import structlog
+from fastapi.routing import APIRoute, iter_route_contexts
+from httpx import ASGITransport, AsyncClient, Response
+from starlette.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+from tranibor_api.config import reset_settings_cache
+from tranibor_api.content import headers as policy
+from tranibor_api.content import libraries
+from tranibor_api.content.host import ContentHost, ContentPage, no_page
+from tranibor_api.content.libraries import Library, LibraryError
+
+from .conftest import login
+
+CONTENT = "pages.example.net"
+ORIGIN = f"https://{CONTENT}"
+CONSOLE = "https://app.example.com"
+API = "api.example.com"
+FRAME = {"Sec-Fetch-Dest": "iframe"}
+TOKEN = "eyJzdWIiOiJhIn0.c2lnbmVk-_"  # gitleaks:allow
+MERMAID = Library("mermaid", "11.4.0", "mermaid-11.4.0.min.js", "0" * 64, "MIT", b"export default 1;\n")
+
+
+@pytest.fixture
+def declared(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    for name, value in {
+        "TRANIBOR_PUBLIC_URL": CONSOLE,
+        "TRANIBOR_API_URL": f"https://{API}",
+        "TRANIBOR_CORS_ORIGINS": CONSOLE,
+        "TRANIBOR_CONTENT_ORIGIN": ORIGIN,
+    }.items():
+        monkeypatch.setenv(name, value)
+    reset_settings_cache()
+    yield
+    reset_settings_cache()
+
+
+async def _on_content(client: AsyncClient, path: str, method: str = "GET", **headers: str) -> Response:
+    return await client.request(method, path, headers={"Host": CONTENT, **headers})
+
+
+class Pages:
+    """A resolver as S95-15 will write one: what each token opens, and what it was asked."""
+
+    def __init__(self, **documents: bytes | None) -> None:
+        self.documents = documents
+        self.asked: list[str] = []
+
+    async def __call__(self, token: str) -> ContentPage | None:
+        self.asked.append(token)
+        if token not in self.documents:
+            return None
+
+        async def read() -> bytes | None:
+            return self.documents[token]
+
+        return ContentPage(console_origin=CONSOLE, document=read)
+
+
+@pytest.fixture
+async def with_pages(app: Any, declared: None) -> AsyncIterator[tuple[AsyncClient, Pages]]:
+    """The content host in front of the same application, with a resolver and one library."""
+    pages = Pages(opens=b"<!doctype html><p>hello</p>", changed=None)
+    host = ContentHost(app, pages=pages, library={MERMAID.file: MERMAID})
+    async with AsyncClient(transport=ASGITransport(app=host), base_url="http://test") as http:
+        yield http, pages
+
+
+# ───────────────────────── the content host answers nothing else ─────────────────────────
+
+
+def _every_route(app: Any) -> list[tuple[str, str]]:
+    """`(method, path)` of everything the application serves, its routers', its doors' and its own."""
+    found = {
+        (method, context.path or "/")
+        for context in iter_route_contexts(app.routes)
+        for method in (context.methods or {"GET"})
+    }
+    return sorted((m, p.replace("{", "").replace("}", "").replace(":path", "")) for m, p in found)
+
+
+async def test_every_route_of_the_application_is_a_404_on_the_content_host(app: Any, declared: None) -> None:
+    routes = _every_route(app)
+    paths = {path for _, path in routes}
+    assert len(routes) > 400, "the routes are no longer read from the application"
+    assert {"/healthz", "/readyz", "/metrics", "/docs", "/openapi.json", "/mcp", "/api/v1/me"} <= paths
+    # An exception inside the API would surface here instead of a 404.
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        for method, path in routes:
+            answer = await _on_content(client, path, method)
+            assert answer.status_code == 404, (method, path, answer.status_code)
+            assert answer.headers["content-security-policy"].startswith("sandbox; default-src 'none'")
+            assert method == "HEAD" or answer.content == b"Not Found", (method, path)
+
+
+async def test_the_api_still_answers_under_its_own_names(client: AsyncClient, declared: None) -> None:
+    """The probes use the pod's address, the console its relay: none of them is the content host."""
+    for host in (API, "app.example.com", "10.1.2.3:8000", "tranibor-api:8000", "localhost"):
+        answer = await client.get("/healthz", headers={"Host": host})
+        assert (answer.status_code, answer.json()) == (200, {"status": "ok"}), host
+
+
+@pytest.mark.parametrize("path", [f"/s/{TOKEN}", f"/p/{TOKEN}", "/libs/mermaid-11.4.0.min.js", "/libs/x"])
+async def test_the_three_paths_do_not_exist_under_another_name(
+    with_pages: tuple[AsyncClient, Pages], path: str
+) -> None:
+    client, pages = with_pages
+    unknown = await client.get("/no-such-route", headers={"Host": API, **FRAME})
+    for host in (API, "app.example.com", "tranibor-api:8000", f"not{CONTENT}", f"a.{CONTENT}"):
+        answer = await client.get(path, headers={"Host": host, **FRAME})
+        assert (answer.status_code, answer.content) == (404, unknown.content), host
+    assert pages.asked == []
+
+
+async def test_without_a_content_origin_nothing_is_served(client: AsyncClient) -> None:
+    for path in (f"/s/{TOKEN}", f"/p/{TOKEN}", "/libs/mermaid-11.4.0.min.js"):
+        answer = await _on_content(client, path, **FRAME)
+        assert (answer.status_code, answer.json()) == (404, {"detail": "Not Found"}), path
+    assert (await _on_content(client, "/healthz")).status_code == 200, "a name like any other"
+
+
+@pytest.mark.parametrize(
+    "host",
+    [CONTENT, "Pages.Example.NET", f"{CONTENT}.", f"{CONTENT}:443", f"{CONTENT}:8443", f"{CONTENT}.:443"],
+)
+async def test_the_host_is_read_whatever_its_case_port_and_final_dot(
+    client: AsyncClient, declared: None, host: str
+) -> None:
+    """A browser sends the cookies of a host to each of its ports, and a final dot is the same machine."""
+    answer = await client.get("/healthz", headers={"Host": host})
+    assert (answer.status_code, answer.content) == (404, b"Not Found")
+
+
+async def _raw(app: Any, headers: list[tuple[bytes, bytes]], path: str = "/healthz") -> int:
+    """One GET with exactly these header lines (a client library adds a `Host` of its own)."""
+    sent: list[dict[str, Any]] = []
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode(),
+        "query_string": b"",
+        "root_path": "",
+        "headers": headers,
+        "client": ("127.0.0.1", 1),
+        "server": ("127.0.0.1", 8000),
+    }
+
+    async def receive() -> dict[str, Any]:
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message: Any) -> None:
+        sent.append(message)
+
+    await app(scope, receive, send)
+    return int(sent[0]["status"])
+
+
+async def test_a_missing_host_is_the_apis_and_one_line_among_two_is_enough(app: Any, declared: None) -> None:
+    content = (b"host", CONTENT.encode())
+    assert await _raw(app, []) == 200
+    assert await _raw(app, [(b"host", b"")]) == 200
+    assert await _raw(app, [content]) == 404
+    assert await _raw(app, [(b"host", API.encode()), content]) == 404
+
+
+async def test_x_forwarded_host_decides_nothing(with_pages: tuple[AsyncClient, Pages]) -> None:
+    """A client writes it. It neither opens the content host under another name nor opens the API there."""
+    client, pages = with_pages
+    named = {"X-Forwarded-Host": CONTENT}
+    assert (await client.get("/healthz", headers={"Host": API, **named})).status_code == 200
+    assert (await client.get("/s/opens", headers={"Host": API, **named, **FRAME})).status_code == 404
+    assert pages.asked == []
+    assert (await _on_content(client, "/healthz", **{"X-Forwarded-Host": API})).status_code == 404
+
+
+async def test_the_documents_host_answers_get_and_head_only(with_pages: tuple[AsyncClient, Pages]) -> None:
+    client, pages = with_pages
+    for path in ("/s/opens", "/p/opens", f"/libs/{MERMAID.file}"):
+        got = await _on_content(client, path, **FRAME)
+        head = await _on_content(client, path, "HEAD", **FRAME)
+        assert (got.status_code, head.status_code, head.content) == (200, 200, b""), path
+        assert dict(got.headers) == dict(head.headers), path
+    pages.asked.clear()
+    for method in ("POST", "PUT", "PATCH", "DELETE", "OPTIONS", "PROPFIND"):
+        for path in ("/s/opens", "/p/opens", f"/libs/{MERMAID.file}"):
+            answer = await _on_content(client, path, method, **FRAME)
+            assert (answer.status_code, answer.headers["allow"]) == (405, "GET, HEAD"), (method, path)
+            assert "access-control-allow-origin" not in answer.headers
+    assert pages.asked == []
+
+
+async def _sent_by(scope: dict[str, Any], pages: Any = no_page) -> list[dict[str, Any]]:
+    """What the middleware alone sends, over an application that must not be reached."""
+    sent: list[dict[str, Any]] = []
+
+    async def never(scope: Any, receive: Any, send: Any) -> None:
+        raise AssertionError("the request reached the API")
+
+    async def receive() -> dict[str, Any]:
+        return {"type": "websocket.connect"}
+
+    async def send(message: Any) -> None:
+        sent.append(message)
+
+    host = [(b"host", CONTENT.encode()), (b"sec-fetch-dest", b"iframe")]
+    await ContentHost(never, pages=pages, library={})({**scope, "headers": host}, receive, send)
+    return sent
+
+
+async def test_a_head_has_no_body_on_the_wire(declared: None) -> None:
+    """Read below the test client, which drops the body of a HEAD itself."""
+    sent = await _sent_by({"type": "http", "method": "HEAD", "path": f"/p/{TOKEN}"})
+    assert [message["type"] for message in sent] == ["http.response.start", "http.response.body"]
+    assert sent[1]["body"] == b""
+    assert (b"content-length", str(len(policy.REFUSAL)).encode()) in sent[0]["headers"]
+
+
+async def test_a_socket_never_reaches_the_api(declared: None) -> None:
+    sent = await _sent_by({"type": "websocket", "path": "/api/v1/agent-sessions/x/stream"})
+    assert [message["type"] for message in sent] == ["websocket.close"]
+
+
+def test_a_socket_is_closed_on_the_content_host(app: Any, declared: None) -> None:
+    with (
+        TestClient(app) as client,
+        pytest.raises(WebSocketDisconnect),
+        client.websocket_connect("/api/v1/agent-sessions/x/stream", headers={"Host": CONTENT}),
+    ):
+        pass
+
+
+async def test_an_address_is_three_paths_and_nothing_near_them(
+    with_pages: tuple[AsyncClient, Pages],
+) -> None:
+    client, pages = with_pages
+    for path in ("/s/opens/", "/s/opens/x", "//s/opens", "/s/", "/S/opens", "/s/opens%0a", "/s/op%20ens"):
+        answer = await _on_content(client, path, **FRAME)
+        assert (answer.status_code, answer.content) == (404, b"Not Found"), path
+    assert pages.asked == []
+
+
+# ───────────────────────── no cookie, no redirect ─────────────────────────
+
+ODD_PATHS = [
+    "/",
+    "//",
+    "/s",
+    "/s/",
+    "/s//",
+    f"/s/{TOKEN}/",
+    f"//s/{TOKEN}",
+    f"/s/{TOKEN}/x",
+    f"/S/{TOKEN}",
+    f"/s/{TOKEN}%0a",
+    f"/s/{TOKEN}%2f",
+    "/s/a%20b",
+    "/p",
+    "/p/",
+    "/libs",
+    "/libs/",
+    "/api/v1/auth/login",
+    "/api/v1/projects/",
+    "/mcp/",
+    "/docs/",
+]
+
+
+@pytest.mark.parametrize("path", [f"/s/{TOKEN}", f"/p/{TOKEN}", "/libs/unknown.js", *ODD_PATHS])
+async def test_no_answer_sets_a_cookie_or_redirects(client: AsyncClient, declared: None, path: str) -> None:
+    for headers in ({}, FRAME, {"Cookie": "tranibor_session=x; tranibor_oidc=y", **FRAME}):
+        answer = await _on_content(client, path, **headers)
+        assert answer.status_code == 404, path
+        assert not {"set-cookie", "location", "refresh"} & set(answer.headers), path
+        assert not [name for name in answer.headers if name.startswith("access-control-")], path
+
+
+async def test_a_cookie_that_is_sent_changes_nothing_and_is_not_read(
+    app: Any, org: str, monkeypatch: pytest.MonkeyPatch, with_pages: tuple[AsyncClient, Pages]
+) -> None:
+    from tranibor_api import doors
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url=f"https://{API}") as signed_in:
+        await login(signed_in, "admin@northwind.dev")
+        cookie = {"Cookie": f"tranibor_session={signed_in.cookies['tranibor_session']}"}
+    content, _ = with_pages
+    api = {"Host": API, **cookie}
+    assert (await content.get("/api/v1/me", headers=api)).status_code == 200, "the cookie is a live session"
+
+    def read(*_: Any, **__: Any) -> None:
+        raise AssertionError("a session was read")
+
+    monkeypatch.setattr(doors, "read_session", read)
+    with structlog.testing.capture_logs() as logs:
+        assert (await content.get("/api/v1/me", headers=api)).status_code == 500, "the trap is on the way"
+    assert logs[0]["event"] == "unhandled error"
+    for path in ("/s/opens", "/p/opens", "/s/unknown", f"/libs/{MERMAID.file}", "/api/v1/me", "/"):
+        without = await _on_content(content, path, **FRAME)
+        sent = await _on_content(content, path, **cookie, **FRAME)
+        assert (sent.status_code, sent.content) == (without.status_code, without.content), path
+        assert dict(sent.headers) == dict(without.headers), path
+        assert "set-cookie" not in sent.headers, path
+
+
+async def test_the_address_of_a_page_is_not_logged(client: AsyncClient, declared: None) -> None:
+    with structlog.testing.capture_logs() as logs:
+        await _on_content(client, f"/s/{TOKEN}", **FRAME)
+        await _on_content(client, "/api/v1/me?x=1")
+    assert [(entry["event"], entry["path"]) for entry in logs] == [
+        ("content.request", "/s/{token}"),
+        ("content.request", "/*"),
+    ]
+    assert TOKEN not in json.dumps(logs)
+
+
+# ───────────────────────── the shell and the page ─────────────────────────
+
+
+@pytest.mark.parametrize("part", ["s", "p"])
+async def test_no_page_can_be_opened_yet_and_the_refusal_says_nothing(
+    client: AsyncClient, declared: None, part: str
+) -> None:
+    answer = await _on_content(client, f"/{part}/{TOKEN}", **FRAME)
+    assert (answer.status_code, answer.content) == (404, policy.REFUSAL)
+    assert answer.headers["content-type"] == "text/html; charset=utf-8"
+    assert answer.headers["vary"] == "Sec-Fetch-Dest"
+    assert b"<script" not in answer.content and TOKEN.encode() not in answer.content
+    assert await no_page(TOKEN) is None
+
+
+async def test_every_refusal_is_the_same_answer(with_pages: tuple[AsyncClient, Pages]) -> None:
+    """An unknown token, bytes that changed, a resolver that fails, a request no frame made: one answer."""
+    client, _ = with_pages
+    refused = await _on_content(client, "/p/unknown", **FRAME)
+    assert refused.status_code == 404
+    for path, headers in [
+        ("/p/changed", FRAME),
+        ("/p/opens", {}),
+        ("/p/opens", {"Sec-Fetch-Dest": "document"}),
+        ("/p/opens", {"Sec-Fetch-Dest": "empty"}),
+        ("/p/opens", {"Sec-Fetch-Dest": "frame"}),
+        ("/p/opens", {"Sec-Fetch-Dest": "iframe, iframe"}),
+        ("/s/opens", {}),
+        ("/s/unknown", FRAME),
+    ]:
+        answer = await _on_content(client, path, **headers)
+        assert (answer.status_code, answer.content) == (404, refused.content), (path, headers)
+        assert dict(answer.headers) == dict(refused.headers), (path, headers)
+
+    async def fails(token: str) -> ContentPage | None:
+        raise RuntimeError("the database is away")
+
+    async with AsyncClient(
+        transport=ASGITransport(app=ContentHost(client._transport.app, pages=fails)),  # type: ignore[attr-defined]
+        base_url="http://test",
+    ) as broken:
+        with structlog.testing.capture_logs() as logs:
+            answer = await _on_content(broken, "/p/opens", **FRAME)
+    assert (answer.status_code, answer.content) == (404, refused.content)
+    assert [(e["event"], e["path"]) for e in logs if e["log_level"] == "error"] == [
+        ("content.page_failed", "/p/{token}")
+    ]
+
+
+async def test_a_request_no_frame_made_does_not_reach_the_resolver(
+    with_pages: tuple[AsyncClient, Pages],
+) -> None:
+    client, pages = with_pages
+    await _on_content(client, "/p/opens")
+    await _on_content(client, "/s/opens", **{"Sec-Fetch-Dest": "document"})
+    assert pages.asked == []
+    await _on_content(client, "/s/opens", **FRAME)
+    assert pages.asked == ["opens"]
+
+
+async def test_the_shell_frames_the_page_and_the_page_is_its_document(
+    with_pages: tuple[AsyncClient, Pages],
+) -> None:
+    client, _ = with_pages
+    shell = await _on_content(client, "/s/opens", **FRAME)
+    assert shell.status_code == 200
+    assert f'src="{ORIGIN}/p/opens"' in shell.text
+    for name, value in policy.shell_headers(ORIGIN, CONSOLE).items():
+        assert shell.headers[name] == value, name
+    page = await _on_content(client, "/p/opens", **FRAME)
+    assert (page.status_code, page.content) == (200, b"<!doctype html><p>hello</p>")
+    assert page.headers["content-type"] == "text/html; charset=utf-8"
+    for name, value in policy.page_headers(ORIGIN).items():
+        assert page.headers[name] == value, name
+
+
+# ───────────────────────── the headers, as ADR 0301 writes them ─────────────────────────
+
+
+def test_the_shells_policy_is_the_records() -> None:
+    assert policy.shell_headers(ORIGIN, CONSOLE)["Content-Security-Policy"] == (
+        "default-src 'none'; style-src 'unsafe-inline'; frame-src https://pages.example.net; "
+        "frame-ancestors https://app.example.com"
+    )
+
+
+def test_the_pages_policy_is_the_records() -> None:
+    assert policy.page_headers(ORIGIN)["Content-Security-Policy"] == (
+        "sandbox allow-scripts; default-src 'none'; "
+        "script-src 'unsafe-inline' https://pages.example.net/libs/; style-src 'unsafe-inline'; "
+        "img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; "
+        "base-uri 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; webrtc 'block'; "
+        "frame-ancestors https://pages.example.net"
+    )
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        policy.shell_headers(ORIGIN, CONSOLE),
+        policy.page_headers(ORIGIN),
+        policy.refusal_headers(ORIGIN, CONSOLE),
+    ],
+    ids=["shell", "page", "refusal"],
+)
+def test_what_every_framed_answer_carries(headers: dict[str, str]) -> None:
+    assert headers["X-Content-Type-Options"] == "nosniff"
+    assert headers["Referrer-Policy"] == "no-referrer"
+    assert headers["Cache-Control"] == "no-store"
+    assert headers["Vary"] == "Sec-Fetch-Dest"
+    denied = headers["Permissions-Policy"].split(", ")
+    assert {"camera=()", "microphone=()", "geolocation=()", "clipboard-read=()", "usb=()"} <= set(denied)
+    assert all(entry.endswith("=()") for entry in denied)
+    assert "access-control-allow-origin" not in {name.lower() for name in headers}
+
+
+def test_the_shell_gives_the_page_nothing() -> None:
+    shell = policy.shell_document(ORIGIN, TOKEN).decode()
+    assert "<script" not in shell
+    assert 'sandbox="allow-scripts"' in shell, "nothing beside it: no origin, form, pop-up or download"
+    assert 'referrerpolicy="no-referrer"' in shell
+    # The element denies what the response denies.
+    allow = shell.partition('allow="')[2].partition('"')[0].replace("&#x27;", "'").split("; ")
+    assert allow == [f"{feature} 'none'" for feature in policy.DENIED_FEATURES]
+    assert len(allow) == len(policy.PERMISSIONS_POLICY.split(", ")) > 30
+
+
+@pytest.mark.parametrize(
+    "origin", ["https://a.example; script-src *", "*", "https://a.example/x", "'self'", ""]
+)
+def test_a_policy_is_never_written_with_something_else_than_an_origin(origin: str) -> None:
+    with pytest.raises(ValueError, match="is not an origin"):
+        policy.shell_headers(ORIGIN, origin)
+    with pytest.raises(ValueError, match="is not an origin"):
+        policy.page_headers(origin)
+
+
+# ───────────────────────── the libraries ─────────────────────────
+
+
+async def test_a_listed_library_is_served_for_ever_to_an_opaque_origin(
+    with_pages: tuple[AsyncClient, Pages],
+) -> None:
+    client, _ = with_pages
+    answer = await _on_content(client, f"/libs/{MERMAID.file}", Origin="null")
+    assert (answer.status_code, answer.content) == (200, MERMAID.content)
+    assert answer.headers["content-type"] == "text/javascript; charset=utf-8"
+    assert answer.headers["cache-control"] == "public, max-age=31536000, immutable"
+    assert answer.headers["access-control-allow-origin"] == "*"
+    assert "access-control-allow-credentials" not in answer.headers
+    assert answer.headers["x-content-type-options"] == "nosniff"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/libs/manifest.json",
+        "/libs/../host.py",
+        "/libs/%2e%2e/host.py",
+        "/libs/..%2fhost.py",
+        "/libs/..%5chost.py",
+        "/libs/%2e%2e%2f%2e%2e%2fconfig.py",
+        "/libs//etc/passwd",
+        "/libs/%2fetc%2fpasswd",
+        "/libs/.",
+        "/libs/..",
+        "/libs/mermaid-11.4.0.min.js/",
+        "/libs/mermaid-11.4.0.min.js%00.js",
+        "/libs/mermaid-11.4.0.min.js%0a",
+        "/libs/MERMAID-11.4.0.min.js",
+        "/libs/unlisted.js",
+        "/libs/",
+        "/libs",
+    ],
+)
+async def test_a_name_that_is_not_in_the_list_is_a_404(app: Any, declared: None, path: str) -> None:
+    """Sent as raw paths: a client library would resolve the dots before the server saw them."""
+    from urllib.parse import unquote
+
+    host = ContentHost(app, library={MERMAID.file: MERMAID})
+    for spelled in {path, unquote(path)}:
+        assert await _raw(host, [(b"host", CONTENT.encode())], spelled) == 404, spelled
+
+
+def _shelf(directory: Path, **changed: Any) -> Path:
+    content = b"export default 1;\n"
+    (directory / "chart-4.4.0.min.js").write_bytes(content)
+    entry = {
+        "name": "chart",
+        "version": "4.4.0",
+        "file": "chart-4.4.0.min.js",
+        "sha256": hashlib.sha256(content).hexdigest(),
+        "licence": "MIT",
+        **changed,
+    }
+    entry = {key: value for key, value in entry.items() if value is not None}
+    (directory / "manifest.json").write_text(json.dumps({"libraries": [entry]}))
+    return directory
+
+
+def test_a_manifest_is_read_with_the_bytes_it_names(tmp_path: Path) -> None:
+    (tmp_path / "unlisted.js").write_text("1")
+    shelf = libraries.load(_shelf(tmp_path))
+    assert list(shelf) == ["chart-4.4.0.min.js"]
+    assert shelf["chart-4.4.0.min.js"].content == b"export default 1;\n"
+    assert shelf["chart-4.4.0.min.js"].licence == "MIT"
+
+
+@pytest.mark.parametrize(
+    ("changed", "why"),
+    [
+        ({"sha256": "0" * 64}, "are not those of its sha256"),
+        ({"licence": None}, "holds exactly"),
+        ({"licence": " "}, "something in it"),
+        ({"extra": "x"}, "holds exactly"),
+        ({"file": "../chart-4.4.0.min.js"}, "not a script's file name"),
+        ({"file": "/etc/chart-4.4.0.js"}, "not a script's file name"),
+        ({"file": "chart-4.4.0.html"}, "not a script's file name"),
+        ({"version": "4.5.0"}, "does not hold its version"),
+        ({"file": "absent-4.4.0.js"}, "not a file beside the manifest"),
+    ],
+)
+def test_a_manifest_that_does_not_hold_is_refused(tmp_path: Path, changed: dict[str, Any], why: str) -> None:
+    with pytest.raises(LibraryError, match=why):
+        libraries.load(_shelf(tmp_path, **changed))
+
+
+def test_a_link_out_of_the_directory_is_refused(tmp_path: Path) -> None:
+    outside = tmp_path / "secret.txt"
+    outside.write_bytes(b"export default 1;\n")
+    shelf = tmp_path / "libs"
+    shelf.mkdir()
+    _shelf(shelf)
+    (shelf / "chart-4.4.0.min.js").unlink()
+    (shelf / "chart-4.4.0.min.js").symlink_to(outside)
+    with pytest.raises(LibraryError, match="not a file beside the manifest"):
+        libraries.load(shelf)
+
+
+@pytest.mark.parametrize("text", ["", "[]", "{}", '{"libraries": {}}', '{"libraries": ["x"]}'])
+def test_a_manifest_that_is_not_one_is_refused(tmp_path: Path, text: str) -> None:
+    (tmp_path / "manifest.json").write_text(text)
+    with pytest.raises(LibraryError):
+        libraries.load(tmp_path)
+
+
+def test_the_shipped_list_holds_and_lists_every_file_beside_it() -> None:
+    shipped = libraries.load()
+    beside = {path.name for path in libraries.LIBRARIES.iterdir()} - {libraries.MANIFEST}
+    assert beside == set(shipped)
+
+
+# ───────────────────────── what the console and the operator are told ─────────────────────────
+
+
+async def test_the_edition_says_whether_pages_run_and_why_not(client: AsyncClient, declared: None) -> None:
+    assert (await client.get("/api/v1/edition")).json()["pages"] == {"available": True, "reason": None}
+
+
+async def test_without_an_origin_the_edition_says_what_is_missing(client: AsyncClient) -> None:
+    said = (await client.get("/api/v1/edition")).json()["pages"]
+    assert said == {"available": False, "reason": "no_content_origin"}
+
+
+def test_the_start_up_says_it_too(app: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from tranibor_api import main
+
+    said: list[str] = []
+    monkeypatch.setattr(main, "announce_the_content_origin", lambda settings: said.append("announced"))
+    with TestClient(app):
+        pass
+    assert said == ["announced"]
+
+
+def test_what_the_start_up_says(declared: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    from tranibor_api.config import Settings
+    from tranibor_api.content.host import announce
+
+    with structlog.testing.capture_logs() as logs:
+        announce(Settings())
+        monkeypatch.setenv("TRANIBOR_CONTENT_ORIGIN", "")
+        announce(Settings())
+    assert [entry["event"] for entry in logs] == ["content_origin.declared", "content_origin.none"]
+    assert "global.contentOrigin" in logs[1]["detail"]
+
+
+def test_a_route_of_the_api_is_still_read_by_this_test(app: Any) -> None:
+    """`_every_route` would be empty, and its test vacuous, if the application held no route of FastAPI's."""
+    assert any(isinstance(c.route, APIRoute) for c in iter_route_contexts(app.routes))

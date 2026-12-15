@@ -7,6 +7,15 @@ global:
   # (e.g. an internal HTTP ingress behind a VPN). Empty: derived from `domain`.
   publicUrl: ""
   apiUrl: ""
+  # The origin the pages a model writes are served from (ADR 0301), `https://content.example.com`: a DNS
+  # name of its own, routed to the API for three paths and never to the console, in `https`, with no path.
+  # A page runs in a frame whose browser treats this host as another site's: it holds no session cookie.
+  # Set, the chart renders a route `tranibor-content` (`tranibor-api.contentRoute` holds its annotations and
+  # its TLS Secret), and tells the API and the console (`TRANIBOR_CONTENT_ORIGIN`). You bring the DNS name
+  # and the certificate (`docs/deployment.md`, "The content host"). A host the chart already routes or the
+  # platform is already reached by fails the render. Empty, the default: no page runs, an `html` artifact is
+  # a download and a diagram is text.
+  contentOrigin: ""
   # Hosts an organisation owns (ADR 0175, S74-04): `agentic.client.com`, a CNAME the customer points at
   # this instance. Each host is routed to the console and to the API exactly like the canonical host,
   # and gets its own cert-manager Certificate (HTTP-01, so no wildcard). The chart renders ROUTING and

@@ -198,6 +198,32 @@ describe("the thread", () => {
     expect(screen.queryByRole("button", { name: "Details of this answer" })).not.toBeInTheDocument();
   });
 
+  it("shows the details button once the server has counted the turn, without a reload (S63-144)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const usage = { model: "tranibor-standard", provider_model: "claude-sonnet", input_tokens: 10, output_tokens: 2, tool_calls: 0, cost_usd: 0.01, duration_s: 1 };
+    const at = new Date().toISOString();
+    const early = { ...said, messages: [said.messages[0], { ...said.messages[1], at }] };
+    const counted = { ...said, messages: [said.messages[0], { ...said.messages[1], at, usage }] };
+    mocks.conversation.mockResolvedValueOnce(early).mockResolvedValueOnce(early).mockResolvedValue(counted);
+    wrap(<ConversationView id="c1" />);
+    await screen.findByText(/Rates rose/);
+    expect(screen.queryByRole("button", { name: "Details of this answer" })).not.toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(7000));
+    expect(await screen.findByRole("button", { name: "Details of this answer" })).toBeInTheDocument();
+    const reads = mocks.conversation.mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(mocks.conversation).toHaveBeenCalledTimes(reads);
+  });
+
+  it("does not ask again for the details of an old answer that left no record (S63-144)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    mocks.conversation.mockResolvedValue({ ...said, messages: [said.messages[0], { ...said.messages[1], at: "2026-11-10T08:01:00Z" }] });
+    wrap(<ConversationView id="c1" />);
+    await screen.findByText(/Rates rose/);
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(mocks.conversation).toHaveBeenCalledTimes(1);
+  });
+
   it("splits the tokens in by what the cache served, and shows what filled the context (S63-140)", () => {
     const sections = { system: 1650, "tools.platform": 7175, "tools.mcp": 67217, skills: 0, knowledge: 0, memory: 0, messages: 33492, backend: 0 };
     const usage = {
