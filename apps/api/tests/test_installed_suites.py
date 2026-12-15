@@ -9,6 +9,7 @@ it proves.
 from __future__ import annotations
 
 import json
+import shutil
 from collections.abc import Iterator
 from datetime import timedelta
 from pathlib import Path
@@ -28,8 +29,8 @@ from tranibor_api.services.installed_suites import (
 from tranibor_core import utcnow
 
 from .agent_scopes_kit import add_member, as_user
+from .kits.assistant_install import FIXTURE, _install, _plugin, offline  # noqa: F401
 from .kits.assistant_install import ORG as ORG_URL
-from .kits.assistant_install import _install, _plugin, offline  # noqa: F401
 
 ANALYST = f"{ORG_URL}/agents/investment-analyst"
 QUOTE = "market_data__get_quote"
@@ -142,6 +143,72 @@ async def test_a_version_that_passes_the_installed_suites_reaches_production_on_
     assert check is not None and check["passed"] is True, check
     # Saving a revision follows the agent's `on_publish` (stable by default): it moved production.
     assert (await client.get(ANALYST)).json()["stable_version"] == 2
+
+
+def _next_plugin(root: Path, refuses: str) -> None:
+    """Version 0.2.0: its agent's instructions change, and its suite refuses `refuses` in an answer where the
+    installed 0.1.0 refuses "you should buy"."""
+    target = root / "investment-assistant" / "0.2.0"
+    shutil.copytree(FIXTURE, target)
+    for name, before, after in (
+        ("plugin.yaml", "version: 0.1.0", "version: 0.2.0"),
+        ("agents/investment-analyst.yaml", "You help the people", "You patiently help the people"),
+        ("evals/investment-assistant.yaml", '"you should buy"', json.dumps(refuses)),
+    ):
+        path = target / name
+        text = path.read_text(encoding="utf-8")
+        assert before in text, name
+        path.write_text(text.replace(before, after, 1), encoding="utf-8")
+
+
+async def _upgraded(client: AsyncClient) -> dict[str, Any]:
+    url = f"{ORG_URL}/plugins/investment-assistant/upgrade"
+    answer = await client.post(url, json={"version": "0.2.0"})
+    assert answer.status_code == 200, answer.text
+    body: dict[str, Any] = answer.json()
+    return body
+
+
+async def _installed_at_0_1_0(client: AsyncClient) -> None:
+    set_conversation_source(installed_suite_source)
+    await _plugin(client)
+    assert (await _install(client)).status_code == 201
+
+
+async def test_an_upgrade_judges_a_revision_by_the_suites_it_comes_with(
+    client: AsyncClient,
+    org: str,
+    offline: Path,  # noqa: F811
+    model: dict[int, dict[str, list[dict[str, Any]]]],
+) -> None:
+    """The version that corrects a suite puts its own agent in production: judged by the suite it replaces
+    (which refuses this answer), the revision never left the shelf and nobody was told."""
+    says = [_call(QUOTE), _say(f"{CITED} Some say you should buy.")]
+    model[2] = {**GOOD, "quote-is-read-first-and-cited": says}
+    await _installed_at_0_1_0(client)
+    _next_plugin(offline, refuses="you must buy")
+    body = await _upgraded(client)
+    assert body["held"] == []
+    assert (await client.get(ANALYST)).json()["stable_version"] == 2
+
+
+async def test_an_upgrade_says_which_agent_its_suites_keep_out_of_production(
+    client: AsyncClient,
+    org: str,
+    offline: Path,  # noqa: F811
+    model: dict[int, dict[str, list[dict[str, Any]]]],
+) -> None:
+    """The suite of 0.2.0 refuses what 0.1.0 admitted: the plugin moves, its agent stays, and it is said."""
+    model[2] = GOOD
+    await _installed_at_0_1_0(client)
+    _next_plugin(offline, refuses="It trades at")
+    body = await _upgraded(client)
+    assert body["plugin"]["version"] == "0.2.0"
+    [held] = body["held"]
+    assert (held["agent"], held["version"]) == ("investment-analyst", 2)
+    assert "quote-is-read-first-and-cited" in held["reason"]
+    agent = (await client.get(ANALYST)).json()
+    assert (agent["stable_version"], agent["latest_version"]) == (1, 2)
 
 
 async def _candidate(agent: str = "investment-analyst") -> str:

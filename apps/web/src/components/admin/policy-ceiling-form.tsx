@@ -70,7 +70,7 @@ function Cell({
         {unit && <span className="text-xs text-ink-muted">{unit}</span>}
       </div>
       {error && (
-        <p id={messageId} className="mt-1 text-xs text-danger">
+        <p id={messageId} className="mt-1 text-xs text-danger-text">
           {error}
         </p>
       )}

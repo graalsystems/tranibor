@@ -389,12 +389,12 @@ export default function RunPage({
                   <tr key={file.path}>
                     <td className="font-mono text-xs">{file.path}</td>
                     <td className="text-right text-ok">+{file.additions}</td>
-                    <td className="text-right text-danger">
+                    <td className="text-right text-danger-text">
                       −{file.deletions}
                     </td>
                     <td>
                       {file.in_scope === false ? (
-                        <span className="text-danger">
+                        <span className="text-danger-text">
                           {t("project.run.outOfScope")}
                         </span>
                       ) : (

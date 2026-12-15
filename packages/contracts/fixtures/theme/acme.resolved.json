@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "id": "acme",
+  "product_name": "Acme Data",
+  "default_mode": "light",
+  "tokens": {
+    "light": {
+      "primary": "#0057ff",
+      "primary-text": "#0046cc"
+    },
+    "dark": {
+      "primary": "#2563eb",
+      "primary-text": "#9dbbff"
+    }
+  },
+  "radius": {
+    "control": 2,
+    "surface": 4
+  },
+  "fonts": {
+    "title": {
+      "family": "Inter Display",
+      "weight": 600,
+      "faces": [
+        {
+          "src": "/api/v1/inter-display-600.woff2",
+          "weight": 600,
+          "style": "normal"
+        }
+      ]
+    }
+  },
+  "logo": "/api/v1/acme-logo.svg",
+  "logo_dark": "/api/v1/acme-logo-dark.svg",
+  "favicon": "/api/v1/favicon.svg",
+  "footer": {
+    "text": "Acme Data, powered by graal"
+  }
+}

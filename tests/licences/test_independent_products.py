@@ -7,12 +7,17 @@ customer's identity provider), and each installs, runs and is bought alone.
 A dependency would not arrive as an `import`: graal is Java, there is nothing to import. It would
 arrive as a `GRAAL_API_URL` in the configuration, a `graal` client in `packages/adapters`, a host name
 in a chart or a template that only works against graal. So the test reads every tracked file of the
-code, charts, templates, demo and deployment trees for the name itself, and allows three things:
+code, charts, templates, demo and deployment trees for the name itself, and allows four things:
 
   * the MCP catalogue file: a data platform's entry there is optional data (S14-01);
   * the publisher's name (GRAAL.SYSTEMS SAS publishes the core and the enterprise edition, ADR 0024 and
     ADR 0186): a name, not a runtime;
-  * the `graalpy` wheel tags of third-party packages.
+  * the `graalpy` wheel tags of third-party packages;
+  * the publisher's design system (ADR 0299): the `@graalsystems/*` npm packages, their `--g-*` roles and the
+    theme ids `graal` and `graal-night` are a build-time library of styles, not the data platform. The
+    files that consume it are listed one by one in `DESIGN_SYSTEM_FILES`; they may say the name, they
+    still may not hold it in the shape of a dependency (`COUPLING`), and an entry that no longer says
+    the name is refused, so the list only holds what it must.
 
 A coupling can also arrive without the name: a data platform's API key pasted in a default, or a
 call to its private model endpoint instead of its MCP server. Those tokens of a data platform's
@@ -52,6 +57,54 @@ TREES = (
 
 #: Optional data: a catalogue entry for a data platform does not make Tranibor need it.
 ALLOWED_FILES = frozenset({"packages/core/src/tranibor_core/mcp_catalogue/catalogue.yaml"})
+
+#: The files that consume the publisher's design system (ADR 0299, amending ADR 0079 §5): the console's
+#: styles and theme code, the theme API and its contract, the desktop pages. Listed one by one.
+DESIGN_SYSTEM_FILES = frozenset(
+    {
+        "apps/api/src/tranibor_api/theme.py",
+        "apps/api/src/tranibor_api/theme_color.py",
+        "apps/api/tests/test_theme_budget.py",
+        "apps/api/tests/test_theme_contract.py",
+        "apps/api/tests/test_theme_route.py",
+        "apps/desktop/ui/connect-claude.html",
+        "apps/desktop/ui/hosted.html",
+        "apps/desktop/ui/style.css",
+        "apps/desktop/ui/welcome.html",
+        "apps/web/README.md",
+        "apps/web/e2e/appearance-switch.spec.ts",
+        "apps/web/e2e/theme.spec.ts",
+        "apps/web/pnpm-workspace.yaml",
+        "apps/web/scripts/bundle-budget.mjs",
+        "apps/web/scripts/export-theme-defaults.mts",
+        "apps/web/src/app/globals.css",
+        "apps/web/src/lib/served-theme.ts",
+        "apps/web/src/styles/theme.css",
+        "apps/web/tests/pill-radius.test.ts",
+        "apps/web/tests/theme-css.test.ts",
+        "apps/web/tests/theme-defaults-drift.test.ts",
+        "apps/web/tests/theme-picker.test.tsx",
+        "apps/web/tests/tokens.ts",
+        "apps/web/tests/utility-colours.test.ts",
+        "packages/contracts/fixtures/theme/acme.resolved.json",
+        "packages/contracts/openapi.yaml",
+        "packages/contracts/tests/test_theme_contract.py",
+        "packages/contracts/ts/api.ts",
+    }
+)
+
+#: The data copied from `@graalsystems/theme` (`pnpm theme:defaults`): generated, many files, one origin.
+DESIGN_SYSTEM_TREES = (
+    "apps/api/src/tranibor_api/theme_data/",
+    "apps/api/tests/theme_conformance/",
+)
+
+#: The name in the shape of a dependency: a setting, a host, a port, a client. Refused in the design
+#: system's files too, where the name alone is allowed.
+COUPLING = re.compile(
+    r"(?-i:GRAAL_[A-Z])|://[^/\s\"']*graal(?!systems|\.systems)|graal[\w.-]*:\d{2,5}\b|tranibor_\w+\.graal|GraalClient",
+    re.IGNORECASE,
+)
 
 #: The name, unless it is a wheel tag, the publisher (`graalsystems`, `graal.systems`, GRAAL.SYSTEMS SAS,
 #: ADR 0186, and `systems.graal` or `systems/graal`, its domain reversed as the Android app's package and
@@ -113,14 +166,59 @@ def test_the_pattern_catches_a_dependency_and_spares_the_branding() -> None:
     assert not any(GRAAL.search(text) for text in spared), "the pattern flags the branding"
 
 
+def _is_design_system(path: pathlib.Path) -> bool:
+    name = path.relative_to(ROOT).as_posix()
+    return name in DESIGN_SYSTEM_FILES or name.startswith(DESIGN_SYSTEM_TREES)
+
+
 def test_nothing_that_ships_names_graal() -> None:
-    offenders = _offending_lines(_tracked_files(), GRAAL)
+    files = [path for path in _tracked_files() if not _is_design_system(path)]
+    offenders = _offending_lines(files, GRAAL)
     assert not offenders, (
         "Tranibor names graal outside the catalogue:\n  "
         + "\n  ".join(offenders)
         + "\nThe two products meet through MCP, A2A, webhooks and the customer's identity provider "
         "only (ADR 0079): reach graal as a catalogue connector, not from the code."
     )
+
+
+def test_the_coupling_pattern_catches_a_dependency_and_spares_the_design_system() -> None:
+    caught = (
+        "GRAAL_API_URL",
+        "https://api.graal.example/v1",
+        "from tranibor_adapters.graal import GraalClient",
+        "graal-mcp:8080",
+    )
+    spared = (
+        'import { toCss } from "@graalsystems/theme";',
+        '"$schema": "https://unpkg.com/@graalsystems/theme@0.1/theme.schema.json"',
+        '"extends": "graal-night"',
+        "graal_only = {}",
+        'const GRAAL = join(WEB, "node_modules/@graalsystems/tailwind");',
+        "the graal design system: 101 roles",
+        "homepage = https://www.graalsystems.example/handbook",
+    )
+    assert all(COUPLING.search(text) for text in caught), "the pattern no longer sees a dependency"
+    assert not any(COUPLING.search(text) for text in spared), "the pattern flags the design system"
+
+
+def test_the_design_system_files_hold_no_dependency_on_graal() -> None:
+    files = [path for path in _tracked_files() if _is_design_system(path)]
+    offenders = _offending_lines(files, COUPLING)
+    assert not offenders, (
+        "A file of the design system holds graal in the shape of a dependency:\n  "
+        + "\n  ".join(offenders)
+        + "\nThese files may name the design system (ADR 0299), not reach a graal runtime (ADR 0079)."
+    )
+
+
+def test_the_design_system_list_holds_only_files_that_name_it() -> None:
+    """The list is an allowlist (ADR 0099): an entry that no longer needs it is removed."""
+    stale = sorted(name for name in DESIGN_SYSTEM_FILES if not _offending_lines([ROOT / name], GRAAL))
+    assert not stale, f"no longer name the design system, remove them from the list: {stale}"
+    for tree in DESIGN_SYSTEM_TREES:
+        files = [path for path in _tracked_files() if path.relative_to(ROOT).as_posix().startswith(tree)]
+        assert _offending_lines(files, GRAAL), f"{tree} no longer names the design system"
 
 
 def test_the_private_surface_pattern_catches_a_key_and_the_model_path() -> None:

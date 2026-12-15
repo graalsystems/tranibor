@@ -127,7 +127,7 @@ export function AttachmentsField({
             })}
       </p>
       {refusals.map((why) => (
-        <p key={why} className="text-xs text-danger" role="alert">
+        <p key={why} className="text-xs text-danger-text" role="alert">
           {why}
         </p>
       ))}

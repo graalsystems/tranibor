@@ -255,8 +255,19 @@ class ArgoCdAdapter:
         )
 
     async def test(self) -> dict[str, Any]:
+        """The address, then the token: `/api/version` answers anybody, a wrong token included, so it
+        proves the address only. Listing the applications proves the token is accepted and sees some."""
         version = await self._request("GET", "/api/version")
-        return {"ok": version is not None, "version": (version or {}).get("Version")}
+        if version is None:
+            return {"ok": False, "version": None}
+        listed = await self._request("GET", "/api/v1/applications", params={"fields": "items.metadata.name"})
+        applications = len((listed or {}).get("items") or [])
+        if not applications:
+            raise ConfigurationError(
+                "Argo CD answers and accepts the token, but shows it no application: give its account the "
+                "right `applications, get` on the project's applications"
+            )
+        return {"ok": True, "version": version.get("Version"), "applications": applications}
 
 
 def _replace_image_tag(content: str, change: Change) -> str:

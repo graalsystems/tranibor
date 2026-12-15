@@ -161,7 +161,7 @@ export default function ActionPage({
                   </p>
                 ) : null}
                 {recorded?.error && (
-                  <p className="text-xs text-danger">{recorded.error}</p>
+                  <p className="text-xs text-danger-text">{recorded.error}</p>
                 )}
               </li>
             );

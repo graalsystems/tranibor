@@ -34,7 +34,7 @@ function Meter({ artifact }: { artifact: Artifact }) {
       className="h-1.5 w-48 overflow-hidden rounded-pill bg-surface-muted"
     >
       <div
-        className="h-full bg-accent"
+        className="h-full bg-primary"
         style={{ width: `${Math.min(Math.max(share, 0), 100)}%` }}
       />
     </div>
@@ -131,7 +131,7 @@ function Scalar({ value }: { value: unknown }) {
   if (value === null) return <span className="text-ink-muted">null</span>;
   if (typeof value === "string")
     return <span className="text-succeeded-ink">&quot;{value}&quot;</span>;
-  return <span className="text-info">{String(value)}</span>;
+  return <span className="text-info-text">{String(value)}</span>;
 }
 
 function Node({

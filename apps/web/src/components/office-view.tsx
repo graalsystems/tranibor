@@ -337,7 +337,7 @@ function Sheets({ workbook }: { workbook: Workbook }) {
               className={cn(
                 "min-h-8 border border-line px-2 text-xs",
                 index === active
-                  ? "bg-accent-soft text-accent-strong"
+                  ? "bg-primary-subtle text-primary-text"
                   : "text-ink-muted",
               )}
               data-verbatim

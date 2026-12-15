@@ -249,7 +249,7 @@ export function KnowledgeServing({
                 className={cn(
                   "rounded border px-3 py-2",
                   option === mode
-                    ? "border-accent-line bg-accent-soft"
+                    ? "border-primary-line bg-primary-subtle"
                     : "border-line text-ink-muted",
                 )}
               >

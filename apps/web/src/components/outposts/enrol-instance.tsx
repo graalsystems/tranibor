@@ -86,7 +86,7 @@ export function EnrolInstance({
         {refusal && <RefusalNote refusal={refusal} />}
         {issued && (
           <div
-            className="space-y-3 rounded border border-line border-l-2 border-l-accent bg-surface p-3"
+            className="space-y-3 rounded border border-line border-l-2 border-l-primary bg-surface p-3"
             data-testid="outpost-enrolment"
           >
             <p className="text-xs text-ink-muted">{t("admin.enrol.copyNow")}</p>

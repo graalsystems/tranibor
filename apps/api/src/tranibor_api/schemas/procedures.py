@@ -50,3 +50,5 @@ class ProcedureDto(ProcedureSummary):
     vendor_docs: list[VendorDocDto] = Field(default_factory=list)
     #: `shipped`, `extra` (this deployment's directory) or `plugin:<name>`.
     origin: str = "shipped"
+    #: Its page on the documentation site, relative to `docs_url`; null for a deployment's own and a plugin's.
+    docs_page: str | None = None

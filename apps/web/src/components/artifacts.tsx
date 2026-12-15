@@ -116,7 +116,7 @@ export function Artifacts({
                   className={
                     "inline-flex min-h-11 items-center gap-1.5 px-3 font-mono text-xs " +
                     (group.name === current.name
-                      ? "border-b-2 border-accent text-ink"
+                      ? "border-b-2 border-primary text-ink"
                       : "text-ink-muted hover:text-ink")
                   }
                 >
@@ -233,7 +233,7 @@ function ArtifactPanel({
           <a
             href={url}
             download={filenameOf(artifact)}
-            className="text-accent-strong"
+            className="text-primary-text"
             data-testid="artifact-download"
           >
             {t("partsA.artifacts.download", { filename: filenameOf(artifact) })}
