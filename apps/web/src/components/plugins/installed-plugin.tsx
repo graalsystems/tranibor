@@ -47,6 +47,7 @@ import type {
   InstalledPlugin,
   PluginApproval,
   PluginContents,
+  PluginHeldAgent,
   PluginInstallPending,
   PluginProfile,
   PluginServerInstance,
@@ -87,6 +88,34 @@ const KIND_ICONS: Record<keyof PluginContents, LucideIcon> = {
   servers: ServerCog,
 };
 
+/** The agents an upgrade left on their previous version, each with what its conversation suites refused. */
+export function HeldAgents({ held }: { held: PluginHeldAgent[] }) {
+  const { t } = useMessages();
+  if (held.length === 0) return null;
+  return (
+    <div data-testid="plugins-held">
+      <Alert
+        tone="warn"
+        title={t("assistants.plugins.heldTitle", { count: held.length })}
+      >
+        <ul className="space-y-1">
+          {held.map((h) => (
+            <li key={h.agent}>
+              {rich(
+                t("assistants.plugins.held", {
+                  agent: h.agent,
+                  version: h.version,
+                }),
+                { reason: <span data-verbatim>{h.reason}</span> },
+              )}
+            </li>
+          ))}
+        </ul>
+      </Alert>
+    </div>
+  );
+}
+
 /** What the last gesture answered, said once at the top of the page. */
 export type Outcome =
   | { kind: "installed"; name: string; version: string }
@@ -102,6 +131,7 @@ export type Outcome =
       from: string;
       to: string;
       offered: string[];
+      held: PluginHeldAgent[];
     }
   | { kind: "uninstalled"; result: PluginUninstallResult }
   | { kind: "approved"; approval: PluginApproval }
@@ -148,15 +178,20 @@ export function OutcomeNote({ outcome }: { outcome: Outcome }) {
   }
   if (outcome.kind === "upgraded") {
     return (
-      <Alert tone="ok" title={t("assistants.plugins.upgradedTitle")}>
-        {t("assistants.plugins.moved", {
-          name: outcome.name,
-          from: outcome.from,
-          to: outcome.to,
-        })}
-        {outcome.offered.length > 0 &&
-          t("assistants.plugins.offered", { list: outcome.offered.join(", ") })}
-      </Alert>
+      <div className="space-y-2">
+        <Alert tone="ok" title={t("assistants.plugins.upgradedTitle")}>
+          {t("assistants.plugins.moved", {
+            name: outcome.name,
+            from: outcome.from,
+            to: outcome.to,
+          })}
+          {outcome.offered.length > 0 &&
+            t("assistants.plugins.offered", {
+              list: outcome.offered.join(", "),
+            })}
+        </Alert>
+        <HeldAgents held={outcome.held} />
+      </div>
     );
   }
   if (outcome.kind === "checked") {
@@ -267,6 +302,7 @@ export function InstalledCard({
           from: answer.previous_version,
           to: answer.plugin.version,
           offered: answer.offered,
+          held: answer.held,
         });
     } catch (cause) {
       setError(why(cause, t));

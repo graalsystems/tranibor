@@ -577,6 +577,7 @@ export const workflow = {
   "workflow.procedure.howTo": "How to set this up",
   "workflow.procedure.versionReviewed":
     "version {version} · reviewed {reviewed}",
+  "workflow.procedure.readOnSite": "Read it on the documentation site",
   "workflow.procedure.close": "Close",
   "workflow.procedure.values": "Values for this platform",
   "workflow.procedure.fields": "What goes in each field",

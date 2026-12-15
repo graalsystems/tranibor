@@ -6,7 +6,7 @@ import base64
 import json
 
 import pytest
-from tranibor_adapters.errors import ConfigurationError
+from tranibor_adapters.errors import ConfigurationError, UpstreamError
 from tranibor_adapters.fakes.wire import Wire
 from tranibor_adapters.github.client import GitHubClient
 from tranibor_core.domain import Change, Window
@@ -138,9 +138,28 @@ def test_only_the_newtag_of_the_images_section_changes() -> None:
     assert _replace_image_tag(content, Change(app="a")) == content
 
 
-async def test_the_connection_test_reads_the_version() -> None:
-    assert (await argo(Wire({("GET", "/api/version"): (200, {"Version": "v2.13"})})).test()) == {
-        "ok": True,
-        "version": "v2.13",
-    }
+VERSION = {("GET", "/api/version"): (200, {"Version": "v3.3.18"})}
+
+
+async def test_the_connection_test_counts_the_applications_the_token_sees() -> None:
+    wire = Wire(
+        {**VERSION, ("GET", "/api/v1/applications"): (200, {"items": [{"metadata": {"name": "billing"}}]})}
+    )
+    assert await argo(wire).test() == {"ok": True, "version": "v3.3.18", "applications": 1}
     assert (await argo(Wire()).test())["ok"] is False
+
+
+async def test_the_connection_test_refuses_a_token_argo_cd_does_not_know() -> None:
+    """`/api/version` answers 200 to a wrong token (seen on Argo CD 3.3.18): alone, it proved nothing."""
+    refused = {("GET", "/api/v1/applications"): (401, {"error": "no session information"})}
+    with pytest.raises(UpstreamError, match="401") as caught:
+        await argo(Wire({**VERSION, **refused})).test()
+    assert caught.value.status_code == 401
+
+
+async def test_the_connection_test_refuses_a_token_that_sees_no_application() -> None:
+    """Without the right, Argo CD answers 200 and an empty list (`items: null`), not a 403."""
+    for items in (None, []):
+        wire = Wire({**VERSION, ("GET", "/api/v1/applications"): (200, {"items": items})})
+        with pytest.raises(ConfigurationError, match="applications, get"):
+            await argo(wire).test()
