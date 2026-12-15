@@ -347,7 +347,7 @@ async def test_an_upgrade_publishes_the_next_version_of_an_agent_nobody_changed(
     body = upgraded.json()
     assert not list(_contract("PluginUpgradeResult").iter_errors(body))
     assert (body["previous_version"], body["plugin"]["version"], body["offered"]) == ("1.0.0", "1.1.0", [])
-    assert body["plugin"]["latest"] is None
+    assert body["plugin"]["latest"] is None and body["held"] == []
     assert await _versions("greeter") == [(1, "plugin:hello/greeter@1"), (2, "plugin:hello/greeter@2")]
     again = await client.post(f"{ORG}/plugins/hello/upgrade")
     assert again.status_code == 200 and len(await _versions("greeter")) == 2, (

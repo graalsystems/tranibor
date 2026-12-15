@@ -63,6 +63,7 @@ async def test_the_detail_gives_this_deployments_webhook_url(client: AsyncClient
     assert body["origin"] == "shipped" and body["reviewed"] == "2026-11-01"
     assert body["vendor_docs"] and all(d["url"].startswith("https://") for d in body["vendor_docs"])
     assert body["fields"]["project_key"]
+    assert body["docs_page"] == "connectors/tracker/jira"
 
 
 async def test_the_public_url_fills_the_door_and_slack_procedures(client: AsyncClient, admin: str) -> None:
