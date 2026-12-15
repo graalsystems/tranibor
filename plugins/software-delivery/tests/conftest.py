@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 
+import pytest
 from tranibor_adapters import load_extensions
 from tranibor_testkit.delivery.gitops import provider  # noqa: F401  (a fixture)
 from tranibor_testkit.delivery.train_templates import train_templates  # noqa: F401  (a fixture)
@@ -14,3 +15,12 @@ from tranibor_testkit.delivery.train_templates import train_templates  # noqa: F
 os.environ.setdefault("TRANIBOR_EGRESS_MODE", "warn")
 
 load_extensions()
+
+
+@pytest.fixture(autouse=True)
+def gitops_effect_declared() -> None:
+    """The shipped delivery workflows carry `gitops.sync` (ADR 0302). An extension declares its effects once
+    per process, and a test of the actions that ran before in it leaves only the core's (`effects.reset`)."""
+    from tranibor_software_delivery.gitops_sync import declare_gitops_effect
+
+    declare_gitops_effect()

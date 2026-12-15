@@ -416,6 +416,52 @@ def bundled_tree(bundles: dict[str, dict[str, Any]]) -> dict[Path, bytes]:
     return tree
 
 
+#: What the manifest of the page libraries does not say of each: where its file comes from in its npm package,
+#: and what that file itself carries.
+PAGE_LIBRARIES = ROOT / "apps/api/src/tranibor_api/content/libs"
+PAGE_LIBRARY_NOTES = {
+    "chart.js": (
+        "dist/chart.umd.min.js",
+        "Copyright (c) Chart.js Contributors",
+        "Carries `@kurkle/color` (MIT, Copyright (c) Jukka Kurkela).",
+    ),
+    "@mermaid-js/tiny": (
+        "dist/mermaid.tiny.js",
+        "Copyright (c) Knut Sveidqvist",
+        "Carries DOMPurify (Apache-2.0 at our choice, Copyright (c) Cure53), Chevrotain (Apache-2.0), "
+        "D3 and its modules (ISC, Copyright Mike Bostock), and under MIT: dagre-d3-es, Day.js, es-toolkit, "
+        "khroma, Langium, Lodash, marked, Pele, Rough.js, sanitize-url, Stylis, ts-dedent, venn.js and "
+        "Iconify's utilities.",
+    ),
+}
+
+
+def page_libraries_notice() -> list[str]:
+    """The scripts a page shown by the console may load, from their manifest (S95-15, ADR 0301 point 7)."""
+    listed = json.loads((PAGE_LIBRARIES / "manifest.json").read_text("utf-8"))["libraries"]
+    lines = [
+        "## Libraries of the pages an assistant writes",
+        "",
+        "The API serves these scripts to the pages shown in the console's frame",
+        "([ADR 0301](docs/adr/0301-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md)). Each is",  # noqa: E501
+        "the unmodified file of its npm package, with its licence's text beside it in",
+        "`apps/api/src/tranibor_api/content/libs/`.",
+        "",
+    ]
+    for library in listed:
+        source, copyright_, carries = PAGE_LIBRARY_NOTES[library["name"]]
+        lines += [
+            f"### {library['name']} {library['version']}",
+            "",
+            f"- Source: `{source}` of the npm package, kept as `{library['file']}`",
+            f"- sha256: `{library['sha256']}`",
+            f"- Licence: {library['licence']}, {copyright_}",
+            f"- {carries}",
+            "",
+        ]
+    return lines
+
+
 PROVIDER_MARKS_NOTICE = [
     "## Providers' marks in the console",
     "",
@@ -465,6 +511,7 @@ def notices(document: dict[str, Any]) -> str:
             f"- Skills: {', '.join(f'`{e["id"]}`' for e in sorted(entries, key=lambda e: e['id']))}",
             "",
         ]
+    lines += page_libraries_notice()
     lines += PROVIDER_MARKS_NOTICE
     return "\n".join(lines)
 

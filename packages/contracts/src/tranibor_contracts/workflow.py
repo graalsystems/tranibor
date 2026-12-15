@@ -545,6 +545,23 @@ class PullRequestSpec(Strict):
     draft: bool = False
 
 
+class PublicationGroup(Strict):
+    """A group of the organisation an output is published to (S95-12); `{project}` is the project's slug."""
+
+    group: str = Field(min_length=1, max_length=200)
+
+
+#: Whom an output is published to: the workflow's own project, the whole organisation, or a group of it. Never
+#: a person, never anyone outside the organisation (ADR 0295 §14).
+PublicationAudience = Literal["project", "organisation"] | PublicationGroup
+
+
+class Publication(Strict):
+    """The audience of one output, shared once its step is accepted (S95-12)."""
+
+    to: list[PublicationAudience] = Field(min_length=1, max_length=10)
+
+
 class Transition(Strict):
     id: Identifier | None = None
     from_: str = Field(alias="from")
@@ -562,6 +579,10 @@ class Transition(Strict):
     #: The type of each declared output (ADR 0049): `deck: pptx` is a file the agent writes in
     #: `.tranibor/outputs/`; an output not listed is an inline value (markdown or JSON), as before.
     output_types: dict[str, str] = Field(default_factory=dict)
+    #: The outputs the platform shares with an audience once this step is accepted (S95-12, ADR 0295 §14):
+    #: `{"report": {"to": ["project", {"group": "finance-readers"}]}}`. An agent's or a job's step names its
+    #: own outputs; a person's step names outputs produced before it, shared once the person approved.
+    publish: dict[str, Publication] | None = Field(default=None, min_length=1, max_length=10)
     on_fail: Retry | None = None
     on_reject: Identifier | None = None
     on_changes_requested: Retry | None = None

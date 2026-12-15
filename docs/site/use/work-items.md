@@ -106,6 +106,12 @@ Open a work item. From top to bottom:
 | **Artifacts** | What the steps produced: a specification, a plan, a test report, a deck |
 | **Hand-offs** | What one step passed to the next |
 
+In **Artifacts**, each output has its tab: its revisions, who produced and read each one, a viewer and a
+download. An output written in Markdown (a specification, a plan, a report) can also be exported from its tab
+to **Word**, **PowerPoint** or **Excel**: the file is laid out from the revision in view when you ask for it,
+and it is not kept on the platform. An Excel workbook holds tables only, so the text needs at least one. Anyone
+who reads the output can export it; nobody else can.
+
 On the **Journey**, click a step to open its panel: one tab per attempt, the gates, what the agent read
 and wrote, and its log, live while it runs. **Replay this ticket** plays the work item's life back,
 event by event.
@@ -117,6 +123,47 @@ tranibor items list billing-api --state needs_human
 tranibor items show <item-id>
 tranibor runs list <item-id>
 ```
+
+## Share an output outside the project
+
+People who do not read the project can read one output of a ticket, at the version you choose, without seeing the
+ticket. You need to read the ticket and to hold a role in the organisation, not only in the project.
+
+1. Open the work item. Under **Artifacts**, open the output's tab, choose its revision and press **Share**.
+2. Choose who reads it under **Share with**, and press **Share**: the dialog is the one of
+   [any artifact](assistants.md#share-an-artifact), a second confirmation included when the ticket read
+   restricted content.
+
+Your readers get a copy of what the output says. They are told that it comes from a ticket and the output's name:
+not which ticket, nor its project.
+
+**When the ticket moves on**, your readers still see the version you shared. The line beside **Share** says so
+("its readers see version 2, the ticket is at version 4"): open **Share** and press **Publish version 4**.
+
+**When the ticket reads restricted content after you shared**, your readers read nothing until you open **Share** and
+confirm the version again.
+
+**When you stop reading the ticket**, what you shared stays shared. You may remove its readers or erase the copy from
+your **Artifacts** page, and share or publish nothing more from it. **When you leave the organisation**, your readers
+read nothing more, and the copy is erased thirty days later; back before that, you find it and share it again. **When the ticket is deleted**, the copy goes
+with it.
+
+Levels, metrics, key-values, diffs and the files you handed to the ticket are not shared this way. You see your own
+shares only: the ticket does not say who else shares one of its outputs.
+
+### When the workflow shares it for you
+
+A workflow may publish an output by itself when a step is accepted. The ticket's timeline says so: "version 2 of
+report was published to the group finance-readers", and for whom. If it was for you, because you are responsible for
+the ticket or you started it, the artifact is **yours**: it is on your **Artifacts** page, and you may stop sharing
+it. The workflow does not go back on that: it publishes to that audience again only once you have shared it again
+by hand.
+
+What is published is the version that was accepted: if you approve the report, the one the ticket holds at that
+moment, even if another is written just after. Reload a ticket that has been open for a while before you approve.
+
+When nothing was published, the timeline says why: the content is restricted and somebody must share it by hand,
+nobody responsible accepted the ticket, the organisation does not share artifacts. The step itself is not affected.
 
 ## Read a run
 

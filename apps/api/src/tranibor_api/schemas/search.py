@@ -8,11 +8,13 @@ from typing import Literal
 from pydantic import Field
 
 from .base import Dto
+from .person_artifacts import ArtifactLayout
 
 #: The kinds the search reads, in the order the console shows them.
 SearchKind = Literal[
     "project",
     "work_item",
+    "artifact",
     "agent",
     "assistant",
     "workflow",
@@ -27,13 +29,19 @@ class SearchHit(Dto):
     """One item found: enough for the console to name it and open its page, nothing more."""
 
     kind: SearchKind
-    #: What the item's page is addressed by: a slug, a name, an id (a work item, a member's user id).
+    #: What the item's page is addressed by: a slug, a name, an id (a work item, an artifact, a member's user
+    #: id).
     key: str
     title: str
-    #: A second line: a work item's key and state, an agent's description, a member's e-mail…
+    #: A second line: a work item's key and state, an agent's description, a member's e-mail; the layout of an
+    #: artifact of the caller's own, the name of who shared one with them (never an address)…
     detail: str | None = None
     #: The project the item lives in (a work item, a workflow); None for an organisation's item.
     project: str | None = None
+    #: The layout of an artifact of the caller's own, for a client to name in the reader's language: `detail`
+    #: alone does not tell the layout `document` from a person of that name. None for every other hit, one
+    #: shared with the caller included.
+    layout: ArtifactLayout | None = None
 
 
 class SearchGroup(Dto):

@@ -606,3 +606,51 @@ def test_decide_is_one_function() -> None:
     assert visible_to(
         reader, "northwind", restricted, [SimpleNamespace(subject_type="user", subject="r", role="viewer")]
     )
+
+
+def test_the_subjects_a_person_holds_are_the_grants_they_hold() -> None:
+    """`subjects_of` enumerates what `_holds` tests one grant at a time (S95-06: the artifacts shared with a
+    person are looked up by the subjects they hold). The two agree on every kind of grant, for a member, a
+    project member, a person outside the organisation and a person with a namespaced group."""
+    from tranibor_api.knowledge.access import _holds, subjects_of
+    from tranibor_api.rbac import Principal
+    from tranibor_contracts import Role
+
+    people = [
+        Principal(user_id="u1", email="Ann@Northwind.dev", org_roles={"northwind": Role.VIEWER}),
+        Principal(
+            user_id="u2",
+            email="bob@northwind.dev",
+            org_roles={"northwind": Role.VIEWER},
+            groups=["writers", "tranibor:northwind:captains", "tranibor:acme:spies"],
+        ),
+        Principal(
+            user_id="u3",
+            email="cy@northwind.dev",
+            project_roles={"northwind/checkout-web": Role.VIEWER, "acme/vault": Role.PROJECT_OWNER},
+        ),
+        Principal(user_id="u4", email="dee@acme.dev", org_roles={"acme": Role.ORG_ADMIN}, groups=["writers"]),
+        Principal(user_id="", email=""),
+    ]
+    named = [
+        ("user", "u1"),
+        ("user", "ann@northwind.dev"),
+        ("user", "u2"),
+        ("user", "dee@acme.dev"),
+        ("group", "writers"),
+        ("group", "captains"),
+        ("group", "spies"),
+        ("project", "checkout-web"),
+        ("project", "vault"),
+    ]
+    for person in people:
+        held = subjects_of(person, "northwind")
+        for subject_type, subject in named:
+            grant = SimpleNamespace(subject_type=subject_type, subject=subject, role="viewer")
+            assert _holds(person, "northwind", grant) == ((subject_type, subject) in held), (
+                person.user_id,
+                subject_type,
+                subject,
+            )
+    assert ("project", "vault") not in subjects_of(people[2], "northwind"), "another organisation's project"
+    assert subjects_of(people[4], "northwind") == frozenset()

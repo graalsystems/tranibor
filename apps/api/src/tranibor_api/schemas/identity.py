@@ -10,6 +10,8 @@ from pydantic import Field, model_validator
 from tranibor_contracts import Role
 from tranibor_contracts.outpost import FINGERPRINT_PATTERN
 from tranibor_core.agent_completeness import OrgCompleteAgents
+from tranibor_core.artifact_pages import ArtifactPages
+from tranibor_core.artifact_sharing import ArtifactSharing
 from tranibor_core.start_workflows import StartWorkflows
 from tranibor_core.tool_scripts_switch import OrgToolScripts
 
@@ -200,6 +202,14 @@ class OrgDto(Dto):
     #: How often its connectors are discovered again without a person, in seconds, when it chose longer than
     #: the deployment (ADR 0254 §4); `None` follows the deployment. Its administrator changes it.
     connector_discovery_interval_s: int | None = None
+    #: What its members may share of their artifacts (S95-05, ADR 0295 §10): `all` (the default),
+    #: `not_restricted` (never a revision written after a restricted read) or `off`. Its administrator
+    #: changes it.
+    artifacts_sharing: ArtifactSharing = "all"
+    #: Which pages and diagrams a model wrote run in the console, where the deployment declares a content
+    #: origin (S95-15, ADR 0301 points 2 and 11): `not_sourced` (the default: those written from no source
+    #: outside the discussion), `all` or `off`. Its administrator changes it.
+    artifacts_pages: ArtifactPages = "not_sourced"
 
 
 class OrgPage(Dto):
@@ -237,6 +247,12 @@ class OrgUpdate(Dto):
     #: §4); shorter than the deployment's interval changes nothing, the deployment's holds. `null`: back to
     #: the deployment's.
     connector_discovery_interval_s: int | None = Field(default=None, ge=900)
+    #: Absent: unchanged. `all`, `not_restricted` or `off`: the organisation's choice (ADR 0295 §10).
+    #: `null`: back to the default (`all`), like `tool_scripts`.
+    artifacts_sharing: ArtifactSharing | None = None
+    #: Absent: unchanged. `all`, `not_sourced` or `off`: which pages run (ADR 0301 point 11). `null`: back
+    #: to the default (`not_sourced`), like `tool_scripts`.
+    artifacts_pages: ArtifactPages | None = None
 
 
 class OAuthClientDto(Dto):

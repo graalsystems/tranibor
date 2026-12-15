@@ -833,7 +833,81 @@ def _decision_entry(req: HumanRequest) -> TimelineEntry:
     )
 
 
+#: Why a workflow did not publish an output, by the event's `reason` (S95-12): what a person may do about it
+#: comes with it. The codes are those of `workflow_publications` and of a by-hand share.
+NOT_PUBLISHED: dict[str, str] = {
+    "nobody": "nobody to act for: no responsible person accepted this ticket, and nobody who started it is a "
+    "member of the organisation who reads it now. Take charge of the ticket, or share the output by hand",
+    "withdrawn": "its owner stopped sharing it, and the workflow does not go back on that. They may share it "
+    "again by hand",
+    "no_output": "this ticket had no such output when the step was accepted",
+    "version_gone": "the version that was accepted is no longer on the ticket, and no other is published in "
+    "its place",
+    "chosen_by_hand": "its readers have a version its owner chose by hand, which no step of the workflow "
+    "published: the workflow neither replaces it nor gives it to anybody else. The owner may publish the "
+    "accepted version by hand",
+    "restricted_confirmation_required": "its content is restricted, and a workflow never confirms that for "
+    "a person: somebody who reads the ticket must share it by hand",
+    "restricted_not_shared": "its content is restricted, and the organisation does not let a restricted "
+    "artifact be shared",
+    "sharing_off": "the organisation does not let artifacts be shared",
+    "unknown_subject": "this audience does not exist any more, or the person the workflow acts for may not "
+    "share with it",
+    "type": "an output of this type is read on its ticket, and not shared",
+    "handed": "it was handed to the ticket: it is an input, not an output",
+    "too_large": "it is too large to be shared",
+    "too_many_grants": "its owner already shares it with the maximum number of people and groups",
+    "too_many": "its owner already holds the maximum number of copies from this ticket",
+    "failed": "publishing failed. The ticket went on; share the output by hand",
+}
+#: Why a workflow acts for this person.
+_BASIS: dict[str, str] = {
+    "owner": "through whom it already publishes this output",
+    "responsible": "who is responsible for the ticket",
+    "initiator": "who started the ticket",
+}
+
+
+def _audiences(to: Any) -> str:
+    """`[{"type": "project"}, {"type": "group", "group": "readers"}]`, as a person reads it."""
+    named = {"project": "the project", "org": "the organisation"}
+    said = [
+        named.get(str(each.get("type")), f"the group {each.get('group')}")
+        for each in to or []
+        if isinstance(each, dict)
+    ]
+    return " and ".join([", ".join(said[:-1]), said[-1]] if len(said) > 1 else said) or "nobody"
+
+
+def _publication_entry(event: Event) -> TimelineEntry:
+    """An output a workflow published, or did not, and why (S95-12, ADR 0295 §14)."""
+    said = event.payload
+    name, to = said.get("name"), _audiences(said.get("to"))
+    by = str(said.get("workflow") or "workflow")
+    if wire.event_type(event.type) == EventType.WORKITEM_OUTPUT_PUBLISHED:
+        owner = f"{said.get('acted_for_name') or 'a member'}, {_BASIS.get(str(said.get('basis')), '')}"
+        return TimelineEntry(
+            ts=event.ts,
+            kind="publication",
+            title=f"version {said.get('version')} of {name} was published to {to}",
+            detail=f"for {owner.rstrip(', ')}: the artifact is theirs, and they may stop sharing it",
+            actor=by,
+            actor_kind="system",
+        )
+    reason = str(said.get("reason"))
+    return TimelineEntry(
+        ts=event.ts,
+        kind="error" if reason == "failed" else "publication",
+        title=f"{name} was not published to {to}",
+        detail=NOT_PUBLISHED.get(reason, f"refused: {reason}"),
+        actor=by,
+        actor_kind="system",
+    )
+
+
 def _event_entry(event: Event) -> TimelineEntry | None:
+    if wire.event_type(event.type) in _PUBLICATIONS:
+        return _publication_entry(event)
     if wire.event_type(event.type) == EventType.WORKITEM_STATE_CHANGED:
         return TimelineEntry(
             ts=event.ts,
@@ -868,10 +942,12 @@ def _finding_entry(finding: Finding) -> TimelineEntry:
     )
 
 
+_PUBLICATIONS = (EventType.WORKITEM_OUTPUT_PUBLISHED, EventType.WORKITEM_OUTPUT_NOT_PUBLISHED)
 #: The events a timeline shows (the others are the platform's own bookkeeping).
 _TIMELINE_EVENTS = (
     *wire.event_type_twins(EventType.WORKITEM_STATE_CHANGED),
     *wire.event_type_twins(EventType.WORKITEM_STATUS_COMMENT_MISSED),
+    *(twin for published in _PUBLICATIONS for twin in wire.event_type_twins(published)),
 )
 
 

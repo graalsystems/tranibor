@@ -15,6 +15,7 @@
     "reason": { "type": ["string", "null"] },
     "values": { "type": "object", "default": {}, "description": "A task: the values entered, written to the work item's fields." },
     "attestation": { "type": ["string", "null"], "description": "A task: the attested sentence, as it was shown." },
+    "outputs": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 1 }, "default": {}, "description": "An approval on a transition that declares `publish`: by output it publishes, the version the work item held when the person approved, which is the one published." },
     "decided_by": { "type": "string" },
     "decided_at": { "type": "string", "format": "date-time" },
     "channel": { "type": "string", "enum": ["web", "tracker", "slack", "cli", "api", "board"], "default": "web" }

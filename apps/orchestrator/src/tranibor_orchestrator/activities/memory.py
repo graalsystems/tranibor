@@ -11,6 +11,7 @@ from temporalio import activity
 from tranibor_api.db.models import (
     Finding,
     MemoryIngestionRecord,
+    MemoryStore,
     Organization,
     Project,
     Release,
@@ -403,8 +404,6 @@ async def write_run_lesson(payload: dict[str, Any]) -> dict[str, Any]:
 async def _project_namespaces(session: Any, bundle: Any) -> list[str]:
     """The namespaces a project's pending facts can be in: its shared memory, the own memory of every
     agent that ran in it, and its named memories. Never a global memory: an administrator decides those."""
-    from tranibor_api.db.models import MemoryStore
-
     agents = (
         await session.execute(
             select(Run.agent_slug)

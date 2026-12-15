@@ -19,6 +19,7 @@ with workflow.unsafe.imports_passed_through():
     from tranibor_contracts.open_lists import STORED
     from tranibor_core import WorkflowEngine
 
+    from ...activities import publications as publication_activities
     from ...activities import tracker as tracker_activities
     from ...activities.interpretation import (
         record_migration,
@@ -28,6 +29,7 @@ from ..interpreter import (
     ESCALATION_CONTEXT_STORED,
     FAILED_STEP_HOLDS,
     MIGRATION_BY_DEFINITION,
+    PUBLISH_OUTPUTS,
     STATUS_COMMENT_BEST_EFFORT,
     STATUS_COMMENT_MISS_PUBLISHED,
 )
@@ -252,6 +254,54 @@ class ExternalMixin(InterpreterBase):
                         "state": self.state,
                         "error": str(error.cause or error),
                     },
+                    start_to_close_timeout=timedelta(minutes=1),
+                    retry_policy=DEFAULT_RETRY,
+                )
+
+    async def _publish_outputs(
+        self, params: InterpreterInput, engine: WorkflowEngine, transition: Any, decision: Any
+    ) -> None:
+        """Publish what the accepted step's transition declares, one activity an output (S95-12).
+
+        Never the step's failure: what the platform refuses the activity tells on the ticket, and one that
+        does not succeed once its retries are spent is told there too, and the work item goes on."""
+        # The condition first, `patched` next: a transition that publishes nothing asks nothing.
+        if not (transition.publish and decision.accepted and workflow.patched(PUBLISH_OUTPUTS)):
+            return
+        for name, publication in transition.publish.items():
+            published: dict[str, Any] = {
+                "project_id": params.project_id,
+                "work_item_id": params.work_item_id,
+                "run_id": self.last_run,
+                "workflow": engine.wf.metadata.name,
+                "workflow_version": engine.wf.metadata.version,
+                "transition": transition.key,
+                "name": name,
+                # The version that was accepted, recorded with the run or with the person's decision: never
+                # read here, or what was written since would be published.
+                "version": self.accepted_versions.get(name),
+                "publication": publication.model_dump(mode="json"),
+                # This acceptance: the same at every attempt, and when the workflow replays.
+                "key": str(workflow.uuid4()),
+            }
+            try:
+                await execute_on_its_queue(
+                    publication_activities.publish_step_output,
+                    published,
+                    start_to_close_timeout=timedelta(minutes=2),
+                    retry_policy=DEFAULT_RETRY,
+                )
+            except ActivityError as error:
+                if is_cancelled_exception(error):
+                    raise
+                said = str(error.cause or error)
+                workflow.logger.warning(
+                    "output not published, the work item goes on",
+                    extra={"project": params.project_slug, "work_item": params.work_item_id, "error": said},
+                )
+                await execute_on_its_queue(
+                    publication_activities.record_output_not_published,
+                    {**published, "error": said},
                     start_to_close_timeout=timedelta(minutes=1),
                     retry_policy=DEFAULT_RETRY,
                 )

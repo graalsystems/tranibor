@@ -68,9 +68,134 @@ tables. For example: "Write a three-slide presentation of our billing process". 
 4. To change it, say so: "make slide 2 shorter". Ask changes that passage and the artifact gets its next version;
    **Version** in the preview goes back to an earlier one.
 
-The preview is approximate: download the file for the exact layout. The artifact is yours alone and goes with the
-discussion when you delete it. The layout is a plain one in your organisation's colour: Ask does not use a company
-template, and writes no chart, image, PDF or spreadsheet formula.
+The preview is approximate: download the file for the exact layout. The layout is a plain one in your
+organisation's colour: Ask does not use a company template, and writes no image, PDF or spreadsheet formula.
+For a chart, ask for a page.
+
+#### Pages and diagrams
+
+Ask can also write a **page** ("make a small dashboard of these figures", with charts, filters or a calculator)
+and a **diagram** ("draw the approval process"). They are artifacts like the others: versions, **Keep** and
+**Share** work the same, and people you share one with open it under the same rules.
+
+1. A diagram is drawn as soon as you open it. A page waits: the console shows its name, who wrote it and what it
+   was made from, and runs it when you press **Run the page**.
+2. Press **Use the page**, over the frame, before you click or type in it. Until then, and as soon as you go back to
+   the console, your keyboard stays in the console. With a keyboard alone, enter and leave the page with the Tab key,
+   or pass it with **Skip past the page**. With a screen reader, press **Use the page** first.
+3. Set the frame's **Height** with the slider above it. **Stop the page** removes it.
+4. **Source** shows the HTML or the Mermaid text, and the link at the top downloads it. A page has no PowerPoint,
+   Word or Excel file.
+
+A page runs apart from the console. It cannot read your session, open a window, post a form or read
+another site, so it shows the figures it was written with: it does not refresh them. Its content was generated. Check it
+before you rely on it, and **never type a password in a page**, whatever it looks like. After you press in a page it can
+replace what you last copied: read what you paste. If one freezes the console or sends it back, open the discussion again:
+what you typed and did not send is still in the box.
+
+Some pages do not run. The console then says why and shows the source, which you can still download:
+
+| What the console says | Why |
+| --- | --- |
+| It was written after restricted content, or a file, was read | a page that runs can send out what it shows, and no browser can prevent it entirely; such a page never runs |
+| What it was made from is not fully recorded | it was written before this was recorded, or its discussion read more sources than are kept; ask Ask to write it again in a new discussion |
+| It was made from sources outside the discussion | it used a connector, a knowledge base, the web or a ticket, or a workflow wrote it; a page that runs can send out what it shows, so your organisation runs only pages made from your own words, until an administrator chooses otherwise |
+| Your organisation does not run pages | an administrator turned them off |
+| The page kept taking the keyboard | it asked for your keyboard three times while you were in the console, so the console stopped it |
+| You opened many pages in a minute | wait a moment and try again |
+| This deployment has no host to run pages from | the people who operate the platform have not declared one |
+| A page over 2 MiB does not run | ask for a smaller one |
+| The page did not open, or was closed | its address lasts five minutes: press **Try again** |
+
+A page or a diagram that a workflow left on a ticket opens the same way, in the ticket's artifacts, when your
+organisation runs pages made from outside sources. It never runs when the ticket is restricted, or when somebody handed
+a file to the ticket: a step may have copied that file into it.
+
+A diagram is a flowchart, a sequence, a class, state or entity diagram, a Gantt chart, a pie or another of
+Mermaid's usual kinds; mind maps and architecture diagrams are not drawn.
+
+#### Keep an artifact
+
+An artifact is yours alone, and it lives as long as its discussion: when the discussion is deleted, by you or
+at the end of its retention, the artifact is erased with it. To hold on to one, keep it.
+
+1. Open the artifact's preview and press **Keep**. The button stays pressed, and the line beside it says that
+   the artifact is kept.
+2. Open **Artifacts** in the navigation, under Ask. Its **Mine** tab lists what you kept, the last written first, with
+   its layout, its latest version and when it was last written. A **Restricted** mark says that its latest
+   version was written after the discussion read restricted content.
+3. Press an artifact's title to open it in the same preview: its versions, its source and its downloads.
+   **Open the discussion** goes back to the discussion that wrote it, as long as that discussion exists;
+   **Erased** says it no longer does.
+4. To let one go, tick it and press **Stop keeping**: it goes with its discussion again. Pressing **Keep** again
+   in its preview does the same. Once its discussion is erased, an artifact cannot stop being kept, since it
+   would belong to nothing: the page says so, and you erase it instead.
+5. To erase one for good, tick it and press **Erase**, then confirm. Every version of it is erased.
+
+A kept artifact stays until you erase it, or until you press **Erase everything about me** in that assistant,
+which erases every artifact it wrote for you, kept or not, and every output of a ticket you shared, whichever
+assistant you ask. Keeping does not share it: nobody else reads it.
+
+#### Share an artifact
+
+You share an artifact with people of your organisation, one version of it at a time. Only you share it, only you
+change it, and its readers never see the discussion that wrote it.
+
+1. Open the artifact's preview, choose the version others should read, and press **Share**.
+2. Read what the dialog says first: which version will be read, and, under **Made from**, the knowledge bases,
+   connectors, files, websites and tickets the discussion had read when that version was written. A reader gets
+   what the artifact says, whatever their own rights at those sources.
+3. Choose who reads it under **Share with**: a member (type a part of their name or address), a group, a project or
+   the whole organisation. Press **Share**. A person you name is told by a message with a link, where your
+   organisation set a channel up for it (Slack, Teams or e-mail); the message does not say the artifact's title. A
+   group, a project and the organisation are not told.
+4. **Who reads it** lists them. **Remove** stops it at once for the one you remove.
+
+**A restricted version is asked for twice.** When the discussion had read restricted content before it wrote the
+version, the dialog names the restricted sources and asks again: press **Share anyway** only if its readers may
+know what it says. Your organisation may let nothing restricted be shared, or nothing at all: the dialog says so.
+
+**A later version is yours alone until you publish it.** When you ask for a change after sharing, your readers
+still see the version you published. Open **Share** on the new version: the dialog says which one they see and what
+the new one was made from. Press **Publish version** to show them that one instead.
+
+A shared artifact stays kept. To stop keeping it, remove everyone who reads it first.
+
+An output of a ticket is shared the same way, from the ticket: see
+[Share an output outside the project](work-items.md#share-an-output-outside-the-project). Your copy of it is on your
+**Artifacts** page, with a link back to the ticket.
+
+#### Read what others shared with you
+
+Open **Artifacts**, then **Shared with me**. The list gives each artifact's title, who shared it, its layout, when
+it was published and a **Restricted** mark. Press one, or the link of the message you received, to open its page:
+who shared it, the version they published and its date, what it was made from, its content and its downloads. You
+read that version only: its other versions and who else reads it are its owner's alone.
+
+When an artifact is no longer shared with you, its page says that it **does not exist or is not shared with you**,
+which is also what it says of an address that never existed.
+
+The console's search box (**Ctrl+K**) finds what is in these two lists: what you kept by its title, and what is
+shared with you by the title it was published under. A title its owner wrote since is found once they publish it.
+An artifact of yours that you have not kept is in its discussion, not in the search.
+
+#### Decide what your organisation may share
+
+An administrator of the organisation chooses it in **Admin**, on the **Sharing artifacts** card: every artifact (a
+restricted version after its second confirmation), only versions that are not restricted, or nothing. The choice is
+read each time an artifact is shared and each time one is opened, so turning it down also stops what was shared
+before.
+
+The **Running pages** card, under it, decides which pages and diagrams run in the console. A page that runs can send out
+what it shows, and no browser can prevent it entirely.
+
+| Choice | What runs |
+| --- | --- |
+| **Run what was written from the discussion alone** | pages made from the person's words and the model alone. This is the choice until you make another |
+| **Also run what was written from sources** | also pages made from a connector, a knowledge base, the web, a ticket or a workflow. Choose it knowing that such a page can send out what it shows |
+| **Never run** | nothing: every one is shown as its source and can be downloaded, the ones already shared included |
+
+Whatever the choice, a page made from restricted content or from a file never runs.
 
 ### Thumbs and feedback
 
@@ -122,7 +247,8 @@ per memory space the assistant keeps about you.
 - **Export** downloads one space as a file. **Export everything** at the top downloads all of them.
 - **Forget all** empties one space, after a confirmation.
 - **Erase everything about me**, under the cards, removes every conversation and every remembered fact
-  this assistant holds about you, after a confirmation. This cannot be undone.
+  this assistant holds about you, and every artifact it wrote for you, the ones you kept or shared included,
+  after a confirmation. This cannot be undone.
 
 Each card says who may write to the space, under its name (`writes: agent_proposes`, for example, means
 the assistant proposes and you decide).

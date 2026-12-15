@@ -256,7 +256,13 @@ async def update_group(session: AsyncSession, group: OrgGroup, body: OrgGroupUpd
 
 
 async def delete_group(session: AsyncSession, group: OrgGroup) -> None:
+    """Deletes an `internal` group, and the artifact grants that name it (ADR 0295 §7): a group created
+    later under the same name must not inherit what was shared with this one. An edition that deletes a
+    group an identity provider pushed does the same (`artifact_grants.forget_group`)."""
+    from .artifact_grants import forget_group  # it reads `human_groups`, which reads this module
+
     _writable(group)
+    await forget_group(session, group.org_id, group.slug)
     await session.delete(group)
     await session.flush()
 
@@ -421,6 +427,12 @@ async def upsert_external_group(
         session.add(group)
         await session.flush()
     else:
+        if group.slug != slug:
+            # Renamed by the identity provider: what was shared with the former name stays with nobody, so
+            # that the next group to take that name inherits no reading (ADR 0295 §7).
+            from .artifact_grants import forget_group  # it reads `human_groups`, which reads this module
+
+            await forget_group(session, org_id, group.slug)
         group.slug = slug
         group.name = name.strip() or slug
     current = set(

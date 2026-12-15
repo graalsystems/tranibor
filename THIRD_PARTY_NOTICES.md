@@ -49,6 +49,27 @@ provenance sit next to it under `packages/core/src/tranibor_core/skill_catalogue
 - Licence: MIT
 - Skills: `grammar-check`, `release-notes`, `summarize-meeting`, `swot-analysis`, `test-scenarios`
 
+## Libraries of the pages an assistant writes
+
+The API serves these scripts to the pages shown in the console's frame
+([ADR 0301](docs/adr/0301-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md)). Each is
+the unmodified file of its npm package, with its licence's text beside it in
+`apps/api/src/tranibor_api/content/libs/`.
+
+### chart.js 4.6.3
+
+- Source: `dist/chart.umd.min.js` of the npm package, kept as `chart-4.6.3.min.js`
+- sha256: `aa7281a46b2bee72d57d87f710ff7d4e085b6c44681b0eb79556dd2513c96ea8`
+- Licence: MIT, Copyright (c) Chart.js Contributors
+- Carries `@kurkle/color` (MIT, Copyright (c) Jukka Kurkela).
+
+### @mermaid-js/tiny 12.4.1
+
+- Source: `dist/mermaid.tiny.js` of the npm package, kept as `mermaid-tiny-12.4.1.min.js`
+- sha256: `b600fd4cc8927eb4f8f0b2883bfcd864d3575a983d07a44e243c949bdd3ea27f`
+- Licence: MIT, Copyright (c) Knut Sveidqvist
+- Carries DOMPurify (Apache-2.0 at our choice, Copyright (c) Cure53), Chevrotain (Apache-2.0), D3 and its modules (ISC, Copyright Mike Bostock), and under MIT: dagre-d3-es, Day.js, es-toolkit, khroma, Langium, Lodash, marked, Pele, Rough.js, sanitize-url, Stylis, ts-dedent, venn.js and Iconify's utilities.
+
 ## Providers' marks in the console
 
 The console draws the mark of each model provider beside the provider's name

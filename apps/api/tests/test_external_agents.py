@@ -6,12 +6,14 @@ again on every call.
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
 from httpx import AsyncClient
 
 from .conftest import login
+from .kits.person_artifacts import _write
 
 
 async def _external_agent(client: AsyncClient, tools: list[str] | None, slug: str = "claude-of-lea") -> None:
@@ -230,3 +232,61 @@ async def test_a_client_gets_the_tools_of_the_production_revision_not_the_latest
     client.cookies.clear()
     names = {o["name"] for o in (await _tools(client, token)).json()["result"]["tools"]}
     assert names == {"list_projects"}
+
+
+#: The door's tools on the person's own artifacts (S95-09): given to an agent by name only.
+PERSONS = {"list_my_artifacts", "read_my_artifact"}
+
+
+@pytest.mark.parametrize(
+    ("patterns", "given"),
+    [
+        # what a version written for work items holds: the case of the review, then wider and wider patterns
+        (["read_artifact", "list_*"], set()),
+        (["*"], set()),
+        (["read_*", "*_my_*", "list_my_artifact?", "read_my_artifac[t]", "*list_my_artifacts"], set()),
+        # a version that names no tool of the door takes its person's, but not their own documents
+        (None, set()),
+        # named in full, each one alone
+        (["list_my_artifacts"], {"list_my_artifacts"}),
+        (["*", "list_my_artifacts", "read_my_artifact"], {"list_my_artifacts", "read_my_artifact"}),
+    ],
+)
+async def test_an_agent_reads_its_person_s_artifacts_only_when_its_version_names_the_tools(
+    client: AsyncClient, admin: str, patterns: list[str] | None, given: set[str]
+) -> None:
+    """An agent attached to a person's token, and that person's private artifact. A pattern was written when
+    these tools did not exist: none is enough, whatever it covers."""
+    from tranibor_adapters.fakes import FakeObjectStore
+
+    async def call(method: str, **params: Any) -> dict[str, Any]:
+        answered = await client.post(
+            "/mcp",
+            json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert answered.status_code == 200, answered.text
+        return dict(answered.json())
+
+    await login(client, "dev@northwind.dev")
+    head, _ = await _write(
+        FakeObjectStore(), "dev@northwind.dev", "conv-1", "diary", content="# Diary\n", title="Diary"
+    )
+    token_id, token = await _token(client, "mcp:read")
+    before = {tool["name"] for tool in (await call("tools/list"))["result"]["tools"]}
+    assert before >= PERSONS, "the person's own client has them"
+
+    await login(client, admin)
+    await _external_agent(client, patterns)
+    assert (await _attach(client, token_id)).status_code == 201
+
+    served = {tool["name"] for tool in (await call("tools/list"))["result"]["tools"]}
+    assert served & PERSONS == given
+    if patterns is None:
+        assert served == before - PERSONS, "the rest of the person's tools is unchanged"
+    for name, arguments in (("list_my_artifacts", {}), ("read_my_artifact", {"id": head})):
+        answer = await call("tools/call", name=name, arguments=arguments)
+        if name in given:
+            assert answer["result"]["isError"] is False and "Diary" in json.dumps(answer)
+        else:
+            assert answer["error"]["code"] == -32602 and "Diary" not in json.dumps(answer)
