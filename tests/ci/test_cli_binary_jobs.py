@@ -60,6 +60,16 @@ def test_only_the_intel_mac_has_an_advisory_start_up_budget() -> None:
         ]
         advisory = {entry["name"] for entry in matrix if "--warm-start-advisory" in entry["smoke"]}
         assert advisory == {"tranibor-macos-x86_64"}, workflow.name
+    outposts = [
+        entry
+        for job in _jobs(RELEASE).values()
+        for entry in job.get("strategy", {}).get("matrix", {}).get("include", [])
+        if str(entry.get("name")).startswith("tranibor-outpost-") and "smoke" in entry
+    ]
+    assert len(outposts) == 4
+    assert {entry["name"] for entry in outposts if "--warm-start-advisory" in entry["smoke"]} == {
+        "tranibor-outpost-macos-x86_64"
+    }
 
 
 def test_the_release_builds_the_five_targets_on_native_runners() -> None:

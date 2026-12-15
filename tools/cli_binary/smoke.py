@@ -53,7 +53,9 @@ version, under its own budgets; `doctor --json`, against a policy the driver wri
 docker mode, no endpoint) and a fake door that refuses an unsigned poll as the real one does, answers JSON
 whose checks of the policy, the records, the door and the clock pass, with exit code 0; a missing policy
 fails `doctor --json` with exit code 1; `runner --help` and `runner backends` reach the runner inside the
-same file, its pinned agent versions read from the data it carries.
+same file, its pinned agent versions read from the data it carries. Its start-up budget is a warning on the
+Intel Mac too: the daemon, unchanged, measured 2.56, 2.17 and 1.59 s there from 0.32.4 to 0.32.6, then
+3.12 s in the first run of 0.32.7, whose images waited for it.
 """
 
 from __future__ import annotations
@@ -500,12 +502,18 @@ def smoke(
     }
     if size / 1_000_000 > max_size_mb:
         raise SmokeError(f"{binary.name} is {size / 1_000_000:.1f} MB, over the {max_size_mb} MB budget")
-    if warm > max_warm_start_s:
-        over = f"`--version` takes {warm:.2f} s warm, over the {max_warm_start_s} s budget"
-        if not warm_start_advisory:
-            raise SmokeError(over)
-        report["warnings"] = [f"{binary.name}: {over} (a warning on this target)"]
+    _hold_start_up(report, warm, max_warm_start_s, advisory=warm_start_advisory)
     return report
+
+
+def _hold_start_up(report: dict[str, Any], warm: float, budget: float, *, advisory: bool) -> None:
+    """The warm start-up against its budget: a failure, or a warning in the report where it is advisory."""
+    if warm <= budget:
+        return
+    over = f"`--version` takes {warm:.2f} s warm, over the {budget} s budget"
+    if not advisory:
+        raise SmokeError(over)
+    report["warnings"] = [f"{report['binary']}: {over} (a warning on this target)"]
 
 
 # ───────────────────────────── tranibor-outpost (S89-26) ─────────────────────────────
@@ -631,6 +639,7 @@ def outpost_smoke(
     container: str | None = None,
     max_size_mb: float = OUTPOST_MAX_SIZE_MB,
     max_warm_start_s: float = OUTPOST_MAX_WARM_START_S,
+    warm_start_advisory: bool = False,
 ) -> dict[str, Any]:
     if not binary.is_file():
         raise SmokeError(f"no binary at {binary}")
@@ -661,8 +670,7 @@ def outpost_smoke(
     }
     if size / 1_000_000 > max_size_mb:
         raise SmokeError(f"{binary.name} is {size / 1_000_000:.1f} MB, over the {max_size_mb} MB budget")
-    if warm > max_warm_start_s:
-        raise SmokeError(f"`--version` takes {warm:.2f} s warm, over the {max_warm_start_s} s budget")
+    _hold_start_up(report, warm, max_warm_start_s, advisory=warm_start_advisory)
     return report
 
 
@@ -688,14 +696,11 @@ def main() -> int:
     parser.add_argument(
         "--warm-start-advisory",
         action="store_true",
-        help="the CLI's start-up budget is a warning: for a runner too uneven to time anything",
+        help="the start-up budget is a warning: for a runner too uneven to time anything",
     )
     parser.add_argument("--report", type=pathlib.Path, help="write the measures there, as JSON")
     args = parser.parse_args()
     outpost = (args.program or program_of(args.binary)) == "outpost"
-    if outpost and args.warm_start_advisory:
-        parser.error("--warm-start-advisory is for the CLI's binary")
-    advisory = {"warm_start_advisory": True} if args.warm_start_advisory else {}
     try:
         report = (outpost_smoke if outpost else smoke)(
             args.binary.resolve(),
@@ -704,7 +709,7 @@ def main() -> int:
             max_size_mb=args.max_size_mb or (OUTPOST_MAX_SIZE_MB if outpost else MAX_SIZE_MB),
             max_warm_start_s=args.max_warm_start_s
             or (OUTPOST_MAX_WARM_START_S if outpost else MAX_WARM_START_S),
-            **advisory,
+            warm_start_advisory=args.warm_start_advisory,
         )
     except SmokeError as failure:
         print(f"SMOKE FAILED: {failure}", file=sys.stderr)

@@ -206,7 +206,8 @@ jobs:
           - { name: tranibor-outpost-linux-x86_64, runner: ubuntu-24.04, build: --manylinux, smoke: --container debian:bookworm-slim }
           - { name: tranibor-outpost-linux-arm64, runner: ubuntu-24.04-arm, build: --manylinux, smoke: --container debian:bookworm-slim }
           - { name: tranibor-outpost-macos-arm64, runner: macos-15, build: "", smoke: "" }
-          - { name: tranibor-outpost-macos-x86_64, runner: macos-15-intel, build: "", smoke: "" }
+          # Its start-up budget is a warning, as the CLI's above: on this machine the number is the runner's speed.
+          - { name: tranibor-outpost-macos-x86_64, runner: macos-15-intel, build: "", smoke: --warm-start-advisory }
     env:
       NUITKA_CACHE_DIR: ${{ github.workspace }}/build/cli-binary/cache/nuitka
     defaults:

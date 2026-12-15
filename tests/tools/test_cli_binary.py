@@ -312,6 +312,27 @@ def test_an_advisory_start_up_budget_warns_and_still_enforces_the_size(
         smoke.smoke(binary, "0.25.3", max_size_mb=0.00001, warm_start_advisory=True)
 
 
+def test_the_outpost_s_start_up_budget_is_enforced_unless_it_is_advisory(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    binary = tmp_path / "tranibor-outpost-macos-x86_64"
+    binary.write_bytes(b"x" * 100)
+    monkeypatch.setattr(smoke, "timings", lambda runner, version: (3.8, 3.12))
+    monkeypatch.setattr(smoke, "outpost_checks", lambda runner, version, door: {})
+    with pytest.raises(smoke.SmokeError, match=r"3\.12 s warm, over the 3\.0 s budget"):
+        smoke.outpost_smoke(binary, "0.32.7", max_warm_start_s=3.0)
+    with pytest.raises(smoke.SmokeError, match="MB budget"):
+        smoke.outpost_smoke(binary, "0.32.7", max_size_mb=0.00001, warm_start_advisory=True)
+
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    command = ["smoke.py", str(binary), "--expect-version", "0.32.7", "--max-warm-start-s", "3"]
+    monkeypatch.setattr(sys, "argv", command)
+    assert smoke.main() == 1
+    monkeypatch.setattr(sys, "argv", [*command, "--warm-start-advisory"])
+    assert smoke.main() == 0
+    assert "::warning::tranibor-outpost-macos-x86_64: `--version` takes 3.12 s" in capsys.readouterr().out
+
+
 def _info(**overrides: object) -> str:
     info = {
         "version": "0.25.3",
