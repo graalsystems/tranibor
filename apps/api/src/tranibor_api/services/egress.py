@@ -658,6 +658,16 @@ async def egress_gate_for_remote_agent(
 GATED_CONNECTOR_KINDS = frozenset({"mcp"})
 
 
+def gates_its_hosts(kind: str, type_name: str) -> bool:
+    """An MCP server, or a connector a person is told through (ADR 0294 §1): a notice leaves under the
+    organisation's list, so the hosts it calls are opened when the connector is declared, not found closed at
+    the first notice."""
+    from tranibor_adapters.registry import spec_of
+
+    spec = spec_of(kind, type_name)
+    return kind in GATED_CONNECTOR_KINDS or (spec is not None and spec.notifies is not None)
+
+
 async def egress_gate_for_connector(  # noqa: PLR0913 - the connector's identity, then the gesture
     session: AsyncSession,
     principal: Principal,
@@ -669,7 +679,7 @@ async def egress_gate_for_connector(  # noqa: PLR0913 - the connector's identity
     allow_egress: bool,
     origin: str | None = None,
 ) -> None:
-    if kind not in GATED_CONNECTOR_KINDS:
+    if not gates_its_hosts(kind, type_name):
         return
     await ensure_or_409(
         session,

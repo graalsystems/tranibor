@@ -4,6 +4,10 @@ measures its tests. Asked only when a workflow needs the source control (`scm` a
 
 It was the core's `services/readiness.item_repository` until round D; the extension declares it through
 `extensions.declare_readiness_item`, and the core evaluates it after the connectors' items, where it was.
+
+A workflow that deploys with `gitops.sync` (ADR 0302) also needs a GitOps provider: the train asked
+for its `cd` connector as a requirement, this effect finds its connector when it is planned, long after the
+project was set up.
 """
 
 from __future__ import annotations
@@ -60,3 +64,27 @@ def item_repository(f: Any) -> list[Any]:
         )
     )
     return items
+
+
+def item_gitops_provider(f: Any) -> list[Any]:
+    from tranibor_api.schemas.readiness import ReadinessFix
+    from tranibor_api.services.readiness import readiness_item
+
+    from .gitops_sync import EFFECT, PROFILE
+
+    deploying = sorted({workflow for effect, workflow in f.workflow_effects if effect == EFFECT})
+    if not deploying:
+        return []
+    providers = [name for profile, name in f.profile_connectors if profile == PROFILE]
+    title = "Argo CD connected"
+    if providers:
+        fix = ReadinessFix(href=f"/connectors/installed/{providers[0]}", by="org_admin")
+        detail = f"deploys through {', '.join(f'`{name}`' for name in providers)}."
+        return [readiness_item("gitops-provider", "connections", title, "done", detail, fix)]
+    detail = (
+        f"{', '.join(f'`{name}`' for name in deploying)} deploys with Argo CD and this project reaches no "
+        "such connector: an organisation administrator installs the plugin `gitops-argocd` and makes its "
+        "connector available here."
+    )
+    fix = ReadinessFix(href="/library/plugins/gitops-argocd", by="org_admin")
+    return [readiness_item("gitops-provider", "connections", title, "todo", detail, fix)]

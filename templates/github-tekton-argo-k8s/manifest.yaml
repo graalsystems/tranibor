@@ -2,18 +2,17 @@ apiVersion: tranibor/v1
 kind: Template
 metadata:
   name: github-tekton-argo-k8s
-  version: 1.0.0
+  version: 1.1.0
   display: GitHub · Tekton · Argo CD · Kubernetes
   description: >-
     Tranibor's day-one stack: work items live in GitHub Issues and Projects v2, CI and agent
-    runs execute on Tekton, deployment goes through Argo CD and Argo Rollouts, and production is
-    guarded by the release train.
+    runs execute on Tekton, deployment goes through Argo CD and Argo Rollouts. The workflow ends at the
+    merge; add *Deploy with Argo CD* after it to deploy from the platform.
 requires:
   connectors:
     tracker: github-issues
     scm: github
     ci: tekton
-    cd: argocd
     runtime: tekton
   cluster_capabilities:
     - tekton>=1.9
