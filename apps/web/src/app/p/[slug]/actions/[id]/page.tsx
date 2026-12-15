@@ -20,11 +20,20 @@ import {
   settlementOf,
 } from "@/components/actions/settle";
 import { Status, propose } from "@/components/actions/status";
+import { MarkdownView } from "@/components/markdown-view";
 import { Card, Empty, ErrorNote, Heading } from "@/components/ui";
 import { api } from "@/lib/api";
 import { relative, shortDate } from "@/lib/format";
 import { rich } from "@/components/project/rich";
 import { useMessages } from "@/lib/i18n";
+
+/** What an effect does, by name: the operation it calls rather than `connector.call`. */
+function effectName(spec: { effect?: unknown; with?: unknown }): string {
+  const call = (spec.with ?? {}) as { connector?: unknown; operation?: unknown };
+  return spec.effect === "connector.call" && call.connector && call.operation
+    ? `${String(call.connector)} / ${String(call.operation)}`
+    : String(spec.effect);
+}
 
 /**
  * A governed action: why a person decides it, what it will do, who decided on it (with a rejection's reason and
@@ -73,8 +82,12 @@ export default function ActionPage({
           who: propose(a.proposed_by, t),
         })}
         {a.created_at ? ` · ${relative(a.created_at)}` : ""}
-        {a.justification ? ` — ${a.justification}` : ""}
       </p>
+      {a.justification ? (
+        <div data-testid="justification" data-verbatim>
+          <MarkdownView text={a.justification} />
+        </div>
+      ) : null}
       <ApprovalReason action={a} />
       <InDoubt action={a} />
       {(a.status === "in_doubt" || settlementOf(a)) && (
@@ -131,7 +144,7 @@ export default function ActionPage({
                 data-testid={`effect-${position}`}
               >
                 <div className="flex flex-wrap items-center gap-2">
-                  <code>{String(spec.effect)}</code>
+                  <code>{effectName(spec)}</code>
                   {recorded ? (
                     <Status statut={recorded.status} />
                   ) : (

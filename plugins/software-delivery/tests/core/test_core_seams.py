@@ -43,9 +43,11 @@ def test_the_extension_serves_the_twelve_gates() -> None:
     assert {name: gate_plugin(name) for name in PLUGIN_GATES} == dict(PLUGIN_GATES)
 
 
-def test_the_twelve_plugin_gates_are_the_ones_that_need_the_scm() -> None:
-    assert set(PLUGIN_GATES) == {name for name, needs in _NEEDS.items() if "scm" in needs}
-    assert len(PLUGIN_GATES) == 12
+def test_the_plugin_s_gates_are_the_ones_that_need_the_scm_and_the_deployment_s() -> None:
+    """`applications_healthy` reads a GitOps provider, not the source control (ADR 0302)."""
+    need_the_scm = {name for name, needs in _NEEDS.items() if "scm" in needs}
+    assert set(PLUGIN_GATES) == need_the_scm | {"applications_healthy"}
+    assert len(need_the_scm) == 12
 
 
 def test_open_pr_and_merge_pr_are_registered_by_the_extension_under_their_names() -> None:

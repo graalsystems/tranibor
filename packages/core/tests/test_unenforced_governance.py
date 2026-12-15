@@ -82,9 +82,9 @@ def test_the_shipped_templates_validate() -> None:
         assert refused == [], (path.name, [i.code for i in refused])
 
 
-def test_advanced_is_version_4_and_promises_no_human_review() -> None:
+def test_advanced_is_version_5_and_promises_no_human_review() -> None:
     advanced = load_template("advanced")
-    assert advanced.metadata.version == 4
+    assert advanced.metadata.version == 5
     assert all(t.review is None or t.review.humans is None for t in advanced.transitions)
 
 

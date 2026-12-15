@@ -245,6 +245,52 @@ async def test_the_status_comment_is_rewritten_not_duplicated() -> None:
     assert not any(method == "POST" for method, _ in calls), "no second comment"
 
 
+@pytest.mark.parametrize("kind", ["status", "delivered", "action:a-1"])
+async def test_a_marker_is_the_last_line_of_a_rewritten_comment_and_finds_it_again(kind: str) -> None:
+    """Jira prints an HTML comment as text: `<!-- tranibor:status -->` opened every comment."""
+    from tranibor_contracts import wire
+
+    comments: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        import json as jsonlib
+
+        if request.method == "GET":
+            return httpx.Response(200, json={"comments": comments})
+        body = jsonlib.loads(request.content)["body"]
+        if request.method == "POST":
+            comments.append({"id": str(len(comments) + 1), "body": body})
+        else:
+            comments[int(request.url.path.rsplit("/", 1)[1]) - 1]["body"] = body
+        return httpx.Response(200, json={"id": "1"})
+
+    marker = wire.marker(kind)
+    for text in ("first", "second"):
+        await tracker(handler).upsert_status_comment("BILL-42", f"{marker}\n### Progress\n{text}", marker)
+    assert [text_of_adf(c["body"]) for c in comments] == [f"Progress\nsecond\n[tranibor:{kind}]"]
+
+    # One written by an earlier version, under the HTML form, is rewritten too.
+    comments[:] = [{"id": "1", "body": markdown_to_adf(f"{marker}\nold")}]
+    await tracker(handler).upsert_status_comment("BILL-42", f"{marker}\nnew", marker)
+    assert [text_of_adf(c["body"]) for c in comments] == [f"new\n[tranibor:{kind}]"]
+
+
+async def test_an_issue_and_a_comment_show_no_marker() -> None:
+    import json as jsonlib
+
+    sent: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(jsonlib.loads(request.content))
+        return httpx.Response(201, json={"id": "9", "key": "BILL-43"})
+
+    body = "Please.\n\n<!-- tranibor:origin -->Filed from Tranibor by ada@example.com"
+    await tracker(handler).create_item(NewItem(title="T", body=body))
+    await tracker(handler).comment("BILL-43", "<!-- tranibor:human -->\n### Question\nWhich one?")
+    assert text_of_adf(sent[0]["fields"]["description"]) == "Please.\nFiled from Tranibor by ada@example.com"
+    assert text_of_adf(sent[1]["body"]) == "Question\nWhich one?"
+
+
 async def test_the_status_table_goes_out_as_adf() -> None:
     sent_body: dict[str, Any] = {}
 

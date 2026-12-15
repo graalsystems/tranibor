@@ -467,7 +467,7 @@
         "production": {
           "type": "boolean",
           "default": false,
-          "description": "A production state: it can only be reached `via: release_train` (before #175: the name's `deployed_prod` prefix)."
+          "description": "A production state: it can only be reached by a governed action with an `approval` (ADR 0302) or `via: release_train` (before #175: the name's `deployed_prod` prefix)."
         }
       }
     },

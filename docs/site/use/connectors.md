@@ -33,7 +33,7 @@ shows where each kind is set, how to tell that it works, and what to do when it 
 | **Connectors › Connector types** and **Connectors › MCP servers** | The catalogue: every kind of system Tranibor can connect to, and what each one can do | Everyone |
 
 A project needs only what its workflows use. A workflow that opens pull requests needs a source code
-connector; a release train needs a deployment connector; an HR workflow with no repository needs
+connector; a deployment with Argo CD goes through the organisation's connector; an HR workflow with no repository needs
 neither. The **Connections** page puts first what is required and missing, and each card says **Why it
 is needed**.
 
