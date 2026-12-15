@@ -47,7 +47,8 @@
     ],
     "fields": {},
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/external-agents/code"
   },
   {
     "id": "agent.door.chatgpt",
@@ -102,7 +103,8 @@
         "url": "https://platform.openai.com/docs/mcp"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/mcp-door-clients/chatgpt"
   },
   {
     "id": "agent.door.claude-ai",
@@ -157,7 +159,8 @@
         "url": "https://support.anthropic.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/mcp-door-clients/claude-ai"
   },
   {
     "id": "agent.door.claude-code",
@@ -212,7 +215,8 @@
         "url": "https://docs.claude.com/en/docs/claude-code/mcp"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/mcp-door-clients/claude-code"
   },
   {
     "id": "agent.door.claude-desktop",
@@ -267,7 +271,8 @@
         "url": "https://modelcontextprotocol.io/quickstart/user"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/mcp-door-clients/claude-desktop"
   },
   {
     "id": "agent.door.cli",
@@ -317,7 +322,8 @@
     "egress": [],
     "fields": {},
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/mcp-door-clients/cli"
   },
   {
     "id": "agent.door.cursor",
@@ -372,7 +378,8 @@
         "url": "https://docs.cursor.com/context/model-context-protocol"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/mcp-door-clients/cursor"
   },
   {
     "id": "agent.door.other",
@@ -427,7 +434,8 @@
         "url": "https://modelcontextprotocol.io/specification/2025-06-18/basic/transports"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/mcp-door-clients/other"
   },
   {
     "id": "agent.door.rest",
@@ -477,7 +485,8 @@
     "egress": [],
     "fields": {},
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/mcp-door-clients/rest"
   },
   {
     "id": "agent.door.vscode",
@@ -532,7 +541,8 @@
         "url": "https://code.visualstudio.com/docs/copilot/customization/mcp-servers"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/mcp-door-clients/vscode"
   },
   {
     "id": "agent.remote.a2a",
@@ -591,7 +601,8 @@
         "url": "https://a2a-protocol.org/latest/specification/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/external-agents/remote-a2a"
   },
   {
     "id": "agent.remote.a2a.atlassian-rovo",
@@ -654,7 +665,8 @@
         "url": "https://support.atlassian.com/security-and-access-policies/docs/manage-a2a-connections-in-admin-hub/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/external-agents/remote-a2a-atlassian-rovo"
   },
   {
     "id": "connector.access_control.demo",
@@ -705,72 +717,80 @@
       "api_key": "not needed by the demonstration, typed once if you set one"
     },
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/access-control/demo"
   },
   {
     "id": "connector.cd.argocd",
     "title": "Promote through Argo CD",
-    "version": 2,
+    "version": 3,
     "audience": "operator",
     "applies_to": {
       "connector": "cd/argocd"
     },
     "link": null,
-    "reviewed": "2026-12-13",
+    "reviewed": "2026-12-14",
     "sections": [
       {
         "key": "before",
         "title": "Before you start",
-        "markdown": "- Argo CD, and a **GitOps repository** it watches. Tranibor never runs `kubectl apply`: a promotion is a\n  pull request on that repository, and Argo CD applies it.\n- The GitHub App of the platform installed on the GitOps repository (see the GitHub procedures): the\n  writes go through it.\n- The platform's shared webhook secret (`TRANIBOR_GENERIC_WEBHOOK_SECRET`)."
+        "markdown": "**Is this the connector you need?** It serves one thing: the **release train**, the workflow step that\nopens a promotion pull request, then follows the health of the applications.\n\n| You want | What to set up |\n| :-- | :-- |\n| A release train that promotes through a GitOps repository | this connector |\n| Agents that read applications, explain a drift, or sync after an approval | the `gitops-argocd` plugin (Library, Plugins), not this connector |\n\nIf no workflow of your project has a `train` step, this connector has no effect.\n\n**What the GitOps repository must look like.** Tranibor changes the image tag in one file per application\nand environment, in a pull request. It never runs `kubectl apply`: Argo CD deploys what you merge.\n\n```text\napps/billing/overlays/staging/kustomization.yaml\napps/billing/overlays/prod/kustomization.yaml\n```\n\n- The layout is Kustomize, with a `newTag:` under `images:`. A Helm chart and its values are **not**\n  supported: the pull request would deploy nothing.\n- The tag written is the release's own, for example `R-2026.12.14-1`: your images must exist under it.\n\n**What you need at hand:**\n\n- The right to edit two ConfigMaps of Argo CD, `argocd-cm` and `argocd-rbac-cm`, or someone who has it.\n- The `argocd` command line, signed in as an administrator: `argocd login argocd.example.com`.\n- The platform's GitHub App installed on the GitOps repository."
       },
       {
         "key": "at",
         "title": "At Argo CD",
-        "markdown": "1. Create a local account or use a project role for the platform, and generate an **API token** for it\n   (`argocd account generate-token --account <name>`). Give it read access to the applications only.\n2. Send application health events to `https://tranibor.example.com/api/v1/webhooks/argocd` with the header `X-Tranibor-Secret` set to\n   the shared secret (an Argo CD Notifications webhook service does this).\n3. Name applications by one pattern. The connector looks for `{app}-{env}` (for example `billing-prod`)\n   unless `app_pattern` says otherwise."
+        "markdown": "Make an account for Tranibor alone: its rights stay small, and you can revoke it without touching anybody\nelse. These steps were run on Argo CD 3.3. They suppose Argo CD runs in the namespace `argocd` and your\napplications belong to the Argo CD project `shop`: put your own names.\n\n### 1. Create the account\n\n`apiKey` means that the account holds tokens and cannot sign in to the Argo CD screens.\n\n```sh\nkubectl -n argocd patch configmap argocd-cm --type merge \\\n  -p '{\"data\":{\"accounts.tranibor\":\"apiKey\"}}'\n```\n\nCheck: `argocd account list` shows `tranibor`, enabled, with `apiKey`.\n\nIf Argo CD is itself installed from git or by Helm, write the same line there instead (with the Helm chart,\nunder `configs.cm`): a change made by hand would be undone.\n\n### 2. Give it the right to read your applications\n\nOpen the rights, and **add** these two lines at the end of `policy.csv`. Keep what is already there: it holds\neverybody's rights.\n\n```sh\nkubectl -n argocd edit configmap argocd-rbac-cm\n```\n\n```yaml\ndata:\n  policy.csv: |\n    p, role:tranibor, applications, get, shop/*, allow\n    g, tranibor, role:tranibor\n```\n\nThe first line lets a role read every application of the project `shop`; the second gives that role to the\naccount. Repeat the first line for each other project.\n\nCheck: `argocd admin settings rbac can tranibor get applications 'shop/billing' --namespace argocd` answers\n`Yes`.\n\n### 3. Create the token\n\n```sh\nargocd account generate-token \\\n  --account tranibor --id tranibor --expires-in 2160h\n```\n\nIt is shown **once**: copy it, it goes in the **token** field. This one lasts 90 days (`2160h`); note the date.\nTo replace it, generate another with a new `--id`, save it here, press **Test**, then remove the old one:\n`argocd account delete-token --account tranibor tranibor`.\n\n**You may not edit these ConfigMaps?** The owner of the Argo CD project can do without steps 1 to 3, with a role\nof the project that holds its own token:\n\n```sh\nargocd proj role create shop tranibor\nargocd proj role add-policy shop tranibor \\\n  --action get --permission allow --object '*'\nargocd proj role create-token shop tranibor --expires-in 2160h\n```\n\n### 4. Optional: let Argo CD announce health changes\n\nTranibor already asks Argo CD for the health of the applications. With this step Argo CD also tells it at\nonce, so a train stops sooner. Skip it to get started.\n\nStore the platform's webhook secret (`TRANIBOR_GENERIC_WEBHOOK_SECRET`, ask whoever deployed the platform) in\nthe secret `argocd-notifications-secret`, under the key `tranibor-webhook-secret`. Then add to the ConfigMap\n`argocd-notifications-cm`:\n\n```yaml\ndata:\n  service.webhook.tranibor: |\n    url: https://tranibor.example.com/api/v1/webhooks/argocd\n    headers:\n      - name: X-Tranibor-Secret\n        value: $tranibor-webhook-secret\n      - name: Content-Type\n        value: application/json\n  template.tranibor-health: |\n    webhook:\n      tranibor:\n        method: POST\n        body: |\n          {\n            \"project\": \"{{index .app.metadata.labels \"tranibor.io/project\"}}\",\n            \"env\": \"{{index .app.metadata.labels \"tranibor.io/env\"}}\",\n            \"app\": \"{{.app.metadata.name}}\",\n            \"health\": \"{{.app.status.health.status}}\",\n            \"revision\": \"{{.app.status.sync.revision}}\",\n            \"delivery_id\": \"{{.app.metadata.name}}-{{.app.status.health.status}}-{{.app.status.health.lastTransitionTime}}\"\n          }\n  trigger.tranibor-health: |\n    - when: app.status.health.status in ['Healthy', 'Degraded']\n      oncePer: app.status.health.lastTransitionTime\n      send: [tranibor-health]\n```\n\nLast, subscribe each application. The two labels say which Tranibor project (its slug) and which environment\nof the train the application belongs to; without them the event is received and ignored.\n\n```sh\nkubectl -n argocd label application billing \\\n  tranibor.io/project=billing tranibor.io/env=prod\nkubectl -n argocd annotate application billing \\\n  notifications.argoproj.io/subscribe.tranibor-health.tranibor=\"\"\n```"
       },
       {
         "key": "permissions",
         "title": "Permissions",
-        "markdown": "- The API token: `get` on applications, nothing more. Writes never use it.\n- The GitHub App: `contents` and `pull_requests` write on the GitOps repository."
+        "markdown": "| Who | Right | What for |\n| :-- | :-- | :-- |\n| the Argo CD account | `applications, get` on your project | the test, and the health of the applications |\n| the GitHub App | `contents` and `pull_requests`, write, on the GitOps repository | the promotion pull request |\n\nDo not give the account `create`, `update`, `delete` or `*`.\n\n**The automatic rollback does not work yet**: Argo CD refuses the request Tranibor sends, whatever the rights.\nWhen a train fails after a promotion, roll back in Argo CD, or revert the pull request."
       },
       {
         "key": "in_choregos",
         "title": "In Tranibor",
-        "markdown": "1. Project settings, Connectors, **CD**, type **Argo CD**.\n2. `gitops_repo`: `owner/repo`, or nothing when the project declares its GitOps repository. `base_url`: the Argo CD server's address. `path_prefix` and `app_pattern`\n   if your layout differs from `apps/` and `{app}-{env}`.\n3. `token`: the API token, in the password field."
+        "markdown": "Project settings, **Connections**, **CD**, type **Argo CD**. Two values are enough for most projects:\n\n| Field | Example | Where it comes from |\n| :-- | :-- | :-- |\n| **Argo CD address** (`base_url`) | `https://argocd.example.com` | your browser's address bar, without what follows the host |\n| **token** | `eyJhbGciOi…` | step 3 |\n| **GitOps repository** (`gitops_repo`) | `acme/gitops` | blank when the project declares one |\n| **Applications directory** (`path_prefix`) | `apps` | blank when the folders are under `apps/` |\n| **Application name pattern** (`app_pattern`) | blank | not read yet |\n\n**Which applications.** The names are the project's, in `delivery.gitops.apps`: by default one, the project's\nslug. Each name must be **both** a folder of the GitOps repository and the name of an Argo CD application. No\nscreen edits that list yet: change it through the API, `PATCH https://tranibor.example.com/api/v1/projects/<id>`."
       },
       {
         "key": "test",
         "title": "Test it",
-        "markdown": "Press **Test**: it calls Argo CD's `/api/version` and shows the version. A promotion on a test\napplication then proves the GitOps write."
+        "markdown": "Press **Test**. It checks the address, then that the token is accepted and sees at least one application; the\nanswer gives the version of Argo CD and the number of applications. It does not check the GitOps repository: the\nfirst promotion, on an application you can afford to break, does.\n\nTo check the token without Tranibor:\n\n```sh\ncurl -H \"Authorization: Bearer <token>\" \\\n  https://argocd.example.com/api/v1/applications/billing\n```"
       },
       {
         "key": "fails",
         "title": "When it fails",
-        "markdown": "- `401` or `403` on the test: the token is wrong, expired, or the account has no `get` right.\n- The pull request is not opened: the GitHub App is not installed on the GitOps repository, or lacks\n  `pull_requests: write`.\n- Health never changes on the work item: Argo CD's events do not reach the webhook, or the application's\n  name does not follow `app_pattern`."
+        "markdown": "| What you see | Why | What to do |\n| :-- | :-- | :-- |\n| `401`, `no session information` | the token is wrong, incomplete, expired or deleted | generate another (step 3) |\n| shows it no application | the account has no right on any application | check the two lines of step 2 and the project's name |\n| `403`, `permission denied` on an application | no right on it, **or no application of that name**: Argo CD answers the same | compare with `argocd app list` |\n| the test did not answer, or a connection error | the platform does not reach Argo CD: a private address, a closed network rule | ask whoever deployed the platform to open it |\n| a certificate error | Argo CD's certificate is signed by an internal authority | serve one the platform trusts |\n| no pull request | the GitHub App is not installed on the GitOps repository, or cannot write to it | install it there |\n| a pull request that changes `releases/` only | no `kustomization.yaml` at the expected path | compare with the layout under **Before you start** |\n| Argo CD's events do nothing | a missing label, or another secret | step 4 |"
       }
     ],
-    "values": {
-      "webhook_url:argocd": "https://tranibor.example.com/api/v1/webhooks/argocd"
-    },
+    "values": {},
     "egress": [],
     "fields": {
-      "gitops_repo": "owner/repo of the GitOps repository the promotions are written to; blank for the one the project declares",
-      "base_url": "the Argo CD server's address",
-      "app_pattern": "how an application is named, {app}-{env} by default",
-      "path_prefix": "the directory of the applications in the GitOps repository, apps by default",
-      "token": "an Argo CD API token, read only, typed once"
+      "base_url": "what you type in the browser to open Argo CD, without a path: https://argocd.example.com",
+      "gitops_repo": "owner/repo of the repository Argo CD deploys from, acme/gitops; blank for the one the project declares",
+      "path_prefix": "the directory of that repository that holds one folder per application; blank for apps",
+      "app_pattern": "leave it blank: not read yet",
+      "token": "the API token of the account made for Tranibor in Argo CD (step 3 of the setup procedure); it starts with eyJ"
     },
     "vendor_docs": [
       {
-        "title": "Argo CD user management (API tokens)",
+        "title": "Argo CD: local accounts and API tokens",
         "url": "https://argo-cd.readthedocs.io/en/stable/operator-manual/user-management/"
       },
       {
-        "title": "Argo CD webhooks and notifications",
-        "url": "https://argo-cd.readthedocs.io/en/stable/operator-manual/notifications/"
+        "title": "Argo CD: RBAC",
+        "url": "https://argo-cd.readthedocs.io/en/stable/operator-manual/rbac/"
+      },
+      {
+        "title": "Argo CD: project roles and their tokens",
+        "url": "https://argo-cd.readthedocs.io/en/stable/user-guide/projects/#project-roles"
+      },
+      {
+        "title": "Argo CD: webhook notifications",
+        "url": "https://argo-cd.readthedocs.io/en/stable/operator-manual/notifications/services/webhook/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/cd/argocd"
   },
   {
     "id": "connector.cd.demo",
@@ -821,7 +841,8 @@
       "api_key": "not needed by the demonstration, typed once if you set one"
     },
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/cd/demo"
   },
   {
     "id": "connector.chat.slack",
@@ -886,7 +907,8 @@
         "url": "https://docs.slack.dev/apis/events-api/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/chat/slack"
   },
   {
     "id": "connector.chat.teams",
@@ -954,7 +976,8 @@
         "url": "https://learn.microsoft.com/en-us/microsoftteams/teams-app-setup-policies"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/chat/teams"
   },
   {
     "id": "connector.chat_account.entra-oidc",
@@ -1023,7 +1046,8 @@
         "url": "https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/chat-account/entra-oidc"
   },
   {
     "id": "connector.chat_account.notion-oidc",
@@ -1088,7 +1112,8 @@
         "url": "https://developers.notion.com/reference/create-a-token"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/chat-account/notion-oidc"
   },
   {
     "id": "connector.chat_account.slack-oidc",
@@ -1157,7 +1182,8 @@
         "url": "https://docs.slack.dev/reference/methods/openid.connect.userInfo/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/chat-account/slack-oidc"
   },
   {
     "id": "connector.ci.azure-pipelines",
@@ -1238,7 +1264,8 @@
         "url": "https://learn.microsoft.com/en-us/azure/devops/service-hooks/events"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/ci/azure-pipelines"
   },
   {
     "id": "connector.ci.github-actions",
@@ -1312,7 +1339,8 @@
         "url": "https://docs.github.com/en/webhooks/webhook-events-and-payloads#workflow_run"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/ci/github-actions"
   },
   {
     "id": "connector.ci.gitlab",
@@ -1381,7 +1409,8 @@
         "url": "https://docs.gitlab.com/user/project/integrations/webhooks/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/ci/gitlab"
   },
   {
     "id": "connector.ci.jenkins",
@@ -1457,7 +1486,8 @@
         "url": "https://www.jenkins.io/doc/book/pipeline/multibranch/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/ci/jenkins"
   },
   {
     "id": "connector.ci.tekton",
@@ -1515,7 +1545,8 @@
         "url": "https://tekton.dev/docs/pipelines/events/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/ci/tekton"
   },
   {
     "id": "connector.documents.confluence",
@@ -1585,7 +1616,8 @@
         "url": "https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/documents/confluence"
   },
   {
     "id": "connector.documents.git",
@@ -1653,7 +1685,8 @@
         "url": "https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/documents/git"
   },
   {
     "id": "connector.documents.sharepoint",
@@ -1723,7 +1756,8 @@
         "url": "https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth-ropc"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/documents/sharepoint"
   },
   {
     "id": "connector.documents.web",
@@ -1785,7 +1819,8 @@
         "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Authentication"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/documents/web"
   },
   {
     "id": "connector.firewall.pfsense",
@@ -1845,7 +1880,8 @@
         "url": "https://pfrest.org/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/firewall/pfsense"
   },
   {
     "id": "connector.forge_account.forgejo-oauth",
@@ -1909,7 +1945,8 @@
         "url": "https://forgejo.org/docs/latest/user/api-usage/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/forge-account/forgejo-oauth"
   },
   {
     "id": "connector.forge_account.github-oauth",
@@ -1984,7 +2021,8 @@
         "url": "https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/forge-account/github-oauth"
   },
   {
     "id": "connector.forge_account.gitlab-oauth",
@@ -2054,7 +2092,8 @@
         "url": "https://docs.gitlab.com/api/users/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/forge-account/gitlab-oauth"
   },
   {
     "id": "connector.gateway.direct",
@@ -2107,7 +2146,8 @@
       "key": "the provider key, typed once"
     },
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/gateway/direct"
   },
   {
     "id": "connector.gateway.litellm",
@@ -2166,7 +2206,8 @@
         "url": "https://docs.litellm.ai/docs/proxy/virtual_keys"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/gateway/litellm"
   },
   {
     "id": "connector.gateway.openai-compatible",
@@ -2227,7 +2268,8 @@
         "url": "https://platform.openai.com/docs/api-reference/models/list"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/gateway/openai-compatible"
   },
   {
     "id": "connector.identity.entra",
@@ -2296,7 +2338,8 @@
         "url": "https://learn.microsoft.com/en-us/graph/permissions-reference"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/identity/entra"
   },
   {
     "id": "connector.knowledge-index.ecphoria",
@@ -2348,7 +2391,8 @@
       "token": "a key of role service of that tenant, typed once"
     },
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/knowledge-index/ecphoria"
   },
   {
     "id": "connector.mcp.mcp",
@@ -2418,7 +2462,8 @@
         "url": "https://www.rfc-editor.org/rfc/rfc6749#section-4.4"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/mcp/mcp-setup"
   },
   {
     "id": "connector.mcp.mcp-gateway",
@@ -2476,7 +2521,8 @@
         "url": "https://modelcontextprotocol.io/specification/2025-06-18/basic/transports"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/mcp/mcp-gateway"
   },
   {
     "id": "connector.mcp.mcp-outpost",
@@ -2535,7 +2581,8 @@
         "url": "https://modelcontextprotocol.io/specification/2025-06-18/basic/transports"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/mcp/mcp-outpost"
   },
   {
     "id": "connector.mcp.mcp.atlassian-rovo",
@@ -2605,7 +2652,8 @@
         "url": "https://support.atlassian.com/user-management/docs/manage-api-tokens-for-service-accounts/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/mcp/mcp-atlassian-rovo"
   },
   {
     "id": "connector.mdm.demo",
@@ -2656,7 +2704,8 @@
       "api_key": "not needed by the demonstration, typed once if you set one"
     },
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/mdm/demo"
   },
   {
     "id": "connector.memory.ecphoria",
@@ -2709,7 +2758,8 @@
       "token": "Ecphoria's token, typed once"
     },
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/memory/ecphoria"
   },
   {
     "id": "connector.memory.lexical",
@@ -2757,7 +2807,8 @@
     "egress": [],
     "fields": {},
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/memory/lexical"
   },
   {
     "id": "connector.memory.pgvector",
@@ -2805,7 +2856,8 @@
     "egress": [],
     "fields": {},
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/memory/pgvector"
   },
   {
     "id": "connector.network_policy.cilium",
@@ -2873,7 +2925,8 @@
         "url": "https://docs.cilium.io/en/stable/observability/hubble/setup/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/network-policy/cilium"
   },
   {
     "id": "connector.notify.email",
@@ -2935,7 +2988,8 @@
         "url": "https://www.rfc-editor.org/rfc/rfc6409"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/notify/email"
   },
   {
     "id": "connector.notify.slack",
@@ -3006,7 +3060,8 @@
         "url": "https://api.slack.com/scopes/chat:write"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/notify/slack"
   },
   {
     "id": "connector.notify.teams",
@@ -3065,7 +3120,8 @@
         "url": "https://learn.microsoft.com/microsoftteams/platform/webhooks-and-connectors/how-to/add-incoming-webhook"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/notify/teams"
   },
   {
     "id": "connector.notify.webhook",
@@ -3121,7 +3177,8 @@
         "url": "https://www.rfc-editor.org/rfc/rfc2104"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/notify/webhook"
   },
   {
     "id": "connector.runtime.aca",
@@ -3189,7 +3246,8 @@
         "url": "https://learn.microsoft.com/en-us/azure/container-apps/jobs"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/runtime/aca"
   },
   {
     "id": "connector.runtime.agent_sandbox",
@@ -3247,7 +3305,8 @@
         "url": "https://github.com/kubernetes-sigs/agent-sandbox"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/runtime/agent-sandbox"
   },
   {
     "id": "connector.runtime.k8s_job",
@@ -3295,7 +3354,8 @@
     "egress": [],
     "fields": {},
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/runtime/k8s-job"
   },
   {
     "id": "connector.runtime.local_docker",
@@ -3345,7 +3405,8 @@
       "network": "the Docker network the runner joins, choregos_default by default"
     },
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/runtime/local-docker"
   },
   {
     "id": "connector.runtime.tekton",
@@ -3398,7 +3459,8 @@
         "url": "https://tekton.dev/docs/pipelines/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/runtime/tekton"
   },
   {
     "id": "connector.scm.azure-repos",
@@ -3483,7 +3545,8 @@
         "url": "https://learn.microsoft.com/en-us/azure/devops/service-hooks/events"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/scm/azure-repos"
   },
   {
     "id": "connector.scm.github",
@@ -3556,7 +3619,8 @@
         "url": "https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/scm/github"
   },
   {
     "id": "connector.scm.gitlab",
@@ -3630,7 +3694,8 @@
         "url": "https://docs.gitlab.com/user/project/integrations/webhooks/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/scm/gitlab"
   },
   {
     "id": "connector.shipping.demo",
@@ -3681,7 +3746,8 @@
       "api_key": "not needed by the demonstration, typed once if you set one"
     },
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/shipping/demo"
   },
   {
     "id": "connector.tracker.azure-boards",
@@ -3764,7 +3830,8 @@
         "url": "https://learn.microsoft.com/en-us/azure/devops/service-hooks/services/webhooks"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/tracker/azure-boards"
   },
   {
     "id": "connector.tracker.github-issues",
@@ -3838,7 +3905,8 @@
         "url": "https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/tracker/github-issues"
   },
   {
     "id": "connector.tracker.gitlab-issues",
@@ -3904,7 +3972,8 @@
         "url": "https://docs.gitlab.com/user/project/integrations/webhooks/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/tracker/gitlab-issues"
   },
   {
     "id": "connector.tracker.internal",
@@ -3952,7 +4021,8 @@
     "egress": [],
     "fields": {},
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/tracker/internal"
   },
   {
     "id": "connector.tracker.jira",
@@ -4029,7 +4099,8 @@
         "url": "https://support.atlassian.com/cloud-automation/docs/jira-automation-actions/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/tracker/jira"
   },
   {
     "id": "connector.tracker.plugin",
@@ -4085,7 +4156,8 @@
         "url": "https://github.com/graalsystems/tranibor/blob/main/docs/plugins.md"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/tracker/plugin"
   },
   {
     "id": "connector.tracker.servicenow",
@@ -4164,7 +4236,8 @@
         "url": "https://www.servicenow.com/docs/bundle/zurich-api-reference/page/app-store/dev_portal/API_reference/RESTMessageV2/concept/c_RESTMessageV2API.html"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/tracker/servicenow"
   },
   {
     "id": "connector.web_search.brave",
@@ -4225,7 +4298,8 @@
         "url": "https://api-dashboard.search.brave.com/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/web-search/brave"
   },
   {
     "id": "connector.web_search.firecrawl",
@@ -4291,7 +4365,8 @@
         "url": "https://docs.firecrawl.dev/features/search"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/web-search/firecrawl"
   },
   {
     "id": "connector.web_search.tavily",
@@ -4352,7 +4427,8 @@
         "url": "https://app.tavily.com/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/web-search/tavily"
   },
   {
     "id": "connector.web_server.nginx",
@@ -4413,7 +4489,8 @@
         "url": "https://nginx.org/en/docs/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/web-server/nginx"
   },
   {
     "id": "source.confluence",
@@ -4478,7 +4555,8 @@
         "url": "https://support.atlassian.com/confluence/kb/scoped-api-tokens-in-confluence-cloud/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/knowledge-sources/confluence"
   },
   {
     "id": "source.git",
@@ -4533,7 +4611,8 @@
       "paths": "glob patterns of the files to index, *.md by default"
     },
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/knowledge-sources/git"
   },
   {
     "id": "source.mcp",
@@ -4592,7 +4671,8 @@
         "url": "https://modelcontextprotocol.io/specification/2025-06-18/server/resources"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/knowledge-sources/mcp"
   },
   {
     "id": "source.sharepoint",
@@ -4653,7 +4733,8 @@
         "url": "https://devblogs.microsoft.com/microsoft365dev/controlling-app-access-on-specific-sharepoint-site-collections/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/knowledge-sources/sharepoint"
   },
   {
     "id": "source.web",
@@ -4711,6 +4792,7 @@
       "headers": "optional plain headers sent with every request, Accept-Language for example; never a credential"
     },
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/knowledge-sources/web"
   }
 ]

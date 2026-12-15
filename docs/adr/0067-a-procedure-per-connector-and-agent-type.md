@@ -64,6 +64,11 @@ type, shown when one is added.
 9. **Rendered as Markdown sections, never HTML.** The console draws each section with its Markdown
    renderer, adds ordered lists and https-only links allowlisted by the procedure, and shows `values`
    as copy boxes.
+10. **The panel links its page, and the form repeats the fields** (S58-27). `GET /procedures/{id}` gives
+   `docs_page`, the procedure's page on the documentation site (ADR 0215) relative to `docs_url`; it is
+   null for a deployment's own procedure and for a plugin's, whose page nothing here can vouch for. The
+   connector form shows each `fields` sentence under its field, secrets included, unless the type's schema
+   already says something there.
 
 ## Consequences
 
