@@ -171,11 +171,12 @@ async def test_a_stop_kills_the_runner_and_its_agent_and_reports_137(tmp_path: P
     assert os.getsid(child) == pid != os.getsid(0)
     assert not _dead(child)
     assert await host.stop(run.id) == 137
+    # The signal reaches the two in no set order, and a process takes a moment to end: each is given the time.
     deadline = time.monotonic() + 5
-    while not _dead(child) and time.monotonic() < deadline:
+    while not (_dead(child) and _dead(pid)) and time.monotonic() < deadline:
         await asyncio.sleep(0.05)
     assert _dead(child), "the agent's stand-in survived the stop"
-    assert _dead(pid)
+    assert _dead(pid), "the runner survived the stop"
     assert not (tmp_path / "native" / run.id).exists()
 
 
