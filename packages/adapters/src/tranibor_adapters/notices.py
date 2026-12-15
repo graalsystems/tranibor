@@ -60,6 +60,14 @@ _ACCOUNT: Final = "account:"
 
 
 @dataclass(frozen=True, slots=True)
+class NoticePackage:
+    """A file an administrator installs at the vendor before the type can reach anybody; never a secret."""
+
+    content: bytes
+    media_type: str = "application/zip"
+
+
+@dataclass(frozen=True, slots=True)
 class NoticeSpec:
     """How a connector type reaches people. A destination is proven or the platform's own, never typed."""
 
@@ -81,12 +89,18 @@ class NoticeSpec:
     address: Callable[[Mapping[str, Any]], str] | None = None
     #: What sends, from the resolved configuration; `None`: the adapter the registry builds for the type.
     sender: Callable[[dict[str, Any]], Notifier] | None = None
+    #: What the administrator must install at the vendor, when the platform can write it: the name of the
+    #: file, and the file from the connector's configuration (no secret) and the console's address.
+    package_name: str | None = None
+    package: Callable[[Mapping[str, Any], str], NoticePackage] | None = None
 
     def __post_init__(self) -> None:
         if self.person is not None and self.person != EMAIL and not self.account_provider:
             raise ValueError(f"`person` is `email` or `account:<provider>`, not `{self.person}`")
         if (self.place is None) != (self.address is None):
             raise ValueError("a place needs both its schema and the address its target says")
+        if (self.package is None) != (self.package_name is None):
+            raise ValueError("a package needs both its name and what writes it")
         if self.account_provider and self.instance is None:
             raise ValueError("a person named by a linked account needs `instance`, the tenant it must be of")
 
@@ -113,4 +127,4 @@ async def send_notice(
     await notifier.send(address, message)
 
 
-__all__ = ["ADDRESSES", "CHANNEL", "EMAIL", "NOTHING", "NoticeSpec", "send_notice"]
+__all__ = ["ADDRESSES", "CHANNEL", "EMAIL", "NOTHING", "NoticePackage", "NoticeSpec", "send_notice"]

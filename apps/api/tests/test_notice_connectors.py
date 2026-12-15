@@ -325,6 +325,29 @@ async def test_a_teams_test_names_the_step_that_is_missing(
     assert [to for to, _ in teams.sent] == [OID]
 
 
+async def test_the_administrator_downloads_the_application_the_bot_needs(
+    client: AsyncClient, admin: str, app: Any
+) -> None:
+    import io
+    import json
+    import zipfile
+
+    await _bot(client)
+    await _declare(client, "relay", "notify", "email", SMTP)
+    offered = _rows((await client.put(PATH, json=_offer("teams-bot", "relay"))).json())
+    assert offered["teams-bot"]["package"] == "tranibor-teams.zip" and offered["relay"]["package"] is None
+    got = await client.get(f"{PATH}/teams-bot/package")
+    assert got.status_code == 200 and got.headers["content-type"] == "application/zip"
+    assert got.headers["content-disposition"] == 'attachment; filename="tranibor-teams.zip"'
+    archive = zipfile.ZipFile(io.BytesIO(got.content))
+    assert json.loads(archive.read("manifest.json"))["bots"][0]["botId"] == BOT["app_id"]
+    assert all(SECRET.encode() not in archive.read(name) for name in archive.namelist())
+    assert (await client.get(f"{PATH}/relay/package")).status_code == 404
+    assert (await client.get(f"{PATH}/nowhere/package")).status_code == 404
+    lea = await _lea(app, client)
+    assert (await lea.get(f"{PATH}/teams-bot/package")).status_code == 403
+
+
 async def test_the_choice_is_audited_and_leaves_the_other_settings(client: AsyncClient, admin: str) -> None:
     from tranibor_api.db.models import AuditLog, Organization
     from tranibor_api.db.session import session_scope

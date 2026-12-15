@@ -1606,6 +1606,10 @@ export const api = {
   putMyNoticeChannels: (body: NoticeChannelsPut) =>
     request<NoticeChannels>("/me/notice-channels", { method: "PUT", body: JSON.stringify(body) }),
   /** The connectors through which the organisation tells its members (ADR 0294 §2): its administrator's. */
+  noticeConnectorPackage: async (org: string, connector: string): Promise<Blob> =>
+    IS_MOCK
+      ? new Blob([], { type: "application/zip" })
+      : fileAt(`/orgs/${encodeURIComponent(org)}/notice-connectors/${encodeURIComponent(connector)}/package`),
   noticeConnectors: (org: string) => request<NoticeConnectors>(`/orgs/${encodeURIComponent(org)}/notice-connectors`),
   /** Names them, whole: a channel left out is no longer offered to the members. */
   putNoticeConnectors: (org: string, body: NoticeConnectorsPut) =>

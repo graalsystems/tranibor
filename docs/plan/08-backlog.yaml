@@ -9312,6 +9312,16 @@ stories:
       - "An example plugin's server sends a notice to a person and to a place with no change in the core"
       - "A server that misses a tool of the profile is refused at validation"
       - "No run and no conversation is offered the profile's tools"
+  - id: S94-11
+    title: "contract(api), feat(api,web): the Teams application of the bot is downloaded from the console"
+    stream: S94
+    sprint: 3
+    priority: 3
+    size: S
+    depends_on: [S94-02]
+    acceptance:
+      - "The administrator downloads the application that carries the organisation's bot, written from the connector"
+      - "It holds no secret, and a provider the core does not know may serve its own"
   - id: S94-08
     title: "docs(adr): a member proves a phone number and consents to be told there"
     stream: S94

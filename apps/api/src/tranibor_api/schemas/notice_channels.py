@@ -59,6 +59,9 @@ class NoticeConnectorSetting(Dto):
     #: organisation has one; `None` for a channel that needs no account.
     sign_in_type: str | None
     members_can_link: bool | None
+    #: The file the administrator installs at the vendor, downloaded at `…/{connector}/package`; `None` when
+    #: the type has none.
+    package: str | None = None
 
 
 class NoticeProvider(Dto):

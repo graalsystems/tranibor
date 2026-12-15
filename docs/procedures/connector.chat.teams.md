@@ -2,7 +2,7 @@
 
 # Tell members in Microsoft Teams what waits for them
 
-For an organisation administrator. Procedure `connector.chat.teams`, version 1, reviewed 2026-12-13 against the vendor's own pages.
+For an organisation administrator. Procedure `connector.chat.teams`, version 2, reviewed 2026-12-15 against the vendor's own pages.
 
 ## Before you start
 
@@ -23,11 +23,9 @@ For an organisation administrator. Procedure `connector.chat.teams`, version 1, 
 3. **Azure portal**, **Create a resource**, **Azure Bot**: type **Single Tenant**, with the application of step 1.
    Leave the messaging endpoint empty: the bot receives nothing.
 4. In the bot, **Channels**, add **Microsoft Teams**.
-5. In the **Developer Portal** of Teams, create an app. Under **App features**, **Bot**: the application id of
-   step 1, scope **Personal**, and tick that it only sends notifications.
-6. Publish it to your organisation, then allow it in the **Teams admin center**, **Manage apps**.
-7. **Teams admin center**, **Setup policies**, **Installed apps**: add it, so that it is installed for your members
-   without a gesture of theirs. Teams may take a day to apply a policy.
+
+Teams lets a bot write only to the people its application is installed for. Tranibor writes that application for
+you: you download it once the channel is saved, below.
 
 ## Permissions
 
@@ -40,6 +38,12 @@ reads nothing. The client secret is sealed and never shown again.
 2. `app_id`: the Application (client) ID. `tenant_id`: the Directory (tenant) ID. `client_secret`: the secret's Value.
 3. **Save and offer**, and accept to open `login.microsoftonline.com` and `smba.trafficmanager.net`.
 4. If the page says your members cannot link their account yet, follow its link to add the sign-in connector.
+5. On the channel's card, **Download its application**: `tranibor-teams.zip`. It names your bot and holds no secret.
+6. In the **Teams admin center**, **Teams apps**, **Manage apps**, **Upload new app**: choose
+   `tranibor-teams.zip`, and check that its status is **Allowed**. An upgrade of Tranibor does not ask for it again.
+7. Still there, **Setup policies**, the policy of your members, **Installed apps**: add **Tranibor**, so
+   that it is installed without a gesture of theirs. Teams may take a day to apply a policy. To try it alone first,
+   add it to yourself from the **Apps** of Teams, **Built for your org**.
 
 ## Test it
 

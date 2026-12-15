@@ -139,6 +139,19 @@ function OfferedCard({
     }
   }
 
+  async function download(name: string) {
+    setError(null);
+    try {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(await api.noticeConnectorPackage(org, connector));
+      link.download = name;
+      link.click();
+      URL.revokeObjectURL(link.href);
+    } catch (cause) {
+      setError(said(cause, t("admin.notices.packageFailed")));
+    }
+  }
+
   return (
     <Card
       title={setting.label ?? connector}
@@ -164,12 +177,20 @@ function OfferedCard({
           <Button disabled={busy} onClick={onWithdraw}>
             {t("admin.notices.withdraw")}
           </Button>
+          {setting.package && (
+            <Button disabled={busy} onClick={() => void download(setting.package!)}>
+              {t("admin.notices.package")}
+            </Button>
+          )}
           {state !== "missing" && (
             <Link href={installedConnectorHref(connector)} className="underline">
               {t("admin.notices.settings")}
             </Link>
           )}
         </div>
+        {setting.package && (
+          <p className="text-ink-muted">{t("admin.notices.packageWhy", { label: setting.label ?? connector })}</p>
+        )}
         {tried && (
           <p role="status" data-testid={`notices-${connector}-tried`}>
             {t(`admin.notices.test.${tried.outcome}`, { reason: tried.detail ?? "" })}

@@ -1425,6 +1425,9 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.notices.save": "Enregistrer et proposer", // lang: fr-ok
   "admin.notices.settings": "Modifier ses réglages", // lang: fr-ok
   "admin.notices.test": "M'envoyer un test", // lang: fr-ok
+  "admin.notices.package": "Télécharger son application", // lang: fr-ok
+  "admin.notices.packageWhy": "{label} n'écrit qu'aux personnes chez qui son application est installée : publiez-la là-bas.", // lang: fr-ok
+  "admin.notices.packageFailed": "L'application n'a pas pu être téléchargée.", // lang: fr-ok
   "admin.notices.test.sent": "Envoyé : vous devriez le recevoir dans un instant.", // lang: fr-ok
   "admin.notices.test.link_account": "Vous n'y avez pas encore lié votre propre compte : faites-le dans Mon compte, Comptes liés, puis réessayez.", // lang: fr-ok
   "admin.notices.test.failed": "Non envoyé : {reason}", // lang: fr-ok

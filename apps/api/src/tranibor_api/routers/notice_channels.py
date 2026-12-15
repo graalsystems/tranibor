@@ -16,11 +16,11 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response
 from sqlalchemy import select
 from tranibor_adapters.chat_accounts import KIND as CHAT_ACCOUNT
 from tranibor_adapters.chat_accounts import connector_type as account_type
-from tranibor_adapters.errors import AdapterError, NotReachableError
+from tranibor_adapters.errors import AdapterError, ConfigurationError, NotReachableError
 from tranibor_core.egress import EgressRefusedError
 
 from ..audit import record
@@ -156,6 +156,7 @@ def _setting(name: str, connector: OrgConnector | None, sign_ins: set[str]) -> N
         label=provider.label,
         sign_in_type=f"{CHAT_ACCOUNT}/{sign_in}" if sign_in else None,
         members_can_link=sign_in in sign_ins if sign_in else None,
+        package=provider.package_name,
     )
 
 
@@ -270,4 +271,32 @@ async def test_org_notice_connector(
         return NoticeConnectorTest(outcome="sent")
     return NoticeConnectorTest(
         outcome="failed", detail="the connector's secret cannot be read; type it again"
+    )
+
+
+@router.get(
+    "/orgs/{org}/notice-connectors/{connector}/package",
+    response_class=Response,
+    operation_id="getOrgNoticeConnectorPackage",
+)
+async def get_org_notice_connector_package(org: str, connector: str, session: Db, principal: Me) -> Response:
+    """The file the administrator installs at the vendor so that the connector reaches the members, written
+    from its configuration. 404 for a connector whose type has none; it holds no secret."""
+    require_connector_admin(principal, org)
+    organisation = await organisation_by_slug(session, org)
+    found = (await personal_notices.carriers(session, organisation)).get(connector)
+    provider = personal_notices.provider_of(found) if found is not None else None
+    if found is None or provider is None or provider.package is None:
+        raise not_found("Package", connector)
+    try:
+        package = provider.package(dict(found.config or {}), await org_base_url(organisation.slug))
+    except ConfigurationError as refusal:
+        raise unprocessable(str(refusal)) from refusal
+    return Response(
+        package.content,
+        media_type=package.media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{provider.package_name}"',
+            "Cache-Control": "no-store",
+        },
     )

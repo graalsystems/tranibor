@@ -46,6 +46,7 @@ from .notify.teams_bot import KIND as _TEAMS_BOT_KIND
 from .notify.teams_bot import TYPE as _TEAMS_BOT_TYPE
 from .notify.teams_bot import check_config as _check_teams_bot
 from .notify.teams_bot import instance_of_config as _teams_instance
+from .notify.teams_package import teams_package as _teams_package
 from .registry import ConnectorTypeSpec, OperationSpec
 
 
@@ -1003,7 +1004,12 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
         egress=lambda cfg: list(_TEAMS_BOT_EGRESS),
         check_config=_check_teams_bot,
         notifies=NoticeSpec(
-            "Microsoft Teams", "account:entra", instance=_teams_instance, needs="client_secret"
+            "Microsoft Teams",
+            "account:entra",
+            instance=_teams_instance,
+            needs="client_secret",
+            package_name="tranibor-teams.zip",
+            package=_teams_package,
         ),
     ),
     # The business families (S20-04) have no real type yet: `demo` holds them in memory, each

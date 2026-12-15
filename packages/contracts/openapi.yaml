@@ -8125,6 +8125,20 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/notice-connectors/{connector}/package:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: connector, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    get:
+      tags: [session]
+      operationId: getOrgNoticeConnectorPackage
+      description: "The file an administrator installs at the vendor so that the connector reaches the members, written from its configuration: for Microsoft Teams, the application that carries the organisation's bot. It holds no secret. 404 for a connector whose type has none (`package` is null in its setting). The organisation's administrator only."
+      responses:
+        "200": { description: The file, content: { application/zip: { schema: { type: string, format: binary } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /orgs/{org}/ask/connectors:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -10657,6 +10671,7 @@ components:
         label: { type: [string, "null"], description: "What its type calls itself to a member." }
         sign_in_type: { type: [string, "null"], description: "The connector type through which a member proves their account in the tool; null for one that needs no account." }
         members_can_link: { type: [boolean, "null"], description: "Whether the organisation has such a sign-in connector; null where none is needed." }
+        package: { type: [string, "null"], description: "The name of the file to install at the vendor, served at `/orgs/{org}/notice-connectors/{connector}/package`; null when its type has none." }
     NoticeProvider:
       type: object
       description: "A connector type of the installation that can tell a person (ADR 0294 §1)."

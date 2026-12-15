@@ -3514,6 +3514,7 @@ function mockNoticeSetting(connector: string): NoticeConnectors["offered"][numbe
     label: provider?.label ?? null,
     sign_in_type: account ? (type === "chat/teams" ? "chat_account/entra-oidc" : "chat_account/slack-oidc") : null,
     members_can_link: account ? true : null,
+    package: type === "chat/teams" ? "tranibor-teams.zip" : null,
   };
 }
 

@@ -23,6 +23,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       noticeConnectors: vi.fn(),
       putNoticeConnectors: vi.fn(),
       testNoticeConnector: vi.fn(),
+      noticeConnectorPackage: vi.fn(),
       connectorTypes: vi.fn(),
       createOrgConnector: vi.fn(),
     },
@@ -37,6 +38,7 @@ const setting = (connector: string, over: Partial<Setting> = {}): Setting => ({
   label: "E-mail",
   sign_in_type: null,
   members_can_link: null,
+  package: null,
   ...over,
 });
 const BOT = setting("teams-bot", {
@@ -118,6 +120,26 @@ describe("the notice channels an organisation offers", () => {
     );
     expect(await screen.findByTestId("notices-teams-bot")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Offer teams-bot" })).toBeNull();
+  });
+
+  it("downloads the application a channel needs at its vendor, and only where there is one", async () => {
+    vi.mocked(api.noticeConnectors).mockResolvedValue(
+      view([{ ...BOT, package: "tranibor-teams.zip" }, setting("relay")]),
+    );
+    vi.mocked(api.noticeConnectorPackage).mockResolvedValue(new Blob(["zip"]));
+    const names: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      names.push(this.download);
+    });
+    URL.createObjectURL = vi.fn(() => "blob:app");
+    URL.revokeObjectURL = vi.fn();
+    show();
+    const relay = await screen.findByTestId("notices-relay");
+    expect(within(relay).queryByRole("button", { name: "Download its application" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Download its application" }));
+    await waitFor(() => expect(names).toEqual(["tranibor-teams.zip"]));
+    expect(api.noticeConnectorPackage).toHaveBeenCalledWith("acme", "teams-bot");
+    click.mockRestore();
   });
 
   it("orders the channels and stops offering one", async () => {

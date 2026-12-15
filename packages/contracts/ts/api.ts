@@ -1028,6 +1028,8 @@ export type NoticeConnectorSetting = {
   sign_in_type: string | null;
   /** Whether the organisation has such a sign-in connector; null where none is needed. */
   members_can_link: boolean | null;
+  /** The name of the file to install at the vendor, served at `/orgs/{org}/notice-connectors/{connector}/package`; null when its type has none. */
+  package?: string | null;
 };
 
 /** A connector type of the installation that can tell a person (ADR 0294 §1). */
@@ -9658,6 +9660,7 @@ export interface Operations {
   getOrgEgress: { method: "GET"; path: "/orgs/{org}/egress"; body: never; response: EgressOverview };
   getOrgGroup: { method: "GET"; path: "/orgs/{org}/groups/{slug}"; body: never; response: OrgGroup };
   getOrgModelProvider: { method: "GET"; path: "/orgs/{org}/providers/{name}"; body: never; response: ModelProvider };
+  getOrgNoticeConnectorPackage: { method: "GET"; path: "/orgs/{org}/notice-connectors/{connector}/package"; body: never; response: void };
   getOrgNoticeConnectors: { method: "GET"; path: "/orgs/{org}/notice-connectors"; body: never; response: NoticeConnectors };
   getOrgNoticeRules: { method: "GET"; path: "/orgs/{org}/notice-rules"; body: never; response: OrgNoticeRules };
   getOrgSaml: { method: "GET"; path: "/orgs/{org}/saml"; body: never; response: SamlProvider };
