@@ -180,3 +180,57 @@ def test_the_process_view_says_the_action_its_date_and_its_implicit_guarantee() 
     assert "`arrival.accounts` not before `fields.arrival_date - 10d`" in step["sentence"]
     assert "approved by a person when one of its operations requires it" in step["action"]
     assert "its governed action succeeded" in step["sentence"]
+
+
+DEPLOYS = """
+apiVersion: tranibor/v1
+kind: Workflow
+metadata: { name: deploys, version: 1 }
+initial: merged
+actors:
+  platform: { type: system }
+states:
+  merged: { display: Merged, kind: wait }
+  live: { display: Live, terminal: true, production: true }
+transitions:
+  - id: t-deploy
+    from: merged
+    to: live
+    by: platform
+    action:
+      kind: delivery.deploy
+      title: Deploy
+      effects: [{ effect: gitops.sync }]
+      approval: { approvers: [{ role: approver }] }
+    gates: [{ name: external, params: { url: "https://smoke.test" } }]
+    timeout_hours: 4
+    on_fail: { to: merged, max_attempts: 1, escalate_to: merged }
+"""
+
+
+def _refusals(text: str) -> set[str]:
+    from tranibor_core import parse_workflow
+
+    return {e.code for e in parse_workflow(text, strict=False)[1].errors}
+
+
+def test_production_is_reached_by_an_action_a_person_approves() -> None:
+    """ADR 0302. Without `approval` the project's policy could let every operation through: still locked."""
+    assert "prod.requires_train" not in _refusals(DEPLOYS)
+    unapproved = DEPLOYS.replace("      approval: { approvers: [{ role: approver }] }\n", "")
+    assert unapproved != DEPLOYS
+    assert "prod.requires_train" in _refusals(unapproved)
+
+
+def test_a_guarantee_that_waits_after_an_action_says_for_how_long() -> None:
+    """Without a timeout the work item returns to its state while it waits, and proposes the action again."""
+    assert "action.wait_without_timeout" not in _refusals(DEPLOYS)
+    assert "action.wait_without_timeout" in _refusals(DEPLOYS.replace("    timeout_hours: 4\n", ""))
+
+
+def test_the_process_view_says_which_effect_the_action_has() -> None:
+    from tranibor_core import parse_workflow
+    from tranibor_core.dsl.process import to_process
+
+    workflow, _ = parse_workflow(DEPLOYS, strict=False)
+    assert "`delivery.deploy` (`gitops.sync`)" in str(to_process(workflow))

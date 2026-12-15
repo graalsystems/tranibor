@@ -25,7 +25,7 @@ describe("a journey's model (S22-02)", () => {
       "t-open-pr",
       "t-approve-pr",
       "t-merge",
-      "t-stage",
+      "t-ready",
       "t-release",
       "t-verify-prod",
     ]);
@@ -41,7 +41,8 @@ describe("a journey's model (S22-02)", () => {
       "merges the pull request",
       ["ci_green", "no_secrets", "diff_size_max", "docs_updated", "scope_respected"],
     ]);
-    expect([byId("t-release").kind, byId("t-release").action]).toEqual(["train", "deploys to prod"]);
+    expect([byId("t-ready").kind, byId("t-ready").label]).toEqual(["human", "Captain"]);
+    expect([byId("t-release").kind, byId("t-release").action]).toEqual(["platform", "deploys with Argo CD"]);
     expect(byId("t-implement").maxRounds).toBe(3);
     expect(byId("t-test").sentence).toMatch(/tester/);
   });
@@ -80,6 +81,7 @@ describe("a journey's model (S22-02)", () => {
       "detour t-security-review: reviewed → addressing_review",
       "detour t-approve-pr: awaiting_pr_approval → addressing_review",
       "detour t-merge: pr_approved → fixing_ci",
+      "loop t-release: releasing → integrated",
       "back t-address-review: addressing_review → implemented",
       "back t-fix-ci: fixing_ci → awaiting_pr_approval",
     ]);
@@ -93,8 +95,7 @@ describe("a journey's model (S22-02)", () => {
       "Ready (2)",
       "In progress (6)",
       "In review (2)",
-      "Merged (1)",
-      "Staging (1)",
+      "Merged (2)",
       "Deployed (1)",
       "Done (1)",
     ]);
@@ -149,7 +150,7 @@ describe("a journey's model (S22-02)", () => {
     expect([...ended.steps.values()].filter((e) => e.status !== "done").length).toBe(0);
     expect(ended.arcs.get("pr_approved->fixing_ci")!.times).toBe(1);
     expect(ended.steps.get("t-approve-pr")!.rounds).toBe(2);
-    expect(ended.steps.get("t-release")!.attempts[0]!.decided_by).toBe("leo@acme.dev");
+    expect(ended.steps.get("t-ready")!.attempts[0]!.decided_by).toBe("leo@acme.dev");
   });
 
   it("jumping to a phase: the first instant one of its steps moved", () => {

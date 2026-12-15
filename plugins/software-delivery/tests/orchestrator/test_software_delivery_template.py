@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The `github-software-delivery` template walked through (S21-23), on fakes, with a REAL `ReleaseTrain`.
+"""The `github-software-delivery` template walked through (S21-23), on fakes.
 
-`dev-simple` goes from the work item to verified production without a human; `dev-complex` waits for
-its three human decisions, plus the train captain; `study` merges a MADR 4 ADR and goes nowhere; an
+`dev-simple` goes from the work item to its merge without a human; `dev-complex` waits for its three human
+decisions, then deploys what an approver read (ADR 0302); `study` merges a MADR 4 ADR and goes nowhere; an
 ADR without a decision does not pass. The agents that play are the catalogue's, installed at the
 project's birth: each run names its agent.
 """
@@ -13,6 +13,7 @@ import asyncio
 from typing import Any
 
 import pytest
+from tranibor_testkit.delivery.gitops import Provider, declare_provider, proposed_action, settle_action
 from tranibor_testkit.delivery.software_delivery import (
     PROPOSED_ADR,
     REPOSITORY,
@@ -26,7 +27,6 @@ from tranibor_testkit.delivery.software_delivery import (
     runs_of,
     scripted_agents,
     start_interpreter,
-    start_requested_train,
     study_results,
     verdict_result,
     wait_for_state,
@@ -39,7 +39,7 @@ pytestmark = pytest.mark.asyncio
 # ───────────────────────── dev-simple ─────────────────────────
 
 
-async def test_dev_simple_goes_from_the_work_item_to_verified_production_without_a_human(
+async def test_dev_simple_goes_from_the_work_item_to_its_merge_without_a_human(
     setup: Fixture, temporal_env: Any, worker_factory: Any
 ) -> None:
     project_id = await create_dev_project(setup)
@@ -51,7 +51,6 @@ async def test_dev_simple_goes_from_the_work_item_to_verified_production_without
             "t-implement": lambda: stage_result("fixed", artifacts={"branch": "choregos/7"}),
             "t-test": lambda: stage_result("tests pass", outputs={"test_report": "412 passed"}),
             "t-review": verdict_result("review", review_markdown="Looks right."),
-            "t-verify-prod": prod_verifier_result,
         }
     )
     with temporal_env.auto_time_skipping_disabled():
@@ -59,22 +58,16 @@ async def test_dev_simple_goes_from_the_work_item_to_verified_production_without
             ticket = await start_interpreter(temporal_env, setup, project_id, item_id, tracker_key)
             await wait_for_state(ticket, "in_pr")
             await report_ci_result(setup, ticket, "success", "ci-7")
-            train, boarding = await start_requested_train(temporal_env, "prod")
-            assert boarding["approval"] == {"required": False, "group": None}
             outcome = await asyncio.wait_for(ticket.result(), timeout=90)
-            await train.signal("abort", {"by": "test"})
-            await train.result()
 
-    assert outcome["state"] == "verified"
+    assert outcome["state"] == "integrated"
     assert await requests_of_item(item_id) == [], "no human decision"
-    (release,) = await releases_of("prod")
-    assert release.status == "done" and release.approved_by is None, "the train left alone"
+    assert await releases_of("prod") == [], "no train takes it"
     assert [agent for _, agent in await runs_of(item_id)] == [
         "triager",
         "developer",
         "tester",
         "reviewer",
-        "prod-verifier",
     ]
 
 
@@ -98,12 +91,14 @@ async def test_dev_simple_stops_a_work_item_too_big_at_triage(
 # ───────────────────────── dev-complex ─────────────────────────
 
 
-async def test_dev_complex_waits_for_three_human_decisions_and_the_captain(
-    setup: Fixture, temporal_env: Any, worker_factory: Any
+async def test_dev_complex_waits_for_three_human_decisions_and_the_approved_plan(
+    setup: Fixture, temporal_env: Any, worker_factory: Any, provider: Provider
 ) -> None:
     """The spec, the PR, and — the CI having turned red AFTER the approval, the fixer having pushed —
-    the PR again: what changed was not seen. Then staging without approval, prod under the captain."""
+    the PR again: what changed was not seen. Merged, somebody says it is ready, and the plan is approved."""
     project_id = await create_dev_project(setup)
+    provider.application, provider.settles_after = "dev", 0
+    await declare_provider(setup)
     item_id, tracker_key = await create_ticket(setup, project_id, 9, "dev-complex")
     setup.adapters.scm.set_diff(
         REPOSITORY,
@@ -155,25 +150,17 @@ async def test_dev_complex_waits_for_three_human_decisions_and_the_captain(
             await report_ci_result(setup, ticket, "success", "ci-9-green")
             await decide(ticket)
 
-            staging, boarding = await start_requested_train(temporal_env, "staging")
-            assert boarding["approval"] == {"required": False, "group": None}
-            await wait_for_state(ticket, "staged")
-            prod, boarding = await start_requested_train(temporal_env, "prod")
-            assert boarding["approval"] == {"required": True, "group": "release-captains"}
-            await wait_until_state(prod, "status_query", lambda s: s["status"] == "awaiting_approval")
-            assert (await ticket.query("status"))["state"] == "staged", "prod waits for its captain"
-            await prod.signal("approve", {"by": "marie"})
-            outcome = await asyncio.wait_for(ticket.result(), timeout=90)
-            for train in (staging, prod):
-                await train.signal("abort", {"by": "test"})
-                await train.result()
+            await wait_for_state(ticket, "integrated")
+            assert provider.synced == [], "merged, not deployed: somebody says it is ready"
+            await decide(ticket)
+            action = await proposed_action(setup, item_id)
+            assert (await ticket.query("status"))["state"] == "releasing", "production waits for its approver"
+            await settle_action(temporal_env, action, "approve")
+            outcome = await asyncio.wait_for(ticket.result(), timeout=120)
 
     assert outcome["state"] == "verified"
-    assert await requests_of_item(item_id) == ["t-approve-spec", "t-approve-pr", "t-approve-pr"]
-    (release,) = await releases_of("prod")
-    assert release.approved_by == "marie"
-    (staging_release,) = await releases_of("staging")
-    assert staging_release.approved_by is None
+    assert await requests_of_item(item_id) == ["t-approve-spec", "t-approve-pr", "t-approve-pr", "t-ready"]
+    assert [sync["name"] for sync in provider.synced] == ["dev"], "the platform synced, no agent"
     transitions = [t for t, _ in await runs_of(item_id)]
     assert transitions.count("t-fix-ci") == 1, transitions
     assert "t-document" in transitions, transitions
