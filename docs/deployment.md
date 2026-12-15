@@ -3235,7 +3235,7 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
-## Upgrading past 0.32.3: kept artifacts live in the object store, and its backup is yours to turn on
+## Upgrading past 0.32.4: kept artifacts live in the object store, and its backup is yours to turn on
 
 ([ADR 0295](adr/0295-an-artifact-belongs-to-a-work-item-or-to-a-person-keeps-its-source-and-is-shared-by-grant.md)
 §2, §6 and §12; S95-02 to S95-08.) Until this version the object store held what a run produced, and a
