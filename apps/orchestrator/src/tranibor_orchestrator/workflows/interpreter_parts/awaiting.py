@@ -14,6 +14,7 @@ from typing import Any
 
 from temporalio import workflow
 
+from ...request_wording import question_payload
 from ..scheduling import execute_on_its_queue
 
 with workflow.unsafe.imports_passed_through():
@@ -56,8 +57,7 @@ class AwaitingMixin(InterpreterBase):
             transition,
             kind="question" if result.questions else "approval",
             payload={
-                "question": result.questions[0].text if result.questions else result.summary,
-                "options": list(result.questions[0].options) if result.questions else [],
+                **question_payload(result),
                 "summary": result.summary,
                 "run_id": run_id,
             },
@@ -80,8 +80,7 @@ class AwaitingMixin(InterpreterBase):
             transition,
             kind="question",
             payload={
-                "question": result.questions[0].text if result.questions else result.summary,
-                "options": list(result.questions[0].options) if result.questions else [],
+                **question_payload(result),
                 "summary": result.summary,
                 "run_id": run_id,
                 "awaits_actions": named,

@@ -17,13 +17,13 @@ describe("a workflow's snake map (S22-05)", () => {
     expect(screen.getByTestId("step-t-implement")).toHaveAccessibleName(/^Developer\s*writes the change\s*→ branch$/);
     expect(screen.getByTestId("step-t-implement")).toHaveAccessibleDescription("agent — model anthropic/claude-sonnet-5 — high effort — 0 attempts");
     const forme = (id: string) => diagram.querySelector(`[data-step="${id}"] .journey-shape`)!.getAttribute("stroke");
-    // Plum for the agent, blue for the person, slate for the platform, green for the train (S24-04): the colours
+    // Plum for the agent, blue for the person, slate for the platform (S24-04): the colours
     // of the list-view map, so that a workflow's two views say the same thing.
     expect(forme("t-implement")).toBe("var(--tranibor-agent-ink)");
     expect(forme("t-approve-pr")).toBe("var(--tranibor-running-ink)");
     expect(forme("t-merge")).toBe("var(--tranibor-neutral-ink)");
-    expect(forme("t-release")).toBe("var(--tranibor-succeeded-ink)");
-    for (const [id, kind] of [["t-implement", "agent"], ["t-approve-pr", "human"], ["t-merge", "platform"], ["t-release", "train"]] as const) {
+    expect(forme("t-release")).toBe("var(--tranibor-neutral-ink)"); // Argo CD is asked by the platform (ADR 0302)
+    for (const [id, kind] of [["t-implement", "agent"], ["t-approve-pr", "human"], ["t-merge", "platform"], ["t-release", "platform"]] as const) {
       expect(forme(id)).toBe(KIND_COLOURS[kind].border);
     }
     expect(diagram.querySelectorAll("[data-arc]").length).toBeGreaterThan(5);

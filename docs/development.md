@@ -459,8 +459,8 @@ providers under one name are refused when the second one loads.
 The **DSL validator** decides whether a workflow can be published. It refuses, with a blocking error, a
 gate this deployment cannot judge, so that a work item never reaches it: `gate.unknown` for a gate no
 installed extension registers, naming the plugin when the core knows which one serves it
-(`tranibor_core.gates.PLUGIN_GATES`: the twelve software-delivery gates, which move to the
-`software-delivery` plugin in round C2), and `gate.provider_missing` for a registered gate whose context
+(`tranibor_core.gates.PLUGIN_GATES`: the software-delivery gates, which the
+`software-delivery` plugin serves since round C2), and `gate.provider_missing` for a registered gate whose context
 provider no extension declares, naming the gate's plugin. `packages/core/tests/test_gate_outside_the_tree.py`
 and `packages/core/tests/test_gate_seam.py` prove it, and `apps/orchestrator/tests/test_gate_seam_extension.py`
 installs a test plugin's extension for real and has the gate activity judge its gate on its provider's facts.
@@ -836,6 +836,12 @@ def register_extension() -> None:
 `policy` is what a **workflow** action needs to run this effect: `approval` (a person decides,
 the default), `allowed` (the transition is enough) or `forbidden`. `connector.call` has none of its
 own: the operation it calls carries the policy, in the organisation and in the project.
+
+An effect may be **planned** ([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md)):
+`planned_effects.declare_planned_effect(name, plan)`. The plan is made when the action is **proposed**: it reads
+what it needs with `call_unattended` (operations the project's policy allows, no other) and returns
+`Plan(effects, summary)`. The action stores those effects, so the approver decides on the calls that will run, and
+the summary joins its justification. `gitops.sync` of the software-delivery plugin is one.
 
 An effect can ask the action to **wait for its proof** — the collector's next report, a delivery
 confirmed elsewhere: it returns `{"attendre_une_preuve": {"jusqu_a": "<iso datetime>"}}`. The action
