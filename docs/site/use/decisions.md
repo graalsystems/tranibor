@@ -69,13 +69,33 @@ When an agent is blocked, it does not guess: it asks. The work item moves to a w
 **Needs a human**) and the people of the step's group are notified.
 
 1. Open the work item. The question is in **Decision awaited**.
-2. Type your reply in **Answer** and press **Answer**.
+   When the agent asks several, they are all there, numbered: answer them in one reply.
+2. Type your reply in **Answer**, or press one of the answers the agent offers to fill it in, and press
+   **Answer**.
 
-The agent's stage resumes where it stopped, with your answer and one more attempt.
+The agent's stage resumes where it stopped, with your answer and one more attempt. The question comes
+before the step that would abandon the work item, which is closed once you answer. A question sent back
+with a reason (`tranibor items reject`) is answered with that reason; without a text, it is refused.
 
 ```bash
 tranibor items answer <item-id> "Use the customer's billing currency."
 ```
+
+## Approve an escalation
+
+A step that escalates (its budget ran out, its gates failed too many times, a person stopped its run)
+parks the work item in **Needs a human** and asks for an approval that says why. **Approve** it to
+replay that stage: a new run, billed, with one more attempt. The work item's other request, the step
+that abandons it, is closed when the stage replays.
+
+- **Send back** with a reason replays the stage too, and the agent reads your reason.
+- When the work item's budget is spent, both are refused: raise the project's ticket budget
+  (its policy's `budgets.ticket_usd`), or replay the stage with a top-up (see
+  [Work items](work-items.md)).
+- Abandoning is never what **Approve** decides by default: the board and the inbox show the
+  escalation first, and a decision is always sent for the request it was shown with. To abandon, approve
+  the abandon step itself, or **Stop** the work item.
+- Once a work item has ended, its requests left open are closed: nothing waits on it any more.
 
 ## Accept or refuse a change of scope
 
@@ -117,7 +137,11 @@ The action's page then shows its journal: every effect, its attempts, its answer
 
 ## Approve a production release
 
-A release train batches what is ready and deploys it. When the project's policy or the workflow asks
+A workflow that deploys with Argo CD asks for an approval like any other action: open it from the **Inbox** or
+**Approvals**, read what would be created, updated and deleted, at which commit, then approve or reject. What you
+approve is what runs, even if a commit is pushed meanwhile.
+
+A project that still uses a release train (deprecated) batches what is ready and deploys it. When the project's policy or the workflow asks
 for an approval before production:
 
 1. Open the project's **Trains**.

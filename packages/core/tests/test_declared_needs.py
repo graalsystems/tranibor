@@ -58,12 +58,13 @@ def test_a_workflow_that_declares_no_needs_keeps_the_guess() -> None:
 
 @pytest.mark.parametrize("path", SHIPPED, ids=lambda p: Path(p).name)
 def test_a_shipped_workflow_requires_what_the_guess_required(path: str) -> None:
-    """The templates declare what the role guess said: no project's requirements move."""
+    """The templates declare what the role guess said, but for a `cd`: their deployment goes through the
+    organisation's GitOps connector (ADR 0302), not through a project's `cd`."""
     document = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
     stored_before = copy.deepcopy(document)
     for actor in stored_before.get("actors", {}).values():
         actor.pop("needs", None)
-    assert _capabilities(document) == _capabilities(stored_before)
+    assert _capabilities(document) == _capabilities(stored_before) - {"cd"}
     agents = [a for a in document.get("actors", {}).values() if a.get("type") == "agent"]
     if any(a.get("needs") for a in agents):
         assert declares_needs(Workflow.model_validate(document))

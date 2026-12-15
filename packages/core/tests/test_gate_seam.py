@@ -198,10 +198,10 @@ def test_a_plugin_s_gate_without_its_extension_is_refused_naming_the_plugin(regi
         evaluate("ci_green", GateContext())
 
 
-def test_the_twelve_plugin_gates_are_the_only_ones_that_may_need_the_scm() -> None:
-    """The core's own gates read no repository: a gate that needs one is one of the twelve the
+def test_the_plugin_s_gates_are_the_only_ones_that_may_need_the_scm() -> None:
+    """The core's own gates read no repository: a gate that needs one is one of those the
     `software-delivery` plugin serves (that its extension registers exactly those is pinned in its suite)."""
     from tranibor_core.gates import _NEEDS
 
     assert {name for name, needs in _NEEDS.items() if "scm" in needs} <= set(PLUGIN_GATES)
-    assert len(PLUGIN_GATES) == 12
+    assert len(PLUGIN_GATES) == 13

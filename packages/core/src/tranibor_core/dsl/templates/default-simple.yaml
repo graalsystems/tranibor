@@ -3,15 +3,14 @@ apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: default-simple
-  version: 2
-  description: Refinement → human approval → implementation → verification → PR → merge → release train.
+  version: 3
+  description: Refinement → human approval → implementation → verification → PR → merge. Add a deployment with Argo CD after the merge if the project needs one.
 actors:
   refiner: { type: agent, role: refine, model: "profile:standard" }
   owner: { type: human, group: product-owners, sla_hours: 24 }
   dev: { type: agent, role: implement, model: "profile:by_size", needs: [scm] }
   checker: { type: agent, role: verify, model: "profile:standard" }
   ci: { type: system }
-  captain: { type: human, group: release-captains, sla_hours: 4 }
 states:
   inbox: { display: To triage, kind: wait, tracker: { status: Todo, label: "tranibor:inbox" } }
   refining: { display: Refining, tracker: { status: Refining } }
@@ -20,8 +19,7 @@ states:
   in_progress: { display: In progress, tracker: { status: In progress } }
   verifying: { display: Verifying, tracker: { status: Verifying } }
   pr_open: { display: PR open, kind: wait, tracker: { status: In review } }
-  merged: { display: Merged, tracker: { status: Merged } }
-  deployed_prod: { display: In production, terminal: true, tracker: { status: Done }, production: true }
+  merged: { display: Merged, terminal: true, tracker: { status: Done } }
   needs_human: { display: Needs a human, kind: wait, tracker: { status: Blocked } }
   abandoned: { display: Abandoned, terminal: true, tracker: { status: Cancelled } }
 transitions:
@@ -75,12 +73,6 @@ transitions:
     timeout_hours: 48
     on_fail: { to: in_progress, max_attempts: 3, escalate_to: needs_human }
     does: merge_pr
-  - id: t-deploy
-    from: merged
-    to: deployed_prod
-    via: release_train
-    train: { env: prod, approval: captain }
-    timeout_hours: 72
   - id: t-abandon
     from: needs_human
     to: abandoned
