@@ -38,6 +38,10 @@ TIMEOUT_S = 2
 #: served. A loaded CI runner does not hand a call over, make it and answer it within `TIMEOUT_S`, and
 #: a test that is not about the timeout must not fail on one.
 SETUP_TIMEOUT_S = 30
+#: How late a loaded CI runner may answer past the connector's timeout: well under the setup's, which
+#: a call that ignored the connector's timeout would wait for.
+LOADED_RUNNER_MARGIN_S = 8
+assert TIMEOUT_S + LOADED_RUNNER_MARGIN_S < SETUP_TIMEOUT_S
 
 TOOLS: list[dict[str, Any]] = [
     {

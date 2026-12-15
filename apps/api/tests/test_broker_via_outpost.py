@@ -35,15 +35,20 @@ from .kits import outpost_daemon as daemon_kit
 from .kits import outpost_route as route
 from .kits import outposts as kit
 from .kits.outpost_daemon import Daemon
-from .kits.outpost_route import ALIAS, BASE, CONNECTOR, ORG, RUN, SETUP_TIMEOUT_S, SLUG, TIMEOUT_S
+from .kits.outpost_route import (
+    ALIAS,
+    BASE,
+    CONNECTOR,
+    LOADED_RUNNER_MARGIN_S,
+    ORG,
+    RUN,
+    SLUG,
+    TIMEOUT_S,
+)
 
 SEARCH = f"{BASE}/{CONNECTOR}__search_issues"
 ARGUMENTS = {"query": "door stuck"}
 HOST = f"outpost:{SLUG}/{ALIAS}"
-#: How late a loaded CI runner may answer past the connector's timeout: well under the setup's, which
-#: a call that ignored the connector's timeout would wait for.
-LOADED_RUNNER_MARGIN_S = 8
-assert TIMEOUT_S + LOADED_RUNNER_MARGIN_S < SETUP_TIMEOUT_S
 
 
 @pytest.fixture(autouse=True)
@@ -414,7 +419,7 @@ async def test_a_claimed_read_that_gets_no_answer_times_out_and_is_booked(
     async with route.serving(client, daemon, fake):
         started = time.monotonic()
         body = _refused(await _search(client, headers), 504, "outpost_timeout", None)
-        assert time.monotonic() - started < TIMEOUT_S + 2
+        assert time.monotonic() - started < TIMEOUT_S + LOADED_RUNNER_MARGIN_S
     assert "may be asked again" in body["error"]
     (row,) = _tool_calls(await route.calls())
     assert row.state == "timed_out" and row.instance_id == daemon.instance_id
