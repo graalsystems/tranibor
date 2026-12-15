@@ -1140,6 +1140,9 @@ export const admin = {
   "admin.connectors.openTools": "Open the tools your agents need below.",
   "admin.connectors.operationsIntro":
     "Each operation of an installed connector is allowed, needs an approval (a governed action), or is forbidden — and opens to the project groups you name (none: every project). A project can tighten an operation, never widen it.",
+  "admin.connectors.openToAsk":
+    "This connector is open to Ask, where these policies do not apply: Ask offers its tools with each member's own rights, and a write waits for their confirmation. The policies govern agents, workflows and assistants.",
+  "admin.connectors.openToAskLink": "What Ask can use",
   "admin.connectors.discoveryFailed": "discovery failed",
   "admin.connectors.viaGateway": "via gateway",
   "admin.connectors.viaGatewayServer": "via gateway: {server}",
@@ -1216,7 +1219,7 @@ export const admin = {
   "admin.connectors.panel.operationCount": "Operations: {count}",
   "admin.connectors.panel.allowedCount": "allowed: {count}",
   "admin.connectors.panel.approvalCount": "on approval: {count}",
-  "admin.connectors.panel.allClosed": "all closed",
+  "admin.connectors.panel.allClosed": "all closed to agents",
   "admin.connectors.panel.refused": "refused",
   "admin.connectors.panel.toolsOf": "Tools of {name}",
   "admin.connectors.panel.byPolicy": "Filter by policy",
@@ -1229,7 +1232,7 @@ export const admin = {
   "admin.connectors.panel.searchOf": "Search the tools of {name}",
   "admin.connectors.panel.search": "Search tools",
   "admin.connectors.panel.allBornClosed":
-    "Every tool is closed, as each was born.",
+    "Every tool is closed to agents, workflows and assistants, as each was born.",
   "admin.connectors.panel.theReads": "the reads ({count})",
   "admin.connectors.panel.allowReads": "Allow the reads ({count})",
   "admin.connectors.panel.theWrites": "the writes ({count})",

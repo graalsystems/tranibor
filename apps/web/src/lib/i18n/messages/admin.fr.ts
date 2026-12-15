@@ -1166,6 +1166,9 @@ export const admin: Record<keyof typeof english, string> = {
     "Ouvrez ci-dessous les outils dont vos agents ont besoin.", // lang: fr-ok
   "admin.connectors.operationsIntro":
     "Chaque opération d'un connecteur installé est autorisée, soumise à approbation (une action gouvernée) ou interdite — et s'ouvre aux groupes de projets que vous nommez (aucun : tous les projets). Un projet peut restreindre une opération, jamais l'élargir.", // lang: fr-ok
+  "admin.connectors.openToAsk":
+    "Ce connecteur est ouvert à Ask, où ces politiques ne s'appliquent pas : Ask propose ses outils avec les droits de chaque membre, et une écriture attend sa confirmation. Les politiques valent pour les agents, les workflows et les assistants.", // lang: fr-ok
+  "admin.connectors.openToAskLink": "Ce qu'Ask peut utiliser", // lang: fr-ok
   "admin.connectors.discoveryFailed": "la découverte a échoué", // lang: fr-ok
   "admin.connectors.viaGateway": "via la passerelle", // lang: fr-ok
   "admin.connectors.viaGatewayServer": "via la passerelle : {server}", // lang: fr-ok
@@ -1243,7 +1246,7 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.panel.operationCount": "Opérations : {count}", // lang: fr-ok
   "admin.connectors.panel.allowedCount": "autorisés : {count}", // lang: fr-ok
   "admin.connectors.panel.approvalCount": "sur approbation : {count}", // lang: fr-ok
-  "admin.connectors.panel.allClosed": "tous fermés", // lang: fr-ok
+  "admin.connectors.panel.allClosed": "tous fermés aux agents", // lang: fr-ok
   "admin.connectors.panel.refused": "refusé", // lang: fr-ok
   "admin.connectors.panel.toolsOf": "Outils de {name}", // lang: fr-ok
   "admin.connectors.panel.byPolicy": "Filtrer par politique", // lang: fr-ok
@@ -1256,7 +1259,7 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.panel.searchOf": "Chercher dans les outils de {name}", // lang: fr-ok
   "admin.connectors.panel.search": "Chercher un outil", // lang: fr-ok
   "admin.connectors.panel.allBornClosed":
-    "Chaque outil est fermé, comme à sa naissance.", // lang: fr-ok
+    "Chaque outil est fermé aux agents, aux workflows et aux assistants, comme à sa naissance.", // lang: fr-ok
   "admin.connectors.panel.theReads": "les lectures ({count})", // lang: fr-ok
   "admin.connectors.panel.allowReads": "Autoriser les lectures ({count})", // lang: fr-ok
   "admin.connectors.panel.theWrites": "les écritures ({count})", // lang: fr-ok

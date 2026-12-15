@@ -292,7 +292,10 @@ renews it ([the details](integrations.md#an-mcp-server-that-only-accepts-short-l
 **discovered**: `POST /orgs/{org}/connectors/{name}/discover` (or *discover* in the console) runs
 `initialize` and `tools/list` over Streamable HTTP — JSON or SSE answers, the session the server
 gives, every page of the list — and returns the diff. **A new tool is born closed**
-(`forbidden`): a server does not add a capability behind the administrator's back. A tool whose
+(`forbidden`): a server does not add a capability behind the administrator's back. Closed is closed to agents,
+workflows and assistants: a connector opened to Ask offers its tools there whatever their policy, with each member's own
+rights ([ADR 0282](adr/0282-ask-offers-every-operation-of-an-opened-connector-the-service-decides.md)), and its page says
+so above the tools. A tool whose
 input schema **drifts** — `order_laptop` suddenly taking a quantity — is closed again; one the
 server stops offering is removed, with what projects tightened of it. A tool annotated
 `readOnlyHint` is a read; any other is a write. Only the connector's key reaches the server —

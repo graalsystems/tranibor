@@ -40,6 +40,7 @@ import {
 } from "@/components/secret-field";
 import { SourceName } from "@/components/source-name";
 import {
+  Alert,
   Badge,
   Breadcrumbs,
   Button,
@@ -614,6 +615,30 @@ function Uninstall({ org, instance }: { org: string; instance: OrgConnector }) {
   );
 }
 
+/**
+ * Ask offers a connector opened to it whatever these policies say (ADR 0282): without this note, "all closed"
+ * reads as if nobody could use the tools. Only who may read what Ask is offered sees it.
+ */
+function OpenToAsk({ org, name }: { org: string; name: string }) {
+  const { t } = useMessages();
+  const read = useQuery({
+    queryKey: ["ask-connectors", org],
+    queryFn: () => api.askConnectors(org),
+    retry: false,
+  });
+  if (!read.data?.items.some((c) => c.name === name && c.offered)) return null;
+  return (
+    <div data-testid={`open-to-ask-${name}`}>
+      <Alert tone="accent">
+        {t("admin.connectors.openToAsk")}{" "}
+        <Link href="/admin/ask" className="underline">
+          {t("admin.connectors.openToAskLink")}
+        </Link>
+      </Alert>
+    </div>
+  );
+}
+
 /** Every tool of the connector with its policy (the panel of #2650), and the discovery that refreshes them. */
 function Tools({ org, instance }: { org: string; instance: OrgConnector }) {
   const client = useQueryClient();
@@ -680,6 +705,7 @@ function Tools({ org, instance }: { org: string; instance: OrgConnector }) {
         <p className="max-w-3xl text-sm text-ink-muted">
           {t("admin.connectors.operationsIntro")}
         </p>
+        {mcp && <OpenToAsk org={org} name={instance.name} />}
         {diff && (
           <p className="text-sm" role="status">
             {diff}

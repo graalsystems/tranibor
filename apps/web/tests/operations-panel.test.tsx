@@ -45,7 +45,7 @@ describe("the tools of a connector, readable at a glance", () => {
     expect(countByPolicy(TOOLS)).toEqual({ allowed: 1, approval: 1, forbidden: 3 });
     const t = (key: MessageKey, values?: Record<string, string | number>) => translate("en", key, values);
     expect(operationsSummary(TOOLS, t)).toBe("Tools: 5 · allowed: 1 · on approval: 1");
-    expect(operationsSummary([op("a", "read", "forbidden")], t, "operations")).toBe("Operations: 1 · all closed");
+    expect(operationsSummary([op("a", "read", "forbidden")], t, "operations")).toBe("Operations: 1 · all closed to agents");
     expect(filterOperations(TOOLS, { ...ALL_OPERATIONS, access: "write" }).map((o) => o.name)).toEqual([
       "add_member",
       "archive_stream",
