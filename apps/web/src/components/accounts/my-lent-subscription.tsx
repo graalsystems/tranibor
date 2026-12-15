@@ -137,7 +137,7 @@ function Subscription({
       )}
       {chosen && <Alert tone="ok">{t("shell.aiAccounts.saved")}</Alert>}
       <form
-        className="flex flex-wrap items-center gap-2"
+        className="flex flex-wrap items-end gap-2"
         onSubmit={(event) => {
           event.preventDefault();
           if (open && token && complete(choice)) void lend();
@@ -145,17 +145,20 @@ function Subscription({
       >
         {open && (
           <>
-            <Input
-              type="password"
-              autoComplete="off"
-              spellCheck={false}
-              value={value}
-              onChange={(event) => setValue(event.target.value)}
-              aria-label={t("shell.lentSubscription.tokenFor", {
-                subscription: named ? `${subscription} (${org})` : subscription,
-              })}
-              className="max-w-sm"
-            />
+            <label className="flex w-full max-w-sm flex-col gap-1">
+              <span className="text-xs text-ink-muted">
+                {t("shell.lentSubscription.tokenFor", {
+                  subscription: named ? `${subscription} (${org})` : subscription,
+                })}
+              </span>
+              <Input
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                value={value}
+                onChange={(event) => setValue(event.target.value)}
+              />
+            </label>
             <Button type="submit" size="sm" tone="primary" disabled={busy || !token || !complete(choice)}>
               {state.lent ? t("shell.lentSubscription.replace") : t("shell.lentSubscription.lend")}
             </Button>
