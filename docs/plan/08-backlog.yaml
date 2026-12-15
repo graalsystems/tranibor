@@ -5236,6 +5236,14 @@ stories:
     size: M
     depends_on: [S63-117]
     notes: "org_connectors.offered_to_ask; the house assistant is offered the allowed reads of an opened connector as the person; SignInAgain becomes account_not_connected with a connect URL; three admin paths and GET /me/conversations/sources."
+  - id: S63-143
+    title: "fix(adapters,orchestrator): Jira shows no marker, and a request for a person links its work item"
+    stream: S63
+    sprint: 8
+    priority: 2
+    size: XS
+    depends_on: []
+    notes: "The marker of a rewritten comment is its last line, `[tranibor:status]`; the link was the console's home."
   - id: S63-119
     title: "feat(web): the Sources chip, the member's table and the administrator's table (ADR 0277)"
     stream: S63
@@ -5284,6 +5292,14 @@ stories:
     size: S
     depends_on: [S63-128]
     notes: "`tranibor_core.tool_schemas.concise` in `BrokerTool.announcement`; the stored definition and its pin do not move; calls are checked against the stored schema."
+  - id: S63-142
+    title: "fix(api): a discussion marks what it proposes with the restricted bases it read, not those it could read"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-71]
+    notes: "Amends ADR 0114. `context.restricted_bases_read`; the filed ticket's body is in words, not a JSON block."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64
@@ -9480,3 +9496,28 @@ stories:
     depends_on: [S95-03]
     acceptance:
       - "A Markdown artifact of a work item is exported to docx, pptx and xlsx by the same route and cache as a person's, under the project's rights"
+  - id: S95-14
+    title: "feat(charts,api): a deployment declares its content origin"
+    stream: S95
+    sprint: 4
+    priority: 3
+    size: S
+    depends_on: [S95-10]
+    acceptance:
+      - "The chart renders an ingress rule for the content host and refuses one equal to the console's or the API's host"
+      - "The content host answers the shell, the page and the libraries only, never reads or sets a cookie and never redirects"
+      - "A local install reached as localhost declares 127.0.0.1, and a deployment that declares nothing runs no page and says why"
+      - "The session cookie has no Domain, and a test fails if one is added"
+  - id: S95-15
+    title: "feat(api,web,plugin): a page and a diagram run in the frame"
+    stream: S95
+    sprint: 5
+    priority: 3
+    size: L
+    depends_on: [S95-14, S95-05, S95-03]
+    acceptance:
+      - "A hostile page tries each line of ADR 0301's table on Chromium, Firefox and WebKit against listeners: lines 1 to 4 and 9 hold, and line 5 is recorded as failing"
+      - "The routes refuse a request that is not a frame's, an expired or foreign token, a revision whose bytes changed, and a restricted or tainted revision"
+      - "A page loads on a click and a diagram at once; the console's JavaScript budget is unchanged and the libraries are counted apart"
+      - "write_artifact takes the layouts page and diagram, and an html or mermaid output of a run is shown by the same frame"
+      - "The organisation setting artifacts.pages turns every page back into a download"

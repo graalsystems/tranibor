@@ -1010,6 +1010,10 @@ self-managed instance yet (the row in `docs/plan/status/S13.md` says so).
 | `tracker/gitlab-issues`, `scm/gitlab`, `ci/gitlab` | gitlab.com | current | `project`, `token` |
 | same three | self-managed | **GitLab 15.0 and later** | `base_url` (with its path prefix if any, `https://tools.example.org/gitlab`), `project`, `token`, optional `ca_bundle` |
 
+Jira, in both flavours, hides no HTML comment: an issue and a comment are written without the platform's
+`<!-- tranibor:... -->` marker, and a comment the platform rewrites (the progress table, the delivery) ends
+with it in the plain form, `[tranibor:status]`, which is how it is found again.
+
 **Jira Data Center** speaks REST API v2, not Cloud's v3. Concretely: descriptions and comments are
 written in **wiki markup** (the status table becomes a `||header||` table, `**x**` becomes `*x*`)
 instead of Atlassian Document Format; the token is sent as `Authorization: Bearer`, so no `email` is
