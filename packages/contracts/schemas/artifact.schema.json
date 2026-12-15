@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://tranibor.dev/schemas/artifact.schema.json",
   "title": "Artifact",
-  "description": "One revision of a named output of a work item: typed, stored and traced (ADR 0049).",
+  "description": "One revision of a named output of a work item (ADR 0049) or of a person (ADR 0295): typed, stored and traced.",
   "type": "object",
   "required": ["name", "type", "kind", "media_type", "version", "digest", "size", "produced_by"],
   "additionalProperties": false,
@@ -45,6 +45,15 @@
     "value": {
       "type": ["string", "number", "null"],
       "description": "A `level` or a `metric`, once its digest checked (ADR 0129); anything else is read from its content."
+    },
+    "provenance": {
+      "description": "What a person's revision was made from (ADR 0295): references, never content, snapshotted when it was written. Null for a work item's revision and for one written outside a discussion.",
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/provenance" }]
+    },
+    "restricted": {
+      "type": "boolean",
+      "default": false,
+      "description": "Whether the discussion had made a restricted read (ADR 0114) when a person's revision was written. Always false for a work item's revision: its restriction is its work item's mark."
     }
   },
   "$defs": {
@@ -74,6 +83,38 @@
         "min": { "type": ["number", "null"] },
         "max": { "type": ["number", "null"] },
         "better": { "type": ["string", "null"], "enum": ["higher", "lower", null] }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sources": {
+          "type": "array",
+          "maxItems": 100,
+          "description": "Each source once, in the order first read.",
+          "items": { "$ref": "#/$defs/source" }
+        },
+        "truncated": { "type": "boolean", "default": false, "description": "The discussion had read more sources than are listed." },
+        "tainted": { "type": "boolean", "default": false, "description": "The discussion was marked when the revision was written (ADR 0238): it had made a restricted read, or read a file of the person's." }
+      }
+    },
+    "source": {
+      "type": "object",
+      "description": "One thing a discussion had read when it wrote a revision: a reference, never the content.",
+      "required": ["kind", "ref", "label"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string", "enum": ["knowledge", "connector", "file", "web", "platform"] },
+        "ref": {
+          "type": "object",
+          "description": "What names the source, by kind: `base`, `document` and `version` (knowledge); `connector` and `operation`; `file`; `host`, or `operation` for a search (web); `type` with `url` or `name` (platform).",
+          "additionalProperties": { "type": "string" }
+        },
+        "label": { "type": "string", "description": "The name a person reads; in English when the server worded it." },
+        "label_key": { "type": ["string", "null"], "description": "The console's catalogue key that says `label` in the person's language, when the server worded it." },
+        "label_params": { "type": ["object", "null"], "additionalProperties": { "type": "string" } },
+        "restricted": { "type": "boolean", "default": false, "description": "Whether the source is restricted (ADR 0114): a knowledge base that is, when the revision was written." }
       }
     },
     "diffStat": {

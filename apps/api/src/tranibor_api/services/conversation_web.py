@@ -61,6 +61,12 @@ if TYPE_CHECKING:
 
 #: What first tainted the conversation: `restricted_passage`, `marked_work_item` or `discussion_file`.
 TAINTED_BY = "tainted_by"
+#: The reasons that are a restricted read (ADR 0114), the one that is not, and the key that remembers a
+#: restricted read made after a file had already marked the discussion (S95-05): `tainted_by` names the first
+#: reason only.
+RESTRICTED_REASONS = frozenset({"restricted_passage", "marked_work_item"})
+FILE_REASON = "discussion_file"
+RESTRICTED_READ = "restricted_read"
 #: The slugs of the restricted bases the discussion was served content of, directly or through a work item
 #: they mark: what a work item it proposes is marked with (ADR 0114).
 BASES_READ = "restricted_bases_read"
@@ -111,13 +117,27 @@ def carry_mark(record: AgentSessionRecord, action: Any) -> dict[str, bool]:
     return {"tainted_restricted": True}
 
 
+def read_restricted(record: AgentSessionRecord) -> bool:
+    """Whether the discussion made a restricted read in the sense of ADR 0114: a passage of a restricted
+    base, the list of its documents, or a work item marked by one. A file of the person's taints the
+    discussion without being one. A mark that names no reason is a restricted read: it was the only reason
+    there was before a mark named one, and the doubt goes to the restriction."""
+    context = record.context or {}
+    if context.get(RESTRICTED_READ) or context.get(BASES_READ):
+        return True
+    return is_tainted(record) and context.get(TAINTED_BY) != FILE_REASON
+
+
 def note_bases_read(record: AgentSessionRecord, slugs: Iterable[str]) -> None:
     """Adds restricted bases to what the discussion read, which is only ever added to. A discussion tainted
-    before the bases were recorded has no list, and gets none: a partial one would read as the whole."""
-    known = restricted_bases_read(record)
+    before the bases were recorded has no list, and gets none: a partial one would read as the whole. That
+    it read one is remembered all the same, since a file may be what had tainted it (`read_restricted`)."""
+    known, added = restricted_bases_read(record), set(slugs)
     if known is None:
+        if added and not read_restricted(record):
+            record.context = {**(record.context or {}), RESTRICTED_READ: True}
         return
-    after = sorted({*known, *slugs})
+    after = sorted({*known, *added})
     if after != known:
         record.context = {**(record.context or {}), BASES_READ: after}
 
@@ -133,9 +153,13 @@ def restricted_bases_read(record: AgentSessionRecord) -> list[str] | None:
 
 def taint(record: AgentSessionRecord, reason: str, bases: Iterable[str] = ()) -> bool:
     """Marks the conversation, once and for good; whether this call is the one that marked it. `bases` are
-    the restricted bases behind the read: they are added whether or not it was already marked."""
+    the restricted bases behind the read: they are added whether or not it was already marked. A restricted
+    read is remembered as one even when a file had marked the discussion first (`read_restricted`): the mark
+    names only its first reason, and what is written afterwards must know which kind it was (ADR 0295 §10)."""
     note_bases_read(record, bases)
     if is_tainted(record):
+        if reason in RESTRICTED_REASONS and not read_restricted(record):
+            record.context = {**(record.context or {}), RESTRICTED_READ: True}
         return False
     record.context = {
         BASES_READ: [],
@@ -155,7 +179,7 @@ def taint_from_reads(
     for item in cited:
         slug = item.get("base") or ""
         if slug.startswith(DISCUSSION_FILES_PREFIX):
-            taint(record, "discussion_file")
+            taint(record, FILE_REASON)
         elif getattr(by_slug.get(slug), "restricted", False):
             taint(record, "restricted_passage", [slug])
 

@@ -350,7 +350,22 @@ async def test_the_mcp_page_s_token_opens_the_door_and_the_tools_are_its_table(
     served = {tool["name"] for tool in listed.json()["result"]["tools"]}
     table = _page("integrate/mcp.md").split("## The door and its tools", 1)[1].split("\n## ", 1)[0]
     documented = set(re.findall(r"^\| `([a-z_]+)` \|", table, re.M))
-    assert served == documented, (served, documented)
+    # The page's token is bound to a project: it sees nothing else, so not a person's artifacts (S95-09),
+    # which the table says. A token bound to none is served the whole table.
+    personal = {"list_my_artifacts", "read_my_artifact"}
+    assert served == documented - personal, (served, documented)
+    assert table.count("Not announced to a token bound to a project") == len(personal)
+    await _login_back(client)
+    free = await client.post("/api/v1/me/tokens", json={"name": "unbound", "scopes": ["mcp:write"]})
+    assert free.status_code == 201, free.text
+    client.cookies.clear()
+    whole = await client.post(
+        "/mcp",
+        json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+        headers={"Authorization": f"Bearer {free.json()['token']}"},
+    )
+    names = {tool["name"] for tool in whole.json()["result"]["tools"]}
+    assert {name for name in names if not name.startswith("admin_")} == documented, (names, documented)
     from tranibor_core.mcp import VERSIONS
 
     for version in VERSIONS:

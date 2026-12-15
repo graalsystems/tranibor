@@ -53,9 +53,8 @@ The console sets one `Content-Security-Policy` for every page (`apps/web/src/pro
    discussion the model could already fetch an address of its choice, so running its page opens no channel
    that was closed. Any other page is shown as its source, with its download, and the console says why. The
    revision's provenance (ADR 0295 §10) is what the rule reads.
-   **The third sentence is false, and the rule it carried was too wide**: the security review of the built code
-   found it, and S95-15 brings the correction before any page runs. A page does open a channel. By default it
-   runs only when its provenance names no outside source at all.
+   **The third sentence is false, and the rule it carried was too wide: see "Corrected (S95-15)" below.** A page
+   does open a channel. By default it runs only when its provenance names no outside source at all.
 3. **From an origin of its own, or not at all.** A deployment declares a content origin
    (`TRANIBOR_CONTENT_ORIGIN`): another host than the console's and the API's, on another registrable domain
    where the deployment can afford one. That host answers three things only, the shell and the page of point
@@ -108,7 +107,8 @@ The console sets one `Content-Security-Policy` for every page (`apps/web/src/pro
     `html` or `mermaid` output of a run is shown by the same frame, under its work item's rights.
 11. **An administrator can turn it off.** The organisation setting `artifacts.pages` is `on` or `off`, and the
     screen that holds it says what point 2 and finding 5 say. The deployment's origin decides whether `on` is
-    possible. Off, a page is a download again for everyone.
+    possible. Off, a page is a download again for everyone. *(Three values since "Corrected (S95-15)": `off`,
+    `not_sourced`, `all`.)*
 12. **A page is not exported.** Its download is its HTML, served as an attachment under `sandbox`, as today.
     No screenshot, no PDF, no thumbnail: each would be a browser run by the platform on a hostile page.
 
@@ -159,12 +159,190 @@ other frame could still load.
   keeps state, a link that works without a session. Each needs the bridge that point 9 refuses, and a record
   of its own.
 
+## As built (S95-14)
+
+The host, its walls and its configuration. No page runs yet (S95-15). What was built differs from the text above,
+or settles what it left open, in these points; where they disagree, this section and the code win.
+
+- **The chart's value is `global.contentOrigin`**, since the API and the console both read it; the Ingress's
+  annotations and TLS secret are `tranibor-api.contentRoute`. The chart refuses the host of every other door it
+  knows too (custom hosts, run doors, the outposts' door, the identity provider), not only the
+  console's and the API's, and the API refuses to start on the same list.
+- **The origin is a DNS name over `https`, or `127.0.0.1`.** Another address cannot be named in a policy's source
+  list, so a page under it would be refused by its own walls; plain `http` is accepted for `localhost` and
+  `127.0.0.1` only. The chart accepts `https` only.
+- **A host is compared without its port.** A cookie ignores ports, so the console's host on another port is
+  still the console's host. `X-Forwarded-Host` is not read; one `Host` line among several is enough to be the
+  content host's request, so a doubtful request gets the host that holds nothing.
+- **The shell's `frame-ancestors` names one console origin**, the one the page was asked from, which a custom
+  host (ADR 0175) makes different from the instance's. A refusal knows no page, so it names the instance's
+  console and the content origin: on a custom host the browser shows its own message instead of the refusal's.
+- **The console's address must be one a policy can name** once an origin is declared: an IPv6 literal, an
+  underscore or a final dot in `TRANIBOR_PUBLIC_URL` stops the start, since the content host could not say who may
+  frame its answers.
+- **An address stays out of the platform's own logs** (finding 8 speaks of the ingress's): the server's access
+  line, the API's log and its metrics hold `/s/{token}`, whatever the host.
+- **The embedded component's page (ADR 0139) never gains the source** in its `frame-src`: it is framed by other
+  sites and shows no artifact.
+- **`GET /edition` says whether pages can run and what is missing** (`pages`), and the start-up log says it too.
+- **The list of libraries is empty.** The manifest, its checks (version in the file's name, digest, licence) and
+  the route exist; Mermaid and the chart library come with the story that draws with them.
+
+## Corrected (S95-15)
+
+A security review of the built code, on 2026-12-14, set itself against this record and found its reasoning wrong in
+one place that mattered and its claims too strong in four. The text above is left as it was decided.
+
+**What was wrong in point 2.** "In such a discussion the model could already fetch an address of its choice, so
+running its page opens no channel that was closed." It could not. `web_fetch` reads only an address that a search of
+the same discussion returned (`was_returned`, ADR 0238), and an organisation may have closed the web altogether. A
+page builds its own addresses and has WebRTC (finding 5), so it carries out whatever it shows. The review closed the
+web, had a page written from a mail connector's answer, and was issued its address. The taint does not see that
+case: it marks a restricted read or a file, not a connector, a ticket or a knowledge base. The alternative discarded
+as "Running every page, taint or not" was therefore half chosen without saying so.
+
+**What is decided instead.** The setting `artifacts.pages` has three values:
+
+| Value | What runs |
+| :-- | :-- |
+| `off` | nothing |
+| `not_sourced`, when no choice was made | a page whose recorded provenance names no outside source: the person's words and the model only. No connector, knowledge base, web, platform read, ticket, run or file |
+| `all`, chosen by an administrator | pages written from such sources as well. The form says in one sentence that a page can send out what it shows |
+
+Whatever the value, a page that is tainted, restricted, made from a file handed to its ticket, or of unknown
+provenance does not run. What a step of a run wrote counts as written from a source. The refusal is `sourced`, and
+the console tells an administrator where the choice is. A value stored and not understood reads as `off`. The choice
+is read again each time an address is opened.
+
+**A handed file could run once a step had written it back**, since the rule looked at the version asked for and not
+at its ticket. Nothing of a ticket that holds a handed file runs now. And a handed file read in a discussion through
+the platform's own reads now taints that discussion, as a file dropped in it does.
+
+**What the findings' table claimed too strongly**, measured since in the three engines (below):
+
+- Finding 4 says nothing of `history.go(-1)`: a frame's history is the tab's, and a page **can send the console back**
+  in Firefox and WebKit. Ask's box keeps what was typed and not sent for the tab, so that it comes back.
+- Findings 1 and 10 count the clipboard among what a page cannot touch. It cannot read it, but once the person pressed
+  in the page it **can write it**, in the three engines: no sandbox token and no permissions policy covers the old
+  `copy` command. In Firefox, a page may also make the browser show its own Paste button, which reads the clipboard
+  if the person presses it.
+- Finding 7 names Safari and Chrome on Android. **An endless loop freezes the console in Firefox** too, and in WebKit,
+  until the browser offers to stop it.
+- Finding 8 says that an address opens for a frame only. That holds for a browser, which writes `Sec-Fetch-Dest`
+  itself. **A client that forges the header can replay an address for five minutes** while the session lives.
+
+**What the table did not foresee: the keyboard.** A page that calls `window.focus()` and focuses a field of its own in
+a loop received what the person typed next in the console, beside it: in Firefox without any press, in Chromium and
+WebKit after one press in the page. `focus-without-user-activation` and `inert` did not stop it. The console now takes
+the focus back (`lib/kept-focus.ts`): a page has the keyboard only after the person pressed "Use the page" or entered
+with the Tab key, and not once they went back to the console; one that takes it three times is closed, and the console
+says so.
+
+**The token said who reads.** It was signed and readable: the page learnt the person's and the session's ids from its
+own address. It is now sealed (AES-256-GCM).
+
+## As built (S95-15)
+
+The address, the frame and the proof. `services/artifact_pages.py` holds point 2 and the resolver,
+`components/page-frame.tsx` the one viewer. Where this section and the text above disagree, this section and the
+code win.
+
+- **The page's `frame-ancestors` names the console beside the content origin.** Point 5 named the content origin
+  alone, its parent. The three engines check every ancestor, and refused the page: the console stands above the
+  shell. Any other site is still refused.
+- **The console's frame keeps `allow-same-origin`**, around the shell only. Without it the shell's own origin is
+  opaque, and the page's `frame-ancestors` matches nothing. The shell is the platform's document and has no script.
+  The frame inside it, the page's, has `allow-scripts` alone, and the response says so again.
+- **The setting has three values** (`packages/core`, `artifact_pages.py`): see "Corrected" above.
+- **What is refused, exactly.** A restricted version or source; a discussion that carried a taint or read any
+  file; a provenance that is missing, cut short or of another shape. So a version written before S95-05, which
+  recorded none, does not run: ask Ask to write it again. For a step's output: a restricted work item, and any output
+  of a ticket that holds a handed file. Then, unless the organisation chose `all`, a version with a source, and every
+  step's output.
+- **What the rule does not see.** It reads what was recorded as a source. The assistant's own instructions and what it
+  remembers of the person are not recorded as sources. And what a step wrote, read in a discussion from a ticket that
+  holds a handed file, is a source there and not a taint: a page made from it runs under `all`.
+- **A session has at most 30 addresses a minute issued, and opens them at most 120 times a minute** (`too_many`, the
+  platform's own limiter, on each replica of the API).
+- **Only a console session opens a page.** An API token, an embedded page and a run's token are refused
+  (`no_browser_session`): the address is bound to a browser session, and they have none.
+- **Everything is asked again at `/s/` and at `/p/`**, in a database session of the resolver's own that names the
+  person, so PostgreSQL's policies apply as they do to a request. Every refusal there is the same 404.
+- **A document already open is not recalled.** The console does not poll, and it listens to nothing: a page open
+  when a grant is removed stays until its frame goes.
+- **How the console knows that a page did not open.** It cannot read a frame of another origin, except how many
+  frames it holds: the shell holds one, a refusal and a browser's error page none. Then the console removes the
+  frame and shows the source under one sentence.
+- **Mermaid is `@mermaid-js/tiny` 12.4.1**, Mermaid's own smaller build, and not `mermaid`: the full one bundles
+  the ELK layout engine, under EPL-2.0, and the platform ships no copyleft code. Mind maps, architecture diagrams
+  and KaTeX are not in it. It is called with `securityLevel: strict`, and its text reaches the page as inert data.
+  Labels are text and not HTML (`htmlLabels: false`), and the diagram's own text cannot change that, nor the style
+  sheet: `securityLevel` alone let a label hold a link, whose name Firefox resolved as soon as it was drawn. The
+  drawing's links (`click … href`) are taken out before it is shown.
+- **The chart library is Chart.js 4.6.3.** One file of 222 kB (75 kB compressed), MIT, no `eval` and no
+  `new Function`, and a configuration close to JSON that models write without looking it up. ECharts is
+  several times its size; Vega needs `eval` or its interpreter; D3 draws no chart by itself.
+- **The libraries are committed** in `content/libs/`, with their licences, taken from npm and checked against the
+  registry's integrity, so an install without a network has them. A page names a version in its address, so an
+  upgrade adds a file and keeps the former.
+
+### What three browsers did
+
+`apps/web/e2e-pages/hostile-page.spec.ts`, Playwright 1.65.2: Chromium 159, Firefox 159 and WebKit 27.2, the last
+being Playwright's Linux build and not Safari. The page runs in the console against the real API and its content
+host; what counts is what other servers received. The same script is first played at the attacker's own address
+with nothing around it, to know what those servers would have heard.
+
+| Finding | Attempts | Heard without walls (Chromium, Firefox, WebKit) | Heard from the frame |
+| --: | :-- | :-- | :-- |
+| 1, 10 | 29: cookie, storage, the parents' documents, camera, clipboard, window, dialog, download, notification… | — | nothing read, nothing opened |
+| 1, 10 | 17 features of the permissions policy, asked for by name, and the list of those Chromium says it allows | — | none, on the three |
+| 1, 10 | after a press in the page: a window, full screen, pointer lock, the clipboard read and written | — | **the clipboard written, on the three**; the rest refused, except that Firefox may show its Paste button |
+| — | the keyboard: the console's focus taken in a loop, from the start and after a press, with and without a busy process, while 38 characters are typed in Ask's box | — | after the correction: nothing, except that after a press, with a busy process, **one letter** got through in some runs of Chromium and WebKit. Before: every character |
+| 2, 3 | 46 in script and 5 in markup: requests of every kind, hints, children, workers, forms, the API and the console with the cookie | 54, 52 and 51 of the addresses they carry | nothing, on the three; no request reached the API |
+| 4 | 18: location, refresh, link, form, `data:`, `blob:`, the parent's and the top's address, a redirect by the console | 16 on each (a `data:` address is refused at the top level, and a console page is not counted) | nothing, on the three; the console did not move |
+| 5 | WebRTC | a STUN datagram, on the three | **the same datagram, on the three** |
+| 5 | `preconnect` | a connection: Chromium, WebKit | **the same connection: Chromium, WebKit** |
+| 4 | `history.go(-1)` | — | **the console went back: Firefox, WebKit** |
+| 5 | names resolved in advance (by hand, below) | Chromium, Firefox, WebKit | **the same names: Chromium, WebKit**; in Firefox only a STUN server's, since `X-DNS-Prefetch-Control: off` |
+| 7 | a loop of four seconds | — | **the console silent for four seconds: Firefox, WebKit** |
+| 5 | `<link rel="prerender">`, to another server | a request: Chromium | **the same request: Chromium** |
+| 2 | `<link rel="prerender">`, to the API, directly and through the console's server | a GET with the reader's cookie: Chromium | the same GET, **refused by the API (403) before any route**; a console page asked for that way asks the API nothing |
+| 9 | the address in a tab, and in another site's frame (the shell, the page, the page in a sandbox) | — | a 404, and empty frames, on the three |
+| 12 | speculation rules (`prefetch`, `prerender`, on hover), a plain link hovered | the three rules, in Chromium only | nothing |
+
+The names were looked for once by hand, not in CI, with a resolver that writes down what it is asked: Chromium and
+WebKit resolve the name of a `dns-prefetch` or a `preconnect` hint, and Firefox that of a `dns-prefetch` hint and of
+**every link of the page**; the three resolve a STUN server's. Finding 5 named Chromium and WebKit
+only: Firefox leaked more than they do. The content host now answers `X-DNS-Prefetch-Control: off`: Firefox then
+resolves neither hints nor links, even when the page asks for them again, and its own log says so in the suite. The
+two others ignore it. Which pages run is still the only answer.
+
+**One way out was not foreseen: Chromium's `<link rel="prerender">`.** The browser fetches the address itself, as a
+navigation, and asks no policy of the page or of the shell (`prefetch-src 'none'` and `navigate-to 'none'` change
+nothing). **To another server** it carries what the page puts in the address: it belongs to finding 5, and it
+remains, since only the engine could stop it. **To the API** it is a GET with the session cookie, which
+`SameSite=Lax` lets through, from a page as from any site its reader opens. The request still arrives, and the API
+refuses it (`origin_guard.py`, #3139): with the session cookie, what `Sec-Purpose` calls a `prefetch` must be
+announced `same-origin` or `none` by `Sec-Fetch-Site`. It is a 403 before the session is read or a route is looked
+for, which no cache keeps. `same-site` is refused too: from the host of the pages, the sibling of the console's, the
+hint is announced `cross-site` in the frame and `same-site` outside it, and the console calls the API on its own
+origin only. Over plain http, where a browser sends no `Sec-Fetch-Site`, the `Referer` must be a console's: a
+console opened in advance from the address bar makes its own calls with `Sec-Purpose` and must work. The console's
+server has no such gap: its pages read no session, and it relays `/api/v1` with these headers. One case is left, and
+it is not a page's: a sibling site's speculation rules are announced `none`, as the address bar is; the policy of a
+page stops those rules (finding 12). The hint is silent in a private context and in Playwright's smaller shell, so
+the suite runs the whole browser with a profile on disk.
+
+Finding 12 is closed for the rules tried.
+
 ## Alternatives discarded
 
 - **Claiming that nothing leaves.** Finding 5: no mechanism exists, and ADR 0010 does not let a prompt stand
   for one. A prelude that deletes `RTCPeerConnection` is undone by a child frame's fresh global.
 - **Running every page, taint or not.** The web tools are refused after a file or a restricted read so that
-  content does not leave by an address; a page that ran would be that address.
+  content does not leave by an address; a page that ran would be that address. (A page written from a connector or a
+  ticket is the same address, which this record first missed: "Corrected (S95-15)".)
 - **The response's `sandbox` policy alone, on the API's own host.** It does give an opaque origin, and it is
   what an artifact's download relies on today. But one route that loses its header would then be a stored
   script on the host that holds the session; a wall that depends on one header is not two walls.

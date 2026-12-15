@@ -8,6 +8,7 @@ import {
   BookOpen,
   Building2,
   Database,
+  FileStack,
   Fingerprint,
   Gauge,
   KeyRound,
@@ -90,6 +91,13 @@ export const NAV: {
     label: "Ask",
     key: "shell.nav.ask",
     icone: MessageSquareText,
+  },
+  // What the person kept of what Ask wrote for them (S95-04, ADR 0295 §6): beside the discussions.
+  {
+    href: "/artifacts",
+    label: "Artifacts",
+    key: "shell.nav.artifacts",
+    icone: FileStack,
   },
   {
     href: "/projects",
@@ -184,7 +192,15 @@ export const GROUPS: {
     titre: "Work",
     key: "shell.nav.groupWork",
     hue: GROUP_HUES.work,
-    entrees: ["/", "/ask", "/projects", "/assistants", "/inbox", "/activity"],
+    entrees: [
+      "/",
+      "/ask",
+      "/artifacts",
+      "/projects",
+      "/assistants",
+      "/inbox",
+      "/activity",
+    ],
   },
   {
     titre: "Library",

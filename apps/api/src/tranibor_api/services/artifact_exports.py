@@ -10,8 +10,12 @@ It is NEVER stored: no row, no object in the store. What was rendered stays in t
 short while (`ExportCache`: bounded by its total bytes, each entry by its age), so that the preview and the
 download that follows it lay the file out once. The object store has no listing and the accent is part of
 the key: a stored export could not be enumerated when its artifact is erased, and an erased artifact leaves
-no bytes behind. The route asks who reads the head BEFORE it looks here (`routers.person_artifacts`), and
-each replica has its own cache: a miss costs one child process.
+no bytes behind. The route asks who reads the revision BEFORE it looks here, and each replica has its own
+cache: a miss costs one child process.
+
+A revision is exported the same way whoever holds it (S95-13): a person's (`routers.person_artifacts`, the
+owner alone) and a work item's (`routers.workitems`, under the project's rights) both answer with `download`,
+so there is one type check, one digest check, one cache and one set of headers.
 """
 
 from __future__ import annotations
@@ -20,21 +24,33 @@ import hashlib
 import time
 from collections import OrderedDict
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Final
+from urllib.parse import quote
 
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_adapters.storage import ObjectStore
 from tranibor_contracts import ARTIFACT_TYPES
 
 from ..config import get_settings
-from ..db.models import Organization
+from ..db.models import ArtifactRecord, Organization
+from ..documents.errors import DocumentError
 from ..documents.render import render_in_child
+from ..errors import unprocessable
 from ..theme import effective_tokens, resolve_theme
+from .artifacts import content_headers, content_or_conflict
 
 #: The formats a Markdown revision is exported to.
 FORMATS: Final = ("pptx", "docx", "xlsx", "md")
 #: The format a layout is previewed and downloaded as when none is named; a revision without a layout is a
-#: document.
-DEFAULT_FORMAT: Final = {"slides": "pptx", "document": "docx", "sheet": "xlsx"}
+#: document. A page or a diagram has no Office file: its export is its source (ADR 0301 point 12).
+DEFAULT_FORMAT: Final = {
+    "slides": "pptx",
+    "document": "docx",
+    "sheet": "xlsx",
+    "page": "md",
+    "diagram": "md",
+}
 #: Part of the cache's key: raised when `documents/` lays the same Markdown out differently, so that a
 #: replica never serves what its previous code rendered.
 RENDERER_VERSION: Final = 1
@@ -113,6 +129,15 @@ def media_type_of(format_: str) -> str:
     return ARTIFACT_TYPES[format_].media_type
 
 
+def title_of(row: ArtifactRecord) -> str:
+    """What a work item's revision is exported under, as the title of the file and as its name before the
+    format: the artifact's name, without the extension of its own type (`notes.md` gives `notes.docx`)."""
+    extension = ARTIFACT_TYPES[row.type].extension if row.type in ARTIFACT_TYPES else ""
+    if extension and row.name.lower().endswith(f".{extension}"):
+        return row.name[: -len(extension) - 1]
+    return row.name
+
+
 async def accent_of(session: AsyncSession, org_id: str) -> str:
     """The action colour of the organisation's console theme (ADR 0064), on paper: its light mode."""
     organisation = await session.get(Organization, org_id)
@@ -142,3 +167,47 @@ async def export(markdown: str, digest: str, format_: str, *, title: str, accent
     )
     CACHE.put(key, data)
     return data
+
+
+@dataclass(frozen=True)
+class Download:
+    """An export as a route answers it: the bytes, their media type and the headers of a download."""
+
+    data: bytes
+    media_type: str
+    headers: dict[str, str]
+
+
+async def download(
+    session: AsyncSession, store: ObjectStore, row: ArtifactRecord, format_: str, *, title: str
+) -> Download:
+    """The export of the revision `row` as a route serves it, whoever holds the revision: a person's head or
+    a work item. The caller has ALREADY decided that whoever asks may read `row`; nothing here asks again.
+
+    In this order: only a `markdown` revision is exported (422); its bytes are read and their digest checked
+    again (409 for content altered behind the platform) BEFORE anything is rendered or taken from memory;
+    then `export`. A content the format cannot hold is a sentence (422). Always an attachment named after
+    `title` and the format, never a page of this origin (`nosniff`, the sandbox of any revision's bytes).
+    """
+    if row.type != "markdown":
+        raise unprocessable(
+            f"only a `markdown` revision is exported; this one is `{row.type}`: download its content"
+        )
+    markdown = (await content_or_conflict(store, row)).decode("utf-8")
+    try:
+        data = await export(
+            markdown, row.digest, format_, title=title, accent=await accent_of(session, row.org_id)
+        )
+    except DocumentError as refusal:
+        raise unprocessable(f"this version cannot be exported to {format_}: {refusal}") from refusal
+    sandboxed = content_headers(row, download=True)
+    return Download(
+        data=data,
+        media_type=media_type_of(format_),
+        headers={
+            # Never a page of this origin: an export is saved, or read by the console's own viewers.
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(f'{title}.{format_}', safe='')}",
+            "X-Content-Type-Options": sandboxed["X-Content-Type-Options"],
+            "Content-Security-Policy": sandboxed["Content-Security-Policy"],
+        },
+    )

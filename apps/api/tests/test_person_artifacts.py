@@ -10,33 +10,32 @@ asks the one function. It is erased with the discussion that wrote it, bytes fir
 from __future__ import annotations
 
 import hashlib
+import sys
 from collections.abc import Iterator
 from datetime import timedelta
 from typing import Any
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select, update
+from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 from tranibor_adapters.fakes import FakeObjectStore
 from tranibor_core import utcnow
 
 from .egress_support import as_person
+from .kits.artifact_pages import a_page
 from .kits.conversations import ME, _open
+from .kits.person_artifacts import DECK, _digest, _ids, _revisions, _rows, _write
+from .kits.shared_outputs import a_ticket, output
 from .test_agent_sessions import _agent
 
 API = "/api/v1"
 PLAN = "# Launch plan\n\nShip on the first Tuesday of March.\n"
 PLAN_2 = "# Launch plan\n\nShip on the second Tuesday of March.\n"
-DECK = b"PK\x03\x04" + b"slides" * 50
 DECK_2 = b"PK\x03\x04" + b"more slides" * 50
 PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 DEV = "dev@northwind.dev"
 SANDBOX = "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'"
-
-
-def _digest(data: bytes) -> str:
-    return "sha256:" + hashlib.sha256(data).hexdigest()
 
 
 @pytest.fixture
@@ -47,51 +46,6 @@ def store() -> Iterator[FakeObjectStore]:
     use_object_store(fake)
     yield fake
     use_object_store(None)
-
-
-async def _ids(email: str) -> tuple[str, str]:
-    """(organisation id, user id)."""
-    from tranibor_api.db.models import Organization, User
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs="*") as session:
-        organisation = (
-            await session.execute(select(Organization).where(Organization.slug == "northwind"))
-        ).scalar_one()
-        user = (await session.execute(select(User).where(User.email == email))).scalar_one()
-        return organisation.id, user.id
-
-
-async def _write(
-    store: FakeObjectStore, email: str, origin: str, name: str = "plan", **what: Any
-) -> tuple[str, int]:
-    """Writes one revision as the assistant's tools will; (head id, version)."""
-    from tranibor_api.db.session import session_scope
-    from tranibor_api.services import person_artifacts
-
-    org_id, user_id = await _ids(email)
-    what.setdefault("type_", "markdown")
-    async with session_scope(orgs="*") as session:
-        head, row = await person_artifacts.write_revision(
-            session, store, org_id=org_id, owner_user_id=user_id, origin=origin, name=name, **what
-        )
-        return head.id, row.version
-
-
-async def _rows(model: Any, **where: Any) -> list[Any]:
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs="*") as session:
-        query = select(model)
-        for key, value in where.items():
-            query = query.where(getattr(model, key) == value)
-        return list((await session.execute(query)).scalars())
-
-
-async def _revisions(head_id: str) -> list[Any]:
-    from tranibor_api.db.models import ArtifactRecord
-
-    return sorted(await _rows(ArtifactRecord, head_id=head_id), key=lambda row: row.version)
 
 
 async def _erasures() -> list[Any]:
@@ -278,54 +232,155 @@ async def test_another_member_and_an_administrator_get_404_everywhere(
     assert await _erasures() == []
 
 
+#: The modules of the application with routes that hold revisions, and read them by their work item only
+#: (`tests/architecture/test_person_artifacts_are_read_through_one_function.py` refuses a revision selected
+#: there without one).
+OF_A_WORK_ITEM = {
+    "tranibor_api.a2a.door",
+    "tranibor_api.routers.internal",
+    "tranibor_api.routers.workitems",
+}
+
+
+def _api_routes(app: Any) -> list[tuple[str, Any]]:
+    """(path, route) of every HTTP route the application serves: FastAPI keeps an included router as one
+    entry of `app.routes`, its routes under `original_router`."""
+    from fastapi.routing import APIRoute
+
+    found: list[tuple[str, Any]] = []
+
+    def walk(routes: Any, prefix: str) -> None:
+        for route in routes:
+            included = getattr(route, "original_router", None)
+            if included is not None:
+                walk(included.routes, prefix + (route.include_context.prefix or ""))
+            elif isinstance(route, APIRoute):
+                found.append((prefix + route.path, route))
+
+    walk(app.routes, "")
+    return found
+
+
+def _routes_of_a_persons_artifact(app: Any) -> list[tuple[str, str]]:
+    """(path, method) of every route that may serve a person's artifact: those of the router, and those of
+    any module of the application that names the models or the services that hold one, wherever its paths
+    are (`/conversations/{id}/artifacts` would be one). A module that names the revisions and reads them by
+    their work item says so in `OF_A_WORK_ITEM`."""
+    from tranibor_api.db import models
+    from tranibor_api.routers import person_artifacts as router
+    from tranibor_api.services import artifact_grants, person_artifacts
+
+    holders = [person_artifacts, artifact_grants, models.ArtifactHead, models.ArtifactGrant]
+    served = _api_routes(app)
+    endpoints = {route.endpoint for _, route in _api_routes(router.router)}
+    assert endpoints and endpoints <= {route.endpoint for _, route in served}
+    modules = {route.endpoint.__module__ for _, route in served}
+    naming: set[str] = set()
+    holding_revisions: set[str] = set()
+    for name in modules:
+        values = list(vars(sys.modules[name]).values())
+        if any(value is holder for value in values for holder in holders):
+            naming.add(name)
+        elif any(value is models.ArtifactRecord for value in values):
+            holding_revisions.add(name)
+    assert holding_revisions == OF_A_WORK_ITEM, (
+        f"a module with routes names the revisions of artifacts: {holding_revisions ^ OF_A_WORK_ITEM}"
+    )
+    return sorted(
+        (path, method)
+        for path, route in served
+        if route.endpoint in endpoints or route.endpoint.__module__ in naming
+        for method in route.methods or ()
+        if method not in ("HEAD", "OPTIONS")
+    )
+
+
+@pytest.mark.usefixtures("content_host")
 async def test_every_route_asks_the_one_function(
-    app: Any, client: AsyncClient, admin: str, store: FakeObjectStore, monkeypatch: pytest.MonkeyPatch
+    app: Any,
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    store: FakeObjectStore,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """ADR 0295 §8: with `artifact_access.readable` answering no, the OWNER is answered 404 on every route
-    under `/artifacts/` and reads an empty listing. The routes are read from the application, so one added
-    tomorrow that serves a head without asking fails here."""
+    that serves a person's artifact and reads empty listings, their own and what is shared with them. The
+    routes are read from the application (`_routes_of_a_persons_artifact`), whatever their path, so one
+    added tomorrow that serves a head without asking fails here; the sharing routes (S95-06) are among them.
+    `test_person_artifacts_sharing.py` holds the reader's half."""
     from tranibor_api.services import artifact_access
 
     head, _ = await _write(store, admin, "conv-1", "deck", type_="pptx", data=DECK)
     # A Markdown revision is what the export route lays out (S95-03): it gets a head of its own.
     plan, _ = await _write(store, admin, "conv-1", "plan", content=PLAN, layout="document")
+    # An address is given for a page alone (S95-15), on a deployment that has a content host.
+    page = await a_page(store, admin)
+    # Something another person shared with the caller: what the shared listing has to ask about.
+    async with as_person(client, DEV, "contributor") as other:
+        theirs, _ = await _write(store, DEV, "conv-dev", "notes", content=PLAN_2)
+        shared = await other.post(f"{API}/artifacts/{theirs}/grants", json={"subject_type": "org"})
+        assert shared.status_code == 201, shared.text
+    listings = {f"{API}/me/artifacts": 3, f"{API}/me/artifacts/shared": 1}
+    # An output of a work item the caller reads: what is shared from one is an artifact of theirs (S95-11).
+    ticket = await a_ticket(project)
+    await output(ticket)
+    share = {"subject_type": "org"}
+    bodies = {"/grants": share, "/publish": {"version": 1}, "/share": share}
 
-    def url_of(path: str) -> str:
-        served = plan if path.endswith("/export") else head
-        return path.replace("{id}", served).replace("{version}", "1")
+    async def grant_of(artifact: str) -> str:
+        """A grant of the caller's artifact, made when it has none: what a route about one grant names,
+        and what publishing needs."""
+        url = f"{API}/artifacts/{artifact}/grants"
+        held = (await client.get(url)).json()["grants"]
+        if not held:
+            held = (await client.post(url, json={"subject_type": "org"})).json()["grants"]
+        return str(held[0]["id"])
 
-    routes = sorted(
-        (path, method.upper())
-        for path, operations in app.openapi()["paths"].items()
-        for method in operations
-        if method in ("get", "post", "put", "patch", "delete")
-        and (path == f"{API}/me/artifacts" or path.startswith(f"{API}/artifacts/"))
-    )
-    assert len(routes) >= 6, routes
+    def url_of(path: str, grant: str) -> str:
+        served = {"export": plan, "page": page}.get(path.rpartition("/")[2], head)
+        if path.startswith(f"{API}/work-items/"):
+            served = ticket.id
+        return (
+            path.replace("{id}", served)
+            .replace("{ref}", "report")
+            .replace("{version}", "1")
+            .replace("{grant_id}", grant)
+        )
+
+    def body_of(path: str, method: str) -> dict[str, Any] | None:
+        return next((body for end, body in bodies.items() if method == "POST" and path.endswith(end)), None)
+
+    routes = _routes_of_a_persons_artifact(app)
+    assert len(routes) >= 13, routes
+    assert {path for path, _ in routes} >= set(listings), routes
     asked: list[str] = []
 
-    def refuses(principal: Any, asked_head: Any) -> bool:
+    def refuses(principal: Any, asked_head: Any, shared: Any = None) -> None:
         asked.append(asked_head.id)
-        return False
 
     for path, method in routes:
-        url = url_of(path)
+        url = url_of(path, await grant_of(head))
         assert "{" not in url, f"a path parameter this test does not know: {path}"
-        allowed = await client.request(method, url)
-        assert allowed.status_code in (200, 204) or method == "DELETE", (method, path, allowed.text)
+        allowed = await client.request(method, url, json=body_of(path, method))
+        assert allowed.status_code in (200, 201, 204) or method == "DELETE", (method, path, allowed.text)
+        if path in listings:
+            assert len(allowed.json()["items"]) == listings[path], (path, allowed.text)
         if method == "DELETE":  # erased by the control request: written again for the next route
             head, _ = await _write(store, admin, "conv-1", "deck", type_="pptx", data=DECK)
+    grant = await grant_of(head)
     monkeypatch.setattr(artifact_access, "readable", refuses)
     for path, method in routes:
-        url = url_of(path)
         before = len(asked)
-        refused = await client.request(method, url)
+        refused = await client.request(method, url_of(path, grant), json=body_of(path, method))
         assert len(asked) > before, f"{method} {path} did not ask artifact_access.readable"
-        if path == f"{API}/me/artifacts":
+        if path in listings:
             assert refused.status_code == 200 and refused.json()["items"] == []
         else:
             assert refused.status_code == 404, (method, path, refused.status_code)
-    assert len(await _revisions(head)) == 1 and len(store.objects) == 1, "and nothing was erased"
+    monkeypatch.undo()
+    assert len(await _revisions(head)) == 1 and len(store.objects) == 2, "and nothing was erased"
+    assert [g["id"] for g in (await client.get(f"{API}/artifacts/{head}/grants")).json()["grants"]] == [grant]
 
 
 def test_only_the_owner_reads_whatever_the_role() -> None:

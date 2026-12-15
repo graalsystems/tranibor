@@ -36,6 +36,7 @@ class InterpreterBase:
     stale_decisions: list[str]
     last_outcome: str | None
     last_outputs: dict[str, Any] | None
+    accepted_versions: dict[str, int]
     workflow_override: dict[str, Any] | None
     state_mapping: dict[str, str]
     migration: dict[str, Any]
@@ -165,6 +166,10 @@ class InterpreterBase:
         def _look_up_resume(self) -> None: ...
 
         async def _mirror(self, params: InterpreterInput, reason: str) -> None: ...
+
+        async def _publish_outputs(
+            self, params: InterpreterInput, engine: WorkflowEngine, transition: Any, decision: Any
+        ) -> None: ...
 
         async def _hold_where_it_started(
             self, params: InterpreterInput, kind: str, transition: Any, decision: Any

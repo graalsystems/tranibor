@@ -208,6 +208,22 @@ def test_the_egress_proxy_and_the_network_policies_are_on_and_the_executor_is_k8
     assert env["TRANIBOR_EXECUTOR_KIND"] == "k8s_job"
 
 
+def test_the_worker_that_publishes_an_output_reaches_the_object_store() -> None:
+    """S95-12: `publish_step_output` copies a file between two keys of the store. Its worker, by the queue the
+    orchestrator gives it, holds the store's address and keys, and the store's policy admits its pods."""
+    from tranibor_orchestrator.queues import QUEUE_BY_ACTIVITY
+
+    documents = _aio()
+    queue = QUEUE_BY_ACTIVITY["publish_step_output"]
+    worker = _one(documents, "Deployment", f"tranibor-orchestrator-{queue}")
+    env, api = _env(worker), _env(_one(documents, "Deployment", "tranibor-api"))
+    for name in ("URL", "ENDPOINT", "ACCESS_KEY", "SECRET_KEY"):
+        assert env[f"TRANIBOR_OBJECT_STORE_{name}"] == api[f"TRANIBOR_OBJECT_STORE_{name}"], name
+    policy = _one(documents, "NetworkPolicy", "tranibor-objectstore-ingress")
+    admitted = policy["spec"]["ingress"][0]["from"][0]["podSelector"]["matchExpressions"][0]["values"]
+    assert worker["spec"]["template"]["metadata"]["labels"]["app.kubernetes.io/name"] in admitted
+
+
 @pytest.mark.no_operator
 def test_it_renders_on_a_cluster_without_the_agent_sandbox_operator() -> None:
     assert _aio()

@@ -74,3 +74,31 @@ async def test_over_http_in_dev_cookies_stay_usable_on_a_bench(
     end = await client.get(start.headers["location"])
     assert "secure" not in _flags(end.headers.get_list("set-cookie"), "tranibor_session")
     await login(client, "admin@northwind.dev")
+
+
+async def test_no_cookie_of_a_sign_in_or_a_sign_out_names_a_domain(
+    client: AsyncClient, org: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A cookie without a `Domain` is its host's alone: the content host, a sibling where a page written by a
+    model is served from, never receives the session (ADR 0301 point 3). The source is read as a whole by
+    `tests/architecture/test_no_cookie_has_a_domain.py`; here, what a browser is told."""
+    from tranibor_api.former_cookies import SESSION
+
+    _settings(
+        monkeypatch,
+        public_url="https://app.example.com",
+        api_url="https://app.example.com",
+        content_origin="https://content.example.com",
+    )
+    client.base_url = "https://app.example.com"
+    start = await client.get("/api/v1/auth/login", params={"as": "admin@northwind.dev"})
+    end = await client.get(start.headers["location"])
+    session = _flags(end.headers.get_list("set-cookie"), "tranibor_session")
+    # A cookie under the former name is moved and cleared by hand (`former_cookies.py`).
+    moved = await client.get("/api/v1/edition", headers={"Cookie": f"{SESSION.former}=x"})
+    out = await client.post("/api/v1/auth/logout", headers={"Origin": "https://app.example.com"})
+    assert out.status_code < 400, out.text
+    said = [c for r in (start, end, moved, out) for c in r.headers.get_list("set-cookie")]
+    assert len(said) >= 5, said
+    assert "samesite=lax" in session and "httponly" in session
+    assert not [cookie for cookie in said if "domain" in cookie.lower()]

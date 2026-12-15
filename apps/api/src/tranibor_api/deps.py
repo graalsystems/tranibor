@@ -363,6 +363,26 @@ async def _frame_principal(
     return principal
 
 
+async def principal_of_session(session: AsyncSession, user_id: str, sid: str) -> Principal | None:
+    """Who a browser session is, where its cookie is not sent: the content host (ADR 0301 point 6), whose
+    address names both in a signed token. `None` once the session ended or expired, or the person is gone.
+
+    As a request's, the session then sees the person's organisations only and names them for row-level
+    security."""
+    from .browser_sessions import live_session
+
+    await limit_to_organisations(session, ALL_ORGS)
+    user = await session.get(User, user_id)
+    row = await live_session(session, user_id, sid)
+    if user is None or row is None:
+        return None
+    issued = int(_aware(row.created_at).timestamp())
+    await _validate_session(session, user, {"sub": user.id, "iat": issued, "sid": sid})
+    principal = await _principal_from_user(session, user)
+    principal.session_id = sid
+    return principal
+
+
 async def _validate_session(session: AsyncSession, user: User, payload: dict[str, Any]) -> None:
     """The validations declared by the extensions (`edition.declare_session_validation`)."""
     import inspect

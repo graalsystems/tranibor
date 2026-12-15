@@ -1,48 +1,134 @@
 # SPDX-License-Identifier: Apache-2.0
 """The artifacts a person holds (S95-02, ADR 0295): `GET /me/artifacts`, `GET|DELETE /artifacts/{id}`,
-`GET /artifacts/{id}/versions/{version}`, its `/content` and its `/export` (S95-03).
+`PUT|DELETE /artifacts/{id}/keep` (S95-04), `GET /artifacts/{id}/versions/{version}`, its `/content` and its
+`/export` (S95-03); and how one is shared (S95-06): `GET|POST /artifacts/{id}/grants`,
+`DELETE /artifacts/{id}/grants/{grant_id}`, `POST /artifacts/{id}/publish`, `GET /me/artifacts/shared`;
+and where one that runs is opened (S95-15, ADR 0301): `POST /artifacts/{id}/versions/{version}/page`.
 
-A person's artifact is its owner's alone: another member, and an administrator whatever their role, is
-answered 404 on every one of these, as if it did not exist. No route here selects a head or a revision: each
-gets its head from `person_artifacts.readable_head` or `list_heads`, which ask `artifact_access.readable`
-(ADR 0295 §8). Nothing is written here: a revision is written by the assistant's tools (S95-03,
-`services.conversation_documents`), and an export is rendered, never stored (`services.artifact_exports`).
+A ticket's output is shared here too (S95-11, ADR 0295 §14): `POST /work-items/{id}/artifacts/{ref}/share`
+copies it to an artifact the caller owns, and everything after it goes through the routes above
+(`services.shared_outputs`).
+
+A person's artifact is its owner's, and its readers' for the one version that is published: another member,
+and an administrator whatever their role, is answered 404 on every one of these, as if it did not exist;
+never 403. No route here selects a head or a revision: each gets its head from a door of
+`person_artifacts`, which asks `artifact_access.readable` (ADR 0295 §8). The five routes that READ
+(`getArtifact`, `getArtifactVersion`, its content, its export, its page's address) take `readable_head` and
+answer a reader in the reader's view, for the published version only; every other route takes `owned_head`,
+and a reader is answered 404 there. No revision is written here: one is written by the assistant's tools
+(S95-03, `services.conversation_documents`), and an export is rendered, never stored
+(`services.artifact_exports`).
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import asdict
 from typing import Annotated, Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, Query, Response, status
-from tranibor_contracts import Artifact
+from fastapi import APIRouter, Query, Request, Response, status
+from tranibor_contracts import ARTIFACT_TYPES, Artifact, ArtifactProducer
 
-from ..deps import Db, Me, Pagination
-from ..documents.errors import DocumentError
-from ..errors import unprocessable
+from ..db.models import ArtifactRecord
+from ..deps import Config, Db, Me, Pagination
+from ..errors import not_found, unprocessable
 from ..object_store import object_store
-from ..schemas.person_artifacts import ArtifactHeadDetail, ArtifactHeadDto, ArtifactHeadPage
+from ..origin_guard import console_of
+from ..schemas.person_artifacts import (
+    ArtifactGrantCreate,
+    ArtifactGrantDto,
+    ArtifactGrants,
+    ArtifactHeadDetail,
+    ArtifactHeadDto,
+    ArtifactHeadPage,
+    ArtifactOwner,
+    ArtifactPublish,
+    ArtifactTicketSource,
+    PageAddress,
+    SharedArtifactDetail,
+    SharedArtifactDto,
+    SharedArtifactPage,
+    SharedOutput,
+)
 from ..schemas.tickets import ArtifactPage
-from ..services import artifact_exports, person_artifacts
+from ..services import artifact_exports, artifact_grants, artifact_pages, person_artifacts, shared_outputs
 from ..services.artifacts import content_headers, content_or_conflict, to_contract
+
+#: The extension of a source that runs as a page or is drawn as a diagram, for its download.
+EXTENSIONS = {type_: ARTIFACT_TYPES[type_].extension for type_ in artifact_pages.TYPES}
+#: What a reader is told produced a revision: an assistant, and not in which discussion (ADR 0295 §9).
+BY_AN_ASSISTANT = "assistant"
+#: ... or, for a copy of a ticket's output (S95-11), a ticket: not which one, and not which run.
+BY_A_WORK_ITEM = "work-item"
 
 router = APIRouter(tags=["agents"])
 
 
-def _dto(listed: person_artifacts.Listed) -> ArtifactHeadDto:
+async def _dtos(
+    session: Db, principal: Me, listed: Sequence[person_artifacts.Listed]
+) -> list[ArtifactHeadDto]:
+    """Heads as their OWNER is shown them, with the ticket each copy comes from while they read it."""
+    sources = await shared_outputs.sources_of(session, principal, listed)
+    return [_dto(each, sources.get(each.head.id)) for each in listed]
+
+
+async def _owned_dto(session: Db, principal: Me, listed: person_artifacts.Listed) -> ArtifactHeadDto:
+    return (await _dtos(session, principal, [listed]))[0]
+
+
+def _dto(listed: person_artifacts.Listed, source: shared_outputs.SourceNow | None) -> ArtifactHeadDto:
     head = listed.head
     return ArtifactHeadDto(
         id=head.id,
+        org=listed.org,
         name=head.name,
         title=head.title,
         layout=head.layout if head.layout in person_artifacts.LAYOUTS else None,
         origin=head.origin,
+        source=ArtifactTicketSource(**asdict(source)) if source is not None else None,
+        origin_exists=listed.origin_exists,
+        kept=head.kept_at is not None,
+        kept_at=head.kept_at,
         version=listed.version,
         type=listed.type,
         media_type=listed.media_type,
         size=listed.size,
+        restricted=listed.restricted,
+        shared=listed.shared,
+        published_version=head.published_version if listed.shared else None,
+        published_at=head.published_at if listed.shared else None,
         created_at=head.created_at,
         updated_at=head.updated_at,
+    )
+
+
+def _as_read(row: ArtifactRecord) -> Artifact:
+    """A revision as a READER reads it: what it is, its digest, its date, what it was made from and whether
+    it is restricted. Not the discussion that wrote it (the producer is `assistant`, without its id), nor the
+    ticket it was copied from (`work-item`, without its id), and not where its bytes are kept."""
+    producer = BY_AN_ASSISTANT if row.source_version is None else BY_A_WORK_ITEM
+    return to_contract(row).model_copy(
+        update={"produced_by": ArtifactProducer(run_id=producer), "storage_url": None}
+    )
+
+
+def _shared_dto(shown: person_artifacts.SharedListed) -> SharedArtifactDto:
+    """The reader's view of a head (ADR 0295 §9): built from named fields, never from the owner's DTO."""
+    head, published = shown.head, shown.published
+    return SharedArtifactDto(
+        id=head.id,
+        # What it was when this version was published: never `head.title` or `head.layout`, which a write
+        # the owner has not published may have changed since.
+        title=person_artifacts.published_title(head),
+        layout=person_artifacts.published_layout(head),
+        owner=ArtifactOwner(id=head.owner_user_id, display_name=shown.owner_name),
+        published_version=published.version,
+        published_at=head.published_at,
+        type=published.type,
+        media_type=published.media_type,
+        size=published.size,
+        restricted=bool(published.restricted),
     )
 
 
@@ -54,37 +140,208 @@ async def list_my_artifacts(
     conversation: Annotated[
         str | None, Query(max_length=64, description="only those this discussion wrote")
     ] = None,
+    kept: Annotated[
+        bool | None, Query(description="only those the caller kept (true) or did not (false)")
+    ] = None,
 ) -> ArtifactHeadPage:
     """The caller's own artifacts, the last written first, one page at a time (ADR 0206)."""
-    listed, meta = await person_artifacts.list_heads(session, principal, page, conversation=conversation)
-    return ArtifactHeadPage(items=[_dto(item) for item in listed], meta=meta)
+    listed, meta = await person_artifacts.list_heads(
+        session, principal, page, conversation=conversation, kept=kept
+    )
+    return ArtifactHeadPage(items=await _dtos(session, principal, listed), meta=meta)
 
 
-@router.get("/artifacts/{id}", response_model=ArtifactHeadDetail, operation_id="getArtifact")
-async def get_artifact(id: str, session: Db, principal: Me, page: Pagination) -> ArtifactHeadDetail:
-    """A head and its revisions, the newest first: the cursor pages the revisions."""
-    head = await person_artifacts.readable_head(session, principal, id)
+@router.get(
+    "/me/artifacts/shared", response_model=SharedArtifactPage, operation_id="listArtifactsSharedWithMe"
+)
+async def list_artifacts_shared_with_me(session: Db, principal: Me, page: Pagination) -> SharedArtifactPage:
+    """The artifacts shared with the caller (ADR 0295 §7 to §9), the last published first, one page at a
+    time: each in the reader's view."""
+    listed, meta = await person_artifacts.list_shared(session, principal, page)
+    return SharedArtifactPage(items=[_shared_dto(item) for item in listed], meta=meta)
+
+
+@router.get(
+    "/artifacts/{id}",
+    response_model=ArtifactHeadDetail | SharedArtifactDetail,
+    operation_id="getArtifact",
+)
+async def get_artifact(
+    id: str, session: Db, principal: Me, page: Pagination
+) -> ArtifactHeadDetail | SharedArtifactDetail:
+    """Its owner: the head and its revisions, the newest first (the cursor pages the revisions). A reader:
+    the published version and who holds it, nothing else (ADR 0295 §9)."""
+    opened = await person_artifacts.readable_head(session, principal, id)
+    if not opened.is_owner:
+        if opened.published is None:  # `readable` said yes only with a published revision
+            raise not_found("Artifact", id)
+        shown = person_artifacts.SharedListed(opened.head, opened.published, opened.owner_name)
+        return SharedArtifactDetail(**_shared_dto(shown).model_dump(), revision=_as_read(opened.published))
+    head = opened.head
     rows, meta = await person_artifacts.versions_of(session, head, page)
-    listed = await person_artifacts.shown(session, head)
     return ArtifactHeadDetail(
-        **_dto(listed).model_dump(),
+        **(await _owned_dto(session, principal, await person_artifacts.shown(session, head))).model_dump(),
         versions=ArtifactPage(items=[to_contract(row) for row in rows], meta=meta),
     )
 
 
 @router.delete("/artifacts/{id}", status_code=status.HTTP_204_NO_CONTENT, operation_id="deleteArtifact")
 async def delete_artifact(id: str, session: Db, principal: Me) -> Response:
-    """The owner erases the artifact: its bytes first, then its revisions and its head; one audit row."""
-    head = await person_artifacts.readable_head(session, principal, id)
+    """The owner erases the artifact: its bytes first, then its revisions, its grants and its head; one
+    audit row. Its readers are answered 404 at their next request."""
+    head = await person_artifacts.owned_head(session, principal, id)
     await person_artifacts.erase_head(session, object_store(), head, principal)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+@router.put("/artifacts/{id}/keep", response_model=ArtifactHeadDto, operation_id="keepArtifact")
+async def keep_artifact(id: str, session: Db, principal: Me) -> ArtifactHeadDto:
+    """The owner keeps the artifact (ADR 0295 §6): it outlives its discussion. Asked again, nothing changes:
+    the first date stays, and no second audit row is written."""
+    head = await person_artifacts.owned_head(session, principal, id)
+    await person_artifacts.keep_head(session, head, principal)
+    return await _owned_dto(session, principal, await person_artifacts.shown(session, head))
+
+
+@router.delete("/artifacts/{id}/keep", response_model=ArtifactHeadDto, operation_id="unkeepArtifact")
+async def unkeep_artifact(id: str, session: Db, principal: Me) -> ArtifactHeadDto:
+    """The owner stops keeping the artifact: it is erased with its discussion again. 409 (`shared`) while it
+    is shared: sharing keeps. 409 (`discussion_gone`) once that discussion no longer exists: the artifact
+    would belong to nothing, so it is erased instead. 409 (`from_a_work_item`) for a copy of a ticket's
+    output, which no discussion wrote."""
+    head = await person_artifacts.owned_head(session, principal, id)
+    await person_artifacts.unkeep_head(session, head, principal)
+    return await _owned_dto(session, principal, await person_artifacts.shown(session, head))
+
+
+async def _grants_dto(session: Db, principal: Me, artifact_id: str) -> ArtifactGrants:
+    head = await person_artifacts.owned_head(session, principal, artifact_id)
+    sharing, shown = await artifact_grants.grants_of(session, head, principal)
+    return ArtifactGrants(
+        sharing=sharing,
+        published_version=head.published_version if shown else None,
+        published_at=head.published_at if shown else None,
+        grants=[
+            ArtifactGrantDto(
+                id=item.grant.id,
+                subject_type=item.grant.subject_type,
+                subject=item.grant.subject,
+                display=item.display,
+                created_by=item.grant.created_by,
+                created_at=item.grant.created_at,
+            )
+            for item in shown
+        ],
+    )
+
+
+@router.get("/artifacts/{id}/grants", response_model=ArtifactGrants, operation_id="listArtifactGrants")
+async def list_artifact_grants(id: str, session: Db, principal: Me) -> ArtifactGrants:
+    """Who the artifact is shared with: shown to its owner only (404 for anyone else, a reader included)."""
+    return await _grants_dto(session, principal, id)
+
+
+@router.post(
+    "/artifacts/{id}/grants",
+    response_model=ArtifactGrants,
+    operation_id="shareArtifact",
+    responses={201: {"model": ArtifactGrants}},
+)
+async def share_artifact(
+    id: str, body: ArtifactGrantCreate, session: Db, principal: Me, response: Response
+) -> ArtifactGrants:
+    """The owner shares the artifact with a person, a group, a project or the organisation (ADR 0295 §7).
+    The first share publishes a version and keeps the artifact. 201 for a new grant, 200 for one that
+    existed: asked again, nothing changes and nobody is told twice."""
+    head = await person_artifacts.owned_head(session, principal, id)
+    _, made = await artifact_grants.share(
+        session,
+        head,
+        principal,
+        subject_type=body.subject_type,
+        subject=body.subject,
+        version=body.version,
+        confirm_restricted=body.confirm_restricted,
+    )
+    response.status_code = status.HTTP_201_CREATED if made else status.HTTP_200_OK
+    return await _grants_dto(session, principal, id)
+
+
+@router.post(
+    "/work-items/{id}/artifacts/{ref}/share",
+    response_model=SharedOutput,
+    operation_id="shareWorkItemArtifact",
+    responses={201: {"model": SharedOutput}},
+)
+async def share_work_item_artifact(
+    id: str, ref: str, body: ArtifactGrantCreate, session: Db, principal: Me, response: Response
+) -> SharedOutput:
+    """A person who reads the ticket shares one of its outputs with people who may not (S95-11, ADR 0295 §14):
+    the version asked for is copied to an artifact of their own, and published to the subject named. `ref` and
+    `version` are the ticket's. 404 and 403 as the output's content route; 403 for a machine account, and
+    for a person with no role in the organisation itself. 201 for a new grant, 200 for one that existed."""
+    artifact_id, made = await shared_outputs.share_output(
+        session,
+        object_store(),
+        principal,
+        id,
+        ref,
+        shared_outputs.Share(
+            subject_type=body.subject_type,
+            subject=body.subject,
+            version=body.version,
+            confirm_restricted=body.confirm_restricted,
+        ),
+    )
+    response.status_code = status.HTTP_201_CREATED if made else status.HTTP_200_OK
+    head = await person_artifacts.owned_head(session, principal, artifact_id)
+    return SharedOutput(
+        artifact=await _owned_dto(session, principal, await person_artifacts.shown(session, head)),
+        grants=await _grants_dto(session, principal, artifact_id),
+    )
+
+
+@router.delete(
+    "/artifacts/{id}/grants/{grant_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    operation_id="unshareArtifact",
+)
+async def unshare_artifact(id: str, grant_id: str, session: Db, principal: Me) -> Response:
+    """The owner removes one grant: its subject is answered 404 at the next request."""
+    head = await person_artifacts.owned_head(session, principal, id)
+    await artifact_grants.unshare(session, head, principal, grant_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/artifacts/{id}/publish", response_model=ArtifactHeadDto, operation_id="publishArtifact")
+async def publish_artifact(id: str, body: ArtifactPublish, session: Db, principal: Me) -> ArtifactHeadDto:
+    """The owner chooses the version the readers read (ADR 0295 §9): a version written after sharing is
+    the owner's alone until then. With `source_version`, a version of the ticket's output the artifact was
+    copied from is copied first (S95-11): 403 (`source_not_readable`) once the owner no longer reads it."""
+    head = await person_artifacts.owned_head(session, principal, id)
+    if body.source_version is not None:
+        await shared_outputs.publish_version(
+            session,
+            object_store(),
+            principal,
+            head.id,
+            body.source_version,
+            confirm_restricted=body.confirm_restricted,
+        )
+    elif body.version is not None:
+        await artifact_grants.publish(
+            session, head, principal, version=body.version, confirm_restricted=body.confirm_restricted
+        )
+    return await _owned_dto(session, principal, await person_artifacts.shown(session, head))
+
+
 @router.get("/artifacts/{id}/versions/{version}", response_model=Artifact, operation_id="getArtifactVersion")
 async def get_artifact_version(id: str, version: int, session: Db, principal: Me) -> Artifact:
-    """One revision, without its content."""
-    head = await person_artifacts.readable_head(session, principal, id)
-    return to_contract(await person_artifacts.revision_of(session, head, version))
+    """One revision, without its content: what it is, who produced it, what it was made from and whether it
+    is restricted (ADR 0295 §10). A reader reads the published version only, without its discussion."""
+    opened = await person_artifacts.readable_head(session, principal, id)
+    row = await person_artifacts.revision_for(session, opened, version)
+    return to_contract(row) if opened.is_owner else _as_read(row)
 
 
 @router.get("/artifacts/{id}/versions/{version}/content", operation_id="getArtifactVersionContent")
@@ -96,11 +353,33 @@ async def get_artifact_version_content(
     download: Annotated[bool, Query(description="attachment rather than inline")] = False,
 ) -> Response:
     """The bytes of a revision, served with its media type once their digest is checked again: content
-    altered behind the platform is refused (409), never served."""
-    head = await person_artifacts.readable_head(session, principal, id)
-    row = await person_artifacts.revision_of(session, head, version)
+    altered behind the platform is refused (409), never served. A reader: the published version only."""
+    opened = await person_artifacts.readable_head(session, principal, id)
+    row = await person_artifacts.revision_for(session, opened, version)
     data = await content_or_conflict(object_store(), row)
     return Response(content=data, media_type=row.media_type, headers=content_headers(row, download=download))
+
+
+@router.post(
+    "/artifacts/{id}/versions/{version}/page", response_model=PageAddress, operation_id="openArtifactPage"
+)
+async def open_artifact_page(
+    id: str, version: int, request: Request, session: Db, principal: Me, settings: Config
+) -> PageAddress:
+    """The address the console frames this revision at, for five minutes and this browser session (ADR 0301
+    point 6), or why it does not run (`code`). A reader: the published version only."""
+    opened = await person_artifacts.readable_head(session, principal, id)
+    row = await person_artifacts.revision_for(session, opened, version)
+    address = await artifact_pages.ask(
+        session,
+        principal,
+        row,
+        org_id=opened.head.org_id,
+        holder_id=opened.head.id,
+        console=await console_of(request, settings),
+        item=await person_artifacts.copied_from(session, opened),
+    )
+    return PageAddress(url=address.url, expires_at=address.expires_at)
 
 
 @router.get(
@@ -121,33 +400,33 @@ async def export_artifact_version(
 ) -> Response:
     """A Markdown revision as a file (ADR 0295 §4): a pptx, a docx or an xlsx laid out from it, or `md`, the
     source itself. Always a download. Rendered on demand and kept in this process's memory for a short while,
-    never stored: who reads the head is decided before the cache is looked at."""
-    head = await person_artifacts.readable_head(session, principal, id)
-    row = await person_artifacts.revision_of(session, head, version)
-    if row.type != "markdown":
-        raise unprocessable(
-            f"only a `markdown` revision is exported; this one is `{row.type}`: download its content"
-        )
-    markdown = (await content_or_conflict(object_store(), row)).decode("utf-8")
-    chosen = artifact_exports.format_for(head.layout, format)
-    title = head.title or head.name
-    try:
-        data = await artifact_exports.export(
-            markdown,
-            row.digest,
-            chosen,
-            title=title,
-            accent=await artifact_exports.accent_of(session, head.org_id),
-        )
-    except DocumentError as refusal:
-        raise unprocessable(f"this version cannot be exported to {chosen}: {refusal}") from refusal
+    never stored: who reads the head is decided before the cache is looked at, at every request, so a
+    reader whose grant was removed is answered 404 whatever the cache holds. A reader: the published
+    version only."""
+    opened = await person_artifacts.readable_head(session, principal, id)
+    row = await person_artifacts.revision_for(session, opened, version)
+    if row.type in artifact_pages.TYPES:
+        # Its `md` is its source, whatever its layout; no Office file is laid out from it (ADR 0301 point 12).
+        if format not in {None, "md"}:
+            raise unprocessable(
+                f"a page or a diagram is not exported to {format}: its only export is its source (`md`)"
+            )
+        source = await content_or_conflict(object_store(), row)
+        return _a_download(row, source, f"{opened.title}.{EXTENSIONS[row.type]}", "text/plain; charset=utf-8")
+    # A reader's file is named and laid out as the published version was, not as the head is now.
+    chosen = artifact_exports.format_for(opened.layout, format)
+    served = await artifact_exports.download(session, object_store(), row, chosen, title=opened.title)
+    return Response(content=served.data, media_type=served.media_type, headers=served.headers)
+
+
+def _a_download(row: ArtifactRecord, data: bytes, filename: str, media_type: str) -> Response:
+    """Never a page of this origin: an export is saved, or read by the console's own viewers."""
     sandboxed = content_headers(row, download=True)
     return Response(
         content=data,
-        media_type=artifact_exports.media_type_of(chosen),
+        media_type=media_type,
         headers={
-            # Never a page of this origin: an export is saved, or read by the console's own viewers.
-            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(f'{title}.{chosen}', safe='')}",
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename, safe='')}",
             "X-Content-Type-Options": sandboxed["X-Content-Type-Options"],
             "Content-Security-Policy": sandboxed["Content-Security-Policy"],
         },

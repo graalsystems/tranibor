@@ -54,7 +54,7 @@ const isKey = (key: string): key is MessageKey => Object.prototype.hasOwnPropert
  * page) has no key, and a key this console does not know (a newer server) or a journal row written before
  * the keys falls back to `title`, in English.
  */
-export function sourceTitle(source: AgentSource, t: Translate): string {
+export function sourceTitle(source: Pick<AgentSource, "title" | "title_key" | "params">, t: Translate): string {
   const key = source.title_key;
   if (!key || !isKey(key)) return source.title;
   const params = { ...(source.params ?? {}) };

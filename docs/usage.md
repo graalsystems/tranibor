@@ -27,10 +27,14 @@ without one.
 The field at the top of every page (**Search or ask…**), **Ctrl+K** (**Cmd+K** on a Mac) or **/** outside a
 text field open the search: a large box over the page, which does not move under it. Typing finds, grouped
 by kind, the console's pages (and the administration's, for an organisation administrator) and what the
-organisation holds that you may open: projects, work items, agents, assistants, workflows, skills, knowledge
-bases, connectors and MCP servers, and members for those who read the members list. Each kind follows the
-rule of its own list: the search never shows what the list would not (ADR 0266). The match is on names,
-keys and titles; a document's content is what **Ask** and the knowledge search answer.
+organisation holds that you may open: projects, work items, your artifacts, agents, assistants, workflows,
+skills, knowledge bases, connectors and MCP servers, and members for those who read the members list. Each
+kind follows the rule of its own list: the search never shows what the list would not (ADR 0266). The match is
+on names, keys and titles; a document's content is what **Ask** and the knowledge search answer.
+
+The artifacts found are those of your **Artifacts** page: the ones you kept, by their title, and the ones
+shared with you, by the title they were published under, with the name of who shared them. Nobody finds an
+artifact that is neither theirs nor shared with them, an administrator included.
 
 **↑** and **↓** move, **Enter** opens the result, **Esc** closes. The first line, *Ask the assistant: "…"*,
 opens a new discussion about the page you are on with your words as its first question (**Ctrl+Enter**
@@ -1324,6 +1328,14 @@ value written in `outputs` under the same name does not stand for it. The types 
 `gif`, `webp`, `svg`, `mp4`, `webm`, `file`, `diff`, `keyvalue`, `level` and `metric`; the validator
 refuses an unknown type, a type for an output `outputs:` does not declare, and a name that cannot be a
 file name. A `level` or a `metric` is declared in `artifacts:`, below, which holds its scale or its unit.
+
+**Publish an output to an audience** ([ADR 0295](adr/0295-an-artifact-belongs-to-a-work-item-or-to-a-person-keeps-its-source-and-is-shared-by-grant.md) §14).
+`publish: { report: { to: [project, organisation, { group: finance-readers }] } }` on a transition shares the
+output once the step is accepted, or, on a person's transition, once they approved. It is a by-hand share made by
+the workflow in a person's name, so whoever publishes the workflow names only audiences they could share with
+themselves (422 `publish.*`; a machine account and a template name only `project`), and each step asks again for
+the person it acts for. What is not published, and why, is on the ticket's timeline and in the event
+`tranibor.workitem.output_not_published`; it never fails the step. [Every rule](site/reference/workflow-yaml.md#publish).
 
 **What a value is, and where it is seen** ([ADR 0129](adr/0129-an-artifact-says-how-it-is-shown.md)).
 A workflow's top-level `artifacts:` block says, once per output name, what a value is and where it
@@ -4887,7 +4899,8 @@ proposes to remember appears as a card to confirm or reject. When a source needs
 answer carries a *Connect* link. *Memory, accounts and tasks* (one page per assistant) holds:
 
 - *Memory*: what the assistant remembers, per space and per subject; confirm, reject, pin, delete, forget a
-  space, export it, or erase everything about you;
+  space, export it, or erase everything about you (the artifacts the assistant wrote for you too, kept and
+  shared ones included, and the outputs of tickets you shared, whichever assistant you ask);
 - *Connected accounts*: connect through the source's own consent page, or revoke;
 - *Tasks*: subscribe to a task on a cron and a time zone, run it now, pause or unsubscribe;
 - *Inbox*: what your tasks delivered;

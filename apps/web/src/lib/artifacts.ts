@@ -147,6 +147,26 @@ export function filenameOf(artifact: Pick<Artifact, "name" | "type">): string {
   return `${artifact.name}.${extension}`;
 }
 
+/**
+ * The formats a Markdown revision is exported to (ADR 0295 §4), whoever holds it: a person's artifact (S95-03,
+ * `GET /artifacts/{id}/versions/{version}/export`) and a work item's (S95-13,
+ * `GET /work-items/{id}/artifacts/{ref}/export`).
+ */
+export type ExportFormat = "pptx" | "docx" | "xlsx" | "md";
+
+/** The Office files a work item's Markdown output is exported to; its source is the Download beside them. */
+export const OFFICE_FORMATS = ["docx", "pptx", "xlsx"] as const satisfies readonly ExportFormat[];
+
+/** Whether a revision of a work item is exported: only Markdown is a source the API lays out. */
+export const exportable = (artifact: Pick<Artifact, "type">): boolean => artifact.type === "markdown";
+
+/** The name an export is saved under, before its format: the artifact's, without its own extension (`artifact_exports.title_of`). */
+export function exportNameOf(artifact: Pick<Artifact, "name" | "type">): string {
+  const extension = EXTENSIONS[artifact.type];
+  if (!extension || !artifact.name.toLowerCase().endsWith(`.${extension}`)) return artifact.name;
+  return artifact.name.slice(0, -extension.length - 1);
+}
+
 export function humanSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;

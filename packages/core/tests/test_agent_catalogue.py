@@ -24,7 +24,7 @@ RECORDED_DIGESTS = {
     # search result and that a page the discussion may not open was never tried) and by the fix of live
     # finding 2026-12-12 (a restricted read closes the web even when the tools are still offered) and by
     # S95-03 (its "Documents you write" section: `write_artifact` and `edit_artifact`, ADR 0295 §5).
-    "ask": "sha256:f889555d27defa136f081f32ea24d74104409097d4ba4e1c0ad26579cce93436",
+    "ask": "sha256:b049f311e5129e8d5fdf0a788315fe6376536009225ddae487470b622fd25371",
     # The research task's four agents, born in plugins/ask 0.2.0 (S63-76, ADR 0239).
     "research-offline-gatherer": "sha256:70719db1fe6af91476849d8824d896f2f792f72aa43dae53328c56c4c49f3609",
     "research-planner": "sha256:2a85e49d818f7b3a5d1804fed9b56a51d1d0824b2a8ede6c4c6ff93d5c7b6bc8",

@@ -111,6 +111,24 @@ def _holds(principal: Principal, org: str, grant: Any) -> bool:
     return False
 
 
+def subjects_of(principal: Principal, org: str) -> frozenset[tuple[str, str]]:
+    """Every (subject type, subject) a grant may name that this person holds in `org`: `_holds`, enumerated,
+    for a caller that looks grants up by their subject instead of testing them one by one (the artifacts
+    shared with a person, ADR 0295 §8). A user is named by their id, or by their address in lower case
+    (which `_holds` compares without its case); a group as `groups_for_org` carries it; a project by its
+    slug, for a member of the project.
+
+    `apps/api/tests/test_knowledge_rights.py::test_the_subjects_a_person_holds_are_the_grants_they_hold`
+    holds the two together."""
+    held = {("user", principal.user_id)} if principal.user_id else set()
+    if principal.email:
+        held.add(("user", principal.email.lower()))
+    held |= {("group", group) for group in groups_for_org(principal.groups, org)}
+    prefix = f"{org}/"
+    held |= {("project", key[len(prefix) :]) for key in principal.project_roles if key.startswith(prefix)}
+    return frozenset(held)
+
+
 def role_of(principal: Principal, org: str, base: Any, grants: Iterable[Any] = ()) -> str | None:
     """The best role the caller holds on this base, or None for a plain reader through the reach.
 

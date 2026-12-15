@@ -20,7 +20,9 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
+from tranibor_adapters.fakes import FakeObjectStore
 
+from .kits.artifact_pages import a_runs_output, page_store  # noqa: F401
 from .kits.conversations import _open, _record
 from .kits.synthetic_installation import synthetic_installation  # noqa: F401
 from .kits.web_in_conversation import (  # noqa: F401
@@ -456,6 +458,38 @@ async def test_reading_a_marked_work_item_through_the_real_reader_withdraws_the_
     assert "web_search is withdrawn" in _tool_results(upstream)[-1]
     assert backend.calls == []
     assert (await _record(conversation)).context["tainted_by"] == "marked_work_item"
+
+
+@pytest.mark.parametrize("sent_by", ["person:u1", "a2a:t1", None])
+async def test_a_file_handed_to_a_work_item_withdraws_the_web_as_one_dropped_in_the_discussion_does(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,
+    backend: Any,
+    page_store: FakeObjectStore,
+    sent_by: str | None,
+) -> None:
+    """`read_artifact` serves it like any artifact of the work item; a step's own output leaves the web."""
+    from sqlalchemy import update
+    from tranibor_api.db.models import ArtifactRecord
+    from tranibor_api.db.session import session_scope
+
+    conversation = await _conversation(client, admin)
+    item = await _marked_item(project["id"], "REC-14", None)
+    await a_runs_output(page_store, project, {"id": item}, name="brief", type_="markdown", data=b"# Brief")
+    if sent_by is not None:
+        async with session_scope(orgs="*") as session:
+            await session.execute(update(ArtifactRecord).values(run_id=sent_by))
+    upstream.model.call("platform_read_artifact", {"work_item": item, "name": "brief"}).call(
+        "web_search", {"query": QUERY}
+    ).say("Done.")
+    await _turn(client, conversation)
+    assert "# Brief" in _tool_results(upstream)[0], "the file was really read"
+    withdrawn = "web_search is withdrawn" in _tool_results(upstream)[-1]
+    assert withdrawn is (sent_by is not None) and len(backend.calls) == (0 if withdrawn else 1)
+    tainted_by = (await _record(conversation)).context.get("tainted_by")
+    assert tainted_by == ("discussion_file" if withdrawn else None)
 
 
 async def test_reading_an_unmarked_work_item_leaves_the_web_offered(

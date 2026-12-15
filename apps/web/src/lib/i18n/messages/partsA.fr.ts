@@ -48,6 +48,10 @@ export const partsA: Record<keyof typeof english, string> = {
   "partsA.artifacts.tabs": "artefacts", // lang: fr-ok
   "partsA.artifacts.revision": "révision", // lang: fr-ok
   "partsA.artifacts.download": "télécharger {filename}", // lang: fr-ok
+  "partsA.artifacts.export": "Exporter {name} vers {format}", // lang: fr-ok
+  "partsA.artifacts.exportFormat.docx": "Word",
+  "partsA.artifacts.exportFormat.pptx": "PowerPoint",
+  "partsA.artifacts.exportFormat.xlsx": "Excel",
   "partsA.artifacts.producedBy": "Produit par", // lang: fr-ok
   "partsA.artifacts.aStep": "une étape", // lang: fr-ok
   "partsA.artifacts.readBy": "lu par", // lang: fr-ok
