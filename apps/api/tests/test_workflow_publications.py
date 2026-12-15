@@ -948,6 +948,24 @@ async def test_a_workflow_publishes_to_whom_its_author_could_share_with(
     assert (await _save(guest, slug, "project"))[0] == 200
 
 
+async def test_an_audience_an_extension_refuses_is_refused_when_the_workflow_is_saved(
+    client: AsyncClient, enter: Enter, ticket: Ticket
+) -> None:
+    from tranibor_api.extensions import GestureRefused, declare_gesture_check, reset_gesture_checks
+
+    def check(session: Any, request: Any) -> None:
+        if request.target["subject_type"] == "org":
+            raise GestureRefused("not the whole organisation")
+
+    author = await enter(OWNER, org_role="viewer", projects={"billing-api": "project_owner"})
+    declare_gesture_check("artifact.share", "audience", check)
+    try:
+        assert await _save(author, ticket.slug, "organisation") == (422, ["publish.refused"])
+        assert (await _save(author, ticket.slug, "project"))[0] == 200
+    finally:
+        reset_gesture_checks()
+
+
 async def test_sharing_off_refuses_every_audience_of_a_workflow_and_no_other_workflow(
     enter: Enter, ticket: Ticket
 ) -> None:

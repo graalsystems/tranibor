@@ -14,7 +14,9 @@ every replica; the work is idempotent, so no lock). `retention_loop` is one more
   write (`person_artifacts.purge_orphans`, S95-08): they belong to nothing, and nothing else erases them;
 - the copies of work items' outputs whose owner left the organisation thirty days ago
   (`person_artifacts.purge_left_copies`, S95-11): nobody reads them any more, and
-  where no assistant is installed nobody could erase them.
+  where no assistant is installed nobody could erase them;
+- the artifacts people kept, past the time an extension says their organisation keeps them
+  (`person_artifacts.purge_kept`, S95-17): never without such an extension.
 
 `PURGERS` is where later stories register what else expires (task artifacts, S63-13): each is
 `(session, now) -> rows deleted`.
@@ -167,6 +169,7 @@ async def purge_once(session: AsyncSession, now: datetime | None = None) -> dict
         # After the discussions: a head left by one that just went is not an orphan of this pass.
         "orphan_artifacts": await person_artifacts.purge_orphans(session, object_store, moment),
         "left_copies": await person_artifacts.purge_left_copies(session, object_store, moment),
+        "kept_artifacts": await person_artifacts.purge_kept(session, object_store, moment),
         "memory_facts": await purge_memory(session, moment),
         "profile_versions": await purge_profile_versions(session, moment),
     }

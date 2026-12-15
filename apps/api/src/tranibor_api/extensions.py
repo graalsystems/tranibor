@@ -73,6 +73,8 @@ def reset() -> None:
     _SECTIONS.clear()
     _INSTALLERS.clear()
     _THEME_PROVIDER.clear()
+    _EXPORT_TEMPLATE_PROVIDER.clear()
+    _KEPT_ARTIFACT_RETENTION.clear()
     _PROJECT_FIGURES.clear()
     _READINESS_ITEMS.clear()
     _INBOUND_HOOKS.clear()
@@ -311,6 +313,8 @@ GESTURES = {
     "release.approve": "release, environment",
     # Releasing an agent revision to production or to a canary share (S40-02, ADR 0071).
     "agent.release": "agent, channel, version, kind",
+    # Sharing a person's artifact, or naming who a workflow publishes one to (S95-17, ADR 0295 §15).
+    "artifact.share": "subject_type (user, group, project, org), subject",
 }
 
 
@@ -425,6 +429,55 @@ def declare_theme_provider(provider: Any) -> None:
 
 def theme_provider() -> Any | None:
     return _THEME_PROVIDER[0] if _THEME_PROVIDER else None
+
+
+# ───────────────────────────── the export template provider (S95-17, ADR 0295 §15) ───────────────
+#
+# An artifact is exported to a presentation or a document in the platform's own plain design, with the
+# theme's accent. An extension that holds an organisation's design declares ONE provider:
+# `provider(session, org, format) -> bytes | None` (sync or async), where `org` is the organisation's slug and
+# `format` is `pptx` or `docx`; None keeps the plain design. What it stores has passed
+# `documents.template.check_in_child`.
+
+_EXPORT_TEMPLATE_PROVIDER: list[Any] = []
+
+
+def declare_export_template_provider(provider: Any) -> None:
+    """Called by an extension when it loads. A second declaration stops the start, as for the theme."""
+    if not callable(provider):
+        raise TypeError("an export template provider is a callable (session, org, format) -> bytes | None")
+    if _EXPORT_TEMPLATE_PROVIDER and _EXPORT_TEMPLATE_PROVIDER[0] is not provider:
+        raise RuntimeError("an export template provider is already declared; only one is allowed")
+    if not _EXPORT_TEMPLATE_PROVIDER:
+        _EXPORT_TEMPLATE_PROVIDER.append(provider)
+
+
+def export_template_provider() -> Any | None:
+    return _EXPORT_TEMPLATE_PROVIDER[0] if _EXPORT_TEMPLATE_PROVIDER else None
+
+
+# ───────────────────────────── how long a kept artifact is kept (S95-17, ADR 0295 §15) ──────────
+#
+# A person's artifact that they kept lives until they erase it. An extension that holds an organisation's
+# retention declares ONE provider: `provider(session, org) -> int | None` (sync or async), the days after
+# which the daily pass erases a kept artifact nobody wrote, published or kept again; None keeps them. The
+# core erases (`person_artifacts.purge_kept`), and never sooner than `KEPT_AT_LEAST_DAYS`.
+
+_KEPT_ARTIFACT_RETENTION: list[Any] = []
+
+
+def declare_kept_artifact_retention(provider: Any) -> None:
+    """Called by an extension when it loads. A second declaration stops the start, as for the theme."""
+    if not callable(provider):
+        raise TypeError("a kept artifact retention is a callable (session, org) -> int | None")
+    if _KEPT_ARTIFACT_RETENTION and _KEPT_ARTIFACT_RETENTION[0] is not provider:
+        raise RuntimeError("a kept artifact retention is already declared; only one is allowed")
+    if not _KEPT_ARTIFACT_RETENTION:
+        _KEPT_ARTIFACT_RETENTION.append(provider)
+
+
+def kept_artifact_retention() -> Any | None:
+    return _KEPT_ARTIFACT_RETENTION[0] if _KEPT_ARTIFACT_RETENTION else None
 
 
 # ───────────────────────────── project figures (ADR 0181, round D) ─────────────────────────────

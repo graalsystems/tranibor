@@ -990,8 +990,12 @@ Three hooks in `tranibor_api.edition`, next to the group mapper:
 
 ## Refusing a human gesture from an extension
 
-Three routes consult extension checks **after** the core's rights and **before** acting:
-`project.create`, `workitem.decision` and `release.approve`.
+Some gestures consult extension checks **after** the core's rights and **before** acting; their names are
+`tranibor_api.extensions.GESTURES`: `project.create`, `workitem.decision`, `release.approve`,
+`agent.release` and `artifact.share`. The last one is asked each time a person, or a workflow for them,
+shares an artifact, and when a workflow that names a group or the organisation in `publish` is saved; its
+target says whom (`subject_type`: `user`, `group`, `project` or `org`, and `subject`). It does not stop the
+reads of what was shared before.
 
 ```python
 from tranibor_api.extensions import GestureRefused, declare_gesture_check
@@ -1008,6 +1012,26 @@ def register_extension() -> None:
 The nature picks the answer: `forbidden` → 403, `conflict` → 409, `reauth` → 401 pointing at
 `/api/v1/auth/login?reauth=1`. A check can only refuse more than the core; an exception other
 than `GestureRefused` propagates. `apps/api/tests/test_gesture_checks.py` proves the three routes.
+
+## What an extension decides of people's artifacts
+
+Beside the check `artifact.share` above, two providers (ADR 0295 §15); each is declared once, and a second
+declaration stops the start.
+
+- **`declare_export_template_provider(fn)`**: `fn(session_db, org, format) -> bytes | None`, sync or async,
+  for `pptx` and `docx`. The export is written in that file: its text is dropped, its layouts, styles, header
+  and footer are kept, and the theme's accent only fills the header of a table. A provider that fails, or a
+  file that cannot be used, costs the design and never the export. Before it stores a template, an extension
+  asks `await tranibor_api.documents.template.check_in_child(data, ".pptx", timeout_s=...)`: it raises
+  `DocumentError`, with a sentence to show, for a file that is not a plain `.pptx` or `.docx` (10 MiB at
+  most), that holds a macro or an embedded object, or that links to something outside itself.
+- **`declare_kept_artifact_retention(fn)`**: `fn(session_db, org) -> int | None`, the days an organisation
+  keeps what its people kept, 30 at least. The daily pass erases a kept artifact that nobody wrote,
+  published or kept again for that long, shared or not. `None`, a failure or an answer that is not a number
+  of days erases nothing. Nobody is told before: an extension that sets one says so where it is set.
+
+`apps/api/tests/test_documents_template.py`, `test_person_artifacts_sharing.py` and
+`test_person_artifacts_erasure.py` prove them.
 
 ## Running the API suite on PostgreSQL
 

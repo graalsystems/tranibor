@@ -470,5 +470,6 @@ async def _beyond(
             session, author, organisation, *_subject(audience, organisation, project)
         )
     except ApiError as refusal:
-        return "publish.unknown_group", refusal.detail or "unknown"
+        known = refusal.status_code != 422  # it exists, and a check an extension declares refuses it
+        return "publish.refused" if known else "publish.unknown_group", refusal.detail or "unknown"
     return None

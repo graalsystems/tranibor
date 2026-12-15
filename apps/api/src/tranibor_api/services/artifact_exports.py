@@ -4,7 +4,8 @@
 The artifact is its source: the revision is the Markdown the assistant wrote. A pptx, a docx or an xlsx is
 laid out from it on demand, in a child process (`documents.render_in_child`: nothing fetched, never a
 formula), and `md` is the source itself. An export is a pure function of the revision's digest, the format,
-the title and the theme's accent.
+the title, the theme's accent and the organisation's template, when an extension provides one
+(`extensions.declare_export_template_provider`, S95-17).
 
 It is NEVER stored: no row, no object in the store. What was rendered stays in this process's memory for a
 short while (`ExportCache`: bounded by its total bytes, each entry by its age), so that the preview and the
@@ -21,6 +22,7 @@ so there is one type check, one digest check, one cache and one set of headers.
 from __future__ import annotations
 
 import hashlib
+import inspect
 import time
 from collections import OrderedDict
 from collections.abc import Callable
@@ -35,10 +37,14 @@ from tranibor_contracts import ARTIFACT_TYPES
 from ..config import get_settings
 from ..db.models import ArtifactRecord, Organization
 from ..documents.errors import DocumentError
-from ..documents.render import render_in_child
+from ..documents.render import TEMPLATED, render_in_child
 from ..errors import unprocessable
+from ..extensions import export_template_provider
+from ..logging import get_logger
 from ..theme import effective_tokens, resolve_theme
 from .artifacts import content_headers, content_or_conflict
+
+log = get_logger("tranibor.artifacts.exports")
 
 #: The formats a Markdown revision is exported to.
 FORMATS: Final = ("pptx", "docx", "xlsx", "md")
@@ -58,7 +64,7 @@ RENDERER_VERSION: Final = 1
 CACHE_MAX_BYTES: Final = 64 * 1024 * 1024
 CACHE_TTL_S: Final = 600.0
 
-Key = tuple[str, str, str, str, int]
+Key = tuple[str, str, str, str, str, int]
 
 
 class ExportCache:
@@ -145,7 +151,31 @@ async def accent_of(session: AsyncSession, org_id: str) -> str:
     return str(effective_tokens(theme, "light")["primary"]).lstrip("#").upper()
 
 
-async def export(markdown: str, digest: str, format_: str, *, title: str, accent: str) -> bytes:
+async def template_of(session: AsyncSession, org_id: str, format_: str) -> bytes | None:
+    """The organisation's own template for this format, or None: the platform's plain design. A provider that
+    fails costs the design, never the export."""
+    provider = export_template_provider()
+    if provider is None or f".{format_}" not in TEMPLATED:
+        return None
+    organisation = await session.get(Organization, org_id)
+    if organisation is None:
+        return None
+    try:
+        found = provider(session, organisation.slug, format_)
+        if inspect.isawaitable(found):
+            found = await found
+    except Exception as failure:
+        log.error("export template not provided", org=organisation.slug, format=format_, error=str(failure))
+        return None
+    if found is not None and not isinstance(found, bytes):
+        log.error("export template is not bytes", org=organisation.slug, format=format_)
+        return None
+    return found
+
+
+async def export(
+    markdown: str, digest: str, format_: str, *, title: str, accent: str, template: bytes | None = None
+) -> bytes:
     """The revision of this `digest`, whose text is `markdown`, as a file of `format_`: from the cache when
     this process rendered it a moment ago, else laid out in a child process and kept for the next call.
 
@@ -154,17 +184,24 @@ async def export(markdown: str, digest: str, format_: str, *, title: str, accent
     may read the revision."""
     if format_ == "md":
         return markdown.encode("utf-8")
-    key: Key = (digest, format_, accent, hashlib.sha256(title.encode("utf-8")).hexdigest(), RENDERER_VERSION)
+    named = hashlib.sha256(title.encode("utf-8")).hexdigest()
+    dressed = hashlib.sha256(template).hexdigest() if template is not None else ""
+    key: Key = (digest, format_, accent, named, dressed, RENDERER_VERSION)
     cached = CACHE.get(key)
     if cached is not None:
         return cached
-    data = await render_in_child(
-        markdown,
-        f".{format_}",
-        title=title,
-        accent=accent,
-        timeout_s=get_settings().knowledge_conversion_timeout_s,
-    )
+    timeout_s = get_settings().knowledge_conversion_timeout_s
+    extension = f".{format_}"
+    try:
+        data = await render_in_child(
+            markdown, extension, title=title, accent=accent, timeout_s=timeout_s, template=template
+        )
+    except DocumentError as failure:
+        if template is None:
+            raise
+        # The content or the template: laid out again without it, the content's own refusal is the answer.
+        log.warning("export laid out without its template", format=format_, error=str(failure))
+        data = await render_in_child(markdown, extension, title=title, accent=accent, timeout_s=timeout_s)
     CACHE.put(key, data)
     return data
 
@@ -196,7 +233,12 @@ async def download(
     markdown = (await content_or_conflict(store, row)).decode("utf-8")
     try:
         data = await export(
-            markdown, row.digest, format_, title=title, accent=await accent_of(session, row.org_id)
+            markdown,
+            row.digest,
+            format_,
+            title=title,
+            accent=await accent_of(session, row.org_id),
+            template=await template_of(session, row.org_id, format_),
         )
     except DocumentError as refusal:
         raise unprocessable(f"this version cannot be exported to {format_}: {refusal}") from refusal

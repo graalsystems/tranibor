@@ -286,7 +286,11 @@ Claude in its public documentation):
 15. **Editions.** Everything above is in the core, for its one organisation. The enterprise layer may add,
     through the existing seams and with no licence check: a retention for kept artifacts, who may share with
     the whole organisation, corporate templates for exports, and any door that reaches outside the
-    organisation.
+    organisation. The seams (S95-17): the gesture check `artifact.share`, asked of every share and of the
+    audience a saved workflow names, which can only refuse more than the core; a template provider, whose
+    file dresses an export and costs only the design when it fails; a retention provider, which says a number
+    of days (30 at least) and erases nothing itself. A refusal does not reach back: what was shared before
+    the check stays shared.
 
 ## Not decided here
 

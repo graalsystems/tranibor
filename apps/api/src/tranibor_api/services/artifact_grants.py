@@ -73,6 +73,7 @@ from ..db.models import (
 from ..db.models.artifact_sharing import SUBJECT_TYPES, VIEWER
 from ..db.session import in_platform_scope
 from ..errors import ApiError, conflict, not_found, unprocessable
+from ..extensions import GestureRequest, check_gesture
 from ..rbac import Permission, Principal
 from ..tenant_host import org_base_url
 from . import (
@@ -261,6 +262,21 @@ async def _member(session: AsyncSession, organisation: Organization, subject: st
 
 
 async def _checked_subject(
+    session: AsyncSession,
+    principal: Principal,
+    organisation: Organization,
+    subject_type: str,
+    subject: str | None,
+) -> tuple[str, str]:
+    """The (type, subject) to store (`_known_subject`), once every check an extension declares on the gesture
+    `artifact.share` let it: asked of what exists only, so that a refusal tells nothing the 422 hides."""
+    kind, named = await _known_subject(session, principal, organisation, subject_type, subject)
+    target = {"subject_type": kind, "subject": organisation.slug if kind == "org" else named}
+    await check_gesture(session, GestureRequest("artifact.share", organisation.slug, principal, target))
+    return kind, named
+
+
+async def _known_subject(
     session: AsyncSession,
     principal: Principal,
     organisation: Organization,

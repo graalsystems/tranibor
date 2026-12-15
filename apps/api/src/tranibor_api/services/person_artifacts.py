@@ -50,12 +50,14 @@ A COPY of a work item's output belongs to no installation: the erasure by user t
 holds in the organisation, whichever assistant it is asked of, and the erasure by subject the copies of the
 work items whose reads were about the subject, whoever holds them.
 `purge_orphans` is the retention's: a head nobody kept whose discussion is gone belongs to nothing, and goes;
-so is `purge_left_copies`: a copy whose owner left the organisation thirty days ago.
+so is `purge_left_copies`: a copy whose owner left the organisation thirty days ago. `purge_kept` is the
+organisation's: what people kept goes after the time an extension says, and never without one (S95-17).
 Every erasure deletes the bytes first and the rows after, and deletes nothing when the object store refuses.
 """
 
 from __future__ import annotations
 
+import inspect
 import re
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
@@ -96,6 +98,7 @@ from ..db.models import (
 )
 from ..db.session import in_platform_scope, name_the_subjects
 from ..errors import ApiError, conflict, not_found, upstream
+from ..extensions import kept_artifact_retention
 from ..keyset import keyset_page
 from ..logging import get_logger
 from ..rbac import Principal
@@ -131,6 +134,8 @@ SEARCH_SCAN = 200
 #: long after its owner left the organisation it erases a copy: the retention of a discussion that names none
 #: (`conversation_turns.DEFAULT_RETENTION_DAYS`).
 ORPHAN_AFTER_DAYS = 30
+#: The shortest time an extension may say an organisation keeps what people kept (`purge_kept`).
+KEPT_AT_LEAST_DAYS = 30
 #: How many such heads one pass of the retention erases.
 ORPHAN_BATCH = 500
 #: Why an erasure by subject erased: its audit rows name no artifact.
@@ -1965,6 +1970,67 @@ async def purge_orphans(
         ).scalars()
     )
     return await _purge(session, store_of(), heads) if heads else 0
+
+
+async def purge_kept(
+    session: AsyncSession, store_of: Callable[[], ObjectStore], now: datetime, *, batch: int = ORPHAN_BATCH
+) -> int:
+    """Erases what people kept and nobody touched for the time their organisation keeps it; how many went.
+    The retention loop's, at the platform scope (S95-17, ADR 0295 §15).
+
+    The core keeps such an artifact until its owner erases it: without a provider
+    (`extensions.declare_kept_artifact_retention`), or where it answers nothing, this does nothing. The time
+    runs from the last write, publication or keeping, whichever came last, so keeping it again starts it
+    anew. It is a retention: an artifact that is shared goes too, and its readers with it. An answer that is
+    not a number of days, or is under `KEPT_AT_LEAST_DAYS`, erases nothing, and neither does a provider that
+    fails: what cannot be read deletes nothing."""
+    provider = kept_artifact_retention()
+    if provider is None:
+        return 0
+    organisations = await session.execute(
+        select(Organization.id, Organization.slug)
+        .where(exists().where(ArtifactHead.org_id == Organization.id, ArtifactHead.kept_at.is_not(None)))
+        .order_by(Organization.slug)
+    )
+    erased = 0
+    for org_id, slug in organisations.tuples().all():
+        days = await _days_kept(provider, session, slug)
+        if days is None:
+            continue
+        before = now - timedelta(days=days)
+        found = await session.execute(
+            select(ArtifactHead)
+            .where(
+                ArtifactHead.org_id == org_id,
+                ArtifactHead.kept_at < before,
+                ArtifactHead.updated_at < before,
+                or_(ArtifactHead.published_at.is_(None), ArtifactHead.published_at < before),
+            )
+            .order_by(ArtifactHead.updated_at, ArtifactHead.id)
+            .limit(batch)
+            .with_for_update(skip_locked=True)
+        )
+        heads = list(found.scalars())
+        erased += await _purge(session, store_of(), heads) if heads else 0
+    return erased
+
+
+async def _days_kept(provider: Any, session: AsyncSession, org: str) -> int | None:
+    """The days this organisation keeps what people kept, or None: for ever."""
+    try:
+        async with session.begin_nested():
+            days = provider(session, org)
+            if inspect.isawaitable(days):
+                days = await days
+    except Exception as failure:
+        log.error("person_artifacts.retention_not_provided", org=org, error=str(failure)[:200])
+        return None
+    if days is None:
+        return None
+    if isinstance(days, bool) or not isinstance(days, int) or days < KEPT_AT_LEAST_DAYS:
+        log.error("person_artifacts.retention_refused", org=org, days=str(days)[:40])
+        return None
+    return days
 
 
 async def copies_held_for_their_owner(session: AsyncSession, org_id: str, user_id: str) -> list[str]:

@@ -139,6 +139,7 @@ When a workflow is refused, `errors` lists each problem with its `code`, `line` 
 | `publish.personal_space` | a personal space has no member to share with |
 | `publish.author` | only a person with a role in the organisation names a group or the organisation: a machine account and a template name `project` alone |
 | `publish.unknown_group` | the group does not exist, or you could not share with it yourself |
+| `publish.refused` | your organisation does not let you share with this audience; the message says why |
 | `policy.*` | a policy setting the platform does not enforce (a warning) |
 
 Other codes you may meet: `skill.slug_reserved` (a reserved skill name), `agent_incomplete` (an agent

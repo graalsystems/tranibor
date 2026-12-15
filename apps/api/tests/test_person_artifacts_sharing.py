@@ -1931,3 +1931,47 @@ async def test_a_notice_is_not_delivered_for_an_artifact_the_person_no_longer_re
     assert (counts["sent"], counts["moot"], sent) == (0, 1, [])
     (notice,) = await _notices()
     assert notice.status == "moot"
+
+
+# ───────────────────────────── a check an extension declares (S95-17, ADR 0295 §15) ─────────────────────────
+
+
+@pytest.fixture
+def not_everyone() -> Iterator[list[Any]]:
+    """An extension that lets nobody share with the whole organisation; the gestures it was asked about."""
+    from tranibor_api.extensions import GestureRefused, declare_gesture_check, reset_gesture_checks
+
+    asked: list[Any] = []
+
+    def check(session: Any, request: Any) -> None:
+        asked.append((request.org, request.principal.email, dict(request.target)))
+        if request.target["subject_type"] == "org":
+            raise GestureRefused("only an administrator shares with the whole organisation")
+
+    declare_gesture_check("artifact.share", "audience", check)
+    yield asked
+    reset_gesture_checks()
+
+
+async def test_an_extension_refuses_an_audience_and_nothing_is_shared(
+    enter: Enter, store: FakeObjectStore, not_everyone: list[Any]
+) -> None:
+    owner, reader = await enter(OWNER), await enter(READER)
+    head = await _plan(store)
+    refused = await _share(owner, head, "org")
+    assert refused.status_code == 403
+    assert refused.json()["detail"] == "audience: only an administrator shares with the whole organisation"
+    assert (await owner.get(f"{API}/artifacts/{head}/grants")).json()["grants"] == []
+    assert (await _head_row(head)).published_version is None and await _audited("artifact.share") == []
+    assert (await reader.get(f"{API}/artifacts/{head}")).status_code == 404
+    # Another audience is the check's to let through, and it is told whom by the subject that is stored.
+    await _shared_with(owner, head, READER)
+    assert (await reader.get(f"{API}/artifacts/{head}")).status_code == 200
+    user_id = await _user_id(READER)
+    assert not_everyone == [
+        ("northwind", OWNER, {"subject_type": "org", "subject": "northwind"}),
+        ("northwind", OWNER, {"subject_type": "user", "subject": user_id}),
+    ]
+    # A subject that does not exist is refused before the check hears of it.
+    assert (await _share(owner, head, subject="nobody@northwind.dev")).status_code == 422
+    assert len(not_everyone) == 2

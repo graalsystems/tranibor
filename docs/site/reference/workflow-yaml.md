@@ -538,7 +538,7 @@ Each problem has a code, a line and a column. The most frequent:
 | `workflow.no_diff_gate_at_merge` | a transition that merges with no gate read on the diff (a warning) |
 | `workflow.run_scope_on_system_step` | `scope_respected` without `over: work_item` on a transition the platform takes (a warning) |
 | `publish.undeclared`, `publish.type` | `publish` names an output the step does not produce, or one whose type is not shared |
-| `publish.sharing_off`, `publish.author`, `publish.unknown_group` | an audience whoever publishes the workflow could not share with by hand |
+| `publish.sharing_off`, `publish.author`, `publish.unknown_group`, `publish.refused` | an audience whoever publishes the workflow could not share with by hand |
 | `gate.scope_over_unknown` | an `over` of `scope_respected` that is not `work_item` |
 
 The complete list is in [Error codes](errors.md#workflow-validation).

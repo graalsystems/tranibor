@@ -9515,3 +9515,16 @@ stories:
       - "The caller's own are those the Artifacts page lists: one they did not keep is in its discussion, and not found here"
       - "A title the owner wrote after publishing is not found by a reader, and an artifact with no grant is absent for everyone else, an administrator included"
       - "A result opens the artifact's page"
+
+  - id: S95-17
+    title: "feat(api): an extension says who may share, what an export looks like and how long a kept artifact is kept"
+    stream: S95
+    sprint: 4
+    priority: 3
+    size: S
+    depends_on: [S95-12, S95-13]
+    acceptance:
+      - "An extension's check refuses a share with an audience, by hand and in a saved workflow, and nothing is shared"
+      - "An export is written in the presentation or the document an extension provides, without any of its text"
+      - "A template that holds a macro or an embedded object, or that links outside itself, is refused before it is stored"
+      - "What a person kept is erased after the number of days an extension says, and never without one"

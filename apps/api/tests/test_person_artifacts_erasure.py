@@ -990,3 +990,73 @@ async def test_the_retention_erases_an_artifact_nobody_kept_whose_discussion_is_
     assert _files(store) == sorted([recent, kept, alive])
     async with session_scope(orgs=ALL_ORGS) as session:
         assert (await purge_once(session))["orphan_artifacts"] == 0
+
+
+# ───────────────────────── the retention an extension says (S95-17, ADR 0295 §15) ─────────────────────────
+
+
+async def _kept_for_so_long(client: AsyncClient, store: Refusing) -> None:
+    from tranibor_api import extensions
+    from tranibor_api.db.models import ArtifactHead
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+    from tranibor_api.services.assistant_retention import purge_once
+
+    discussion = await _open(await _assistant(client))
+    names = ("old", "written", "published", "kept-again", "held", "unkept")
+    heads = {name: await _discussion_artifact(store, discussion, name.encode(), name=name) for name in names}
+    long_ago, lately = utcnow() - timedelta(days=100), utcnow() - timedelta(days=80)
+    aged = {"kept_at": long_ago, "updated_at": long_ago, "published_at": long_ago}
+    moved = {
+        "written": {"updated_at": lately},
+        "published": {"published_at": lately},
+        "kept-again": {"kept_at": lately},
+        "unkept": {"kept_at": None},
+    }
+    async with session_scope(orgs="*") as session:
+        for name, head in heads.items():
+            values = {**aged, **moved.get(name, {})}
+            await session.execute(update(ArtifactHead).where(ArtifactHead.id == head).values(**values))
+
+    async def one_pass() -> int:
+        async with session_scope(orgs=ALL_ORGS) as session:
+            return (await purge_once(session))["kept_artifacts"]
+
+    assert await one_pass() == 0, "without an extension, what is kept is kept"
+    answer: dict[str, Any] = {}
+
+    async def provider(session: Any, org: str) -> Any:
+        assert org == "northwind"
+        if isinstance(answer["days"], Exception):
+            raise answer["days"]
+        return answer["days"]
+
+    extensions.declare_kept_artifact_retention(provider)
+    try:
+        for wrong in (None, 101, 29, 0, -5, True, "90", RuntimeError("down")):
+            answer["days"] = wrong
+            assert await one_pass() == 0, wrong
+        answer["days"], store.refused = 90, heads["held"]
+        assert await one_pass() == 1
+        assert await _heads() == _files(store) == sorted(set(heads.values()) - {heads["old"]})
+        (erased,) = await _audited("artifact.erase")
+        assert (erased.target_id, erased.payload["why"]) == (heads["old"], "retention")
+        store.refused = None
+        assert await one_pass() == 1, "the next pass tries again"
+        answer["days"] = 30
+        assert await one_pass() == 3 and await _heads() == [heads["unkept"]], "its discussion's, not kept"
+    finally:
+        extensions.reset()
+
+
+async def test_what_people_kept_goes_after_the_time_an_extension_says(
+    client: AsyncClient, admin: str, upstream: Upstream, offline: Path, store: Refusing
+) -> None:
+    await _kept_for_so_long(client, store)
+
+
+@without_postgres
+@pytest.mark.usefixtures("on_postgres")
+async def test_what_people_kept_goes_after_the_time_an_extension_says_under_row_level_security(
+    client: AsyncClient, admin: str, upstream: Upstream, offline: Path, store: Refusing
+) -> None:
+    await _kept_for_so_long(client, store)

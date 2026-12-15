@@ -10,6 +10,7 @@ from docx import Document
 from docx.shared import Pt, RGBColor
 
 from .blocks import Block, Run
+from .template import open_template
 
 
 def _write(paragraph: Any, runs: list[Run], *, bold: bool = False) -> None:
@@ -27,30 +28,63 @@ def _list_style(block: Block) -> str:
     return f"{name} {depth + 1}" if depth else name
 
 
-def write(blocks: list[Block], title: str, accent: str) -> bytes:
+def _styled(document: Any, name: str) -> str | None:
+    """The style of this name, or None when a template has none: the paragraph keeps the normal style."""
+    return name if name in document.styles else None
+
+
+def _opened(template: bytes | None, accent: str) -> Any:
+    """The document to write in: the library's plain one in the accent, or the organisation's own, emptied of
+    its text, whose styles, margins, header and footer are left as they are."""
+    if template is not None:
+        document = open_template(template, ".docx", Document)
+        body = document.element.body
+        for element in list(body):
+            if not element.tag.endswith("}sectPr"):
+                body.remove(element)
+        return document
     document = Document()
-    document.core_properties.title = title
-    document.core_properties.author = ""
-    document.core_properties.comments = ""
     document.styles["Normal"].font.name = "Calibri"
     document.styles["Normal"].font.size = Pt(11)
     for level in range(1, 4):
         document.styles[f"Heading {level}"].font.color.rgb = RGBColor.from_string(accent)
+    return document
+
+
+def _bullet(document: Any, block: Block) -> None:
+    style = _styled(document, _list_style(block))
+    if style is not None:
+        _write(document.add_paragraph(style=style), block.runs)
+    else:
+        _hanging(document, "•", block)
+
+
+def _hanging(document: Any, mark: str, block: Block) -> None:
+    paragraph = document.add_paragraph()
+    paragraph.paragraph_format.left_indent = Pt(18 * (block.level + 1))
+    paragraph.paragraph_format.first_line_indent = Pt(-18)
+    paragraph.paragraph_format.tab_stops.add_tab_stop(Pt(18 * (block.level + 1)))
+    _write(paragraph, [Run(f"{mark}\t"), *block.runs])
+
+
+def write(blocks: list[Block], title: str, accent: str, template: bytes | None = None) -> bytes:
+    document = _opened(template, accent)
+    document.core_properties.title = title
+    document.core_properties.author = ""
+    document.core_properties.last_modified_by = ""
+    document.core_properties.comments = ""
     for block in blocks:
         if block.kind == "heading":
-            _write(document.add_heading(level=block.level), block.runs)
+            style = _styled(document, f"Heading {block.level}")
+            _write(document.add_paragraph(style=style), block.runs, bold=style is None)
         elif block.kind == "item" and block.number is not None:
             # The number is written, not left to Word: its numbered style goes on counting from one list to
             # next, and the text may refer to "point 2".
-            paragraph = document.add_paragraph()
-            paragraph.paragraph_format.left_indent = Pt(18 * (block.level + 1))
-            paragraph.paragraph_format.first_line_indent = Pt(-18)
-            paragraph.paragraph_format.tab_stops.add_tab_stop(Pt(18 * (block.level + 1)))
-            _write(paragraph, [Run(f"{block.number}.\t"), *block.runs])
+            _hanging(document, f"{block.number}.", block)
         elif block.kind == "item":
-            _write(document.add_paragraph(style=_list_style(block)), block.runs)
+            _bullet(document, block)
         elif block.kind == "quote":
-            _write(document.add_paragraph(style="Intense Quote"), block.runs)
+            _write(document.add_paragraph(style=_styled(document, "Intense Quote")), block.runs)
         elif block.kind == "table":
             _table(document, block)
         else:
@@ -64,7 +98,7 @@ def _table(document: Any, block: Block) -> None:
     columns = max((len(row) for row in block.rows), default=0)
     if not columns:
         return
-    table = document.add_table(rows=0, cols=columns, style="Table Grid")
+    table = document.add_table(rows=0, cols=columns, style=_styled(document, "Table Grid"))
     for index, row in enumerate(block.rows):
         cells = table.add_row().cells
         for cell, runs in zip(cells, row, strict=False):

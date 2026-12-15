@@ -163,12 +163,14 @@ async def _laid_out(
     export stays in memory for the preview that follows (`artifact_exports`)."""
     from tranibor_contracts import artifact_digest, inline_bytes
 
+    format_ = artifact_exports.format_for(layout)
     await artifact_exports.export(
         markdown,
         artifact_digest(inline_bytes(markdown)),
-        artifact_exports.format_for(layout),
+        format_,
         title=title,
         accent=await artifact_exports.accent_of(session, record.org_id),
+        template=await artifact_exports.template_of(session, record.org_id, format_),
     )
 
 

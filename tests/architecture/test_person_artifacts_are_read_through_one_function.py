@@ -140,6 +140,7 @@ INTERNAL: dict[str, dict[str, str]] = {
         "count_of_subject": "how many revisions that erasure would take: a count",
         "purge_orphans": "the retention's: heads nobody kept whose discussion is gone; a count",
         "purge_left_copies": "the retention's: copies whose owner left the organisation; a count",
+        "purge_kept": "the retention's: what people kept, past the time an extension says; a count",
         "copies_held_for_their_owner": "ids of the copies of whoever leaves the organisation, held; no head",
         "owner_left": "writes a date by ids at the platform scope, when a membership ends",
     },
@@ -216,7 +217,7 @@ USES: dict[str, dict[str, frozenset[str]]] = {
             {"BY_SUBJECT", "count_of_subject", "erase_of_person", "erase_of_subject"}
         ),
         "services/assistant_retention.py": frozenset(
-            {"BytesNotErasedError", "purge_left_copies", "purge_orphans"}
+            {"BytesNotErasedError", "purge_kept", "purge_left_copies", "purge_orphans"}
         ),
         # S95-15: whether a page runs, and the read asked again when its address is opened
         "services/artifact_pages.py": frozenset(
