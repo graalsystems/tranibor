@@ -204,14 +204,32 @@ SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
         ("cd",),
         _object_schema(
             {
+                "base_url": {
+                    "type": "string",
+                    "title": "Argo CD address",
+                    "description": "what you type in the browser to open Argo CD, without a path: "
+                    "https://argocd.example.com",
+                },
                 "gitops_repo": {
                     "type": "string",
+                    "title": "GitOps repository",
                     "description": "owner/repo of the GitOps repository; blank: the project's",
                     "x-from-project": "delivery.gitops.repo_url",
                 },
-                "base_url": _TEXT,
-                "app_pattern": {"type": "string", "default": "{app}-{env}"},
-                "path_prefix": {"type": "string", "default": "apps"},
+                "path_prefix": {
+                    "type": "string",
+                    "title": "Applications directory",
+                    "default": "apps",
+                    "description": "the directory of the GitOps repository that holds one folder per "
+                    "application; blank: apps",
+                },
+                "app_pattern": {
+                    "type": "string",
+                    "title": "Application name pattern",
+                    "default": "{app}-{env}",
+                    "description": "leave it blank: not read yet, applications are looked up under the names "
+                    "the project lists",
+                },
             },
         ),
         ("token",),
