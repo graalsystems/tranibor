@@ -171,11 +171,11 @@ async def test_a_refused_prefetch_reaches_no_route_and_does_not_use_the_session(
     """Refused before a route is looked for (an unknown one is a 403 too), and before the session is read:
     the moment it was last seen does not move. The same request without `Sec-Purpose` moves it."""
     before = utcnow() - timedelta(minutes=10)
-    async with session_scope() as db:
+    async with session_scope(orgs="*") as db:
         await db.execute(update(UserSession).values(last_seen_at=before))
 
     async def last_seen() -> datetime:
-        async with session_scope() as db:
+        async with session_scope(orgs="*") as db:
             (moment,) = (await db.execute(select(UserSession.last_seen_at))).scalars()
         assert moment is not None
         return moment.replace(tzinfo=UTC)
