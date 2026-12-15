@@ -2,7 +2,9 @@
 """On whose behalf a run reads a restricted knowledge base (ADR 0097, S42-11e).
 
 A run acts for the person who started its work item (`initiated_by`, ADR 0077 §2). A fan-out child
-(`work_item:<key>`) acts for its parent's initiator, followed a few levels within the project. A run a
+(`work_item:<key>`) acts for its parent's initiator, followed a few levels within the project, through the
+parent its own documents record (`documents.parent`, written when the child is opened) and never through the
+key alone, which an item an action of another project filed also carries: that one acts for nobody. A run a
 person's standing subscription or own rule started (`subscriber:<email>`, ADR 0273 §12, S89-59) acts for that
 person only while the standing delegation its work item names (`documents.task.delegation_id`, ADR 0137) is
 that person's, for that task, and `assistant_delegations.check` accepts it at this read; otherwise it acts
@@ -28,6 +30,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import Role
+from tranibor_core.domain import PARENT
 
 from ..db.models import (
     Delegation,
@@ -69,6 +72,14 @@ class ActsFor:
 def _task_of(documents: Any) -> dict[str, Any]:
     task = documents.get("task") if isinstance(documents, dict) else None
     return task if isinstance(task, dict) else {}
+
+
+def _parent_of(documents: Any) -> str | None:
+    """The id of the work item a fan-out child records as its parent, or None: only `spawn_children` writes
+    it, so an item another door opened has none."""
+    parent = documents.get(PARENT) if isinstance(documents, dict) else None
+    found = parent.get("work_item_id") if isinstance(parent, dict) else None
+    return found if isinstance(found, str) and found else None
 
 
 async def _unbacked(session: AsyncSession, org_id: str, subscriber: str, documents: Any) -> str | None:
@@ -128,10 +139,15 @@ async def acts_for(
             return ActsFor(email=subject, ref=f"delegation:{_task_of(documents)['delegation_id']}")
         if kind != "work_item" or not subject:
             return ActsFor()
+        parent_id = _parent_of(documents)
+        if parent_id is None:
+            return ActsFor()
         parent = (
             await session.execute(
                 select(WorkItem.initiated_by, WorkItem.documents).where(
-                    WorkItem.project_id == project_id, WorkItem.tracker_key == subject
+                    WorkItem.id == parent_id,
+                    WorkItem.project_id == project_id,
+                    WorkItem.tracker_key == subject,
                 )
             )
         ).one_or_none()

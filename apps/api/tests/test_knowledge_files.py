@@ -43,7 +43,10 @@ async def _run(
 
 
 async def _pinned(
-    project: dict[str, Any], initiated_by: str | None = None, slug: str = "architecture"
+    project: dict[str, Any],
+    initiated_by: str | None = None,
+    slug: str = "architecture",
+    documents: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     from sqlalchemy import select
     from tranibor_api.db.models import Organization, Project
@@ -60,7 +63,7 @@ async def _pinned(
                 select(Project.id).where(Project.org_id == org.id, Project.slug == project["slug"])
             )
         ).scalar_one()
-        on_behalf = OnBehalf(session, org.id, project_id, initiated_by)
+        on_behalf = OnBehalf(session, org.id, project_id, initiated_by, documents=documents)
         refs = await pin(session, org.id, project["slug"], [slug], on_behalf)
     return [ref.model_dump(mode="json") for ref in refs]
 

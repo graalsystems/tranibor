@@ -2989,8 +2989,8 @@ curl -X PUT $API/orgs/acme/knowledge/architecture/grants -H 'Content-Type: appli
 `group` or `project` (its explicit members). The list is replaced as a whole (at most 200). A
 `restricted` base is read by people only through a grant, and a run is served it only on behalf of a
 person who reads it: the person who started the work item (a fan-out child acts for its parent's).
-A scheduled or tracker-triggered work item names no person, so its runs stop at stage start with
-`KnowledgeRefused` ([ADR 0097](adr/0097-a-run-reads-a-restricted-base-on-behalf-of-its-initiator.md)).
+A scheduled or tracker-triggered work item, or one an action of another project filed, names no person,
+so its runs stop at stage start with `KnowledgeRefused` ([ADR 0097](adr/0097-a-run-reads-a-restricted-base-on-behalf-of-its-initiator.md)).
 A run of a person's standing task (a schedule, a poll, an event: `subscriber:<email>`,
 [ADR 0273](adr/0273-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §12)
 acts for that person only while the task's standing delegation holds, judged at each read; without one

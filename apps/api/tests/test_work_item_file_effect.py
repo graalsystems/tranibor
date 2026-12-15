@@ -121,6 +121,35 @@ async def test_an_internal_target_mints_its_own_key(client: AsyncClient, project
     assert item["title"] == BUG["title"] and item["tracker_key"] == filed["key"]
 
 
+async def test_a_filed_item_acts_for_nobody_even_where_its_project_holds_the_key_it_came_from(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    """The target numbers its work items as the source does: `DESK-7` there is someone else's work, and the
+    filed item is not its child."""
+    from tranibor_api.db.models import Project, WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.knowledge.on_behalf import ActsFor, acts_for_item
+
+    target = await _target(client, "solution", [project["slug"]], None)
+    async with session_scope() as session:
+        session.add(
+            WorkItem(
+                project_id=target["id"],
+                tracker_key="DESK-7",
+                title="another request",
+                state="ready",
+                initiated_by="person:admin@northwind.dev",
+            )
+        )
+    filed = await _play(project["id"], await _approved_action(project["id"]), BUG)
+    async with session_scope() as session:
+        item = await session.get(WorkItem, filed["work_item_id"])
+        assert item is not None and item.initiated_by == "work_item:DESK-7"
+        space = await session.get(Project, project["id"])
+        assert space is not None
+        assert await acts_for_item(session, space.org_id, item) == ActsFor()
+
+
 @pytest.mark.parametrize(
     ("accepts", "params", "status", "refusal"),
     [

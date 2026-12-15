@@ -208,6 +208,9 @@ async def test_the_parent_waits_for_every_child_then_reads_what_they_concluded(
             assert first.title == "Review AAA (northwind/billing-api#123)"
             assert first.fields == {"symbol": "AAA", "dsr": 0.97}, "one expression keeps its type"
             assert first.documents["parent"]["workflow_id"] == PARENT_ID
+            assert first.documents["parent"]["work_item_id"] == setup.work_item_id, (
+                "whose initiator it follows"
+            )
             assert first.documents["labels"] == ["parent:northwind/billing-api#123"]
             for child in (first, second):
                 await _waiting(temporal_env, child.temporal_wf_id)

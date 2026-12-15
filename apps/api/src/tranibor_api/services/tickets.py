@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.errors import AdapterError
 from tranibor_contracts import CHANGE_REQUEST, EventType, Workflow, wire
 from tranibor_contracts.open_lists import STORED
-from tranibor_core.domain import NewItem
+from tranibor_core.domain import PARENT, NewItem
 from tranibor_core.restricted import RESTRICTED_TITLE, WITHHELD, mark
 from tranibor_core.secrets import SecretNotFound
 from tranibor_core.temporal_connection import organisation_scope
@@ -587,9 +587,14 @@ def store_outputs(item: WorkItem, outputs: Any, declared: list[str] | None = Non
     `evaluation`) never were: `outputs_present` saw them in the result, then they disappeared. On
     the 2026-09-24 bench, the HR qualification looked for "the profiles proposed at the previous
     stage" in an empty workspace. An output declared by the transition (`outputs: [profiles]`) is
-    stored under its name.
+    stored under its name, except under `PARENT`: the platform alone says which work item opened this one.
     """
-    documents = {**(item.documents or {}), **outputs_to_store(outputs, declared)}
+    stored = outputs_to_store(outputs, declared)
+    if stored.pop(PARENT, None) is not None:
+        structlog.get_logger().warning(
+            "output under a reserved name not stored", work_item=item.tracker_key, name=PARENT
+        )
+    documents = {**(item.documents or {}), **stored}
     item.documents = documents
     return documents
 

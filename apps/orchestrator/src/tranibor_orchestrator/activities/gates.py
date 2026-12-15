@@ -98,8 +98,9 @@ async def evaluate_gates(payload: dict[str, Any]) -> list[dict[str, Any]]:
 async def _parent_documents(session: Any, item: Any) -> dict[str, Any] | None:
     """The documents of the work item that opened this one by a fan-out, read from the parent's own
     row; `None` for a work item nobody spawned. `documents.parent` is written by the platform
-    only (the API never accepts documents from a person), so a hand-made child has none (S38-17)."""
-    from .children import PARENT
+    only (the API never accepts documents from a person, and an output is not stored under it), so a
+    hand-made child has none (S38-17)."""
+    from tranibor_core.domain import PARENT
 
     link = (item.documents or {}).get(PARENT)
     if not isinstance(link, dict) or not link.get("work_item_id"):

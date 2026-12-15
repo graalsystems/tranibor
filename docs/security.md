@@ -613,8 +613,9 @@ project's memory is not sent to a remote agent.
 A work item records who started it, `<kind>:<subject>`, written once by the door it came through and
 never by an agent ([ADR 0077](adr/0077-delegated-identity-between-steps.md) §2): `person:<email>`
 (console, REST, API token), `mcp:<email>`, `a2a:<client>`, `schedule:<name>`, `work_item:<key>` (a
-fan-out child), `tracker:<kind>`, `finding:<id>`, `eval`, `demo`, `trial:<email>`, `subscriber:<email>`
-(a person's standing task or rule, run while they were away: it acts for that person only under the
+fan-out child, or a work item an action of another project filed; only the child, which records its
+parent, acts for that parent's initiator), `tracker:<kind>`, `finding:<id>`, `eval`, `demo`,
+`trial:<email>`, `subscriber:<email>` (a person's standing task or rule, run while they were away: it acts for that person only under the
 task's valid standing delegation,
 [ADR 0273](adr/0273-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §12), or
 `system`. At stage start the orchestrator copies it onto the run and records `inputs_from`: the runs

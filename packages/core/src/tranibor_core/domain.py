@@ -23,6 +23,10 @@ from tranibor_contracts import (
     StageResult,
 )
 
+#: The document a fan-out child keeps of its parent, written when it is opened: whose initiator it acts for
+#: (ADR 0097) and which interpreter it answers. No output is ever stored under it.
+PARENT = "parent"
+
 
 def utcnow() -> datetime:
     return datetime.now(UTC)

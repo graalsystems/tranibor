@@ -115,6 +115,7 @@ async def test_a_fan_out_child_is_owned_by_its_own_holder(setup: Fixture) -> Non
                 title=key,
                 state="ready",
                 initiated_by=f"work_item:{parent.tracker_key}",
+                documents={"parent": {"work_item_id": parent.id, "key": parent.tracker_key}},
             )
             for key in ("CHILD-1", "CHILD-2")
         }
