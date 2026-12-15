@@ -1,4 +1,4 @@
-# Canary deployment driven by an AnalysisTemplate: the train aborts
+# Canary deployment driven by an AnalysisTemplate: Argo Rollouts aborts
 # automatically if the SLOs degrade.
 apiVersion: argoproj.io/v1alpha1
 kind: Rollout

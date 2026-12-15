@@ -1,17 +1,17 @@
 # The complete development chain (S59-02): the core's copy of the `github-software-delivery` template's
 # `dev-complex`, so an organisation adopts it from the catalogue without that template. Three human
-# decisions: the specification (product owners), the pull request (maintainers) and production (release
-# captains, through the train: ADR 0041).
+# decisions: the specification (product owners), the pull request (maintainers) and production (a
+# release captain says when, and the deployment is approved on its plan: ADR 0302).
 apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: dev-feature
-  version: 2
+  version: 3
   catalogue:
     title: Feature development, end to end
-    summary: "A feature or any change that is not small: specification approved by a product owner, plan, implementation, tests, documentation, code and security reviews, release notes, pull request approved by a maintainer, staging, then production approved by a release captain and checked by an agent."
+    summary: "A feature or any change that is not small: specification approved by a product owner, plan, implementation, tests, documentation, code and security reviews, release notes, pull request approved by a maintainer, then a deployment with Argo CD started by a release captain, approved on its plan and checked by an agent."
     tags: [software, development, feature, production]
-  description: "A feature or a large change: specification approved by a product owner, plan, implementation, tests, documentation, agent and security reviews, release notes, pull request approved by a maintainer, staging, production approved by a release captain, production check."
+  description: "A feature or a large change: specification approved by a product owner, plan, implementation, tests, documentation, agent and security reviews, release notes, pull request approved by a maintainer, deployment with Argo CD approved on its plan, production check."
 initial: inbox
 actors:
   triager: { type: agent, role: triage, agent: triager, model: "profile:cheap" }
@@ -25,7 +25,7 @@ actors:
   responder: { type: agent, role: address_review, agent: review-responder, model: "profile:standard", needs: [scm] }
   notes_writer: { type: agent, role: release_notes, agent: release-notes-writer, model: "profile:cheap", needs: [scm] }
   ci_fixer: { type: agent, role: fix_ci, agent: ci-fixer, model: "profile:standard", needs: [scm] }
-  prod_verifier: { type: agent, role: verify_prod, agent: prod-verifier, model: "profile:standard", needs: [cd] }
+  prod_verifier: { type: agent, role: verify_prod, agent: prod-verifier, model: "profile:standard" }
   platform: { type: system }
   product_owners: { type: human, group: product-owners, sla_hours: 24 }
   maintainers: { type: human, group: maintainers, sla_hours: 24 }
@@ -46,8 +46,8 @@ states:
   awaiting_pr_approval: { display: Pull request to approve, kind: wait, tracker: { status: In review } }
   pr_approved: { display: Pull request approved, tracker: { status: In review } }
   fixing_ci: { display: Fixing the CI, tracker: { status: In progress } }
-  integrated: { display: Merged, tracker: { status: Merged } }
-  staged: { display: In staging, tracker: { status: Staging } }
+  integrated: { display: "Merged, to deploy", kind: wait, tracker: { status: Merged } }
+  releasing: { display: Deploying, tracker: { status: Merged } }
   live: { display: In production, production: true, tracker: { status: Deployed } }
   verified: { display: Verified in production, terminal: true, tracker: { status: Done } }
   needs_human: { display: Needs a human, kind: wait, tracker: { status: Blocked } }
@@ -159,18 +159,27 @@ transitions:
     repairs: ci_failed
     gates: [scope_respected, no_secrets]
     on_fail: { to: fixing_ci, max_attempts: 2, escalate_to: needs_human }
-  - id: t-stage
+  # The change is merged; what deploys it (an image, a commit in the GitOps repository) comes after. A
+  # release captain says when, and the deployment itself is approved on its plan (ADR 0302).
+  - id: t-ready
     from: integrated
-    to: staged
-    via: release_train
-    train: { env: staging }
-    timeout_hours: 72
-  - id: t-release
-    from: staged
-    to: live
-    via: release_train
-    train: { env: prod, approval: captain }
+    to: releasing
+    by: captain
     timeout_hours: 96
+  - id: t-release
+    from: releasing
+    to: live
+    by: platform
+    action:
+      kind: delivery.deploy
+      title: "Deploy {{ work_item.key }}: {{ work_item.title }}"
+      effects:
+        - effect: gitops.sync
+      approval: { approvers: [{ role: approver }] }
+    gates: [applications_healthy]
+    timeout_hours: 24
+    on_reject: integrated
+    on_fail: { to: integrated, max_attempts: 3, escalate_to: needs_human }
   - id: t-verify-prod
     from: live
     to: verified

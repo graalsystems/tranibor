@@ -614,7 +614,8 @@ transition that declares no `outputs:`. If you mean it, say so: `params: { allow
 
 **What the platform does is written, not named.** A system transition says what the platform does
 when it takes it — `does: open_pr` opens the ticket's pull request, `does: merge_pr` merges it — and
-a production state says so — `production: true`, reachable only through a release train:
+a production state says so — `production: true`, reachable only by a governed action whose `approval` is
+written in the workflow ([Deploy with Argo CD](#deploy-with-argo-cd)), or through a release train (deprecated):
 
 ```yaml
 states:
@@ -909,7 +910,7 @@ same way. A ticket of one repository merges exactly as before.
    "CI failure in `platform-agents`" and sends the ticket back to verification; once green, the change set
    merges in order, `platform-agents` first and `platform` last, each at the commit its gates judged.
 5. Each pull request's merge webhook reaches the ticket; `scm.pr.merged` is delivered once for the whole
-   change set, and the release train takes the ticket to production.
+   change set, and the ticket ends merged.
 
 Had the forge refused the primary's merge, `platform-agents` would stay merged, the change set would read
 `partially_merged`, and the ticket would wait for a person with a message naming both. The test
@@ -917,8 +918,7 @@ Had the forge refused the primary's merge, `platform-agents` would stay merged, 
 memory, with the real interpreter and the real runner. What it does not play: the network between the
 runner and GitHub (each URL is mapped to a local bare repository, and no token is minted), the runner's
 HTTP calls to the API (an in-memory client stands in), the forge (`FakeScm`, onto which each push is
-mirrored at the commit the runner made), the release train (Argo's `cd.rollout.completed` is signalled),
-and the refine and verify agents (scripted).
+mirrored at the commit the runner made), and the refine and verify agents (scripted).
 
 A project may hold several repositories, whatever its first one is: the *New project* wizard asks for the
 primary and lets you add the others (a name each, defaulting to the URL's last segment; names and URLs unique).
@@ -1074,12 +1074,12 @@ catalogue (the `software-delivery` plugin the platform ships), installed on adop
 
 | Workflow | For | Human decisions | Production |
 |---|---|---|---|
-| `dev-feature` | a feature, end to end: specification, plan, implementation, tests, documentation, code and security reviews, release notes | specification (`product-owners`), pull request (`maintainers`), production (`release-captains`) | staging, then production by the release train, checked by an agent |
-| `dev-fix` | a small, low-risk bug fix | none unless something goes wrong | release train, checked by an agent |
-| `hotfix` | an urgent production fix | pull request (`maintainers`, 2 h), production (`release-captains`, 1 h) | release train, checked by an agent |
-| `refactoring` | technical debt without behaviour change: plan, QA with mutation testing | pull request (`maintainers`) | release train, checked by an agent |
-| `dependency-upgrade` | newer versions of dependencies, with a supply-chain scan that must approve | pull request (`maintainers`) | release train, checked by an agent |
-| `vulnerability-fix` | a CVE, a secret, an exploitable flaw: supply-chain scan and security review both approve | pull request (`maintainers`), production (`release-captains`) | release train, checked by an agent |
+| `dev-feature` | a feature, end to end: specification, plan, implementation, tests, documentation, code and security reviews, release notes | specification (`product-owners`), pull request (`maintainers`), when to deploy (`release-captains`), the deployment's plan (`approver`) | [Argo CD](#deploy-with-argo-cd), checked by an agent |
+| `dev-fix` | a small, low-risk bug fix | none unless something goes wrong | — (merged) |
+| `hotfix` | an urgent production fix | pull request (`maintainers`, 2 h), when to deploy (`release-captains`, 1 h), the deployment's plan (`approver`) | [Argo CD](#deploy-with-argo-cd), checked by an agent |
+| `refactoring` | technical debt without behaviour change: plan, QA with mutation testing | pull request (`maintainers`) | — (merged) |
+| `dependency-upgrade` | newer versions of dependencies, with a supply-chain scan that must approve | pull request (`maintainers`) | — (merged) |
+| `vulnerability-fix` | a CVE, a secret, an exploitable flaw: supply-chain scan and security review both approve | pull request (`maintainers`), when to deploy (`release-captains`), the deployment's plan (`approver`) | [Argo CD](#deploy-with-argo-cd), checked by an agent |
 | `code-audit` | architecture, quality, tests, debt and risks, with evidence; read-only | acceptance (`product-owners`) | — |
 | `security-audit` | scanners interpreted, code security review, licences and personal data; read-only | acceptance (`security`) | — |
 | `ux-audit` | screens or a journey against the design system and WCAG; read-only | acceptance (`product-owners`) | — |
@@ -1088,8 +1088,9 @@ catalogue (the `software-delivery` plugin the platform ships), installed on adop
 | `spike` | a question answered with options and evidence; read-only | acceptance (`product-owners`) | — |
 | `incident-postmortem` | timeline, root causes and actions, blameless; read-only | acceptance (`maintainers`) | — |
 
-`default-simple`, `full-auto`, `advanced`, `default-request`, `blank` and `decision-triage` stay
-as they were. A group may name the project (`{project}-maintainers`, S59-01): an organisation that
+`default-simple` and `full-auto` end at the merge; `advanced` deploys with Argo CD, like `dev-feature`. A workflow
+that ends at the merge deploys once you add [Deploy with Argo CD](#deploy-with-argo-cd) after it. No shipped
+workflow takes a release train any more ([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md)). A group may name the project (`{project}-maintainers`, S59-01): an organisation that
 shares one of these with its own groups serves every project with its own people.
 
 ```bash
@@ -3018,7 +3019,9 @@ the base opens it again. Nothing of its content leaves the platform: the tracker
 carries no run summary, a question is posted as a link to the console (on the tracker and in Slack), a
 pull request's body is the link (the code still ships), a finding is filed as "Restricted work item"
 with no evidence and no Slack message; the work item writes no shared memory, and its fan-out children
-and findings are born with the same mark.
+and findings are born with the same mark. A work item proposed in a discussion is marked with the
+restricted bases given to the assistant and those the discussion **read** before proposing it, directly or
+through a marked work item; a base Ask could have searched and did not marks nothing.
 
 #### A knowledge base as code
 
@@ -3800,7 +3803,7 @@ in the run's activity. The project's **Agents** settings show, in **Tools**, the
 **A policy does not decide who approves a work item.** People are declared in the **workflow**: a
 transition `by` a human actor, or `train: {approval: <actor>}` on a release train
 ([ADR 0041](adr/0041-approval-follows-what-the-batch-ships.md)). The policy's own human gate is
-the release train's: `delivery.release_train.<env>.approval` holds a departure until its group approves.
+the release train's (deprecated, ADR 0302): `delivery.release_train.<env>.approval` holds a departure until its group approves.
 
 `approvals.*` (`spec`, `merge`, `prod`, `scope_change`), `attempts.default_max` and
 `review.require_human_for_risk` are still part of the schema, but **nothing enforces them**: no one
@@ -4059,6 +4062,40 @@ transitions:
 - **How the item learns.** The action runs in its own `ActionWorkflow`; when it settles, it signals
   the interpreter that proposed it (`action_settled`), and a rejection does too. The item also
   re-reads the action every six hours, in case a signal was lost.
+
+#### Deploy with Argo CD
+
+A system transition deploys with the effect `gitops.sync`
+([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md)). No agent takes part:
+
+1. **The plan.** When the action is proposed, the platform asks Argo CD to read git again, then reads each
+   application and what a sync would change.
+2. **The approval.** The action's page shows, per application, the revision that runs, the one that would, and what
+   is created, updated and deleted. Reject it and nothing happens.
+3. **The sync.** The platform syncs each application to the revision in the plan. A commit pushed while the
+   approval waited is not deployed.
+4. **The result.** `applications_healthy` waits until each application runs that revision and is healthy. If the
+   sync fails, or an application is neither there nor moving after ten minutes, the work item takes `on_fail`.
+   Nothing is rolled back on its own.
+5. **The ticket.** When the work item then ends, its issue is closed in the tracker with a comment that says so.
+
+What it needs, once:
+
+- An organisation administrator installs the plugin `gitops-argocd` and fills in the Argo CD address, the token of
+  a dedicated account and the Argo CD projects it may touch.
+- On the connector's page, `get_application` and `plan_sync` are **allowed**: the platform reads on its own only
+  what the policy allows. `refresh_application` too, or the plan may miss a commit of the last minutes, and says so.
+  `sync_application` asks for an approval: that is its floor.
+- The connector is available to the project.
+- The project names its applications in `delivery.gitops.apps`, or the workflow does in `with.applications`.
+
+In the console, open the workflow's map, select the transition and fill in **Deploy with Argo CD**. The YAML it
+writes is in [the workflow reference](site/reference/workflow-yaml.md#deploy-with-argo-cd). An application under
+automated sync can be deployed this way too, but Argo CD then takes no revision: the plan says it is not pinned.
+
+Deploying comes after the merge, not with it: an image is built, then its tag is committed where Argo CD reads. Put
+a state where a person says *ready* before the deployment, as `dev-feature` does (`integrated`, then `releasing`), or
+the plan finds nothing to change.
 
 **A task, with its proof.** Some steps are gestures a person makes — handing over a badge,
 unpacking a laptop. A human transition can be a **task**: what to do, a form whose properties are

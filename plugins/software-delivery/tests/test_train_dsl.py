@@ -11,8 +11,8 @@ from __future__ import annotations
 from tranibor_core import parse_workflow
 from tranibor_core.carriers import boarding_approval as train_approval
 from tranibor_core.carriers import boarding_env as train_env
-from tranibor_core.dsl import load_template
 from tranibor_software_delivery.train.dsl import train_after_merge
+from tranibor_testkit.delivery.train_templates import train_template
 
 STUDY = """apiVersion: tranibor/v1
 kind: Workflow
@@ -56,8 +56,8 @@ transitions:
 """
 
 
-def test_the_default_template_ships_to_prod_under_the_captains_approval() -> None:
-    workflow = load_template("default-simple")
+def test_the_former_default_template_ships_to_prod_under_the_captains_approval() -> None:
+    workflow = parse_workflow(train_template("default-simple"), strict=False)[0]
     train = train_after_merge(workflow)
     assert train is not None and train.id == "t-deploy"
     assert train_env(train) == "prod"
@@ -65,7 +65,7 @@ def test_the_default_template_ships_to_prod_under_the_captains_approval() -> Non
 
 
 def test_a_prudent_delivery_goes_through_staging_first_without_approval() -> None:
-    workflow = load_template("advanced")
+    workflow = parse_workflow(train_template("advanced"), strict=False)[0]
     train = train_after_merge(workflow)
     assert train is not None and train_env(train) == "staging"
     assert train_approval(workflow, train) == {"required": False, "group": None}

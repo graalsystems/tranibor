@@ -1,0 +1,99 @@
+# The default workflow (D14): a framing reviewed by a human, then the agent unrolls.
+apiVersion: tranibor/v1
+kind: Workflow
+metadata:
+  name: default-simple
+  version: 2
+  description: Refinement → human approval → implementation → verification → PR → merge → release train.
+actors:
+  refiner: { type: agent, role: refine, model: "profile:standard" }
+  owner: { type: human, group: product-owners, sla_hours: 24 }
+  dev: { type: agent, role: implement, model: "profile:by_size", needs: [scm] }
+  checker: { type: agent, role: verify, model: "profile:standard" }
+  ci: { type: system }
+  captain: { type: human, group: release-captains, sla_hours: 4 }
+states:
+  inbox: { display: To triage, kind: wait, tracker: { status: Todo, label: "tranibor:inbox" } }
+  refining: { display: Refining, tracker: { status: Refining } }
+  awaiting_spec_approval: { display: Spec to approve, kind: wait, tracker: { status: Needs review } }
+  ready: { display: Ready, tracker: { status: Ready } }
+  in_progress: { display: In progress, tracker: { status: In progress } }
+  verifying: { display: Verifying, tracker: { status: Verifying } }
+  pr_open: { display: PR open, kind: wait, tracker: { status: In review } }
+  merged: { display: Merged, tracker: { status: Merged } }
+  deployed_prod: { display: In production, terminal: true, tracker: { status: Done }, production: true }
+  needs_human: { display: Needs a human, kind: wait, tracker: { status: Blocked } }
+  abandoned: { display: Abandoned, terminal: true, tracker: { status: Cancelled } }
+transitions:
+  - id: t-refine
+    from: inbox
+    to: awaiting_spec_approval
+    by: refiner
+    outputs: [spec_markdown, size, risk]
+    on_fail: { to: inbox, max_attempts: 2, escalate_to: needs_human }
+  - id: t-approve-spec
+    from: awaiting_spec_approval
+    to: ready
+    by: owner
+    on_reject: refining
+    timeout_hours: 72
+  - id: t-refine-again
+    from: refining
+    to: awaiting_spec_approval
+    by: refiner
+    on_fail: { to: refining, max_attempts: 2, escalate_to: needs_human }
+  - id: t-implement
+    from: ready
+    to: in_progress
+    by: dev
+    inputs: [spec_markdown, allowed_paths]
+    gates: [scope_respected, { name: diff_size_max, params: { files: 60 } }, no_secrets]
+    on_fail: { to: ready, max_attempts: 2, escalate_to: needs_human }
+  - id: t-verify
+    from: in_progress
+    to: verifying
+    by: checker
+    gates: [evidence_present]
+    inputs: [spec_markdown]
+    on_fail: { to: in_progress, max_attempts: 2, escalate_to: needs_human }
+  - id: t-open-pr
+    from: verifying
+    to: pr_open
+    by: ci
+    gates: [evidence_present]
+    on_fail: { to: verifying, max_attempts: 2, escalate_to: needs_human }
+    does: open_pr
+  # Held to the merge (ADR 0171): the merge names the commit its own gates judged, so what the
+  # earlier steps were asked on the diff is asked again here, on the commit that is merged.
+  # The scope is read there on the work item's whole diff (`over: work_item`), whichever step ran
+  # last: no file under a path the policy forbids.
+  - id: t-merge
+    from: pr_open
+    to: merged
+    by: ci
+    gates: [ci_green, review_approved, scans_ok, no_secrets, { name: diff_size_max, params: { files: 60 } }, { name: scope_respected, params: { over: work_item } }]
+    timeout_hours: 48
+    on_fail: { to: in_progress, max_attempts: 3, escalate_to: needs_human }
+    does: merge_pr
+  - id: t-deploy
+    from: merged
+    to: deployed_prod
+    via: release_train
+    train: { env: prod, approval: captain }
+    timeout_hours: 72
+  - id: t-abandon
+    from: needs_human
+    to: abandoned
+    by: owner
+    timeout_hours: 168
+# What *About this ticket* shows besides the ticket's size and risk (ADR 0129).
+artifacts:
+  diff: { show: facts, title: Changes }
+defaults:
+  from_any_agent_state:
+    on_question: needs_human
+    on_budget_exceeded: needs_human
+    on_timeout: needs_human
+  needs_human:
+    on_answer: resume
+    on_abandon: abandoned

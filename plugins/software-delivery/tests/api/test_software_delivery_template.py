@@ -63,8 +63,9 @@ async def test_a_project_born_from_the_template_receives_its_three_workflows_its
     requirements = [
         r["capability"] for r in (await client.get(f"/api/v1/projects/{pid}/requirements")).json()
     ]
-    assert {"tracker", "scm", "cd", "runtime", "gateway"} <= set(requirements)
+    assert {"tracker", "scm", "runtime", "gateway"} <= set(requirements)
     assert "ci" not in requirements
+    assert "cd" not in requirements, "no release train: Argo CD is a plugin's connector (ADR 0302)"
 
 
 async def test_the_labels_route_to_the_right_workflow(client: AsyncClient, admin: str) -> None:
@@ -89,24 +90,14 @@ async def test_the_labels_route_to_the_right_workflow(client: AsyncClient, admin
         assert (item.json()["workflow_name"], item.json()["state"]) == (expected, "inbox"), labels
 
 
-def test_each_workflow_takes_the_train_it_announces_after_the_merge() -> None:
-    """What the GitHub webhook boards (ADR 0041): prod without approval for a fix, staging first
-    for a feature, nothing for a study."""
+def test_no_workflow_takes_a_train_after_the_merge() -> None:
+    """What the GitHub webhook boards (ADR 0041): nothing, since the templates left the train (S58-29)."""
     from pathlib import Path
 
     from tranibor_core import parse_workflow
-    from tranibor_core.carriers import boarding_approval as train_approval
-    from tranibor_core.carriers import boarding_env as train_env
     from tranibor_software_delivery.train.dsl import train_after_merge
 
     folder = Path(__file__).resolve().parents[4] / "templates" / "github-software-delivery" / "workflows"
-    expected = {
-        "dev-simple": ("prod", {"required": False, "group": None}),
-        "dev-complex": ("staging", {"required": False, "group": None}),
-        "study": None,
-    }
-    for name, wanted in expected.items():
+    for name in ("dev-simple", "dev-complex", "study"):
         workflow = parse_workflow((folder / f"{name}.yaml").read_text(encoding="utf-8"))[0]
-        train = train_after_merge(workflow)
-        found = None if train is None else (train_env(train), dict(train_approval(workflow, train)))
-        assert found == wanted, name
+        assert train_after_merge(workflow) is None, name

@@ -4,6 +4,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { use, useState } from "react";
 import {
+  Alert,
   Button,
   Card,
   Empty,
@@ -22,6 +23,7 @@ import {
   type BulkAction,
   type DataColumn,
 } from "@/components/data-table";
+import { DocsLink } from "@/components/docs-link";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
 import { rich } from "@/components/project/rich";
 import { useMessages } from "@/lib/i18n";
@@ -49,6 +51,12 @@ export default function TrainsPage({
   const envs = policy.data ? trainEnvironments(policy.data) : [];
   return (
     <div className="space-y-4">
+      <Alert tone="warn">
+        {t("project.trains.deprecated")}{" "}
+        <DocsLink slug="use/workflows" testId="trains-deprecated">
+          {t("project.trains.howToReplace")}
+        </DocsLink>
+      </Alert>
       {!policy.data ? (
         <ReadState lecture={policy} quoi={t("project.trains.read")} />
       ) : envs.length === 0 ? (

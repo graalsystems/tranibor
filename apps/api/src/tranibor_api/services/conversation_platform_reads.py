@@ -31,7 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core.prompt_cache import append_to_system, content_text
 from tranibor_core.prompt_loop import LoopTool
 
-from ..db.models import AgentSessionRecord, HumanRequest, Organization, WorkItem
+from ..db.models import AgentSessionRecord, HumanRequest, Organization, Run, WorkItem
 from ..errors import ApiError
 from ..mcp.caller import Caller
 from ..mcp.tools import TITLES_ARE_DATA, WORK_ITEM_IS_DATA, Context, Tool, ToolRefused, core_tools
@@ -179,21 +179,47 @@ async def call(
     return numbered(n, wrapped) if n is not None else wrapped
 
 
+async def _items_served(session: AsyncSession, structured: Any) -> set[str]:
+    """The ids of the work items whose content a read served: the one it was about, its run's, those of the
+    changes it detailed and those whose question it quoted among what waits. A change without a detail, or a
+    wait told by the item's title, says what any list says: the key, the title and the state."""
+    if not isinstance(structured, dict):
+        return set()
+    found = {structured.get("work_item")}
+    if isinstance(run_id := structured.get("run"), str) and run_id:
+        run = await session.get(Run, run_id)
+        found.add(run.work_item_id if run is not None else None)
+    changes = structured.get("changes")
+    for change in changes if isinstance(changes, list) else []:
+        if isinstance(change, dict) and change.get("detail"):
+            found.add(change.get("work_item_id"))
+    waiting = structured.get("waiting")
+    rows = [w for w in waiting if isinstance(w, dict)] if isinstance(waiting, list) else []
+    if said := {(w["work_item_id"], w.get("what")) for w in rows if w.get("work_item_id")}:
+        titles = await session.execute(
+            select(WorkItem.id, WorkItem.title).where(WorkItem.id.in_({i for i, _ in said}))
+        )
+        found |= {i for i, _ in said - {(row.id, row.title) for row in titles}}
+    return {i for i in found if isinstance(i, str) and i}
+
+
 async def _taint_if_marked(session: AsyncSession, record: AgentSessionRecord, structured: Any) -> None:
     """A read that served a work item marked by a restricted base (ADR 0114, S63-71) taints the discussion:
-    the web is withdrawn from it from now on (ADR 0238, S63-72). So does a file a person or an application
-    handed to a work item (`read_artifact`, whose `run` is then who sent it), as one dropped in the discussion
-    does."""
-    work_item = structured.get("work_item") if isinstance(structured, dict) else None
-    if not isinstance(work_item, str) or not work_item:
-        return
+    the web is withdrawn from it from now on (ADR 0238, S63-72), and what it proposes takes the same mark. So
+    does a file a person or an application handed to a work item (`read_artifact`, whose `run` is then who
+    sent it), as one dropped in the discussion does."""
     from .conversation_web import FILE_REASON, taint
 
-    if isinstance(sent := structured.get("run"), str) and sent.startswith((SENT_BY_PERSON, SENT_BY_A2A)):
+    sent = structured.get("run") if isinstance(structured, dict) else None
+    if isinstance(sent, str) and sent.startswith((SENT_BY_PERSON, SENT_BY_A2A)):
         taint(record, FILE_REASON)
-    item = await session.get(WorkItem, work_item)
-    if item is not None and item.restricted_knowledge:
-        taint(record, "marked_work_item")
+    served = await _items_served(session, structured)
+    if not served:
+        return
+    rows = await session.execute(select(WorkItem.restricted_knowledge).where(WorkItem.id.in_(served)))
+    marks = {slug for found in rows.scalars() for slug in found or []}
+    if marks:
+        taint(record, "marked_work_item", marks)
 
 
 def _numbered(tool: str, structured: Any, arguments: Mapping[str, Any], console: str = "") -> int | None:

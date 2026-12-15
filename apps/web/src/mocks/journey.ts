@@ -6,8 +6,8 @@
  *
  * - `#123`, in progress: a specification refused once, tests that fail then pass, a review that
  *   asks for changes, and the security review running;
- * - `#120`, finished: the same chain up to production, with a red CI repaired and the train's
- *   departure approved by the captain.
+ * - `#120`, finished: the same chain up to production, with a red CI repaired and the
+ *   deployment the platform played once its plan was approved.
  */
 import type { JourneyMove, JourneyStep, WorkItemJourney } from "@/lib/types";
 import devComplex from "./dev-complex.json";
@@ -136,20 +136,19 @@ function life(start: number) {
         evidence: {},
       });
     },
-    train(transition: string, env: string, startMin: number, endMin: number, approver?: string) {
+    action(transition: string, role: string, summary: string, startMin: number, endMin: number) {
       const attempt = rank(transition);
       steps.push({
-        id: `rel-${env}-${attempt}`,
+        id: `a-${transition.slice(2)}-${attempt}`,
         kind: "action",
         transition_id: transition,
-        actor: "release_train",
-        role: `release to ${env}`,
+        actor: "platform",
+        role,
         attempt,
-        status: "verified",
+        status: "succeeded",
         started_at: iso(startMin),
         ended_at: iso(endMin),
-        summary: `batch ${env === "prod" ? 14 : 31} to ${env}, 3 work item(s)`,
-        decided_by: approver ?? null,
+        summary,
         cost_usd: 0,
         evidence: {},
       });
@@ -310,10 +309,14 @@ export function journeyFinished(now: number = Date.now()): WorkItemJourney {
   });
   v.move(300, "awaiting_pr_approval", "pr_approved", "nominal", "t-approve-pr", "human decision: approved");
   v.move(312, "pr_approved", "integrated", "nominal", "t-merge", "gates green");
-  v.train("t-stage", "staging", 320, 335);
-  v.move(335, "integrated", "staged", "nominal", "t-stage", "deployment verified");
-  v.train("t-release", "prod", 400, 440, "leo@acme.dev");
-  v.move(440, "staged", "live", "nominal", "t-release", "deployment verified");
+  v.human("t-ready", "captain", 312, 400, {
+    status: "approved",
+    by: "leo@acme.dev",
+    summary: "Say the change is ready to deploy",
+  });
+  v.move(400, "integrated", "releasing", "nominal", "t-ready", "human decision: approved");
+  v.action("t-release", "delivery.deploy", "Deploy acme/billing-api#120", 400, 440);
+  v.move(440, "releasing", "live", "nominal", "t-release", "gates green");
   v.agent("t-verify-prod", 441, 446, {
     summary: "Go: smoke check green, error rate flat.",
     verdict: "approve",

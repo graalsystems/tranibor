@@ -410,7 +410,7 @@ async def test_an_extra_commit_after_the_gates_stops_the_work_item_and_nothing_i
                 {"type": event, "source": "github", "delivery_id": f"d{number}", "payload": payload},
             )
         with pytest.raises(WorkflowFailureError):
-            # Bounded: merged, the work item would go on to wait for its release train, forever.
+            # Bounded: a work item that merged would end instead of failing.
             await asyncio.wait_for(handle.result(), timeout=120)
 
         assert len(asked) == 1, "the merge is not retried on a head that moved"
@@ -425,6 +425,5 @@ async def test_an_extra_commit_after_the_gates_stops_the_work_item_and_nothing_i
         scm.push(REPOSITORY, BRANCH, IN_SCOPE)  # the stray file is taken back
         current = await scm.head_of(REPOSITORY, BRANCH)
         restarted = await start(temporal_env, setup)
-        await _wait_state(restarted, "merged")
+        assert (await restarted.result())["state"] == "merged"
         assert scm.merged_at == {(REPOSITORY, _pr_ref(setup).number): current}
-        await restarted.terminate("end of the test")

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """`make demo`: the full chain on a workstation, with no cluster and no server.
 
-A ticket comes in, a simulated agent works, the gates check, a human approves, the train
-deploys: this is the plan's M1 scenario, played in memory with the fakes. It is software delivery's
-scenario end to end (`default-simple`, a pull request, the release train), so it is the `software-delivery`
+A ticket comes in, a simulated agent works, the gates check, a human approves, the
+platform merges: this is the plan's M1 scenario, played in memory with the fakes. It is software delivery's
+scenario end to end (`default-simple`, a pull request), so it is the `software-delivery`
 plugin's since round D of ADR 0181 (it was `tranibor_orchestrator.demo`).
 """
 
@@ -23,7 +23,7 @@ if TYPE_CHECKING:  # the fakes expose staging methods (seed, set_diff...)
 BANNER = """
   ┌─────────────────────────────────────────────────────────────────────┐
   │  Tranibor — offline demonstration                                   │
-  │  A work item comes in, a controlled production release comes out.  │
+  │  A work item comes in, a reviewed and merged change comes out.      │
   └─────────────────────────────────────────────────────────────────────┘
 """
 
@@ -167,7 +167,7 @@ async def main_async() -> int:
     seen: dict[str, Any] = {}
 
     async def world(state: str) -> None:
-        """The outside world reacts: CI runs, a maintainer reviews, Argo deploys."""
+        """The outside world reacts: CI runs, a maintainer reviews."""
         scm = adapters.slot("scm")
         if state == "pr_open" and scm.prs and "pr" not in seen:
             ref = next(iter(scm.prs.values())).ref
@@ -175,9 +175,6 @@ async def main_async() -> int:
             scm.submit_review(ref, "marie", "approved")
             seen["pr"] = ref
             print(f"· CI green and review approved on {ref.url}")
-        if state == "merged" and "merged" not in seen:
-            seen["merged"] = True
-            print("· the release train takes the work item in its next batch")
 
     trace = await run_local(project_id, work_item_id, approve=lambda *_: True, on_state=world)
     ref = seen.get("pr")
@@ -200,7 +197,7 @@ async def main_async() -> int:
         queued = (await session.execute(select(func.count()).select_from(PlaceNotice))).scalar_one()
     print(f"· notices queued       : {queued}")
     print(f"· final state          : {trace.final_state}")
-    return 0 if trace.final_state in {"merged", "deployed_prod", "pr_open"} else 1
+    return 0 if trace.final_state in {"merged", "pr_open"} else 1
 
 
 def main() -> None:

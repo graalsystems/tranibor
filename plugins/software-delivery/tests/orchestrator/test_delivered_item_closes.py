@@ -20,7 +20,7 @@ from tranibor_testkit.delivery.train_and_work_item import (
 )
 from tranibor_testkit.orchestrator import Fixture
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("train_templates")]
 
 MARKER = "<!-- tranibor:delivered -->"  # ADR 0226
 

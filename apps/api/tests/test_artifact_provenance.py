@@ -431,7 +431,7 @@ async def test_a_restricted_read_made_after_a_file_is_still_one(
         client, upstream, conversation, ("knowledge_search", {"base": "board-notes", "query": "merger"})
     )
     context = (await _record(conversation)).context
-    assert context["tainted_by"] == "discussion_file" and context["restricted_read"] is True
+    assert context["tainted_by"] == "discussion_file" and context["restricted_bases_read"]
     async with session_scope(orgs="*") as session:
         base = (
             await session.execute(select(KnowledgeBase).where(KnowledgeBase.slug == "board-notes"))
@@ -479,7 +479,11 @@ def test_the_mark_remembers_a_restricted_read_whichever_reason_came_first() -> N
     for reason in ("restricted_passage", "marked_work_item"):
         first: Any = SimpleNamespace(context=None)
         assert taint(first, reason) is True and is_tainted(first) and read_restricted(first)
-        assert first.context == {"tainted_restricted": True, "tainted_by": reason}
+        assert first.context == {
+            "restricted_bases_read": [],
+            "tainted_restricted": True,
+            "tainted_by": reason,
+        }
         after_a_file: Any = SimpleNamespace(context={"kept": 1})
         assert taint(after_a_file, "discussion_file") is True
         assert is_tainted(after_a_file) and not read_restricted(after_a_file)
@@ -488,6 +492,7 @@ def test_the_mark_remembers_a_restricted_read_whichever_reason_came_first() -> N
         assert read_restricted(after_a_file)
         assert after_a_file.context == {
             "kept": 1,
+            "restricted_bases_read": [],
             "tainted_restricted": True,
             "tainted_by": "discussion_file",
             "restricted_read": True,
@@ -708,3 +713,24 @@ async def test_a_work_items_revision_records_none_of_it(client: AsyncClient, pro
     read = await client.get(f"{API}/work-items/{item['id']}/artifacts/spec_markdown@1")
     assert read.status_code == 200, read.text
     assert (read.json()["provenance"], read.json()["restricted"]) == (None, False)
+
+
+def test_the_list_of_a_restricted_base_is_a_restricted_read_without_a_taint() -> None:
+    """A listing cites nothing and taints nothing, but the titles it shows are the base's content (S63-142):
+    what is written afterwards is restricted. Also when a file had tainted the discussion before the bases
+    were recorded, which then has no list to add to."""
+    from types import SimpleNamespace
+
+    from tranibor_api.services.conversation_web import is_tainted, note_bases_read, read_restricted
+
+    listed: Any = SimpleNamespace(context=None)
+    note_bases_read(listed, [])
+    assert not read_restricted(listed)
+    note_bases_read(listed, ["board-notes"])
+    assert read_restricted(listed) and not is_tainted(listed)
+
+    older: Any = SimpleNamespace(context={"tainted_restricted": True, "tainted_by": "discussion_file"})
+    note_bases_read(older, [])
+    assert not read_restricted(older)
+    note_bases_read(older, ["board-notes"])
+    assert read_restricted(older) and "restricted_bases_read" not in older.context
