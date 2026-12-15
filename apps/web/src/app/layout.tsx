@@ -101,8 +101,7 @@ export default async function RootLayout({
                 rail) and the page on the right; below that, a single column. */}
                   <div className="min-h-screen xl:grid xl:grid-cols-[240px_minmax(0,1fr)] xl:rail:grid-cols-[52px_minmax(0,1fr)]">
                     <Sidebar />
-                    {/* A side panel (the agent builder's) publishes its width; the page makes room for it instead of sitting under it. */}
-                    <div className="tranibor-pad-for-panel flex min-h-screen min-w-0 flex-col">
+                    <div className="flex min-h-screen min-w-0 flex-col">
                       {/* 48 px, border included: its rule continues the brand's, in the sidebar. */}
                       <header
                         data-top-bar
@@ -119,10 +118,11 @@ export default async function RootLayout({
                           <TopNav demo={demo} />
                         </Container>
                       </header>
+                      {/* A side panel (Ask's file preview) publishes its width; the page makes room for it, under the bar. */}
                       <main
                         id="content"
                         tabIndex={-1}
-                        className="flex-1 focus:outline-none"
+                        className="tranibor-pad-for-panel flex-1 focus:outline-none"
                       >
                         {/* A page that needs the whole window (the board's columns) says so with `data-full-width`. */}
                         <Container
@@ -132,7 +132,7 @@ export default async function RootLayout({
                           {children}
                         </Container>
                       </main>
-                      <footer className="border-t border-line">
+                      <footer className="tranibor-pad-for-panel border-t border-line">
                         <Container
                           size="wide"
                           className="flex min-h-9 items-center py-2"

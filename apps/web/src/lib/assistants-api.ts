@@ -22,6 +22,7 @@ import type {
   AssistantReadiness,
   AssistantStopResult,
   AssistantUpdate,
+  ArtifactHeadDetail,
   ConnectedAccountConnect,
   ConnectedAccountList,
   Conversation,
@@ -71,8 +72,13 @@ import type {
   UserErasure,
   WebhookSecret,
 } from "@tranibor/contracts/api";
-import { API_BASE, ApiError, IS_MOCK, problemOf, request } from "./api";
+import { API_BASE, ApiError, fileAt, IS_MOCK, problemOf, request } from "./api";
 import { embedHeaders } from "./embed-token";
+
+/** The formats a version of an artifact is exported to (S95-03, `GET /artifacts/{id}/versions/{version}/export`). */
+export type ExportFormat = "pptx" | "docx" | "xlsx" | "md";
+
+export type { ArtifactHeadDetail, MessageArtifact } from "@tranibor/contracts/api";
 
 export type {
   AgentReach,
@@ -368,6 +374,19 @@ export const assistantsApi = {
    * API re-encoded it (no metadata). A document has no such address (404).
    */
   conversationImageUrl: (id: string, file: string) => `${API_BASE}/me/conversations/${enc(id)}/files/${enc(file)}/content`,
+  /** An artifact the person holds (ADR 0295) and its versions, the newest first, as the server numbered them. */
+  artifact: (id: string) => request<ArtifactHeadDetail>(`/artifacts/${enc(id)}`),
+  /**
+   * Where a version is served as a file (S95-03), for a download link: a pptx, docx or xlsx laid out from its
+   * Markdown, or `md`, the source; without `format`, the layout's own.
+   */
+  artifactExportUrl: (id: string, version: number, format?: ExportFormat) =>
+    `${API_BASE}/artifacts/${enc(id)}/versions/${version}/export${format ? `?format=${format}` : ""}`,
+  /** The bytes of that export, for the viewers of the preview panel. */
+  artifactExport: async (id: string, version: number, format?: ExportFormat): Promise<Blob> => {
+    if (IS_MOCK) return (await import("@/mocks/data")).mockArtifactExport(id, version, format);
+    return fileAt(`/artifacts/${enc(id)}/versions/${version}/export${format ? `?format=${format}` : ""}`);
+  },
   deleteConversationFile: (id: string, file: string) =>
     request<void>(`/me/conversations/${enc(id)}/files/${enc(file)}`, { method: "DELETE" }),
   /** The Research switch (S63-77, ADR 0239): starts the research run, the person's own session only. */

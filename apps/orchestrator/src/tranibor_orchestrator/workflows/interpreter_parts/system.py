@@ -208,7 +208,8 @@ class SystemMixin(InterpreterBase):
                 "workflow_id": workflow.info().workflow_id,
                 "action": spec.model_dump(mode="json", by_alias=True, exclude_none=True),
             },
-            start_to_close_timeout=timedelta(minutes=1),
+            # A planned effect reads the system it will write to before the action is proposed (ADR 0302).
+            start_to_close_timeout=timedelta(minutes=3),
             retry_policy=DEFAULT_RETRY,
         )
         refusal = read_key(proposed, "refusal")

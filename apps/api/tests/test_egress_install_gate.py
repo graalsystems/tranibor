@@ -105,6 +105,35 @@ async def test_editing_the_url_of_an_mcp_connector_is_gated_too(
     assert ok.status_code == 200, ok.text
 
 
+async def test_a_connector_a_person_is_told_through_opens_its_hosts_too(
+    client: AsyncClient, admin: str, enforce: None
+) -> None:
+    """ADR 0294 §1: a notice leaves under the list; Teams' bot posts to `smba.trafficmanager.net`, which a
+    declaration that skipped the gate left closed until the first notice was refused."""
+    teams = {
+        "name": "teams",
+        "kind": "chat",
+        "type": "teams",
+        "config": {
+            "app_id": "684dbb23-b63f-4584-9bd2-e1b4827469d0",
+            "tenant_id": "3b72b1c7-aea9-48a5-a5c3-4079d37a2456",
+        },
+        "secret_values": {"client_secret": "s"},
+    }
+    refused = await client.post(f"{ORG}/connectors", json=teams)
+    assert refused.status_code == 409, refused.text
+    assert {v["host"] for v in refused.json()["verdicts"]} == {
+        "login.microsoftonline.com",
+        "smba.trafficmanager.net",
+    }
+    created = await client.post(f"{ORG}/connectors", json={**teams, "allow_egress": True})
+    assert created.status_code == 201, created.text
+    assert {r.host for r in await rules_in_db("allowed")} == {
+        "login.microsoftonline.com",
+        "smba.trafficmanager.net",
+    }
+
+
 async def _import(client: AsyncClient, **extra: Any) -> Any:
     return await client.post(
         f"{ORG}/skills/import-git",

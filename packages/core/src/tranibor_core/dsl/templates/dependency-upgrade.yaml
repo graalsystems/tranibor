@@ -1,16 +1,16 @@
 # A dependency upgrade (S59-02): the developer moves the versions and adapts the code to them, the tester
 # runs the full checks, the supply-chain review scans the branch (vulnerabilities, licences, SBOM, secrets)
-# and must approve; a maintainer approves the pull request and the release train ships it.
+# and must approve; a maintainer approves the pull request, which the platform merges.
 apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: dependency-upgrade
-  version: 2
+  version: 3
   catalogue:
     title: Dependency upgrade
-    summary: "Move one or more dependencies to newer versions: the upgrade and the code it needs, the full checks, a supply-chain scan of the branch that must approve, a pull request approved by a maintainer, the release train to production and a production check."
-    tags: [software, maintenance, dependencies, security, production]
-  description: "Dependency upgrade: upgrade, tests, supply-chain scan, pull request approved by a maintainer, release train, production check."
+    summary: "Move one or more dependencies to newer versions: the upgrade and the code it needs, the full checks, a supply-chain scan of the branch that must approve and a pull request approved by a maintainer, then merged."
+    tags: [software, maintenance, dependencies, security]
+  description: "Dependency upgrade: upgrade, tests, supply-chain scan, pull request approved by a maintainer, merge."
 initial: inbox
 actors:
   developer: { type: agent, role: implement, agent: developer, model: "profile:standard", needs: [scm] }
@@ -18,7 +18,6 @@ actors:
   reviewer: { type: agent, role: review, agent: secops, model: "profile:standard", fresh_context: true, needs: [scm] }
   responder: { type: agent, role: address_review, agent: review-responder, model: "profile:standard", needs: [scm] }
   ci_fixer: { type: agent, role: fix_ci, agent: ci-fixer, model: "profile:standard", needs: [scm] }
-  prod_verifier: { type: agent, role: verify_prod, agent: prod-verifier, model: "profile:standard", needs: [cd] }
   platform: { type: system }
   maintainers: { type: human, group: maintainers, sla_hours: 24 }
 states:
@@ -30,9 +29,7 @@ states:
   awaiting_pr_approval: { display: Pull request to approve, kind: wait, tracker: { status: In review } }
   pr_approved: { display: Pull request approved, tracker: { status: In review } }
   fixing_ci: { display: Fixing the CI, tracker: { status: In progress } }
-  integrated: { display: Merged, tracker: { status: Merged } }
-  live: { display: In production, production: true, tracker: { status: Deployed } }
-  verified: { display: Verified in production, terminal: true, tracker: { status: Done } }
+  integrated: { display: Merged, terminal: true, tracker: { status: Done } }
   needs_human: { display: Needs a human, kind: wait, tracker: { status: Blocked } }
   abandoned: { display: Abandoned, terminal: true, tracker: { status: Cancelled } }
 transitions:
@@ -96,19 +93,6 @@ transitions:
     repairs: ci_failed
     gates: [scope_respected, no_secrets]
     on_fail: { to: fixing_ci, max_attempts: 1, escalate_to: needs_human }
-  - id: t-release
-    from: integrated
-    to: live
-    via: release_train
-    train: { env: prod }
-    timeout_hours: 72
-  - id: t-verify-prod
-    from: live
-    to: verified
-    by: prod_verifier
-    outputs: [verdict]
-    gates: [{ name: outputs_in, params: { values: { verdict: [approve] } } }, { name: evidence_facts, params: { keys: [smoke_ok], must_be_true: [smoke_ok] } }]
-    on_fail: { to: live, max_attempts: 1, escalate_to: needs_human }
   - id: t-abandon
     from: needs_human
     to: abandoned

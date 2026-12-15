@@ -20,7 +20,8 @@ export function StepList({ steps, settled = false }: { steps: readonly AgentStep
   return (
     <details className="text-xs text-ink-muted" data-testid="steps-summary">
       <summary className="cursor-pointer">
-        {steps.length === 1 ? t("ask.stepsReadOne") : t("ask.stepsRead", { n: steps.length })}
+        {/* A turn that wrote or edited an artifact did more than read. */}
+        {steps.some((s) => s.label_key === "ask.step.write_artifact.done" || s.label_key === "ask.step.edit_artifact.done") ? t("ask.steps") : steps.length === 1 ? t("ask.stepsReadOne") : t("ask.stepsRead", { n: steps.length })}
       </summary>
       {list}
     </details>

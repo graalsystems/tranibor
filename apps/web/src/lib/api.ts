@@ -658,7 +658,12 @@ async function artifactContent(id: string, ref: string): Promise<Blob> {
     const { mockArtifactContent } = await import("@/mocks/data");
     return mockArtifactContent(id, ref);
   }
-  const response = await fetch(`${API_BASE}/work-items/${id}/artifacts/${encodeURIComponent(ref)}/content`, {
+  return fileAt(`/work-items/${id}/artifacts/${encodeURIComponent(ref)}/content`);
+}
+
+/** The bytes the API serves at `path`, for a viewer and a download; a refusal is an `ApiError`. */
+export async function fileAt(path: string): Promise<Blob> {
+  const response = await fetch(`${API_BASE}${path}`, {
     credentials: "include",
     cache: "no-store",
   });

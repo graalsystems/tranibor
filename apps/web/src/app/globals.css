@@ -361,12 +361,12 @@ html[data-wall] body {
   }
 }
 
-/* The page makes room for a side panel (the agent builder's): the panel publishes its width on <html> while open. */
+/* The page makes room for a side panel (Ask's artifact preview, ADR 0295): the panel publishes its width on <html> while open. */
 .tranibor-pad-for-panel {
   padding-right: var(--tranibor-side-panel-width, 0px);
 }
-@media (max-width: 767px) {
-  /* On a phone the panel covers the page; there is no room to make. */
+@media (max-width: 1023px) {
+  /* On a phone or a tablet the panel covers the page; there is no room to make. */
   .tranibor-pad-for-panel {
     padding-right: 0;
   }

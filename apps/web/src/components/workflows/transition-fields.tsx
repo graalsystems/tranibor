@@ -8,6 +8,7 @@ import {
   transition as transitionOf,
   type ReadTransition,
 } from "@/components/workflows/document";
+import { GitopsDeploy } from "@/components/workflows/gitops-deploy";
 import { FieldsEditor } from "@/components/workflows/fields-editor";
 import {
   rowsToSchema,
@@ -309,6 +310,8 @@ function TransitionFieldsForm({
           {t("workflow.transition.saveTrain")}
         </Button>
       </Section>
+
+      <GitopsDeploy id={id} read={read} states={states} apply={apply} />
 
       <Section title={t("workflow.transition.task")}>
         <Labelled label={t("workflow.transition.title")}>

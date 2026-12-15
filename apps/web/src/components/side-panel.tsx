@@ -6,8 +6,10 @@
  * Unlike `Drawer` (a modal `<dialog>`), it has no backdrop, does not trap the focus and leaves the page
  * behind interactive: the person keeps working while the conversation stays open.
  *
- * - Focus moves into the panel on open and returns to the opener on close; Escape closes it.
+ * - Focus moves into the panel on open and returns to the opener on close; Escape closes it. A panel the page
+ *   opens by itself (`takeFocus={false}`) leaves the focus where the person is typing.
  * - Its width (420 px by default) is resized by a keyboard-accessible separator and kept in the browser.
+ * - Beside the page (from 1024 px) it sits under the 48 px top bar; below, it covers the page.
  * - While open it publishes `--tranibor-side-panel-width` on <html>, so the layout can pad the main content.
  * - The slide-in is dropped under `prefers-reduced-motion` (`globals.css`).
  */
@@ -56,6 +58,7 @@ export function SidePanel({
   children,
   defaultWidth = SIDE_PANEL_DEFAULT_WIDTH,
   className,
+  takeFocus = true,
 }: {
   open: boolean;
   onClose: () => void;
@@ -64,6 +67,8 @@ export function SidePanel({
   children: ReactNode;
   defaultWidth?: number;
   className?: string;
+  /** False when nobody asked for it: opening must not interrupt what the person types. */
+  takeFocus?: boolean;
 }) {
   const { t } = useMessages();
   const ref = useRef<HTMLElement>(null);
@@ -82,11 +87,14 @@ export function SidePanel({
     if (!open) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const panel = ref.current;
+    if (!takeFocus) return () => void (panel?.contains(document.activeElement) && opener?.isConnected && opener.focus());
     panel?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
     if (panel && !panel.contains(document.activeElement)) panel.focus();
     return () => {
       if (opener?.isConnected) opener.focus();
     };
+    // Only the opening moves the focus: `takeFocus` says how the panel was opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   // Escape closes, wherever the focus is; a popover inside has claimed it first when it prevented the default.
@@ -148,7 +156,7 @@ export function SidePanel({
       aria-label={label}
       tabIndex={-1}
       style={{ width: `${width}px`, maxWidth: "100vw" }}
-      className={`tranibor-side-panel raised fixed inset-y-0 right-0 z-30 flex flex-col border-l border-line text-ink focus:outline-none ${className ?? ""}`}
+      className={`tranibor-side-panel raised fixed inset-y-0 right-0 z-30 lg:top-12 flex flex-col border-l border-line text-ink focus:outline-none ${className ?? ""}`}
     >
       {/* The WAI-ARIA window splitter: a focusable separator the keyboard resizes. */}
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the splitter takes the arrow keys */}
@@ -166,7 +174,7 @@ export function SidePanel({
         className="absolute inset-y-0 -left-1 w-2 cursor-col-resize hover:bg-line focus-visible:bg-line"
       />
       <div className="flex items-center justify-between gap-4 border-b border-line px-4 py-3">
-        <h2 className="text-base font-semibold text-ink">
+        <h2 className="min-w-0 truncate text-base font-semibold text-ink">
           {label}
         </h2>
         <button type="button" onClick={onClose} className={buttonClasses("ghost", "sm")}>

@@ -71,9 +71,11 @@ Claude in its public documentation):
    Markdown (type `markdown`, inline). `layout` (`document`, `slides` or `sheet`) says how it is laid out: a
    fact of display, not a type (ADR 0129 §1). `GET /artifacts/{id}/versions/{n}/export?format=` renders a
    `pptx`, `docx`, `xlsx` or `md` with ADR 0293's renderer (a child process, nothing fetched, never a formula).
-   An export is a pure function of the revision's digest, the format and the theme's accent: it is cached in
-   the object store beside the revision, has no row and no version, and is erased with its revision. The panel
-   previews the export with the Office viewers a ticket already uses, and shows the source beside it.
+   An export is a pure function of the revision's digest, the format, the artifact's title and the theme's
+   accent: it is rendered on demand, kept in the API's memory for a short while and never stored, so it has no
+   row, no version and nothing left to erase (amended by story S95-03: the object store has no listing, and a
+   key that holds the accent could not be enumerated when the artifact is erased). The panel previews the
+   export with the Office viewers a ticket already uses, and shows the source beside it.
 5. **Two tools, whatever the format.** `write_artifact(name, layout, content)` creates an output or replaces
    its content; `edit_artifact(name, old, new)` replaces one passage and makes the next version. A refused edit
    answers with the current text, bounded, so that revising no longer depends on what the model's history
@@ -112,8 +114,8 @@ Claude in its public documentation):
     organisation is not notified member by member. `artifact.keep`, `artifact.share`, `artifact.unshare`,
     `artifact.publish` and `artifact.erase` each leave one audit row, and so does the first read of a version
     by each reader (`artifact.read`): who, which head and version, never the content.
-12. **Erased with its owner.** The erasure by user (ADR 0133 §6) deletes the person's heads, revisions,
-    exports and grants, bytes first and rows after, as task artifacts are; their readers then get 404. Grants
+12. **Erased with its owner.** The erasure by user (ADR 0133 §6) deletes the person's heads, revisions
+    and grants (an export is never stored, point 4), bytes first and rows after, as task artifacts are; their readers then get 404. Grants
     that name an erased person go with them. The erasure by subject deletes the revisions whose provenance
     names the subject.
 13. **Ask still runs no code.** A deliverable that needs data crunched, a chart computed or an existing file

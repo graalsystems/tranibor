@@ -318,6 +318,20 @@ class ConversationReport(Dto):
     link: str
 
 
+class MessageArtifact(Dto):
+    """A version of an artifact an answer's turn wrote (S95-03, ADR 0295 §5): where to read it, never its
+    content."""
+
+    #: The artifact's id: `GET /artifacts/{id}`.
+    id: str
+    #: The name the discussion knows it by, and the title the person reads.
+    name: str
+    title: str | None = None
+    #: The version this answer wrote; the artifact may have later ones.
+    version: int
+    layout: Literal["document", "slides", "sheet"] | None = None
+
+
 class ConversationMessage(Dto):
     #: `note`: a line the platform wrote (a work item the discussion started moved, S63-65), shown apart.
     role: Literal["user", "assistant", "note"]
@@ -333,6 +347,9 @@ class ConversationMessage(Dto):
     reach: AgentReach | None = None
     #: The requests this answer left a draft for (S63-64): the console shows each under the decision bar.
     decisions: list[AgentDecision] = Field(default_factory=list)
+    #: The artifacts this answer's turn wrote (S95-03, ADR 0295 §5), at the version it wrote, those that still
+    #: exist; `GET /artifacts/{id}` lists the versions, `…/versions/{n}/export` serves each as a file.
+    artifacts: list[MessageArtifact] = Field(default_factory=list)
     #: On the notice a finished task posted (S63-78): its report, read from the quoted message the transcript
     #: itself leaves out. Null on every other message.
     report: ConversationReport | None = None

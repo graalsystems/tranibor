@@ -287,6 +287,13 @@ async def test_every_route_asks_the_one_function(
     from tranibor_api.services import artifact_access
 
     head, _ = await _write(store, admin, "conv-1", "deck", type_="pptx", data=DECK)
+    # A Markdown revision is what the export route lays out (S95-03): it gets a head of its own.
+    plan, _ = await _write(store, admin, "conv-1", "plan", content=PLAN, layout="document")
+
+    def url_of(path: str) -> str:
+        served = plan if path.endswith("/export") else head
+        return path.replace("{id}", served).replace("{version}", "1")
+
     routes = sorted(
         (path, method.upper())
         for path, operations in app.openapi()["paths"].items()
@@ -294,7 +301,7 @@ async def test_every_route_asks_the_one_function(
         if method in ("get", "post", "put", "patch", "delete")
         and (path == f"{API}/me/artifacts" or path.startswith(f"{API}/artifacts/"))
     )
-    assert len(routes) >= 5, routes
+    assert len(routes) >= 6, routes
     asked: list[str] = []
 
     def refuses(principal: Any, asked_head: Any) -> bool:
@@ -302,7 +309,7 @@ async def test_every_route_asks_the_one_function(
         return False
 
     for path, method in routes:
-        url = path.replace("{id}", head).replace("{version}", "1")
+        url = url_of(path)
         assert "{" not in url, f"a path parameter this test does not know: {path}"
         allowed = await client.request(method, url)
         assert allowed.status_code in (200, 204) or method == "DELETE", (method, path, allowed.text)
@@ -310,7 +317,7 @@ async def test_every_route_asks_the_one_function(
             head, _ = await _write(store, admin, "conv-1", "deck", type_="pptx", data=DECK)
     monkeypatch.setattr(artifact_access, "readable", refuses)
     for path, method in routes:
-        url = path.replace("{id}", head).replace("{version}", "1")
+        url = url_of(path)
         before = len(asked)
         refused = await client.request(method, url)
         assert len(asked) > before, f"{method} {path} did not ask artifact_access.readable"

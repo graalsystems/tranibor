@@ -81,9 +81,15 @@ def test_the_return_after_a_rejection_is_an_edge(workflow: Workflow) -> None:
         assert edge["to"] == origin.on_reject
 
 
-def test_the_train_is_identified_as_such(workflow: Workflow) -> None:
-    trains = [e for e in to_graph(workflow)["edges"] if e["via"] == "release_train"]
-    assert trains, "the advanced template goes through a release train"
+def test_the_train_is_identified_as_such() -> None:
+    carried = WILDCARD_YAML.replace(
+        "{ id: t2, from: doing, to: done, by: checker }",
+        "{ id: t2, from: doing, to: done, via: release_train, train: { env: prod } }",
+    )
+    trains = [
+        e for e in to_graph(parse_workflow(carried, strict=False)[0])["edges"] if e["via"] == "release_train"
+    ]
+    assert trains, "the workflow goes through a release train"
     assert all(e["actor_type"] == "train" for e in trains)
 
 

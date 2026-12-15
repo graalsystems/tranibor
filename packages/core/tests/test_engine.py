@@ -4,7 +4,25 @@ from __future__ import annotations
 
 import pytest
 from tranibor_contracts import Evidence, StageResult, StageStatus
-from tranibor_core import GateOutcome, WorkflowEngine, load_template
+from tranibor_core import GateOutcome, WorkflowEngine, load_template, parse_workflow
+
+#: A transition a carrier takes (`via:`), as no shipped workflow has any more (S58-29).
+CARRIED = """apiVersion: tranibor/v1
+kind: Workflow
+metadata: { name: carried, version: 1 }
+actors:
+  platform: { type: system }
+states:
+  open: { display: Open, kind: wait }
+  merged: { display: Merged }
+  live: { display: Live, terminal: true, production: true }
+  needs_human: { display: Needs a human, kind: wait }
+transitions:
+  - { id: t-merge, from: open, to: merged, by: platform, does: merge_pr }
+  - { id: t-live, from: merged, to: live, via: release_train, train: { env: prod } }
+defaults:
+  from_any_agent_state: { on_question: needs_human }
+"""
 
 
 @pytest.fixture
@@ -48,15 +66,14 @@ def test_select_transition_skips_repair_roles_by_default(auto: WorkflowEngine) -
 
 
 def test_select_transition_none_on_terminal(simple: WorkflowEngine) -> None:
-    assert simple.select_transition("deployed_prod") is None
-    assert simple.is_terminal("deployed_prod")
+    assert simple.select_transition("merged") is None
+    assert simple.is_terminal("merged")
 
 
 def test_actor_kinds(simple: WorkflowEngine) -> None:
     assert simple.actor_kind(simple.select_transition("inbox")) == "agent"
     assert simple.actor_kind(simple.select_transition("awaiting_spec_approval")) == "human"
     assert simple.actor_kind(simple.select_transition("verifying")) == "system"
-    assert simple.actor_kind(simple.select_transition("merged")) == "train"
 
 
 def test_after_stage_moves_forward(simple: WorkflowEngine) -> None:
@@ -165,10 +182,12 @@ def test_after_carrier_is_after_train(simple: WorkflowEngine) -> None:
     assert WorkflowEngine.after_train is WorkflowEngine.after_carrier
 
 
-def test_after_train(simple: WorkflowEngine) -> None:
-    t = simple.select_transition("merged")
-    assert simple.after_train(t, ok=True).next_state == "deployed_prod"
-    rollback = simple.after_train(t, ok=False)
+def test_after_train() -> None:
+    engine = WorkflowEngine(parse_workflow(CARRIED, strict=False)[0])
+    t = engine.select_transition("merged")
+    assert engine.actor_kind(t) == "train"
+    assert engine.after_train(t, ok=True).next_state == "live"
+    rollback = engine.after_train(t, ok=False)
     assert rollback.escalated and rollback.next_state == "needs_human"
 
 
@@ -177,9 +196,7 @@ def test_migration_requires_known_state(simple: WorkflowEngine) -> None:
     assert simple.can_migrate_to(other, "in_progress") == "in_progress"
     with pytest.raises(ValueError, match="does not exist"):
         simple.can_migrate_to(other, "deployed_prod_only_here")
-    assert (
-        simple.can_migrate_to(other, "deployed_prod", {"deployed_prod": "verified_prod"}) == "verified_prod"
-    )
+    assert simple.can_migrate_to(other, "gone", {"gone": "verified_prod"}) == "verified_prod"
 
 
 def test_max_attempts(simple: WorkflowEngine) -> None:

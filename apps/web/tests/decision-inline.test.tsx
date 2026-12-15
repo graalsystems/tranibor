@@ -59,7 +59,7 @@ describe("the decision bar inside a discussion (S63-64)", () => {
     show();
     fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
     await waitFor(() => expect(api.decide).toHaveBeenCalledTimes(1));
-    expect(api.decide).toHaveBeenCalledWith("w1", { kind: "approve" });
+    expect(api.decide).toHaveBeenCalledWith("w1", { request_id: "r1", kind: "approve" });
   });
 
   it("takes the draft into the form and discards it, neither deciding", async () => {

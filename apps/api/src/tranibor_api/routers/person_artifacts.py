@@ -1,25 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 """The artifacts a person holds (S95-02, ADR 0295): `GET /me/artifacts`, `GET|DELETE /artifacts/{id}`,
-`GET /artifacts/{id}/versions/{version}` and its `/content`.
+`GET /artifacts/{id}/versions/{version}`, its `/content` and its `/export` (S95-03).
 
 A person's artifact is its owner's alone: another member, and an administrator whatever their role, is
 answered 404 on every one of these, as if it did not exist. No route here selects a head or a revision: each
 gets its head from `person_artifacts.readable_head` or `list_heads`, which ask `artifact_access.readable`
-(ADR 0295 §8). Nothing is written here: a revision is written by the assistant's tools (S95-03).
+(ADR 0295 §8). Nothing is written here: a revision is written by the assistant's tools (S95-03,
+`services.conversation_documents`), and an export is rendered, never stored (`services.artifact_exports`).
 """
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
+from urllib.parse import quote
 
 from fastapi import APIRouter, Query, Response, status
 from tranibor_contracts import Artifact
 
 from ..deps import Db, Me, Pagination
+from ..documents.errors import DocumentError
+from ..errors import unprocessable
 from ..object_store import object_store
 from ..schemas.person_artifacts import ArtifactHeadDetail, ArtifactHeadDto, ArtifactHeadPage
 from ..schemas.tickets import ArtifactPage
-from ..services import person_artifacts
+from ..services import artifact_exports, person_artifacts
 from ..services.artifacts import content_headers, content_or_conflict, to_contract
 
 router = APIRouter(tags=["agents"])
@@ -97,3 +101,54 @@ async def get_artifact_version_content(
     row = await person_artifacts.revision_of(session, head, version)
     data = await content_or_conflict(object_store(), row)
     return Response(content=data, media_type=row.media_type, headers=content_headers(row, download=download))
+
+
+@router.get(
+    "/artifacts/{id}/versions/{version}/export",
+    operation_id="exportArtifactVersion",
+    response_class=Response,
+    responses={200: {"content": {"application/octet-stream": {}, "text/markdown": {}}}},
+)
+async def export_artifact_version(
+    id: str,
+    version: int,
+    session: Db,
+    principal: Me,
+    format: Annotated[
+        Literal["pptx", "docx", "xlsx", "md"] | None,
+        Query(description="the file to lay out; by default the layout's own (slides: pptx, sheet: xlsx)"),
+    ] = None,
+) -> Response:
+    """A Markdown revision as a file (ADR 0295 §4): a pptx, a docx or an xlsx laid out from it, or `md`, the
+    source itself. Always a download. Rendered on demand and kept in this process's memory for a short while,
+    never stored: who reads the head is decided before the cache is looked at."""
+    head = await person_artifacts.readable_head(session, principal, id)
+    row = await person_artifacts.revision_of(session, head, version)
+    if row.type != "markdown":
+        raise unprocessable(
+            f"only a `markdown` revision is exported; this one is `{row.type}`: download its content"
+        )
+    markdown = (await content_or_conflict(object_store(), row)).decode("utf-8")
+    chosen = artifact_exports.format_for(head.layout, format)
+    title = head.title or head.name
+    try:
+        data = await artifact_exports.export(
+            markdown,
+            row.digest,
+            chosen,
+            title=title,
+            accent=await artifact_exports.accent_of(session, head.org_id),
+        )
+    except DocumentError as refusal:
+        raise unprocessable(f"this version cannot be exported to {chosen}: {refusal}") from refusal
+    sandboxed = content_headers(row, download=True)
+    return Response(
+        content=data,
+        media_type=artifact_exports.media_type_of(chosen),
+        headers={
+            # Never a page of this origin: an export is saved, or read by the console's own viewers.
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(f'{title}.{chosen}', safe='')}",
+            "X-Content-Type-Options": sandboxed["X-Content-Type-Options"],
+            "Content-Security-Policy": sandboxed["Content-Security-Policy"],
+        },
+    )

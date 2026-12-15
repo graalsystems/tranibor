@@ -107,7 +107,9 @@ describe("a presentation (ADR 0129)", () => {
     const deck = (await readOffice("pptx", fixture("deck.pptx"))) as Presentation;
     expect(deck.slides[2]!.shapes.find((s) => s.image)!.image).toBe("blob:picture");
     const table = deck.slides[2]!.shapes.find((s) => s.table)!.table!;
-    expect(table[1]![1]![0]!.runs[0]!.text).toBe("120");
+    expect(table[1]![1]!.paragraphs[0]!.runs[0]!.text).toBe("120");
+    // White words on a coloured header read only if the colour is drawn too.
+    expect(table[0]![1]!.fill?.toLowerCase()).toBe("#0f766e");
   });
 
   it("is drawn as slides, positioned against the slide", async () => {

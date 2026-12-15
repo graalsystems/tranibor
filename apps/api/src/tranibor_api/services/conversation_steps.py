@@ -44,6 +44,7 @@ from tranibor_core.context_breakdown import EVENT as CONTEXT_EVENT
 from tranibor_core.redaction import redact
 
 from ..db.models import AgentSessionEvent
+from ..rbac import Principal
 from ..schemas.agent_sessions import (
     AgentDecision,
     AgentReach,
@@ -51,6 +52,7 @@ from ..schemas.agent_sessions import (
     AgentStep,
     AgentTurnUsage,
     Conversation,
+    MessageArtifact,
     SourceKind,
     StepKind,
 )
@@ -67,6 +69,9 @@ STEP, SOURCE, PROPOSAL = "step", "source", "proposal"
 JOURNAL_STEP, JOURNAL_SOURCE, JOURNAL_REACH = "turn.step", "turn.source", "turn.reach"
 #: A draft left for the person (S63-64, `conversation_decision_drafts`): ids only.
 JOURNAL_DRAFT = "turn.draft"
+#: A version of an artifact the turn wrote (S95-03, ADR 0295 §5, `conversation_documents`): its head, its
+#: name, its version and its layout, never its content.
+JOURNAL_ARTIFACT = "turn.artifact"
 #: What the turn cost (S63-87): model, tokens, tool calls, money, time; written when the turn settles.
 JOURNAL_USAGE = "turn.usage"
 #: The `events` a client may ask for, by the event each one switches on.
@@ -106,6 +111,8 @@ _KNOWN: dict[str, tuple[StepKind, str, str]] = {
     "list_pending_decisions": ("read", "Looking at the decisions waiting", "Looked at the decisions waiting"),
     "get_pending_decision": ("read", "Reading the decision", "Read the decision"),
     "draft_decision": ("propose", "Preparing your answer", "Prepared your answer"),
+    "write_artifact": ("file", "Writing {what}", "Wrote {what}"),
+    "edit_artifact": ("file", "Editing {what}", "Edited {what}"),
     "run_task": ("research", "Starting the task", "Started the task"),
     "launch_status": ("read", "Checking what was started", "Checked what was started"),
 }
@@ -214,6 +221,9 @@ def _what(
         return _generic("project")
     if name == "read_artifact":
         found = str(arguments.get("name") or arguments.get("artifact") or "")
+        return _What(found) if found else _generic("file")
+    if name in ("write_artifact", "edit_artifact"):
+        found = str(arguments.get("name") or "").strip()[:120]
         return _What(found) if found else _generic("file")
     return _What(title) if title else _generic("something")
 
@@ -476,7 +486,12 @@ class TurnObserver:
             name, arguments, result, title=title, family=family, bases=self.bases, named=self.named
         )
         await self._flush()
-        step = _step(step_id, done, "done")
+        # "Wrote the deck" over a version that does not exist would be a lie (ADR 0293). The refusal follows
+        # the line a failed call opens with; a success never quotes the artifact's text.
+        refused = (name == "write_artifact" and "not created:" in result) or (
+            name == "edit_artifact" and "not edited:" in result
+        )
+        step = _step(step_id, started, "failed") if refused else _step(step_id, done, "done")
         await self._journal_step(step)
         await self._send(STEP, _live(step, name, arguments))
         return result
@@ -735,7 +750,15 @@ def _date_questions(
 
 #: The journal rows that say something of the turn they were written in.
 _TURN_ROWS = frozenset(
-    {JOURNAL_STEP, JOURNAL_SOURCE, JOURNAL_REACH, JOURNAL_DRAFT, JOURNAL_USAGE, CONTEXT_EVENT}
+    {
+        JOURNAL_STEP,
+        JOURNAL_SOURCE,
+        JOURNAL_REACH,
+        JOURNAL_DRAFT,
+        JOURNAL_ARTIFACT,
+        JOURNAL_USAGE,
+        CONTEXT_EVENT,
+    }
 )
 
 
@@ -747,6 +770,8 @@ def _keep_row(turn: dict[str, Any], type_: str, payload: Any) -> None:
         turn["sources"].append(AgentSource.model_validate(payload))
     elif type_ == JOURNAL_DRAFT:
         turn["decisions"].append(AgentDecision.model_validate(payload))
+    elif type_ == JOURNAL_ARTIFACT:
+        turn["artifacts"].append(dict(payload or {}))
     elif type_ == JOURNAL_REACH:
         turn["reach"] = AgentReach.model_validate(payload)
     elif type_ == JOURNAL_USAGE:
@@ -757,7 +782,44 @@ def _keep_row(turn: dict[str, Any], type_: str, payload: Any) -> None:
         turn["context"] = breakdown_of(payload) or turn["context"]
 
 
-async def attach_to_messages(session: AsyncSession, conversation: Conversation) -> Conversation:
+async def _give_artifacts(
+    session: AsyncSession,
+    principal: Principal,
+    conversation: Conversation,
+    matched: dict[int, dict[str, Any]],
+) -> None:
+    """`messages[].artifacts` (S95-03, ADR 0295 §5): the versions each answer's turn wrote, one entry per
+    artifact (the last version of that turn). One whose head no longer exists, or that its reader no longer
+    reads, is not shown: the heads come from the one door (`person_artifacts.heads_of_conversation`)."""
+    from . import person_artifacts
+
+    if not any(turn["artifacts"] for turn in matched.values()):
+        return
+    held = {
+        head.id: head
+        for head in await person_artifacts.heads_of_conversation(session, principal, conversation.id)
+    }
+    for index, turn in matched.items():
+        written: dict[str, MessageArtifact] = {}
+        for row in turn["artifacts"]:
+            head = held.get(str(row.get("artifact") or ""))
+            version = row.get("version")
+            if head is None or not isinstance(version, int):
+                continue
+            written.pop(head.id, None)  # written twice in one turn: once, at its last version
+            written[head.id] = MessageArtifact(
+                id=head.id,
+                name=head.name,
+                title=head.title,
+                version=version,
+                layout=head.layout if head.layout in person_artifacts.LAYOUTS else None,
+            )
+        conversation.messages[index].artifacts = list(written.values())
+
+
+async def attach_to_messages(
+    session: AsyncSession, conversation: Conversation, principal: Principal
+) -> Conversation:
     """`messages[].steps[]`, `messages[].sources[]`, `messages[].response` and `messages[].usage`: each
     completed turn's steps, sources, answer number and cost go to the answer that turn gave (matched by its
     text, which the turn's `response.completed` row keeps). `response` is the number `POST …/feedback`
@@ -798,6 +860,7 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
                 "sources": [],
                 "reach": None,
                 "decisions": [],
+                "artifacts": [],
                 "text": None,
                 "response": None,
                 "usage": None,
@@ -840,4 +903,5 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
             position = found + 1
             matched[index] = turn
     _date_questions(conversation, matched, asked)
+    await _give_artifacts(session, principal, conversation, matched)
     return conversation

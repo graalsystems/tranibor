@@ -9,7 +9,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Query, Request, Response, status
 from sqlalchemy import or_, select
 from starlette.datastructures import UploadFile
-from tranibor_contracts import Artifact, Control, EventType, HumanDecision, HumanRequestKind, Role
+from tranibor_contracts import Artifact, Control, EventType, HumanDecision, HumanRequestKind, Role, Workflow
 from tranibor_core import WorkflowEngine, utcnow
 from tranibor_core.dsl.groups import group_for
 from tranibor_core.temporal_connection import organisation_scope
@@ -79,6 +79,7 @@ from ..services.human_assignee import (
     step_verdict,
     users_known_in,
 )
+from ..services.pending_requests import is_parking_request, pending_request, supersede_parking_requests
 from ..services.receipts import work_item_handoffs
 from ..services.routing import refuse_reserved_fields, validate_fields
 from ..services.work_item_controls import apply_control, grant_top_up
@@ -407,22 +408,8 @@ async def post_decision(
     if not principal.can(Permission.ITEM_DECIDE, org_slug, project.slug):
         raise forbidden("deciding needs at least the developer role")
 
-    query = select(HumanRequest).where(
-        HumanRequest.work_item_id == item.id, HumanRequest.decided_at.is_(None)
-    )
-    if body.request_id:
-        # The request is one of THIS work item's: a decision never answers (and closes) another item's
-        # request, which that item's interpreter would not receive (S67-15).
-        query = select(HumanRequest).where(
-            HumanRequest.id == body.request_id, HumanRequest.work_item_id == item.id
-        )
-    request_row = (
-        await session.execute(query.order_by(HumanRequest.requested_at.desc()).limit(1))
-    ).scalar_one_or_none()
-    if request_row is None:
-        raise conflict("no human request is pending on this work item")
-    if request_row.decided_at is not None:
-        raise conflict("this request has already been decided")
+    workflow = workflow_model(await work_item_workflow(session, item))
+    request_row = await _request_to_decide(session, item, workflow, body.request_id)
     # A step addressed to a group is answered by a member of it (ADR 0044, ADR 0052), one addressed to
     # a person by that person, the group joining once the SLA has passed (ADR 0153): the rank above is
     # necessary, not sufficient. An organisation administrator may override — audited, never silent.
@@ -468,6 +455,7 @@ async def post_decision(
         ),
     )
 
+    replays = _replays_with(workflow, item, request_row, body)
     is_task = request_row.kind == HumanRequestKind.TASK.value
     is_capability = request_row.kind == HumanRequestKind.CAPABILITY.value
     if is_capability and body.kind not in {"approve", "reject"}:
@@ -515,7 +503,10 @@ async def post_decision(
         await _decide_capability(session, principal, project, request_row, decision)
     elif not item.imported:
         try:
-            await deliver_decision(project.slug, item.tracker_key, decision)
+            if replays is None:
+                await deliver_decision(project.slug, item.tracker_key, decision)
+            else:
+                await _replay_the_parked_stage(session, principal, project, item, request_row, replays)
         except InterpreterNotRunningError as gone:
             # The request transaction rolls back: the request stays pending, and the same request is
             # answered once the interpreter runs again. Restarting it here would undo a `stop`, and would
@@ -554,6 +545,69 @@ async def post_decision(
         **decided_alone(met_alone),
     )
     return human_request_dto(request_row)
+
+
+async def _request_to_decide(
+    session: Db, item: WorkItem, workflow: Workflow, request_id: str | None
+) -> HumanRequest:
+    """The request a decision answers: the one it names, or the one the console shows."""
+    if request_id:
+        # The request is one of THIS work item's: a decision never answers (and closes) another item's
+        # request, which that item's interpreter would not receive (S67-15).
+        named = select(HumanRequest).where(
+            HumanRequest.id == request_id, HumanRequest.work_item_id == item.id
+        )
+        row = (await session.execute(named)).scalar_one_or_none()
+    else:
+        # Never the abandon step while another request is open (FON-319): see `pending_requests`.
+        row = await pending_request(session, item, workflow)
+    if row is None:
+        raise conflict("no human request is pending on this work item")
+    if row.decided_at is not None:
+        raise conflict("this request has already been decided")
+    return row
+
+
+def _replays_with(
+    workflow: Workflow, item: WorkItem, request_row: HumanRequest, body: DecisionRequest
+) -> str | None:
+    """The words an approval or a send-back gives the step that parked the work item, which replays with
+    them (empty: it just replays); None when the decision goes to the workflow as it is."""
+    if body.kind not in {"approve", "reject"} or not is_parking_request(workflow, item, request_row):
+        return None
+    words = (body.reason or body.answer or "").strip()
+    if not words and request_row.kind == HumanRequestKind.QUESTION.value:
+        raise unprocessable("a question is answered with a text (`answer`), not approved or sent back empty")
+    return words
+
+
+async def _replay_the_parked_stage(
+    session: Db, principal: Me, project: Project, item: WorkItem, request_row: HumanRequest, words: str
+) -> None:
+    """A person approved or sent back what the step that parked the work item asked: the step replays
+    (FON-319, FON-346).
+
+    Their words go to the interpreter as the answer to the request: the agent that resumes reads them,
+    whatever inputs its step declares. Without a word, an approval is "Replay the stage". Either way the
+    interpreter closes the abandon step left open and gives the stage one more attempt. Sent as an approval,
+    the interpreter ignored it as stale (#1795), and the only button that did something abandoned the work
+    item. An escalation's spent budget is refused here, as for "Replay the stage": the replay would be
+    refused its key at once and park the work item again."""
+    if request_row.kind != HumanRequestKind.QUESTION.value:
+        await grant_top_up(session, principal, project, item, None)
+    if words:
+        answer = HumanDecision(
+            request_id=request_row.id,
+            kind=HumanRequestKind.QUESTION,
+            approved=True,
+            answer=words,
+            decided_by=principal.email,
+            channel="web",
+        )
+        await deliver_decision(project.slug, item.tracker_key, answer)
+        return
+    replay = Control(action="rerun_stage", reason="the escalation was approved", by=principal.email)
+    await deliver_control(project.slug, item.tracker_key, replay)
 
 
 @router.delete(
@@ -831,6 +885,7 @@ async def post_action(id: str, body: WorkItemAction, session: Db, principal: Me)
             return {"status": "accepted", "action": body.action}
         if body.action == "rerun_stage":
             await grant_top_up(session, principal, project, item, body.top_up_usd)
+            await supersede_parking_requests(session, item, principal.email)
         target = await _migration_target(session, item, project, body) if body.action == "migrate" else None
         control = Control(
             action=body.action,

@@ -59,7 +59,7 @@ from tranibor_core.mcp import (
 from .. import __version__
 from ..audit import record
 from ..config import Settings
-from ..db.models import ArtifactRecord, HumanRequest, Organization, Project, WorkflowDef, WorkItem
+from ..db.models import ArtifactRecord, Organization, Project, WorkflowDef, WorkItem
 from ..db.session import session_scope
 from ..deps import Config, Db
 from ..errors import ApiError
@@ -85,6 +85,7 @@ from ..services.artifacts import (
     record_input_file,
     sent_by_caller,
 )
+from ..services.pending_requests import pending_request
 from ..services.personal_spaces import listed
 from ..services.tickets import start_work_item
 from ..temporal import InterpreterNotRunningError, deliver_control
@@ -803,14 +804,7 @@ async def task_of(door: Door, item: WorkItem, project: Project) -> dict[str, Any
     workflow = workflow_model(await work_item_workflow(door.session, item))
     declared = workflow.states.get(item.state)
     terminal = declared is not None and declared.terminal
-    waiting = (
-        await door.session.execute(
-            select(HumanRequest)
-            .where(HumanRequest.work_item_id == item.id, HumanRequest.decided_at.is_(None))
-            .order_by(HumanRequest.requested_at.desc())
-            .limit(1)
-        )
-    ).scalar_one_or_none()
+    waiting = await pending_request(door.session, item, workflow)
     artifacts: list[dict[str, Any]] = []
     parts: list[dict[str, Any]]
     if item.failure:

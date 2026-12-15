@@ -62,6 +62,13 @@ describe("the trains page lists the environments of the policy (S26-05)", () => 
     expect(titles).toEqual(["Environment dev", "Environment qa", "Environment prod"]);
   });
 
+  it("says that trains are deprecated, and what replaces them (ADR 0302)", async () => {
+    vi.mocked(api.policy).mockResolvedValue(policyWith({ prod: { mode: "train" } }) as never);
+    await renderPage();
+    expect(await screen.findByText(/Release trains are deprecated/)).toBeInTheDocument();
+    expect(screen.getByTestId("trains-deprecated")).toHaveAttribute("href", expect.stringContaining("use/workflows"));
+  });
+
   it("a policy without release_train says so, and asks for no train", async () => {
     vi.mocked(api.policy).mockResolvedValue(policyWith(undefined) as never);
     await renderPage();

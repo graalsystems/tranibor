@@ -146,9 +146,10 @@ function Shape({ deck, shape }: { deck: Presentation; shape: SlideShape }) {
                       border: "1px solid #bbb",
                       padding: "0.3cqw 0.5cqw",
                       verticalAlign: "top",
+                      backgroundColor: cell.fill,
                     }}
                   >
-                    {cell.map((paragraph, p) => (
+                    {cell.paragraphs.map((paragraph, p) => (
                       <SlideText key={p} deck={deck} paragraph={paragraph} />
                     ))}
                   </td>
@@ -178,7 +179,7 @@ function Deck({ deck }: { deck: Presentation }) {
   const { t } = useMessages();
   return (
     <div
-      className="max-h-[42rem] space-y-3 overflow-y-auto pr-1"
+      className="max-h-[var(--viewer-height,42rem)] space-y-3 overflow-y-auto pr-1"
       data-testid="office-pptx"
     >
       {deck.slides.map((slide, index) => (
@@ -282,7 +283,7 @@ function Word({ document }: { document: WordDocument }) {
   const { t } = useMessages();
   return (
     <div
-      className="max-h-[42rem] space-y-2 overflow-y-auto border border-line bg-white p-6 text-sm text-black"
+      className="max-h-[var(--viewer-height,42rem)] space-y-2 overflow-y-auto border border-line bg-white p-6 text-sm text-black"
       data-testid="office-docx"
       data-verbatim
     >
@@ -348,7 +349,7 @@ function Sheets({ workbook }: { workbook: Workbook }) {
         </div>
       )}
       {sheet && sheet.rows.length > 0 ? (
-        <div className="max-h-[36rem] overflow-auto">
+        <div className="max-h-[var(--viewer-height,36rem)] overflow-auto">
           <table
             aria-label={t("partsB.officeView.sheet", { name: sheet.name })}
           >
