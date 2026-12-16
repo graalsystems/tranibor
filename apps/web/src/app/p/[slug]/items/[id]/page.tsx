@@ -33,6 +33,7 @@ import { libelleDeCode, relative, shortDate, tokens, usd } from "@/lib/format";
 import { RISK_LEVELS, SIZE_LEVELS } from "@/lib/levels";
 import type { DecisionDraft, WorkItemJourney } from "@/lib/types";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
+import { ReplayStage } from "@/components/replay-stage";
 import { StopWithReason } from "@/components/activity/stop";
 import { AgentProposal } from "@/components/agent-proposal";
 import { ArtifactFacts } from "@/components/artifact-value";
@@ -253,14 +254,13 @@ export default function WorkItemPage({
           ) : next.action?.kind === "replay" ||
             parked(journey.data) ||
             givesUp ? (
-            <ConfirmedGesture
-              ton="accent"
+            <ReplayStage
+              workItemId={id}
               question={t("item.replayQuestion")}
-              confirmer={t("item.replay")}
-              action={() => control("rerun_stage")}
-            >
-              {t("item.replay")}
-            </ConfirmedGesture>
+              onDone={() =>
+                queryClient.invalidateQueries({ queryKey: ["item", id] })
+              }
+            />
           ) : undefined
         }
       />

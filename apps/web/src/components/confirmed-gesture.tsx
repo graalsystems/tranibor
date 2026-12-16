@@ -14,7 +14,14 @@ export interface ProprietesDeConfirmation {
   confirmer: string;
   ton?: Ton;
   /** A reason to type (abandoning a train); `requise` forbids running without it. */
-  reason?: { label: string; required?: boolean; maxLength?: number };
+  reason?: {
+    label: string;
+    required?: boolean;
+    maxLength?: number;
+    /** What the field accepts, when it is not free text (an amount): the gesture waits for a valid entry. */
+    accepts?: (text: string) => boolean;
+    inputMode?: "text" | "decimal";
+  };
   /** The gesture itself. An error stays displayed here, and the confirmation stays open. */
   action: (reason: string) => Promise<unknown>;
   onDone?: () => void;
@@ -80,8 +87,13 @@ export function Confirmation({
 
   const tooLong =
     reason?.maxLength !== undefined && texte.trim().length > reason.maxLength;
+  const refusedEntry =
+    Boolean(texte.trim()) && reason?.accepts?.(texte.trim()) === false;
   const blocked =
-    occupe || tooLong || Boolean(reason?.required && !texte.trim());
+    occupe ||
+    tooLong ||
+    refusedEntry ||
+    Boolean(reason?.required && !texte.trim());
   return (
     <div
       ref={zone}
@@ -100,6 +112,7 @@ export function Confirmation({
           <Input
             value={texte}
             maxLength={reason.maxLength}
+            inputMode={reason.inputMode}
             onChange={(event) => setTexte(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !blocked) void run();

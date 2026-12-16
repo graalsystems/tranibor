@@ -572,8 +572,9 @@ project already spent today (and its open keys); and with a LiteLLM gateway the 
 project joins: the gateway itself refuses calls once the day is spent, whichever run makes them.
 
 More money is a decision. "Replay the stage" on a work item whose budget is spent is refused (409)
-unless it carries a top-up (`top_up_usd`, or `tranibor items action <id> rerun_stage --top-up 5`);
-the top-up adds to the work item's budget and the audit log records who granted it
+unless it carries a top-up: the console then asks for the amount, in the same confirmation, and the
+API and the CLI take it as `top_up_usd` (`tranibor items action <id> rerun_stage --top-up 5`). The
+top-up adds to the work item's budget and the audit log records who granted it
 (`workitem.budget_top_up`).
 
 "Replay the stage" does not give a stage a fresh attempts allowance either: it leaves it one attempt

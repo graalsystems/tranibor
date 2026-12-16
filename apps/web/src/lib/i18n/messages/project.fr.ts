@@ -1101,7 +1101,6 @@ export const project: Record<keyof typeof english, string> = {
   "project.run.transcript": "Transcription complète", // lang: fr-ok
   "project.run.replayQuestion":
     "Rejouer cette étape ? Un agent la reprend depuis le début — une nouvelle exécution, facturée comme celle-ci ({cost}).", // lang: fr-ok
-  "project.run.replay": "Rejouer l'étape", // lang: fr-ok
   "project.run.replayAsked":
     "Relance demandée — la nouvelle exécution apparaît sur le dossier", // lang: fr-ok
   "project.run.cost": "Coût", // lang: fr-ok

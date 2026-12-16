@@ -2131,8 +2131,12 @@ export const api = {
   journey: (id: string) => request<WorkItemJourney>(`/work-items/${id}/journey`),
   decide: (id: string, body: unknown) =>
     request<unknown>(`/work-items/${id}/decisions`, { method: "POST", body: JSON.stringify(body) }),
-  action: (id: string, action: string) =>
-    request<unknown>(`/work-items/${id}/actions`, { method: "POST", body: JSON.stringify({ action }) }),
+  /** `topUpUsd` goes with `rerun_stage` alone: the money a person adds to a spent budget, audited (ADR 0047). */
+  action: (id: string, action: string, topUpUsd?: number) =>
+    request<unknown>(`/work-items/${id}/actions`, {
+      method: "POST",
+      body: JSON.stringify(topUpUsd === undefined ? { action } : { action, top_up_usd: topUpUsd }),
+    }),
   /**
    * Readdresses a waiting request to a person, a group, or both (ADR 0153): an organisation
    * administrator's gesture, audited with the reason. 422 for a person outside the organisation.
