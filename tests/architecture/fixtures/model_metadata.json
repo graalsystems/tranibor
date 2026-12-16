@@ -8624,6 +8624,13 @@
     "type": "Json()"
    },
    {
+    "default": null,
+    "name": "embedding_model",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=200)"
+   },
+   {
     "default": "<function uuid7>",
     "name": "id",
     "nullable": false,

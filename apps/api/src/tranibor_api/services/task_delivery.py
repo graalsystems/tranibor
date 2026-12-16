@@ -445,6 +445,7 @@ async def _send(
         }
         await _post(session, organisation, url, body, headers)
         return
+    from ..tenant_host import org_base_url
     from . import assistants
     from .egress import egress_scope
 
@@ -460,17 +461,22 @@ async def _send(
             user.email,
             Message(
                 title=f"{task.get('task')}: {artifact.name}",
-                body=link_notice(task, artifact) if personal is True else _text(artifact),
+                body=(
+                    link_notice(task, artifact, await org_base_url(organisation.slug))
+                    if personal is True
+                    else _text(artifact)
+                ),
                 context={"task": str(task.get("task")), "artifact": artifact.name, "work_item": item.id},
             ),
         )
 
 
-def link_notice(task: dict[str, Any], artifact: ArtifactRecord) -> str:
+def link_notice(task: dict[str, Any], artifact: ArtifactRecord, base: str) -> str:
     """What an `email` or `teams` delivery of a personal-data assistant says instead of the artifact (#1738):
-    which task, which output, when, and the link to the person's inbox, where the artifact stays."""
+    which task, which output, when, and the link to the person's inbox, where the artifact stays. `base` is
+    the organisation's console address (`tenant_host.org_base_url`, ADR 0175)."""
     when = artifact.created_at.strftime("%Y-%m-%d %H:%M UTC") if artifact.created_at else ""
-    inbox_url = f"{get_settings().public_url.rstrip('/')}/inbox"
+    inbox_url = f"{base}/inbox"
     return (
         f"`{artifact.name}` of the task `{task.get('task')}` is ready{f' ({when})' if when else ''}. "
         f"Read it in your inbox: {inbox_url}\n\n"

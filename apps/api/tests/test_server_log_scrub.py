@@ -14,7 +14,7 @@ import logging
 from collections.abc import Iterator
 
 import pytest
-from tranibor_api.logging import SERVER_LOGGERS, configure_logging
+from tranibor_api.logging import SERVER_LOGGERS, ScrubServerRecords, configure_logging
 from tranibor_core.redaction import forget_secrets, remember_secret
 from uvicorn.logging import AccessFormatter
 from uvicorn.protocols.utils import get_path_with_query_string
@@ -77,5 +77,7 @@ def test_an_access_record_carries_no_secret_of_its_query_string(access_log: io.S
 def test_configuring_twice_installs_one_filter() -> None:
     configure_logging("INFO", json_logs=True)
     configure_logging("INFO", json_logs=True)
+    # Other filters may sit on these loggers (the content pages' address filter): count this one.
     for name in SERVER_LOGGERS:
-        assert len(logging.getLogger(name).filters) == 1, name
+        scrubbers = [f for f in logging.getLogger(name).filters if isinstance(f, ScrubServerRecords)]
+        assert len(scrubbers) == 1, name
