@@ -1499,7 +1499,7 @@ NetworkPolicies on, the chart still has to let the platform reach the one you ru
 
 | Key | Effect |
 |---|---|
-| `internalHosts` | Exact host names, rendered as `TRANIBOR_MCP_GATEWAY_INTERNAL_HOSTS` (a JSON list) on the API and the workers. The API refuses them as a run's destination, and the platform may call them. |
+| `internalHosts` | Exact host names, rendered as `TRANIBOR_MCP_GATEWAY_INTERNAL_HOSTS` (a JSON list) on the API and the workers. The API refuses them as a run's destination, and the platform may call them. An unlisted host is called only when every address its name resolves to is public, at each call: a gateway reached by a public name that resolves to a private address (split-horizon DNS) is listed here. |
 | `hosts` | Appended to the `api` and `workers` families of `global.egress.ceiling`, only when you declared those families (an undeclared family stays *unknown*; `runners` is never touched). |
 | `namespace`, `podLabels` | In-cluster gateway: the policy `tranibor-mcp-gateway-egress` opens that namespace (and those pod labels). |
 | `cidrs` | External gateway: one `ipBlock` per CIDR. |

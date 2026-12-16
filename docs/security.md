@@ -1356,6 +1356,11 @@ process (API, workers): nothing is shared.
 - *A tenant aiming the platform at internals.* The endpoint and the token URL are refused when they
   name an IP address, a name without a domain, or a private name, unless an operator lists the host in
   `TRANIBOR_MCP_GATEWAY_INTERNAL_HOSTS`; plain http is only for a listed host (`services/mcp_gateway.py`).
+  That check reads the name; each call, to the gateway and to its token endpoint, resolves an unlisted
+  host again, is refused when an address it resolves to is private, loopback, link-local, carrier-grade,
+  reserved or multicast, and connects to the address it checked, the name kept for `Host` and TLS: a
+  public name whose record points inside, or changes after the check (DNS rebinding), is refused too
+  (#1150, `tranibor_adapters/http/pinned.py`).
 - *A compromised gateway.* Its results are still capped, checked, masked and read by the injection
   guard, and a write still needs its approval, decided in Tranibor (`services/broker.py`). It cannot
   widen what an agent may call.
