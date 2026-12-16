@@ -234,7 +234,7 @@ async def test_a_revoked_role_withdraws_the_subscription_its_person_lent(
     from tranibor_api.db.session import session_scope
     from tranibor_api.secret_store import get_secret_store, lent_subscription_name
 
-    await _sign_in(client, idp, ["choregos:northwind:approvers"])
+    await _sign_in(client, idp, ["tranibor:northwind:approvers"])
     store = get_secret_store()
     async with session_scope(orgs="*") as session:
         org_id = (

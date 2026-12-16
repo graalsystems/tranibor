@@ -28,7 +28,7 @@ HISTORY = (
     / "wi-human-timeout-is-no-refusal-2513.json"
 )
 
-BRIEF = """apiVersion: choregos/v1
+BRIEF = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: brief-then-approve, version: 1 }
 initial: inbox
