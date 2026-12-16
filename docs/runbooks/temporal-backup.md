@@ -3,7 +3,7 @@
 ## What lives in Temporal
 
 Every ticket in flight is **one Temporal workflow** (`WorkflowInterpreter`), and so is every
-provisioning and every release train. Temporal holds their *histories*: which stage ran,
+provisioning. Temporal holds their *histories*: which stage ran,
 what it returned, where the workflow is waiting. The platform database holds the
 *business state* (tickets, runs, evidence, ledger, events) and is backed up separately
 (`postgres-restore.md`).

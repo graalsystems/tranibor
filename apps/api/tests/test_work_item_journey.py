@@ -4,9 +4,9 @@ The console animated the life of a work item by rereading the titles of its time
 nothing said by which transition it had gone, nor whether a review had sent it back or a person
 refused it. The route `/work-items/{id}/journey` returns the map of the version it is pinned to,
 its moves attached to their edge, and the steps of each actor: runs, requests, actions, train
-departures. A train departure needs a transition `via: release_train`, the `software-delivery` plugin's
-carrier since round D of ADR 0181: that step is checked with the plugin
-(`plugins/software-delivery/tests/api/test_journey_train_step.py`); here `t-stage` is a system step.
+departures. A departure is read from a work item whose stored version deployed by the release train, removed
+since (ADR 0302): that step is checked in `plugins/software-delivery/tests/api/test_journey_train_step.py`;
+here `t-stage` is a system step.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 
 @pytest.fixture(scope="module")
 def dev_complex() -> Any:
-    """`dev-complex`'s map, read without judging it: its gates (`ci_green`…) and its carrier are the
+    """`dev-complex`'s map, read without judging it: its gates (`ci_green`…) are the
     `software-delivery` plugin's (ADR 0181, round D), and `move_edge` reads the edges, not the guarantees, so
     the classification is checked the same with or without the plugin's extension."""
     text = (ROOT / "templates/github-software-delivery/workflows/dev-complex.yaml").read_text()

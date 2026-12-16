@@ -50,6 +50,12 @@ HUMAN_TASKS = "taches-humaines"  # lang: fr-ok — a patch id is never renamed
 #: 0041, S21-21). Before this marker, the ticket took any `cd.*` event as its own, whatever its
 #: environment: a finished staging counted for prod.
 TRAIN_PER_ENVIRONMENT = "train-par-environnement"  # lang: fr-ok — a patch id is never renamed
+#: The release train is gone (ADR 0302, S58-30c): a work item that reaches a `via: release_train` transition
+#: boards nothing and goes to a person, and one that waited for its train waits `LAST_DEPARTURE` more. Before
+#: this marker, it boarded and waited for its transition's timeout. Never asked bare: `patched` is memoised
+#: for the whole execution, and a work item upgraded while it waits answered `False` in its replay. Each visit
+#: of a train step asks its own id (`<id>-visit-<n>`), each ten minutes of the wait another (`-wait-<n>`).
+RELEASE_TRAIN_REMOVED = "release-train-removed"
 #: A ticket parked by a question or an escalation RESUMES (#313): an answer, or "Replay the stage",
 #: brings it back to the state it left, with a fresh attempts budget. Before this marker,
 #: `on_answer: resume` was declared and nothing played it: only the abandon got out of it.
@@ -339,6 +345,10 @@ class WorkflowInterpreter(
         #: The actions a parked step waits for (S90-11):
         #: `{request_id, run_id, statuses, deadline, reread_at}`.
         self.awaited: dict[str, Any] | None = None
+        #: How many times this execution met a `via: release_train` step, and how many times it waited ten
+        #: minutes there: they name the marker `RELEASE_TRAIN_REMOVED` asks.
+        self.train_visits: int = 0
+        self.train_waits: int = 0
         #: How many suspended runs were resumed: names each resumption, for idempotence.
         self.resumptions: int = 0
         #: A request to resume (`rerun_stage`, an answer) on a work item this interpreter did not

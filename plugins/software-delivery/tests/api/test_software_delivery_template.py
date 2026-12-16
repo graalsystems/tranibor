@@ -88,16 +88,3 @@ async def test_the_labels_route_to_the_right_workflow(client: AsyncClient, admin
         )
         assert item.status_code == 201, item.text
         assert (item.json()["workflow_name"], item.json()["state"]) == (expected, "inbox"), labels
-
-
-def test_no_workflow_takes_a_train_after_the_merge() -> None:
-    """What the GitHub webhook boards (ADR 0041): nothing, since the templates left the train (S58-29)."""
-    from pathlib import Path
-
-    from tranibor_core import parse_workflow
-    from tranibor_software_delivery.train.dsl import train_after_merge
-
-    folder = Path(__file__).resolve().parents[4] / "templates" / "github-software-delivery" / "workflows"
-    for name in ("dev-simple", "dev-complex", "study"):
-        workflow = parse_workflow((folder / f"{name}.yaml").read_text(encoding="utf-8"))[0]
-        assert train_after_merge(workflow) is None, name

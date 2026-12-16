@@ -30,8 +30,11 @@ RENAMED_ALERTS = {
     "ChoregosApiErreurs5xx": "ChoregosApi5xxErrors",
     "ChoregosRunEnAttente": "ChoregosRunPending",
     "ChoregosBudgetJournalier": "ChoregosDailyBudgetHigh",
-    "ChoregosTrainGele": "ChoregosTrainFrozen",
 }
+#: Renamed in 0.21, then removed with the release train (ADR 0302, S58-30c): the tables still name them, the
+#: chart and the runbooks hold them no more.
+REMOVED_ALERTS = {"ChoregosTrainGele": "ChoregosTrainFrozen"}
+REMOVED_RUNBOOKS = {"train-gele.md": "train-frozen.md"}
 #: The Grafana uids are frozen: a link, a folder or an alert annotation points at them.
 FROZEN_UIDS = {
     "costs.json": "choregos-couts",
@@ -43,7 +46,6 @@ RENAMED_RUNBOOKS = {
     "perte-de-noeud.md": "node-loss.md",
     "restauration-postgres.md": "postgres-restore.md",
     "run-bloque.md": "stuck-run.md",
-    "train-gele.md": "train-frozen.md",
     "webhook-perdu.md": "lost-webhook.md",
     "rotation-secrets.md": "secret-rotation.md",
 }
@@ -51,6 +53,7 @@ RENAMED_RUNBOOKS = {
 #: and policy, template, init container, mount path, dashboard ConfigMap).
 FORMER_NAMES = [
     *RENAMED_ALERTS,
+    *REMOVED_ALERTS,
     "choregos.plateforme",
     "interdire-latest",
     "verifier-signature",
@@ -64,7 +67,7 @@ FORMER_NAMES = [
     "choregos-dashboard-couts",
     "choregos-dashboard-memoire",
     "choregos-dashboard-plateforme",
-    *(f"docs/runbooks/{old}" for old in RENAMED_RUNBOOKS),
+    *(f"docs/runbooks/{old}" for old in (*RENAMED_RUNBOOKS, *REMOVED_RUNBOOKS)),
 ]
 HELM = shutil.which("helm") is not None
 
@@ -94,6 +97,7 @@ def test_alerts_have_english_names_and_no_legacy_label() -> None:
         assert new in by_name, f"{new} is missing: the alerts are {sorted(by_name)}"
         assert former not in by_name, f"{former} must not be an alert name any more"
     assert "ChoregosBacklogTemporal" in by_name
+    assert not {*REMOVED_ALERTS, *REMOVED_ALERTS.values()} & set(by_name), "no metric feeds it any more"
     for rule in rules:
         assert "legacy_alertname" not in rule["labels"], f"{rule['alert']}: the label was removed in 0.24.0"
 
@@ -130,6 +134,8 @@ def test_every_former_runbook_stub_is_gone() -> None:
     for old, new in RENAMED_RUNBOOKS.items():
         assert not (RUNBOOKS / old).exists(), f"{old}: the redirect stub was removed in 0.24.0"
         assert (RUNBOOKS / new).is_file(), new
+    for name in (*REMOVED_RUNBOOKS, *REMOVED_RUNBOOKS.values()):
+        assert not (RUNBOOKS / name).exists(), f"{name}: the release train is gone, and its runbook with it"
 
 
 def test_dashboard_uids_are_frozen() -> None:
@@ -146,11 +152,11 @@ def test_upgrade_notes_list_every_renamed_identifier() -> None:
     rows = {line for line in section.splitlines() if line.startswith("|")}
     for name in FORMER_NAMES:
         assert any(f"`{name}" in row for row in rows), f"the 'Renamed in 0.21' tables do not name {name}"
-    for new in RENAMED_ALERTS.values():
+    for new in (*RENAMED_ALERTS.values(), *REMOVED_ALERTS.values()):
         assert any(f"`{new}`" in row for row in rows), f"the tables do not name the new alert {new}"
     assert "legacy_alertname" in section
     upgrade = text.split("## Upgrading to 0.24", 1)[1].split("\n## ", 1)[0]
     assert "`legacy_alertname`" in upgrade, "the 0.24 notes must say the label is gone"
-    for old in RENAMED_RUNBOOKS:
+    for old in (*RENAMED_RUNBOOKS, *REMOVED_RUNBOOKS):
         assert f"docs/runbooks/{old}" in upgrade, f"the 0.24 notes do not name the removed stub {old}"
     assert "choregos-plugins" in section, "the pod-security note must warn about the plugin namespace"

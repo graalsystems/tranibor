@@ -23,7 +23,6 @@ tags:
   - { name: models }
   - { name: work-items }
   - { name: runs }
-  - { name: trains, x-plugin: software-delivery }
   - { name: findings }
   - { name: memory }
   - { name: costs }
@@ -2138,7 +2137,7 @@ paths:
       description: >-
         One entry per event of a verified delivery that reached this project (S42-06f): what it was,
         and what the platform did with it (created or started a work item, signalled its workflow,
-        boarded a train, updated its labels) or why it did nothing. A delivery that names no project,
+        updated its labels) or why it did nothing. A delivery that names no project,
         fails its signature or repeats one already seen is not listed. Never a payload, a header, a
         comment or an email: a summary built from typed fields.
       parameters:
@@ -2916,77 +2915,6 @@ paths:
       operationId: getRunDiff
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/DiffSummary" } } } }
-  /projects/{id}/releases:
-    x-plugin: software-delivery
-    parameters: [{ $ref: "#/components/parameters/Id" }]
-    get:
-      tags: [trains]
-      operationId: listReleases
-      parameters:
-        - { name: env, in: query, schema: { type: string } }
-        - { $ref: "#/components/parameters/Cursor" }
-        - { $ref: "#/components/parameters/Limit" }
-      responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ReleasePage" } } } }
-  /releases/{id}:
-    x-plugin: software-delivery
-    parameters: [{ $ref: "#/components/parameters/Id" }]
-    get:
-      tags: [trains]
-      operationId: getRelease
-      responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Release" } } } }
-        "404": { $ref: "#/components/responses/NotFound" }
-  /projects/{id}/trains/{env}:
-    x-plugin: software-delivery
-    parameters: [{ $ref: "#/components/parameters/Id" }, { $ref: "#/components/parameters/Env" }]
-    get:
-      tags: [trains]
-      operationId: getTrainStatus
-      responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/TrainStatus" } } } }
-  /projects/{id}/trains/{env}/depart:
-    x-plugin: software-delivery
-    parameters: [{ $ref: "#/components/parameters/Id" }, { $ref: "#/components/parameters/Env" }]
-    post:
-      tags: [trains]
-      operationId: departTrain
-      responses: { "202": { description: Departure requested }, "409": { $ref: "#/components/responses/Conflict" } }
-  /projects/{id}/trains/{env}/freeze:
-    x-plugin: software-delivery
-    parameters: [{ $ref: "#/components/parameters/Id" }, { $ref: "#/components/parameters/Env" }]
-    post:
-      tags: [trains]
-      operationId: freezeTrain
-      requestBody:
-        required: true
-        content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string, minLength: 3 } } } } }
-      responses: { "202": { description: Freeze requested } }
-  /projects/{id}/trains/{env}/unfreeze:
-    x-plugin: software-delivery
-    parameters: [{ $ref: "#/components/parameters/Id" }, { $ref: "#/components/parameters/Env" }]
-    post:
-      tags: [trains]
-      operationId: unfreezeTrain
-      responses: { "202": { description: Unfreeze requested } }
-  /releases/{id}/approve:
-    x-plugin: software-delivery
-    parameters: [{ $ref: "#/components/parameters/Id" }]
-    post:
-      tags: [trains]
-      operationId: approveRelease
-      requestBody:
-        content: { application/json: { schema: { type: object, properties: { note: { type: string } } } } }
-      responses: { "202": { description: Approval passed on }, "403": { $ref: "#/components/responses/Forbidden" } }
-  /releases/{id}/abort:
-    x-plugin: software-delivery
-    parameters: [{ $ref: "#/components/parameters/Id" }]
-    post:
-      tags: [trains]
-      operationId: abortRelease
-      requestBody:
-        content: { application/json: { schema: { type: object, properties: { reason: { type: string } } } } }
-      responses: { "202": { description: Abort passed on } }
   /projects/{id}/notice-options:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -8847,17 +8775,6 @@ paths:
         - { name: token, in: query, required: false, schema: { type: string }, description: "The shared webhook secret, for a Notification plugin endpoint that is set by a URL and adds no header" }
       requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
       responses: { "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/WebhookAck" } } } } }
-  /webhooks/argocd:
-    x-plugin: software-delivery
-    post:
-      tags: [webhooks]
-      security: []
-      operationId: argocdWebhook
-      parameters:
-        - { name: X-Tranibor-Secret, in: header, required: false, schema: { type: string }, description: "The shared webhook secret. Required, under this name or the former one." }
-        - { name: X-Choregos-Secret, in: header, required: false, deprecated: true, schema: { type: string }, description: "The former name of `X-Tranibor-Secret` (ADR 0226), read until 0.32.0." }
-      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
-      responses: { "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/WebhookAck" } } } } }
   /webhooks/alertmanager:
     post:
       tags: [webhooks]
@@ -9738,7 +9655,6 @@ components:
     Id: { name: id, in: path, required: true, schema: { type: string } }
     ProviderName: { name: name, in: path, required: true, description: "a model provider's name (ADR 0258)", schema: { type: string, pattern: "^[a-z][a-z0-9-]{1,39}$" } }
     Org: { name: org, in: path, required: true, schema: { type: string } }
-    Env: { name: env, in: path, required: true, schema: { type: string } }
     ConnectorKind:
       name: kind
       in: path
@@ -10220,7 +10136,6 @@ components:
         config_revision: { type: string, description: "An opaque digest of the name and configuration, to send back as `base_revision`" }
         workflow_name: { type: [string, "null"] }
         policy_name: { type: [string, "null"] }
-        has_release_train: { type: boolean, default: false, x-plugin: software-delivery, description: "An active workflow of the project has a `via: release_train` transition: only then does the project have trains." }
         stats: { $ref: "#/components/schemas/ProjectStats" }
         assistant_notes: { type: [string, "null"], maxLength: 4000, description: "The notes the project's owners wrote for Ask (markdown, at most 4000 characters); null when there are none. A discussion reads them as data, never as instructions." }
         created_at: { type: string, format: date-time }
@@ -10231,7 +10146,6 @@ components:
         active_work_items: { type: integer }
         cost_month_eur: { type: number }
         budget_month_eur: { type: [number, "null"] }
-        trains_pending: { type: integer, x-plugin: software-delivery }
         first_pass_acceptance_rate: { type: [number, "null"], description: "The share of the work items accepted without a rework loop (ADR 0181 C1)." }
         cycle_time_p50_hours: { type: [number, "null"] }
     ProjectPage:
@@ -17694,57 +17608,6 @@ components:
               in_scope: { type: boolean, default: true }
         additions: { type: integer }
         deletions: { type: integer }
-    Release:
-      x-plugin: software-delivery
-      type: object
-      required: [id, project_slug, env, batch_no, status, items]
-      properties:
-        id: { type: string }
-        project_slug: { type: string }
-        env: { type: string }
-        batch_no: { type: integer }
-        status:
-          type: string
-          enum: [collecting, departing, staging, awaiting_approval, promoting, verifying, done, rolled_back, frozen]
-        items:
-          type: array
-          items:
-            type: object
-            required: [work_item_key, sha]
-            properties:
-              work_item_key: { type: string }
-              title: { type: [string, "null"] }
-              sha: { type: string }
-              pr_url: { type: [string, "null"] }
-              risk: { oneOf: [{ $ref: "#/components/schemas/Risk" }, { type: "null" }] }
-              labels: { type: array, items: { type: string } }
-        started_at: { type: [string, "null"], format: date-time }
-        ended_at: { type: [string, "null"], format: date-time }
-        approved_by: { type: [string, "null"] }
-        verdict: { type: [object, "null"], additionalProperties: true }
-        notes: { type: [string, "null"] }
-        promotion_url: { type: [string, "null"] }
-    ReleasePage:
-      x-plugin: software-delivery
-      type: object
-      required: [items, meta]
-      properties:
-        items: { type: array, items: { $ref: "#/components/schemas/Release" } }
-        meta: { $ref: "#/components/schemas/PageMeta" }
-    TrainStatus:
-      x-plugin: software-delivery
-      type: object
-      required: [env, status, batch_size, frozen]
-      properties:
-        env: { type: string }
-        status: { type: string }
-        batch_size: { type: integer }
-        pending_items: { type: array, items: { type: string } }
-        next_departure: { type: [string, "null"], format: date-time }
-        frozen: { type: boolean }
-        freeze_reason: { type: [string, "null"] }
-        current_release: { oneOf: [{ $ref: "#/components/schemas/Release" }, { type: "null" }] }
-        window_open: { type: boolean, default: true }
     FindingRecord:
       type: object
       required: [id, project_slug, title, type, severity, status]

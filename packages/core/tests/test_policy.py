@@ -1,4 +1,4 @@
-"""Policy engine: budgets, attempts, perimeter, trains (targeted coverage: 100%)."""
+"""Policy engine: budgets, attempts, perimeter (targeted coverage: 100%)."""
 
 from __future__ import annotations
 
@@ -198,13 +198,20 @@ def test_the_engine_decides_no_approval() -> None:
     assert not hasattr(PolicyEngine, "human_review_required")
 
 
-def test_train_config() -> None:
-    e = PolicyEngine(load_preset("team"))
-    assert set(e.train_envs()) == {"dev", "staging", "prod"}
-    prod = e.train("prod")
-    assert prod is not None and prod.batch_max == 8
-    assert prod.approval is not None and prod.approval.required
-    assert e.train("unknown") is None
+def test_a_stored_release_train_is_said_to_be_ignored() -> None:
+    """The release train was removed (ADR 0302, S58-30c): a policy written with one loads, and whoever saves
+    it is told that the approvals, windows and canary it lists are applied by nothing."""
+    for name in ("solo", "team", "regulated"):
+        assert "release_train" not in preset_yaml(name), f"the preset {name} writes no train"
+    stored = yaml.safe_load(preset_yaml("team"))
+    stored.setdefault("delivery", {})["release_train"] = {"prod": {"mode": "train", "soak_minutes": 20}}
+    text = yaml.safe_dump(stored)
+    policy = parse_policy(text)
+    (issue,) = [i for i in policy_warnings(policy) if i.code == "policy.release_train_ignored"]
+    assert issue.path == "delivery.release_train" and "removed" in issue.message
+    assert "policy.release_train_ignored" not in [
+        i.code for i in policy_warnings(parse_policy(preset_yaml("team")))
+    ]
 
 
 def test_what_a_caller_changes_in_a_preset_changes_no_other_caller_s() -> None:

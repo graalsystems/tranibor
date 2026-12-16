@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Train status answers from the database when its workflow is absent or silent (S26-01).
+"""A workflow's query answers None when the workflow is absent or silent (S26-01).
 
-A train workflow `train-<slug>-<env>` is started lazily, on the first merge. Before S26-01, asking a
-project with no merge for its train status asked Temporal for a workflow that does not exist, the
-client raised `RPCError: workflow not found`, and the API answered 500. A train whose history is
-long to replay did the same after tens of seconds ("query task not found, or already expired").
+Asking Temporal for a workflow that does not exist raised `RPCError: workflow not found`, and the API answered
+500. A workflow whose history is long to replay did the same after tens of seconds ("query task not found, or
+already expired").
 """
 
 from __future__ import annotations
@@ -13,32 +12,24 @@ import asyncio
 from typing import Any
 
 import pytest
-from httpx import AsyncClient
 from temporalio.client import WorkflowQueryFailedError
 from temporalio.service import RPCError, RPCStatusCode
 from tranibor_api import temporal as module
-from tranibor_api.temporal import FakeTemporal, RealTemporal, get_temporal, train_id
+from tranibor_api.temporal import FakeTemporal, RealTemporal
+
+WORKFLOW = "findings-billing"
 
 
-async def test_a_project_with_no_merge_has_a_collecting_train(
-    client: AsyncClient, project: dict[str, Any]
-) -> None:
-    fake = get_temporal()
-    assert isinstance(fake, FakeTemporal)
-    with pytest.raises(RPCError) as raised:  # the fake behaves like the real client
-        await fake._query(train_id("billing-api", "prod"), "status_query")
+async def test_the_fake_refuses_a_workflow_never_started_as_the_real_client_does() -> None:
+    with pytest.raises(RPCError) as raised:
+        await FakeTemporal()._query(WORKFLOW, "status_query")
     assert raised.value.status == RPCStatusCode.NOT_FOUND
-
-    response = await client.get(f"/api/v1/projects/{project['id']}/trains/prod")
-    assert response.status_code == 200, response.text
-    body = response.json()
-    assert body["status"] == "collecting" and body["batch_size"] == 0 and body["pending_items"] == []
 
 
 async def test_the_fake_answers_a_started_workflow_without_a_scripted_answer() -> None:
     fake = FakeTemporal()
-    fake.started["train-billing-prod"] = {}  # the train is started by the plugin's worker side
-    assert await fake.query("train-billing-prod", "status_query") is None
+    fake.started[WORKFLOW] = {}
+    assert await fake.query(WORKFLOW, "status_query") is None
 
 
 class _Handle:
@@ -73,14 +64,14 @@ def _raise(exc: BaseException) -> Any:
 @pytest.mark.parametrize(
     "exc",
     [
-        RPCError("workflow not found for ID: train-billing-prod", RPCStatusCode.NOT_FOUND, b""),
+        RPCError("workflow not found for ID: findings-billing", RPCStatusCode.NOT_FOUND, b""),
         RPCError("query task not found, or already expired", RPCStatusCode.NOT_FOUND, b""),
         RPCError("context deadline exceeded", RPCStatusCode.DEADLINE_EXCEEDED, b""),
         WorkflowQueryFailedError("unknown query type"),
     ],
 )
 async def test_the_real_client_answers_none_when_the_workflow_cannot_answer(exc: BaseException) -> None:
-    assert await _real(_raise(exc)).query("train-billing-prod", "status_query") is None
+    assert await _real(_raise(exc)).query(WORKFLOW, "status_query") is None
 
 
 async def test_the_real_client_does_not_wait_for_a_silent_workflow(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -88,17 +79,17 @@ async def test_the_real_client_does_not_wait_for_a_silent_workflow(monkeypatch: 
         await asyncio.sleep(10)
 
     monkeypatch.setattr(module, "QUERY_TIMEOUT_S", 0.01)
-    assert await asyncio.wait_for(_real(silent).query("train-billing-prod", "status_query"), 1.0) is None
+    assert await asyncio.wait_for(_real(silent).query(WORKFLOW, "status_query"), 1.0) is None
 
 
 async def test_the_real_client_still_raises_what_is_not_an_absence() -> None:
     refused = RPCError("permission denied", RPCStatusCode.PERMISSION_DENIED, b"")
     with pytest.raises(RPCError):
-        await _real(_raise(refused)).query("train-billing-prod", "status_query")
+        await _real(_raise(refused)).query(WORKFLOW, "status_query")
 
 
 async def test_the_real_client_returns_the_answer() -> None:
     async def answer() -> Any:
         return {"status": "collecting"}
 
-    assert await _real(answer).query("train-billing-prod", "status_query") == {"status": "collecting"}
+    assert await _real(answer).query(WORKFLOW, "status_query") == {"status": "collecting"}

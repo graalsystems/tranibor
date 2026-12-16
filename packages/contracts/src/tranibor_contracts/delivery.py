@@ -3,10 +3,10 @@
 round C2).
 
 A stage input's repository and the project's commands, a stage result's branch and commits, a project's
-repositories and GitOps, a policy's diff bounds, merge approval and release trains: they are software
-delivery's, not the core's. Each lives in a `delivery` section that the plugin owns. Every model here
-says so (`__plugin__`), the schemas mark the same sections `x-plugin: software-delivery`, and neither is
-on the core's frozen surfaces: the vocabulary guard does not read this module, as it does not read a
+repositories and GitOps, a policy's diff bounds and merge approval: they are software delivery's, not
+the core's. Each lives in a `delivery` section that the plugin owns. Every model here says so
+(`__plugin__`), the schemas mark the same sections `x-plugin: software-delivery`, and neither is on the
+core's frozen surfaces: the vocabulary guard does not read this module, as it does not read a
 node marked `x-plugin`.
 
 The section is the one place these values live: the former fields beside it left with the window
@@ -471,53 +471,15 @@ class DeliveryApprovals(_Section):
     merge: ApprovalRule | None = None
 
 
-class TrainApproval(_Section):
-    group: str | None = None
-    required: bool = False
-    timeout_hours: int = Field(default=4, ge=1)
-
-
-class CanarySpec(_Section):
-    steps: list[int] = Field(default_factory=list)
-    analysis: str | None = None
-    step_minutes: list[int] = Field(default_factory=list)
-
-
-class ExpressLane(_Section):
-    label: str = "hotfix"
-    soak_minutes: int = Field(default=5, ge=0)
-    skip_schedule: bool = True
-    approval: TrainApproval | None = None
-
-
-class TerraformSpec(_Section):
-    via: Literal["atlantis", "none"] = "none"
-    apply_requires_approval: bool = True
-
-
-class TrainEnvPolicy(_Section):
-    mode: Literal["auto_sync", "train"] = "train"
-    schedule: str | None = None
-    timezone: str = "Europe/Paris"
-    windows: list[str] = Field(default_factory=list)
-    batch_min: int = Field(default=1, ge=1)
-    batch_max: int = Field(default=8, ge=1)
-    soak_minutes: int = Field(default=10, ge=0)
-    approval: TrainApproval | None = None
-    canary: CanarySpec | None = None
-    express_lane: ExpressLane | None = None
-    freeze: bool = False
-    auto_rollback: bool = True
-    freeze_on_rollback: bool = True
-    terraform: TerraformSpec | None = None
-
-
 class PolicyDelivery(_Section):
-    """A policy's `delivery` section: its diff bounds, its merge approval and its release trains."""
+    """A policy's `delivery` section: its diff bounds and its merge approval."""
 
     scope: DiffBounds = Field(default_factory=DiffBounds)
     approvals: DeliveryApprovals = Field(default_factory=DeliveryApprovals)
-    release_train: dict[str, TrainEnvPolicy] = Field(default_factory=dict)
+    #: The release train left the contract (ADR 0302, S58-30c): `policy.schema.json` has no such field. A
+    #: policy stored with one still loads, whatever it says, and nothing it says is applied
+    #: (`policy.release_train_ignored`); it is never written back.
+    release_train: dict[str, Any] = Field(default_factory=dict, exclude=True)
 
 
 # --- The organisation's policy ceiling ---------------------------------------------------------------
@@ -566,7 +528,6 @@ POLICY_FIELDS: tuple[tuple[str | None, str], ...] = (
     ("scope", "max_diff_files"),
     ("scope", "max_diff_lines"),
     ("approvals", "merge"),
-    (None, "release_train"),
 )
 
 
@@ -597,13 +558,11 @@ __all__ = [
     "POLICY_FIELDS",
     "PROJECT_FIELDS",
     "Access",
-    "CanarySpec",
     "CeilingDelivery",
     "CeilingDiffBounds",
     "Commands",
     "DeliveryApprovals",
     "DiffBounds",
-    "ExpressLane",
     "GitopsConfig",
     "MemberBranch",
     "NamedRepository",
@@ -614,9 +573,6 @@ __all__ = [
     "ResultDelivery",
     "ScopeMember",
     "StageDelivery",
-    "TerraformSpec",
-    "TrainApproval",
-    "TrainEnvPolicy",
     "branch_of",
     "commands_of",
     "commits_of",

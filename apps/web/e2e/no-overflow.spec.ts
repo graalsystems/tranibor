@@ -12,7 +12,6 @@ const PAGES = [
   "/projects",
   "/p/billing-api",
   "/p/billing-api/board",
-  "/p/billing-api/trains",
   "/p/billing-api/findings",
   "/p/billing-api/memory",
   "/memories",

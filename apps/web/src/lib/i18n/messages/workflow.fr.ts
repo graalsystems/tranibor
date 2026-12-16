@@ -668,7 +668,6 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.stepPanel.goToDecision": "Aller à la décision", // lang: fr-ok
   "workflow.stepPanel.decideHere": "Décider ici", // lang: fr-ok
   "workflow.stepPanel.by": " par {who}", // lang: fr-ok
-  "workflow.stepPanel.openTrains": "Ouvrir les trains de livraison →", // lang: fr-ok
   "workflow.stepPanel.openAction": "Ouvrir l'action gouvernée →", // lang: fr-ok
   "workflow.map.kindAgent": "agent", // lang: fr-ok
   "workflow.map.kindHuman": "humain", // lang: fr-ok

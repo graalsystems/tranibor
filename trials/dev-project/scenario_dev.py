@@ -4,7 +4,7 @@ a real sandbox repository, real agents, real decisions.
 
 Three work items, one per workflow: a bug (`dev-simple`, up to a verified production with no
 human), a study (`study`, a MADR 4 ADR merged after the architects' decision), a feature
-(`dev-complex`, three human decisions and the train captain). This script prepares, opens and
+(`dev-complex`, three human decisions and the approval of its deployment). This script prepares, opens and
 follows; it DECIDES nothing: a decision is taken in the console, by a re-authenticated person
 (ADR 0030).
 

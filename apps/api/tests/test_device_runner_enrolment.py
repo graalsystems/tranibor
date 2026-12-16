@@ -264,7 +264,7 @@ SOCKET = "WEBSOCKET"
 NOBODY = {"Authorization": "Bearer chs_issued-by-nobody"}
 #: The `software-delivery` plugin's webhooks (a sender's signature, never a session), served where the plugin
 #: is installed: the nightly's core-without-plugins job leaves it out (ADR 0181, round D).
-PLUGIN_WEBHOOKS = frozenset({"tektonWebhook", "jenkinsWebhook", "argocdWebhook"})
+PLUGIN_WEBHOOKS = frozenset({"tektonWebhook", "jenkinsWebhook"})
 SOFTWARE_DELIVERY = importlib.util.find_spec("tranibor_software_delivery") is not None
 #: Every route of the application that does not ask who calls, by what it answers instead of a person: a
 #: runner session's bearer is no credential there, and each must answer it as it answers a bearer nobody

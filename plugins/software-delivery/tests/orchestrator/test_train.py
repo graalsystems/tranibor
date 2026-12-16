@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from tranibor_testkit.orchestrator import Fixture, project_notices
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("train_policy")]
 
 
 async def start_train(env: Any, setup: Fixture, env_name: str = "prod", queue: str = "test") -> Any:

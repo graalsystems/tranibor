@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Policy engine: budgets, attempts, scope, trains.
+"""Policy engine: budgets, attempts, scope.
 
 A policy answers three questions, and only those: how much may I spend, how many times may I
-retry, and where may the agent write; plus the rules of release trains (`release_train`).
+retry, and where may the agent write.
 
 It does NOT say who must approve a work item: people are declared IN the workflow (a human actor
-on a transition, `train.approval`; ADR 0041, ADR 0044). The keys `approvals.*`,
+on a transition, the `approval` of an action; ADR 0044, ADR 0302). The keys `approvals.*`,
 `review.require_human_for_risk` and `attempts.default_max` stay accepted by the schema (a stored
 policy still loads), but nobody reads them: they are refused when a policy is written or a project
 is created from a template (`unenforced_governance`, ADR 0101).
@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
 
 import yaml
 from pydantic import ValidationError as PydanticValidationError
@@ -168,15 +167,6 @@ class PolicyEngine:
     def memory_enabled(self) -> bool:
         return self.policy.memory.enabled
 
-    # ───────────────────────── train ─────────────────────────
-
-    def train(self, env: str) -> Any:
-        """The release train of an environment: the `delivery` section's (ADR 0181 C2)."""
-        return self.policy.delivery.release_train.get(env)
-
-    def train_envs(self) -> list[str]:
-        return list(self.policy.delivery.release_train)
-
 
 def parse_policy(text: str, *, recorded: bool = False) -> Policy:
     """Parse a YAML/JSON policy with readable errors.
@@ -225,7 +215,8 @@ def policy_warnings(policy: Policy) -> list[Issue]:
                 Issue(
                     "policy.approval_not_enforced",
                     f"`{path}` is not enforced: Tranibor asks no one for this approval. "
-                    "Declare a human transition in the workflow (a human actor, or `train.approval`).",
+                    "Declare a human transition in the workflow (a human actor), or an action with an "
+                    "`approval`.",
                     path,
                 )
             )
@@ -236,6 +227,16 @@ def policy_warnings(policy: Policy) -> list[Issue]:
                 "`attempts.default_max` is not enforced: a transition's attempts are its workflow's "
                 "`max_attempts`, lowered only by `attempts.by_role` for the roles it names.",
                 "attempts.default_max",
+            )
+        )
+    if policy.delivery.release_train:
+        issues.append(
+            Issue(
+                "policy.release_train_ignored",
+                "`delivery.release_train` is ignored: the release train was removed (ADR 0302), and the "
+                "approvals, windows and canary it wrote are applied by nothing. Delete the section; a "
+                "deployment is approved in the workflow, on the `approval` of the action that makes it.",
+                "delivery.release_train",
             )
         )
     revue = policy.review

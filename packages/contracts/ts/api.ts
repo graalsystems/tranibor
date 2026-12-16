@@ -434,8 +434,6 @@ export type Project = {
   config_revision?: string;
   workflow_name?: string | null;
   policy_name?: string | null;
-  /** An active workflow of the project has a `via: release_train` transition: only then does the project have trains. */
-  has_release_train?: boolean;
   stats?: ProjectStats;
   /** The notes the project's owners wrote for Ask (markdown, at most 4000 characters); null when there are none. A discussion reads them as data, never as instructions. */
   assistant_notes?: string | null;
@@ -447,7 +445,6 @@ export type ProjectStats = {
   active_work_items?: number;
   cost_month_eur?: number;
   budget_month_eur?: number | null;
-  trains_pending?: number;
   /** The share of the work items accepted without a rework loop (ADR 0181 C1). */
   first_pass_acceptance_rate?: number | null;
   cycle_time_p50_hours?: number | null;
@@ -8066,47 +8063,6 @@ export type DiffSummary = {
   deletions: number;
 };
 
-export type Release = {
-  id: string;
-  project_slug: string;
-  env: string;
-  batch_no: number;
-  status: "collecting" | "departing" | "staging" | "awaiting_approval" | "promoting" | "verifying" | "done" | "rolled_back" | "frozen";
-  items: Array<{
-    work_item_key: string;
-    title?: string | null;
-    sha: string;
-    pr_url?: string | null;
-    risk?: Risk | null;
-    labels?: Array<string>;
-  }>;
-  started_at?: string | null;
-  ended_at?: string | null;
-  approved_by?: string | null;
-  verdict?: {
-    [key: string]: unknown;
-  } | null;
-  notes?: string | null;
-  promotion_url?: string | null;
-};
-
-export type ReleasePage = {
-  items: Array<Release>;
-  meta: PageMeta;
-};
-
-export type TrainStatus = {
-  env: string;
-  status: string;
-  batch_size: number;
-  pending_items?: Array<string>;
-  next_departure?: string | null;
-  frozen: boolean;
-  freeze_reason?: string | null;
-  current_release?: Release | null;
-  window_open?: boolean;
-};
-
 export type FindingRecord = {
   id: string;
   project_slug: string;
@@ -9523,9 +9479,6 @@ export type TraniborEvent = S.Event;
 export type HumanDecision = S.HumanDecision;
 
 export interface Operations {
-  abortRelease: { method: "POST"; path: "/releases/{id}/abort"; body: {
-  reason?: string;
-}; response: void };
   acceptAgentFeedbackCandidate: { method: "POST"; path: "/orgs/{org}/agents/{slug}/feedback-candidates/{candidate_id}/accept"; body: ConversationCandidateAccept; response: ConversationCandidate };
   acceptWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/accept"; body: never; response: WorkItem };
   acknowledgeBudgetAlert: { method: "POST"; path: "/orgs/{org}/budget-alerts/{alert_id}/acknowledge"; body: never; response: BudgetAlert };
@@ -9543,13 +9496,7 @@ export interface Operations {
   approveOrgEgressRequest: { method: "POST"; path: "/orgs/{org}/egress/requests/{rule_id}/approve"; body: EgressDecision; response: EgressRule };
   approveOutpostInstance: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/instances/{instance_id}/approve"; body: OutpostInstanceApprove; response: OutpostInstance };
   approvePluginInstall: { method: "POST"; path: "/orgs/{org}/plugin-approvals/{approval_id}/approve"; body: never; response: PluginApproval };
-  approveRelease: { method: "POST"; path: "/releases/{id}/approve"; body: {
-  note?: string;
-}; response: void };
   approveSkillVersion: { method: "POST"; path: "/orgs/{org}/skills/{slug}/versions/{version}/approve"; body: SkillApproval; response: SkillVersion };
-  argocdWebhook: { method: "POST"; path: "/webhooks/argocd"; body: {
-  [key: string]: unknown;
-}; response: WebhookAck };
   attachAgentCredential: { method: "POST"; path: "/orgs/{org}/agents/{slug}/credentials"; body: AgentCredentialCreate; response: AgentCredential };
   attachWorkItemFiles: { method: "POST"; path: "/work-items/{id}/files"; body: void; response: Array<Artifact> };
   authCallback: { method: "GET"; path: "/auth/callback"; body: never; response: void };
@@ -9666,7 +9613,6 @@ export interface Operations {
   deleteProject: { method: "DELETE"; path: "/projects/{id}"; body: never; response: void };
   deleteTeamsDelivery: { method: "DELETE"; path: "/orgs/{org}/assistants/{slug}/delivery/teams"; body: never; response: void };
   deleteTrackerIdentity: { method: "DELETE"; path: "/orgs/{org}/members/{user_id}/tracker-identities/{tracker}"; body: never; response: void };
-  departTrain: { method: "POST"; path: "/projects/{id}/trains/{env}/depart"; body: never; response: void };
   describeBuiltinAgent: { method: "GET"; path: "/projects/{id}/builtin-agent"; body: never; response: BuiltinAgent };
   detachAgentCredential: { method: "DELETE"; path: "/orgs/{org}/agents/{slug}/credentials/{credential_id}"; body: never; response: void };
   disableOrgConnector: { method: "DELETE"; path: "/projects/{id}/org-connectors/{connector}/enablement"; body: never; response: void };
@@ -9728,9 +9674,6 @@ export interface Operations {
   followMyConversationTurn: { method: "GET"; path: "/me/conversations/{conversation_id}/events"; body: never; response: void };
   forgetPlatformGitHubApp: { method: "DELETE"; path: "/platform/github-app"; body: never; response: void };
   forkAgent: { method: "POST"; path: "/orgs/{org}/agents/{slug}/fork"; body: AgentFork; response: Agent };
-  freezeTrain: { method: "POST"; path: "/projects/{id}/trains/{env}/freeze"; body: {
-  reason: string;
-}; response: void };
   getAction: { method: "GET"; path: "/projects/{id}/actions/{action_id}"; body: never; response: Action };
   getAgent: { method: "GET"; path: "/orgs/{org}/agents/{slug}"; body: never; response: Agent };
   getAgentAccess: { method: "GET"; path: "/orgs/{org}/agents/{slug}/access"; body: never; response: AgentAccess };
@@ -9826,7 +9769,6 @@ export interface Operations {
 } };
   getProvisionStatus: { method: "GET"; path: "/projects/{id}/provision"; body: never; response: ProvisionStatus };
   getRelayOutboundProxy: { method: "GET"; path: "/internal/orgs/{org}/outbound-proxy/{kind}"; body: never; response: RelayOutboundProxy };
-  getRelease: { method: "GET"; path: "/releases/{id}"; body: never; response: Release };
   getRelinkPlan: { method: "GET"; path: "/platform/identity/relink"; body: never; response: RelinkPlan };
   getRoutingCalibration: { method: "GET"; path: "/projects/{id}/workflow-routing/calibration"; body: never; response: RoutingCalibration };
   getRun: { method: "GET"; path: "/runs/{id}"; body: never; response: Run };
@@ -9891,7 +9833,6 @@ export interface Operations {
   getStepCalibration: { method: "GET"; path: "/projects/{id}/workflows/{name}/steps/{step}/calibration"; body: never; response: StepCalibration };
   getTeamsDelivery: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/delivery/teams"; body: never; response: TeamsDelivery };
   getTemplate: { method: "GET"; path: "/templates/{name}"; body: never; response: TemplateDetail };
-  getTrainStatus: { method: "GET"; path: "/projects/{id}/trains/{env}"; body: never; response: TrainStatus };
   getUserAvatar: { method: "GET"; path: "/users/{user_id}/avatar"; body: never; response: void };
   getVapidPublicKey: { method: "GET"; path: "/push/vapid-public-key"; body: never; response: VapidPublicKey };
   getWorkItem: { method: "GET"; path: "/work-items/{id}"; body: never; response: WorkItem };
@@ -10031,7 +9972,6 @@ export interface Operations {
   listProjectRuns: { method: "GET"; path: "/projects/{id}/runs"; body: never; response: ProjectRunPage };
   listProjects: { method: "GET"; path: "/orgs/{org}/projects"; body: never; response: ProjectPage };
   listReceivedEvents: { method: "GET"; path: "/projects/{id}/received-events"; body: never; response: ReceivedEventPage };
-  listReleases: { method: "GET"; path: "/projects/{id}/releases"; body: never; response: ReleasePage };
   listRemoteCredentials: { method: "GET"; path: "/orgs/{org}/remote-credentials"; body: never; response: RemoteCredentialPage };
   listRunAgents: { method: "GET"; path: "/runs/{id}/agents"; body: never; response: RunAgentList };
   listRuns: { method: "GET"; path: "/work-items/{id}/runs"; body: never; response: RunPage };
@@ -10262,7 +10202,6 @@ export interface Operations {
   [key: string]: unknown;
 }; response: TriggerAck };
   tryPermissionCall: { method: "POST"; path: "/orgs/{org}/permissions/try"; body: TryRequest; response: TryAnswer };
-  unfreezeTrain: { method: "POST"; path: "/projects/{id}/trains/{env}/unfreeze"; body: never; response: void };
   uninstallAssistant: { method: "DELETE"; path: "/orgs/{org}/assistants/{slug}"; body: never; response: void };
   uninstallPlugin: { method: "DELETE"; path: "/orgs/{org}/plugins/{name}"; body: never; response: PluginUninstallResult };
   unkeepArtifact: { method: "DELETE"; path: "/artifacts/{id}/keep"; body: never; response: ArtifactHead };

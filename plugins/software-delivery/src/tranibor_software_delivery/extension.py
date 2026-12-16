@@ -15,18 +15,12 @@ platform's processes, registered through the core's seams when the API and the w
   contracts' open lists (`lists.py`);
 - the stage roles `fix_ci`, `address_review`, `release_notes` and `verify_prod` and their playbooks, in the
   open list `STAGE_ROLES` and the playbooks' search path (`roles/`, S83-12);
-- the release train, its workflow `ReleaseTrain` and its activities, on the orchestrator's workers through
-  the worker seam (round D, `train/`), under the names every recorded history carries, and the carrier
-  `via: release_train` (`carriers.declare_carrier`), whose boarding activity `signal_train` it registers;
-- the train's routes (`listReleases`, `getRelease`, `getTrainStatus`, `departTrain`, `freezeTrain`,
-  `unfreezeTrain`, `approveRelease`, `abortRelease`), through `extensions.declare_router` (`train/api.py`);
-- a run's diff (`getRunDiff`) and a project's DORA metrics (`getProjectDora`), the same way (`api.py`), and
-  the webhooks of its pipelines and deployments (`tektonWebhook`, `jenkinsWebhook`, `argocdWebhook`,
-  `webhooks.py`);
-- the project figures `Project.has_release_train` and `ProjectStats.trains_pending`, through
-  `extensions.declare_project_figure` (`figures.py`);
-- the train's Prometheus series (`tranibor_releases_total`, `tranibor_train_frozen`,
-  `tranibor_train_status`), through `metrics.declare_series` (`train/metrics.py`);
+- what is left of the release train (ADR 0302, S58-30c): the workflow `ReleaseTrain` and its activities, on
+  the orchestrator's workers through the worker seam, under the names every recorded history carries, so that
+  a train that had left finishes; the worker ends the others when it starts (`train/retire.py`);
+- a run's diff (`getRunDiff`) and a project's DORA metrics (`getProjectDora`), through
+  `extensions.declare_router` (`api.py`), and the webhooks of its pipelines (`tektonWebhook`,
+  `jenkinsWebhook`, `webhooks.py`);
 - the `scm`, `ci` and `cd` connector types (GitHub, GitLab, Azure Repos; Tekton, GitLab CI, GitHub Actions,
   Jenkins, Azure Pipelines; Argo CD and the demonstration environment) and their fakes, through
   `tranibor_adapters.register`, and the `scm`, `ci` and `cd` slots of every project's adapter set, through
@@ -42,7 +36,6 @@ platform's processes, registered through the core's seams when the API and the w
 
 from __future__ import annotations
 
-from tranibor_core.carriers import declare_carrier
 from tranibor_core.gates import context_provider
 from tranibor_core.worker_parts import WorkerParts, declare_worker_parts
 
@@ -63,7 +56,8 @@ def provide_worker_parts() -> WorkerParts:
     workflow that calls it, `orchestrator`, as it did when the orchestrator carried them."""
     from . import source_control
     from .provisioning import STEPS
-    from .train import activities, boarding
+    from .train import activities
+    from .train.retire import end_running_trains
     from .train.workflow import ReleaseTrain
 
     return WorkerParts(
@@ -86,8 +80,6 @@ def provide_worker_parts() -> WorkerParts:
             activities.mark_release,
             activities.apply_terraform,
             activities.train_stats,
-            # The interpreter's boarding of a `via: release_train` transition, called by name.
-            boarding.signal_train,
             # The source control's, called by name by the interpreter (`does: open_pr`, `does: merge_pr`,
             # after every agent step), on the `tracker` queue as they were.
             source_control.open_pull_request,
@@ -103,41 +95,25 @@ def provide_worker_parts() -> WorkerParts:
         ),
         # The steps of a template's provisioning that write to and read from the `cd` connector.
         provisioning_steps=STEPS,
+        on_start=end_running_trains,
     )
 
 
 def declare_api_parts() -> None:
     """What the plugin adds to the API: its routes, served after the core's (`create_app` includes the
-    declared routers when it starts), the project figures it fills and its Prometheus series. Idempotent:
-    `declare_router` keeps one copy of a router, `declare_project_figure` one function per field,
-    `declare_series` one declaration per plugin."""
-    from tranibor_api.extensions import (
-        declare_inbound_hook,
-        declare_project_figure,
-        declare_readiness_item,
-        declare_router,
-    )
-    from tranibor_api.metric_series import declare_series
+    declared routers when it starts) and its readiness items. Idempotent: `declare_router` keeps one copy of
+    a router."""
+    from tranibor_api.extensions import declare_readiness_item, declare_router
 
-    from . import figures
     from .api import router as delivery_router
-    from .merged import board_merged_item
-    from .names import DeliveryEvent
     from .readiness import item_gitops_provider, item_repository
-    from .train import metrics
-    from .train.api import router
     from .webhooks import router as webhooks_router
 
     declare_gitops_effect()
-    declare_router(router)
     declare_router(delivery_router)
     declare_router(webhooks_router)
-    declare_project_figure("Project", "has_release_train", figures.has_release_train, plugin=NAME)
-    declare_project_figure("ProjectStats", "trains_pending", figures.trains_pending, plugin=NAME)
-    declare_series(NAME, metrics.NAMES, metrics.refresh)
     declare_readiness_item("repository", item_repository, plugin=NAME)
     declare_readiness_item("gitops-provider", item_gitops_provider, plugin=NAME)
-    declare_inbound_hook(str(DeliveryEvent.PR_MERGED), board_merged_item, plugin=NAME)
 
 
 def register() -> None:
@@ -151,6 +127,4 @@ def register() -> None:
     declare_values()
     declare_roles()
     declare_worker_parts(NAME, provide_worker_parts)
-    # A work item the train carries needs a deployment (`cd`): the requirements of its workflows say so.
-    declare_carrier("release_train", plugin=NAME, needs=("cd",))
     declare_api_parts()

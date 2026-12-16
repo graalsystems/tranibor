@@ -30,7 +30,6 @@ from ..db.models import (
     Finding,
     HumanRequest,
     Project,
-    Release,
     Run,
     User,
     WorkflowDef,
@@ -45,8 +44,6 @@ from ..schemas import (
     DecisionDraft,
     HumanRequestAssignee,
     HumanRequestDto,
-    ReleaseDto,
-    ReleaseItemDto,
     ResponsibleDto,
     RunDto,
     RunSummary,
@@ -420,28 +417,6 @@ async def _temporal_status(item: WorkItem) -> str | None:
     except Exception:
         return None
     return state.status if state else None
-
-
-def release_dto(row: Release, project_slug: str) -> ReleaseDto:
-    # The train stores the boarding signal in the release as is (`approval`, `merged_at`,
-    # `infra_pr_url`, `start_payload`...); the contract only exposes the item's fields and refuses
-    # the rest. On the dev tenant, on 10/10, the first real release answered 500 to
-    # `getTrainStatus` and `listReleases` (S22-25).
-    fields = ReleaseItemDto.model_fields
-    return ReleaseDto(
-        id=row.id,
-        project_slug=project_slug,
-        env=row.env,
-        batch_no=row.batch_no,
-        status=row.status,
-        items=[{k: v for k, v in item.items() if k in fields} for item in row.items or []],
-        started_at=row.started_at,
-        ended_at=row.ended_at,
-        approved_by=row.approved_by,
-        verdict=row.verdict,
-        notes=row.notes,
-        promotion_url=row.promotion_url,
-    )
 
 
 async def internal_work_item_key(session: AsyncSession, project: Project, *, numerotee: bool = True) -> str:

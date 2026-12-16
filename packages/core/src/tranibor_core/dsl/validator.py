@@ -57,7 +57,7 @@ from ..gates import (
     unavailable,
 )
 from .dates import field_of
-from .groups import is_per_project, placeholder_error
+from .groups import placeholder_error
 from .legacy import legacy_outputs
 from .publications import check_publications
 from .yamlsource import json_pointer, locate
@@ -95,8 +95,6 @@ class ValidationReport:
 DEPLOYMENT_CODES = frozenset({"gate.unknown", "gate.provider_missing"})
 #: A step effect a known plugin serves, whose extension this process lacks (`PLUGIN_EFFECTS`).
 EFFECT_UNAVAILABLE = "transition.effect_unavailable"
-#: A `via:` a known plugin carries, whose extension this process lacks (`carriers.PLUGIN_CARRIERS`).
-CARRIER_UNAVAILABLE = "transition.carrier_unavailable"
 
 
 def _gate_at(wf: Workflow, path: str | None) -> str | None:
@@ -118,18 +116,12 @@ def deployment_issues(wf: Workflow, report: ValidationReport) -> tuple[list[Issu
     publication when it lacks the extension; a reader that is not the deployment reports them."""
     elsewhere: list[Issue] = []
     others: list[Issue] = []
-    from ..carriers import PLUGIN_CARRIERS
     from ..step_effects import PLUGIN_EFFECTS
 
     for issue in report.errors:
         name = _gate_at(wf, issue.path)
-        if (
-            (issue.code in DEPLOYMENT_CODES and name is not None and gate_plugin(name) is not None)
-            or (issue.code == EFFECT_UNAVAILABLE and any(f"`{e}`" in issue.message for e in PLUGIN_EFFECTS))
-            or (
-                issue.code == CARRIER_UNAVAILABLE
-                and any(f"`via: {c}`" in issue.message for c in PLUGIN_CARRIERS)
-            )
+        if (issue.code in DEPLOYMENT_CODES and name is not None and gate_plugin(name) is not None) or (
+            issue.code == EFFECT_UNAVAILABLE and any(f"`{e}`" in issue.message for e in PLUGIN_EFFECTS)
         ):
             elsewhere.append(issue)
         else:
@@ -996,15 +988,9 @@ def _check_effects(wf: Workflow, report: ValidationReport, source: Any) -> None:
     """What the platform does is WRITTEN (#175): `does` on a system transition, `production`
     on a state. An effect still deduced from a name is read (a published workflow does not change
     behaviour), but it announces itself: a rename would lose it."""
-    from ..carriers import unavailable_carrier
     from ..step_effects import step_effect_of, unavailable_effect
 
     for index, t in enumerate(wf.transitions):
-        carried = unavailable_carrier(t.via) if t.via is not None else None
-        if carried is not None:
-            # A carrier this deployment lacks (the release train, ADR 0181 round D): refused now, naming the
-            # plugin, rather than when a work item boards a train nothing runs.
-            report.error(CARRIER_UNAVAILABLE, carried, ["transitions", index, "via"], source)
         is_system = isinstance(wf.actors.get(t.by or ""), SystemActor)
         effect = transition_effect(t) if is_system else None
         missing = unavailable_effect(str(effect)) if effect is not None else None
@@ -1101,11 +1087,9 @@ def _check_scope_readings(wf: Workflow, report: ValidationReport, source: Any) -
 
 def _check_prod_states(wf: Workflow, report: ValidationReport, source: Any) -> None:
     for index, t in enumerate(wf.transitions):
-        # Production is locked: it is reached by a carrier that verifies a deployment (the
-        # `software-delivery` plugin's `via: release_train`, ADR 0181 round D; the validator refuses a
-        # carrier no installed extension serves), or by a governed action a person approves, written in the
-        # workflow (ADR 0302). An action without `approval` is not enough: the project's policy could let
-        # every operation it calls through.
+        # Production is locked: it is reached by a governed action a person approves, written in the workflow
+        # (ADR 0302). An action without `approval` is not enough: the project's policy could let every
+        # operation it calls through. A stored version may still reach it by the release train (`via`).
         approved = t.action is not None and t.action.approval is not None
         if is_production_state(t.to, wf.states.get(t.to)) and t.via is None and not approved:
             report.error(
@@ -1117,8 +1101,8 @@ def _check_prod_states(wf: Workflow, report: ValidationReport, source: Any) -> N
             )
 
 
-#: The carriers no workflow is published with any more. The release train left (ADR 0302, S58-30b): a version
-#: already stored still runs and is still read.
+#: What `via:` no workflow is published with. The release train was removed (ADR 0302, S58-30): a version
+#: already stored is still read, and a work item that reaches its train step is handed to a person.
 RETIRED_CARRIERS = frozenset({"release_train"})
 
 
@@ -1128,7 +1112,7 @@ def _check_retired_carriers(wf: Workflow, report: ValidationReport, source: Any)
         if t.via in RETIRED_CARRIERS:
             report.error(
                 "workflow.release_train_retired",
-                f"`via: {t.via}` is retired: deploy with a system transition whose action carries "
+                f"`via: {t.via}` was removed: deploy with a system transition whose action carries "
                 "`gitops.sync`, approved on its plan, and the guarantee `applications_healthy`",
                 ["transitions", index, "via"],
                 source,
@@ -1386,28 +1370,11 @@ def _check_warnings(wf: Workflow, report: ValidationReport, source: Any) -> None
             ["transitions"],
             source,
         )
-    train_approvers = {str(t.train.approval) for t in wf.transitions if t.train and t.train.approval}
     for actor_id, declared in wf.actors.items():
-        if isinstance(declared, HumanActor) and declared.group is None and actor_id in train_approvers:
-            report.error(
-                "actor.train_approver_group",
-                f"human actor `{actor_id}` approves a train: it names a `group` (a train's departure is "
-                "approved by a group; a `user` alone is for a workflow step, ADR 0153)",
-                ["actors", actor_id],
-                source,
-            )
         if isinstance(declared, HumanActor) and declared.group is not None:
             refused = placeholder_error(declared.group)
             if refused is not None:
                 report.error("actor.group_placeholder", refused, ["actors", actor_id, "group"], source)
-            elif is_per_project(declared.group) and actor_id in train_approvers:
-                report.error(
-                    "actor.group_placeholder",
-                    f"human actor `{actor_id}` approves a train: its group cannot name `{{project}}` "
-                    "(a train's approval group is the release train's, not a project step's)",
-                    ["actors", actor_id, "group"],
-                    source,
-                )
         if isinstance(declared, HumanActor) and declared.user is None and not (declared.group or "").strip():
             report.warn(
                 "actor.group_empty",

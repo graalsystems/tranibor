@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """The activities proper to the interpreter: load a work item's context, record the death of an
-interpreter or a migration, and read a Temporal error. Boarding a train (`signal_train`) is the
-`software-delivery` plugin's since round D of ADR 0181.
+interpreter or a migration, and read a Temporal error.
 
 They used to live in the workflow module, under an `import activity` at the end of the file;
 a workflow has no business carrying its activities.

@@ -3,7 +3,9 @@
 
 Argo follows `main`: there is no departure. The train waited there for `abort` without reading
 anything, and a work item that boarded waited 72 h then ended with a human. Here, the `solo` preset
-puts `dev` in `auto_sync`; a REAL `ReleaseTrain` receives the work item there and warns it.
+put `dev` in `auto_sync`; a REAL `ReleaseTrain` receives the work item there and warns it.
+
+Since S58-30c (ADR 0302) nothing boards a train: this is a work item that had boarded before.
 """
 
 from __future__ import annotations
@@ -16,7 +18,10 @@ from typing import Any
 import pytest
 from tranibor_testkit.orchestrator import Fixture, recording_history
 
-pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("trains_accepted")]
+pytestmark = [
+    pytest.mark.asyncio,
+    pytest.mark.usefixtures("trains_accepted", "train_policy", "boarded_before_removal"),
+]
 
 HISTORIES = pathlib.Path(__file__).resolve().parents[4] / "tests" / "replay" / "histories"
 

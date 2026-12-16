@@ -645,7 +645,6 @@ export const workflow = {
   "workflow.stepPanel.goToDecision": "Go to the decision",
   "workflow.stepPanel.decideHere": "Decide here",
   "workflow.stepPanel.by": " by {who}",
-  "workflow.stepPanel.openTrains": "Open the release trains →",
   "workflow.stepPanel.openAction": "Open the governed action →",
   "workflow.map.kindAgent": "agent",
   "workflow.map.kindHuman": "human",

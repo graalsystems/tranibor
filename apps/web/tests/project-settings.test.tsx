@@ -301,8 +301,9 @@ describe("the pieces of the page", () => {
   });
 
   it("summarises a policy", () => {
+    // A policy stored with a release train, removed since (ADR 0302): nothing applies it, the summary is silent.
     expect(policySummary({ budgets: { per_ticket_usd: 25 }, delivery: { release_train: { prod: { mode: "train" } } } })).toBe(
-      "budget $25 per ticket · release prod: train",
+      "budget $25 per ticket",
     );
     expect(policySummary(undefined)).toBe("defaults of the organisation");
   });

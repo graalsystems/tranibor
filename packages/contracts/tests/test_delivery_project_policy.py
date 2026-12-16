@@ -70,24 +70,39 @@ def test_the_section_keeps_the_rules_of_several_repositories() -> None:
         jsonschema.validate({"slug": "api", "org": "acme", "delivery": {"repositories": [other]}}, schema)
 
 
-def test_a_policy_holds_its_bounds_merge_and_trains_in_its_section() -> None:
+def test_a_policy_holds_its_bounds_and_merge_in_its_section() -> None:
     policy = Policy.model_validate(
         {
             **POLICY,
             "delivery": {
                 "scope": {"max_diff_files": 7},
                 "approvals": {"merge": {"required": "never"}},
-                "release_train": {"prod": {"mode": "train"}},
             },
         }
     )
     assert (policy.delivery.scope.max_diff_files, policy.delivery.scope.max_diff_lines) == (7, 3000)
     assert policy.delivery.approvals.merge is not None
-    assert policy.delivery.release_train["prod"].mode == "train"
     dump = policy.model_dump(mode="json", exclude_none=True)
-    assert "release_train" not in dump and "merge" not in dump["approvals"]
+    assert "merge" not in dump["approvals"]
     assert not {"max_diff_files", "max_diff_lines"} & set(dump["scope"])
     assert Policy.model_validate(dump) == policy
+    jsonschema.validate(dump, load_schema("policy.schema.json"))
+
+
+def test_a_policy_stored_with_a_release_train_still_loads_and_is_not_written_back_with_it() -> None:
+    """The release train left the contract (ADR 0302, S58-30c): no schema has the field any more, and a
+    project whose stored policy carries one keeps every other rule it wrote, whatever the train says."""
+    trains = {
+        "prod": {"mode": "train", "approval": {"group": "captains"}, "a_field_of_then": [1]},
+        "dev": None,
+    }
+    stored = {**POLICY, "delivery": {"scope": {"max_diff_files": 7}, "release_train": trains}}
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(stored, load_schema("policy.schema.json"))
+    policy = Policy.model_validate(stored)
+    assert policy.delivery.release_train == trains and policy.delivery.scope.max_diff_files == 7
+    dump = policy.model_dump(mode="json", exclude_none=True)
+    assert "release_train" not in dump["delivery"], "read, never written"
     jsonschema.validate(dump, load_schema("policy.schema.json"))
 
 
@@ -97,7 +112,6 @@ def test_a_policy_without_a_section_gets_the_default_bounds() -> None:
     policy = Policy.model_validate(POLICY)
     bounds = PolicyEngine(policy).policy.delivery.scope
     assert (bounds.max_diff_files, bounds.max_diff_lines) == (60, 3000)
-    assert PolicyEngine(policy).train_envs() == []
 
 
 @pytest.mark.parametrize(
@@ -106,7 +120,6 @@ def test_a_policy_without_a_section_gets_the_default_bounds() -> None:
         ({"scope": {"max_diff_files": 7}}, "scope.max_diff_files"),
         ({"scope": {"max_diff_lines": 7}}, "scope.max_diff_lines"),
         ({"approvals": {"merge": {"required": "never"}}}, "approvals.merge"),
-        ({"release_train": {"prod": {"mode": "train"}}}, "release_train"),
     ],
 )
 def test_a_policy_written_with_a_former_field_is_refused_naming_its_section(
@@ -121,7 +134,6 @@ def test_a_policy_written_with_a_former_field_is_refused_naming_its_section(
 def test_the_sections_are_the_plugin_s_and_no_former_field_is_on_the_window_list() -> None:
     for schema, name in (("project.schema.json", "project"), ("policy.schema.json", "policy")):
         assert load_schema(schema)["properties"]["delivery"]["x-plugin"] == PLUGIN, name
-    assert load_schema("policy.schema.json")["$defs"]["trainEnv"]["x-plugin"] == PLUGIN
     assert not [
         entry for entry in WINDOW if entry.successor.startswith(("project.delivery", "policy.delivery"))
     ]
@@ -151,7 +163,7 @@ def test_a_template_s_policy_written_the_former_way_is_read_into_its_section() -
         parse_policy(TEMPLATE_POLICY)
     policy = parse_policy(TEMPLATE_POLICY, recorded=True)
     assert (policy.delivery.scope.max_diff_files, policy.delivery.scope.max_diff_lines) == (30, 900)
-    assert policy.delivery.release_train["prod"].mode == "train" and policy.scope.deny_paths == [
+    assert policy.delivery.release_train == {"prod": {"mode": "train"}} and policy.scope.deny_paths == [
         ".choregos/**"
     ]
     moved = fold_policy_text(TEMPLATE_POLICY)

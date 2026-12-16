@@ -25,7 +25,6 @@ class ProjectStats(Dto):
     active_work_items: int = 0
     cost_month_eur: float = 0.0
     budget_month_eur: float | None = None
-    trains_pending: int = 0
     #: The share of the work items accepted without a rework loop (ADR 0181 C1).
     first_pass_acceptance_rate: float | None = None
     cycle_time_p50_hours: float | None = None
@@ -43,9 +42,6 @@ class ProjectDto(Dto):
     config_revision: str | None = None
     workflow_name: str | None = None
     policy_name: str | None = None
-    #: An active workflow of the project has a `via: release_train` transition: only then do trains
-    #: exist for it, and the console shows them (S30-07).
-    has_release_train: bool = False
     stats: ProjectStats = Field(default_factory=ProjectStats)
     #: The owners' notes for Ask (S63-66): markdown, at most 4000 characters; null when there are none.
     assistant_notes: str | None = None

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What the release train announces to its project (ADR 0294 §3)."""
+"""What a release train that drains announces to its project (ADR 0294 §3, ADR 0302): the events stay
+declared as long as the workflow that sends them is registered."""
 
 from __future__ import annotations
 

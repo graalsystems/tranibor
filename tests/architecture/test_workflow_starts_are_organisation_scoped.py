@@ -42,7 +42,6 @@ STARTS = {
     "start_memory_loop",
     "start_tracker_reconciliation",
     "signal_findings",
-    "signal_release_train",
 }
 #: The files that define or forward a start: they take the scope their caller opened (the API's gateway
 #: and its fake, the orchestrator's client).

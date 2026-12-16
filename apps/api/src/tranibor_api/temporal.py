@@ -2,7 +2,7 @@
 """Temporal client on the API side: starting workflows and routing signals.
 
 The API knows only four gestures of Temporal: start a `WorkflowInterpreter`, send it a signal,
-query it, and signal a train. In fakes mode, an in-memory client records the calls so that the
+query it, and signal one. In fakes mode, an in-memory client records the calls so that the
 tests and the demo work without a server.
 """
 
@@ -32,10 +32,6 @@ def interpreter_id(project_slug: str, tracker_key: str) -> str:
     """Deterministic ID: one ticket cannot have two workflows (S1-10)."""
     safe = tracker_key.replace("/", "_").replace("#", "-")
     return f"wi-{project_slug}-{safe}"
-
-
-def train_id(project_slug: str, env: str) -> str:
-    return f"train-{project_slug}-{env}"
 
 
 def findings_id(project_slug: str) -> str:
@@ -97,7 +93,7 @@ def run_cancellation_id(run_id: str) -> str:
     return f"run-cancel-{run_id}"
 
 
-#: How long a read waits for a workflow query before answering "unknown" (S26-01). A train whose
+#: How long a read waits for a workflow query before answering "unknown" (S26-01). A workflow whose
 #: history is long to replay can hold a query for tens of seconds, then fail with "query task not
 #: found, or already expired"; a status page must not wait for that.
 QUERY_TIMEOUT_S = 3.0
@@ -502,7 +498,7 @@ class RealTemporal:
 async def answer_or_none(workflow_id: str, name: str, call: Awaitable[Any]) -> Any:
     """A workflow query's answer, or None when there is nothing to ask or no answer in time (S26-01).
 
-    None covers: a workflow never started (a train is started lazily, on the first merge), one whose
+    None covers: a workflow never started, one whose
     query fails, and one that does not answer within `QUERY_TIMEOUT_S`. The caller then answers from
     the database. Any other failure (Temporal unreachable, a bad request) still raises.
     """

@@ -91,7 +91,6 @@ async def run_local(
     *,
     approve: Decider | None = None,
     max_steps: int = 30,
-    deploy_ok: bool = True,
     on_state: StateHook | None = None,
 ) -> LocalRun:
     """Run a ticket's workflow, calling the real activities."""
@@ -178,8 +177,9 @@ async def run_local(
             decision = engine.after_human(transition, approved, "simulated decision")
             trace.steps.append(Step(state, key, kind, decision.reason, decision.next_state))
         elif kind == "train":
-            decision = engine.after_carrier(transition, ok=deploy_ok)
-            trace.steps.append(Step(state, key, kind, decision.reason, decision.next_state))
+            # A stored version's train (removed by ADR 0302): the interpreter hands the step to a person.
+            trace.stopped_reason = f"the release train was removed: `{key}` waits for a person"
+            break
         else:
             outcomes = await _gates(project_id, work_item_id, transition, last_run)
             if transition.to.startswith("pr_"):

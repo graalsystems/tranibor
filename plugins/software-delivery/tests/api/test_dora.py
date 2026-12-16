@@ -94,7 +94,7 @@ async def test_a_deployment_that_failed_counts_as_one_taken_back(
     client: AsyncClient, project: dict[str, Any]
 ) -> None:
     """A `gitops.sync` deployment its guarantee refused (S58-30): nothing rolled it back, and the next one
-    that succeeds restores the service. The trains' list does not show it."""
+    that succeeds restores the service."""
     from sqlalchemy import update
     from tranibor_api.db.models import Deployment, Release
     from tranibor_api.db.session import session_scope
@@ -110,5 +110,25 @@ async def test_a_deployment_that_failed_counts_as_one_taken_back(
     report = (await client.get(f"/api/v1/projects/{project['id']}/metrics/dora")).json()
     assert report["change_failure_rate"]["value"] == pytest.approx(1 / 3, abs=0.01)
     assert report["time_to_restore"]["sample"] == 1
-    listed = (await client.get(f"/api/v1/projects/{project['id']}/releases")).json()
-    assert sorted(r["batch_no"] for r in listed["items"]) == [1, 3]
+
+
+async def test_a_release_its_train_never_ended_is_no_deployment(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    """The release train was removed (ADR 0302, S58-30c): the rows it wrote are still measured, and one that
+    was departing when its train went stays as it is, without a deployment to count."""
+    from tranibor_api.db.models import Release
+    from tranibor_api.db.session import session_scope
+
+    await _seed_releases(project["id"])
+    before = (await client.get(f"/api/v1/projects/{project['id']}/metrics/dora")).json()
+    async with session_scope() as session:
+        session.add(
+            Release(
+                project_id=project["id"], env="prod", batch_no=9, status="departing", items=[{"sha": "a"}]
+            )
+        )
+    after = (await client.get(f"/api/v1/projects/{project['id']}/metrics/dora")).json()
+    for report in (before, after):
+        report.pop("since"), report.pop("until")  # each call measures up to now
+    assert before["deployments"] == 2 and after == before

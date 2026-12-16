@@ -6,7 +6,6 @@ import PlatformPage from "@/app/admin/platform/page";
 import FindingsPage from "@/app/p/[slug]/findings/page";
 import MemoryPage from "@/app/p/[slug]/memory/page";
 import ProjectOverview from "@/app/p/[slug]/page";
-import TrainsPage from "@/app/p/[slug]/trains/page";
 import { api } from "@/lib/api";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/" }));
@@ -25,11 +24,6 @@ vi.mock("@/lib/api", async (importOriginal) => {
       projectRequirements: vi.fn(panne),
       connectors: vi.fn(panne),
       workflows: vi.fn(panne),
-      train: vi.fn(panne),
-      policy: vi.fn(() =>
-        Promise.resolve({ name: "p", version: 1, yaml: "", is_active: true, json: { delivery: { release_train: { prod: {} } } } }),
-      ),
-      releases: vi.fn(panne),
       backends: vi.fn(panne),
       executors: vi.fn(() => Promise.resolve([])),
       findings: vi.fn(panne),
@@ -60,19 +54,6 @@ describe("a read that fails says so, it does not pass for empty (S23-08)", () =>
     expect(screen.queryByText("Measurements being computed.")).toBeNull();
   });
 
-  it("the trains: the train and the history, and \"retry\" re-reads", async () => {
-    await mount(<TrainsPage params={Promise.resolve({ slug: "billing-api" })} />);
-    expect(await screen.findByText(/Could not read the batches/)).toBeInTheDocument();
-    // the train cards wait for the policy that names their environments (S26-05)
-    expect((await screen.findAllByText(/Could not read the (prod|staging|[a-z]+) train/)).length).toBeGreaterThan(0);
-    expect(screen.queryByText("No batch")).toBeNull();
-    const calls = vi.mocked(api.releases).mock.calls.length;
-    await act(async () => {
-      screen.getAllByRole("button", { name: "Retry" }).at(-1)?.click();
-    });
-    expect(vi.mocked(api.releases).mock.calls.length).toBeGreaterThan(calls);
-  });
-
   it("the platform: an outage is not \"no backend registered\", an empty list is", async () => {
     await mount(<PlatformPage />);
     expect(await screen.findByText(/Could not read the agent backends/)).toBeInTheDocument();
@@ -80,9 +61,14 @@ describe("a read that fails says so, it does not pass for empty (S23-08)", () =>
     expect(screen.getByText("No executor registered")).toBeInTheDocument();
   });
 
-  it("the findings and the proposed facts", async () => {
+  it("the findings and the proposed facts, and \"retry\" re-reads", async () => {
     await mount(<FindingsPage params={Promise.resolve({ slug: "billing-api" })} />);
     expect(await screen.findByText(/Could not read the findings/)).toBeInTheDocument();
+    const calls = vi.mocked(api.findings).mock.calls.length;
+    await act(async () => {
+      screen.getAllByRole("button", { name: "Retry" }).at(-1)?.click();
+    });
+    expect(vi.mocked(api.findings).mock.calls.length).toBeGreaterThan(calls);
     await mount(<MemoryPage params={Promise.resolve({ slug: "billing-api" })} />);
     expect(await screen.findByText(/Could not read the proposed facts/)).toBeInTheDocument();
     // The search is not launched: it says nothing, not even \"reading\".

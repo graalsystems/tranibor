@@ -257,55 +257,12 @@ export const project: Record<keyof typeof english, string> = {
   "project.history.changes": "Changements de v{before} à v{after}", // lang: fr-ok
   "project.history.added": "ajouté : ", // lang: fr-ok
   "project.history.removed": "retiré : ", // lang: fr-ok
-  "project.trains.read": "les trains de livraison de la politique", // lang: fr-ok
-  "project.trains.deprecated":
-    "Les trains de livraison sont dépréciés et seront retirés dans une prochaine version. Déployez avec Argo CD depuis le workflow : la plateforme montre le plan, une personne l'approuve, et le ticket attend que les applications soient saines.", // lang: fr-ok
-  "project.trains.howToReplace": "Remplacer un train", // lang: fr-ok
-  "project.trains.noneTitle": "Aucun train de livraison", // lang: fr-ok
-  "project.trains.none":
-    "La politique de ce projet ne déclare aucun environnement release_train.", // lang: fr-ok
-  "project.trains.reasonRequired": "Un motif de gel est requis", // lang: fr-ok
-  "project.trains.refused": "action refusée", // lang: fr-ok
-  "project.trains.environment": "Environnement {env}", // lang: fr-ok
-  "project.trains.readTrain": "le train {env}", // lang: fr-ok
-  "project.trains.pending": "Lot en attente : {count} dossier(s)", // lang: fr-ok
-  "project.trains.departure": " · départ {when}", // lang: fr-ok
-  "project.trains.outsideWindow": " · hors de la fenêtre", // lang: fr-ok
-  "project.trains.frozen": "Train gelé : {reason}", // lang: fr-ok
-  "project.trains.noReason": "sans motif", // lang: fr-ok
-  "project.trains.depart": "Partir maintenant", // lang: fr-ok
-  "project.trains.unfreeze": "Dégeler", // lang: fr-ok
-  "project.trains.freezeReason": "Motif du gel", // lang: fr-ok
-  "project.trains.freezePlaceholder": "Motif du gel (requis)", // lang: fr-ok
-  "project.trains.freeze": "Geler", // lang: fr-ok
-  "project.trains.history": "Historique des lots", // lang: fr-ok
-  "project.trains.batch": "Lot", // lang: fr-ok
-  "project.trains.env": "Env.", // lang: fr-ok
-  "project.trains.status": "Statut", // lang: fr-ok
-  "project.trains.tickets": "Dossiers", // lang: fr-ok
-  "project.trains.when": "Quand", // lang: fr-ok
-  "project.trains.verdict": "Avis", // lang: fr-ok
-  "project.trains.actions": "Gestes", // lang: fr-ok
-  "project.trains.approve": "Approuver", // lang: fr-ok
-  "project.trains.abortQuestion":
-    "Abandonner le lot R-{batch} ? Rien n'en atteint {env}.", // lang: fr-ok
-  "project.trains.abortConfirm": "Abandonner R-{batch}", // lang: fr-ok
-  "project.trains.why": "Pourquoi", // lang: fr-ok
-  "project.trains.abort": "Abandonner", // lang: fr-ok
-  "project.trains.readBatches": "les lots", // lang: fr-ok
-  "project.trains.noBatch": "Aucun lot", // lang: fr-ok
-  "project.trains.duration": "Durée", // lang: fr-ok
-  "project.trains.approvedBy": "Approuvé par", // lang: fr-ok
-  "project.trains.search": "Rechercher dans les lots : R-12, environnement, dossier…", // lang: fr-ok
-  "project.trains.approveBatchesQuestion":
-    "Approuver ces {n} lot(s) ? Leurs dossiers sont promus : {batches}.", // lang: fr-ok
   "project.home.readProvisioning": "le provisionnement", // lang: fr-ok
   "project.home.provisioning": "Provisionnement", // lang: fr-ok
   "project.home.waitingFirstStep": "En attente de la première étape…", // lang: fr-ok
   "project.home.activeTickets": "Dossiers actifs", // lang: fr-ok
   "project.home.firstPass": "PR fusionnées du premier coup", // lang: fr-ok
   "project.home.cycleTime": "Temps de cycle médian", // lang: fr-ok
-  "project.home.trains": "Trains en cours", // lang: fr-ok
   "project.home.cost": "Coût", // lang: fr-ok
   "project.home.last14": "Les 14 derniers jours", // lang: fr-ok
   "project.home.spendBy": "Dépenses par agent, workflow, dossier", // lang: fr-ok
@@ -597,7 +554,6 @@ export const project: Record<keyof typeof english, string> = {
   "project.a2a.save": "Enregistrer la limite de fichier", // lang: fr-ok
   "project.guardrails.loadingEditor": "Chargement de l'éditeur…", // lang: fr-ok
   "project.guardrails.budget": "budget de {amount} $ par dossier", // lang: fr-ok
-  "project.guardrails.release": "livraison {trains}", // lang: fr-ok
   "project.guardrails.defaults": "valeurs par défaut de l'organisation", // lang: fr-ok
   "project.guardrails.title": "Garde-fous", // lang: fr-ok
   "project.guardrails.lead":
@@ -609,13 +565,13 @@ export const project: Record<keyof typeof english, string> = {
   "project.guardrails.yamlLabel": "YAML de la politique", // lang: fr-ok
   "project.guardrails.save": "Enregistrer la politique", // lang: fr-ok
   "project.guardrails.explained":
-    "Budgets, tentatives, périmètre, bac à sable et trains de livraison : la même politique que celle appliquée par l'orchestrateur. Le serveur la valide à l'enregistrement.", // lang: fr-ok
+    "Budgets, tentatives, périmètre et bac à sable : la même politique que celle appliquée par l'orchestrateur. Le serveur la valide à l'enregistrement.", // lang: fr-ok
   "project.guardrails.withoutGuards":
-    "{approvals} et {risk} sont acceptés mais pas appliqués : personne n'est sollicité. Pour qu'une personne approuve ou relise, déclarez une transition humaine dans le workflow — un acteur humain, ou {train}. Le départ d'un train de livraison s'approuve via {release}.", // lang: fr-ok
+    "{approvals} et {risk} sont acceptés mais pas appliqués : personne n'est sollicité. Pour qu'une personne approuve ou relise, déclarez une transition humaine dans le workflow — un acteur humain — ou une action qui porte une {approval}.", // lang: fr-ok
   "project.events.created_work_item": "a démarré un nouveau dossier", // lang: fr-ok
   "project.events.started": "a démarré son workflow", // lang: fr-ok
   "project.events.signalled": "transmis à son workflow", // lang: fr-ok
-  "project.events.boarded": "embarqué dans le train de livraison", // lang: fr-ok
+  "project.events.boarded": "embarqué dans le train de livraison, retiré depuis", // lang: fr-ok
   "project.events.labels_updated": "étiquettes mises à jour", // lang: fr-ok
   "project.events.ignored_no_item_key": "ignoré : ne nomme aucun dossier", // lang: fr-ok
   "project.events.ignored_not_agent_ready": "ignoré : pas étiqueté agent-ready", // lang: fr-ok

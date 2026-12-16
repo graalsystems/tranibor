@@ -30,7 +30,6 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.nav.overview": "Vue d'ensemble", // lang: fr-ok
   "shell.nav.board": "Tableau", // lang: fr-ok
   "shell.nav.flow": "Flux", // lang: fr-ok
-  "shell.nav.trains": "Trains de livraison", // lang: fr-ok
   "shell.nav.findings": "Constats", // lang: fr-ok
   "shell.nav.workflows": "Workflows", // lang: fr-ok
   "shell.nav.actions": "Actions", // lang: fr-ok
@@ -327,7 +326,6 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.home.ofBudget": "sur {budget}", // lang: fr-ok
   "shell.home.costThisMonth": "Coût ce mois-ci", // lang: fr-ok
   "shell.home.prsFirstPass": "PR acceptées du premier coup", // lang: fr-ok
-  "shell.home.trainsInFlight": "Trains en cours", // lang: fr-ok
   "shell.home.project": "Projet", // lang: fr-ok
   "shell.home.status": "État", // lang: fr-ok
   "shell.home.updated": "Mis à jour", // lang: fr-ok

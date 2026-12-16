@@ -21,13 +21,12 @@ pnpm e2e:pages                             # a hostile page in three browsers (u
 | Route | What one does there |
 | :-- | :-- |
 | `/` | the home: the Ask box, what waits for your OK, where you left off (discussions and recently opened resources), your projects and knowledge |
-| `/projects` | the projects: cost of the month, active tickets, trains, first-pass PR rate |
+| `/projects` | the projects: cost of the month, active tickets, first-pass PR rate |
 | `/projects/new` | wizard: template → repository → connectors → summary → provisioning |
 | `/p/{slug}` | overview: throughput, quality, costs of the last 14 days |
 | `/p/{slug}/board` | kanban whose **columns are the workflow states**, inline decisions |
 | `/p/{slug}/items/{id}` | ticket: cost per stage, timeline, PR |
 | `/p/{slug}/runs/{id}` | run: virtualised ACP log, refused permissions highlighted, diff, evidence |
-| `/p/{slug}/trains` | trains per environment: batch, departure, freeze (reason required), approval |
 | `/p/{slug}/findings` | triage: create the ticket, duplicate, ignore, make agent-ready |
 | `/p/{slug}/memory` | search, facts proposed by agents to validate |
 | `/p/{slug}/workflow` | YAML editor with validation by the API and graph rendering |

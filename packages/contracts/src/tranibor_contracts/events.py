@@ -103,14 +103,3 @@ class Control(Strict):
     run_id: str | None = None
     reason: str | None = None
     by: str | None = None
-
-
-class DeployResult(Strict):
-    """Result of a pass through the release train, returned to the interpreter."""
-
-    ok: bool
-    env: str
-    release_id: str | None = None
-    revision: str | None = None
-    rolled_back: bool = False
-    detail: str | None = None

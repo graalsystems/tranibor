@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A demo CD (S21-24): what the train of a demo tenant promotes, without Argo CD.
+"""A demo CD (S21-24): a demonstration environment, without Argo CD, that a release train promoted to.
 
-The dev tenant's development project (S21-25) takes a REAL train: promotion, soak, verification,
-ticket notification (ADR 0041). It needs a `cd` that answers. The `FakeCd` fake lives in the
+A demonstration project's `cd` connector: what the provisioning steps of its template write to and wait for,
+and what a train that drains promotes to. It needs a `cd` that answers. The `FakeCd` fake lives in the
 process that built it — the orchestrator would promote an application that the API would not see.
 The `cd: demo` type therefore holds the same state as the business families:
 

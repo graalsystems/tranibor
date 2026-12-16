@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 from tranibor_contracts.workflow import transition_effect
 from tranibor_core import ValidationError, parse_workflow
-from tranibor_core.carriers import PLUGIN_CARRIERS, carrier_of
 from tranibor_core.dsl import TEMPLATE_NAMES, template_yaml
 from tranibor_core.dsl.validator import deployment_issues
 from tranibor_core.gates import PLUGIN_GATES
@@ -42,14 +41,14 @@ def wf_text(transitions: str = OK_TRANSITIONS, **kwargs: str) -> str:
     return BASE.format(transitions=transitions, **kwargs)
 
 
-#: The core's templates that name nothing of a plugin (no plugin's gate, step effect or carrier): they are
+#: The core's templates that name nothing of a plugin (no plugin's gate or step effect): they are
 #: published, and run, in a deployment without any plugin's extension (ADR 0181, round D).
 CORE_OWN = ("default-request", "blank", "decision-triage")
 
 
 @pytest.mark.parametrize("name", TEMPLATE_NAMES)
 def test_templates_are_valid(name: str) -> None:
-    """Valid in this deployment: a template that names a plugin's gate, step effect or carrier is refused
+    """Valid in this deployment: a template that names a plugin's gate or step effect is refused
     for that alone where the plugin's extension is absent (the deployment's refusal at publication), and for
     nothing else. Where everything it names is served (always, once the extensions are installed) it is
     valid and warns of nothing; `plugins/software-delivery/tests/core/test_shipped_templates_validate.py`
@@ -65,12 +64,12 @@ def test_templates_are_valid(name: str) -> None:
 
 @pytest.mark.parametrize("name", CORE_OWN)
 def test_the_core_s_own_templates_need_no_plugin(name: str) -> None:
-    """What makes them valid without any plugin above: they name no gate, effect or carrier of one."""
+    """What makes them valid without any plugin above: they name no gate or effect of one."""
     workflow, _ = parse_workflow(template_yaml(name), strict=False)
     gates = {gate for t in workflow.transitions for gate in t.gate_names()}
     assert not gates & set(PLUGIN_GATES), sorted(gates & set(PLUGIN_GATES))
     assert not {transition_effect(t) for t in workflow.transitions} & set(PLUGIN_EFFECTS)
-    assert not {carrier_of(t) for t in workflow.transitions} & set(PLUGIN_CARRIERS)
+    assert not [t.id for t in workflow.transitions if t.via is not None]
 
 
 def test_base_fixture_is_valid() -> None:
@@ -140,7 +139,7 @@ def test_06_orphan_state() -> None:
     assert "state.no_inbound" in codes or "state.orphan" in codes
 
 
-def test_07_prod_state_without_train() -> None:
+def test_07_prod_state_without_an_approved_action() -> None:
     text = wf_text(
         "  - {id: t1, from: inbox, to: doing, by: dev}\n"
         "  - {id: t2, from: doing, to: deployed_prod, by: ci}\n"
@@ -169,7 +168,7 @@ def test_09_retry_targets_unknown_state() -> None:
     assert "state.unknown" in _errors(text)
 
 
-def test_10_transition_without_actor_or_train() -> None:
+def test_10_transition_without_an_actor() -> None:
     codes = _errors(wf_text("  - {id: t1, from: inbox, to: doing}\n  - {from: doing, to: done, by: ci}\n"))
     assert any(code.startswith("schema.") for code in codes)
 

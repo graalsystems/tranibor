@@ -12,7 +12,7 @@ from tranibor_api.logging import configure_logging, get_logger
 from tranibor_core import telemetry
 
 from .config import ALL_QUEUES, OrchestratorSettings, get_settings
-from .extension_parts import all_activities, all_workflows
+from .extension_parts import all_activities, all_workflows, extension_parts
 from .queues import ACTIVITIES_BY_QUEUE
 
 logger = get_logger("choregos.worker")
@@ -128,6 +128,23 @@ async def start_knowledge_sync_loops() -> list[str]:
     return started
 
 
+async def run_start_hooks(client: Any) -> list[str]:
+    """Each extension's `on_start` (`WorkerParts`): what an upgrade does to its running workflows, such as
+    ending the release trains (ADR 0302). Returns the plugins whose hook ran to its end: a hook that fails is
+    logged and leaves the worker, its other queues and the other plugins' hooks alone."""
+    ran: list[str] = []
+    for plugin, parts in extension_parts():
+        if parts.on_start is None:
+            continue
+        try:
+            await parts.on_start(client)
+        except Exception as error:
+            logger.warning("worker.start_hook_failed", plugin=plugin, error=str(error)[:300])
+            continue
+        ran.append(plugin)
+    return ran
+
+
 class ConcurrencyOptions(TypedDict):
     max_concurrent_activities: int
     max_concurrent_workflow_tasks: int
@@ -234,6 +251,7 @@ async def run_worker(queues: list[str]) -> None:
             await start_reconciliation_loops()
             await start_memory_loops()
             await start_knowledge_sync_loops()
+            await run_start_hooks(client)
         await asyncio.Future()
 
 

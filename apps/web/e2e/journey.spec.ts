@@ -99,13 +99,6 @@ test("run: ACP log with refused permissions highlighted", async ({ page }) => {
   await expect(page.getByPlaceholder("Filter")).toBeVisible();
 });
 
-test("trains : gel impossible sans motif", async ({ page }) => {
-  await page.goto("/p/billing-api/trains");
-  await expect(page.getByText("Environment prod")).toBeVisible();
-  await page.getByRole("button", { name: "Freeze" }).first().click();
-  await expect(page.getByText("A reason for the freeze is required")).toBeVisible();
-});
-
 test("findings : triage disponible", async ({ page }) => {
   await page.goto("/p/billing-api/findings");
   await expect(page.getByText("N+1 query when loading order lines")).toBeVisible();

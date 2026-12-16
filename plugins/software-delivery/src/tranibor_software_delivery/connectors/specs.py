@@ -200,7 +200,7 @@ SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
         github_repository="repo",
     ),
     ("cd", "argocd"): ConnectorTypeSpec(
-        "Argo CD + Rollouts, for a release train (deprecated: deploy with the plugin gitops-argocd)",
+        "Argo CD, for the provisioning steps of a template (to deploy, use the plugin gitops-argocd)",
         ("cd",),
         _object_schema(
             {
@@ -236,8 +236,8 @@ SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
         # Argo CD writes its promotions to the GitOps repository through the App (`cd/argocd.py`).
         github_repository="gitops_repo",
     ),
-    # A demonstration tenant's train (S21-24): an in-memory environment, or served by the fakes'
-    # process. No operation exposed: it is the train that calls it, never an agent.
+    # A demonstration tenant's environment (S21-24): in memory, or served by the fakes' process. No
+    # operation exposed: the provisioning steps of a template call it, never an agent.
     ("cd", "demo"): ConnectorTypeSpec(
         "demo deployment (in memory: demonstrations only, refused in staging and prod)",
         ("cd",),

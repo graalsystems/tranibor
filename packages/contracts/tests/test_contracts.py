@@ -174,6 +174,7 @@ def _compare(trail: str, node: dict[str, Any], model: type, gaps: list[str]) -> 
     model_fields: dict[str, Any] = {
         (info.alias or name): info
         for name, info in model.model_fields.items()  # type: ignore[attr-defined]
+        if info.exclude is not True  # read from a stored document, never written: the schema left it out
     }
     # A field the model derives and writes (a `delivery` section, ADR 0181 C2) is declared by the schema too.
     computed = {

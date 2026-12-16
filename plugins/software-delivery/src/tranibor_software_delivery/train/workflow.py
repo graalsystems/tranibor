@@ -7,7 +7,12 @@ names and every `workflow.patched` id below are the ones the orchestrator regist
 histories (`tests/replay/histories/train-*.json`) and the trains running in a deployment replay against
 this module unchanged.
 
-The train is the second of the three locks: the merge queue keeps `main` green, the train keeps
+**It drains (ADR 0302, S58-30c).** Nothing starts a train or boards one any more, and the worker ends the ones
+that run when it starts (`retire.py`). The class stays registered so that a train that had left finishes its
+departure, and because an archived history needs the workflow it recorded; it goes with them once no
+supported version can hold an open train.
+
+The train was the second of the three locks: the merge queue keeps `main` green, the train kept
 the environment, and the declarative guard rails (Argo windows, GitHub Environments) hold even if
 Tranibor goes down.
 """
@@ -280,7 +285,7 @@ class ReleaseTrain:
 
     @workflow.signal
     def deploy_event(self, payload: dict[str, Any]) -> None:
-        """An Argo CD event for this environment (webhook `/webhooks/argocd`). The departure reads it
+        """An Argo CD event for this environment, recorded while its webhook existed. The departure reads it
         during the soak, the canary and the verification (`_watched_by_the_cd`)."""
         self.events.append(payload)
 

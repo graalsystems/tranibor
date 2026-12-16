@@ -20,7 +20,10 @@ from tranibor_testkit.delivery.train_and_work_item import (
 )
 from tranibor_testkit.orchestrator import Fixture
 
-pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("train_templates")]
+pytestmark = [
+    pytest.mark.asyncio,
+    pytest.mark.usefixtures("train_templates", "train_policy", "boarded_before_removal"),
+]
 
 MARKER = "<!-- tranibor:delivered -->"  # ADR 0226
 
@@ -32,7 +35,7 @@ async def _deliver(setup: Fixture, temporal_env: Any, worker_factory: Any) -> di
         async with worker_factory():
             ticket, boarding = await run_work_item_to_train(setup, temporal_env)
             train = await start_prod_train(temporal_env, setup)
-            await train.signal("merged", boarding)
+            await train.signal("merged", {**boarding, "approval": {"required": True, "group": "captains"}})
             await train.signal("depart_now", {"by": "augustin"})
             await wait_until_state(train, "status_query", lambda s: s["status"] == "awaiting_approval")
             await train.signal("approve", {"by": "marie"})
