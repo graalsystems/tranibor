@@ -21,7 +21,7 @@ from temporalio.exceptions import ApplicationError
 from tranibor_contracts import Budget, DeclaredCost, RemoteCall, StageInput
 from tranibor_core import network
 
-from ..org_egress import merged_domains, org_runner_hosts
+from ..org_egress import org_runner_hosts
 
 A2A_BACKEND = "a2a"
 #: What a remote agent's `Budget.usd` is when nothing is declared: the contract wants a positive
@@ -77,8 +77,9 @@ def host_allowed(host: str, domains: list[str]) -> bool:
 
 
 def check_egress(runtime: Any, domains: list[str], deny: Iterable[str] = ()) -> None:
-    """Admission: the pod may only reach the hosts the project's policy allows (ADR 0062 §8), and
-    never a host a deny list of the instance, the organisation's ceiling or the project names
+    """Admission: the pod may only reach the hosts its run's network allows (ADR 0062 §8): `domains` is the
+    effective network (agent ∩ project ∩ organisation, and what the organisation opened for its runners),
+    and never a host a deny list of the instance, the organisation's ceiling or the project names
     (ADR 0070: a deny always wins, over an organisation's opening too)."""
     pinned = runtime.pinned_card
     if pinned is None:
@@ -91,8 +92,9 @@ def check_egress(runtime: Any, domains: list[str], deny: Iterable[str] = ()) -> 
         )
     if not host_allowed(host, domains):
         raise refuse(
-            f"the remote agent's host `{host}` is not in the project's `sandbox.network.allow_domains`: "
-            f"add it to the policy (and to the platform's egress allow-list) before this step can run"
+            f"the remote agent's host `{host}` is not in this run's network: the project's "
+            "`sandbox.network.allow_domains`, narrowed by the organisation's ceiling and the agent's own "
+            "network section, must allow it (and the platform's egress allow-list) before this step can run"
         )
 
 
@@ -162,15 +164,24 @@ async def check_remote_agent(
     bundle: Any,
     runtime: Any,
     *,
+    agent_net: Any = None,
     deny: Iterable[str] = (),
     org_hosts: list[str] | None = None,
 ) -> None:
     """The two admission checks of a remote agent; nothing for any other runtime. `deny` is the run's
-    effective deny list (`run_network(...).deny`)."""
+    effective deny list (`run_network(...).deny`), `agent_net` the agent version's own `network`.
+
+    The host is judged against the run's effective network, as the pod's egress proxy judges it: the
+    project's allowlist cut down to the organisation ceiling's allowed set and to the agent's own hosts,
+    plus what the organisation opened for its runners (S39-22d), the deny lists winning (#625). The
+    ceiling is read now, at the step, not when the card was pinned."""
     if runtime is None:
         return
-    # The project's own allowlist, plus what the organisation opened for its runners (S39-22d).
     if org_hosts is None:
         org_hosts = await org_runner_hosts(session, bundle.project.org_id)
-    check_egress(runtime, merged_domains(bundle.engine.allow_domains(), org_hosts), deny)
+    ceiling = getattr(getattr(bundle, "ceiling", None), "network", None)
+    effective = network.effective_network(
+        bundle.policy.sandbox.network, agent_net, ceiling, implied_hosts=org_hosts, instance_deny=deny
+    )
+    check_egress(runtime, effective.reachable, effective.deny)
     await check_credential(session, bundle.project.org_id, runtime)
