@@ -26,6 +26,7 @@ RECORDED_ACTIVITY_NAMES = {
     "build_hosted_image",
     "cancel_run",
     "charger_l_action",  # lang: fr-ok
+    "check_account",
     "children_state",
     "claim_hosted_build",
     "close_action",

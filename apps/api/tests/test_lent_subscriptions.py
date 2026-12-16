@@ -54,6 +54,7 @@ NOT_LENT = {
     "choice": None,
     "stopped": None,
     "usage": None,
+    "check": None,
 }
 NOTHING_IN_PROJECTS: dict[str, Any] = {"in_projects": None, "projects": []}
 GOOGLE = "ya29." + "a0AfB_" * 10  # gitleaks:allow

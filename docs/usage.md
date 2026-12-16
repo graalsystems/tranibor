@@ -4227,7 +4227,7 @@ accounts** connects your own Claude subscription to your own runs ([ADR 0303](ad
 
 1. On your machine, run `claude setup-token` and sign in: it prints a token that lasts a year.
 2. Paste it and press **Connect**. It is sealed, never shown again, and used for nobody else's runs. **Withdraw** takes
-   it back; **Replace** puts a new one in its place.
+   it back; **Replace** puts a new one in its place. The page then checks once that it works, which can take a minute.
 3. Say what it is for: **My personal space only**, **My personal space and the projects I choose**, or **All my runs**. A
    run is yours in your personal space, and in a project when you took charge of its work item. The last two need an
    organisation administrator to have allowed it, in **Administration**, **Personal AI accounts**. A project that masks
@@ -4239,7 +4239,10 @@ accounts** connects your own Claude subscription to your own runs ([ADR 0303](ad
    **Continue on the organisation's model**, which spends the organisation's budget. The page shows the last stop.
 
 Under the account's name the page shows how full your plan is: one bar for each window Claude names (five hours, a week,
-a week of one model family), when it is reset, and when Claude last said so, which is during a run. Below it are your
+a week of one model family), when it is reset, and when Claude last said so, which is when it answers a run or a check. **Check** asks it for one
+word, on its smallest model ([ADR 0306](adr/0306-a-person-asks-whether-the-account-they-lent-answers.md)): the page then
+says that your token works, that Claude refused it, or that your plan is at its limit. It uses a very small part of your
+plan and may open your five-hour window, so nothing does it for you. Below it are your
 runs on the account over the last seven days and their tokens. Claude does not tell the type of your plan (Pro, Max,
 Ultra) to this kind of token. Nobody else sees this page.
 
@@ -4248,7 +4251,8 @@ for you even if the project's default is another, provided the project allows it
 A step that names another backend, or a project that allows others only, stays on the organisation's model.
 
 The choice applies to the runs that start from then on. A run that used your subscription shows `platform` and
-`subscription` beside its credential; one that did not says why in its `placement.decided` line.
+`subscription` beside its credential; one that did not says why in its `placement.decided` line. Ask does not use your
+subscription: its answers come from your organisation's models.
 
 ### Linked accounts
 

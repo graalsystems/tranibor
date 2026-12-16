@@ -9088,6 +9088,21 @@ stories:
       - "My AI accounts shows a bar per window with its reset, when it was said, the caller's runs and tokens over seven days, until when the reserve holds, and that the plan's type is not given to this kind of token; nothing known is said, never shown as empty"
       - "Invariants: the token in no line; the vendor never called by the platform; nothing of one person's plan shown to anyone else, the run's stored journal included, nor written by another's run; what a CLI or a run writes that is not a bounded number is dropped"
     notes: "PLAN-2026-11-26-personal-use, phase C. ADR 0304, the product owner's request of 2026-12-15. Its row cannot claim a run on a real cluster with a real token; the CLI's messages were seen once on a real answer, the window field is one the vendor calls internal. Conversation turns at a person's runner still book no token."
+  - id: S89-96
+    title: "contract(api), feat(core,runner,api,orchestrator,web): a person checks that the AI account they lent answers"
+    stream: S89
+    sprint: 20
+    priority: 11
+    size: M
+    depends_on: [S89-94]
+    acceptance:
+      - "POST /me/lent-subscriptions/{provider}/check, in a person's session, starts one check of the caller's own account (202, check.state running); asked again while one runs it starts nothing; 404 when none is lent or the deployment does not serve it, 403 for an API token"
+      - "The check is one fixed prompt to the vendor's pinned CLI in a runner of the platform, on its smallest model, with no tool, behind the pod's egress proxy; a warm sandbox given a check makes it and runs no stage"
+      - "Its pod's token opens its network (the vendor's hosts, less what is denied), the proxy's report and POST /internal/account-checks/{id}, and no route of a run; an answer counts once, while the check is the account's"
+      - "ok clears the account's last stop, signed_out and limited are written as a run's stop, failed changes nothing but the check; the plan's windows are kept as a run's; a check with no answer after six minutes has failed"
+      - "My AI accounts has Check, says what it costs, waits for the end and says how it ended; a token just connected is checked once; nothing else asks; the page says that Ask does not use the account"
+      - "Invariants: the token in no payload, row, log, answer or dump; the platform never calls the vendor itself; what the model said is kept nowhere; AccountCheck has a replayed history"
+    notes: "PLAN-2026-11-26-personal-use, phase C. ADR 0306, the product owner's request of 2026-12-16. Ask on the person's own account is a later story."
   - id: S92-00
     title: "docs(plan): a desk where a small team works with agents, stream S92 and its backlog stories"
     stream: S92

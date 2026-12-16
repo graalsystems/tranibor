@@ -9,6 +9,7 @@ from ..activities.interpretation import (
     record_migration,
     record_workflow_failure,
 )
+from .account_check import AccountCheck
 from .action import ActionWorkflow
 from .agent_build import HostedImageBuild
 from .agent_session import AgentSessionPod
@@ -37,6 +38,7 @@ ALL_WORKFLOWS = [
     HostedImageBuild,
     AgentSessionPod,
     RunCancellation,
+    AccountCheck,
 ]
 
 WORKFLOW_ACTIVITIES = [
@@ -49,6 +51,7 @@ WORKFLOW_ACTIVITIES = [
 __all__ = [
     "ALL_WORKFLOWS",
     "WORKFLOW_ACTIVITIES",
+    "AccountCheck",
     "ActionWorkflow",
     "AgentSessionPod",
     "AgentTrial",

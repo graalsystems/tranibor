@@ -18,6 +18,12 @@ export function lentSubscriptionsNotServed(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404;
 }
 
+/** Between two reads while an account is being checked (ADR 0306): it takes some seconds to a minute. */
+const CHECK_EVERY_MS = 3_000;
+
+const checking = (list: MyLentSubscriptionList | undefined) =>
+  Array.isArray(list?.items) && list.items.some((item) => item.check?.state === "running");
+
 /** What one of my organisations answered: each provider, and whether I lent mine there. */
 export interface LentInOrganisation {
   org: string;
@@ -34,7 +40,8 @@ export interface LentInOrganisation {
  * The organisations whose route answered a list, in the order given; none while it is unknown, on a 404, on
  * any other error and on an answer that is no list (the demo mode's, which serves no such route). A 404 is
  * an answer, not an outage: it is never asked again on its own. Anything else is tried once more, as every
- * other read of the console is. A list is kept until a gesture here changes it; a 404 after a list (the last
+ * other read of the console is. A list is kept until a gesture here changes it, and read again every few seconds
+ * while an account of it is being checked; a 404 after a list (the last
  * one withdrawn where lending is off) takes the list away.
  */
 export function useMyLentSubscriptions(
@@ -47,6 +54,8 @@ export function useMyLentSubscriptions(
       retry: (failures: number, error: unknown) =>
         !lentSubscriptionsNotServed(error) && failures < 1,
       staleTime: Infinity,
+      refetchInterval: ({ state }: { state: { data?: MyLentSubscriptionList } }) =>
+        checking(state.data) && CHECK_EVERY_MS,
       refetchOnWindowFocus: false,
     })),
     combine: (results) =>

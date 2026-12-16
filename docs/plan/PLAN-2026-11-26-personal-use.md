@@ -1493,3 +1493,22 @@ Where: `apps/orchestrator/src/tranibor_orchestrator/activities/stage_placement.p
 The test that fails without it: `apps/orchestrator/tests/test_lent_subscription_cli.py`.
 
 ADR 0305.
+
+### S89-96 · contract(api), feat(core,runner,api,orchestrator,web): a person checks that the AI account they lent answers
+
+Phase C, wave 20, size M. Depends on: S89-94.
+
+Acceptance:
+
+- POST /me/lent-subscriptions/{provider}/check, in a person's session, starts one check of the caller's own account (202, check.state running); asked again while one runs it starts nothing; 404 when none is lent or the deployment does not serve it, 403 for an API token
+- The check is one fixed prompt to the vendor's pinned CLI in a runner of the platform, on its smallest model, with no tool, behind the pod's egress proxy; a warm sandbox given a check makes it and runs no stage
+- Its pod's token opens its network (the vendor's hosts, less what is denied), the proxy's report and POST /internal/account-checks/{id}, and no route of a run; an answer counts once, while the check is the account's
+- ok clears the account's last stop, signed_out and limited are written as a run's stop, failed changes nothing but the check; the plan's windows are kept as a run's; a check with no answer after six minutes has failed
+- My AI accounts has Check, says what it costs, waits for the end and says how it ended; a token just connected is checked once; nothing else asks; the page says that Ask does not use the account
+- Invariants: the token in no payload, row, log, answer or dump; the platform never calls the vendor itself; what the model said is kept nowhere; AccountCheck has a replayed history
+
+Where: `packages/core/src/tranibor_core/account_check.py`, `apps/api/src/tranibor_api/services/lent_checks.py`, `apps/api/src/tranibor_api/{routers,schemas,services}/lent_subscriptions.py`, `apps/api/src/tranibor_api/routers/internal.py`, `apps/orchestrator/src/tranibor_orchestrator/{activities,workflows}/account_check.py`, `packages/runner/src/tranibor_runner/{check_subscription,cli}.py`, `packages/contracts/openapi.yaml`, `apps/web/src/components/accounts/{ai-account-check,my-lent-subscription}.tsx`.
+
+The test that fails without it: `packages/core/tests/test_account_check.py`, `apps/api/tests/test_lent_account_checks.py`, `apps/orchestrator/tests/test_account_check.py`, `packages/runner/tests/test_check_subscription.py`, `apps/web/tests/my-lent-subscription.test.tsx`, `apps/web/e2e/my-ai-accounts.spec.ts`.
+
+ADR 0306, the product owner's request of 2026-12-16. Ask on the person's own account is a later story.

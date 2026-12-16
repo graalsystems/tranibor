@@ -9791,6 +9791,27 @@
     "server_default": null
    },
    {
+    "name": "check_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "check_state",
+    "type": "String(length=16)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "checked_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "name": "id",
     "type": "String(length=36)",
     "nullable": false,
@@ -9837,6 +9858,13 @@
    ]
   ],
   "indexes": [
+   [
+    "ix_lent_accounts_check_id",
+    [
+     "lent_accounts.check_id"
+    ],
+    true
+   ],
    [
     "ix_lent_accounts_org_id",
     [

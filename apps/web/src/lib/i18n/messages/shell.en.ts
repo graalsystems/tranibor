@@ -404,6 +404,14 @@ export const shell = {
   "shell.aiAccounts.projects": "Projects",
   "shell.aiAccounts.masked":
     "Not used in {projects}: secrets or personal data are masked there on the organisation's gateway, which your account does not go through.",
+  "shell.aiAccounts.ask": "Ask does not use it: its answers come from your organisation's models.",
+  "shell.aiAccounts.check.do": "Check",
+  "shell.aiAccounts.check.help":
+    "Sends {subscription} one short message: it uses a very small part of your plan and may open your five-hour window.",
+  "shell.aiAccounts.check.running": "Checking: {subscription} is asked for one word. It can take a minute.",
+  "shell.aiAccounts.check.ok": "It works: {subscription} answered on {when}.",
+  "shell.aiAccounts.check.failed":
+    "The check did not finish, and says nothing of your token. Try again.",
   "shell.aiAccounts.usage.title": "How full your plan is",
   "shell.aiAccounts.usage.window.five_hour": "Five-hour window",
   "shell.aiAccounts.usage.window.seven_day": "Week, all models",
@@ -413,7 +421,7 @@ export const shell = {
   "shell.aiAccounts.usage.measured":
     "Said by {subscription} on {when}, your own use elsewhere included.",
   "shell.aiAccounts.usage.unknown":
-    "Not known yet: {subscription} says it during a run.",
+    "Not known yet: {subscription} says it when it answers a check or a run.",
   "shell.aiAccounts.usage.reserved":
     "Your reserve is reached: your next runs use the organisation's model until {when}.",
   "shell.aiAccounts.usage.spent":

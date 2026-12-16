@@ -78,6 +78,11 @@ def session_pod_id(session_id: str) -> str:
     return f"agent-session-{session_id}"
 
 
+def account_check_id(check_id: str) -> str:
+    """One workflow per check a person asks of their AI account (ADR 0306)."""
+    return f"account-check-{check_id}"
+
+
 def provisioning_id(project_slug: str) -> str:
     return f"prov-{project_slug}"
 
@@ -117,6 +122,7 @@ class TemporalGateway(Protocol):
     async def start_memory_ingestion(self, workflow_id: str, payload: dict[str, Any]) -> str: ...
     async def start_hosted_build(self, workflow_id: str, payload: dict[str, Any]) -> str: ...
     async def start_session_pod(self, workflow_id: str, payload: dict[str, Any]) -> str: ...
+    async def start_account_check(self, workflow_id: str, payload: dict[str, Any]) -> str: ...
     async def start_knowledge_distill(self, workflow_id: str, payload: dict[str, Any]) -> str: ...
     async def start_run_cancellation(self, workflow_id: str, payload: dict[str, Any]) -> str:
         """Stop a run on its executor, archive its logs, close its key and book its spend once:
@@ -258,6 +264,10 @@ class FakeTemporal:
     async def start_session_pod(self, workflow_id: str, payload: dict[str, Any]) -> str:
         self.start_calls.append(workflow_id)  # every call, for a test to count them
         self.started.setdefault(workflow_id, payload)  # one pod per session
+        return workflow_id
+
+    async def start_account_check(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        self.started.setdefault(workflow_id, payload)  # one workflow per check
         return workflow_id
 
     async def start_run_cancellation(self, workflow_id: str, payload: dict[str, Any]) -> str:
@@ -425,6 +435,10 @@ class RealTemporal:
     async def start_session_pod(self, workflow_id: str, payload: dict[str, Any]) -> str:
         """A hosted session's pod (S41-11): `AgentSessionPod` in the orchestrator."""
         return await self._start("AgentSessionPod", workflow_id, payload)
+
+    async def start_account_check(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        """Whether a person's AI account answers (ADR 0306): `AccountCheck` in the orchestrator."""
+        return await self._start("AccountCheck", workflow_id, payload)
 
     async def start_run_cancellation(self, workflow_id: str, payload: dict[str, Any]) -> str:
         """A run a person stopped (ADR 0142 §2): `RunCancellation` in the orchestrator."""

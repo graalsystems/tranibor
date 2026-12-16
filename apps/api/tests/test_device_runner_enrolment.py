@@ -325,6 +325,7 @@ WHO_IS_NOT_ASKED: dict[str, frozenset[str]] = {
             "postRunNetworkDecisions",
             "postRunEgressToken",
             "postRunCapability",
+            "postAccountCheck",
             "postRunResult",
             "postRunFinding",
             "postScopeChange",

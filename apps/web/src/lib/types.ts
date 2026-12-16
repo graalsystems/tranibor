@@ -47,6 +47,7 @@ export type {
   MyConnectorSecret,
   MyConnectorSecretField,
   MyConnectorSecretList,
+  LentSubscriptionCheck,
   LentSubscriptionChoice,
   LentSubscriptionUsage,
   LentSubscriptionValue,

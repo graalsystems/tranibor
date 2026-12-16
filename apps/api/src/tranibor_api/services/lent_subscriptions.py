@@ -27,6 +27,7 @@ from typing import Any, Final, cast
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_core.account_check import merged_windows, state_now
 from tranibor_core.lent_choice import ON_STOP, ORGANISATION, PROJECTS, SERVES, LentChoice, OnStop, Serves
 from tranibor_core.placement import BACKEND_PROVIDERS, PLATFORM, SUBSCRIPTION_KIND
 from tranibor_core.policy_ceiling import clamp, guards_model_calls, requires_guarded_calls
@@ -39,7 +40,7 @@ from tranibor_core.redaction import remember_secret
 from tranibor_core.secrets import SecretNotFound
 from tranibor_core.subscription_credentials import LENT_TOKEN_SHAPES
 from tranibor_core.subscription_stop import SUBSCRIPTION_STOPS
-from tranibor_core.subscription_usage import FURTHEST_RESET, WINDOWS, WindowUse, windows_of
+from tranibor_core.subscription_usage import WINDOWS, windows_of
 
 from ..audit import record
 from ..config import get_settings
@@ -95,6 +96,9 @@ class LentState:
     stopped_at: datetime | None = None
     reserve_percent: int = 0
     usage: Usage | None = None
+    #: The last check its person asked for (ADR 0306), as it reads now, and since when.
+    check_state: str | None = None
+    checked_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,7 +142,7 @@ def _known(provider: str) -> str:
     return provider
 
 
-async def _own_organisation(session: AsyncSession, principal: Principal, org: str) -> Organization:
+async def own_organisation(session: AsyncSession, principal: Principal, org: str) -> Organization:
     from .organisations import organisation_by_slug
 
     if org not in principal.org_roles:
@@ -158,6 +162,7 @@ async def _states(session: AsyncSession, org_id: str, user_id: str) -> list[Lent
             continue
         row = chosen.get(provider)
         choice = _choice(row)
+        check = state_now(row.check_state, aware(row.checked_at), datetime.now(UTC)) if row else None
         states.append(
             LentState(
                 provider,
@@ -170,6 +175,8 @@ async def _states(session: AsyncSession, org_id: str, user_id: str) -> list[Lent
                 stopped_at=choice.stopped_at,
                 reserve_percent=choice.reserve_percent,
                 usage=await _usage(session, org_id, user_id, provider, row),
+                check_state=check[0] if check else None,
+                checked_at=check[1] if check else None,
             )
         )
     return states
@@ -216,7 +223,7 @@ async def _usage(
     )
 
 
-def _aware(moment: datetime | None) -> datetime | None:
+def aware(moment: datetime | None) -> datetime | None:
     """SQLite reads a date back without its zone; every date of these rows is UTC."""
     return moment if moment is None or moment.tzinfo is not None else moment.replace(tzinfo=UTC)
 
@@ -229,6 +236,22 @@ async def _accounts(session: AsyncSession, org_id: str, user_id: str) -> dict[st
         )
     ).scalars()
     return {row.provider: row for row in rows}
+
+
+async def account_row(session: AsyncSession, org_id: str, user_id: str, provider: str) -> LentAccount:
+    """This person's row for a provider, made with the narrowest choice when they have none."""
+    row = (await _accounts(session, org_id, user_id)).get(provider)
+    if row is None:
+        row = LentAccount(
+            org_id=org_id,
+            user_id=user_id,
+            provider=provider,
+            serves="personal",
+            project_ids=[],
+            on_stop="ask",
+        )
+        session.add(row)
+    return row
 
 
 async def _slugs(session: AsyncSession, org_id: str, ids: Sequence[str]) -> dict[str, str]:
@@ -249,7 +272,7 @@ def _choice(row: LentAccount | None) -> LentChoice:
         project_ids=frozenset(row.project_ids or []),
         on_stop=cast(OnStop, row.on_stop) if row.on_stop in ON_STOP else "ask",
         stopped_reason=row.stopped_reason,
-        stopped_at=_aware(row.stopped_at),
+        stopped_at=aware(row.stopped_at),
         reserve_percent=row.reserve_percent or 0,
         windows=windows_of(row.plan_usage),
     )
@@ -276,7 +299,7 @@ async def in_projects(
     off, and where the deployment serves no lent subscription."""
     from .definitions import ceiling_of, policy_model
 
-    organisation = await _own_organisation(session, principal, org)
+    organisation = await own_organisation(session, principal, org)
     switch = org_project_subscriptions(organisation.settings)
     if switch is None or not served():
         return switch, []
@@ -307,7 +330,7 @@ async def in_projects(
 async def mine(session: AsyncSession, principal: Principal, org: str) -> list[LentState]:
     """Each provider, and whether the caller lent their subscription of it in this organisation. Switched
     off, only those still sealed, which the caller may withdraw; 404 when there is none."""
-    organisation = await _own_organisation(session, principal, org)
+    organisation = await own_organisation(session, principal, org)
     states = await _states(session, organisation.id, principal.user_id)
     if served():
         return states
@@ -328,17 +351,7 @@ async def _choose(
 ) -> None:
     """Write the caller's choice; `chosen` None keeps the one they made, or makes the narrowest. `again`: the
     token was just lent or replaced, so what stopped the one before says nothing of it."""
-    row = (await _accounts(session, organisation.id, principal.user_id)).get(provider)
-    if row is None:
-        row = LentAccount(
-            org_id=organisation.id,
-            user_id=principal.user_id,
-            provider=provider,
-            serves="personal",
-            project_ids=[],
-            on_stop="ask",
-        )
-        session.add(row)
+    row = await account_row(session, organisation.id, principal.user_id, provider)
     if chosen is not None:
         if (chosen.serves == PROJECTS) != bool(chosen.projects):
             raise unprocessable("`projects` names at least one project with `serves: projects`, else none")
@@ -355,10 +368,12 @@ async def _choose(
         row.stopped_reason = None
         row.stopped_at = None
         row.plan_usage = None
+        row.check_id = row.check_state = row.checked_at = None
     await session.flush()
 
 
-async def _state(session: AsyncSession, org_id: str, user_id: str, provider: str) -> LentState:
+async def state_of(session: AsyncSession, org_id: str, user_id: str, provider: str) -> LentState:
+    _known(provider)
     return next(state for state in await _states(session, org_id, user_id) if state.provider == provider)
 
 
@@ -367,12 +382,12 @@ async def choose(
 ) -> LentState:
     """Where the subscription the caller lent serves, and what follows a stop. 404 when none is lent."""
     require_served()
-    organisation = await _own_organisation(session, principal, org)
-    before = await _state(session, organisation.id, principal.user_id, _known(provider))
+    organisation = await own_organisation(session, principal, org)
+    before = await state_of(session, organisation.id, principal.user_id, _known(provider))
     if not before.lent:
         raise not_found("Lent subscription", provider)
     await _choose(session, principal, organisation, provider, chosen, again=False)
-    after = await _state(session, organisation.id, principal.user_id, provider)
+    after = await state_of(session, organisation.id, principal.user_id, provider)
     await record(
         session,
         principal,
@@ -406,7 +421,7 @@ async def lend(
 ) -> LentState:
     """The caller lends, or replaces, their own token. Sealed, audited by provider, never returned. A choice
     that cannot be kept is refused before anything is sealed."""
-    organisation = await _own_organisation(session, principal, org)
+    organisation = await own_organisation(session, principal, org)
     _known(provider)
     if len(value) > MAX_VALUE:
         raise unprocessable(f"a subscription token is at most {MAX_VALUE} characters")
@@ -433,13 +448,13 @@ async def lend(
         version=meta.version,
         **({} if chosen is None else {"serves": chosen.serves, "on_stop": chosen.on_stop}),
     )
-    return await _state(session, organisation.id, principal.user_id, provider)
+    return await state_of(session, organisation.id, principal.user_id, provider)
 
 
 async def withdraw(session: AsyncSession, principal: Principal, org: str, provider: str) -> None:
     """The caller takes their token back: no later run starts on it. Withdrawing what is not lent is a 404.
     Never refused because the switch is off: the sealed token is still there, and still theirs."""
-    organisation = await _own_organisation(session, principal, org)
+    organisation = await own_organisation(session, principal, org)
     name = lent_subscription_name(principal.user_id, _known(provider))
     if not await get_secret_store().delete(session, organisation.id, name):
         require_served()
@@ -503,7 +518,7 @@ async def _account_of(session: AsyncSession, org_id: str, run: Run) -> tuple[Len
         return None, False
     name = lent_subscription_name(run.work_owner_user_id, provider.value)
     meta = (await get_secret_store().meta(session, org_id, [name])).get(name)
-    lent_at, started_at = _aware(meta.rotated_at if meta else None), _aware(run.started_at)
+    lent_at, started_at = aware(meta.rotated_at if meta else None), aware(run.started_at)
     return row, lent_at is None or started_at is None or lent_at <= started_at
 
 
@@ -512,21 +527,12 @@ async def note_usage(session: AsyncSession, org_id: str, run: Run, told: Sequenc
     the run's `PLAN_USAGE_EVENT` lines in order. The windows it did not name are kept until they are reset: an
     answer names those that count for its model. Nothing is kept of a token replaced since."""
     now = datetime.now(UTC)
-    news: dict[str, WindowUse] = {}
-    for line in told:
-        news |= {name: w for name, w in windows_of(line).items() if w.resets_at <= now + FURTHEST_RESET}
-    row, still = await _account_of(session, org_id, run) if news else (None, False)
-    if row is None or not still:
+    if merged_windows(None, list(told), now) is None:
         return
-    kept = {name: window for name, window in windows_of(row.plan_usage).items() if now < window.resets_at}
-    row.plan_usage = {
-        "windows": {
-            name: {"used": window.used, "resets_at": window.resets_at.isoformat()}
-            for name, window in (kept | news).items()
-        },
-        "at": now.isoformat(),
-    }
-    await session.flush()
+    row, still = await _account_of(session, org_id, run)
+    if row is not None and still:
+        row.plan_usage = merged_windows(row.plan_usage, list(told), now)
+        await session.flush()
 
 
 async def token_for(
@@ -556,6 +562,8 @@ __all__ = [
     "Chosen",
     "LentState",
     "Usage",
+    "account_row",
+    "aware",
     "choose",
     "in_projects",
     "lend",
@@ -563,8 +571,10 @@ __all__ = [
     "mine",
     "note_stop",
     "note_usage",
+    "own_organisation",
     "require_served",
     "served",
+    "state_of",
     "token_for",
     "withdraw",
 ]

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A person's lent model subscription (ADR 0297, ADR 0303, ADR 0304): what the routes say. Never a value."""
+"""A person's lent model subscription (ADR 0297, ADR 0303 to 0306): what the routes say. Never a value."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Literal
 
 from pydantic import Field
+from tranibor_core.account_check import CheckState, Verdict
 from tranibor_core.lent_choice import MAX_RESERVE, OnStop, Serves
 from tranibor_core.project_subscriptions_switch import OrgProjectSubscriptions
 
@@ -36,6 +37,26 @@ class LentSubscriptionValue(Dto):
 class LentSubscriptionStop(Dto):
     reason: Literal["subscription_login_required", "subscription_limit"]
     at: datetime
+
+
+class LentSubscriptionCheck(Dto):
+    """The last time its person asked whether it answers (ADR 0306)."""
+
+    state: CheckState
+    #: When it was asked for while it runs, then when it ended.
+    at: datetime
+
+
+class AccountCheckWindow(Dto):
+    used: float = Field(ge=0, le=100)
+    resets_at: datetime
+
+
+class AccountCheckResult(Dto):
+    """What a check's pod says: how the account answered, and how full its plan is when the vendor said it."""
+
+    verdict: Verdict
+    windows: dict[str, AccountCheckWindow] = Field(default_factory=dict, max_length=8)
 
 
 class LentSubscriptionWindow(Dto):
@@ -69,6 +90,8 @@ class MyLentSubscription(Dto):
     stopped: LentSubscriptionStop | None = None
     #: What is known of its use; None when none is lent.
     usage: LentSubscriptionUsage | None = None
+    #: The last check of it; None when nobody asked since it was lent or replaced.
+    check: LentSubscriptionCheck | None = None
 
 
 class LentSubscriptionProject(Dto):

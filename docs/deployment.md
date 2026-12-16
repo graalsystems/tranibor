@@ -1832,6 +1832,10 @@ need personal runners. The staging and prod presets leave it off, and `global.ex
   window of the plan is reset (an hour when the vendor did not name it), until it is replaced after a refusal.
 - **A person may keep a part of their plan** (`reserve_percent`, ADR 0304 §3): once a window of it is that full, their
   next runs go to the organisation's gateway until the window is reset, and the organisation pays for them.
+- **A person may ask whether their account answers** ([ADR 0306](adr/0306-a-person-asks-whether-the-account-they-lent-answers.md)).
+  **Check**, and the connection of a token, start one pod on the executor of the person's own space, for a few seconds:
+  the vendor's CLI answers one short prompt there. It is no run and costs the organisation nothing but the pod. It takes
+  the runner's image of the same release; a warm sandbox of an earlier one fails the check.
 - **The run's pod reaches the vendor itself.** The model calls do not cross the gateway: the provider's hosts
   (`api.anthropic.com` among them) are added to that run's allowed hosts, and the cluster's own egress
   (network policies, an egress proxy) must let the runners' namespace reach them.

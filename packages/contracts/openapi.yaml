@@ -5440,6 +5440,20 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /me/lent-subscriptions/{provider}/check:
+    parameters:
+      - { name: provider, in: path, required: true, schema: { type: string, pattern: "^[a-z][a-z0-9-]{0,62}$" }, description: "the provider whose subscription is checked; today `anthropic`" }
+      - { name: org, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 63 }, description: "the slug of an organisation the caller is a member of" }
+    post:
+      tags: [session]
+      operationId: checkMyLentSubscription
+      description: "The caller asks whether the subscription they lent still answers (ADR 0306): the vendor's own CLI is given one short prompt, on its smallest model, in a runner of the platform. It answers at once, with `check.state: running`; the list says how it ended, and how full the plan is when the vendor said it. It spends a little of the caller's plan and may open its five-hour window, so nothing asks it on its own. Asked again while one runs, the answer is that one's. An `ok` clears `stopped`; a refusal or a limit is written there as a run's would be. A person's session only (403 `decision_requires_session` for an API token). 404 when none is lent, when the deployment does not serve it and for an organisation the caller is not a member of. Audited as `subscription.checked`."
+      responses:
+        "202": { description: Asked, content: { application/json: { schema: { $ref: "#/components/schemas/MyLentSubscription" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /me/linked-accounts:
     get:
       tags: [session]
@@ -9367,7 +9381,8 @@ paths:
       description: >-
         The network THIS run may use (ADR 0070): the agent's hosts narrowed by the project's and the organisation's,
         plus the repository host. Read by the egress proxy with the run's own token; a token of another run is refused.
-        A hosted session's pod (S41-11) reads it as `session-{id}`: its agent version's network.
+        A hosted session's pod (S41-11) reads it as `session-{id}`: its agent version's network. The check of a
+        person's AI account (ADR 0306) reads it as `check-{id}`: its vendor's hosts; 409 once the check is over.
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/RunNetwork" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -9391,6 +9406,25 @@ paths:
         "202": { description: Accepted, content: { application/json: { schema: { type: object, required: [accepted], properties: { accepted: { type: integer } } } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /internal/account-checks/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [internal]
+      security: [{ runToken: [] }]
+      operationId: postAccountCheck
+      description: >-
+        How a person's AI account answered its check (ADR 0306), from the pod that made it: `{id}` is `check-{id}`, the
+        name its run token is for. Written once; `already_over` when the check had ended, or when the account was
+        checked again, replaced or withdrawn since. Never the token, never what the model said.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AccountCheckResult" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, required: [status], properties: { status: { type: string, enum: [recorded, already_over] } } } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
   /internal/orgs/{org}/outbound-proxy/{kind}:
     parameters:
@@ -10946,6 +10980,29 @@ components:
         choice: { oneOf: [{ $ref: "#/components/schemas/LentSubscriptionChoice" }, { type: "null" }], default: null, description: "What the caller chose for it (ADR 0303 §2); null when none is lent." }
         stopped: { oneOf: [{ $ref: "#/components/schemas/LentSubscriptionStop" }, { type: "null" }], default: null, description: "What last stopped a run on it since it was lent or replaced; null when nothing did." }
         usage: { oneOf: [{ $ref: "#/components/schemas/LentSubscriptionUsage" }, { type: "null" }], default: null, description: "What is known of its use; null when none is lent." }
+        check: { oneOf: [{ $ref: "#/components/schemas/LentSubscriptionCheck" }, { type: "null" }], default: null, description: "The last check the caller asked for since it was lent or replaced (ADR 0306); null when there was none." }
+    LentSubscriptionCheck:
+      type: object
+      required: [state, at]
+      description: "Whether the account answered the last time its person asked (ADR 0306)."
+      properties:
+        state: { type: string, enum: [running, ok, signed_out, limited, failed], description: "`ok`: it answered; `signed_out`: its vendor refused the token; `limited`: the plan is at its usage limit; `failed`: nothing was learnt of it." }
+        at: { type: string, format: date-time, description: "When it was asked for while it runs, then when it ended." }
+    AccountCheckResult:
+      type: object
+      additionalProperties: false
+      required: [verdict]
+      description: "What the pod of an account check says (ADR 0306)."
+      properties:
+        verdict: { type: string, enum: [ok, signed_out, limited, failed] }
+        windows: { type: object, maxProperties: 8, default: {}, additionalProperties: { $ref: "#/components/schemas/AccountCheckWindow" }, description: "The plan's windows by name, as the vendor told them with its answer." }
+    AccountCheckWindow:
+      type: object
+      additionalProperties: false
+      required: [used, resets_at]
+      properties:
+        used: { type: number, minimum: 0, maximum: 100, description: "The share used: 1 is all of it, above when the vendor lets the plan go past it." }
+        resets_at: { type: string, format: date-time }
     MyLentSubscriptionList:
       type: object
       required: [open, items]

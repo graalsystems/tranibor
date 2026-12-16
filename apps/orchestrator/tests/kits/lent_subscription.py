@@ -54,6 +54,15 @@ async def lend(setup: Fixture, user_id: str, token: str) -> None:
         await store.put_lent_subscription(session, await org_id(setup), user_id, "anthropic", token)
 
 
+async def withdraw(setup: Fixture, user_id: str) -> None:
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.secret_store import get_secret_store, lent_subscription_name
+
+    async with session_scope() as session:
+        name = lent_subscription_name(user_id, "anthropic")
+        assert await get_secret_store().delete(session, await org_id(setup), name)
+
+
 async def choose(setup: Fixture, user_id: str, **choice: Any) -> None:
     """What the person chose in their account (`PATCH /me/lent-subscriptions/{provider}`), as it is stored."""
     from tranibor_api.db.models import LentAccount

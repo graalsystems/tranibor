@@ -18,6 +18,8 @@ from tranibor_api.rbac import Principal
 from .test_human_task import _waiting_work_item
 
 EXPECTED_RUN_WRITES: set[tuple[str, str]] = {
+    # Whether a person's AI account answered their own check (ADR 0306): it answers no request.
+    ("POST", "/account-checks/{id}"),
     ("POST", "/runs/{id}/context-breakdown"),
     ("POST", "/runs/{id}/egress-token"),
     ("POST", "/runs/{id}/events"),

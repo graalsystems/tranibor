@@ -39,3 +39,8 @@ class LentAccount(Base, PkMixin, TimestampMixin):
     #: How full the plan was when the vendor last said so, since it was lent or replaced:
     #: `{"windows": {name: {"used", "resets_at"}}, "at"}` (`tranibor_core.subscription_usage`).
     plan_usage: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
+    #: The last check its person asked for (ADR 0306): its id, which its pod speaks as, how it ended
+    #: (`running` until then, `tranibor_core.account_check`) and since when. None once lent or replaced.
+    check_id: Mapped[str | None] = mapped_column(String(36), nullable=True, unique=True, index=True)
+    check_state: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
