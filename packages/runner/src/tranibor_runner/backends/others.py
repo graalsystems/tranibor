@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 
 from tranibor_contracts import ModelRef, StageInput
 from tranibor_core.effort import openai_level
+from tranibor_core.prompt_cache import anthropic_family
 
 from .base import Backend, LaunchPlan, openai_v1_base_url
 
@@ -302,6 +303,23 @@ def _opencode_string(value: str) -> str:
     return json.dumps(value, ensure_ascii=False).replace("{", "\\u007b")
 
 
+def opencode_model_key(model: ModelRef) -> str:
+    """The key opencode knows the run's model under, in its configuration; the request still names the
+    gateway's own (`id`, `OpenCodeBackend._model_entry`).
+
+    opencode 1.18.31 marks the prompt for Anthropic's cache (`cache_control` on the system message and the
+    last two of the conversation) only when the model's key or id contains `anthropic` or `claude`
+    (`provider/transform.ts`, `message`). An alias such as `platform/standard` contains neither, so every
+    turn of a Claude model was billed at the full input price: 0 of 4.7 million tokens cached on a ticket of
+    11 runs (2026-12-16). The key alone says the family: the rest of opencode's per-model behaviour reads
+    the id, which does not change.
+    """
+    name = model.litellm_model
+    if anthropic_family(name) or not anthropic_family(model.provider_model):
+        return name
+    return f"anthropic/{name}"
+
+
 def opencode_agent_prompt(stage_input: StageInput) -> str:
     """The system prompt of the step's opencode agent: the header, then the playbook (the agent's
     instructions). The task stays the user's message."""
@@ -343,10 +361,10 @@ class OpenCodeBackend(Backend):
                         # returns `pong` with it, on the same model and the same gateway.
                         "apiKey": "{env:OPENAI_API_KEY}",
                     },
-                    "models": {stage_input.model.litellm_model: self._model_entry(stage_input.model)},
+                    "models": {opencode_model_key(stage_input.model): self._model_entry(stage_input.model)},
                 }
             },
-            "model": f"choregos/{stage_input.model.litellm_model}",
+            "model": f"choregos/{opencode_model_key(stage_input.model)}",
             "mcp": self._mcp_for_opencode(stage_input),
             # #2836: the step's instructions are the system prompt of an agent of the runner's, which the
             # ACP session runs. `opencode acp` 1.18.31 gives a session the first PRIMARY, visible agent of
@@ -386,6 +404,8 @@ class OpenCodeBackend(Backend):
 
     def _model_entry(self, model: ModelRef) -> dict[str, Any]:
         entry: dict[str, Any] = {"name": model.litellm_model}
+        if opencode_model_key(model) != model.litellm_model:
+            entry["id"] = model.litellm_model  # what the gateway is asked for
         if effort := self.effort_of(model):
             # ADR 0255: opencode's per-model option for the OpenAI-compatible provider.
             entry["options"] = {

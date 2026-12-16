@@ -392,6 +392,9 @@ async def _run(
             run_loop(
                 LoopRequest(
                     model=stage_input.model.litellm_model,
+                    provider_model=stage_input.model.provider_model,
+                    # Every call sends the conversation again, from the step's first turn to its last.
+                    cache_history=True,
                     max_turns=stage_input.budget.max_turns,
                     max_output_tokens=call.max_output_tokens if call else None,
                     tool_choice=call.tool_choice if call else "auto",

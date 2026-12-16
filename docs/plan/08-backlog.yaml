@@ -7403,6 +7403,18 @@ stories:
     acceptance:
       - "The cost CSV, the activity feed and stream, a run's tokens and a work item's totals, the eval matrix, the web cost panels and the CLI activity line carry `tokens_cache_write` next to `tokens_cached` (contract PR first)"
     notes: "ADR 0188 'Not done', finding #1894"
+  - id: S4-14
+    title: "A run on a Claude model behind a neutral alias uses Anthropic's prompt cache"
+    stream: S4
+    sprint: 20
+    priority: 1
+    size: S
+    depends_on: [S4-08]
+    acceptance:
+      - "Under opencode, an alias whose gateway model is Anthropic's is declared under a key that names the family, and the gateway is still asked for the alias"
+      - "A prompt agent's step marks its system prompt and its last message on such an alias"
+      - "A model of another provider, or one the gateway does not say, gets no mark"
+    notes: "Found on a ticket of 11 runs that read 4.7 million input tokens uncached, 2026-12-16"
   - id: S29-05
     title: "An organisation reads its spend in any ISO 4217 currency, at the rate it declares (ADR 0214)"
     stream: S29
