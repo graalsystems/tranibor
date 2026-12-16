@@ -29,7 +29,7 @@ from tranibor_adapters.errors import ConfigurationError
 from tranibor_api.db.models import GatewayKeyRow, Run
 from tranibor_contracts import Budget, StageInput
 from tranibor_core import utcnow
-from tranibor_core.llm_guardrail import GUARD_METADATA_KEY, GUARD_REDACT
+from tranibor_core.llm_guardrail import GUARD_METADATA_KEY, GUARD_REDACT, web_tools_metadata
 from tranibor_core.permissions import Level, model_refusal
 
 from .base import without_secrets
@@ -140,6 +140,9 @@ async def mint_run_key(session: Any, bundle: Any, run: Run, stage_input: StageIn
             "role": stage_input.transition.role,
             "attempt": stage_input.attempt,
             "backend": stage_input.agent.backend,
+            # The gateway refuses the provider's own web tools when the run's policy denies the built-in
+            # ones (#786): the runner's setting alone does not hold a model call that names one.
+            **web_tools_metadata(stage_input.permissions.builtin_web_tools),
         },
         budget_usd=budget.usd,
         ttl_s=key_ttl_seconds(budget.max_minutes),

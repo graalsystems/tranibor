@@ -23,6 +23,7 @@ from temporalio import activity
 from tranibor_api.db.models import GatewayKeyRow, Run
 from tranibor_api.security import mint_run_token
 from tranibor_core import ExecRef, utcnow
+from tranibor_core.llm_guardrail import web_tools_metadata
 
 from ..config import get_settings
 from .answer_recap import answer_of, with_the_answer
@@ -134,6 +135,9 @@ async def resume_run(payload: dict[str, Any]) -> dict[str, Any]:
                 "run_id": run.id,
                 "transition": run.transition_id,
                 "resumed": int(tokens.get("resumed", 0)) + 1,
+                **web_tools_metadata(
+                    (stage_input.get("permissions") or {}).get("builtin_web_tools", True) is not False
+                ),
             },
             budget_usd=max(float(budget["usd"]) - spent, 0.01),
             ttl_s=key_ttl_seconds(int(budget["max_minutes"])),
