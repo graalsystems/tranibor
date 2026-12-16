@@ -1272,9 +1272,11 @@ The map also says what the shape alone did not:
   defaults when the workflow sets none, e.g. `diff_size_max`: at most 60 files and 100000 lines —
   (the process view's `gates[].detail` and `gates[].asynchronous`), and says in one sentence how
   long the step waits: a person's group is reminded at the SLA (24 h when none is set) and, with no
-  decision by `timeout_hours` (else three times the SLA), the item goes to `on_reject` as if
-  rejected, else to the workflow's `on_timeout`, else stays where it was; a guarantee that waits for
-  the CI or a review waits up to `timeout_hours` (24 h by default), a release train 72 h;
+  decision by `timeout_hours` (else three times the SLA), the item goes to the workflow's
+  `on_timeout`, else to `on_reject` as if rejected, else stays where it was (silence is not a
+  refusal: an `on_reject` used to take it, and the agent ran again with nothing new, #2513); a
+  guarantee that waits for the CI or a review waits up to `timeout_hours` (24 h by default), a
+  release train 72 h;
 - the "Default" chip is neutral: the project's default workflow is the one a work item runs unless
   it names another or a routing rule sends it elsewhere.
 

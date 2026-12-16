@@ -18,7 +18,12 @@ with workflow.unsafe.imports_passed_through():
 
     from ...activities import tracker as tracker_activities
 
-from ..interpreter import DECISION_NAMES_ITS_REQUEST, HUMAN_TASKS, HUMAN_WAIT_YIELDS_TO_MIGRATION
+from ..interpreter import (
+    DECISION_NAMES_ITS_REQUEST,
+    HUMAN_TASKS,
+    HUMAN_TIMEOUT_IS_NO_REFUSAL,
+    HUMAN_WAIT_YIELDS_TO_MIGRATION,
+)
 from .base import InterpreterBase
 from .helpers import DEFAULT_RETRY, NO_RETRY, InterpreterInput, _decision, wait_signal
 
@@ -145,12 +150,11 @@ class HumansMixin(InterpreterBase):
             if not got and not reminder_sent and waited >= timedelta(hours=sla_hours):
                 reminder_sent = True
                 await self._remind(params, actor, transition)
-        escalate = engine.timeout_state() or transition.from_
-        return (
-            engine.after_human(transition, approved=False, reason="no human decision in time")
-            if transition.on_reject
-            else _decision(escalate, "no human decision in time")
-        )
+        on_timeout = engine.timeout_state()
+        # The condition first, `patched` next: only a history where the two differ gains the marker.
+        if transition.on_reject and not (on_timeout and workflow.patched(HUMAN_TIMEOUT_IS_NO_REFUSAL)):
+            return engine.after_human(transition, approved=False, reason="no human decision in time")
+        return _decision(on_timeout or transition.from_, "no human decision in time")
 
     async def _yield_to_migration(self) -> None:
         """A re-route (ADR 0123) arrived while a person was asked: the request is closed as superseded

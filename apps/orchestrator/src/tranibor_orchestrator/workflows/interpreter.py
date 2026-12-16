@@ -172,6 +172,11 @@ FRESH_ATTEMPTS_EACH_RECURRENCE = "fresh-attempts-each-recurrence"
 #: pending request is closed as superseded (it judges no decision) and the loop migrates. Before this
 #: marker the human wait did not see it; the API refused such a migration.
 HUMAN_WAIT_YIELDS_TO_MIGRATION = "human-wait-yields-to-migration"
+#: A human step nobody answered in time goes to the workflow's `on_timeout` state when it declares one, even
+#: when the transition declares `on_reject` (#2513): silence is not a send-back, which re-ran the agent before
+#: it (on its person's own subscription, on a personal installation) every `timeout_hours`, with no feedback
+#: to act on. `on_reject` is a person's refusal only. Before this marker the silence took `on_reject`.
+HUMAN_TIMEOUT_IS_NO_REFUSAL = "human-timeout-is-no-refusal"
 #: A run a person stopped (`POST /runs/{id}/cancel`, a work item's `stop`; ADR 0142 §2-3) takes its
 #: stage to a person: it is not retried and does not count as an attempt, and the work item waits with
 #: "run stopped by <who>: <reason>". A work item stopped meanwhile ends as a stop does. No history
