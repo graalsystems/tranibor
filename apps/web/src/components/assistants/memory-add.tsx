@@ -2,9 +2,11 @@
 "use client";
 
 import { useState } from "react";
-import { Button, ErrorNote, Field, Input, Textarea } from "@/components/ui";
+import { ObjectFields } from "@/components/object-fields";
+import { Button, ErrorNote, Field, Input } from "@/components/ui";
 import type { MemorySpace } from "@/lib/assistants-api";
 import { useMessages } from "@/lib/i18n";
+import { emptyRow, objectOf, rowsOf } from "@/lib/object-fields";
 
 /** Confirm and Reject, the two decisions on a proposal. */
 export function Decide({
@@ -33,41 +35,34 @@ type AddBody = {
   document?: Record<string, unknown>;
 };
 
-/** Adds what a person or the owners write themselves: a fact's text, or a profile document (JSON). */
+/**
+ * Adds what a person or the owners write themselves: a fact's text, or a whole profile, one row per entry. A profile
+ * written here replaces the one in force (the API keeps the former as a version): the form starts from `profile`.
+ */
 export function AddToMemory({
   kind,
   askSubject = false,
+  profile,
   onAdd,
 }: {
   kind: MemorySpace["kind"];
+  /** The profile in force, when the form knows whose it is. */
+  profile?: Record<string, unknown>;
   /** A `user_subject` space is written under one subject's key. */
   askSubject?: boolean;
   onAdd: (body: AddBody, subject?: string) => Promise<unknown>;
 }) {
   const { t } = useMessages();
   const [text, setText] = useState("");
+  const [rows, setRows] = useState(() => (profile ? rowsOf(profile) : [emptyRow()]));
   const [subject, setSubject] = useState("");
+  const read = objectOf(rows);
+  const document = "value" in read && Object.keys(read.value).length > 0 ? read.value : null;
   const [error, setError] = useState<string | null>(null);
   async function add() {
     setError(null);
-    let body: AddBody;
-    if (kind === "facts") {
-      body = { action: "add", content: text.trim() };
-    } else {
-      try {
-        const parsed: unknown = JSON.parse(text);
-        if (
-          parsed === null ||
-          typeof parsed !== "object" ||
-          Array.isArray(parsed)
-        )
-          throw new Error("not an object");
-        body = { action: "add", document: parsed as Record<string, unknown> };
-      } catch {
-        setError(t("assistants.memoryAdd.notObject"));
-        return;
-      }
-    }
+    if (kind === "profile" && !document) return;
+    const body: AddBody = document && kind === "profile" ? { action: "add", document } : { action: "add", content: text.trim() };
     if (askSubject && !subject.trim()) {
       setError(t("assistants.memoryAdd.nameSubject"));
       return;
@@ -75,6 +70,7 @@ export function AddToMemory({
     try {
       await onAdd(body, askSubject ? subject.trim() : undefined);
       setText("");
+      if (!profile) setRows([emptyRow()]);
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : t("assistants.common.refused"),
@@ -94,39 +90,34 @@ export function AddToMemory({
           )}
         </Field>
       )}
-      <Field
-        label={
-          kind === "facts"
-            ? t("assistants.memoryAdd.addFact")
-            : t("assistants.memoryAdd.addProfile")
-        }
-      >
-        {(p) =>
-          kind === "facts" ? (
-            <Input
-              {...p}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-            />
-          ) : (
-            <Textarea
-              {...p}
-              rows={4}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-            />
-          )
-        }
-      </Field>
+      {kind === "facts" ? (
+        <Field label={t("assistants.memoryAdd.addFact")}>
+          {(p) => <Input {...p} value={text} onChange={(e) => setText(e.target.value)} />}
+        </Field>
+      ) : (
+        <>
+          <ObjectFields
+            label={t(profile ? "assistants.memoryAdd.editProfile" : "assistants.memoryAdd.addProfile")}
+            rows={rows}
+            onChange={setRows}
+          />
+          <p className="text-xs text-ink-muted">{t("assistants.memoryAdd.replaces")}</p>
+        </>
+      )}
       {error && <ErrorNote>{error}</ErrorNote>}
       <Button
         size="sm"
         tone="primary"
-        disabled={!text.trim()}
+        disabled={kind === "facts" ? !text.trim() : !document}
         onClick={() => void add()}
       >
-        {t("assistants.common.add")}
+        {t(kind === "profile" && profile ? "assistants.memoryAdd.save" : "assistants.common.add")}
       </Button>
     </div>
   );
 }
+
+/** The profile in force among the versions of one store. */
+export const profileInForce = (
+  profiles: { version: number; status: string; document: Record<string, unknown> }[] | undefined,
+) => profiles?.find((p) => p.status === "active");

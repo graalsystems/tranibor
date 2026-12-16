@@ -5344,6 +5344,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     if ("groups" in patch) operation.groups = patch.groups ?? [];
     if ("approver_group" in patch) operation.approver_group = patch.approver_group ?? null;
     if ("result_max_bytes" in patch) operation.result_max_bytes = patch.result_max_bytes ?? null;
+    if ("approval_when" in patch) operation.approval_when = patch.approval_when ?? null;
     return structuredClone(operation) as T;
   }
   // Connector secrets (ADR 0058): the mock keeps what the console may know — set, version, who — and,

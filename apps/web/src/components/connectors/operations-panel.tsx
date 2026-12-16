@@ -535,6 +535,7 @@ function OperationSettings({
             id={`condition-editor-${connector}-${operation.name}`}
             name={operation.name}
             current={operation.approval_when}
+            declared={Object.keys((operation.input_schema?.properties as Record<string, unknown> | undefined) ?? {})}
             onSave={(condition) => onChange({ approval_when: condition })}
           />
         ) : (

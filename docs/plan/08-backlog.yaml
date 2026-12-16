@@ -9633,3 +9633,16 @@ stories:
       - "A replay refused because the budget is spent says so with a code, and the console asks for the amount in the same confirmation"
       - "The amount is sent with the replay, from the work item's page and from a run's page"
       - "Any other refusal shows the server's sentence and asks for no money"
+
+  - id: S56-07
+    title: "feat(web): an approval condition, a profile, a result and a call's arguments are written in fields, not in JSON"
+    stream: S56
+    sprint: 3
+    priority: 1
+    size: M
+    depends_on: [S90-21, S56-06]
+    acceptance:
+      - "An approval condition is written as rules and said in words; every shape but 'is given' asks a person for a call that omits the argument, proven on the API's evaluator"
+      - "A condition the form would not write itself, to the last keyword, is shown and edited as it is stored"
+      - "A memory profile, the result stated for an action in doubt and the arguments an approver changes are rows of names and values; an object read and written back is unchanged"
+      - "What a suite checks on a feedback candidate is written in fields; the assertions without a field stay possible as JSON"

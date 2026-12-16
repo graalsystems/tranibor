@@ -247,8 +247,9 @@ per memory space the assistant keeps about you.
   **Reject** to drop it. The same card also appears in the conversation: **The assistant proposes to
   remember**.
 - **Pin** keeps a fact in front of the assistant. **Unpin** undoes it. **Delete** removes one fact.
-- **Add a fact** (or **Add a profile (JSON)** for a profile space) then **Add** writes something yourself.
-  It is active at once. For a space kept per subject, name the subject in **Subject key** first.
+- **Add a fact** then **Add** writes something yourself. It is active at once. A profile space shows
+  **Add a profile** or, once there is one, **Profile in force**: one row per entry, with its name and its
+  value. Saving replaces the whole profile. For a space kept per subject, name the subject in **Subject key** first.
 - **Export** downloads one space as a file. **Export everything** at the top downloads all of them.
 - **Forget all** empties one space, after a confirmation.
 - **Erase everything about me**, under the cards, removes every conversation and every remembered fact

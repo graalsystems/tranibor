@@ -527,8 +527,7 @@ export const workflow = {
     "Whoever proposed it, or owns the agent that did, cannot decide.",
   "workflow.action.agentReadsReason": "The agent that proposed this call reads your reason, and may propose again.",
   "workflow.action.approveWithChanges": "Approve with changes",
-  "workflow.action.changedArguments": "The call's arguments, as they will run (JSON)",
-  "workflow.action.notAnObject": "Write a JSON object.",
+  "workflow.action.changedArguments": "The call's arguments, as they will run",
   "workflow.action.secondPerson": "Your approval counts once: another approver must confirm the changed call before it runs.",
   "workflow.action.approveChanged": "Approve the changed call",
   "workflow.action.cancelChanges": "Keep the call as proposed",
@@ -569,8 +568,7 @@ export const workflow = {
     "The action fails, and what it had done before is undone.",
   "workflow.settle.note": "What you checked, and where (required)",
   "workflow.settle.result":
-    "What the write returned, as you read it there (optional, a JSON object): the effects after it may cite it",
-  "workflow.settle.notJson": "Not a JSON object.",
+    "What the write returned, as you read it there (optional): the effects after it may cite it",
   "workflow.settle.record": "Record what I found",
   "workflow.settle.stepUp":
     "Needs a recent sign-in (within {minutes} min), as approving does.",

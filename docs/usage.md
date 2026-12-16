@@ -347,9 +347,11 @@ person: it never frees a call that is `approval` or `forbidden`, and writing one
 free as `{"not": ...}` with `required` to fail toward a person. The tool the run is announced says that some of
 its calls ask a person and is never `readOnlyHint`. A chat session has no one to ask: a matching call is refused
 `403` with `approval_required`. In the console, an operation with the organisation's condition is marked
-*conditional approval* in *Connectors → Installed*; its settings show the condition as written, with the
-arguments it reads, and, on an `allowed` operation, an editor that writes or clears it as JSON (with the rule
-above about an omitted property). A project's *Guardrails* show the organisation's and the project's condition
+*conditional approval* in *Connectors → Installed*; its settings say the condition in words ("amount is at least
+1000"), with the stored schema folded below, and, on an `allowed` operation, a form writes or clears it: one
+row per rule (an argument, a test, a value), any or all of which must hold. Every test but *is given* also holds
+for a call that leaves the argument out. A condition the form does not write itself, to the last keyword, is
+shown and edited as the JSON Schema it is, which *Write it as a JSON Schema* also opens (S56-07). A project's *Guardrails* show the organisation's and the project's condition
 per operation, and write the project's on an operation the project leaves `allowed`: the rule is put again with
 its policy and its constraint, and cleared on a rule that holds nothing else, the rule goes. The API refuses
 what it cannot read and says why. The access view (`/access`) shows each level's condition beside the tool;
@@ -3879,8 +3881,8 @@ curl -X POST $API/projects/acme:hr/actions/<id>/decision -d '{"decision": "appro
   In the console, the action's page (`/p/<project>/actions/<id>`) says first why a person decides it (the
   level whose approval condition matched and the argument, from `approval.reason`), then the rule (how many
   approvals, from which role, and how many stand for the call as it now is). Under a rule of two approvals or
-  more, the decision box of an agent's call offers *Approve with changes*: the call's arguments as JSON,
-  prefilled with what the agent proposed; the button stays closed until they are a JSON object that differs.
+  more, the decision box of an agent's call offers *Approve with changes*: the call's arguments, one
+  row each, prefilled with what the agent proposed (S56-07); the button stays closed until one differs.
   Under a rule of one approval it says to reject with a message instead, and above the reason field it says that
   the agent reads it. The decisions list each changed argument as proposed and as it will run, and whether the
   changed call still waits for another approver or who confirmed it; a rejected action shows its reason and who
