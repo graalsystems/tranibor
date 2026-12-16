@@ -30,6 +30,7 @@ const PAGES = [
   "/login",
   "/account",
   "/admin",
+  "/admin/artifacts",
   "/connectors/installed",
   "/connectors/mcp-servers",
   "/connectors/types",

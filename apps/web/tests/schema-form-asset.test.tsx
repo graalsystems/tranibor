@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SchemaForm, uploadPath, fileRefusal, type JsonSchema } from "@/components/schema-form";
 
@@ -88,6 +89,31 @@ describe("a schema-form asset field (S42-13)", () => {
     render(<SchemaForm schema={SCHEMA} value={{ logo: "https://evil.example/x.png" }} onChange={vi.fn()} org="acme" />);
     expect(screen.queryByAltText("Current file")).toBeNull();
     expect(screen.getByText("https://evil.example/x.png")).toBeInTheDocument();
+  });
+
+  it("is a button a person sees, not the browser's own control, and it says when it replaces", () => {
+    const { unmount } = render(<SchemaForm schema={SCHEMA} value={{}} onChange={vi.fn()} org="acme" />);
+    expect(screen.getByLabelText("logo")).toHaveClass("sr-only");
+    expect(screen.getByText("Choose a file")).toHaveAttribute("for", screen.getByLabelText("logo").id);
+    unmount();
+    render(<SchemaForm schema={SCHEMA} value={{ logo: "/api/v1/theme-assets/abc.png" }} onChange={vi.fn()} org="acme" />);
+    expect(screen.getByText("Replace the file")).toBeInTheDocument();
+  });
+
+  it("names the file just chosen, and never shows a digest", async () => {
+    const ref = `template:${"a".repeat(64)}.docx`;
+    const { unmount } = render(<SchemaForm schema={SCHEMA} value={{ logo: ref }} onChange={vi.fn()} org="acme" />);
+    expect(screen.getByText("A .docx file is in place")).toBeInTheDocument();
+    expect(screen.queryByText(ref)).toBeNull();
+    unmount();
+    upload = async () => ({ ref });
+    function Held() {
+      const [value, setValue] = useState<Record<string, unknown>>({});
+      return <SchemaForm schema={SCHEMA} value={value} onChange={setValue} org="acme" />;
+    }
+    render(<Held />);
+    pick(new File(["png"], "letterhead.png", { type: "image/png" }));
+    expect(await screen.findByText("letterhead.png")).toBeInTheDocument();
   });
 
   it("removes the file by writing null", () => {

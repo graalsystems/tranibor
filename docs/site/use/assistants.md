@@ -181,12 +181,12 @@ An artifact of yours that you have not kept is in its discussion, not in the sea
 
 #### Decide what your organisation may share
 
-An administrator of the organisation chooses it in **Admin**, on the **Sharing artifacts** card: every artifact (a
+An administrator of the organisation chooses it in **Admin** > **Artifacts**, on the **Sharing** card: every artifact (a
 restricted version after its second confirmation), only versions that are not restricted, or nothing. The choice is
 read each time an artifact is shared and each time one is opened, so turning it down also stops what was shared
 before.
 
-The **Running pages** card, under it, decides which pages and diagrams run in the console. A page that runs can send out
+The **Web pages and diagrams** card, above it, decides which pages and diagrams run in the console. A page that runs can send out
 what it shows, and no browser can prevent it entirely.
 
 | Choice | What runs |

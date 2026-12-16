@@ -41,6 +41,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.nav.groups": "Groupes", // lang: fr-ok
   "shell.nav.notifications": "Notifications",
   "shell.nav.askReach": "Ce que Ask peut lire", // lang: fr-ok
+  "shell.nav.artifactSettings": "Artefacts", // lang: fr-ok
   "shell.nav.installedConnectors": "Connecteurs installés", // lang: fr-ok
   "shell.nav.models": "Modèles", // lang: fr-ok
   "shell.nav.remoteAgents": "Agents distants", // lang: fr-ok

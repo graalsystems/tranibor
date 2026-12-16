@@ -342,7 +342,7 @@ describe("a page that does not run", () => {
     unmount();
     session.me = { memberships: [{ org: "northwind", project_slug: null, role: "org_admin" }] };
     const administrator = view();
-    expect(screen.getByRole("link", { name: "Choose which pages run" })).toHaveAttribute("href", "/admin#running-pages");
+    expect(screen.getByRole("link", { name: "Choose which pages run" })).toHaveAttribute("href", "/admin/artifacts#running-pages");
     administrator.unmount();
     // Not the setting's doing: no setting is named.
     view({ revision: { restricted: true, provenance: PROVENANCE as never } });

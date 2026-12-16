@@ -101,6 +101,8 @@ _SECTIONS: list[dict[str, Any]] = []
 # own) and its `bulk_actions` (gestures on the ticked rows, never `reauth`). `form_facts` (#2955): a `form`
 # block may declare `facts`, read-only values its `read` returns (never written back). `form_excludes`
 # (#2956): a `form` block may name, in `excludes`, the other forms of its section it cannot coexist with.
+# `section_page` (S95-18): a section may name, in `page`, the page of the core it completes and is drawn on.
+# `section_texts` (S95-18): a section may carry its own words in the console's other languages, in `texts`.
 SECTION_FEATURES: frozenset[str] = frozenset(
     {
         "block_permission",
@@ -110,6 +112,8 @@ SECTION_FEATURES: frozenset[str] = frozenset(
         "table_list",
         "form_facts",
         "form_excludes",
+        "section_page",
+        "section_texts",
     }
 )
 

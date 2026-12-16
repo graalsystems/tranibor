@@ -6,7 +6,7 @@ import { OrgArtifactsSharingCard } from "@/components/admin/artifacts-sharing";
 import { ApiError, api } from "@/lib/api";
 
 /**
- * The organisation's "Sharing artifacts" card on /admin (S95-07, ADR 0295 §10): `all` (the default),
+ * The organisation's "Sharing" card on /admin/artifacts (S95-07, ADR 0295 §10): `all` (the default),
  * `not_restricted` or `off`, saved by its administrator with `PATCH /orgs/{org}`; read-only otherwise.
  */
 type Sharing = "all" | "not_restricted" | "off";
@@ -26,10 +26,10 @@ function wrap(artifacts_sharing: Sharing | undefined, canEdit = true) {
   );
 }
 const select = () => screen.getByLabelText("Members may share") as HTMLSelectElement;
-const saveButton = () => screen.getByRole("button", { name: "Save artifact sharing" }) as HTMLButtonElement;
+const saveButton = () => screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
 const meaning = () => screen.getByTestId("org-artifacts-sharing-meaning");
 
-describe("the organisation's Sharing artifacts card", () => {
+describe("the organisation's Sharing card", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(api.updateOrg).mockResolvedValue({ slug: "northwind", name: "Northwind" } as never);
@@ -76,7 +76,7 @@ describe("the organisation's Sharing artifacts card", () => {
     wrap("off", false);
     expect(select().disabled).toBe(true);
     expect(select().value).toBe("off");
-    expect(screen.queryByRole("button", { name: "Save artifact sharing" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     expect(screen.getByText(/Only an organisation administrator changes this setting/)).toBeTruthy();
   });
 });

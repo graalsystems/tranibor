@@ -20,7 +20,7 @@ const REFUSALS: Record<PageRefusal, true> = {
   altered: true,
   too_many: true,
 };
-/** The refusals its administrator can change, in the organisation's "Running pages" card. */
+/** The refusals its administrator can change, in the organisation's "Web pages and diagrams" card. */
 export const CHOSEN_BY_THE_ORGANISATION: ReadonlySet<PageRefusal> = new Set(["pages_off", "sourced"]);
 export const isRefusal = (code: unknown): code is PageRefusal => typeof code === "string" && Object.hasOwn(REFUSALS, code);
 

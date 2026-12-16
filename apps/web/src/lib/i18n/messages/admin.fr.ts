@@ -263,8 +263,9 @@ export const admin: Record<keyof typeof english, string> = {
     "Ces exécutions appellent le fournisseur directement, sans masquage des secrets ni des données personnelles, y compris dans les projets qui les masquent ; seuls leurs tokens sont comptés, pas l'argent. Un plafond de politique qui exige le masquage les garde sur la passerelle.", // lang: fr-ok
   "admin.personalAccounts.save": "Enregistrer les comptes personnels", // lang: fr-ok
   "admin.personalAccounts.saved": "Comptes personnels enregistrés", // lang: fr-ok
-  "admin.artifactsSharing.title": "Partage des artefacts", // lang: fr-ok
-  "admin.artifactsSharing.intro": "Ce qu’un membre peut partager, avec d’autres personnes de l’organisation, de ce qu’Ask a écrit pour lui. Le réglage est lu à chaque partage et à chaque lecture : le restreindre arrête ce qui était partagé, et la liste des lecteurs est conservée.", // lang: fr-ok
+  "admin.artifacts.lead": "Les documents, présentations, pages et diagrammes qu’Ask écrit pour les personnes : avec qui ils se partagent, et ce qui s’exécute dans la console.", // lang: fr-ok
+  "admin.artifactsSharing.title": "Partage", // lang: fr-ok
+  "admin.artifactsSharing.intro": "Ce qu’un membre peut partager avec d’autres personnes de l’organisation. Restreindre ce choix arrête aussi ce qui était déjà partagé.", // lang: fr-ok
   "admin.artifactsSharing.label": "Les membres peuvent partager", // lang: fr-ok
   "admin.artifactsSharing.option.all": "Tous les artefacts", // lang: fr-ok
   "admin.artifactsSharing.option.not_restricted": "Seulement les versions non restreintes", // lang: fr-ok
@@ -272,11 +273,11 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.artifactsSharing.meaning.all": "Un membre partage n’importe lequel de ses artefacts. Une version écrite après la lecture de contenu restreint par sa discussion n’est partagée qu’après une seconde confirmation qui nomme ses sources restreintes.", // lang: fr-ok
   "admin.artifactsSharing.meaning.not_restricted": "Un membre partage un artefact, sauf si la version a été écrite après la lecture de contenu restreint par sa discussion : cette version n’est ni partagée ni lue par quelqu’un d’autre.", // lang: fr-ok
   "admin.artifactsSharing.meaning.off": "Personne ne partage d’artefact, et personne ne lit ceux qui étaient déjà partagés.", // lang: fr-ok
-  "admin.artifactsSharing.save": "Enregistrer le partage des artefacts", // lang: fr-ok
+  "admin.artifactsSharing.save": "Enregistrer", // lang: fr-ok
   "admin.artifactsSharing.saved": "Partage des artefacts enregistré", // lang: fr-ok
-  "admin.artifactsPages.title": "Exécution des pages", // lang: fr-ok
-  "admin.artifactsPages.intro": "Ask et les étapes d’un workflow peuvent écrire une page (un tableau de bord, un graphique) ou un diagramme. La console l’exécute dans un cadre qui ne peut lire ni la session, ni la console, ni la plateforme. Le réglage est lu à chaque ouverture d’une page.", // lang: fr-ok
-  "admin.artifactsPages.label": "Pages et diagrammes", // lang: fr-ok
+  "admin.artifactsPages.title": "Pages web et diagrammes", // lang: fr-ok
+  "admin.artifactsPages.intro": "Un tableau de bord, un graphique ou un petit outil écrit par Ask ou par un workflow. Il s’ouvre dans un cadre fermé, qui ne lit ni la session ni la plateforme.", // lang: fr-ok
+  "admin.artifactsPages.label": "Ce qui s’exécute dans la console", // lang: fr-ok
   "admin.artifactsPages.option.not_sourced": "Exécuter ce qui vient de la seule discussion", // lang: fr-ok
   "admin.artifactsPages.option.all": "Exécuter aussi ce qui vient de sources", // lang: fr-ok
   "admin.artifactsPages.option.off": "Jamais exécutés", // lang: fr-ok

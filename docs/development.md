@@ -769,7 +769,7 @@ section's permission still applies first; `GET /api/v1/ui/admin-sections` then l
 caller lacks, and lists the section only if at least one block remains. Start-up stops on an unknown
 block permission, as on a section's. Nested `row_actions`, `bulk_actions` and `create` have no permission of their own. An extension
 detects the feature without parsing versions: `tranibor_api.extensions.SECTION_FEATURES` is a frozenset,
-currently `{"block_permission", "asset_upload", "section_icon", "theme_preview", "table_list", "form_facts", "form_excludes"}` (S42-13: a form property of `format: "asset"` uploads its file to its `x-upload` path; S42-15: a section names its navigation `icon` from the schema's closed vocabulary, see ADR 0032; OR-1204A, below).
+currently `{"block_permission", "asset_upload", "section_icon", "theme_preview", "table_list", "form_facts", "form_excludes", "section_page", "section_texts"}` (S42-13: a form property of `format: "asset"` uploads its file to its `x-upload` path; S42-15: a section names its navigation `icon` from the schema's closed vocabulary, see ADR 0032; OR-1204A, below).
 
 A `table` block is the console's list ([ADR 0265](adr/0265-a-list-page-is-a-table-with-search-pages-bulk-gestures-and-a-create-page.md),
 announced as `table_list`): a search box over every column, 25 rows a page, every column sortable, and a
@@ -783,6 +783,12 @@ once for the whole selection. A bulk action never carries `reauth` (the schema r
 would otherwise stand for a gesture on every row. Their paths are checked at start-up like the others. An
 extension declares them only when the core announces `table_list`: an older core refuses the unknown fields. Give a block a `description` ("this organisation", "the whole
 instance") to say which level it edits; every block kind renders it.
+
+A section may complete a page of the core, once the core announces `section_page`
+([ADR 0032](adr/0032-admin-sections-by-manifest.md), addendum S95-18): `"page": "artifacts"` draws its blocks on
+`/admin/artifacts`, after the core's own cards, with no entry of its own. It may carry its words in the
+console's other languages, once the core announces `section_texts`: `"texts": {"fr": {"<text as written>":
+"<its translation>"}}`. A text without an entry is shown as written. An older core refuses both fields.
 
 A `form` block may also declare, once the core announces `form_facts` and `form_excludes`
 ([ADR 0032](adr/0032-admin-sections-by-manifest.md), addendum #2955/#2956), `facts`: read-only values its

@@ -2661,6 +2661,14 @@ export type UiManifest = {
   description?: string;
   /** optional: the section's icon in the administration's navigation, from a closed vocabulary the console draws itself (no plugin asset is loaded). Absent: the generic settings icon. */
   icon?: "building" | "shield" | "gauge" | "fingerprint" | "log-in" | "palette" | "users" | "key" | "lock" | "plug" | "globe" | "server" | "database" | "wallet" | "scroll" | "bell" | "settings";
+  /** optional (S95-18): the page of the core this section completes. Its blocks are drawn there, after the core's own cards, and it has no entry of its own in the navigation; its address `/admin/x/{id}` leads to that page. Announced by `section_page` in `SECTION_FEATURES`. */
+  page?: "artifacts";
+  /** optional (S95-18): the section's own words in the console's other languages, each a map from the text as this manifest writes it to its translation. The console looks up the titles, labels, descriptions, confirmations and help lines it draws, in the blocks and in their JSON Schemas; a text with no entry is shown as written. A refusal of the extension's routes is not translated here. Announced by `section_texts` in `SECTION_FEATURES`. */
+  texts?: {
+    [key: string]: {
+      [key: string]: string;
+    };
+  };
   scope: "platform" | "organisation";
   /** a core permission, e.g. member:manage; platform:admin for the platform scope */
   permission: string;

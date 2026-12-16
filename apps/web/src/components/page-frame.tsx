@@ -121,7 +121,7 @@ export function PageFrame({
               <>
                 {" "}
                 {org && isOrgAdminOf(me?.memberships ?? [], org) ? (
-                  <Link href="/admin#running-pages" className="text-primary-text underline">
+                  <Link href="/admin/artifacts#running-pages" className="text-primary-text underline">
                     {t("pages.setting")}
                   </Link>
                 ) : (

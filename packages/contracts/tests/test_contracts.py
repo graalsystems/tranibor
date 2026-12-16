@@ -695,6 +695,23 @@ def test_an_asset_property_names_where_its_file_goes() -> None:
     assert not list(validator.iter_errors(with_badge({"type": "string"})))
 
 
+def test_a_section_completes_a_page_of_the_core_and_carries_its_texts() -> None:
+    """S95-18: `page` is a closed list, `texts` a map of texts per language other than English."""
+    validator = _validator("ui-manifest.schema.json")
+    section = _load("ui-manifest.example.json")
+    french = {"settings": "r\u00e9glages"}
+    assert not list(validator.iter_errors({**section, "page": "artifacts", "texts": {"fr": french}}))
+    for refused in (
+        {"page": "members"},
+        {"texts": {}},
+        {"texts": {"fr": {}}},
+        {"texts": {"en": french}},
+        {"texts": {"fr": {"settings": ""}}},
+        {"texts": {"fr": {"settings": {"title": "no"}}}},
+    ):
+        assert list(validator.iter_errors({**section, **refused})), refused
+
+
 def test_a_form_block_declares_read_only_facts_and_exclusions() -> None:
     """#2955, #2956: `facts` (read-only values) and `excludes` (titles of sibling forms) on a form block."""
     validator = _validator("ui-manifest.schema.json")

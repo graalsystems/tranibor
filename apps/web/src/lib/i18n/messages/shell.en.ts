@@ -37,6 +37,7 @@ export const shell = {
   "shell.nav.groups": "Groups",
   "shell.nav.notifications": "Notifications",
   "shell.nav.askReach": "What Ask can read",
+  "shell.nav.artifactSettings": "Artifacts",
   "shell.nav.installedConnectors": "Installed connectors",
   "shell.nav.models": "Models",
   "shell.nav.remoteAgents": "Remote agents",

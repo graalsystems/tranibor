@@ -52,6 +52,7 @@ import {
 import Link from "next/link";
 import { useId } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useAdminSections } from "@/lib/admin-sections";
 import { api } from "@/lib/api";
 import { canManageOutposts } from "@/lib/memberships";
 import { hasReleaseTrain } from "@/lib/release-train";
@@ -433,6 +434,7 @@ export function adminGroups(
     title: string;
     icon?: AdminSection["icon"];
     scope?: AdminSection["scope"];
+    page?: AdminSection["page"];
   }[] = [],
   can: { outposts?: boolean } = {},
   t: Translate = english,
@@ -454,7 +456,8 @@ export function adminGroups(
     title: string;
     icon?: AdminSection["icon"];
   }) => page(`/admin/x/${s.id}`, s.title, sectionIcon(s.icon));
-  const shown = extensionSections.filter((s) => !isIdentitySection(s));
+  // A section drawn on a page of the core (Identity, or the one its `page` names) has no entry of its own.
+  const shown = extensionSections.filter((s) => !isIdentitySection(s) && !s.page);
   return [
     {
       title: t("shell.nav.groupAdministration"),
@@ -465,6 +468,7 @@ export function adminGroups(
         pages("/admin/members", t("shell.nav.members"), Users),
         pages("/admin/groups", t("shell.nav.groups"), UsersRound),
         page("/admin/ask", t("shell.nav.askReach"), MessageSquareText),
+        page("/admin/artifacts", t("shell.nav.artifactSettings"), FileStack),
         page("/admin/notifications", t("shell.nav.notifications"), Bell),
         page("/admin/models", t("shell.nav.models"), Cpu),
         page("/admin/models/providers", t("shell.nav.providers"), PlugZap),
@@ -630,9 +634,7 @@ export function useNavGroups(
   const scope = scopeOf(pathname);
   const { org, me } = useSession();
   const { t } = useMessages();
-  const sections = useQuery({
-    queryKey: ["admin-sections", org],
-    queryFn: () => api.adminSections(org),
+  const sections = useAdminSections(org, {
     retry: false,
     enabled: scope.kind === "admin",
   });

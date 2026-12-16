@@ -561,6 +561,9 @@ export const partsB = {
   "partsB.schemaForm.currentFile": "Current file",
   "partsB.schemaForm.remove": "Remove",
   "partsB.schemaForm.uploading": "Uploading…",
+  "partsB.schemaForm.chooseFile": "Choose a file",
+  "partsB.schemaForm.replaceFile": "Replace the file",
+  "partsB.schemaForm.fileInPlace": "A {kind} file is in place",
   "partsB.secretField.referenceExpected":
     "A reference is expected (env:NAME), not a value",
   "partsB.secretField.referenceLine": "reference {reference}",

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { OrgArtifactsPagesCard } from "@/components/admin/artifacts-pages";
 import { ApiError, api } from "@/lib/api";
 
-/** The organisation's "Running pages" card on /admin (S95-15, ADR 0301 point 11): `not_sourced` (the default), `all` or `off`. */
+/** The organisation's "Web pages and diagrams" card on /admin/artifacts (S95-15, ADR 0301 point 11): `not_sourced` (the default), `all` or `off`. */
 type Pages = "all" | "not_sourced" | "off";
 const session = vi.hoisted(() => ({ orgs: [] as { slug: string; name: string; artifacts_pages?: Pages }[] }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind", orgs: session.orgs }) }));
@@ -22,10 +22,10 @@ function wrap(artifacts_pages: Pages | undefined, canEdit = true) {
     </QueryClientProvider>,
   );
 }
-const select = () => screen.getByLabelText("Pages and diagrams") as HTMLSelectElement;
+const select = () => screen.getByLabelText("What runs in the console") as HTMLSelectElement;
 const meaning = () => screen.getByTestId("org-artifacts-pages-meaning");
 
-describe("the organisation's Running pages card", () => {
+describe("the organisation's Web pages and diagrams card", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(api.updateOrg).mockResolvedValue({ slug: "northwind", name: "Northwind" } as never);

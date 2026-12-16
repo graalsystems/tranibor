@@ -56,6 +56,21 @@ export function SectionRendue({
           {section.description}
         </p>
       )}
+      <SectionBlocks section={section} org={org} />
+    </div>
+  );
+}
+
+/** A section's blocks alone: what a page of the core draws after its own cards (S95-18). */
+export function SectionBlocks({
+  section,
+  org,
+}: {
+  section: AdminSection;
+  org: string;
+}) {
+  return (
+    <div className="space-y-4">
       {section.blocks.map((bloc, index) => {
         if (bloc.kind === "form")
           return (
