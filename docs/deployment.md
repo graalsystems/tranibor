@@ -597,8 +597,8 @@ openssl rand -base64 48
 Each value signed with it carries a 256-bit tag bound to its purpose (session, OIDC state, OIDC
 handshake, remote OAuth state and handshake, GitHub App creation state): a value signed for one
 purpose is refused for another.
-The API still reads the session cookies issued by the previous release for one more release; they
-carry a 128-bit tag without a purpose and are accepted as sessions only.
+Only that tag is read: the 128-bit tag without a purpose of the session cookies issued before 0.21 was
+accepted for one release after it, and is refused since (#1040).
 
 **Sessions are recorded** (ADR 0130): each sign-in writes a `user_sessions` row, and the cookie names
 it (`sid`). A person sees their sessions on *My account → Sessions* and ends one, or all the others;

@@ -259,12 +259,6 @@ def hash_api_token(raw: str) -> str:
 #: What a value signed with the session secret is for. The tag covers it, so a value signed for one
 #: purpose (an OIDC state) never reads as another (a session cookie).
 SESSION_PURPOSE = "session"
-#: Length of the tag the previous release put on a session cookie: 128 bits, hex, with no purpose.
-LEGACY_TAG_LENGTH = 32
-#: Cookies signed before this release carry a 128-bit tag without a purpose. They are accepted for
-#: `session` only, for one release, so that the upgrade does not sign everyone out. Removal is
-#: tracked in issue #1040 of the source repository.
-ACCEPT_LEGACY_SESSION_TAGS = True
 
 
 def check_session_secret(settings: Settings) -> None:
@@ -304,11 +298,6 @@ def _tag(key: str, purpose: str, body: str) -> str:
     return hmac.new(key.encode(), message.encode(), hashlib.sha256).hexdigest()
 
 
-def _legacy_tag(key: str, body: str) -> str:
-    """The tag the previous release wrote: 128 bits, no purpose."""
-    return hmac.new(key.encode(), body.encode(), hashlib.sha256).hexdigest()[:LEGACY_TAG_LENGTH]
-
-
 def _same(left: str, right: str) -> bool:
     """Constant-time comparison; as bytes, because `compare_digest` refuses a non-ASCII `str`."""
     return hmac.compare_digest(left.encode(errors="replace"), right.encode(errors="replace"))
@@ -334,11 +323,9 @@ def read_session(
     # Never an empty key: an empty HMAC key is one anyone can sign with.
     if settings.session_secret_previous:
         keys.append(settings.session_secret_previous)
-    legacy = purpose == SESSION_PURPOSE and ACCEPT_LEGACY_SESSION_TAGS and len(signature) == LEGACY_TAG_LENGTH
-    if not any(
-        _same(signature, _tag(key, purpose, body)) or (legacy and _same(signature, _legacy_tag(key, body)))
-        for key in keys
-    ):
+    # Only the full, purpose-bound tag: the 128-bit tag without a purpose written before 0.21 (S47-01) was
+    # read for one release, and its last cookie expired long ago (#1040).
+    if not any(_same(signature, _tag(key, purpose, body)) for key in keys):
         return None
     padded = body + "=" * (-len(body) % 4)
     try:
