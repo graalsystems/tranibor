@@ -109,6 +109,8 @@ export const en = {
   "ask.detailsTokensOut": "Tokens out",
   "ask.detailsTools": "Tools called",
   "ask.detailsCost": "Cost",
+  "ask.detailsPaidBy": "Answered on",
+  "ask.detailsMyAccount": "your own AI account",
   "ask.detailsDuration": "Duration",
   "ask.detailsSeconds": "{n} s",
   "ask.detailsUnknown": "unknown",
@@ -234,6 +236,12 @@ export const en = {
     "Your Claude plan has reached its usage limit, so there was no answer. Wait for the limit to reset, then send the question again. It was not sent anywhere else.",
   "ask.error.subscription_unauthorized":
     "Your Claude subscription is signed out on your runner. Sign in to Claude again on your computer with `tranibor-outpost personal login claude`, then send the question again.",
+  "ask.error.lent_account_limited":
+    "Your Claude account has reached its usage limit, so there was no answer. Wait for the limit to reset, or let your organisation's account answer instead in My account, My AI accounts, then send the question again.",
+  "ask.error.lent_account_signed_out":
+    "Claude refused your account, so there was no answer. Connect it again in My account, My AI accounts, then send the question again.",
+  "ask.error.lent_account_failed":
+    "Your Claude account did not finish this answer. Send the question again; if it keeps happening, clear the Ask box in My account, My AI accounts: your organisation's account answers then.",
   "ask.error.no_access":
     "You do not have access to this discussion or to something it uses. Ask its owner or an administrator.",
   "ask.error.not_found":

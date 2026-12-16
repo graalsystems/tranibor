@@ -9103,6 +9103,22 @@ stories:
       - "My AI accounts has Check, says what it costs, waits for the end and says how it ended; a token just connected is checked once; nothing else asks; the page says that Ask does not use the account"
       - "Invariants: the token in no payload, row, log, answer or dump; the platform never calls the vendor itself; what the model said is kept nowhere; AccountCheck has a replayed history"
     notes: "PLAN-2026-11-26-personal-use, phase C. ADR 0306, the product owner's request of 2026-12-16. Ask on the person's own account is a later story."
+  - id: S89-97
+    title: "contract(api), feat(core,runner,api,orchestrator,web): Ask answers a person on the AI account they lent"
+    stream: S89
+    sprint: 20
+    priority: 12
+    size: L
+    depends_on: [S89-96]
+    acceptance:
+      - "LentSubscriptionChoice.ask, false by default, is the person's, with the paste or by PATCH; a turn of their own discussion is then answered by the vendor's pinned CLI in a runner of the platform, in their own space, and in a project where the organisation's switch and serves let the account serve"
+      - "Each turn decides for itself: another vendor's model, an image, an account at rest or at its reserve, a denied vendor host, a hosted agent or a JSON answer, content.pii block: the gateway answers as before, and nothing is kept on the conversation"
+      - "What the CLI is handed (instructions, history, message, memory, each tool's answer) is masked by the platform with the gateway's detectors where the project's policy masks; the instructions are the ones the gateway's loop sends"
+      - "The tools' schemas are loaded on demand, built-in tools are off, and each call is shown in the thread as the platform loop's is"
+      - "The turn books its tokens on a subscription line at cost 0, the plan's windows go on the account, the answer's details say whose account answered and the account's page counts the answers"
+      - "lent_account_limited, lent_account_signed_out and lent_account_failed each have a message in both languages; with on_stop organisation the gateway answers the same message when nothing of the turn was shown and no tool was called, never otherwise"
+      - "Invariants: the token in no payload, row, log, answer or dump; another person's discussion never uses the account; a pod keeps nothing between two turns; LentTurn has a replayed history"
+    notes: "PLAN-2026-11-26-personal-use, phase C. ADR 0307, the product owner's decision of 2026-12-16. Its row cannot claim an answer on a real cluster with a real token, nor that the vendor's terms allow it: they are read, not proven."
   - id: S92-00
     title: "docs(plan): a desk where a small team works with agents, stream S92 and its backlog stories"
     stream: S92

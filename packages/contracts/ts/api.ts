@@ -1245,6 +1245,8 @@ export type LentSubscriptionChoice = {
   on_stop?: "ask" | "organisation";
   /** what the person keeps of each of the plan's usage windows for themselves, in percent (ADR 0304 §3). Once the plan is that full, whoever filled it, no run of theirs starts on it until the window is reset: they go to the organisation's gateway, which pays for them. 0: nothing is kept. */
   reserve_percent?: number;
+  /** whether it also answers the person's own discussions with the house assistant (ADR 0307): a turn whose model is this vendor's runs on it in a runner of the platform; any other stays on the organisation's gateway. `serves` says for which projects' discussions, beside those of their own space. */
+  ask?: boolean;
 };
 
 /** The last run a lent subscription stopped since it was lent or replaced. */
@@ -1272,6 +1274,8 @@ export type LentSubscriptionUsage = {
   days: number;
   /** the caller's runs on it here, in this organisation */
   runs: number;
+  /** the caller's discussion turns it answered here, in this organisation; their tokens are in the figures below */
+  answers: number;
   /** the tokens those runs sent, the cache's included */
   tokens_in: number;
   tokens_out: number;
@@ -2623,6 +2627,8 @@ export type AgentTurnUsage = {
   tool_calls?: number;
   /** The turn's spend as the gateway booked it; null when it could not be read back. */
   cost_usd?: number | null;
+  /** `subscription`: the turn was answered on its person's own AI account, which no money is told for; null: on the organisation's gateway (ADR 0307). */
+  credential?: "subscription" | null;
   /** From the turn's start to its settlement, in seconds. */
   duration_s?: number | null;
   /** S63-140: what filled the model's context at the last call of the turn that was measured (ADR 0141); null when none was. */
@@ -2734,6 +2740,12 @@ export type AgentSessionTurn = {
   /** how many turns of the conversation were answered before this one, which the runner compares with the last turn it recorded */
   answered_turns?: number;
   limits?: AgentSessionTurnLimits;
+  /** the vendor's own id of the model that answers, for a turn on the AI account its person lent (ADR 0307); absent, the vendor CLI takes its own */
+  model?: string;
+  /** how hard the model thinks, on the vendor CLI's own scale; absent, its default */
+  effort?: string;
+  /** whether the vendor CLI is told the names of the platform's tools and loads the ones it uses, rather than all of them with every call */
+  tools_on_demand?: boolean;
 };
 
 /** One message of a conversation's history, as a runner-placed turn carries it (ADR 0262 §11): what was said, without the system message and the tool traffic. */
@@ -2759,7 +2771,7 @@ export type AgentSessionPodEvent = {
   };
 };
 
-/** How the session's container answered a turn, or how a personal runner did (ADR 0262 §11). A runner's turn may also end `cancelled` (the person cancelled it and the daemon stopped it), `subscription_limited` (the person's plan is at its limit) or `subscription_unauthorized` (the vendor CLI is signed out): the last two go to the person and are never retried, nor sent to the organisation's gateway (ADR 0264 §8). */
+/** How the session's container answered a turn, or how a personal runner did (ADR 0262 §11). A runner's turn may also end `cancelled` (the person cancelled it and the daemon stopped it), `subscription_limited` (the person's plan is at its limit) or `subscription_unauthorized` (the vendor CLI is signed out): the last two go to the person and are never retried, nor sent to the organisation's gateway (ADR 0264 §8), save for a turn on the account they lent when they chose `on_stop: organisation` and nothing of it was shown (ADR 0307). */
 export type AgentSessionTurnResult = {
   status: "answered" | "failed" | "not_ready" | "timeout" | "max_turns" | "budget_exceeded" | "cancelled" | "subscription_limited" | "subscription_unauthorized";
   text?: string;
@@ -2772,6 +2784,22 @@ export type AgentSessionTurnResult = {
   continuity?: "warm" | "loaded" | "recap" | "new";
   /** the version of the ACP adapter that ran the vendor CLI for a personal runner's turn (`claude-agent-acp`, as `backends/versions.lock` pins it) */
   adapter_version?: string;
+  used?: AgentSessionTurnUsed;
+  /** how full the plan's usage windows are, as the vendor said with its answer; read for a turn on a lent account only */
+  windows?: {
+    [key: string]: AccountCheckWindow;
+  };
+};
+
+/** The tokens the vendor CLI counted for a turn on a lent AI account (ADR 0307). */
+export type AgentSessionTurnUsed = {
+  /** what was sent, the cache's included */
+  tokens_in?: number;
+  tokens_out?: number;
+  /** the part of `tokens_in` read from the vendor's cache */
+  tokens_cached?: number;
+  /** the part of `tokens_in` written to it */
+  tokens_cache_write?: number;
 };
 
 /** A piece of a runner-placed turn's answer, numbered from 1 for the turn (ADR 0262 §11). */

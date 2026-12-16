@@ -24,6 +24,7 @@ from tranibor_runner.config import RunnerSettings
 from tranibor_runner.exits import Exit
 from tranibor_runner.runner import RunOutcome
 from tranibor_runner.serve_turn import BUILTIN_TOOLS
+from tranibor_runner.vendor_tunnel import vendor_tunnel
 
 API = "http://api.internal/api/v1/internal"
 RUN_TOKEN = "check-run-token-" + "b" * 20
@@ -209,7 +210,7 @@ async def test_behind_a_proxy_the_cli_reaches_its_vendor_by_the_runner_s_loopbac
     monkeypatch.setenv("HTTPS_PROXY", proxy)
     monkeypatch.setenv("TRANIBOR_EGRESS_AUTH", "run")
     try:
-        async with check._tunnel(_settings(), SubscriptionProvider.ANTHROPIC) as given:
+        async with vendor_tunnel(_settings(), SubscriptionProvider.ANTHROPIC) as given:
             assert set(given) >= {"HTTPS_PROXY"} and all("@" not in url for url in given.values())
             assert given["HTTPS_PROXY"] != proxy
             assert await tunnel(given["HTTPS_PROXY"], "api.anthropic.com") == "200"

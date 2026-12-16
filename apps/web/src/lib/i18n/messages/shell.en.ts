@@ -381,7 +381,7 @@ export const shell = {
   "shell.accountPage.linkedAccounts": "Linked accounts",
   "shell.lentSubscription.title": "My AI accounts",
   "shell.lentSubscription.intro":
-    "Connect your Claude subscription: the platform uses it for your own runs, on its own runners, and for nobody else's. Run `claude setup-token` on your machine and paste what it prints. These runs call Claude directly: the platform does not mask secrets or personal data in them. It counts their tokens, and no money. The token is sealed and never shown again; you can withdraw it here.",
+    "Connect your Claude subscription: the platform uses it for your own runs, on its own runners, and for nobody else's. It answers you in Ask too if you say so below. Run `claude setup-token` on your machine and paste what it prints. These runs call Claude directly: the platform does not mask secrets or personal data in them. It counts their tokens, and no money. The token is sealed and never shown again; you can withdraw it here.",
   "shell.lentSubscription.closed":
     "Personal subscriptions are turned off on this deployment: the token is still sealed and no run starts on it. You can withdraw it.",
   "shell.lentSubscription.lentSince": "Connected since {when}",
@@ -404,7 +404,9 @@ export const shell = {
   "shell.aiAccounts.projects": "Projects",
   "shell.aiAccounts.masked":
     "Not used in {projects}: secrets or personal data are masked there on the organisation's gateway, which your account does not go through.",
-  "shell.aiAccounts.ask": "Ask does not use it: its answers come from your organisation's models.",
+  "shell.aiAccounts.ask.label": "Also answer my questions in Ask",
+  "shell.aiAccounts.ask.help":
+    "For the discussions whose model is a {subscription} one, in your personal space and where your choice above lets it serve. The platform masks what your organisation masks before it sends anything, and an answer takes a few seconds more to start. The other discussions, and a message with an image, use your organisation's models.",
   "shell.aiAccounts.check.do": "Check",
   "shell.aiAccounts.check.help":
     "Sends {subscription} one short message: it uses a very small part of your plan and may open your five-hour window.",
@@ -423,16 +425,16 @@ export const shell = {
   "shell.aiAccounts.usage.unknown":
     "Not known yet: {subscription} says it when it answers a check or a run.",
   "shell.aiAccounts.usage.reserved":
-    "Your reserve is reached: your next runs use the organisation's model until {when}.",
+    "Your reserve is reached: your next runs and answers use the organisation's model until {when}.",
   "shell.aiAccounts.usage.spent":
-    "Your runs here in the last {days} days: {runs}. Tokens: {in} in, {cached} of them from the cache, {out} out.",
+    "Your runs here in the last {days} days: {runs}, and answers in Ask: {answers}. Tokens: {in} in, {cached} of them from the cache, {out} out.",
   "shell.aiAccounts.usage.plan":
     "{subscription} does not tell the type of your plan (Pro, Max, Ultra) to this kind of token.",
   "shell.aiAccounts.reserve.label": "Keep for myself",
   "shell.aiAccounts.reserve.none": "Nothing: my runs may use all of it",
   "shell.aiAccounts.reserve.part": "{kept}: my runs stop at {limit}",
   "shell.aiAccounts.reserve.help":
-    "Past it, your next runs use the organisation's model until the plan's window is reset. A run that has started goes on.",
+    "Past it, your next runs and answers use the organisation's model until the plan's window is reset. A run that has started goes on.",
   "shell.aiAccounts.onStop.label": "When it stops answering (limit reached, token expired)",
   "shell.aiAccounts.onStop.ask": "Stop and ask me",
   "shell.aiAccounts.onStop.organisation": "Continue on the organisation's model",
@@ -440,7 +442,7 @@ export const shell = {
   "shell.aiAccounts.stopped.signedOut":
     "Claude refused the token on {when}: run `claude setup-token` again and replace it.",
   "shell.aiAccounts.save": "Save the choice",
-  "shell.aiAccounts.saved": "Saved. It applies to the runs that start from now on.",
+  "shell.aiAccounts.saved": "Saved. It applies to the runs and answers that start from now on.",
   "shell.accountPage.roles": "Roles",
   "shell.accountPage.preferences": "Preferences",
   "shell.accountPage.title": "My account",

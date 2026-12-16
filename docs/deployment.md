@@ -1836,6 +1836,11 @@ need personal runners. The staging and prod presets leave it off, and `global.ex
   **Check**, and the connection of a token, start one pod on the executor of the person's own space, for a few seconds:
   the vendor's CLI answers one short prompt there. It is no run and costs the organisation nothing but the pod. It takes
   the runner's image of the same release; a warm sandbox of an earlier one fails the check.
+- **A person may have Ask answer them on their account** ([ADR 0307](adr/0307-ask-answers-a-person-on-the-ai-account-they-lent.md)), off until
+  they tick it. Each answer takes one pod of the project's executor for its duration, ten minutes at most, so size the
+  warm pool (`agent_sandbox`) for the people who will: without a warm one, an answer waits for a pod to start, and fails
+  after 60 seconds without one. The pod must be let out to the vendor's hosts, as a run's. The platform masks these
+  turns itself, as the project's policy says; they spend no budget.
 - **The run's pod reaches the vendor itself.** The model calls do not cross the gateway: the provider's hosts
   (`api.anthropic.com` among them) are added to that run's allowed hosts, and the cluster's own egress
   (network policies, an egress proxy) must let the runners' namespace reach them.

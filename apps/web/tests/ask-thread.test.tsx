@@ -224,6 +224,21 @@ describe("the thread", () => {
     expect(mocks.conversation).toHaveBeenCalledTimes(1);
   });
 
+  it("says an answer came from the person's own AI account, and no money for it (S89-97)", () => {
+    const usage = { model: "platform/claude-opus", provider_model: "claude-opus-5-5", input_tokens: 1200, output_tokens: 30, tool_calls: 1, cost_usd: null, credential: "subscription", duration_s: 4 };
+    const mine = { ...said, messages: [said.messages[0], { ...said.messages[1], usage }] };
+    const { unmount } = wrap(<AskThread id="c1" conversation={mine as never} />);
+    fireEvent.click(screen.getByRole("button", { name: "Details of this answer" }));
+    expect(screen.getByTestId("answer-details")).toHaveTextContent("Answered onyour own AI account");
+    expect(screen.getByTestId("answer-details")).not.toHaveTextContent("Cost");
+    unmount();
+    const paid = { ...said, messages: [said.messages[0], { ...said.messages[1], usage: { ...usage, credential: null } }] };
+    wrap(<AskThread id="c1" conversation={paid as never} />);
+    fireEvent.click(screen.getByRole("button", { name: "Details of this answer" }));
+    expect(screen.getByTestId("answer-details")).not.toHaveTextContent("Answered on");
+    expect(screen.getByTestId("answer-details")).toHaveTextContent("Costunknown");
+  });
+
   it("splits the tokens in by what the cache served, and shows what filled the context (S63-140)", () => {
     const sections = { system: 1650, "tools.platform": 7175, "tools.mcp": 67217, skills: 0, knowledge: 0, memory: 0, messages: 33492, backend: 0 };
     const usage = {

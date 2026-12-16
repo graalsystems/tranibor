@@ -372,3 +372,9 @@ Held by `packages/adapters/tests/test_placed_run_executor.py`,
 `apps/api/tests/test_conversation_on_runner.py::test_a_hosted_deployment_offers_a_turn_at_the_runner_s_run_door_never_at_the_cluster_s_address`
 and `tests/charts/test_personal_runners_chart.py`. Not proved: a run executed on a real laptop against a real
 hosted deployment, and the run door on a real ingress (S65-02).
+
+## Amendment, 2026-12-16: a turn may be served by a runner of the platform (S89-97)
+
+[ADR 0307](0307-ask-answers-a-person-on-the-ai-account-they-lent.md) gives 11's turn token and routes to a runner of the platform, for a person who
+lent their AI account. Such a turn is chosen at each message, on a conversation placed `platform`, and is started by a
+worker: it is no offer. Nothing changes for a conversation placed `personal_runner`.

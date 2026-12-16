@@ -10933,6 +10933,7 @@ components:
         projects: { type: array, items: { type: string }, maxItems: 500, default: [], description: "the slugs of the projects it serves, with `serves: projects` only (at least one then)" }
         on_stop: { type: string, enum: [ask, organisation], default: ask, description: "what follows a run it stopped, signed out or at its usage limit. `ask`: the stage waits for its person. `organisation`: the stage runs again on the organisation's gateway, which pays for it, and the runs that follow go there too until the subscription answers again." }
         reserve_percent: { type: integer, minimum: 0, maximum: 90, default: 0, description: "what the person keeps of each of the plan's usage windows for themselves, in percent (ADR 0304 §3). Once the plan is that full, whoever filled it, no run of theirs starts on it until the window is reset: they go to the organisation's gateway, which pays for them. 0: nothing is kept." }
+        ask: { type: boolean, default: false, description: "whether it also answers the person's own discussions with the house assistant (ADR 0307): a turn whose model is this vendor's runs on it in a runner of the platform; any other stays on the organisation's gateway. `serves` says for which projects' discussions, beside those of their own space." }
     LentSubscriptionStop:
       type: object
       required: [reason, at]
@@ -10950,7 +10951,7 @@ components:
         resets_at: { type: string, format: date-time }
     LentSubscriptionUsage:
       type: object
-      required: [windows, days, runs, tokens_in, tokens_out, tokens_cached]
+      required: [windows, days, runs, answers, tokens_in, tokens_out, tokens_cached]
       description: "What is known of the use of a lent subscription (ADR 0304)."
       properties:
         measured_at: { type: [string, "null"], format: date-time, description: "when the vendor last said how full the plan is, during a run; null when it never did since the subscription was lent or replaced" }
@@ -10958,6 +10959,7 @@ components:
         reserved_until: { type: [string, "null"], format: date-time, description: "set when the plan is as full as its person lets the runs make it (`reserve_percent`): until then no run of theirs starts on it" }
         days: { type: integer, description: "the number of days the figures below cover" }
         runs: { type: integer, description: "the caller's runs on it here, in this organisation" }
+        answers: { type: integer, description: "the caller's discussion turns it answered here, in this organisation; their tokens are in the figures below" }
         tokens_in: { type: integer, description: "the tokens those runs sent, the cache's included" }
         tokens_out: { type: integer }
         tokens_cached: { type: integer, description: "the part of tokens_in read from the vendor's cache" }
@@ -12215,6 +12217,7 @@ components:
         output_tokens: { type: integer, default: 0 }
         tool_calls: { type: integer, default: 0 }
         cost_usd: { type: [number, "null"], description: "The turn's spend as the gateway booked it; null when it could not be read back." }
+        credential: { type: [string, "null"], enum: [subscription, null], description: "`subscription`: the turn was answered on its person's own AI account, which no money is told for; null: on the organisation's gateway (ADR 0307)." }
         duration_s: { type: [number, "null"], description: "From the turn's start to its settlement, in seconds." }
         context: { oneOf: [{ $ref: "#/components/schemas/ContextBreakdown" }, { type: "null" }], description: "S63-140: what filled the model's context at the last call of the turn that was measured (ADR 0141); null when none was." }
     AgentDecision:
@@ -12333,6 +12336,9 @@ components:
           items: { $ref: "#/components/schemas/AgentSessionHistoryMessage" }
         answered_turns: { type: integer, minimum: 0, description: "how many turns of the conversation were answered before this one, which the runner compares with the last turn it recorded" }
         limits: { $ref: "#/components/schemas/AgentSessionTurnLimits" }
+        model: { type: string, maxLength: 200, description: "the vendor's own id of the model that answers, for a turn on the AI account its person lent (ADR 0307); absent, the vendor CLI takes its own" }
+        effort: { type: string, maxLength: 32, description: "how hard the model thinks, on the vendor CLI's own scale; absent, its default" }
+        tools_on_demand: { type: boolean, description: "whether the vendor CLI is told the names of the platform's tools and loads the ones it uses, rather than all of them with every call" }
     AgentSessionHistoryMessage:
       type: object
       additionalProperties: false
@@ -12362,7 +12368,8 @@ components:
         How the session's container answered a turn, or how a personal runner did (ADR 0262 §11). A runner's turn
         may also end `cancelled` (the person cancelled it and the daemon stopped it), `subscription_limited` (the
         person's plan is at its limit) or `subscription_unauthorized` (the vendor CLI is signed out): the last two go
-        to the person and are never retried, nor sent to the organisation's gateway (ADR 0264 §8).
+        to the person and are never retried, nor sent to the organisation's gateway (ADR 0264 §8), save for a turn on
+        the account they lent when they chose `on_stop: organisation` and nothing of it was shown (ADR 0307).
       required: [status]
       properties:
         status: { type: string, enum: [answered, failed, not_ready, timeout, max_turns, budget_exceeded, cancelled, subscription_limited, subscription_unauthorized] }
@@ -12377,6 +12384,17 @@ components:
           enum: [warm, loaded, recap, new]
           description: "How a personal runner joined the conversation for this turn: `warm` (its ACP session was still open from the turn before), `loaded` (reloaded with `session/load`, the history matching what it recorded), `recap` (a new ACP session primed with a recap of the platform's history, which did not match), `new` (the conversation's first turn). Absent for a hosted session's turn."
         adapter_version: { type: string, maxLength: 64, description: "the version of the ACP adapter that ran the vendor CLI for a personal runner's turn (`claude-agent-acp`, as `backends/versions.lock` pins it)" }
+        used: { $ref: "#/components/schemas/AgentSessionTurnUsed" }
+        windows: { type: object, maxProperties: 8, additionalProperties: { $ref: "#/components/schemas/AccountCheckWindow" }, description: "how full the plan's usage windows are, as the vendor said with its answer; read for a turn on a lent account only" }
+    AgentSessionTurnUsed:
+      type: object
+      additionalProperties: false
+      description: "The tokens the vendor CLI counted for a turn on a lent AI account (ADR 0307)."
+      properties:
+        tokens_in: { type: integer, minimum: 0, maximum: 2147483647, default: 0, description: "what was sent, the cache's included" }
+        tokens_out: { type: integer, minimum: 0, maximum: 2147483647, default: 0 }
+        tokens_cached: { type: integer, minimum: 0, maximum: 2147483647, default: 0, description: "the part of `tokens_in` read from the vendor's cache" }
+        tokens_cache_write: { type: integer, minimum: 0, maximum: 2147483647, default: 0, description: "the part of `tokens_in` written to it" }
     AgentSessionTurnDelta:
       type: object
       additionalProperties: false

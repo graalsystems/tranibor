@@ -390,7 +390,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.accountPage.linkedAccounts": "Comptes liés", // lang: fr-ok
   "shell.lentSubscription.title": "Mes comptes IA", // lang: fr-ok
   "shell.lentSubscription.intro":
-    "Connectez votre abonnement Claude : la plateforme l'utilise pour vos propres exécutions, sur ses exécuteurs, et pour celles de personne d'autre. Lancez `claude setup-token` sur votre machine et collez ce qu'il affiche. Ces exécutions appellent Claude directement : la plateforme n'y masque ni les secrets ni les données personnelles. Elle en compte les tokens, pas l'argent. Le jeton est scellé et ne s'affiche plus jamais ; vous pouvez le retirer ici.", // lang: fr-ok
+    "Connectez votre abonnement Claude : la plateforme l'utilise pour vos propres exécutions, sur ses exécuteurs, et pour celles de personne d'autre. Il répond aussi dans Ask si vous le demandez ci-dessous. Lancez `claude setup-token` sur votre machine et collez ce qu'il affiche. Ces exécutions appellent Claude directement : la plateforme n'y masque ni les secrets ni les données personnelles. Elle en compte les tokens, pas l'argent. Le jeton est scellé et ne s'affiche plus jamais ; vous pouvez le retirer ici.", // lang: fr-ok
   "shell.lentSubscription.closed":
     "Les abonnements personnels sont désactivés sur ce déploiement : le jeton est toujours scellé et aucune exécution ne démarre dessus. Vous pouvez le retirer.", // lang: fr-ok
   "shell.lentSubscription.lentSince": "Connecté depuis le {when}", // lang: fr-ok
@@ -413,7 +413,9 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.aiAccounts.projects": "Projets", // lang: fr-ok
   "shell.aiAccounts.masked":
     "Non utilisé dans {projects} : les secrets ou les données personnelles y sont masqués par la passerelle de l'organisation, que votre compte n'emprunte pas.", // lang: fr-ok
-  "shell.aiAccounts.ask": "Ask ne s'en sert pas : ses réponses viennent des modèles de votre organisation.", // lang: fr-ok
+  "shell.aiAccounts.ask.label": "Répondre aussi à mes questions dans Ask", // lang: fr-ok
+  "shell.aiAccounts.ask.help":
+    "Pour les discussions dont le modèle est un modèle {subscription}, dans votre espace personnel et là où votre choix ci-dessus lui permet de servir. La plateforme masque ce que votre organisation masque avant tout envoi, et une réponse met quelques secondes de plus à commencer. Les autres discussions, et un message avec une image, utilisent les modèles de votre organisation.", // lang: fr-ok
   "shell.aiAccounts.check.do": "Vérifier", // lang: fr-ok
   "shell.aiAccounts.check.help":
     "Envoie un court message à {subscription} : cela use une très petite part de votre forfait et peut ouvrir votre plage de cinq heures.", // lang: fr-ok
@@ -438,9 +440,9 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.aiAccounts.usage.unknown":
     "Pas encore connu : {subscription} l'indique en répondant à une vérification ou à une exécution.", // lang: fr-ok
   "shell.aiAccounts.usage.reserved":
-    "Votre réserve est atteinte : vos prochaines exécutions passent par le modèle de l'organisation jusqu'au {when}.", // lang: fr-ok
+    "Votre réserve est atteinte : vos prochaines exécutions et réponses passent par le modèle de l'organisation jusqu'au {when}.", // lang: fr-ok
   "shell.aiAccounts.usage.spent":
-    "Vos exécutions ici sur les {days} derniers jours : {runs}. Tokens : {in} en entrée, dont {cached} depuis le cache, {out} en sortie.", // lang: fr-ok
+    "Vos exécutions ici sur les {days} derniers jours : {runs}, et réponses dans Ask : {answers}. Tokens : {in} en entrée, dont {cached} depuis le cache, {out} en sortie.", // lang: fr-ok
   "shell.aiAccounts.usage.plan":
     "{subscription} n'indique pas le type de votre forfait (Pro, Max, Ultra) à ce genre de jeton.", // lang: fr-ok
   "shell.aiAccounts.reserve.label":
@@ -450,7 +452,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.aiAccounts.reserve.part":
     "{kept} : mes exécutions s'arrêtent à {limit}", // lang: fr-ok
   "shell.aiAccounts.reserve.help":
-    "Au-delà, vos prochaines exécutions passent par le modèle de l'organisation jusqu'à la remise à zéro de la fenêtre du forfait. Une exécution déjà lancée continue.", // lang: fr-ok
+    "Au-delà, vos prochaines exécutions et réponses passent par le modèle de l'organisation jusqu'à la remise à zéro de la fenêtre du forfait. Une exécution déjà lancée continue.", // lang: fr-ok
   "shell.aiAccounts.onStop.label": "Quand il ne répond plus (limite atteinte, jeton expiré)", // lang: fr-ok
   "shell.aiAccounts.onStop.ask": "Arrêter et me demander", // lang: fr-ok
   "shell.aiAccounts.onStop.organisation": "Continuer sur le modèle de l'organisation", // lang: fr-ok
@@ -459,7 +461,7 @@ export const shell: Record<keyof typeof english, string> = {
     "Claude a refusé le jeton le {when} : relancez `claude setup-token` et remplacez-le.", // lang: fr-ok
   "shell.aiAccounts.save": "Enregistrer le choix", // lang: fr-ok
   "shell.aiAccounts.saved":
-    "Enregistré. Cela s'applique aux exécutions qui démarrent à partir de maintenant.", // lang: fr-ok
+    "Enregistré. Cela s'applique aux exécutions et aux réponses qui démarrent à partir de maintenant.", // lang: fr-ok
   "shell.accountPage.roles": "Rôles", // lang: fr-ok
   "shell.accountPage.preferences": "Préférences", // lang: fr-ok
   "shell.accountPage.title": "Mon compte", // lang: fr-ok

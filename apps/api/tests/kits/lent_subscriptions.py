@@ -25,6 +25,7 @@ NOTHING_USED: dict[str, Any] = {
     "reserved_until": None,
     "days": 7,
     "runs": 0,
+    "answers": 0,
     "tokens_in": 0,
     "tokens_out": 0,
     "tokens_cached": 0,

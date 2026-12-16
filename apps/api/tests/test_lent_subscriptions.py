@@ -148,9 +148,13 @@ async def test_a_person_lends_replaces_and_withdraws_their_token_and_it_is_never
     assert lent.status_code == 200, lent.text
     body = lent.json()
     assert set(body) == set(NOT_LENT), "the one item, and no value"
-    assert body["choice"] == {"serves": "personal", "projects": [], "on_stop": "ask", "reserve_percent": 0}, (
-        "the narrowest choice"
-    )
+    assert body["choice"] == {
+        "serves": "personal",
+        "projects": [],
+        "on_stop": "ask",
+        "reserve_percent": 0,
+        "ask": False,
+    }, "the narrowest choice"
     assert body["usage"] == NOTHING_USED, "nothing is known of the plan before a run"
     assert (body["provider"], body["lent"]) == ("anthropic", True) and body["updated_at"]
     assert TOKEN not in lent.text
@@ -594,6 +598,7 @@ async def test_a_person_chooses_where_their_subscription_serves_and_keeps_it_whe
         "projects": ["ledger"],
         "on_stop": "ask",
         "reserve_percent": 0,
+        "ask": False,
     }
 
     chosen = await choose(client, serves="all", on_stop="organisation")
@@ -603,6 +608,7 @@ async def test_a_person_chooses_where_their_subscription_serves_and_keeps_it_whe
         "projects": [],
         "on_stop": "organisation",
         "reserve_percent": 0,
+        "ask": False,
     }
     assert (await mine(client)).json()["items"][0] == chosen.json()
 
@@ -617,6 +623,7 @@ async def test_a_person_chooses_where_their_subscription_serves_and_keeps_it_whe
         "projects": [],
         "on_stop": "organisation",
         "reserve_percent": 0,
+        "ask": False,
     }
 
     # Withdrawn and lent again, it starts from the narrowest choice.

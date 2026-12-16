@@ -23,6 +23,8 @@ class LentSubscriptionChoice(Dto):
     on_stop: OnStop = "ask"
     #: What the person keeps of each of the plan's windows for themselves (ADR 0304 §3).
     reserve_percent: int = Field(default=0, ge=0, le=MAX_RESERVE)
+    #: Whether the person's own discussions with the house assistant are answered on it (ADR 0307).
+    ask: bool = False
 
 
 class LentSubscriptionValue(Dto):
@@ -71,9 +73,11 @@ class LentSubscriptionUsage(Dto):
     windows: list[LentSubscriptionWindow]
     #: Until when no run of the person's starts on it, for what they keep for themselves.
     reserved_until: datetime | None = None
-    #: The days the figures below cover: the caller's runs on it, in this organisation.
+    #: The days the figures below cover: the caller's runs and discussions on it, in this organisation.
     days: int
     runs: int
+    #: The answers of the caller's discussions on it (ADR 0307).
+    answers: int = 0
     tokens_in: int
     tokens_out: int
     tokens_cached: int

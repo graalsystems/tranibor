@@ -36,7 +36,7 @@ function mine(lent: boolean, open = true, more: Partial<MyLentSubscription> = {}
 /** What a client that chose nothing sends: my personal space, and ask me when it stops. */
 const NARROWEST: LentSubscriptionChoice = { serves: "personal", projects: [], on_stop: "ask" };
 /** What the console proposes first: the same, and a fifth of the plan kept for me. */
-const PROPOSED: LentSubscriptionChoice = { ...NARROWEST, reserve_percent: 20 };
+const PROPOSED: LentSubscriptionChoice = { ...NARROWEST, reserve_percent: 20, ask: false };
 
 /** The console's own defaults but for the delay: a retry, if one is asked, happens within the test. */
 function wrap(organisations: string[] = ["acme"]) {
@@ -64,7 +64,7 @@ describe("my AI accounts", () => {
     expect(card.id).toBe("lent-subscription");
     expect(
       within(card).getByText(
-        "Connect your Claude subscription: the platform uses it for your own runs, on its own runners, and for nobody else's. Run `claude setup-token` on your machine and paste what it prints. These runs call Claude directly: the platform does not mask secrets or personal data in them. It counts their tokens, and no money. The token is sealed and never shown again; you can withdraw it here.",
+        "Connect your Claude subscription: the platform uses it for your own runs, on its own runners, and for nobody else's. It answers you in Ask too if you say so below. Run `claude setup-token` on your machine and paste what it prints. These runs call Claude directly: the platform does not mask secrets or personal data in them. It counts their tokens, and no money. The token is sealed and never shown again; you can withdraw it here.",
       ),
     ).toBeTruthy();
     const row = within(card).getByTestId("lent-subscription-acme-anthropic");
@@ -242,6 +242,7 @@ describe("my AI accounts", () => {
         projects: [],
         on_stop: "organisation",
         reserve_percent: 20,
+        ask: false,
       }),
     );
   });
@@ -267,7 +268,7 @@ describe("my AI accounts", () => {
     fireEvent.click(save);
     await waitFor(() => expect(api.chooseMyLentSubscription).toHaveBeenCalledWith("anthropic", "acme", chosen));
     expect(api.lendMySubscription).not.toHaveBeenCalled();
-    expect(await screen.findByText("Saved. It applies to the runs that start from now on.")).toBeTruthy();
+    expect(await screen.findByText("Saved. It applies to the runs and answers that start from now on.")).toBeTruthy();
     await waitFor(() => expect(save.disabled).toBe(true));
   });
 
@@ -294,6 +295,7 @@ describe("my AI accounts", () => {
     reserved_until: "2026-12-18T20:00:00Z",
     days: 7,
     runs: 12,
+    answers: 41,
     tokens_in: 4_180_000,
     tokens_out: 96_000,
     tokens_cached: 3_720_000,
@@ -314,7 +316,7 @@ describe("my AI accounts", () => {
     expect(screen.getByText(/^Your reserve is reached: .* until 18\/12\/2026/)).toBeTruthy();
     expect(screen.getByText(/^Said by Claude on 13\/12\/2026.* your own use elsewhere included\./)).toBeTruthy();
     expect(
-      screen.getByText("Your runs here in the last 7 days: 12. Tokens: 4.2 M in, 3.7 M of them from the cache, 96 k out."),
+      screen.getByText("Your runs here in the last 7 days: 12, and answers in Ask: 41. Tokens: 4.2 M in, 3.7 M of them from the cache, 96 k out."),
     ).toBeTruthy();
     expect(screen.getByText(/Claude does not tell the type of your plan/)).toBeTruthy();
   });
@@ -338,7 +340,6 @@ describe("my AI accounts", () => {
       .mockResolvedValue(checked("ok"));
     wrap();
     expect(await screen.findByText(/^Sends Claude one short message: .* may open your five-hour window\.$/)).toBeTruthy();
-    expect(screen.getByText("Ask does not use it: its answers come from your organisation's models.")).toBeTruthy();
     await settle();
     expect(api.checkMyLentSubscription).not.toHaveBeenCalled();
     fireEvent.click(button());
@@ -373,6 +374,26 @@ describe("my AI accounts", () => {
     expect(await screen.findByText(/^The check did not finish, and says nothing of your token\./)).toBeTruthy();
     fireEvent.click(button());
     expect(await screen.findByText("no executor")).toBeTruthy();
+  });
+
+  it("answers my questions in Ask only once I say so, and says what follows", async () => {
+    vi.mocked(api.myLentSubscriptions)
+      .mockResolvedValueOnce(accepting(true, { choice: NARROWEST }))
+      .mockResolvedValue(accepting(true, { choice: { ...NARROWEST, ask: true } }));
+    vi.mocked(api.chooseMyLentSubscription).mockResolvedValue(mine(true).items[0]!);
+    wrap();
+    const ask = () => screen.getByRole("checkbox", { name: "Also answer my questions in Ask" }) as HTMLInputElement;
+    const save = (await screen.findByRole("button", { name: "Save the choice" })) as HTMLButtonElement;
+    expect(ask().checked).toBe(false);
+    const help = document.getElementById(ask().getAttribute("aria-describedby")!)!;
+    expect(help.textContent).toMatch(/whose model is a Claude one.* a message with an image, use your organisation's models\.$/);
+    fireEvent.click(ask());
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(api.chooseMyLentSubscription).toHaveBeenCalledWith("anthropic", "acme", { ...NARROWEST, ask: true }),
+    );
+    await waitFor(() => expect(save.disabled).toBe(true));
+    expect(ask().checked).toBe(true);
   });
 
   it("changes what I keep for myself, and shows a part another client chose", async () => {

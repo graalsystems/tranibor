@@ -34,6 +34,7 @@ export function firstChoice(
       projects: [],
       on_stop: "ask",
       reserve_percent: FIRST_RESERVE,
+      ask: false,
     }
   );
 }
@@ -45,6 +46,7 @@ export function sameChoice(a: LentSubscriptionChoice, b: LentSubscriptionChoice)
     a.serves === b.serves &&
     a.on_stop === b.on_stop &&
     (a.reserve_percent ?? 0) === (b.reserve_percent ?? 0) &&
+    (a.ask ?? false) === (b.ask ?? false) &&
     projects(a) === projects(b)
   );
 }
@@ -55,19 +57,22 @@ export function complete(choice: LentSubscriptionChoice): boolean {
 }
 
 /**
- * Where an AI account of mine serves, what I keep of it for myself (ADR 0304) and what follows when it stops
- * answering (ADR 0303). A project is
- * offered only where the organisation's administrator lets personal accounts serve projects; one that masks
- * secrets is listed with why my account does not serve it.
+ * Where an AI account of mine serves, whether it answers my questions in Ask too (ADR 0307), what I keep of it
+ * for myself (ADR 0304) and what follows when it stops answering (ADR 0303). A project is offered only where the
+ * organisation's administrator lets personal accounts serve projects; one that masks secrets is listed with why
+ * my runs there do not use my account.
  */
 export function AiAccountChoice({
   org,
+  subscription,
   choice,
   inProjects,
   projects,
   onChange,
 }: {
   org: string;
+  /** The name a person knows this provider's subscription by. */
+  subscription: string;
   choice: LentSubscriptionChoice;
   inProjects: LentInOrganisation["inProjects"];
   projects: LentInOrganisation["projects"];
@@ -75,6 +80,7 @@ export function AiAccountChoice({
 }) {
   const { t } = useMessages();
   const group = useId();
+  const askHelp = useId();
   const refused = projects.filter((project) => project.refused);
   const reserve = choice.reserve_percent ?? 0;
 
@@ -124,6 +130,20 @@ export function AiAccountChoice({
           })}
         </p>
       )}
+      <div className="space-y-1">
+        <label className="flex items-center gap-2 pointer-coarse:min-h-11">
+          <input
+            type="checkbox"
+            checked={choice.ask ?? false}
+            aria-describedby={askHelp}
+            onChange={(event) => onChange({ ...choice, ask: event.target.checked })}
+          />
+          {t("shell.aiAccounts.ask.label")}
+        </label>
+        <p id={askHelp} className="text-xs text-ink-muted">
+          {t("shell.aiAccounts.ask.help", { subscription })}
+        </p>
+      </div>
       <label className="flex max-w-sm flex-col gap-1">
         <span className="text-xs text-ink-muted">{t("shell.aiAccounts.reserve.label")}</span>
         <Select

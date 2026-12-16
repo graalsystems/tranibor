@@ -33,6 +33,7 @@ STARTS = {
     "start_hosted_build",
     "start_session_pod",
     "start_account_check",
+    "start_lent_turn",
     "start_run_cancellation",
     "start_workflow",
     "start_child_workflow",

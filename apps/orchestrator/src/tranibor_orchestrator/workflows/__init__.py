@@ -18,6 +18,7 @@ from .findings import FindingsTriage
 from .interpreter import WorkflowInterpreter
 from .knowledge import KnowledgeSync
 from .knowledge_distill import KnowledgeDistill
+from .lent_turn import LentTurn
 from .memory import MemoryIngestion
 from .provisioning import ProjectProvisioning
 from .reconciliation import TrackerReconciliation
@@ -39,6 +40,7 @@ ALL_WORKFLOWS = [
     AgentSessionPod,
     RunCancellation,
     AccountCheck,
+    LentTurn,
 ]
 
 WORKFLOW_ACTIVITIES = [
@@ -60,6 +62,7 @@ __all__ = [
     "HostedImageBuild",
     "KnowledgeDistill",
     "KnowledgeSync",
+    "LentTurn",
     "MemoryIngestion",
     "ProjectProvisioning",
     "RunCancellation",

@@ -29,6 +29,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core.account_check import merged_windows, state_now
 from tranibor_core.lent_choice import ON_STOP, ORGANISATION, PROJECTS, SERVES, LentChoice, OnStop, Serves
+from tranibor_core.lent_turn import TURN_BACKEND
 from tranibor_core.placement import BACKEND_PROVIDERS, PLATFORM, SUBSCRIPTION_KIND
 from tranibor_core.policy_ceiling import clamp, guards_model_calls, requires_guarded_calls
 from tranibor_core.project_subscriptions_switch import (
@@ -67,7 +68,7 @@ USAGE_DAYS: Final = 7
 @dataclass(frozen=True, slots=True)
 class Usage:
     """What is known of a lent subscription's use (ADR 0304): how full its plan's windows are, whoever filled
-    them, and what its person's runs used on it here over `USAGE_DAYS`."""
+    them, and what its person's runs and discussions used on it here over `USAGE_DAYS`."""
 
     measured_at: datetime | None = None
     #: A window's name, its share used now and when it is reset, in the order of `WINDOWS`.
@@ -75,6 +76,8 @@ class Usage:
     #: Until when its person's reserve keeps their next runs off it; None when it does not.
     reserved_until: datetime | None = None
     runs: int = 0
+    #: The answers of their discussions (ADR 0307); the tokens below are the runs' and theirs.
+    answers: int = 0
     tokens_in: int = 0
     tokens_out: int = 0
     tokens_cached: int = 0
@@ -95,6 +98,7 @@ class LentState:
     stopped_reason: str | None = None
     stopped_at: datetime | None = None
     reserve_percent: int = 0
+    ask: bool = False
     usage: Usage | None = None
     #: The last check its person asked for (ADR 0306), as it reads now, and since when.
     check_state: str | None = None
@@ -109,6 +113,7 @@ class Chosen:
     projects: tuple[str, ...] = ()
     on_stop: OnStop = "ask"
     reserve_percent: int = 0
+    ask: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,6 +179,7 @@ async def _states(session: AsyncSession, org_id: str, user_id: str) -> list[Lent
                 stopped_reason=choice.stopped_reason,
                 stopped_at=choice.stopped_at,
                 reserve_percent=choice.reserve_percent,
+                ask=choice.ask,
                 usage=await _usage(session, org_id, user_id, provider, row),
                 check_state=check[0] if check else None,
                 checked_at=check[1] if check else None,
@@ -190,23 +196,32 @@ async def _usage(
     choice = _choice(row)
     reserved = choice.reserved(now)
     backends = [name for name, vendor in BACKEND_PROVIDERS.items() if vendor == provider]
-    spent = (
+    counted = select(
+        func.count(),
+        func.coalesce(func.sum(CostLedger.tokens_in), 0),
+        func.coalesce(func.sum(CostLedger.tokens_out), 0),
+        func.coalesce(func.sum(CostLedger.tokens_cached), 0),
+    ).where(CostLedger.kind == SUBSCRIPTION_KIND, CostLedger.ts >= now - timedelta(days=USAGE_DAYS))
+    by_runs = (
         await session.execute(
-            select(
-                func.count(),
-                func.coalesce(func.sum(CostLedger.tokens_in), 0),
-                func.coalesce(func.sum(CostLedger.tokens_out), 0),
-                func.coalesce(func.sum(CostLedger.tokens_cached), 0),
-            )
-            .join(Run, Run.id == CostLedger.run_id)
+            counted.join(Run, Run.id == CostLedger.run_id)
             .join(Project, Project.id == Run.project_id)
             .where(
                 Project.org_id == org_id,
                 Run.work_owner_user_id == user_id,
                 Run.executed_at == PLATFORM,
                 Run.backend.in_(backends),
-                CostLedger.kind == SUBSCRIPTION_KIND,
-                CostLedger.ts >= now - timedelta(days=USAGE_DAYS),
+            )
+        )
+    ).one()
+    by_turns = (
+        await session.execute(
+            counted.join(Project, Project.id == CostLedger.project_id).where(
+                Project.org_id == org_id,
+                CostLedger.user_id == user_id,
+                CostLedger.session_id.is_not(None),
+                CostLedger.provider == provider,
+                CostLedger.backend == TURN_BACKEND,
             )
         )
     ).one()
@@ -219,7 +234,9 @@ async def _usage(
             if name in choice.windows
         ),
         reserved.resets_at if reserved is not None else None,
-        *(int(figure) for figure in spent),
+        int(by_runs[0]),
+        int(by_turns[0]),
+        *(int(runs) + int(turns) for runs, turns in zip(by_runs[1:], by_turns[1:], strict=True)),
     )
 
 
@@ -274,6 +291,7 @@ def _choice(row: LentAccount | None) -> LentChoice:
         stopped_reason=row.stopped_reason,
         stopped_at=aware(row.stopped_at),
         reserve_percent=row.reserve_percent or 0,
+        ask=bool(row.ask),
         windows=windows_of(row.plan_usage),
     )
 
@@ -364,6 +382,7 @@ async def _choose(
         row.project_ids = sorted({ids[slug] for slug in chosen.projects})
         row.on_stop = chosen.on_stop
         row.reserve_percent = chosen.reserve_percent
+        row.ask = chosen.ask
     if again:  # another account, perhaps: nothing known of the one before holds
         row.stopped_reason = None
         row.stopped_at = None
@@ -408,6 +427,7 @@ def _audited(state: LentState) -> dict[str, Any]:
         "projects": list(state.projects),
         "on_stop": state.on_stop,
         "reserve_percent": state.reserve_percent,
+        "ask": state.ask,
     }
 
 
@@ -516,10 +536,15 @@ async def _account_of(session: AsyncSession, org_id: str, run: Run) -> tuple[Len
     row = (await _accounts(session, org_id, run.work_owner_user_id)).get(provider.value)
     if row is None:
         return None, False
-    name = lent_subscription_name(run.work_owner_user_id, provider.value)
-    meta = (await get_secret_store().meta(session, org_id, [name])).get(name)
-    lent_at, started_at = aware(meta.rotated_at if meta else None), aware(run.started_at)
-    return row, lent_at is None or started_at is None or lent_at <= started_at
+    return row, await _same_token(session, row, run.started_at)
+
+
+async def _same_token(session: AsyncSession, row: LentAccount, started: datetime | None) -> bool:
+    """Whether the account's token is still the one in force at `started`."""
+    name = lent_subscription_name(row.user_id, row.provider)
+    meta = (await get_secret_store().meta(session, row.org_id, [name])).get(name)
+    lent_at, started_at = aware(meta.rotated_at if meta else None), aware(started)
+    return lent_at is None or started_at is None or lent_at <= started_at
 
 
 async def note_usage(session: AsyncSession, org_id: str, run: Run, told: Sequence[Any]) -> None:
@@ -533,6 +558,31 @@ async def note_usage(session: AsyncSession, org_id: str, run: Run, told: Sequenc
     if row is not None and still:
         row.plan_usage = merged_windows(row.plan_usage, list(told), now)
         await session.flush()
+
+
+async def note_answer(
+    session: AsyncSession,
+    org_id: str,
+    user_id: str,
+    provider: str,
+    *,
+    started: datetime,
+    answered: bool,
+    stop: str | None,
+    told: Sequence[Any],
+) -> None:
+    """Keep what a discussion's turn learnt of its person's account (ADR 0307 §5), as a run's end does: what
+    stopped it, or that it answers, and how full the plan is; a turn that failed for another reason says
+    nothing of the account but that. Nothing against a token replaced since."""
+    row = (await _accounts(session, org_id, user_id)).get(provider)
+    if row is None or not await _same_token(session, row, started):
+        return
+    now = datetime.now(UTC)
+    if answered or stop is not None:
+        row.stopped_reason, row.stopped_at = stop, now if stop else None
+    if (usage := merged_windows(row.plan_usage, list(told), now)) is not None:
+        row.plan_usage = usage
+    await session.flush()
 
 
 async def token_for(
@@ -569,6 +619,7 @@ __all__ = [
     "lend",
     "lent_choices",
     "mine",
+    "note_answer",
     "note_stop",
     "note_usage",
     "own_organisation",

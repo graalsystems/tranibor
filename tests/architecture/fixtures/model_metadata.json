@@ -9763,6 +9763,13 @@
     "server_default": null
    },
    {
+    "name": "ask",
+    "type": "Boolean()",
+    "nullable": false,
+    "default": "False",
+    "server_default": "<sqlalchemy.sql.elements.False_ object>"
+   },
+   {
     "name": "stopped_reason",
     "type": "String(length=40)",
     "nullable": true,

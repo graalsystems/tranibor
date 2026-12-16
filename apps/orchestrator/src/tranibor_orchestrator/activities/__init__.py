@@ -7,7 +7,6 @@ They are idempotent, typed, and never call a model directly.
 from __future__ import annotations
 
 from . import (
-    account_check,
     actions,
     agent_session,
     children,
@@ -18,6 +17,7 @@ from . import (
     gates,
     hosted_build,
     knowledge,
+    lent_account,
     memory,
     outcome,
     provisioning,
@@ -41,7 +41,8 @@ ALL_ACTIVITIES = [
     hosted_build.claim_hosted_build,
     hosted_build.build_hosted_image,
     hosted_build.record_hosted_build,
-    account_check.check_account,
+    lent_account.check_account,
+    lent_account.serve_lent_turn,
     agent_session.start_session_pod,
     agent_session.stop_session_pod,
     actions.load_action,

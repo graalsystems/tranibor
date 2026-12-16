@@ -377,3 +377,9 @@ organisation's gateway instead of a question. On a person's runner §8 is unchan
 [ADR 0304](0304-a-subscription-run-s-tokens-and-its-plan-s-windows-come-from-the-vendor-s-cli.md) §1 and §2 replace, in §7, the line's "unmeasured": the vendor's CLI counts the tokens of each turn,
 the runner journals them and the line holds them, still at cost 0 and outside every USD budget. A run whose CLI
 counted none stays unmeasured, and so do the turns of a conversation at a runner.
+
+## Amendment, 2026-12-16: a conversation turn may run on an account lent to the platform (S89-97)
+
+[ADR 0307](0307-ask-answers-a-person-on-the-ai-account-they-lent.md) runs a turn of a discussion through Claude Code in a runner of the
+platform, on the account its person lent, with the rules of 10. Where that person chose `on_stop: organisation` and was shown nothing, the
+gateway answers the same message, which 8 refuses on a person's own runner. Its tokens are booked.

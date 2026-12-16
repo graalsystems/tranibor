@@ -15,15 +15,12 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
-import os
 import tempfile
-from collections.abc import AsyncIterator, Sequence
-from dataclasses import dataclass
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 import httpx
-from tranibor_contracts import Permissions
 from tranibor_contracts.enums import RunCredential, SubscriptionProvider
 from tranibor_core.account_check import (
     CHECK_MODELS,
@@ -34,7 +31,6 @@ from tranibor_core.account_check import (
     SIGNED_OUT,
     parse_check_run_id,
 )
-from tranibor_core.placement import PROVIDER_HOSTS
 from tranibor_core.subscription_usage import PLAN_USAGE_EVENT
 from tranibor_tools_mcp.client import RewritingClient
 
@@ -42,9 +38,7 @@ from .acp.client import AcpClient, AgentDidNotStartError, AgentProtocolError, Pr
 from .backends.claude_code import CLAUDE_CODE_QUIET_ENV, CONFIG_DIR_VARIABLE, ClaudeCodeBackend
 from .budget import subscription_limit, subscription_signed_out
 from .config import RunnerSettings
-from .egress import PROXY_VARIABLES, authenticate_proxy_env
 from .exits import Exit
-from .loopback.connect import ConnectProxy, upstream_proxy
 from .serve_turn import ADAPTER, TurnAcpClient, cli_settings
 from .subscription import (
     GATEWAY_VARIABLES,
@@ -55,6 +49,7 @@ from .subscription import (
     vendor_environment,
 )
 from .subscription_meter import SubscriptionMeter
+from .vendor_tunnel import vendor_tunnel
 
 #: All the CLI is ever asked.
 PROMPT = "Reply with the single word: ok"
@@ -66,42 +61,12 @@ SHORT = {
 }
 
 
-@dataclass(frozen=True, slots=True)
-class _VendorOnly:
-    """The network of a check: its vendor's hosts, and nothing else."""
-
-    permissions: Permissions
-
-
 async def _refuse(_: dict[str, Any]) -> tuple[bool, str]:
     return False, "an account check uses no tool"
 
 
 def _refuse_write(_: str) -> tuple[bool, str]:
     return False, "an account check writes nothing"
-
-
-async def _silent(_: str, __: dict[str, Any]) -> None:
-    return None
-
-
-@contextlib.asynccontextmanager
-async def _tunnel(settings: RunnerSettings, provider: SubscriptionProvider) -> AsyncIterator[dict[str, str]]:
-    """The proxy variables the CLI starts with, while the runner's loopback tunnel serves them; none where the
-    pod has no egress proxy."""
-    environ = {**os.environ, **authenticate_proxy_env(os.environ, settings.run_id, settings.run_token)}
-    upstream = upstream_proxy(environ)
-    if not upstream:
-        yield {}
-        return
-    hosts = _VendorOnly(Permissions(allow_domains=list(PROVIDER_HOSTS[provider]), egress="listed"))
-    proxy = ConnectProxy(hosts, _silent, upstream=upstream)
-    server = await asyncio.start_server(proxy.handle, "127.0.0.1", 0)
-    try:
-        url = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}"
-        yield dict.fromkeys(PROXY_VARIABLES, url)
-    finally:
-        server.close()
 
 
 def session_meta() -> dict[str, Any]:
@@ -140,7 +105,7 @@ async def ask_the_cli(
         (config / "settings.json").write_text(
             json.dumps(cli_settings(CHECK_MODELS[provider.value])), encoding="utf-8"
         )
-        async with _tunnel(settings, provider) as proxied:
+        async with vendor_tunnel(settings, provider) as proxied:
             agent = TurnAcpClient(
                 command or list(ADAPTER),
                 cwd=str(workspace),

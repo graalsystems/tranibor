@@ -17,7 +17,7 @@ test("a person connects their Claude subscription and says where it serves", asy
   await expect(card.getByText(/^Not used in Checkout web/)).toBeVisible();
 
   await expect(card.getByRole("meter", { name: "Week, all models" })).toHaveAttribute("aria-valuenow", "62");
-  await expect(card.getByText(/^Your runs here in the last 7 days: 9\./)).toBeVisible();
+  await expect(card.getByText(/^Your runs here in the last 7 days: 9, and answers in Ask: 24\./)).toBeVisible();
   await expect(card.getByText(/^Your reserve is reached/)).toHaveCount(0);
 
   await card.getByLabel("My personal space and the projects I choose").check();
@@ -27,9 +27,10 @@ test("a person connects their Claude subscription and says where it serves", asy
   await page.getByRole("option", { name: /billing-api/i }).click();
   await card.getByLabel(/^When it stops answering/).selectOption("organisation");
   await card.getByLabel(/^Keep for myself/).selectOption("50");
+  await card.getByLabel("Also answer my questions in Ask").check();
   await save.click();
   await expect(card.getByText(/^Your reserve is reached/)).toBeVisible();
-  await expect(card.getByText("Saved. It applies to the runs that start from now on.")).toBeVisible();
+  await expect(card.getByText("Saved. It applies to the runs and answers that start from now on.")).toBeVisible();
 
   const choice = await page.evaluate(
     () =>
@@ -42,6 +43,7 @@ test("a person connects their Claude subscription and says where it serves", asy
     projects: ["billing-api"],
     on_stop: "organisation",
     reserve_percent: 50,
+    ask: true,
   });
   if (process.env.SHOTS) await card.screenshot({ path: `${process.env.SHOTS}/account.png` });
 });

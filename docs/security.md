@@ -1770,13 +1770,23 @@ start of a run of that person's, the executors. What holds the token, and what d
   instance, the organisation or the person's space denies, and `POST /internal/account-checks/{id}`, which takes a
   verdict and the plan's windows, once, while the check is the account's. No run's route answers it. The CLI gets one
   fixed sentence and no tool; what the model said is neither posted nor logged. It is audited (`subscription.checked`).
+- **A turn in Ask is its person's, and masked by the platform** ([ADR 0307](adr/0307-ask-answers-a-person-on-the-ai-account-they-lent.md)).
+  Off until the person ticks it, and only for their own discussions. The turn's pod speaks as `turn-{conversation}-{n}`, on
+  the routes of a turn on a person's machine: its network (the vendor's hosts, less what is denied), its input, its tools,
+  its words and its result, while that turn runs. The worker reads the token for that pod alone; it is in no payload, row
+  or log. No gateway sees these calls, so the API runs the gateway's own detectors (`tranibor_core.text_guard`) on the
+  instructions, the history, the message and each tool's answer, where the project's policy masks; a lost setting masks
+  secrets. A policy that refuses personal data (`content.pii: block`) keeps the discussion on the gateway. The CLI has no
+  tool but the platform's, which answer with the person's own rights.
 - **Then the runner's own rules.** With `TRANIBOR_RUN_PLACE=platform` the runner does what it does at an
   outpost (the bullets of the section above): no gateway variable, the token by name to the vendor's CLI and
   to nothing else, everything it sends scrubbed by the exact value.
 
 Test: `apps/api/tests/test_lent_subscriptions.py`; its use, `apps/api/tests/test_lent_subscription_usage.py` and
 `packages/runner/tests/test_subscription_usage_journal.py`; a check, `apps/api/tests/test_lent_account_checks.py`,
-`apps/orchestrator/tests/test_account_check.py` and `packages/runner/tests/test_check_subscription.py`; the page's card,
+`apps/orchestrator/tests/test_account_check.py` and `packages/runner/tests/test_check_subscription.py`; a turn in Ask,
+`packages/core/tests/test_text_guard.py`, `apps/api/tests/test_ask_on_a_lent_account.py`,
+`apps/orchestrator/tests/test_lent_turn.py` and `packages/runner/tests/test_serve_turn_on_the_platform.py`; the page's card,
 `apps/web/tests/my-lent-subscription.test.tsx`; the administrator's, `apps/web/tests/org-personal-ai-accounts.test.tsx`;
 the table's row-level security, `apps/api/tests/test_rls_postgres.py`; the run's side,
 `packages/core/tests/test_placement_lent.py`, `apps/orchestrator/tests/test_lent_subscription_runs.py`,

@@ -11,7 +11,8 @@ from typing import Any
 
 import pytest
 from temporalio import activity
-from tranibor_orchestrator.activities import account_check
+from tranibor_core import account_check
+from tranibor_orchestrator.activities import lent_account
 
 from .conftest import Fixture
 from .kits.lent_subscription import ADA_TOKEN, lend, lending, org_id, withdraw  # noqa: F401
@@ -76,7 +77,7 @@ async def test_one_pod_of_the_platform_is_handed_the_token_for_its_secret_and_re
 
     _, payload = await _asked(setup)
     _pod_says(setup, monkeypatch, "ok")
-    said = await account_check.check_account(payload)
+    said = await lent_account.check_account(payload)
 
     (spec,) = setup.adapters.executor.started
     assert spec.run_id == "check-c1" and spec.runner_command == ["check-subscription"]
@@ -99,7 +100,7 @@ async def test_a_pod_that_says_nothing_or_never_starts_leaves_a_failed_check(
     _, payload = await _asked(setup)
     if how == "not-started":
         setup.adapters.executor.start_error = RuntimeError("no node")
-    assert await account_check.check_account(payload) == {"state": "failed"}
+    assert await lent_account.check_account(payload) == {"state": "failed"}
     assert await _state() == ("failed", None), "and nothing is said of the account"
 
 
@@ -115,7 +116,7 @@ async def test_a_pod_that_never_ends_is_removed_after_the_wait(
     _, payload = await _asked(setup)
     monkeypatch.setattr(setup.adapters.executor, "status", running)
     monkeypatch.setattr(account_check, "WAIT", timedelta(seconds=0.05))
-    monkeypatch.setattr(account_check, "POLL_SECONDS", 0.01)
+    monkeypatch.setattr(lent_account, "POLL_SECONDS", 0.01)
     assert await _in_activity(payload) == {"state": "failed"}
     assert setup.adapters.executor.cancelled == ["check-c1"]
 
@@ -124,16 +125,16 @@ async def _in_activity(payload: dict[str, Any]) -> Any:
     """It heartbeats while it waits, which it can only do as an activity."""
     from temporalio.testing import ActivityEnvironment
 
-    return await ActivityEnvironment().run(account_check.check_account, payload)
+    return await ActivityEnvironment().run(lent_account.check_account, payload)
 
 
 @pytest.mark.usefixtures("lending")
 async def test_a_check_that_is_over_or_whose_account_is_gone_starts_nothing(setup: Fixture) -> None:
     ada, payload = await _asked(setup)
     await withdraw(setup, ada)
-    assert await account_check.check_account(payload) == {"state": "over"}
+    assert await lent_account.check_account(payload) == {"state": "over"}
     assert await _state() == ("failed", None)
-    assert await account_check.check_account(payload) == {"state": "over"}, "replayed"
+    assert await lent_account.check_account(payload) == {"state": "over"}, "replayed"
     assert setup.adapters.executor.started == []
 
 

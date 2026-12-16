@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from uuid import uuid4
 
 import httpx
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.registry import fakes_enabled
 from tranibor_contracts import ModelProfile, ProjectConfig
@@ -1173,10 +1173,9 @@ async def sweep_expired(session: AsyncSession, project_id: str) -> int:
 # ───────────────────────────── the journal ─────────────────────────────
 
 
-async def journal(
+async def _append(
     session: AsyncSession, record: AgentSessionRecord, type_: str, payload: dict[str, Any]
 ) -> None:
-    """One event of the transcript, numbered in order: text only, never audio."""
     last = (
         await session.execute(
             select(func.coalesce(func.max(AgentSessionEvent.seq), 0)).where(
@@ -1195,6 +1194,30 @@ async def journal(
         )
     )
     await session.flush()
+
+
+async def _take_the_transcript(session: AsyncSession, record: AgentSessionRecord) -> None:
+    """A turn served by a runner is written by several requests at once (a tool's steps while the answer's
+    words come in, two calls together): each takes the conversation's row until it commits, so no two read the
+    same last number. An UPDATE that changes nothing, since SQLite has no `FOR UPDATE`."""
+    row = AgentSessionRecord
+    await session.execute(
+        update(row)
+        .where(row.id == record.id)
+        .values(turn_calls_served=row.turn_calls_served)
+        .execution_options(synchronize_session=False)
+    )
+
+
+async def journal(
+    session: AsyncSession, record: AgentSessionRecord, type_: str, payload: dict[str, Any]
+) -> None:
+    """One event of the transcript, numbered in order: text only, never audio."""
+    from .runner_turns import by_a_runner
+
+    if by_a_runner(record):
+        await _take_the_transcript(session, record)
+    await _append(session, record, type_, payload)
     if type_ == "action.proposed":  # every proposal, whichever tool made it, is shown (S63-52)
         from .action_preview import summary_phrase_of
 
