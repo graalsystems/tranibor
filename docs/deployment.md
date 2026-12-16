@@ -927,6 +927,13 @@ plugin's job steps then fail without a retry on the unknown image name, and the 
 version that names it, while everything else keeps working. Never map it to an image built from another
 release's runner.
 
+An image built from an older runner (your own, built FROM a pinned `tranibor-runner`) still reads a step
+that uses no feature added since: the API serves a run's `StageInput` without the optional fields the step
+leaves empty, so a runner that forbids a key it does not know is not sent one
+(`packages/core/tests/test_wire_compat.py` holds it against 0.32.0's published schema). A step that uses a
+newer feature needs a newer runner; such a runner exits `11` (`INPUT_INVALID`, "is the runner older than the
+API?"), never `10` ("StageInput not found").
+
 Each image is built **from** the runner image: the runner is the entrypoint, the agent is a
 subprocess. `requireDigest: false` is for a bench only. The `agent_sandbox` executor claims from one
 warm pool built from the runner image: use `k8s_job` for steps that name their own image.

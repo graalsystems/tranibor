@@ -164,7 +164,12 @@ async def get_input(id: str, session: Db, claims: OpenRunAuth) -> StageInput:
     run, _, _ = await _run_and_item(session, id)
     if not run.stage_input:
         raise not_found("StageInput", id)
-    return StageInput.model_validate(run.stage_input)
+    from fastapi.responses import JSONResponse
+    from tranibor_core.wire_compat import without_unused_optionals
+
+    # Without the optional fields it leaves at None: a runner one minor behind, which forbids a key it
+    # does not know, reads what does not use a newer feature (#1431).
+    return JSONResponse(without_unused_optionals(StageInput.model_validate(run.stage_input)))  # type: ignore[return-value]
 
 
 @router.post("/runs/{id}/events", status_code=status.HTTP_202_ACCEPTED, operation_id="postRunEvents")

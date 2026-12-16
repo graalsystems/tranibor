@@ -412,6 +412,10 @@ class Runner:
             # 1. input
             try:
                 stage_input = await client.fetch_input()
+            except ValidationError as exc:
+                # The input is there and this runner cannot read it: an image built FROM an older runner
+                # than the API (#1431). Said as such, not as a missing input.
+                return RunOutcome(Exit.INPUT_INVALID, detail=f"{Exit.INPUT_INVALID.explanation}: {exc}")
             except Exception as exc:
                 detail = str(exc)
                 if "409" in detail:  # the run is closed (result posted, or abandoned): we exit cleanly
