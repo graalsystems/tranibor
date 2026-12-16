@@ -1529,7 +1529,10 @@ longer offers; `--plugin <name>@<version>` moves only the plugins it names. Movi
 its agents' documents, so organisations that installed them are offered the update.
 
 The **agent catalogue** (`/orgs/{org}/agent-catalogue`, the console's catalogue page) is a view over
-plugins: the offline directory's, each replaced by the version the organisation installed. Installing an
+plugins: the deployment's offline directory (`global.plugins.offline`) over the plugins the image ships,
+the deployment's winning on a plugin both hold, each replaced by the version the organisation installed. A
+directory that holds only a deployment's private plugins adds them; it does not take away the agents the
+core's workflows name (#1464). Installing an
 entry from it installs that one agent (and its skills) with its plugin's provenance,
 `plugin:<plugin>/<slug>@<version>`, as the plugin itself would; a template's `catalogue:<slug>` and a
 workflow that names an agent resolve through the same view. Organisations that installed catalogue
