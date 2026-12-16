@@ -382,6 +382,33 @@ async def test_what_a_runner_cannot_honour_is_refused_under_required(
     await _no_run(setup)
 
 
+@pytest.mark.parametrize("mode", ["mask", "block"])
+async def test_personal_data_the_gateway_guards_keeps_a_run_off_the_runner(setup: Fixture, mode: str) -> None:
+    """`content.pii` is the gateway's, as secret masking is, and a run on the runner does not cross it: with
+    `llm_security_analyzer: false` it sent the model what the policy masks (#3175). `required` refuses it,
+    naming the field; `preferred` keeps it on the platform."""
+    from tranibor_api.db.models import PolicyDef
+    from tranibor_api.db.session import session_scope
+
+    await _scene(setup, ada_runner="online", personal_runner=REQUIRED)
+    async with session_scope() as session:
+        row = (
+            await session.execute(
+                select(PolicyDef).where(
+                    PolicyDef.project_id == setup.project_id, PolicyDef.is_active.is_(True)
+                )
+            )
+        ).scalar_one()
+        row.json_doc = {**row.json_doc, "content": {"pii": {"mode": mode, "types": ["email"]}}}
+    error = await _refused(setup)
+    assert "not_for_a_runner" in str(error) and "content.pii" in str(error), str(error)
+    await _no_run(setup)
+
+    await _scene_policy(setup, PREFERRED)
+    run = await _prepared(setup)
+    assert (run.executed_at, run.credential) == ("platform", "gateway")
+
+
 async def test_preferred_keeps_on_the_platform_what_a_runner_cannot_honour(setup: Fixture) -> None:
     await _scene(setup, ada_runner="online", personal_runner=PREFERRED, runtime="gvisor")
     run = await _prepared(setup)

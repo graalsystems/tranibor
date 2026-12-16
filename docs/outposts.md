@@ -426,7 +426,8 @@ before anything is reserved, and it reads the policy's `sandbox.personal_runner`
   (`project_subscriptions_off`) and `preferred` takes the platform.
 - **`required`** takes the work owner's runner or nothing: no runner, a policy whose `credential` leaves
   out `subscription`, a step a person's machine cannot honour (`sandbox.runtime` `gvisor` or `kata`, an
-  A2A step, a hosted agent, `sandbox.llm_security_analyzer`, a backend that is no vendor's CLI, the
+  A2A step, a hosted agent, `sandbox.llm_security_analyzer` or `content.pii` masking or blocking on the
+  gateway's path, which a runner's model calls do not cross, a backend that is no vendor's CLI, the
   `google` provider), a native runner while `sandbox.personal_runner.native` is not `accepted`, or a deny list that covers the provider's host (the instance's, the organisation's
   ceiling or the project's;
   [ADR 0264](adr/0264-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)

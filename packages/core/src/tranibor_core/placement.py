@@ -401,6 +401,16 @@ def not_for_a_subscription(facts: RunFacts, *, on_a_runner: bool) -> list[str]:
             "`sandbox.llm_security_analyzer: false` in the project's policy to place runs on the runner "
             "(the organisation's ceiling refuses it where it requires secret masking)"
         )
+    elif on_a_runner and facts.guarded_calls:
+        # Personal data masked or blocked (`content.pii`, ADR 0257 §7) is the gateway's too: a run on the
+        # runner would send the model what the policy masks (#3175). On the platform, a lent subscription
+        # weighs it with the person's and the organisation's choices instead (`_lent_obstacles`).
+        reasons.append(
+            "`content.pii` masks or blocks personal data on the gateway's path, and a subscription run's "
+            "model calls do not cross the gateway (ADR 0257 §7, ADR 0264 §5): the project's or the "
+            "organisation's policy turns it on; with `content.pii.mode: off` in the project's policy, where "
+            "the organisation's ceiling allows it, runs are placed on the runner"
+        )
     return reasons
 
 
