@@ -75,7 +75,9 @@ projects that deploy do so with an agent that holds a sync tool, so that what ru
 - The plan has the limits of the profile: hooks, sync waves and admission are not simulated. An application with
   several sources shows, and pins, its first source's revision.
 - A read that fails while planning spends one of the transition's attempts.
-- The DORA figures and the memory's deployments read the rows the train writes, and only it writes them: until #3158, a
-  project that deploys with `gitops.sync` reads none.
+- A deployment by `gitops.sync` is recorded when `applications_healthy` rules on it (S58-30a): one approved action is
+  one deployment, `succeeded` or `failed`, in the tables the train writes, so the DORA figures and the memory's
+  deployments read both. A deployment whose transition has no such guarantee, or whose guarantee was still waiting at
+  the transition's `timeout_hours`, is not recorded: nothing said how it went.
 - Nothing batches several work items into one departure any more once the train is gone. A project that wants it
   writes a workflow whose work item is the release.

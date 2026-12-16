@@ -25,6 +25,7 @@ from typing import Any
 
 from tranibor_core.gates import GateContext, GateOutcome, ProviderRequest, context_provider, gate
 
+from .deployments import record_deployment
 from .names import NAME
 
 EFFECT = "gitops.sync"
@@ -251,7 +252,13 @@ async def read_synced_applications(request: ProviderRequest) -> Mapping[str, Any
                 "message": operation.get("message"),
             }
         seen.append(entry)
-    return {"applications": seen, "age_minutes": (datetime.now(UTC) - since).total_seconds() / 60}
+    return {
+        "applications": seen,
+        "age_minutes": (datetime.now(UTC) - since).total_seconds() / 60,
+        # What the record of the deployment is filed under (`deployments.py`).
+        "action_id": action.id,
+        "since": since,
+    }
 
 
 def _syncs(effects: Any) -> list[tuple[str, dict[str, Any]]]:
@@ -310,7 +317,7 @@ def applications_healthy(ctx: GateContext, params: Mapping[str, Any]) -> GateOut
 
 
 def register_gitops_gate() -> None:
-    context_provider(PROVIDER, plugin=NAME)(read_synced_applications)
+    context_provider(PROVIDER, plugin=NAME, judged=record_deployment)(read_synced_applications)
     gate(
         GATE,
         asynchronous=True,

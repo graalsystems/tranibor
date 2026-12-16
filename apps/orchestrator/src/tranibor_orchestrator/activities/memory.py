@@ -91,6 +91,67 @@ async def _marked_items(session: Any, ids: set[str | None]) -> set[str]:
     return {item.id for item in rows.scalars() if is_marked(item)}
 
 
+async def _deployment_events(session: Any, bundle: Any) -> list[dict[str, Any]]:
+    """The deployments that ended: a train's batches, and those an approved action made (batch 0)."""
+    releases = (
+        (
+            await session.execute(
+                select(Release).where(
+                    Release.project_id == bundle.project.id,
+                    Release.status.in_(["done", "rolled_back", "failed"]),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    carried: set[str | None] = {
+        str(i["work_item_id"]) for r in releases for i in r.items if i.get("work_item_id")
+    }
+    marked = await _marked_items(session, carried)
+    return [
+        _deployed_by_a_train(bundle.slug, release)
+        if release.batch_no
+        else _deployed_by_an_action(bundle.slug, release, marked)
+        for release in releases
+    ]
+
+
+def _deployed_by_a_train(project: str, release: Any) -> dict[str, Any]:
+    kind = "incident" if release.status == "rolled_back" else "ticket_summary"
+    return {
+        "external_id": f"release:{release.id}",
+        "kind": kind,
+        "subject": f"{kind}:{project}:{release.env}:{release.batch_no}",
+        "content": (
+            f"Lot {release.batch_no} sur {release.env} : {release.status} "
+            f"({len(release.items)} ticket(s)). {release.notes or ''}"
+        ).strip(),
+        "source": "cd",
+    }
+
+
+def _deployed_by_an_action(project: str, release: Any, marked: set[str]) -> dict[str, Any]:
+    """The deployment an approved action made (ADR 0302), as an ingestion event. What the provider said of a
+    failure is withheld when the work item is marked (ADR 0114)."""
+    failed = release.status == "failed"
+    kind = "incident" if failed else "ticket_summary"
+    keys = ", ".join(str(item.get("work_item_key")) for item in release.items)
+    content = f"{keys} deployed to {release.env}: the applications run it and are healthy."
+    if failed:
+        hidden = any(str(item.get("work_item_id")) in marked for item in release.items)
+        content = f"The deployment of {keys} to {release.env} failed" + (
+            "." if hidden or not release.notes else f": {release.notes}"
+        )
+    return {
+        "external_id": f"release:{release.id}:{release.status}",
+        "kind": kind,
+        "subject": f"{kind}:{project}:{release.env}:{release.id}",
+        "content": content,
+        "source": "cd",
+    }
+
+
 def _failed_run_lesson(project: str, run: Any) -> dict[str, Any]:
     """The lesson of a failed run, as an ingestion event: one per run (`run:<id>`), wherever it is
     written from — the run's own outcome (S51-02) or the `run_lessons` source — so it is kept once.
@@ -276,32 +337,7 @@ async def _ingest_sources(payload: dict[str, Any]) -> dict[str, Any]:
             events += [_failed_run_lesson(bundle.slug, r) for r in runs if r.work_item_id not in marked]
 
         if "deployments" in sources:
-            releases = (
-                (
-                    await session.execute(
-                        select(Release).where(
-                            Release.project_id == bundle.project.id,
-                            Release.status.in_(["done", "rolled_back"]),
-                        )
-                    )
-                )
-                .scalars()
-                .all()
-            )
-            for release in releases:
-                kind = "incident" if release.status == "rolled_back" else "ticket_summary"
-                events.append(
-                    {
-                        "external_id": f"release:{release.id}",
-                        "kind": kind,
-                        "subject": f"{kind}:{bundle.slug}:{release.env}:{release.batch_no}",
-                        "content": (
-                            f"Lot {release.batch_no} sur {release.env} : {release.status} "
-                            f"({len(release.items)} ticket(s)). {release.notes or ''}"
-                        ).strip(),
-                        "source": "cd",
-                    }
-                )
+            events += await _deployment_events(session, bundle)
 
         if "findings" in sources:
             findings = (

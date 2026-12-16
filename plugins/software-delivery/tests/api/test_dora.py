@@ -35,7 +35,13 @@ async def _seed_releases(project_id: str) -> None:
                 env="prod",
                 batch_no=index + 1,
                 status="done" if status == "succeeded" else "rolled_back",
-                items=[{"work_item_key": f"northwind/billing-api#{index}", "merged_at": merged.isoformat()}],
+                items=[
+                    {
+                        "work_item_key": f"northwind/billing-api#{index}",
+                        "sha": "a" * 40,
+                        "merged_at": merged.isoformat(),
+                    }
+                ],
                 started_at=started,
                 ended_at=ended,
             )
@@ -82,3 +88,27 @@ async def test_dora_filters_by_environment(client: AsyncClient, project: dict[st
         await client.get(f"/api/v1/projects/{project['id']}/metrics/dora", params={"env": "staging"})
     ).json()
     assert staging["deployments"] == 0
+
+
+async def test_a_deployment_that_failed_counts_as_one_taken_back(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    """A `gitops.sync` deployment its guarantee refused (S58-30): nothing rolled it back, and the next one
+    that succeeds restores the service. The trains' list does not show it."""
+    from sqlalchemy import update
+    from tranibor_api.db.models import Deployment, Release
+    from tranibor_api.db.session import session_scope
+
+    await _seed_releases(project["id"])
+    async with session_scope() as session:
+        await session.execute(
+            update(Deployment).where(Deployment.status == "rolled_back").values(status="failed")
+        )
+        await session.execute(
+            update(Release).where(Release.status == "rolled_back").values(status="failed", batch_no=0)
+        )
+    report = (await client.get(f"/api/v1/projects/{project['id']}/metrics/dora")).json()
+    assert report["change_failure_rate"]["value"] == pytest.approx(1 / 3, abs=0.01)
+    assert report["time_to_restore"]["sample"] == 1
+    listed = (await client.get(f"/api/v1/projects/{project['id']}/releases")).json()
+    assert sorted(r["batch_no"] for r in listed["items"]) == [1, 3]

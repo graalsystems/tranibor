@@ -183,6 +183,36 @@ async def test_a_marked_work_item_writes_no_shared_memory(setup: Fixture, marked
 
 
 @pytest.mark.parametrize("marked", [True, False])
+async def test_a_deployment_that_failed_reaches_the_memory_without_what_a_marked_item_hides(
+    setup: Fixture, marked: bool
+) -> None:
+    """The deployments an action made (S58-30), told in words: one that succeeded, one that failed."""
+    from tranibor_api.db.models import Release
+    from tranibor_api.db.session import session_scope
+    from tranibor_orchestrator.activities.memory import ingest_sources
+
+    await _mark(setup, marked)
+    items = [{"work_item_key": setup.tracker_key, "work_item_id": setup.work_item_id}]
+    async with session_scope() as session:
+        for status, notes in (("done", None), ("failed", SECRET)):
+            session.add(
+                Release(
+                    project_id=setup.project_id,
+                    env="prod",
+                    batch_no=0,
+                    status=status,
+                    items=items,
+                    notes=notes,
+                )
+            )
+    await ingest_sources({"project_slug": setup.project_slug, "sources": ["deployments"]})
+    told = _memory_text(setup)
+    assert f"{setup.tracker_key} deployed to prod" in told
+    assert f"The deployment of {setup.tracker_key} to prod failed" in told
+    assert (SECRET in told) is not marked
+
+
+@pytest.mark.parametrize("marked", [True, False])
 @needs_the_plugin
 async def test_the_pull_request_body_is_the_link_and_the_code_still_ships(
     setup: Fixture, marked: bool

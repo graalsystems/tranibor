@@ -53,7 +53,7 @@ async def test_the_releases_are_reachable(client: AsyncClient, project: dict[str
             Release(
                 project_id=project["id"],
                 env="prod" if i % 2 else "staging",
-                batch_no=i,
+                batch_no=i + 1,
                 status="verified",
                 items=[],
                 created_at=ts,

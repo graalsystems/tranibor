@@ -3333,6 +3333,21 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
+## Upgrading past 0.32.7: a deployment by Argo CD is recorded
+
+([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md), S58-30a.) Nothing to do:
+no migration, no setting. Once its guarantee `applications_healthy` rules on it, a deployment by `gitops.sync` counts in
+the four **DORA figures** of its project and reaches its memory, as a train's release did:
+
+- one approved action is one deployment, whatever the number of applications it syncs;
+- it **succeeded** when every application runs what was approved and is healthy, and **failed** when the guarantee refused
+  it. A failed one counts in the change failure rate, and the time to restore runs until the next that succeeds;
+- its environment is `prod` when the transition leads to a production state, else the name of that state;
+- a transition without `applications_healthy`, or that ends at its `timeout_hours` while a rollout still progresses,
+  records nothing.
+
+The deployments made before the upgrade are not added.
+
 ## Upgrading past 0.32.6: a deployment may declare a content origin
 
 ([ADR 0301](adr/0301-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md), S95-14.)
@@ -3435,9 +3450,8 @@ in a later release. What changes:
   stayed open before: only a delivery by a train closed it. `study`, whose decision record is merged, does it too.
 - **Publishing a workflow with `via: release_train` warns** (`workflow.release_train_deprecated`).
 
-Before a project leaves its train: the **DORA figures** and the memory's deployments are read from the train's
-releases. A deployment by `gitops.sync` is not recorded there yet
-([#3158](https://github.com/graalsystems/tranibor/issues/3158)), so a project that leaves reads no new deployment.
+Up to 0.32.7, the **DORA figures** and the memory's deployments read the train's releases only. A later version reads
+the deployments by `gitops.sync` too: [see above](#upgrading-past-0327-a-deployment-by-argo-cd-is-recorded).
 
 To leave a train: install `gitops-argocd` and make it available to the project; name the applications in
 `delivery.gitops.apps`; on the workflow's map, take the transition off the train and fill in **Deploy with Argo CD**;
