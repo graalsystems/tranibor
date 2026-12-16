@@ -418,7 +418,6 @@ export function TransitionPanel({
         <TransitionFields
           id={id}
           states={states}
-          actors={actors}
           workflows={workflows}
         />
         <Button

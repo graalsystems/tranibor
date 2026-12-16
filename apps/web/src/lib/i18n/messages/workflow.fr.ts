@@ -422,7 +422,7 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.transition.nothing": "Rien", // lang: fr-ok
   "workflow.transition.openPr": "Ouvre une pull request", // lang: fr-ok
   "workflow.transition.mergePr": "Fusionne la pull request", // lang: fr-ok
-  "workflow.transition.goesThroughTrain": "Passe par un train de livraison (déprécié : utilisez Déployer avec Argo CD)", // lang: fr-ok
+  "workflow.transition.goesThroughTrain": "Passe par un train de livraison, qui est retiré : un workflow qui en prend un ne se publie plus. Sortez l'étape du train, puis remplissez Déployer avec Argo CD.", // lang: fr-ok
   "workflow.transition.inputsOutputs": "Entrées et sorties", // lang: fr-ok
   "workflow.transition.reads": "Lit (noms, séparés par des virgules)", // lang: fr-ok
   "workflow.transition.writes": "Écrit (noms, séparés par des virgules)", // lang: fr-ok
@@ -433,7 +433,6 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.transition.refusalTo": "Le refus d'une personne mène à", // lang: fr-ok
   "workflow.transition.platformDoes": "Ce que fait la plateforme", // lang: fr-ok
   "workflow.transition.effect": "Effet d'une étape de la plateforme", // lang: fr-ok
-  "workflow.transition.environment": "Environnement", // lang: fr-ok
   "workflow.transition.approvedBy": "Approuvé par", // lang: fr-ok
   "workflow.deploy.title": "Déployer avec Argo CD", // lang: fr-ok
   "workflow.deploy.explain": "La plateforme lit ce que la synchronisation changerait, une personne l'approuve, puis la plateforme synchronise exactement ce commit et attend que les applications l'exécutent et soient en bonne santé. Aucun agent. Il faut un connecteur GitOps (le plugin `gitops-argocd`) ouvert à ce projet.", // lang: fr-ok
@@ -458,7 +457,7 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.transition.saveFailure": "Enregistrer le chemin d'échec", // lang: fr-ok
   "workflow.transition.saveRefusal": "Enregistrer le chemin de refus", // lang: fr-ok
   "workflow.transition.saveEffect": "Enregistrer l'effet", // lang: fr-ok
-  "workflow.transition.saveTrain": "Enregistrer le train de livraison", // lang: fr-ok
+  "workflow.transition.leaveTrain": "Sortir du train de livraison", // lang: fr-ok
   "workflow.transition.saveTask": "Enregistrer la tâche", // lang: fr-ok
   "workflow.transition.saveAction": "Enregistrer l'action", // lang: fr-ok
   "workflow.transition.saveFanOut": "Enregistrer le fan-out", // lang: fr-ok

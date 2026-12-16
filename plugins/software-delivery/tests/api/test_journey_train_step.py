@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
+import pytest
 from httpx import AsyncClient
 from tranibor_core import utcnow
 
@@ -183,6 +184,7 @@ async def _life_of_the_work_item(project: dict[str, Any], item: dict[str, Any]) 
     return ids
 
 
+@pytest.mark.usefixtures("trains_accepted")
 async def test_the_journey_attaches_the_train_departure_to_its_transition(
     client: AsyncClient, project: dict[str, Any]
 ) -> None:

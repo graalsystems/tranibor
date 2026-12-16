@@ -218,12 +218,12 @@ name is yours, and its playbook comes from the deployment (`TRANIBOR_PLAYBOOKS_D
 | `kind` | `work` | `work` (an actor is acting), `wait` (waiting for a person or an event) or `terminal` |
 | `terminal` | `false` | the work item ends here |
 | `outcome` | `success` | how a terminal state ends it: `success`, `declined` or `cancelled` |
-| `production` | `false` | a production state, reachable only by an [action](#action) with an `approval`, or `via: release_train` |
+| `production` | `false` | a production state, reachable only by an [action](#action) with an `approval` |
 | `tracker` | | how an external tracker shows it: `status` and `label` |
 
 ## `transitions`
 
-A transition has `from` and `to`, and either `by` (an actor) or `via: release_train` with `train`.
+A transition has `from`, `to` and `by` (an actor).
 
 | Key | What it is |
 | --- | --- |
@@ -231,7 +231,7 @@ A transition has `from` and `to`, and either `by` (an actor) or `via: release_tr
 | `from` | a state, or `*agent` for any state an agent drives |
 | `to` | the state it leads to |
 | `by` | the actor that performs it |
-| `via` | `release_train` (deprecated, use [Deploy with Argo CD](#deploy-with-argo-cd)): the work item ships with the next departure of a release train |
+| `via` | `release_train`, retired: a workflow that writes it is refused, use [Deploy with Argo CD](#deploy-with-argo-cd). A version published before still runs |
 | `train` | with `via`: `env` (required), `approval` (a human actor who approves the departure), `auto_sync` |
 | `gates` | the checks that must pass before the work item moves ([gates](#gates)): a name, or `name` and `params` |
 | `inputs` | the documents and files the step receives |

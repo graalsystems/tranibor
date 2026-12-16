@@ -255,5 +255,5 @@ A work item that landed in the wrong workflow can be moved: open it and press **
 - [Work items](work-items.md): what happens to a request inside a workflow.
 - [Write the workflow](../../usage.md#3-write-the-workflow), in depth: fan-outs, schedules.
 - [Deploy with Argo CD](../../usage.md#deploy-with-argo-cd): the plan, the approval, the result; also what replaces a
-  release train (deprecated).
+  release train (retired: only a workflow published before can still take one).
 - [Gates](../../concepts.md#gate): every gate and its parameters.

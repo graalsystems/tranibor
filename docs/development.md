@@ -641,7 +641,8 @@ its workflows' requirements list it, for the carried transition and the producti
 Production is locked to carriers: a production state is reached only `via:` one. What the interpreter does
 once the carrier reports is the core's `WorkflowEngine.after_carrier`, and what it hands the carrier when
 it boards is `carriers.boarding_env` and `boarding_approval`. The DSL's `via` takes one value today: a new carrier is a contract
-change. `plugins/software-delivery/tests/test_carrier.py` proves both sides.
+change, and `release_train` is retired: a workflow that takes one is refused at publication
+(`validator.RETIRED_CARRIERS`), while a stored version still runs. `plugins/software-delivery/tests/test_carrier.py` proves both sides.
 
 ## Extending the open lists
 

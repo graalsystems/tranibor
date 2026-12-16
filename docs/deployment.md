@@ -3333,6 +3333,20 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
+## Upgrading past 0.32.7: a workflow that takes a release train is no longer published
+
+([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md), S58-30b.) 0.32.6 and 0.32.7 warn;
+the next version refuses.
+
+- Publishing, restoring or importing a workflow with `via: release_train` is refused
+  (`workflow.release_train_retired`), and the message says what to write instead.
+- **A version already published keeps running.** Its work items, its train and its trains page do not change. The code
+  that carries them goes in a later version: leave the train before it.
+- On the workflow's map, the transition's panel offers **Take it off the release train**, then **Deploy with Argo CD**.
+  What the train did and where it goes is told [below](#upgrading-past-0325-the-release-train-is-deprecated).
+
+To find what is left, list the projects whose `has_release_train` is true (`GET /orgs/{org}/projects`).
+
 ## Upgrading past 0.32.7: the MCP door no longer announces `mcp:admin` by itself
 
 With `global.mcp.oauth.enabled`, clients that signed in through the identity provider asked for `mcp:admin`, which

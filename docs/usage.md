@@ -618,7 +618,7 @@ transition that declares no `outputs:`. If you mean it, say so: `params: { allow
 **What the platform does is written, not named.** A system transition says what the platform does
 when it takes it — `does: open_pr` opens the ticket's pull request, `does: merge_pr` merges it — and
 a production state says so — `production: true`, reachable only by a governed action whose `approval` is
-written in the workflow ([Deploy with Argo CD](#deploy-with-argo-cd)), or through a release train (deprecated):
+written in the workflow ([Deploy with Argo CD](#deploy-with-argo-cd)), and no longer through a release train (retired):
 
 ```yaml
 states:
@@ -1211,7 +1211,7 @@ Since [ADR 0112](adr/0112-the-map-edits-a-whole-workflow.md), nothing needs the 
   catalogue (one not installed yet is installed when the workflow is published), people of a group with
   their delay, a job (a command, no model) or the platform; remove one no transition uses.
 - **A transition's other fields**, in its panel: what it reads and writes, where a failure or a
-  person's refusal goes, what the platform does (open or merge a pull request), a release train, a
+  person's refusal goes, what the platform does (open or merge a pull request), a
   **task a person does** (title, instructions, the fields they fill — declared as the work item's fields in
   the same gesture — and what they attest), a governed action (its effects as JSON), a fan-out into
   child work items.
