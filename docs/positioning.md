@@ -54,13 +54,13 @@ does not count it.
 
 | | google/ax | kubernetes-sigs/agent-sandbox | Tranibor |
 | :-- | :-- | :-- | :-- |
-| What it is | Task / Workspace / Gateway / Model primitives (`ax.io/v1alpha1`, Apache 2.0) on Kubernetes, running on Agent Substrate; the README warns of breaking changes before a stable release | `Sandbox`, warm pools, suspend/resume (Python SDK, on GKE Pod Snapshots), `RuntimeClass` | stages, gates, evidence, ledger, trains |
+| What it is | Task / Workspace / Gateway / Model primitives (`ax.io/v1alpha1`, Apache 2.0) on Kubernetes, running on Agent Substrate; the README warns of breaking changes before a stable release | `Sandbox`, warm pools, suspend/resume (Python SDK, on GKE Pod Snapshots), `RuntimeClass` | stages, gates, evidence, ledger, governed deployments |
 | BYO agent | image | image | any ACP agent (ADR 0002) |
 | Egress control | allowlist gateway | none (bring your own) | per-project Squid proxy from the policy, agent-side guardrails first |
 | Credentials | injected by the Gateway, never seen by the agent; per-task scoping not confirmed | per sandbox | one capped virtual key per run; tool keys never reach the agent (ADR 0014), and the agent never holds the run token (ADR 0115) |
 | Suspend / snapshot | yes (`ax suspend` / `ax resume`, snapshots by Agent Substrate) | yes, but the documented path is Python-SDK-only and needs GKE Pod Snapshots on a gVisor node pool | yes, by sitting on agent-sandbox: the `agent_sandbox` executor, the default (ADR 0016, ADR 0072), suspends the sandbox across a human question and resumes the same run in its kept workspace; the agent's conversation is reloaded when the agent announces ACP `session/load`; otherwise a new one starts with the answer and a bounded, deterministic recap of the agent's own plan, last messages, calls and question, built from the kept journal (ADR 0223; `executor/agent_sandbox.py`, `runner.py` `_open_session`). An executor that cannot suspend replays the stage in a new run, which also reads the recap of the run that asked |
 | Kernel isolation | gVisor through Agent Substrate (or Cloud Hypervisor microVMs); the AX README itself names none | `RuntimeClass` (gVisor, Kata) | gVisor only where the policy or the deployment asks (`runner.runtimeClass`); `RuntimeDefault` seccomp is required on every pod by a Kyverno rule, and we ship no custom seccomp profile (`infra/policies/pod-security.yaml`, `docs/security.md`) |
-| Stages, gates, evidence, cost, trains | no | no | yes |
+| Stages, gates, evidence, cost, governed deployments | no | no | yes |
 | Control plane | installed in the `ax-system` namespace; cluster scope and support terms not stated | v1beta1; resources appear namespaced (not stated) | namespaced; a tenant can install it |
 
 Reading: ax and agent-sandbox solve problems Tranibor has (density, suspend), and Tranibor

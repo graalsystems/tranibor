@@ -115,8 +115,6 @@ NOT_CALLED_BY_A_CLIENT: dict[str, str] = {
     "enterprise repository (S42-14 STATUS row)",
     "/work-items/{id}/artifacts/{ref}": "one revision's metadata, for API callers; the console lists the "
     "revisions (/work-items/{id}/artifacts) and downloads one through .../{ref}/content",
-    "/releases/{id}": "one release by id, for API callers; the console reads a project's releases "
-    "(/projects/{id}/releases) and acts on one through /releases/{id}/approve and /abort",
     "/orgs/{org}/policy-ceiling/presets/{name}": "a ceiling to start from (`regulated`), for API callers "
     "that edit it before `putPolicyCeiling`; the console's ceiling card has no preset picker yet (S91-19)",
     "/orgs/{org}/skills/{slug}/versions": "publishes a version from its files as JSON, for API callers; the "
@@ -164,8 +162,8 @@ def path_pattern(path: str) -> re.Pattern[str]:
     Literal segments are escaped; a `{param}` segment is any of `_PARAMETER`. The match is the whole
     path a client writes: it starts the string (after its opening quote or backtick, or after
     `${API_BASE}` or `/api/v1`) and ends it (at its closing quote or backtick, a query string, or the
-    `${...}` that appends one). A call to `/releases/{id}/abort` is not a call to `/releases/{id}`,
-    nor is a call to `/orgs/{org}/agents/{slug}/releases/{id}/decision`.
+    `${...}` that appends one). A call to `/actions/{id}/approve` is not a call to `/actions/{id}`,
+    nor is a call to `/orgs/{org}/actions/{id}`.
     """
     segments = [
         _PARAMETER if segment.startswith("{") and segment.endswith("}") else re.escape(segment)
@@ -271,7 +269,7 @@ def test_the_matcher_sees_a_template_literal_an_fstring_and_a_literal() -> None:
     assert pattern.search("`${API_BASE}/projects/${id}/metrics/cross-backend`")
     assert pattern.search("`/api/v1/projects/${id}/metrics/cross-backend?window=7`")
     # A `{param}` segment is not satisfied by a literal sibling the client calls.
-    assert not path_pattern("/releases/{id}").search("request(`/releases/${releaseId}/abort`)")
+    assert not path_pattern("/actions/{id}").search("request(`/actions/${actionId}/approve`)")
 
 
 def test_a_new_client_less_path_is_refused() -> None:

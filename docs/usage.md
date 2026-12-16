@@ -47,8 +47,7 @@ Three ways, same result: the web wizard (`/projects/new`), the CLI, or the API.
 
 The console's **Projects** page (`/projects`) keeps its three figures (projects, tickets in flight, spent
 this month) above the console's table (ADR 0265): project, status, workflow and policy, active tickets,
-cost this month against its budget, PRs on first pass, trains in flight (a column only when a project has
-a release train), updated and created; it reads every page of `GET /orgs/{org}/projects`, then
+cost this month against its budget, PRs on first pass, updated and created; it reads every page of `GET /orgs/{org}/projects`, then
 searches, sorts and pages, a row opens the project and **New
 project** opens the wizard. Ticked projects can be **Suspended** (active ones) or **Archived**, each
 after a confirmation, one request per project as the project's danger zone sends it; a refusal is said
@@ -98,8 +97,7 @@ A project only needs what its workflows read ([ADR 0034](adr/0034-connectors-by-
 diff; `ci_green` and `scans_ok` the pull request's checks, read through the `scm`, so a CI that reports
 its results to the pull request (GitHub Actions, Jenkins with a GitHub plugin) needs no `ci`
 connector for the gate; the `ci` connectors `jenkins` and `github-actions` add what the `scm` cannot
-do: dispatch a run, follow it to its result and console, rerun failed jobs and receive its events), an agent whose role works in a repository needs an `scm`, a release
-train or a production state (`production: true`) needs a `cd`, a transition that opens or merges a
+do: dispatch a run, follow it to its result and console, rerun failed jobs and receive its events), an agent whose role works in a repository needs an `scm`, a transition that opens or merges a
 pull request (`does`) needs an `scm` — and says why for each. An HR project shows
 neither `scm`, nor `ci`, nor `cd`; the settings page lists what is required, what is configured,
 and *add a connector* for the rest. `GET /connectors/types` reads the adapter registry, extensions
@@ -464,8 +462,8 @@ is a 422. Where the API and the orchestrator are several
 processes, give the `demo` connector a `url`: it then reaches the fakes served by **one** pod
 (`demoFakes.enabled` in the chart, `python -m tranibor_adapters.fakes.server`), which also serves a
 fake Microsoft Graph for an `entra` connector whose `graph_url` and `login_url` point to it, and a
-demonstration environment for a `cd: demo` connector (`/cd/mcp`): the release train of a demo
-project promotes, checks and rolls back there, with no Argo CD — refused in staging and prod too. A supplier's agent needs no family: it is an MCP
+demonstration environment for a `cd: demo` connector (`/cd/mcp`): the provisioning steps of a demo
+project write and wait there, with no Argo CD — refused in staging and prod too. A supplier's agent needs no family: it is an MCP
 server like any other, its tools discovered and born closed.
 
 **Market data: `marketdata`.** A connector family of the `investment-research` plugin's extension,
@@ -552,9 +550,9 @@ vendor). `ready` is true when no item is `todo`.
 | `backend` | the default backend is not enabled on the deployment | |
 | `models` | a `profile:` named by an active workflow is defined nowhere | the pairing with the default backend has no eval (unless `allow_unvalidated`) |
 | `budgets` | | `budgets.ticket_usd` or `budgets.daily_project_usd` unset |
-| `people-owner`, `people-release-captain` | nobody is `project_owner`; a release train and nobody is `approver` | |
+| `people-owner` | nobody is `project_owner` | |
 | `people-group-<group>` | | a human actor's group was never carried by anyone at sign-in |
-| `notifications` | a release train announces and there is no notify connector, channel or e-mail | findings or memory reviews announce and nothing is set, or the connector was never tested |
+| `notifications` | | findings or memory reviews announce and nothing is set, or the connector was never tested |
 | `object-store` | an active workflow declares a file output (`output_types` other than `markdown`/`json`) and a `HEAD` on the store's bucket fails: unreachable, credentials refused, bucket missing, no access key set. The probe writes nothing, waits 5 s at most and is cached for a minute. Not listed when no workflow writes a file. Not part of `/readyz`: an unreachable store does not take the API out of service | |
 | `tools` | never: informational | |
 | `first-item` | | nothing filed yet |
@@ -607,7 +605,7 @@ A person's `group` is the identity provider's. It may name the project the workf
 `group: "{project}-maintainers"` is answered, in project `iris`, by the people carrying
 `iris-maintainers`, and in `graal` by `graal-maintainers`. One workflow shared to the organisation's
 catalogue then serves every project, each with its own approvers (S59-01). `{project}` is the only
-placeholder; a train's approval group (`train.approval`) cannot take it.
+placeholder.
 
 Validate before you commit it:
 
@@ -622,7 +620,7 @@ transition that declares no `outputs:`. If you mean it, say so: `params: { allow
 **What the platform does is written, not named.** A system transition says what the platform does
 when it takes it — `does: open_pr` opens the ticket's pull request, `does: merge_pr` merges it — and
 a production state says so — `production: true`, reachable only by a governed action whose `approval` is
-written in the workflow ([Deploy with Argo CD](#deploy-with-argo-cd)), and no longer through a release train (retired):
+written in the workflow ([Deploy with Argo CD](#deploy-with-argo-cd)):
 
 ```yaml
 states:
@@ -785,7 +783,7 @@ row the same way, and every `project.update` audit entry lists the top-level con
   executor, and lists only the executors the deployment runs (`GET /platform/executors`).
 - **Agents & models** holds the model profiles; the evaluated combinations are behind a disclosure.
 - **Guardrails** holds the project's policy (YAML behind a disclosure, with a one-line summary of the
-  budget and release trains) and the operations of the organisation's connectors.
+  budget) and the operations of the organisation's connectors.
 - **Tools** is the tool catalogue.
 
 ### A project with several repositories
@@ -943,8 +941,7 @@ project's repositories reaches the project (since ADR 0275 §11 the issue of a s
 narrows its ticket to that repository: its scope is the project's default); a repository declared by two
 projects routes to neither.
 
-Not covered: the readiness, a template's knowledge bases and the eval cells use the primary; a release
-train follows the lead's pull request (`pr_url`).
+Not covered: the readiness, a template's knowledge bases and the eval cells use the primary.
 
 ### Several workflows in one project
 
@@ -1100,8 +1097,7 @@ catalogue (the `software-delivery` plugin the platform ships), installed on adop
 | `incident-postmortem` | timeline, root causes and actions, blameless; read-only | acceptance (`maintainers`) | — |
 
 `default-simple` and `full-auto` end at the merge; `advanced` deploys with Argo CD, like `dev-feature`. A workflow
-that ends at the merge deploys once you add [Deploy with Argo CD](#deploy-with-argo-cd) after it. No shipped
-workflow takes a release train any more ([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md)). A group may name the project (`{project}-maintainers`, S59-01): an organisation that
+that ends at the merge deploys once you add [Deploy with Argo CD](#deploy-with-argo-cd) after it. A group may name the project (`{project}-maintainers`, S59-01): an organisation that
 shares one of these with its own groups serves every project with its own people.
 
 ```bash
@@ -1276,7 +1272,7 @@ The map also says what the shape alone did not:
   long the step waits: a person's group is reminded at the SLA (24 h when none is set) and, with no
   decision by `timeout_hours` (else three times the SLA), the item goes to `on_reject` as if
   rejected, else to the workflow's `on_timeout`, else stays where it was; a guarantee that waits for
-  the CI or a review waits up to `timeout_hours` (24 h by default), a release train 72 h;
+  the CI or a review waits up to `timeout_hours` (24 h by default);
 - the "Default" chip is neutral: the project's default workflow is the one a work item runs unless
   it names another or a routing rule sends it elsewhere.
 
@@ -3230,13 +3226,14 @@ sandbox:
   suspend_max_hours: 24         # agent_sandbox only: how long a sandbox waits for an answer; 0 = never
 delivery:                       # the software-delivery plugin's section (ADR 0181 C2)
   scope: { max_diff_files: 60, max_diff_lines: 3000 }   # the bounds of `diff_size_max`
-  release_train: {}             # per environment: mode, schedule, windows, approval, canary...
 ```
 
 The bounds on a diff, the approval of a merge (`delivery.approvals.merge`, not enforced and refused, like
-the other approvals) and the release trains are the software-delivery plugin's: they live in the policy's
-`delivery` section only, and a policy that writes `scope.max_diff_files`, `scope.max_diff_lines`,
-`approvals.merge` or `release_train` is refused (`422`), naming the section.
+the other approvals) are the software-delivery plugin's: they live in the policy's
+`delivery` section only, and a policy that writes `scope.max_diff_files`, `scope.max_diff_lines` or
+`approvals.merge` is refused (`422`), naming the section. A policy stored with `delivery.release_train` still
+loads: the section is read and ignored, since the release train was removed
+([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md)).
 
 Three presets ship (`solo`, `team`, `regulated`) and are a reasonable starting point.
 
@@ -3816,9 +3813,8 @@ in the run's activity. The project's **Agents** settings show, in **Tools**, the
 **Guardrails**), and say when the organisation's ceiling forbids tool scripts.
 
 **A policy does not decide who approves a work item.** People are declared in the **workflow**: a
-transition `by` a human actor, or `train: {approval: <actor>}` on a release train
-([ADR 0041](adr/0041-approval-follows-what-the-batch-ships.md)). The policy's own human gate is
-the release train's (deprecated, ADR 0302): `delivery.release_train.<env>.approval` holds a departure until its group approves.
+transition `by` a human actor, or a governed action with an `approval`
+([Deploy with Argo CD](#deploy-with-argo-cd)).
 
 `approvals.*` (`spec`, `merge`, `prod`, `scope_change`), `attempts.default_max` and
 `review.require_human_for_risk` are still part of the schema, but **nothing enforces them**: no one
@@ -4743,12 +4739,12 @@ A ticket's whole path reads in one call: `GET /work-items/{id}/journey` returns 
 workflow version the ticket is pinned to, every move from state to state with the edge that
 carried it (`nominal`, `reject`, `changes_requested`, `retry`, `escalate`, `default`, `resume`…),
 and every step an actor took on each transition — agent runs with their verdict and evidence,
-requests to people and what they decided, governed actions, release-train departures that carry
-the ticket.
+requests to people and what they decided, governed actions, and the departures of the release train
+that carried the ticket before the train was removed.
 
 The work item's page draws that journey and animates it. The workflow's path snakes across the
 page; each step is a shape for who carries it — a circle for an agent, a circle with a person for a
-human decision, a square for the platform, a pill for the release train — and says in words what it
+human decision, a square for the platform, a pill for a past release train — and says in words what it
 is doing: in progress (turquoise, pulsing), waiting for a person (pulsing slowly), sent back (amber),
 done (green), failed (red). A review that asks for changes, a test run that fails, a rejection draw
 an amber arc and count their rounds ("approved in round 2"); a detour — addressing a review, fixing

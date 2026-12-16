@@ -181,7 +181,7 @@ without touching the outside world.
 
 ## 🚪 Ways in
 
-- **The console** (Next.js): board, inbox, runs, trains, findings, memory, admin.
+- **The console** (Next.js): board, inbox, runs, findings, memory, admin.
 - **The terminal**: the [`tranibor` CLI](docs/cli.md) — sign in as yourself, follow runs, decide what waits.
 - **Your coding assistant**: Claude Code, Claude Desktop, Cursor, VS Code or any MCP client, through
   the [MCP door](docs/integrations.md); a [VS Code extension](apps/vscode) too.

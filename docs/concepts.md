@@ -488,28 +488,24 @@ exposes its tools through an MCP gateway of its own needs none. Outposts are off
 deployment turns them on, and deliver a write at most once, which may leave its action in doubt
 until a person settles it (made, or not made): see [Outposts](outposts.md).
 
-## Findings and trains
+## Findings
 
 An agent that spots a problem **outside its scope** does not fix it: it reports a *finding*,
 which is deduplicated, triaged and turned into a linked ticket. A finding has a type: the platform's
 (`security`, `docs`, `ux`), a plugin's, or one the workflow declares for itself in
 `metadata.finding_types` (`duplicate-claim`, with the title the console shows); a type the workflow does
 not allow is refused with a 422 naming the workflow and the allowed ones
-([ADR 0217](adr/0217-a-workflow-declares-its-own-finding-types.md)). A *release train* (retired: no workflow is
-published with one any more, it [deploys with Argo CD](usage.md#deploy-with-argo-cd), ADR 0302) batches
-what is ready, opens its window, requires its approval, and can be frozen with a reason. A
-project has trains only when one of its active workflows has a `via: release_train` transition
-(`has_release_train` on the project): otherwise — an HR project born from `joiners-leavers`, say —
-the console shows no trains tab and no "trains in flight". A
-ticket labelled `hotfix` takes the *express lane*: the train leaves at once, with a shorter soak,
-under the express lane's approval (`express_lane.approval`) instead of the ordinary one, and
-still under the approval the ticket's own workflow requires (ADR 0041). A ticket keeps the labels
-it was born with and follows its tracker when they are added or removed.
-During the soak, each canary step and the final check, the train listens to Argo CD: a
-`cd.app.degraded` or `cd.rollout.aborted` reported for its environment and one of its
-applications rolls the departure back at once, without waiting for the next poll of the CD.
-Polling stays the safety net; an event received while the train was collecting describes the
-previous release and is dropped.
+([ADR 0217](adr/0217-a-workflow-declares-its-own-finding-types.md)).
+
+## Labels and the former release train
+
+A ticket keeps the labels it was born with and follows its tracker when they are added or removed.
+
+A workflow deploys by [a governed action](usage.md#deploy-with-argo-cd)
+([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md)). Until then it
+could hand its work item to a *release train*, a batch that left on a schedule. The train was removed: no
+workflow is published with one, and a ticket pinned to a version that names one goes to a person when it
+reaches the step. What its trains did before stays readable on the ticket's journey and in the DORA figures.
 
 ## Which model a stage uses
 

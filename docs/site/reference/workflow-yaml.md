@@ -196,7 +196,7 @@ Each actor has a `type`.
 | `type` | Keys | What it is |
 | --- | --- | --- |
 | `agent` | `role` (required), `agent`, `model`, `effort`, `backend`, `playbook`, `max_turns`, `max_minutes`, `fresh_context`, `needs` | an agent run in a sandbox. `agent` names a registry agent (`slug` or `slug@version`) whose version sets the instructions, model, limits and budget ([Build an agent](../build/agents.md)). `model` is `profile:<name>`, `profile:by_size` (the default, by the work item's size) or a model id. `effort` (`auto`, `low`, `medium`, `high` or `max`; ADR 0255) is how hard the model thinks on this step, over the agent version's; absent means the version's, else `auto`. `backend` is the coding agent, the project's default otherwise. `playbook` names the instructions when there is no registry agent (the role's own otherwise). `fresh_context: true` starts without the previous runs' context. `needs` lists the connector kinds the agent works through (`[scm]` for a repository), which the project must connect; a workflow whose agents declare no `needs` (one written before 0.27.17) has them guessed from the role (`implement`, `review`… need an `scm`) |
-| `human` | `group`, `user` (at least one), `sla_hours`, `escalate_to` | a person decides in the console: a member of the identity provider's `group`, or the person `user` names by e-mail. With both, that person is asked first and the group may answer once `sla_hours` (24 by default) has passed. An actor that approves a `train` names a `group` |
+| `human` | `group`, `user` (at least one), `sla_hours`, `escalate_to` | a person decides in the console: a member of the identity provider's `group`, or the person `user` names by e-mail. With both, that person is asked first and the group may answer once `sla_hours` (24 by default) has passed. |
 | `system` | none | the platform itself: opens or merges a pull request (`does`), proposes an action |
 | `job` | `role` and `command` (required), `image`, `max_minutes`, `tools` | a command run in the step's sandbox, without a model: `command` is an argument list, never a shell line; `image` is a job image the operator named; `tools` lists the connector operations it may call with the run's token through the tool broker (ADR 0056 §4), each entry a `connector` and its `tools` patterns (at most 16 connectors, 1 to 32 patterns each). The facts it writes in `.tranibor/facts.json` are measured |
 | `decision` | `role`, `questions`, `state` (required), `model`, `effort`, `timeout_seconds` | a decision model answers typed questions about the work item, without a sandbox. `state` lists what it reads (`title`, `description`, `labels`, `type`, `fields.<name>`, `outputs.<name>`). Each question writes an output `<name>` and `<name>_confidence`, which `when` reads |
@@ -231,8 +231,6 @@ A transition has `from`, `to` and `by` (an actor).
 | `from` | a state, or `*agent` for any state an agent drives |
 | `to` | the state it leads to |
 | `by` | the actor that performs it |
-| `via` | `release_train`, retired: a workflow that writes it is refused, use [Deploy with Argo CD](#deploy-with-argo-cd). A version published before still runs |
-| `train` | with `via`: `env` (required), `approval` (a human actor who approves the departure), `auto_sync` |
 | `gates` | the checks that must pass before the work item moves ([gates](#gates)): a name, or `name` and `params` |
 | `inputs` | the documents and files the step receives |
 | `outputs` | the documents the step must produce |

@@ -14,7 +14,6 @@ repository, next to the alerts that link to them.
 | the API answers 5xx | [The API returns 5xx](../../runbooks/api-5xx.md) |
 | a run stays `Pending` or never ends | [A run stays Pending or never ends](../../runbooks/stuck-run.md) |
 | a ticket labelled for an agent did not start | [An agent-ready ticket did not start](../../runbooks/lost-webhook.md) |
-| a release train is frozen | [A train is frozen and nothing departs](../../runbooks/train-frozen.md) |
 | a node was lost | [Losing a node](../../runbooks/node-loss.md) |
 | the database must be restored | [Restoring PostgreSQL](../../runbooks/postgres-restore.md) |
 | Temporal must be backed up, restored or upgraded | [Temporal: what to back up](../../runbooks/temporal-backup.md), [Upgrading Temporal](../../runbooks/temporal-upgrade.md) |
