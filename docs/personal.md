@@ -108,7 +108,9 @@ are not written yet (S89-29 for the first):
 `secrets.env` holds the session secret, the database passwords (the superuser's reaches PostgreSQL
 alone), `TRANIBOR_SECRETS_KEKS`, the Temporal codec keys, the run-token key, the outposts' door signing
 key, the egress proxy's report key, the gateway's master key, the object store's keys and the VAPID
-key. Compose refuses to start without each one and names the file. `ANTHROPIC_API_KEY` and
+key. Compose refuses to start without each one and names the file. The API refuses a session secret
+shorter than 32 bytes, or the default published in the repository, here as on any production instance:
+`tranibor local init` generates 64 characters. `ANTHROPIC_API_KEY` and
 `OPENAI_API_KEY`, the optional gateway's provider keys, are API keys, never a subscription token: the
 gateway's third-party image refuses no shape at start, as the API and the workers do, and `docker
 inspect` shows its environment.

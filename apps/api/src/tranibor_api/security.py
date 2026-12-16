@@ -16,6 +16,7 @@ from typing import Any
 import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
+from tranibor_core.production import is_personal
 
 from .config import DEFAULT_SESSION_SECRET, MIN_SESSION_SECRET_BYTES, Settings, get_settings
 
@@ -272,21 +273,24 @@ def check_session_secret(settings: Settings) -> None:
     Called by the API at start only. The orchestrator, the migrations Job and the trace-drift job
     build `Settings` without the secret and never sign sessions, so this is not a `Settings`
     validator: it would crash every one of them.
+
+    The bound applies to a deployed instance and to a personal installation (ADR 0242), which is a
+    production served over http on its loopback door: `deployed` is false there, because it also decides
+    the cookies' `Secure` flag, which that door must not set (#2580).
     """
+    bounded = settings.deployed or is_personal(settings.env)
     secret = settings.session_secret
     if not secret.strip():
         raise RuntimeError("TRANIBOR_SESSION_SECRET is empty: an empty HMAC key lets anyone forge a session")
-    if settings.deployed and (
-        secret == DEFAULT_SESSION_SECRET or len(secret.encode()) < MIN_SESSION_SECRET_BYTES
-    ):
+    if bounded and (secret == DEFAULT_SESSION_SECRET or len(secret.encode()) < MIN_SESSION_SECRET_BYTES):
         raise RuntimeError(
             "TRANIBOR_SESSION_SECRET is the published default or shorter than "
-            f"{MIN_SESSION_SECRET_BYTES} bytes on a deployed instance (staging/prod, or served over "
-            "https): anyone can forge a session. Set a random value, for example "
+            f"{MIN_SESSION_SECRET_BYTES} bytes on a deployed instance (staging/prod, personal, or served "
+            "over https): anyone can forge a session. Set a random value, for example "
             "`openssl rand -base64 48`"
         )
     previous = settings.session_secret_previous
-    if settings.deployed and previous and len(previous.encode()) < MIN_SESSION_SECRET_BYTES:
+    if bounded and previous and len(previous.encode()) < MIN_SESSION_SECRET_BYTES:
         raise RuntimeError(
             f"TRANIBOR_SESSION_SECRET_PREVIOUS is shorter than {MIN_SESSION_SECRET_BYTES} bytes on a "
             "deployed instance: a verification key that short still lets anyone forge a session while "

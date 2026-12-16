@@ -585,7 +585,8 @@ sign-in handshakes, and only the API reads it: the workers and the migrations Jo
 is required. The API refuses to start when it is empty, whatever the environment, and on any deployed
 instance (`global.environment` staging or prod, or a public or API URL served over https, whatever
 `global.environment` says) when it is shorter than 32 bytes or is the default published in the
-repository. The error names the variable. Generate one with:
+repository. A personal installation (`TRANIBOR_ENV=personal`, served over http on its loopback door) is
+held to the same bound. The error names the variable. Generate one with:
 
 ```bash
 openssl rand -base64 48

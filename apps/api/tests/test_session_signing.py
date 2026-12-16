@@ -132,6 +132,28 @@ def test_a_development_instance_over_http_keeps_starting(monkeypatch: pytest.Mon
     check_session_secret(Settings(env="test", session_secret="short", dev_login_enabled=True))
 
 
+def test_a_personal_installation_over_http_is_bounded_too(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#2580: a personal installation is production (ADR 0242) but served over http on its loopback door,
+    where `deployed` is false. A bundle started by hand, or a `secrets.env` edited by the person, is held by
+    the API itself: a short secret, the published default and a short previous key are refused."""
+    import secrets
+
+    from tranibor_api.config import DEFAULT_SESSION_SECRET, Settings
+    from tranibor_api.security import check_session_secret
+
+    _env(monkeypatch)
+    personal: dict[str, Any] = {"env": "personal", "public_url": "http://127.0.0.1:8080"}
+    assert Settings(session_secret=LONG_SECRET, **personal).deployed is False, "the loopback door is http"
+    for secret in ("x" * 27, DEFAULT_SESSION_SECRET):
+        with pytest.raises(RuntimeError, match="TRANIBOR_SESSION_SECRET is the published default"):
+            check_session_secret(Settings(session_secret=secret, **personal))
+    with pytest.raises(RuntimeError, match="TRANIBOR_SESSION_SECRET_PREVIOUS"):
+        check_session_secret(
+            Settings(session_secret=LONG_SECRET, session_secret_previous="old-and-short", **personal)
+        )
+    check_session_secret(Settings(session_secret=secrets.token_urlsafe(48), **personal))
+
+
 def test_settings_without_a_session_secret_still_build_for_the_workers(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
