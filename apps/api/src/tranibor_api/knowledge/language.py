@@ -12,6 +12,11 @@ SQLite, the test database, has no text-search configurations. The in-process ran
 a few verb endings. They are not a stemmer: they are explicit, deterministic and good enough for the tests
 to prove that the language reaches the ranking. A stemmer's real behaviour is PostgreSQL's, and was not run
 where this was written (S93-04).
+
+Both backends ignore accents and read punctuation as a space, the way `fold` and `embeddings.words` do: on
+PostgreSQL the stored text goes through `folded_sql` before its configuration (#3084). Until then the query
+was folded and the stored text was not, so an accented word was found by neither spelling in a `simple`
+base, and `4412` did not find `ZX-4412` (the parser read `-4412` as one signed number).
 """
 
 from __future__ import annotations
@@ -72,6 +77,21 @@ def fold(text: str) -> str:
     return unicodedata.normalize("NFKD", text.lower()).encode("ascii", "ignore").decode("ascii")
 
 
+#: `fold` on PostgreSQL, for a text column before its text-search configuration reads it: NFKD, its combining
+#: marks dropped, every ASCII punctuation mark a space. Every function is IMMUTABLE, so a generated column can
+#: use it. The case is the configuration's (every dictionary lowers). The ranges are written as `\u` escapes
+#: of PostgreSQL's regular expressions, so the SQL holds no colon a bound parameter could be read from.
+FOLDED_SQL = (
+    r"regexp_replace(regexp_replace(normalize({column}, NFKD), '[\u0300-\u036f]', '', 'g'), "
+    r"'[\u0021-\u002f\u003a-\u0040\u005b-\u0060\u007b-\u007e]', ' ', 'g')"
+)
+
+
+def folded_sql(column: str) -> str:
+    """The SQL of a text column folded as `fold` folds a query (see `FOLDED_SQL`)."""
+    return FOLDED_SQL.format(column=column)
+
+
 def stem(word: str, language: str) -> str:
     """The light normal form of one folded word in a language (`simple`: the word itself)."""
     for rules in _RULES.get(language, ()):
@@ -96,5 +116,8 @@ def tokens(text: str, language: str = DEFAULT) -> list[str]:
 
 
 def query_terms(query: str) -> list[str]:
-    """The words of a query for a language's PostgreSQL configuration, sorted and without repeats."""
-    return sorted({word.lower() for word in _UNICODE_WORD.findall(query)})
+    """The words of a query for a language's PostgreSQL configuration, sorted and without repeats: each word
+    as written (the configuration's dictionary knows its accents) and folded, since `search_tsv_lang` holds
+    both forms of the text (`index.fill_language`)."""
+    written = {word.lower() for word in _UNICODE_WORD.findall(query)}
+    return sorted(written | {plain for word in written for plain in _WORD.findall(fold(word))})

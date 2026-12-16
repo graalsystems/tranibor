@@ -455,6 +455,49 @@ async def test_the_knowledge_migrations_go_down_and_up_again_over_data(
         await _clean()
 
 
+#: The revision that folds the stored text of the knowledge search (#3084), and the one before it.
+FOLDING, BEFORE_FOLDING = "5e1a9c3f7b20", "2c9e5a7f1b34"
+#: Which spellings of a French chunk's words its two text-search vectors match, in that order.
+SPELLINGS = tuple(
+    f"SELECT count(*) FROM knowledge_chunks WHERE id = 'k1' AND {column} @@ to_tsquery({config}, '{word}')"
+    for column, config, word in (
+        ("search_tsv", "'simple'", "éléments"),  # lang: fr-ok
+        ("search_tsv", "'simple'", "elements"),
+        ("search_tsv", "'simple'", "4412"),
+        ("search_tsv_lang", "'french'", "élément"),  # lang: fr-ok
+        ("search_tsv_lang", "'french'", "element"),
+    )
+)
+
+
+async def test_the_folding_migration_rebuilds_both_vectors_and_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#3084: the generated `search_tsv` is computed again over the folded text, and the `search_tsv_lang`
+    of a base of a language is refilled with the text as written and folded, as the migration job's role
+    under forced RLS; the downgrade gives back the vectors over the text as written."""
+    config = await _migrate_as_the_job(monkeypatch)
+    try:
+        await asyncio.to_thread(command.upgrade, config, BEFORE_FOLDING)
+        await _seed()
+        await _administer(
+            PG_URL,
+            "UPDATE knowledge_bases SET language = 'french' WHERE id = 'kb1'",
+            "UPDATE knowledge_chunks SET text = 'les éléments ZX-4412' WHERE id = 'k1'",  # lang: fr-ok
+            "UPDATE knowledge_chunks SET search_tsv_lang = to_tsvector('french', text) WHERE id = 'k1'",
+        )
+        assert await _fetch(*SPELLINGS) == [[(n,)] for n in (1, 0, 0, 1, 0)], "before: as written only"
+        await asyncio.to_thread(command.upgrade, config, FOLDING)
+        assert await _fetch(*SPELLINGS) == [[(n,)] for n in (0, 1, 1, 1, 1)], (
+            "`search_tsv` holds the folded words (the search folds its query too) and the number alone, "
+            "`search_tsv_lang` both spellings"
+        )
+        assert not await _postgres_only_missing(), "`search_tsv` and its GIN index are back"
+        await asyncio.to_thread(command.downgrade, config, BEFORE_FOLDING)
+        assert await _fetch(*SPELLINGS) == [[(n,)] for n in (1, 0, 0, 1, 0)], "the downgrade gives them back"
+        assert not await _postgres_only_missing()
+    finally:
+        await _clean()
+
+
 # ───────────────────────────── as the migration job (S40-22e) ─────────────────────────────
 #
 # The chart's Job migrates as the API's own role (`tests/charts/test_migration_hook.py`), under

@@ -34,7 +34,7 @@ from . import offload, okf
 from .chunking import chunk
 from .embeddings import Embedder, check_model_usage, cosine, embedding_model, get_embedder, words
 from .language import DEFAULT as DEFAULT_LANGUAGE
-from .language import config_of, query_terms
+from .language import config_of, folded_sql, query_terms
 from .language import tokens as tokenize
 
 logger = get_logger("choregos.knowledge.index")
@@ -48,6 +48,11 @@ EXCERPT = 600
 #: The longest a search waits for its query's embedding, in seconds, retries included. A search is
 #: part of a person's turn: past this it ranks by words alone (S63-112).
 QUERY_DEADLINE = 8.0
+#: `search_tsv_lang` of a base of a language (`fill_language`): its text as written and folded.
+LANGUAGE_TSV = (
+    "to_tsvector(CAST(:config AS regconfig), text) "
+    f"|| to_tsvector(CAST(:config AS regconfig), {folded_sql('text')})"
+)
 
 
 @dataclass
@@ -175,17 +180,17 @@ async def fill_language(
     session: AsyncSession, base: KnowledgeBase, *, document_id: str | None = None
 ) -> None:
     """Fills `search_tsv_lang` (PostgreSQL only) with the base's language configuration, for one document's
-    chunks or for the whole base; `simple` empties it. SQLite has no such column: its in-process ranking
-    reads the language from the base at search time, so a switch needs no refill there (S93-04)."""
+    chunks or for the whole base; `simple` empties it. The text is read twice, as written (the stemmer knows
+    the language's accents) and folded (#3084), so an accented word is found by both spellings. SQLite has no
+    such column: its in-process ranking reads the language from the base at search time, so a switch needs no
+    refill there (S93-04)."""
     if get_settings().is_sqlite:
         return
     where = "knowledge_base_id = :base" + (" AND document_id = :document" if document_id else "")
     arguments: dict[str, Any] = {"base": base.id, "config": config_of(base.language)}
     if document_id:
         arguments["document"] = document_id
-    expression = (
-        "NULL" if base.language == DEFAULT_LANGUAGE else "to_tsvector(CAST(:config AS regconfig), text)"
-    )
+    expression = "NULL" if base.language == DEFAULT_LANGUAGE else LANGUAGE_TSV
     statement = f"UPDATE knowledge_chunks SET search_tsv_lang = {expression} WHERE {where}"  # noqa: S608 - constants
     if base.language == DEFAULT_LANGUAGE:
         arguments.pop("config")
@@ -282,7 +287,9 @@ async def _full_text(
     of another language is matched verbatim AND through its language's configuration, and its rank is the
     sum of the two `ts_rank_cd` (S93-04): a chunk with the very word ranks above one with only a form of
     it, and a chunk with only a form of it is still found. Bases of different languages are asked one
-    group at a time and their candidates merged by that rank."""
+    group at a time and their candidates merged by that rank. "Verbatim" is word for word with the accents
+    and the punctuation folded on both sides, the query by `words` and the stored `search_tsv` by
+    `language.folded_sql` (#3084), as the in-process ranking does on SQLite."""
     terms = sorted(set(words(query)))
     if not terms:
         return []

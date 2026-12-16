@@ -2747,10 +2747,10 @@ Every refusal names the limit, the setting that moves it and, beyond it, the ext
 `english`, `german`, `spanish`, `italian`, `dutch`, `portuguese`; built-in bases only): a word is also
 found by its stem and still verbatim; changing it refills the stems of the documents already indexed, in the
 background, without cutting or embedding them again. On PostgreSQL the stems come from PostgreSQL's own
-text-search configuration of the language, kept in a second column, `search_tsv_lang`, and the text is
-matched with its accents as written (an accent-less spelling does not find an accented word there, and a
-`simple` base does not find one by either spelling); on SQLite, the stems come from a light per-language rule
-that also folds accents.
+text-search configuration of the language, kept in a second column, `search_tsv_lang`; on SQLite, from a
+light per-language rule. On both, a search ignores accents and reads punctuation as a space: an accented word
+is found by either spelling, and `4412` finds `ZX-4412` (#3084; on PostgreSQL the stored text is folded the
+way the query is, and `search_tsv_lang` holds the text both as written and folded).
 
 An upload (Word, PowerPoint, Excel, PDF, HTML, markdown, text, and structured text: YAML (`.yaml`,
 `.yml`), JSON, TOML; 20 MiB by default,
