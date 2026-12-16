@@ -1269,6 +1269,10 @@ the gateway to have written the turn's spend (LiteLLM writes it in batches, afte
 between two reads. The wait is off the answer; the turn is booked once it shows, and the turn's key is revoked
 after. Past the timeout the loop's own token count is booked and the turn's `turn.ended` event says `estimated`
 ([ADR 0289](adr/0289-a-discussion-turns-spend-is-read-back-once-the-gateway-has-written-it.md)).
+A run's spend is read back the same way, by the orchestrator's `collect_spend`, when its runner counted the run's
+tokens: `TRANIBOR_RUN_SPEND_READBACK_TIMEOUT_S` (30 by default; 0 reads once) and
+`TRANIBOR_RUN_SPEND_READBACK_STEP_S` (1.5 by default), set on the orchestrator. Past the timeout the runner's own
+count is booked, at the gateway's listed prices, and the run's tokens say `estimated` (#3069).
 
 `TRANIBOR_ASK_PERSON_LISTING_TIMEOUT_S` (3 by default) bounds one `tools/list` that Ask makes as a person, for
 a connector that declares `lists_per_person`; past it Ask offers the person's last good listing under 24 h old,

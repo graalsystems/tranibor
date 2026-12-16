@@ -182,6 +182,12 @@ class OrchestratorSettings(BaseSettings):
     log_level: str = "INFO"
     log_json: bool = True
     fx_usd_eur: float = 0.92
+    #: How long `collect_spend` waits for the gateway to have written a run's calls, when its runner counted
+    #: tokens (LiteLLM writes its spend logs in batches, a little after the call), in seconds; 0 reads once
+    #: (#3069, ADR 0289 applied to runs). Past it, the runner's own count is booked, marked `estimated`.
+    run_spend_readback_timeout_s: float = 30.0
+    #: The pause between two reads of the run key's spend while `collect_spend` waits, in seconds.
+    run_spend_readback_step_s: float = 1.5
     history_size_threshold: int = 20_000
     #: A branch's diff is kept inline, so it is bounded far lower than a file (ADR 0129 §8).
     artifact_diff_max_bytes: int = 1024 * 1024
