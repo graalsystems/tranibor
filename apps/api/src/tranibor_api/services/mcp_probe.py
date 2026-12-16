@@ -372,6 +372,39 @@ async def probe(url: str, settings: Settings, *, timeout_s: float = 15) -> Probe
     )
 
 
+@dataclass(frozen=True, slots=True)
+class Listing:
+    """What a server answered to `initialize` and `tools/list` sent with ONE given credential (S63-131).
+
+    `refused`: an HTTP 401 or 403, or a JSON-RPC error. `status` is that HTTP status or JSON-RPC code, and
+    `tools` how many it listed otherwise."""
+
+    refused: bool
+    status: int | None
+    tools: int = 0
+
+
+async def list_tools_with(url: str, settings: Settings, *, token: str = "", timeout_s: float = 10) -> Listing:
+    """Lists the tools of the server at `url` sending `token` as its bearer (none when empty), and nothing
+    else: no `tools/call`, no discovery of a sign-in. A server that cannot be asked (network, timeout, a 5xx,
+    another HTTP error, an unreadable answer) is `ProbeFailure`: it says nothing of its rights."""
+    mcp = McpClient(
+        url, token=token, transport=_transport(settings), timeout_s=timeout_s, user_agent="Tranibor-probe"
+    )
+    try:
+        listed = await mcp.list_tools()
+    except EgressRefusedError as refusal:
+        raise EgressNeeded(refusal) from None
+    except McpError as refused:
+        code = refused.code
+        if code in (401, 403) or (isinstance(code, int) and code < 0):
+            return Listing(True, code)
+        raise ProbeFailure(f"the server did not answer as an MCP server: {refused}") from refused
+    except httpx.HTTPError as exc:
+        raise ProbeFailure(f"the server is unreachable ({type(exc).__name__})") from exc
+    return Listing(False, 200, len(listed))
+
+
 async def _refused(
     url: str,
     mcp: McpClient,

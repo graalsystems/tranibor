@@ -116,6 +116,24 @@ describe("the badge in the top bar", () => {
     expect(link).not.toHaveTextContent("Research a question");
   });
 
+  it("says a connector write's pending line in French and keeps the mark of a restricted draft (S63-126)", async () => {
+    mocks.waiting.mockResolvedValue({
+      count: 1,
+      items: [
+        item({
+          kind: "proposal", source: "conversation_action", id: "w1", what: 'crm: createIssue({"title": "x"})', open_path: "/ask/c1",
+          what_phrase: { key: "title.write.create", params: { object: "issue" }, marked: true },
+        }),
+      ],
+    });
+    window.localStorage.setItem(LOCALE_KEY, "fr");
+    wrap(<WaitingBadge org="northwind" />);
+    fireEvent.click(await screen.findByRole("button"));
+    const link = await screen.findByRole("link", { name: /Créer issue/ }); // lang: fr-ok
+    expect(link).toHaveTextContent("Créer issue [Rédigé après la lecture de contenu restreint]"); // lang: fr-ok
+    expect(link).not.toHaveTextContent("createIssue");
+  });
+
   it("closes its popover when an item is chosen: the top bar outlives the navigation", async () => {
     wrap(<WaitingBadge org="northwind" />);
     fireEvent.click(await screen.findByRole("button", { name: en["ask.home.needsOkCount"].replace("{count}", "4") }));

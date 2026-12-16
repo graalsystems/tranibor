@@ -35,6 +35,44 @@ class Fixture:
     adapters: Any
 
 
+async def project_notices(project_id: str | None) -> list[Any]:
+    """The notices queued for a project (ADR 0294 §8), oldest first; `None`: the organisation's own."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import PlaceNotice
+    from tranibor_api.db.session import session_scope
+
+    whose = PlaceNotice.project_id == project_id if project_id else PlaceNotice.project_id.is_(None)
+    query = select(PlaceNotice).where(whose).order_by(PlaceNotice.created_at, PlaceNotice.next_attempt_at)
+    async with session_scope(orgs="*") as session:
+        return list((await session.execute(query)).scalars())
+
+
+async def with_a_notifier(project_id: str) -> None:
+    """Give the scene's project a `notify` connector: without one, its notices are kept and reach nobody."""
+    from tranibor_api.db.models import Connector
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        session.add(Connector(project_id=project_id, kind="notify", type="fake", config={}))
+
+
+async def with_an_organisation_destination() -> None:
+    """Give the organisation a destination that takes its own events."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import Organization
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        for organisation in (await session.execute(select(Organization))).scalars():
+            organisation.settings = {
+                **(organisation.settings or {}),
+                "notices": {
+                    "destinations": [{"name": "ops", "connector": "relay", "target": {}}],
+                    "rules": [{"events": ["*"], "to": ["ops"]}],
+                },
+            }
+
+
 #: `TRANIBOR_TEST_ORCH_ON_POSTGRES=1` (with `TRANIBOR_TEST_DATABASE_URL`) runs the orchestrator
 #: suite's `setup` on a real PostgreSQL (S27-11: the reservation lock is an advisory lock there, which
 #: SQLite cannot exercise). The schema is migrated by Alembic and the suite connects as a non-superuser

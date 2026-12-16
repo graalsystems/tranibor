@@ -6,11 +6,12 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 from tranibor_contracts import Effort
 
 from .base import Dto, PageMeta, absent
 from .conversation_actions import Phrase
+from .tickets import ContextBreakdownDto
 
 SLUG = r"^[a-z0-9][a-z0-9-]{0,62}$"
 
@@ -64,15 +65,23 @@ class AgentTurnUsage(Dto):
 
     #: The model the conversation calls (its profile or alias, as the gateway knows it).
     model: str | None = None
-    #: The provider's model the gateway reported for the turn, when it said one.
+    #: The provider's model behind it: the catalogue's `provider_model`, else what the gateway reported.
     provider_model: str | None = None
+    #: The prompt tokens of every call of the turn, added up; of them, the cache's reads and writes (S63-140,
+    #: null on a turn that predates them).
     input_tokens: int = 0
+    cache_read_tokens: int | None = None
+    cache_write_tokens: int | None = None
     output_tokens: int = 0
+    model_calls: int | None = None
     tool_calls: int = 0
     #: The turn's spend as the gateway booked it; null when it could not be read back.
     cost_usd: float | None = None
     #: From the turn's start to its settlement, in seconds.
     duration_s: float | None = None
+    #: What filled the context at the turn's last measured call (ADR 0141): read from the journal's
+    #: `context.breakdown` rows, never written in `turn.usage`.
+    context: ContextBreakdownDto | None = None
 
 
 class AgentCitation(BaseModel):
@@ -92,6 +101,8 @@ class AgentPendingAction(Dto):
     id: str
     summary: str
     confirm_url: str
+    #: The proposal in plain English, without JSON or slugs (S63-126): what the MCP door tells the person.
+    title: str | None = Field(default=None, exclude_if=absent)
 
 
 class AgentMissingAccount(Dto):
@@ -184,6 +195,13 @@ class AgentResponse(Dto):
     #: The numbered sources the turn read (S63-52): `[n]` in the text is `sources[n - 1]`. `citations` stays.
     sources: list[AgentSource] = Field(default_factory=list)
     reach: AgentReach = Field(default_factory=AgentReach)
+    #: What the loop summed from its calls' `usage`, cache keys included (ADR 0289): never on the wire, kept
+    #: for the settlement of a turn whose gateway has not written its spend yet.
+    _measured: dict[str, int] = PrivateAttr(default_factory=dict)
+
+    @property
+    def measured(self) -> dict[str, int]:
+        return self._measured
 
 
 class AgentDelta(Dto):
@@ -300,6 +318,22 @@ class ConversationReport(Dto):
     link: str
 
 
+class MessageArtifact(Dto):
+    """A version of an artifact an answer's turn wrote (S95-03, ADR 0295 §5): where to read it, never its
+    content."""
+
+    #: The artifact's id: `GET /artifacts/{id}`.
+    id: str
+    #: The name the discussion knows it by, and the title the person reads.
+    name: str
+    title: str | None = None
+    #: The version this answer wrote; the artifact may have later ones.
+    version: int
+    layout: Literal["document", "slides", "sheet", "page", "diagram"] | None = None
+    #: Whether that version is restricted (S95-05, ADR 0295 §10): written after a restricted read.
+    restricted: bool = False
+
+
 class ConversationMessage(Dto):
     #: `note`: a line the platform wrote (a work item the discussion started moved, S63-65), shown apart.
     role: Literal["user", "assistant", "note"]
@@ -315,6 +349,9 @@ class ConversationMessage(Dto):
     reach: AgentReach | None = None
     #: The requests this answer left a draft for (S63-64): the console shows each under the decision bar.
     decisions: list[AgentDecision] = Field(default_factory=list)
+    #: The artifacts this answer's turn wrote (S95-03, ADR 0295 §5), at the version it wrote, those that still
+    #: exist; `GET /artifacts/{id}` lists the versions, `…/versions/{n}/export` serves each as a file.
+    artifacts: list[MessageArtifact] = Field(default_factory=list)
     #: On the notice a finished task posted (S63-78): its report, read from the quoted message the transcript
     #: itself leaves out. Null on every other message.
     report: ConversationReport | None = None
@@ -402,7 +439,10 @@ class ConversationSource(Dto):
     """One MCP server Ask may use in a discussion, as the person's own (S63-118, ADR 0277)."""
 
     connector: str
+    #: The name people read (ADR 0292): the organisation's own, else its server's title, else `connector`.
     title: str
+    #: Where the person opens the application behind the source (ADR 0292), when there is an address.
+    website_url: str | None = None
     #: How Ask calls it for this person.
     identity: Literal["user_exchange", "user_consent"]
     #: `ready`; `connect` (no account yet, or the sign-in no longer reaches it); `reconnect` (an account whose

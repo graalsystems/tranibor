@@ -49,6 +49,10 @@ class LoopTool:
     name: str
     description: str
     parameters: dict[str, Any]
+    #: How stable the tool is from one call to the next, 0 the most (ADR 0283): the list is sorted by
+    #: (tier, name) and the prompt cache's breakpoints sit at the end of the first tiers, so a tool that
+    #: changes goes in a higher tier and never invalidates the prefix before it.
+    tier: int = 0
 
     def spec(self) -> dict[str, Any]:
         return {
@@ -81,6 +85,10 @@ class LoopRequest:
     max_output_tokens: int | None = None
     tool_choice: Literal["auto", "required", "none"] = "auto"
     response_format: Literal["text", "json_object"] = "text"
+    #: Marks the last message of the history as a cache breakpoint: for a caller whose next call sends the
+    #: same history again (a conversation's turns). Off for a one-shot call, which would pay a cache write
+    #: for nothing.
+    cache_history: bool = False
 
     def body(self, messages: list[dict[str, Any]], tools: list[LoopTool]) -> dict[str, Any]:
         body: dict[str, Any] = {"model": self.model, "messages": messages}
@@ -90,7 +98,9 @@ class LoopRequest:
         body["max_tokens"] = self.max_output_tokens or DEFAULT_MAX_OUTPUT_TOKENS
         if self.response_format == "json_object":
             body["response_format"] = {"type": "json_object"}
-        return with_prompt_cache(body)
+        return with_prompt_cache(
+            body, tiers={tool.name: tool.tier for tool in tools}, cache_history=self.cache_history
+        )
 
 
 async def run_loop(  # noqa: PLR0913 - the loop and its four hooks
@@ -106,8 +116,8 @@ async def run_loop(  # noqa: PLR0913 - the loop and its four hooks
     on_call: OnCall | None = None,
 ) -> LoopOutcome:
     """Runs the model on `messages` (extended in place) until it answers, `stop_when` holds, or it has
-    used `request.max_turns` model calls."""
-    offered = {tool.name for tool in tools}
+    used `request.max_turns` model calls. `tools` is read again before each call: `call_tool` may extend it in
+    place, and what it adds is offered from the next call on (ADR 0296)."""
     outcome = LoopOutcome(status="max_turns")
 
     async def emit(type_: str, payload: dict[str, Any]) -> None:
@@ -115,6 +125,7 @@ async def run_loop(  # noqa: PLR0913 - the loop and its four hooks
             await on_event(type_, payload)
 
     while outcome.turns < request.max_turns:
+        offered = {tool.name for tool in tools}
         body = request.body(messages, tools)
         answer = await complete(body)
         outcome.turns += 1
@@ -123,6 +134,10 @@ async def run_loop(  # noqa: PLR0913 - the loop and its four hooks
         for key, value in usage.items():
             if isinstance(value, int):
                 outcome.usage[key] = outcome.usage.get(key, 0) + value
+        # OpenAI's (and LiteLLM's normalised) cache read sits one level down: kept flat as `cached_tokens`.
+        details = usage.get("prompt_tokens_details")
+        if isinstance(details, dict) and isinstance(details.get("cached_tokens"), int):
+            outcome.usage["cached_tokens"] = outcome.usage.get("cached_tokens", 0) + details["cached_tokens"]
         reported = usage.get("prompt_tokens")
         outcome.prompt_tokens.append(reported if isinstance(reported, int) else None)
         if on_call is not None:

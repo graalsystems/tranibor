@@ -96,4 +96,5 @@ async def get_procedure(
         fields=dict(proc.front.fields),
         vendor_docs=[VendorDocDto(title=d.title, url=d.url) for d in proc.front.vendor_docs],
         origin=proc.origin,
+        docs_page=core.docs_page(proc),
     )

@@ -31,7 +31,10 @@ SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
                 "repo": {
                     "type": "string",
                     "format": "github-repo",
-                    "description": "owner/repo, picked among the repositories the App can see",
+                    "description": "owner/repo, picked among the repositories the App can see; blank: the "
+                    "project's",
+                    "x-from-project": "delivery.repo.url",
+                    "x-covers": "delivery.repositories",
                 },
                 "merge_queue": {"type": "boolean", "default": True},
                 "merge_method": {
@@ -40,9 +43,9 @@ SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
                     "default": "SQUASH",
                 },
             },
-            ("repo",),
         ),
         github_repository="repo",
+        from_the_start=True,
     ),
     ("scm", "gitlab"): ConnectorTypeSpec(
         "GitLab",
@@ -178,7 +181,9 @@ SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
                 "repo": {
                     "type": "string",
                     "format": "github-repo",
-                    "description": "owner/repo, picked among the repositories the App can see",
+                    "description": "owner/repo, picked among the repositories the App can see; blank: the "
+                    "project's",
+                    "x-from-project": "delivery.repo.url",
                 },
                 "workflow": {
                     "type": "string",
@@ -191,21 +196,41 @@ SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
                 },
                 "api_url": {"type": "string", "default": "https://api.github.com"},
             },
-            ("repo",),
         ),
         github_repository="repo",
     ),
     ("cd", "argocd"): ConnectorTypeSpec(
-        "Argo CD + Rollouts",
+        "Argo CD + Rollouts, for a release train (deprecated: deploy with the plugin gitops-argocd)",
         ("cd",),
         _object_schema(
             {
-                "gitops_repo": _TEXT,
-                "base_url": _TEXT,
-                "app_pattern": {"type": "string", "default": "{app}-{env}"},
-                "path_prefix": {"type": "string", "default": "apps"},
+                "base_url": {
+                    "type": "string",
+                    "title": "Argo CD address",
+                    "description": "what you type in the browser to open Argo CD, without a path: "
+                    "https://argocd.example.com",
+                },
+                "gitops_repo": {
+                    "type": "string",
+                    "title": "GitOps repository",
+                    "description": "owner/repo of the GitOps repository; blank: the project's",
+                    "x-from-project": "delivery.gitops.repo_url",
+                },
+                "path_prefix": {
+                    "type": "string",
+                    "title": "Applications directory",
+                    "default": "apps",
+                    "description": "the directory of the GitOps repository that holds one folder per "
+                    "application; blank: apps",
+                },
+                "app_pattern": {
+                    "type": "string",
+                    "title": "Application name pattern",
+                    "default": "{app}-{env}",
+                    "description": "leave it blank: not read yet, applications are looked up under the names "
+                    "the project lists",
+                },
             },
-            ("gitops_repo",),
         ),
         ("token",),
         # Argo CD writes its promotions to the GitOps repository through the App (`cd/argocd.py`).

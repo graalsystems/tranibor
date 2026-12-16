@@ -13,8 +13,8 @@ reads no database and calls nothing.
   An item nobody accepted has no work owner, and no person's runner takes its run, whatever the policy says.
 - **A project that is not a personal space needs the organisation's switch** (ADR 0248 §6, ADR 0264 §2): a
   run there is a subscription run, and the subscription serves such a project only where the organisation
-  turned `project_subscriptions` on (`tranibor_core.project_subscriptions_switch`; off by default, and not
-  offered before the legal reading ADR 0248 §7 owes). While it is off `required` refuses
+  turned `project_subscriptions` on (`tranibor_core.project_subscriptions_switch`; off by default, its
+  administrator's to turn on, ADR 0303 §3). While it is off `required` refuses
   (`project_subscriptions_off`) and `preferred` stays on the platform, as for any other obstacle.
 - **`required`** takes the work owner's runner or nothing. No work owner, no runner (or a revoked one), a
   policy whose credentials leave out the subscription, a step a person's machine cannot honour: refused,
@@ -24,6 +24,12 @@ reads no database and calls nothing.
   `prefer_wait_minutes` at most; otherwise the platform. The platform runs on the organisation's gateway: a
   policy that lists only the subscription is refused rather than run on another credential.
 - **`never`** is the platform, on the gateway.
+- **On the platform, the work owner's own choice comes before the gateway** (ADR 0303 §2): a person who lent
+  their subscription to the platform's executors (ADR 0297) says in their account where it serves
+  (`tranibor_core.lent_choice`), and no project's policy has to list it. Nothing else stands in for that
+  choice, and it stands in for nothing: the organisation's switch, the deny lists and the masking its ceiling
+  requires keep the run on the gateway. An account that stopped a run is left alone for a while where its
+  person chose the gateway instead (`lent_at_rest`).
 - **In phase A a runner takes subscription runs only, in docker mode or, by name, native** (ADR 0262 §9, §10):
   the mode follows what the runner announced; a native run is placed only under
   `sandbox.personal_runner.native: accepted` (`native_not_accepted` otherwise) and journals the opt-out
@@ -47,14 +53,16 @@ owner, never from the environment's name.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Final
 
 from tranibor_contracts.enums import OutpostStatus, RunCredential, SubscriptionProvider
 from tranibor_contracts.policy import PersonalRunnerPolicy
 
+from .lent_choice import LentAccounts
 from .network import covered
 from .production import is_personal
+from .project_subscriptions_switch import EVERY_PROJECT, OrgProjectSubscriptions
 
 #: Where a run executes (`runs.executed_at`, the contract's `Run.executed_at`).
 PLATFORM: Final = "platform"
@@ -86,8 +94,26 @@ GATEWAY_NOT_LISTED: Final = "gateway_not_listed"
 PROVIDER_HOST_DENIED: Final = "provider_host_denied"
 NATIVE_NOT_ACCEPTED: Final = "native_not_accepted"
 
+#: Why a run that stays on the platform is not placed on its work owner's lent subscription (ADR 0297 §1):
+#: the person lent none for the step's provider in this organisation.
+NO_LENT_SUBSCRIPTION: Final = "no_lent_subscription"
+#: They lent one and did not choose it for this project (ADR 0303 §2).
+LENT_NOT_FOR_THIS_PROJECT: Final = "lent_not_for_this_project"
+#: It stopped a run (signed out, at its limit) and its person chose the organisation's gateway then (§4).
+LENT_AT_REST: Final = "lent_at_rest"
+#: The plan is as full as its person lets the runs make it, until its window is reset (ADR 0304 §3).
+LENT_RESERVED: Final = "lent_reserved"
+#: The step's model is not one its provider serves: the gateway can route it, the vendor's CLI cannot (§2).
+LENT_MODEL_NOT_SERVED: Final = "lent_model_not_served"
+#: The policy has another backend review the code, which a subscription's one vendor cannot give (§2).
+LENT_REVIEWS_ITS_OWN: Final = "lent_reviews_its_own"
+
 #: Why `start_run` refused a run that would start somewhere else than where it was placed.
 SUBSCRIPTION_NEEDS_PERSONAL_RUNNER: Final = "subscription_needs_personal_runner"
+#: A run recorded on the platform, on its work owner's lent subscription, where the deployment no longer
+#: serves one, or whose owner withdrew it since (ADR 0297 §4, §3): it starts on nothing else.
+LENT_SUBSCRIPTIONS_OFF: Final = "lent_subscriptions_off"
+LENT_SUBSCRIPTION_WITHDRAWN: Final = "lent_subscription_withdrawn"
 PLACED_ON_THE_PLATFORM: Final = "placed_on_the_platform"
 #: A job step is recorded on the platform and the executor here only offers runs to a person's runner.
 A_JOB_HAS_NO_PLATFORM_EXECUTOR: Final = "a_job_has_no_platform_executor"
@@ -166,6 +192,16 @@ class RunFacts:
     hosted: bool = False
     #: The policy's `sandbox.llm_security_analyzer` (ADR 0084).
     llm_guard: bool = False
+    #: The gateway masks secrets, or masks or blocks personal data, in this project's calls
+    #: (`policy_ceiling.guards_model_calls`); read for a lent subscription.
+    guarded_calls: bool = False
+    #: The organisation's ceiling requires it (`policy_ceiling.requires_guarded_calls`): no choice of the
+    #: person's, nor the organisation's own switch, lifts it for a lent subscription (ADR 0303 §3).
+    guard_required: bool = False
+    #: Why the step's model cannot run on a subscription of its provider; None when it can.
+    lent_model_refusal: str | None = None
+    #: A review the policy wants from another backend than the one that wrote the code, which is this one.
+    reviews_its_own: bool = False
     #: The run's deny list: the instance's, the organisation's ceiling and the project's, merged
     #: (`EffectiveNetwork.deny`). A subscription whose provider's host it covers is refused (ADR 0264 §9).
     denied_hosts: tuple[str, ...] = ()
@@ -231,6 +267,11 @@ class Placement:
     @property
     def subscription(self) -> bool:
         return self.credential is RunCredential.SUBSCRIPTION
+
+    @property
+    def lent(self) -> bool:
+        """On the platform's executor, on its work owner's lent subscription (ADR 0297)."""
+        return self.subscription and self.executed_at == PLATFORM
 
     def journal(self) -> dict[str, Any]:
         """The run's `placement.decided` line (ADR 0262 §7's `run.placement`): what was decided and why, no
@@ -308,6 +349,13 @@ def denied_provider_hosts(facts: RunFacts) -> list[tuple[str, str]]:
 def not_for_a_runner(facts: RunFacts) -> list[str]:
     """What keeps the step off a person's runner, each naming the field or the step that asks it: empty
     when a runner can run it on its owner's subscription."""
+    return not_for_a_subscription(facts, on_a_runner=True)
+
+
+def not_for_a_subscription(facts: RunFacts, *, on_a_runner: bool) -> list[str]:
+    """What keeps the step off a person's subscription, at their runner or, lent, on the platform
+    (`on_a_runner` false, ADR 0297 §1): the same reasons, without the runtime class, which a platform pod
+    has and a person's machine has not."""
     reasons: list[str] = []
     if facts.remote:
         reasons.append("an A2A step calls its remote agent from the platform (ADR 0062)")
@@ -325,7 +373,7 @@ def not_for_a_runner(facts: RunFacts) -> list[str]:
                 f"the `{provider.value}` provider is refused until a record decides how its sign-in may be "
                 "used (ADR 0264 §12)"
             )
-    if facts.runtime in RUNTIMES_NOT_ON_A_RUNNER:
+    if on_a_runner and facts.runtime in RUNTIMES_NOT_ON_A_RUNNER:
         reasons.append(
             f"`sandbox.runtime` is `{facts.runtime}`: a person's machine has no such runtime class "
             "(ADR 0262 §10)"
@@ -415,6 +463,123 @@ def _obstacles(
     return found
 
 
+def _subscription_first(policy: RunnerPolicy) -> bool:
+    """The policy lists `subscription`, and before `gateway` when it lists both: a run that stays on the
+    platform says then why it is not on its work owner's lent subscription, even when they lent none. It
+    decides no more than that: the person's own choice places the run (ADR 0303 §2, amending ADR 0297 §1)."""
+    listed = policy.credential
+    if _SUBSCRIPTION not in listed:
+        return False
+    return _GATEWAY not in listed or listed.index(_SUBSCRIPTION) < listed.index(_GATEWAY)
+
+
+def _lent_obstacles(
+    work_owner: str | None,
+    owner_name: str,
+    facts: RunFacts,
+    shared: bool,
+    project_subscriptions: OrgProjectSubscriptions | None,
+    lent: LentAccounts,
+) -> list[tuple[str, str]]:
+    """What stands between a run that stays on the platform and its work owner's lent subscription, in the
+    order a person fixes it (ADR 0297 §1, ADR 0303 §2-§4)."""
+    found: list[tuple[str, str]] = []
+    if work_owner is None:
+        found.append(
+            (
+                NO_WORK_OWNER,
+                "the run has no work owner, and a lent subscription serves its own person's runs only "
+                "(ADR 0297 §2)",
+            )
+        )
+    if shared and not project_subscriptions:
+        found.append(
+            (
+                PROJECT_SUBSCRIPTIONS_OFF,
+                "a person's subscription serves a project that is not a personal space only under the "
+                "organisation's switch `project_subscriptions`, which is off (ADR 0264 §2, ADR 0248 §6)",
+            )
+        )
+    # What the project's policy has the gateway mask or block yields to the person's choice in their own
+    # space, and to the organisation's `every_project` in a project; what its ceiling requires, to nothing.
+    accepted = not shared or project_subscriptions == EVERY_PROJECT
+    masked = facts.guarded_calls and (facts.guard_required or not accepted)
+    reasons = not_for_a_subscription(replace(facts, llm_guard=False), on_a_runner=False)
+    if masked:
+        reasons.append(_masked_on_the_gateway(facts))
+    if reasons:
+        found.append((NOT_FOR_A_RUNNER, "; ".join(reasons)))
+    provider = provider_of(facts.backend)
+    if facts.lent_model_refusal is not None:
+        found.append((LENT_MODEL_NOT_SERVED, facts.lent_model_refusal))
+    if facts.reviews_its_own:
+        found.append(
+            (
+                LENT_REVIEWS_ITS_OWN,
+                f"the policy has another backend than `{facts.backend}` review what `{facts.backend}` wrote "
+                "(`review.cross_backend`), and a subscription is one vendor's",
+            )
+        )
+    choice = lent.choices.get(provider.value) if provider is not None else None
+    if work_owner is not None and provider is not None and choice is None:
+        found.append(
+            (
+                NO_LENT_SUBSCRIPTION,
+                f"{owner_name} lent no `{provider.value}` subscription to the platform in this "
+                'organisation (their account, "My AI accounts")',
+            )
+        )
+    if choice is not None and not choice.covers(lent.project_id, shared=shared):
+        found.append(
+            (
+                LENT_NOT_FOR_THIS_PROJECT,
+                f"{owner_name} did not choose their subscription for this project (their account, "
+                '"My AI accounts")',
+            )
+        )
+    if choice is not None and choice.resting(lent.now):
+        found.append(
+            (
+                LENT_AT_REST,
+                f"{owner_name}'s subscription stopped a run (`{choice.stopped_reason}`), and they chose the "
+                "organisation's gateway until it answers again",
+            )
+        )
+    if choice is not None and choice.reserved(lent.now) is not None:  # no figure: the project reads this
+        found.append(
+            (
+                LENT_RESERVED,
+                f"{owner_name} keeps what is left of their plan for themselves until it is reset, which "
+                "their account says (My AI accounts)",
+            )
+        )
+    denied = denied_provider_hosts(facts)
+    if denied:
+        hosts = ", ".join(f"`{host}` (denied by `{pattern}`)" for host, pattern in denied)
+        found.append(
+            (
+                PROVIDER_HOST_DENIED,
+                f"the provider's host {hosts} is in the run's deny list: a run on a person's subscription "
+                "reaches its provider itself, and a deny list wins over it (ADR 0264 §9)",
+            )
+        )
+    return found
+
+
+def _masked_on_the_gateway(facts: RunFacts) -> str:
+    """Why a project that masks secrets keeps its runs off a lent subscription, and who can change it."""
+    why = (
+        "the project masks secrets (`sandbox.llm_security_analyzer`, ADR 0084) or guards personal data "
+        "(`content.pii`, ADR 0257) on the gateway's path, which a subscription run's model calls do not cross"
+    )
+    if facts.guard_required:
+        return f"{why}, and the organisation's policy ceiling requires it"
+    return (
+        f"{why}; the organisation's administrator decides whether a person's subscription serves such a "
+        "project (`project_subscriptions: every_project`)"
+    )
+
+
 def _said(obstacles: list[tuple[str, str]]) -> str:
     return "; ".join(f"`{code}`: {why}" for code, why in obstacles)
 
@@ -427,27 +592,48 @@ def decide(
     runner: RunnerSeen | None,
     facts: RunFacts,
     shared: bool = False,
-    project_subscriptions: bool = False,
+    project_subscriptions: OrgProjectSubscriptions | None = None,
+    lent: LentAccounts | None = None,
 ) -> Placement:
     """The run's place. `shared`: the project is not a personal space, so its subscription runs need the
-    organisation's switch (`project_subscriptions`). `PlacementRefused` when it has none:
-    never the platform for a run that `required` a runner,
-    never a credential the policy does not list. See the module."""
+    organisation's switch (`project_subscriptions`, its choice of projects). `lent`: what the work owner lent
+    to the platform's executors and chose for it (ADR 0297, ADR 0303 §2); None where the deployment serves
+    none, and nothing is then read or said of a lent subscription: every run is placed as it was before.
+    `PlacementRefused` when it has no place: never the platform for a run that `required` a runner, never a
+    credential the policy does not list, but for the subscription its own person chose. See the module."""
 
     def on_the_platform(why: str, passed_over: tuple[str, ...] = ()) -> Placement:
+        not_lent = ""
+        provider = provider_of(facts.backend)
+        lent_one = lent is not None and provider is not None and provider.value in lent.choices
+        if lent is not None and (lent_one or _subscription_first(policy)):
+            obstacles = _lent_obstacles(work_owner, owner_name, facts, shared, project_subscriptions, lent)
+            if not obstacles:
+                return Placement(
+                    executed_at=PLATFORM,
+                    credential=RunCredential.SUBSCRIPTION,
+                    work_owner_user_id=work_owner,
+                    policy=policy.placement,
+                    why=f"{why}; on the platform, on {owner_name}'s own subscription, which they lent to it",
+                    provider=provider,
+                    passed_over=passed_over,
+                )
+            not_lent = f"; not on a lent subscription: {_said(obstacles)}"
+            passed_over = (*passed_over, *(code for code, _ in obstacles if code not in passed_over))
         if _GATEWAY not in policy.credential:
             raise PlacementRefused(
                 GATEWAY_NOT_LISTED,
                 f"`{GATEWAY_NOT_LISTED}`: {why}, and the platform runs a run on the organisation's "
                 "gateway, which `sandbox.personal_runner.credential` does not list; a subscription is used "
-                "on the work owner's own runner only (ADR 0264 §2)",
+                "on the work owner's own runner, or on the platform when they lent it (ADR 0264 §2, "
+                f"ADR 0297){not_lent}",
             )
         return Placement(
             executed_at=PLATFORM,
             credential=RunCredential.GATEWAY,
             work_owner_user_id=work_owner,
             policy=policy.placement,
-            why=why,
+            why=f"{why}{not_lent}",
             passed_over=passed_over,
         )
 
@@ -463,7 +649,9 @@ def decide(
         )
     if policy.placement not in {PREFERRED, REQUIRED}:
         return on_the_platform("`sandbox.personal_runner.placement` is `never`")
-    obstacles = _obstacles(policy, work_owner, owner_name, runner, facts, shared, project_subscriptions)
+    obstacles = _obstacles(
+        policy, work_owner, owner_name, runner, facts, shared, project_subscriptions is not None
+    )
     if obstacles:
         if policy.placement == REQUIRED:
             code = obstacles[0][0]
@@ -500,7 +688,10 @@ def refusal_at_start(
     ADR 0262 §4). `job`: a deterministic job step, recorded on the platform, with no model or credential
     for a runner to honour: with such an executor it has nowhere to start (a personal installation's executor
     is the outpost's alone, ADR 0242 §6). A run placed before placement was recorded is not judged."""
-    on_a_runner = outpost_of(executed_at) is not None or credential == _SUBSCRIPTION
+    # A subscription run recorded with no place is one placed before places were recorded: on a runner.
+    on_a_runner = outpost_of(executed_at) is not None or (
+        credential == _SUBSCRIPTION and executed_at != PLATFORM
+    )
     if on_a_runner and not claims:
         return (
             SUBSCRIPTION_NEEDS_PERSONAL_RUNNER,
@@ -518,7 +709,8 @@ def refusal_at_start(
     if executed_at == PLATFORM and claims:
         return (
             PLACED_ON_THE_PLATFORM,
-            "the run was placed on the platform, on the organisation's gateway, and the executor that "
+            "the run was placed on the platform, on the organisation's gateway or on a subscription its "
+            "work owner lent to the platform, and the executor that "
             "would take it here offers runs to a person's runner, which runs them on that person's "
             "subscription: it is not offered there instead",
         )
@@ -531,11 +723,19 @@ __all__ = [
     "DOCKER",
     "GATEWAY_NOT_LISTED",
     "ISOLATION_OF_MODE",
+    "LENT_AT_REST",
+    "LENT_MODEL_NOT_SERVED",
+    "LENT_NOT_FOR_THIS_PROJECT",
+    "LENT_RESERVED",
+    "LENT_REVIEWS_ITS_OWN",
+    "LENT_SUBSCRIPTIONS_OFF",
+    "LENT_SUBSCRIPTION_WITHDRAWN",
     "NATIVE",
     "NATIVE_ACCEPTED",
     "NATIVE_NOT_ACCEPTED",
     "NEVER",
     "NOT_FOR_A_RUNNER",
+    "NO_LENT_SUBSCRIPTION",
     "NO_PERSONAL_RUNNER",
     "NO_WORK_OWNER",
     "OUTPOST_PREFIX",
@@ -559,6 +759,7 @@ __all__ = [
     "denied_provider_hosts",
     "effective_runner_policy",
     "not_for_a_runner",
+    "not_for_a_subscription",
     "outpost_of",
     "provider_hosts",
     "provider_of",

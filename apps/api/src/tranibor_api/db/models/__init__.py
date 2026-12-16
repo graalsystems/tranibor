@@ -46,6 +46,7 @@ from .agents import (
     HostedBuildRecord,
     ProjectAgent,
 )
+from .artifact_sharing import ArtifactGrant, ArtifactRead, OutputPublication
 from .assistant_launches import AssistantLaunchBinding
 from .assistant_reads import AssistantRead
 from .assistants import (
@@ -100,8 +101,9 @@ from .knowledge import (
     MemoryProfile,
     MemoryStore,
 )
+from .lent_accounts import LentAccount
 from .memory_ingestion import MemoryIngestionRecord
-from .notices import NoticeChannel, PersonalNotice
+from .notices import NoticeChannel, PersonalNotice, PlaceNotice
 from .offered_knowledge import KnowledgeSeedTombstone
 from .outposts import Outpost, OutpostCall, OutpostEnrolment, OutpostInstance, OutpostRun
 from .passkeys import Passkey, PasskeyChallenge
@@ -114,6 +116,7 @@ from .runs import (
     A2aPushConfig,
     Action,
     ActionEffect,
+    ArtifactHead,
     ArtifactRecord,
     DecisionRecordRow,
     HandOffReceipt,
@@ -163,6 +166,7 @@ ALL_TABLES = [
     Connector,
     NoticeChannel,
     PersonalNotice,
+    PlaceNotice,
     WorkflowDef,
     PolicyDef,
     ModelProfileRow,
@@ -250,6 +254,9 @@ __all__ = [
     "AgentWatch",
     "Any",
     "ApiToken",
+    "ArtifactGrant",
+    "ArtifactHead",
+    "ArtifactRead",
     "ArtifactRecord",
     "AssistantInstallation",
     "AssistantKnowledgeBinding",
@@ -305,6 +312,7 @@ __all__ = [
     "KnowledgeSource",
     "KnowledgeUpdateProposal",
     "LargeBinary",
+    "LentAccount",
     "LinkedAccount",
     "MachineAccount",
     "Mapped",
@@ -337,11 +345,13 @@ __all__ = [
     "OutpostEnrolment",
     "OutpostInstance",
     "OutpostRun",
+    "OutputPublication",
     "OwnerTicket",
     "Passkey",
     "PasskeyChallenge",
     "PersonalNotice",
     "PkMixin",
+    "PlaceNotice",
     "PolicyDef",
     "Project",
     "ProjectAgent",

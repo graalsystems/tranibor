@@ -40,9 +40,11 @@ from urllib.parse import quote, urlparse
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
+from tranibor_core.context_breakdown import EVENT as CONTEXT_EVENT
 from tranibor_core.redaction import redact
 
 from ..db.models import AgentSessionEvent
+from ..rbac import Principal
 from ..schemas.agent_sessions import (
     AgentDecision,
     AgentReach,
@@ -50,9 +52,12 @@ from ..schemas.agent_sessions import (
     AgentStep,
     AgentTurnUsage,
     Conversation,
+    MessageArtifact,
     SourceKind,
     StepKind,
 )
+from ..schemas.conversation_actions import Phrase
+from .context_breakdown import breakdown_of
 
 if TYPE_CHECKING:
     from ..db.models import AgentSessionRecord
@@ -64,6 +69,9 @@ STEP, SOURCE, PROPOSAL = "step", "source", "proposal"
 JOURNAL_STEP, JOURNAL_SOURCE, JOURNAL_REACH = "turn.step", "turn.source", "turn.reach"
 #: A draft left for the person (S63-64, `conversation_decision_drafts`): ids only.
 JOURNAL_DRAFT = "turn.draft"
+#: A version of an artifact the turn wrote (S95-03, ADR 0295 §5, `conversation_documents`): its head, its
+#: name, its version and its layout, never its content.
+JOURNAL_ARTIFACT = "turn.artifact"
 #: What the turn cost (S63-87): model, tokens, tool calls, money, time; written when the turn settles.
 JOURNAL_USAGE = "turn.usage"
 #: The `events` a client may ask for, by the event each one switches on.
@@ -103,6 +111,8 @@ _KNOWN: dict[str, tuple[StepKind, str, str]] = {
     "list_pending_decisions": ("read", "Looking at the decisions waiting", "Looked at the decisions waiting"),
     "get_pending_decision": ("read", "Reading the decision", "Read the decision"),
     "draft_decision": ("propose", "Preparing your answer", "Prepared your answer"),
+    "write_artifact": ("file", "Writing {what}", "Wrote {what}"),
+    "edit_artifact": ("file", "Editing {what}", "Edited {what}"),
     "run_task": ("research", "Starting the task", "Started the task"),
     "launch_status": ("read", "Checking what was started", "Checked what was started"),
 }
@@ -133,6 +143,11 @@ UNKNOWN_DOING = "ask.step.lookingUp"
 UNKNOWN_TITLED = "ask.step.titled"
 UNKNOWN_USED = "ask.step.used"
 NOT_CONNECTED = "ask.stepNotConnected"
+#: The label key of a connector's call that ended, and what joins the two names its label says
+#: (`connector_titles`, `connector_read_of`).
+CONNECTOR_READ = "ask.step.family.connector.done"
+WEB_SEARCHED = "ask.step.web_search.done"
+_BETWEEN = " · "
 
 
 def _phrases() -> dict[str, str]:
@@ -211,6 +226,9 @@ def _what(
         return _generic("project")
     if name == "read_artifact":
         found = str(arguments.get("name") or arguments.get("artifact") or "")
+        return _What(found) if found else _generic("file")
+    if name in ("write_artifact", "edit_artifact"):
+        found = str(arguments.get("name") or "").strip()[:120]
         return _What(found) if found else _generic("file")
     return _What(title) if title else _generic("something")
 
@@ -317,7 +335,7 @@ class TurnObserver:
     sources: list[AgentSource] = field(default_factory=list)
     _numbers: dict[tuple[str, str], int] = field(default_factory=dict)
     _fresh: list[AgentSource] = field(default_factory=list)
-    _proposed: list[tuple[str, str]] = field(default_factory=list)
+    _proposed: list[tuple[str, str, Phrase | None]] = field(default_factory=list)
     _covered: dict[str, set[str]] = field(default_factory=dict)
     _uncounted: set[tuple[str, str]] = field(default_factory=set)
     #: Search results numbered for the model to cite, not sources until the answer cites one or a page of
@@ -426,8 +444,8 @@ class TurnObserver:
             web_pages=count("web_page", "web"),
         )
 
-    def proposed(self, action_id: str, summary: str) -> None:
-        self._proposed.append((action_id, summary))
+    def proposed(self, action_id: str, summary: str, phrase: Phrase | None = None) -> None:
+        self._proposed.append((action_id, summary, phrase))
 
     # ── a call ──
 
@@ -473,7 +491,12 @@ class TurnObserver:
             name, arguments, result, title=title, family=family, bases=self.bases, named=self.named
         )
         await self._flush()
-        step = _step(step_id, done, "done")
+        # "Wrote the deck" over a version that does not exist would be a lie (ADR 0293). The refusal follows
+        # the line a failed call opens with; a success never quotes the artifact's text.
+        refused = (name == "write_artifact" and "not created:" in result) or (
+            name == "edit_artifact" and "not edited:" in result
+        )
+        step = _step(step_id, started, "failed") if refused else _step(step_id, done, "done")
         await self._journal_step(step)
         await self._send(STEP, _live(step, name, arguments))
         return result
@@ -484,8 +507,11 @@ class TurnObserver:
             await self._journal(JOURNAL_SOURCE, source.model_dump(mode="json"))
             await self._send(SOURCE, source)
         proposed, self._proposed = self._proposed, []
-        for action_id, summary in proposed:
-            await self._send(PROPOSAL, {"action_id": action_id, "summary": summary})
+        for action_id, summary, phrase in proposed:
+            event: dict[str, Any] = {"action_id": action_id, "summary": summary}
+            if phrase is not None:  # additive (S63-126): an older client ignores it
+                event["summary_phrase"] = phrase.model_dump(mode="json")
+            await self._send(PROPOSAL, event)
 
     async def close(self, answer: str = "") -> None:
         """The turn's end: the search results its answer cites, then what it covered, as one journaled
@@ -498,7 +524,7 @@ class TurnObserver:
 
     # ── sending and journaling ──
 
-    async def _send(self, name: str, payload: AgentStep | AgentSource | dict[str, str]) -> None:
+    async def _send(self, name: str, payload: AgentStep | AgentSource | dict[str, Any]) -> None:
         if self.emit is None or name not in self.wants:
             return
         data = payload if isinstance(payload, dict) else payload.model_dump(mode="json")
@@ -545,24 +571,36 @@ def note_unconnected(connector: str, connect_url: str) -> None:
         observer.unconnected = (connector, connect_url)
 
 
-def note_proposal(action_id: str, summary: str) -> None:
+def note_proposal(action_id: str, summary: str, phrase: Phrase | None = None) -> None:
     observer = current()
     if observer is not None:
-        observer.proposed(action_id, summary)
+        observer.proposed(action_id, summary, phrase)
 
 
-def connector_titles(names: Iterable[str]) -> dict[str, str]:
+def connector_titles(names: Iterable[str], shown: Mapping[str, str] | None = None) -> dict[str, str]:
     """`<need or connector> · <operation>` for each connector tool the turn offers (S63-87): the step of a
     call to `finance__get_unpaid_invoices` reads "Read finance · get_unpaid_invoices", not "Looking
-    something up". A name without the separator is not a connector's and gets no title here."""
+    something up". A name without the separator is not a connector's and gets no title here. `shown` is the
+    name people read of each connector (ADR 0292): "Read Keystone · whoami" for `ophelie__whoami`."""
     from .broker import SEPARATOR
 
     titles: dict[str, str] = {}
     for name in names:
         prefix, separator, operation = name.partition(SEPARATOR)
         if separator and prefix and operation:
-            titles[name] = f"{prefix} · {operation}"
+            titles[name] = f"{(shown or {}).get(prefix, prefix)}{_BETWEEN}{operation}"
     return titles
+
+
+def connector_read_of(step: Mapping[str, Any]) -> tuple[str, str] | None:
+    """The need or connector, by the name people read, and the operation, a journaled `turn.step` row says
+    were read: what `connector_titles` joined, taken apart at its last joint, since a name an organisation
+    gave its connector may hold one and an operation does not. `None` for a step that is not a connector's,
+    and for one that did not end (`failed`: the person's account was not connected, nothing was read)."""
+    if step.get("label_key") != CONNECTOR_READ or step.get("state") != "done":
+        return None
+    prefix, separator, operation = str((step.get("params") or {}).get("what") or "").rpartition(_BETWEEN)
+    return (prefix, operation) if separator and prefix and operation else None
 
 
 def observing(
@@ -572,12 +610,14 @@ def observing(
     emit: Emit | None,
     wants: frozenset[str],
     connector_tools: Iterable[str] = (),
+    connector_names: Mapping[str, str] | None = None,
 ) -> TurnObserver | None:
     """The observer of a conversation's turn (any other session shows no work). `connector_tools` are the
-    names of the connector tools the turn offers (its `mcp_servers` and its needs)."""
+    names of the connector tools the turn offers (its `mcp_servers` and its needs), `connector_names` the
+    name people read of each connector they come from."""
     if record.kind != "conversation":
         return None
-    by_connector = connector_titles(connector_tools)
+    by_connector = connector_titles(connector_tools, connector_names)
     families = {
         **dict.fromkeys(by_connector, "connector"),
         **dict.fromkeys(extras.memory, "memory"),
@@ -724,7 +764,79 @@ def _date_questions(
             message.at = _aware(when)
 
 
-async def attach_to_messages(session: AsyncSession, conversation: Conversation) -> Conversation:
+#: The journal rows that say something of the turn they were written in.
+_TURN_ROWS = frozenset(
+    {
+        JOURNAL_STEP,
+        JOURNAL_SOURCE,
+        JOURNAL_REACH,
+        JOURNAL_DRAFT,
+        JOURNAL_ARTIFACT,
+        JOURNAL_USAGE,
+        CONTEXT_EVENT,
+    }
+)
+
+
+def _keep_row(turn: dict[str, Any], type_: str, payload: Any) -> None:
+    """One of `_TURN_ROWS`, kept on its turn."""
+    if type_ == JOURNAL_STEP:
+        turn["steps"].append(AgentStep.model_validate(payload))
+    elif type_ == JOURNAL_SOURCE:
+        turn["sources"].append(AgentSource.model_validate(payload))
+    elif type_ == JOURNAL_DRAFT:
+        turn["decisions"].append(AgentDecision.model_validate(payload))
+    elif type_ == JOURNAL_ARTIFACT:
+        turn["artifacts"].append(dict(payload or {}))
+    elif type_ == JOURNAL_REACH:
+        turn["reach"] = AgentReach.model_validate(payload)
+    elif type_ == JOURNAL_USAGE:
+        # Written when the turn settles, after its answer: it still belongs to that turn.
+        turn["usage"] = AgentTurnUsage.model_validate(payload)
+    elif type_ == CONTEXT_EVENT:
+        # The meter keeps the last call of a response: the last row is the context the answer left.
+        turn["context"] = breakdown_of(payload) or turn["context"]
+
+
+async def _give_artifacts(
+    session: AsyncSession,
+    principal: Principal,
+    conversation: Conversation,
+    matched: dict[int, dict[str, Any]],
+) -> None:
+    """`messages[].artifacts` (S95-03, ADR 0295 §5): the versions each answer's turn wrote, one entry per
+    artifact (the last version of that turn). One whose head no longer exists, or that its reader no longer
+    reads, is not shown: the heads come from the one door (`person_artifacts.heads_of_conversation`)."""
+    from . import person_artifacts
+
+    if not any(turn["artifacts"] for turn in matched.values()):
+        return
+    held = {
+        head.id: head
+        for head in await person_artifacts.heads_of_conversation(session, principal, conversation.id)
+    }
+    for index, turn in matched.items():
+        written: dict[str, MessageArtifact] = {}
+        for row in turn["artifacts"]:
+            head = held.get(str(row.get("artifact") or ""))
+            version = row.get("version")
+            if head is None or not isinstance(version, int):
+                continue
+            written.pop(head.id, None)  # written twice in one turn: once, at its last version
+            written[head.id] = MessageArtifact(
+                id=head.id,
+                name=head.name,
+                title=head.title,
+                version=version,
+                layout=head.layout if head.layout in person_artifacts.LAYOUTS else None,
+                restricted=row.get("restricted") is True,
+            )
+        conversation.messages[index].artifacts = list(written.values())
+
+
+async def attach_to_messages(
+    session: AsyncSession, conversation: Conversation, principal: Principal
+) -> Conversation:
     """`messages[].steps[]`, `messages[].sources[]`, `messages[].response` and `messages[].usage`: each
     completed turn's steps, sources, answer number and cost go to the answer that turn gave (matched by its
     text, which the turn's `response.completed` row keeps). `response` is the number `POST …/feedback`
@@ -739,11 +851,7 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
                         [
                             "turn.started",
                             "input.text",
-                            JOURNAL_STEP,
-                            JOURNAL_SOURCE,
-                            JOURNAL_REACH,
-                            JOURNAL_DRAFT,
-                            JOURNAL_USAGE,
+                            *_TURN_ROWS,
                         ]
                     ),
                     AgentSessionEvent.type.like("response.%"),
@@ -769,22 +877,16 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
                 "sources": [],
                 "reach": None,
                 "decisions": [],
+                "artifacts": [],
                 "text": None,
                 "response": None,
                 "usage": None,
+                "context": None,
             }
             turns.append(current_turn)
-        elif type_ == JOURNAL_STEP and current_turn is not None:
-            current_turn["steps"].append(AgentStep.model_validate(payload))
-        elif type_ == JOURNAL_SOURCE and current_turn is not None:
-            current_turn["sources"].append(AgentSource.model_validate(payload))
-        elif type_ == JOURNAL_DRAFT and current_turn is not None:
-            current_turn["decisions"].append(AgentDecision.model_validate(payload))
-        elif type_ == JOURNAL_REACH and current_turn is not None:
-            current_turn["reach"] = AgentReach.model_validate(payload)
-        elif type_ == JOURNAL_USAGE and current_turn is not None:
-            # Written when the turn settles, after its answer: it still belongs to that turn.
-            current_turn["usage"] = AgentTurnUsage.model_validate(payload)
+        elif type_ in _TURN_ROWS:
+            if current_turn is not None:
+                _keep_row(current_turn, type_, payload)
         elif type_.startswith("response."):
             responses += 1
             if type_ == "response.completed" and current_turn is not None:
@@ -812,8 +914,11 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
             message.reach = turn["reach"]
             message.decisions = turn["decisions"]
             message.usage = turn["usage"]
+            if message.usage is not None:
+                message.usage.context = turn["context"]
             message.at = _aware(turn["answered_at"])
             position = found + 1
             matched[index] = turn
     _date_questions(conversation, matched, asked)
+    await _give_artifacts(session, principal, conversation, matched)
     return conversation

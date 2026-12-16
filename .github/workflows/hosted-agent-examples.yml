@@ -4,6 +4,7 @@
 # out of the repository's lock file, so they are not part of the blocking CI; the reference examples
 # are (`make test`). A zip example (a `choregos.json`, no Dockerfile) is built from the Dockerfile the
 # platform writes for it (`tools/hosted_dockerfile.py`), as a publication would build it (S41-20).
+# No `continue-on-error`: a job that fails turns the run red.
 name: hosted-agent-examples
 
 on:
@@ -19,7 +20,6 @@ jobs:
     name: ${{ matrix.example }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:

@@ -6,16 +6,23 @@ gives the house assistant one rule instead: an organisation administrator **open
 (`org_connectors.offered_to_ask`), and every discussion of the house assistant is then offered that
 connector's operations as `<connector>__<operation>`.
 
-- Only operations the organisation's policy leaves `allowed`, and not restricted to project groups (a personal
-  space has none): the broker's own filters, applied as everywhere else. A read is called; a write is a
-  PROPOSAL the person confirms, then run as them (S63-121, ADR 0277 amendment: `conversation_actions`).
-  An `approval` write stays out: its effect would run under the connector's own identity.
+- Every operation of an opened connector is offered (ADR 0282, owner decision of 2026-12-10): the service that
+  exposes the MCP server applies the person's own rights, so the organisation's per-operation policy, the
+  plugin's approval floor and an operation's project groups no longer filter. What still holds: a plugin
+  server's undeclared tool, an operation whose definition drifted and awaits review (ADR 0254), the
+  connector's `user_groups` (ADR 0279), a read-only token's discussion proposing no write, the `exports_data`
+  refusal after a restricted read. A read is called; a write is a PROPOSAL the person confirms, then run as
+  them (S63-121, ADR 0277 amendment: `conversation_actions`).
+- A connector that declares `config.lists_per_person` is offered what its server lists for the person, within
+  the operations in force (`ask_person_listing`, ADR 0285): the discovery was the administrator's view.
 - Only connectors that call as the person: `user_consent` or `user_exchange`. There is never a fallback to the
   connector's own identity (ADR 0135).
 - Opening a connector lifts its `selected_projects` availability for Ask's discussions, as the binding lift
   of S63-89 does (`conversation_needs`): a discussion runs in a personal space no administrator selects.
 - At most `ask_source_tool_cap` tools a turn, taken round-robin across connectors, so one large server does
-  not crowd the others out. What is left out is named on the administrator's page.
+  not crowd the others out. What is left out is named on the administrator's page. Past
+  `ask_direct_tool_tokens`, or past the cap, the platform's loop names them all in an index instead and leaves
+  none out (ADR 0296, `conversation_tool_index`); a runner's turn keeps the list and the cap.
 """
 
 from __future__ import annotations
@@ -40,17 +47,29 @@ from ..db.models import (
 from ..errors import ApiError, forbidden, not_found
 from ..rbac import Principal
 from ..schemas.agent_sessions import ConversationSource, ConversationSourceList
-from ..schemas.ask_sources import AskConnector, AskConnectorList, AskLeftOut, NotOfferable, ReachIdentity
+from ..schemas.ask_sources import (
+    AskConnector,
+    AskConnectorList,
+    AskConnectorOffer,
+    AskLeftOut,
+    NotOfferable,
+    ReachIdentity,
+)
 from ..secret_store import SecretStoreUnavailable, get_secret_store
+from .ask_identity_probe import IdentityVerdict, check_identity
 from .broker import SEPARATOR, BrokerTool, tools_of_selection
 from .catalogue_rights import CatalogueAction, decide
 from .connected_accounts import CONNECTED, RECONNECT, connect_url, consent_settings
 from .connected_accounts import account_state as consent_account_state
 from .connector_persons import groups_of_user
-from .connectors import human_floor
+from .connector_view import title_of, website_of
+from .connectors import held_back
+from .egress import egress_scope
 from .identity_exchange import USER_CONSENT, USER_EXCHANGE, refresh_secret_name, supports_identity
 from .mcp_gateway import GATEWAY_TYPE, OUTPOST_TYPE
+from .mcp_probe import EgressNeeded, ProbeFailure
 from .org_connector_access import may_use
+from .platform_network import PlatformNetworkRefused, enforce_connector_call, refusal_error
 
 #: A tool name the model APIs accept.
 _PORTABLE = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
@@ -163,26 +182,17 @@ async def _opened(session: AsyncSession, org_id: str) -> list[OrgConnector]:
     return [c for c in rows if not_offerable(c) is None]
 
 
-def _is_allowed(connector: OrgConnector, operation: ConnectorOperation) -> bool:
-    return not operation.groups and human_floor(connector, operation.name, operation.policy) == "allowed"
-
-
-def _is_read_allowed(connector: OrgConnector, operation: ConnectorOperation) -> bool:
-    """The operations a discussion may call: a read, `allowed` by the organisation's policy (the plugin's
-    floor included), open to every project (a personal space has no groups)."""
-    return operation.access != "write" and _is_allowed(connector, operation)
-
-
-def _is_write_allowed(connector: OrgConnector, operation: ConnectorOperation) -> bool:
-    """The writes a discussion may PROPOSE: the same rule. An `approval` write is not `allowed`."""
-    return operation.access == "write" and _is_allowed(connector, operation)
+def _is_offered(connector: OrgConnector, operation: ConnectorOperation) -> bool:
+    """Whether Ask offers an operation of an opened connector (ADR 0282): every one, the service that exposes
+    the connector deciding what the person may do there. Only integrity holds one back (`held_back`)."""
+    return held_back(connector, operation) is None
 
 
 async def _org_operations(
     session: AsyncSession, connectors: list[OrgConnector]
 ) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
     """connector name -> its read operations, and its write operations, an organisation's policy lets Ask
-    call and propose."""
+    call and propose (every one the service decides on, ADR 0282)."""
     if not connectors:
         return {}, {}
     by_id = {c.id: c for c in connectors}
@@ -195,11 +205,71 @@ async def _org_operations(
     writes: dict[str, list[str]] = {c.name: [] for c in connectors}
     for operation in rows:
         connector = by_id[operation.connector_id]
-        if _is_read_allowed(connector, operation):
-            reads[connector.name].append(operation.name)
-        elif _is_write_allowed(connector, operation):
-            writes[connector.name].append(operation.name)
+        if not _is_offered(connector, operation):
+            continue
+        (writes if operation.access == "write" else reads)[connector.name].append(operation.name)
     return reads, writes
+
+
+async def shared_definition_tokens(session: AsyncSession, org_id: str) -> int:
+    """An estimate of the tokens of the tools every member of the organisation is offered alike (tier 0 of
+    the prompt cache, ADR 0283): the definitions of the operations of the open connectors that no group and
+    no per-person listing narrows, within the cap `reach` applies. The estimate is `characters / 4` of each
+    definition as the model reads it (name, description, schema), the one `estimate_tokens` uses; the gauge
+    `tranibor_ask_tool_definition_tokens` says how much of every request the stable prefix is."""
+    from .ask_person_listing import declares
+    from .conversation_tool_index import definition_tokens, index_line
+
+    connectors = await _opened(session, org_id)
+    if not connectors:
+        return 0
+    reads, writes = await _org_operations(session, connectors)
+    cap, by_index = await _room(session, connectors, reads, writes)
+    chosen = choose(reads, cap, writes=writes)
+    shared = {c.id: c for c in connectors if not (c.user_groups or []) and not declares(c)}
+    rows = (
+        await session.execute(
+            select(ConnectorOperation).where(ConnectorOperation.connector_id.in_(list(shared)))
+        )
+    ).scalars()
+    tokens = 0
+    for operation in rows:
+        connector = shared[operation.connector_id]
+        if operation.name not in chosen.operations.get(connector.name, []):
+            continue
+        if by_index:  # the line of the index is what every call carries (ADR 0296)
+            name = f"{connector.name}{SEPARATOR}{operation.name}"
+            line = index_line(name, operation.description, write=operation.access == "write")
+            tokens += len(line) // 4
+        else:
+            tokens += definition_tokens(connector.name, operation)
+    return tokens
+
+
+async def _room(
+    session: AsyncSession,
+    connectors: list[OrgConnector],
+    reads: dict[str, list[str]],
+    writes: dict[str, list[str]],
+) -> tuple[int, bool]:
+    """How many of these tools a turn of the platform's loop gets, and whether it gets them by index, which
+    leaves none out (ADR 0296)."""
+    from .conversation_tool_index import definition_tokens, indexed
+
+    settings = get_settings()
+    names = {c.id: c.name for c in connectors}
+    offered = {(c, o) for side in (reads, writes) for c, found in side.items() for o in found}
+    rows = (
+        await session.execute(
+            select(ConnectorOperation).where(ConnectorOperation.connector_id.in_(list(names)))
+        )
+    ).scalars()
+    kept = [(names[o.connector_id], o) for o in rows if (names[o.connector_id], o.name) in offered]
+    tokens = sum(definition_tokens(connector, operation) for connector, operation in kept)
+    by_index = indexed(
+        tokens, len(kept), limit=settings.ask_direct_tool_tokens, cap=settings.ask_source_tool_cap
+    )
+    return (len(kept) if by_index else settings.ask_source_tool_cap), by_index
 
 
 @dataclass(frozen=True)
@@ -214,20 +284,25 @@ class Reach:
     previews: dict[str, BrokerTool]
     #: connector name -> the identity it is called under (the person's).
     identities: dict[str, str]
+    #: The turn names these tools in an index and loads the ones it needs (ADR 0296): none is left out.
+    indexed: bool = False
 
 
 _NOTHING = Reach({}, {}, {}, {})
 
 
-async def reach(session: AsyncSession, record: AgentSessionRecord, project: Project) -> Reach:
+async def reach(
+    session: AsyncSession, record: AgentSessionRecord, project: Project, *, by_index: bool = False
+) -> Reach:
     """What a house-assistant turn is offered through the connectors opened to Ask: `<connector>__<operation>`
     tools, capped, the reads and the writes it may propose, and the identity each connector is called under
     (the person's). Empty for any other assistant. A write is not offered to a discussion opened with a
-    read-only token, nor, when it sends data out (`exports_data`), once the discussion read restricted
-    content (ADR 0253 §1)."""
-    from .broker import effects_of
+    read-only token. One that sends data out (`exports_data`) stays offered after the discussion read
+    restricted content and is refused when proposed (`conversation_actions.propose`, ADR 0253 §1, ADR 0283):
+    the list of tools never changes with the taint, so the prompt cache's prefix holds. `by_index`: the caller
+    can name tools in an index and load them (ADR 0296), so a set too large to send whole is not capped."""
     from .conversation_origin import writes_allowed
-    from .conversation_web import is_tainted
+    from .conversation_tool_index import definition_tokens, indexed
 
     if not await is_house(session, record):
         return _NOTHING
@@ -235,8 +310,10 @@ async def reach(session: AsyncSession, record: AgentSessionRecord, project: Proj
     if not connectors:
         return _NOTHING
     names = [c.name for c in connectors]
-    # The broker's own filters (the organisation's policy, the project's narrowing, the operation's groups);
-    # `bound` lifts the `selected_projects` availability, as a binding does for a need (S63-89).
+    # The service that exposes each connector decides what the person may do (ADR 0282): the organisation's
+    # policy, the project's narrowing and the operations' groups do not filter, an undeclared tool and a
+    # drifted definition do. `bound` lifts the `selected_projects` availability, as a binding does for a need
+    # (S63-89).
     # A connector restricted to groups (ADR 0279) is offered to the discussion of a member only.
     found = await tools_of_selection(
         session,
@@ -244,9 +321,13 @@ async def reach(session: AsyncSession, record: AgentSessionRecord, project: Proj
         project,
         bound=frozenset(names),
         person=await groups_of_user(session, project.org_id, record.user_id),
+        service_decides=True,
     )
+    # A server that lists by person (`config.lists_per_person`, ADR 0285) is asked what it lists for this
+    # one, and only those operations are offered: the discovery was the administrator's view. Never for
+    # `reached_write`: the server judges again at the call.
+    found = await _listed_for_the_person(session, record, connectors, found)
     may_write = writes_allowed(record)
-    tainted = is_tainted(record)
     reads: dict[str, BrokerTool] = {}
     writes: dict[str, BrokerTool] = {}
     for name, tool in found.items():
@@ -254,7 +335,7 @@ async def reach(session: AsyncSession, record: AgentSessionRecord, project: Proj
             continue
         if not tool.is_write:
             reads[name] = tool
-        elif may_write and not (tainted and "exports_data" in effects_of(tool)):
+        elif may_write:
             writes[name] = tool
 
     def by_connector(tools: dict[str, BrokerTool]) -> dict[str, list[str]]:
@@ -263,7 +344,16 @@ async def reach(session: AsyncSession, record: AgentSessionRecord, project: Proj
             grouped.setdefault(tool.connector.name, []).append(tool.operation.name)
         return grouped
 
-    chosen = choose(by_connector(reads), get_settings().ask_source_tool_cap, writes=by_connector(writes))
+    settings = get_settings()
+    every = [*reads.values(), *writes.values()]
+    searched = by_index and indexed(
+        sum(definition_tokens(t.connector.name, t.operation) for t in every),
+        len(every),
+        limit=settings.ask_direct_tool_tokens,
+        cap=settings.ask_source_tool_cap,
+    )
+    cap = max(len(every), 1) if searched else settings.ask_source_tool_cap
+    chosen = choose(by_connector(reads), cap, writes=by_connector(writes))
     picked = {
         f"{connector}{SEPARATOR}{operation}"
         for connector, operations in chosen.operations.items()
@@ -280,7 +370,28 @@ async def reach(session: AsyncSession, record: AgentSessionRecord, project: Proj
         for name, tool in kept_writes.items()
         if f"{tool.connector.name}{SEPARATOR}{tool.operation.name}_preview" in reads
     }
-    return Reach({n: t for n, t in reads.items() if n in picked}, kept_writes, shown, identities)
+    return Reach({n: t for n, t in reads.items() if n in picked}, kept_writes, shown, identities, searched)
+
+
+async def _listed_for_the_person(
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    connectors: list[OrgConnector],
+    found: dict[str, BrokerTool],
+) -> dict[str, BrokerTool]:
+    """`found` without the operations of a connector that lists by person which that person's listing does
+    not name (ADR 0285). The operations stay the discovered ones: a listing only chooses among them."""
+    from . import ask_person_listing
+
+    listings = await ask_person_listing.listed(session, record, connectors)
+    if not listings:
+        return found
+    await ask_person_listing.count_undiscovered(session, connectors, listings)
+    return {
+        name: tool
+        for name, tool in found.items()
+        if (names := listings.get(tool.connector.name)) is None or tool.operation.name in names
+    }
 
 
 async def reach_tools(
@@ -309,17 +420,13 @@ async def reached_write(
         project,
         bound=frozenset({connector}),
         person=await groups_of_user(session, project.org_id, record.user_id),  # ADR 0279, as `reach`
+        service_decides=True,  # ADR 0282, as `reach`
     )
     tool = found.get(f"{connector}{SEPARATOR}{operation}")
     mode = reach_identity(connectors[0])
     if tool is None or mode is None or tool.needs_approval or not tool.is_write:
         return None
     return tool, mode
-
-
-def _title(connector: OrgConnector) -> str:
-    title = (connector.server_info or {}).get("title")
-    return str(title) if isinstance(title, str) and title else connector.name
 
 
 def _description(connector: OrgConnector) -> str | None:
@@ -363,11 +470,10 @@ async def admin_view(
     # What every open connector gets of the cap; a closed one is offered nothing. A write takes a slot after
     # its connector's reads; `read_operations` and `offered_operations` count reads only.
     opened = {c.name for c in offerable if c.offered_to_ask}
-    now = choose(
-        {n: ops for n, ops in reads.items() if n in opened},
-        cap,
-        writes={n: ops for n, ops in writes.items() if n in opened},
-    )
+    open_reads = {n: ops for n, ops in reads.items() if n in opened}
+    open_writes = {n: ops for n, ops in writes.items() if n in opened}
+    room, _ = await _room(session, [c for c in offerable if c.name in opened], open_reads, open_writes)
+    now = choose(open_reads, room, writes=open_writes)
     items: list[AskConnector] = []
     for connector in connectors:
         reason = not_offerable(connector)
@@ -375,6 +481,8 @@ async def admin_view(
         items.append(
             AskConnector(
                 name=connector.name,
+                title=title_of(connector)[0],
+                website_url=website_of(connector)[0],
                 description=_description(connector),
                 identity=None if reason else _identity_of(connector),
                 not_offerable=cast(NotOfferable | None, reason),
@@ -416,9 +524,17 @@ def _require_decider(principal: Principal, organisation: Organization) -> None:
 
 
 async def offer(
-    session: AsyncSession, principal: Principal, organisation: Organization, name: str
+    session: AsyncSession,
+    principal: Principal,
+    organisation: Organization,
+    name: str,
+    body: AskConnectorOffer | None = None,
 ) -> AskConnector:
-    """Opens `name` to Ask (idempotent). It lifts the availability for Ask: the right to set it is needed."""
+    """Opens `name` to Ask (idempotent). It lifts the availability for Ask: the right to set it is needed.
+
+    Going from closed to open, the connector's server is asked whether it enforces identity (ADR 0286): one
+    that lists its tools to a request with no credential or a forged token is refused (422) unless the body
+    accepts it (`accept_open_listing`, with a `reason`, audited); one that cannot be asked is 502."""
     _require_decider(principal, organisation)
     connector = await _connector(session, organisation, name)
     reason = not_offerable(connector)
@@ -430,6 +546,8 @@ async def offer(
             extra={"code": "not_offerable", "reason": reason},
         )
     if not connector.offered_to_ask:
+        override = body is not None and body.accept_open_listing
+        verdict = await _identity_enforced(session, principal, organisation, connector, override)
         connector.offered_to_ask = True
         await session.flush()
         await audit(
@@ -442,9 +560,85 @@ async def offer(
             connector=name,
             availability=connector.availability,
             identity=reach_identity(connector),
+            probe=_probe_summary(verdict),
+            **(
+                {"override": "accept_open_listing", "reason": (body.reason or "").strip()}
+                if override and body
+                else {}
+            ),
         )
     shown = await admin_view(session, principal, organisation)
     return next(item for item in shown.items if item.name == name)
+
+
+def _probe_summary(verdict: IdentityVerdict) -> dict[str, object]:
+    """What the audit keeps of a probe: what was sent and what came back, never a token."""
+    return {
+        "enforced": verdict.enforced,
+        "reason": verdict.reason,
+        "attempts": [{"sent": sent, "status": status} for sent, status in verdict.attempts],
+        **({"note": verdict.note} if verdict.note else {}),
+    }
+
+
+_REFUSED = {
+    "unauthenticated_listing": "it listed its tools to a request with no credential",
+    "forged_token_accepted": "it listed its tools to a forged token that no identity provider issued",
+    "foreign_audience_accepted": "it listed its tools to a token issued for another audience",
+}
+
+
+async def _identity_enforced(
+    session: AsyncSession,
+    principal: Principal,
+    organisation: Organization,
+    connector: OrgConnector,
+    override: bool,
+) -> IdentityVerdict:
+    """Asks the connector's server whether it enforces identity (ADR 0286). Raises 502 `probe_failed` when it
+    cannot be asked, 422 `identity_not_enforced` (audited and committed first) when it does not and the
+    administrator did not accept that; otherwise answers the verdict."""
+    settings = get_settings()
+    url = str((connector.config or {}).get("url") or "")
+    try:
+        async with egress_scope(session, organisation, "api", f"org-connector:{connector.name}"):
+            await enforce_connector_call(session, connector, polite=False)
+            verdict = await check_identity(connector, settings, url=url)
+    except PlatformNetworkRefused as refused:
+        raise refusal_error(refused) from refused
+    except EgressNeeded as needed:
+        raise ApiError(409, "Egress required", str(needed), extra={"code": "egress_required"}) from needed
+    except ProbeFailure as failure:
+        raise ApiError(
+            502,
+            "Could not verify the server",
+            f"`{connector.name}` could not be asked whether it enforces identity: {failure}. "
+            "It was not opened: try again.",
+            extra={"code": "probe_failed"},
+        ) from failure
+    if verdict.reason is None or override:
+        return verdict
+    await audit(
+        session,
+        principal,
+        "ask.connector.offer_refused",
+        org_id=organisation.id,
+        target_type="org_connector",
+        target_id=connector.id,
+        connector=connector.name,
+        reason=verdict.reason,
+        probe=_probe_summary(verdict),
+    )
+    # The response is an error and the request is rolled back with it: the refusal must stay in the audit.
+    await session.commit()
+    raise ApiError(
+        422,
+        "Identity is not enforced",
+        f"`{connector.name}` cannot be opened to Ask: {_REFUSED[verdict.reason]}. Rights are enforced by the "
+        "service that exposes the server, which here does not check who calls it. If it checks on each call "
+        "and lists publicly by design, an administrator can open it anyway, saying why.",
+        extra={"code": "identity_not_enforced", "reason": verdict.reason},
+    )
 
 
 async def withdraw(
@@ -486,7 +680,8 @@ async def person_sources(
     # A source restricted to groups (ADR 0279) is not listed for a person outside them, as it is not offered.
     connectors = [c for c in await _opened(session, organisation.id) if may_use(c.user_groups, person)]
     reads, writes = await _org_operations(session, connectors)
-    chosen = choose(reads, get_settings().ask_source_tool_cap, writes=writes)
+    room, _ = await _room(session, connectors, reads, writes)
+    chosen = choose(reads, room, writes=writes)
     items: list[ConversationSource] = []
     for connector in connectors:
         tools = len(chosen.operations.get(connector.name, []))
@@ -502,7 +697,8 @@ async def person_sources(
         items.append(
             ConversationSource(
                 connector=connector.name,
-                title=_title(connector),
+                title=title_of(connector)[0],
+                website_url=website_of(connector)[0],
                 identity=cast(ReachIdentity, mode),
                 state=cast(Literal["ready", "connect", "reconnect"], state),
                 connect_url=None if state == "ready" else url,

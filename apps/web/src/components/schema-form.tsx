@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { FileCheck2 } from "lucide-react";
 import { useId, useState } from "react";
 import { DataHandlingField } from "@/components/data-handling-field";
 import { GitHubRepoField } from "@/components/github-repo-field";
-import { Button, Input, Select, Textarea } from "@/components/ui";
+import { Button, Input, Select, Textarea, buttonClasses } from "@/components/ui";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/cn";
 import { translate, useMessages } from "@/lib/i18n";
 import type { Translate } from "@/lib/next-step";
 import { safeAsset } from "@/lib/served-theme";
@@ -35,6 +37,9 @@ export type JsonSchema = {
   "x-upload"?: string;
   "x-accept"?: string[];
   "x-max-bytes"?: number;
+  /** Where the project's configuration declares this repository, and the others it also covers (ADR 0298). */
+  "x-from-project"?: string;
+  "x-covers"?: string;
   /** One line under the field (S86-05): what to put there, in a word the person who fills it knows. */
   "x-help"?: string;
   /** A documentation link under the field: an `https:` URL, or `{ href, label }`; any other scheme is not drawn. */
@@ -327,13 +332,25 @@ function Field({
     </>
   );
 
+  // What an untouched choice means: the schema's default, named, else nothing.
+  const fallback =
+    propriete.default === undefined || propriete.default === null
+      ? undefined
+      : (propriete.choices?.find((c) => Object.is(c.value, propriete.default))
+          ?.label ?? String(propriete.default));
+  const unset =
+    fallback === undefined
+      ? "—"
+      : t("partsB.schemaForm.byDefault", { value: fallback });
+
   if (propriete.type === "boolean") {
     return (
       <div className="flex items-center gap-2">
         <input
           id={id}
           type="checkbox"
-          checked={Boolean(value)}
+          // Left untouched, the default applies: the box shows what the system will do.
+          checked={Boolean(value ?? propriete.default)}
           disabled={disabled}
           aria-describedby={aide}
           onChange={(event) => onChange(event.target.checked)}
@@ -361,7 +378,7 @@ function Field({
           )
         }
       >
-        <option value="">—</option>
+        {!(requis && at >= 0) && <option value="">{unset}</option>}
         {choices.map((choice, index) => (
           <option key={index} value={String(index)}>
             {choice.label}
@@ -380,7 +397,9 @@ function Field({
           onChange(event.target.value === "" ? undefined : event.target.value)
         }
       >
-        <option value="">—</option>
+        {!(requis && propriete.enum.includes(value)) && (
+          <option value="">{unset}</option>
+        )}
         {propriete.enum.map((choice) => (
           <option key={String(choice)} value={String(choice)}>
             {String(choice)}
@@ -818,7 +837,7 @@ function Correspondance({
         }}
       />
       {unreadable.length > 0 && (
-        <p className="text-xs text-danger" role="alert">
+        <p className="text-xs text-danger-text" role="alert">
           {t(
             unreadable.length > 1
               ? "partsB.schemaForm.unreadableMany"
@@ -898,6 +917,15 @@ function AssetField({
   const actuel = typeof value === "string" && value !== "" ? value : null;
   // Only a same-origin served file is drawn; any other reference is shown as text, never loaded.
   const image = actuel ? safeAsset(actuel) : undefined;
+  // A reference that is a digest says nothing to a person: the file's name while it is known, else that one is there.
+  const digest = actuel ? /^[a-z]+:[0-9a-f]{64}(\.[a-z0-9]+)?$/.exec(actuel) : null;
+  const [chosen, setChosen] = useState<{ ref: string; name: string } | null>(null);
+  const named =
+    chosen && chosen.ref === actuel
+      ? chosen.name
+      : digest
+        ? t("partsB.schemaForm.fileInPlace", { kind: digest[1] ?? "" })
+        : null;
 
   async function choose(file: File | undefined) {
     setErreur(null);
@@ -907,6 +935,7 @@ function AssetField({
     setEnvoi(true);
     try {
       const { ref } = await api.sectionUpload(path, file);
+      setChosen({ ref, name: file.name });
       onChange(ref);
     } catch (cause) {
       setErreur(
@@ -930,6 +959,13 @@ function AssetField({
             alt={t("partsB.schemaForm.currentFile")}
             className="h-10 w-auto max-w-40 rounded-control border border-line bg-surface-muted p-1"
           />
+        ) : named ? (
+          <p className="flex items-center gap-2 text-sm text-ink">
+            <FileCheck2 aria-hidden className="size-4 shrink-0 text-ink-muted" />
+            <span data-verbatim={chosen?.ref === actuel || undefined} className="min-w-0 break-all">
+              {named}
+            </span>
+          </p>
         ) : (
           <p className="break-all font-mono text-xs text-ink-muted">{actuel}</p>
         ))}
@@ -940,7 +976,8 @@ function AssetField({
           accept={propriete["x-accept"]?.join(",")}
           disabled={disabled || envoi || !path}
           aria-describedby={describedBy}
-          className="text-xs"
+          // The browser's own control is bare text in its own language: the label below is the button one sees.
+          className="peer sr-only"
           // The same file chosen twice must fire again.
           onChange={(event) => {
             const file = event.target.files?.[0];
@@ -948,6 +985,15 @@ function AssetField({
             void choose(file);
           }}
         />
+        <label
+          htmlFor={id}
+          className={cn(
+            buttonClasses("secondary", "sm"),
+            "cursor-pointer peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus peer-disabled:pointer-events-none peer-disabled:opacity-50",
+          )}
+        >
+          {t(actuel ? "partsB.schemaForm.replaceFile" : "partsB.schemaForm.chooseFile")}
+        </label>
         {actuel && (
           <Button
             size="sm"
@@ -966,7 +1012,7 @@ function AssetField({
         )}
       </div>
       {erreur && (
-        <p className="text-xs text-danger" role="alert">
+        <p className="text-xs text-danger-text" role="alert">
           {erreur}
         </p>
       )}

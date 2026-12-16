@@ -5236,6 +5236,14 @@ stories:
     size: M
     depends_on: [S63-117]
     notes: "org_connectors.offered_to_ask; the house assistant is offered the allowed reads of an opened connector as the person; SignInAgain becomes account_not_connected with a connect URL; three admin paths and GET /me/conversations/sources."
+  - id: S63-143
+    title: "fix(adapters,orchestrator): Jira shows no marker, and a request for a person links its work item"
+    stream: S63
+    sprint: 8
+    priority: 2
+    size: XS
+    depends_on: []
+    notes: "The marker of a rewritten comment is its last line, `[tranibor:status]`; the link was the console's home."
   - id: S63-119
     title: "feat(web): the Sources chip, the member's table and the administrator's table (ADR 0277)"
     stream: S63
@@ -5260,6 +5268,46 @@ stories:
     size: M
     depends_on: [S63-118]
     notes: "The allowed write operations of a reached connector as proposals the person confirms, run as the person."
+  - id: S63-139
+    title: "feat(core,api): past a size, Ask names the connectors' tools in an index and loads the ones it needs (ADR 0296)"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: M
+    depends_on: [S63-138]
+    notes: "`TRANIBOR_ASK_DIRECT_TOOL_TOKENS` (30000; 0 never): above it or above the cap, one `load_tools` names every tool; loaded definitions join the loop's list after the stable prefix and stay for the discussion."
+  - id: S63-140
+    title: "contract(api), feat(api,web): an answer's details show the cache, the calls and the context, and models read by their provider's name"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-128]
+    notes: "`AgentTurnUsage` gains `cache_read_tokens`, `cache_write_tokens`, `model_calls` and `context` (a `ContextBreakdown`); the model list and the details name `model_info.provider_model`."
+  - id: S63-138
+    title: "feat(core,api,web): a tool's schema is shown without its generator's noise, and the model menu says what a change costs"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-128]
+    notes: "`tranibor_core.tool_schemas.concise` in `BrokerTool.announcement`; the stored definition and its pin do not move; calls are checked against the stored schema."
+  - id: S63-142
+    title: "fix(api): a discussion marks what it proposes with the restricted bases it read, not those it could read"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-71]
+    notes: "Amends ADR 0114. `context.restricted_bases_read`; the filed ticket's body is in words, not a JSON block."
+  - id: S63-144
+    title: "fix(api,web): every source of an answer opens a page, and an answer's details arrive without a reload"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-140]
+    notes: "A search's source says what it found and opens it, never the words searched (ADR 0235 §5); the console reads the conversation again until `turn.usage` is written."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64
@@ -8923,6 +8971,103 @@ stories:
       - "Windows has no native runner (ADR 0262 §10): the mode is refused there or uses the outpost image, and the status row says which"
       - "Invariants: enrolment by the owner only (device flow, fresh authentication, fingerprint compared by the person); no console IPC, since this mode opens no console WebView; no subscription credential on the platform side; the app runs no agent"
     notes: "PLAN-2026-11-26-personal-use, phase C. Scenario 3, decided by the product owner on 2026-11-30: a person of an organisation, the runner on their laptop. S89-86 is what lets that runner receive runs. Its row cannot claim a run executed on a hosted deployment, nor signed builds (S89-50)."
+  - id: S89-89
+    title: "feat(adapters,orchestrator,charts): a hosted deployment's runs reach their work owner's runner"
+    stream: S89
+    sprint: 20
+    priority: 6
+    size: M
+    depends_on: [S89-17, S89-18, S89-86]
+    acceptance:
+      - "On a deployment that serves personal runners (TRANIBOR_PERSONAL_RUNNERS written true) the workers put the outpost executor beside the platform's: a run placed on its work owner's runner is offered there, minted no token and no gateway key, and never started on the platform; every other run starts on the platform's executor as before"
+      - "Only the run's recorded placement sends it to a runner (StageJobSpec.placed_on_a_runner); what follows the start reaches the executor that took the run"
+      - "A run or a conversation turn placed on a runner calls back at TRANIBOR_RUNNER_API_URL, a run door; every other run keeps the cluster's own address, which is never written in an offer"
+      - "The chart renders TRANIBOR_RUNNER_API_URL from the first run door and no longer asks for global.internalApiUrl to be a run door"
+      - "Off, nothing changes: a run a policy places on a runner is still refused at its start (subscription_needs_personal_runner)"
+      - "Invariants: never downgraded to the platform, never another person's runner, no subscription credential on the platform side, no contract change"
+    notes: "PLAN-2026-11-26-personal-use, phase C. Found on 2026-12-13 on a hosted deployment whose owner asked where to give their Claude sign-in: S89-85, S89-86 and S89-88 let a person enrol a machine there, and no run could reach it. Its row cannot claim a run executed on a real laptop against a real hosted deployment."
+  - id: S89-90
+    title: "feat(web): the console links to My runner where personal runners are served"
+    stream: S89
+    sprint: 20
+    priority: 6
+    size: S
+    depends_on: [S89-54, S89-86]
+    acceptance:
+      - "The account menu, under the person's name in the header and at the bottom of the sidebar, links to My runner (/me/runners) with the page's own name, after the person's access tokens"
+      - "The link is shown only where the deployment serves personal runners, which GET /me/runners alone says (a list, or 404): it is asked when the menu opens, a 404 is not asked again on its own, and a 404 or any other error shows no link and no message"
+      - "Opened where the route answers 404, My runner says in one sentence that personal runners are not turned on for this deployment and who turns them on, not a failed read; any other failure stays a failed read with its retry"
+      - "No API or contract change: the console reads the existing route only"
+    notes: "PLAN-2026-11-26-personal-use, phase C. S89-54's row named the gap: My runner was reached by typing its address or from a run stopped on subscription_login_required. Its row cannot claim a link in the navigation's sections, nor that the console knows of the setting before the menu is opened."
+  - id: S89-91
+    title: "contract(api), feat(api,web): a person lends their own subscription to the platform's executors from their account"
+    stream: S89
+    sprint: 20
+    priority: 7
+    size: M
+    depends_on: [S89-89]
+    acceptance:
+      - "Off unless the operator turns it on (TRANIBOR_LENT_SUBSCRIPTIONS, off by default in every posture): nothing can be lent (404), the account page shows no card and no index entry, but a person whose token was sealed while it was on still sees it and withdraws it, token_for answers nothing and lent_providers is empty"
+      - "On, a person pastes what `claude setup-token` printed in My account, My subscription: PUT /me/lent-subscriptions/{provider}?org= takes a person's session authenticated less than 15 minutes ago, never an API token or a machine account, for an organisation the caller is a member of and a provider whose token can be lent (anthropic), 404 otherwise"
+      - "Only a whole token of that provider is taken: a refresh token, a provider API key, a credentials file, another provider's token, a token with a space or a line end around it, an empty or an over-long value are a 422 that never repeats what was sent"
+      - "The token is sealed in org_secrets under user/<user id>/subscription/<provider> by put_lent_subscription, 409 without a secrets key; put still refuses every subscription shape under every name, in both stores"
+      - "No route, log or audit entry holds the value: the answers say lent and updated_at, the audit names the provider and the version"
+      - "A person lists, replaces and withdraws their own only: a teammate's is never listed nor withdrawn; DELETE removes the row at once, a second one is a 404"
+      - "The account page's card is there only where the route answered a list (a 404 is not asked again), one row per organisation of the person; the box is a password box emptied once the token left; withdrawing asks for a confirmation"
+      - "Contract: listMyLentSubscriptions, lendMySubscription, withdrawMySubscription, with their schemas, in this PR with the routes and the console's client; no CONTRACT_ONLY and no NO_CLIENT_YET entry"
+      - "Invariants: never returned, never someone else's, never a sign-in of the platform's own, the vendor never called; every other door of ADR 0264 still refuses the shape"
+    notes: "PLAN-2026-11-26-personal-use, phase C. ADR 0297, the product owner's decision of 2026-12-13: the account's side only. Its row cannot claim that a run uses a lent token (S89-92: placement, the start, the executors, the runner off an outpost, the chart's value), nor anything seen in a real browser, nor that the vendor's terms allow it: they are read, not proven."
+  - id: S89-92
+    title: "feat(core,orchestrator,adapters,runner,charts): a run on a lent subscription starts on the platform's executor"
+    stream: S89
+    sprint: 20
+    priority: 8
+    size: L
+    depends_on: [S89-91]
+    acceptance:
+      - "On a deployment that serves lent subscriptions (TRANIBOR_LENT_SUBSCRIPTIONS, chart value global.lentSubscriptions.enabled, off by default and in the staging and prod presets), a run that stays on the platform is placed `platform`, `subscription` when sandbox.personal_runner.credential lists `subscription` before `gateway` (or alone) and its work owner lent a token for the step's provider; the gateway listed first, or alone, keeps it on the gateway"
+      - "The token is the run's work owner's and nobody else's: what the initiator or a teammate lent is never read; no work owner, project_subscriptions off in a project that is not a personal space, a step no vendor's CLI carries, sandbox.llm_security_analyzer or a denied provider host keep the run off it, the runtime class does not; `required` is unchanged"
+      - "Where the deployment does not serve it, placement reads and says nothing of a lent subscription: every run is placed and every refusal worded as before"
+      - "start_run opens the token inside the activity, for the specification handed to the executor only (StageJobSpec.subscription_token, in no dump and no print of it), mints no gateway key, and sets TRANIBOR_RUN_PLACE=platform, TRANIBOR_RUN_CREDENTIAL and TRANIBOR_RUN_PROVIDER; a token withdrawn, or a switch turned off, since the placement refuses the start (lent_subscription_withdrawn, lent_subscriptions_off), not retried and never on the gateway"
+      - "agent_sandbox, k8s_job, tekton, aca and local_docker write the token where they write the run token (the run's Secret, a job secret, docker's own environment) and name the vendor's variable for that run's runner alone; a run without one names no such variable"
+      - "The runner takes a subscription at an outpost or at `platform`, exactly, and nowhere else; a lent token its vendor refuses ends the run subscription_login_required with a summary and a question that say to lend it again from the account"
+      - "A lent run calls back at the cluster's own address, and is never offered to a person's runner"
+      - "Invariants: no contract change, never someone else's token, never in a payload, a row, a log or a pod specification, never moved to the organisation's gateway"
+    notes: "PLAN-2026-11-26-personal-use, phase C. ADR 0297, the product owner's decision of 2026-12-13: the run's side, after S89-91's account side. Its row cannot claim a run on a real cluster, the vendor's real CLI accepting a real token, the cluster's egress to the provider, nor that the vendor's terms allow it: they are read, not proven. In a project that is not a personal space the organisation's switch project_subscriptions is still needed, and nothing writes it yet (ADR 0248 §7)."
+  - id: S89-93
+    title: "contract(api), feat(core,api,orchestrator,web): a person chooses where their AI account serves"
+    stream: S89
+    sprint: 20
+    priority: 9
+    size: L
+    depends_on: [S89-92]
+    acceptance:
+      - "The account page's section is My AI accounts: for the subscription a person lent it shows since when it is connected, where it serves (personal, projects named, all), what follows when it stops answering (ask, organisation) and its last stop; the choice is made with the paste or changed later without the token (PATCH /me/lent-subscriptions/{provider}?org=, a person's session, no fresh authentication, 404 when none is lent or the deployment serves none)"
+      - "An account whose person chose nothing, one lent before this story included, serves their personal space only; a choice of projects names at least one the person can read"
+      - "A run that stays on the platform is placed platform, subscription when its work owner chose their account for that project, whatever the order of sandbox.personal_runner.credential; never on the initiator's or a teammate's account; not chosen for the project, it goes to the gateway and says lent_not_for_this_project"
+      - "project_subscriptions is written by PATCH /orgs/{org}, by an organisation administrator (403 otherwise), audited, off by default: unmasked_projects, every_project or null; a stored true reads as unmasked_projects, any other value as off; the administration page has its card"
+      - "sandbox.llm_security_analyzer yields to the person in their own space and to every_project in a project, and never where the organisation's policy ceiling requires it; at a person's runner the rule is unchanged"
+      - "A run stopped by subscription_limit or subscription_login_required is followed by one on the gateway, its attempt given back, where its person chose organisation, and asks its person otherwise; the account then rests one hour after a limit, until it is lent again after a refusal (lent_at_rest)"
+      - "The row of lent_accounts is read and written by its owner alone (forced row-level security) and goes with the withdrawal"
+      - "ADR 0303 records the legal reading ADR 0248 §7 owed, with what stays unsettled in it"
+      - "Invariants: the token is returned by no route and is in no payload, row or log; nobody else's run; a history recorded before this story replays"
+    notes: "PLAN-2026-11-26-personal-use, phase C. ADR 0303, the product owner's decision of 2026-12-15. Its row cannot claim a run on a real cluster with a real token, nor that the vendor's terms allow it: they are read, not proven. A person's own API keys and other vendors' subscriptions are later stories."
+  - id: S89-94
+    title: "contract(api), feat(core,runner,api,orchestrator,web): a subscription run's tokens are counted, and its person sees and keeps a part of their plan"
+    stream: S89
+    sprint: 20
+    priority: 10
+    size: L
+    depends_on: [S89-93]
+    acceptance:
+      - "A run on a person's own subscription, on the platform or at their runner, journals the tokens of each turn by model (model.usage) and each usage window of the plan the vendor named (subscription.usage), numbers only; a gateway run's session asks for nothing; a conversation taken up again counts the run's own turns only; a turn that failed counts"
+      - "The run, its one subscription ledger line and the work item's totals hold those tokens, once; cost 0, priced_by none, no USD cap counts them; unmeasured only when the CLI counted none"
+      - "The plan's windows are kept on the account as soon as they are journaled, for a run on the platform, on the token the run started with, of its work owner's; forgotten when the token is replaced or withdrawn; a window past its reset is empty, one said to be reset more than eight days ahead is not kept"
+      - "reserve_percent (0 to 90, 0 by default, a whole number) is the person's, with the paste or by PATCH: once a window is as full as 100 less it, their next run is placed on the gateway and says lent_reserved with no figure of the plan, or is refused where the policy lists no gateway; a running run goes on"
+      - "After a limit the account rests until the full window is reset, an hour when no full window is known"
+      - "My AI accounts shows a bar per window with its reset, when it was said, the caller's runs and tokens over seven days, until when the reserve holds, and that the plan's type is not given to this kind of token; nothing known is said, never shown as empty"
+      - "Invariants: the token in no line; the vendor never called by the platform; nothing of one person's plan shown to anyone else, the run's stored journal included, nor written by another's run; what a CLI or a run writes that is not a bounded number is dropped"
+    notes: "PLAN-2026-11-26-personal-use, phase C. ADR 0304, the product owner's request of 2026-12-15. Its row cannot claim a run on a real cluster with a real token; the CLI's messages were seen once on a real answer, the window field is one the vendor calls internal. Conversation turns at a person's runner still book no token."
   - id: S92-00
     title: "docs(plan): a desk where a small team works with agents, stream S92 and its backlog stories"
     stream: S92
@@ -9018,3 +9163,420 @@ stories:
     depends_on: [S92-01, S92-02, S92-03]
     acceptance:
       - "the release notes name the three stories."
+  - id: S93-01
+    title: "docs(adr): 0291 knowledge at scale, an external index and per-document permissions"
+    stream: S93
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "ADR 0291 is proposed and indexed (tests/docs/test_adr_index.py)"
+      - "Stream S93 and its stories are in the backlog and have a status row"
+    notes: "Stream S93, Knowledge at scale. The OpenAPI contract change of the base's new fields lands with S93-03, with the API code."
+  - id: S93-02
+    title: "feat(adapters): the external knowledge index adapter and its fake"
+    stream: S93
+    sprint: 1
+    priority: 2
+    size: M
+    depends_on: [S93-01]
+    acceptance:
+      - "A knowledge-index adapter of type ecphoria speaks the documents API (search, read, stats, health) with a bearer token, a tenant header, bounded timeouts and a circuit breaker"
+      - "A fake applies the permission rule exactly (no ACL visible to everyone, a list on intersection, an empty list to nobody) and is registered under TRANIBOR_FAKES=1"
+    notes: "No call to a real Ecphoria."
+  - id: S93-03
+    title: "feat(contracts,api): the index port, the external base and the principals of a person (ADR 0291)"
+    stream: S93
+    sprint: 2
+    priority: 1
+    size: L
+    depends_on: [S93-02]
+    acceptance:
+      - "A base with index_backend external is searched through the connector, with the person's principals; no person means unrestricted documents only"
+      - "knowledge_search and knowledge_read are unchanged for the agent; a search over several bases fuses by reciprocal rank"
+      - "contract-change: the base's index_backend, index_connector and index_config"
+    notes: "contract-change."
+  - id: S93-04
+    title: "feat(api): small-corpus hardening, language per base, ceilings as settings, live tests"
+    stream: S93
+    sprint: 2
+    priority: 2
+    size: M
+    depends_on: [S93-01]
+    acceptance:
+      - "The per-base document ceiling is a setting (default 5 000) and the refusal names the external index"
+      - "The full-text language is chosen per base"
+      - "A live test runs against a real service, or the row says it did not"
+  - id: S93-05
+    title: "feat(api): the knowledge tools on the MCP endpoint"
+    stream: S93
+    sprint: 3
+    priority: 3
+    size: M
+    depends_on: [S93-03]
+    acceptance:
+      - "An external client reaches knowledge_search and knowledge_read through the MCP endpoint, as the person, with the same permissions as an agent"
+  - id: S93-06
+    title: "feat(web,docs): the external base in the console and its documentation"
+    stream: S93
+    sprint: 3
+    priority: 4
+    size: M
+    depends_on: [S93-03]
+    acceptance:
+      - "A person creates an external base, sees who refreshes its permissions, and reads a citation with its source"
+      - "The reference documentation describes the two regimes"
+  - id: S93-07
+    title: "contract(api,web): the index fields of an external base"
+    stream: S93
+    sprint: 3
+    priority: 5
+    size: S
+    depends_on: [S93-03, S93-06]
+    acceptance:
+      - "KnowledgeBase.index declares restricted_documents, last_ingest_at and error, all nullable, and the web reads them through the generated type"
+      - "Removing one of them from the contract breaks the typecheck of the console"
+    notes: "contract-change."
+  - id: S93-08
+    title: "feat(api,web): an external base from a project's page, an administrator only"
+    stream: S93
+    sprint: 3
+    priority: 5
+    size: M
+    depends_on: [S93-03, S93-06]
+    acceptance:
+      - "A project's page creates an external base through the same declaration and the same refusals as the organisation route, and only an organisation administrator may create one or re-point it (its connector, its index configuration)"
+      - "A project owner who is not an administrator is refused with a sentence naming the organisation's knowledge page, and nothing is stored"
+  - id: S93-09
+    title: "test(api): PostgreSQL replayed for the knowledge migrations, the search language and the principals"
+    stream: S93
+    sprint: 3
+    priority: 5
+    size: M
+    depends_on: [S93-03, S93-04]
+    acceptance:
+      - "The two migrations of the stream are replayed down and up over data on a real PostgreSQL, and the schema they leave is the models' schema"
+      - "The search language is proven against the database: the stemmed column is filled with the base's configuration, the lexical query finds the plural through a French base and not through a simple one, a change of language refills the chunks already indexed, the GIN index exists"
+      - "A person's principals are proven under forced row-level security, for the console, the MCP door, a run and an Ask conversation"
+      - "The CI's two PostgreSQL commands are run in full and each failure is classified"
+  - id: S93-10
+    title: "ci(live): the nightly's variables for the Ecphoria knowledge live test"
+    stream: S93
+    sprint: 3
+    priority: 5
+    size: S
+    depends_on: [S93-04]
+    acceptance:
+      - "The nightly live job passes the ten variables of the Ecphoria knowledge test from secrets, and a test fails if the job stops passing one"
+    notes: "The repository holds none of these secrets yet: the row says no night has run it."
+  - id: S94-01
+    title: "docs(adr): 0294 notices go through open providers, and each project routes its own"
+    stream: S94
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "ADR 0294 is proposed and indexed (tests/docs/test_adr_index.py)"
+      - "Stream S94 and its stories are in the backlog and have a status row"
+  - id: S94-02
+    title: "contract(api,adapters): a connector type says whom it can reach, and a channel is an organisation's connector"
+    stream: S94
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S94-01]
+    acceptance:
+      - "A connector type registered by a test alone, with `notifies.person`, is offered by the administrator, ordered by a member and told a notice, with no change in the core or the console"
+      - "A stored order and offer naming teams, slack or email become the connectors that carried them, replayed down and up on PostgreSQL"
+      - "Two connectors of one type are offered side by side"
+  - id: S94-03
+    title: "feat(api,orchestrator): the project's and the organisation's notices go through the outbox"
+    stream: S94
+    sprint: 1
+    priority: 2
+    size: M
+    depends_on: [S94-01]
+    acceptance:
+      - "A notice whose destination fails twice then answers is sent once, and its state is readable"
+      - "A notice that cannot leave fails no activity, and a replayed activity queues nothing twice"
+      - "A finding's notice carries no evidence, and a restricted item's no title"
+  - id: S94-04
+    title: "contract(contracts,api): a project's destinations and rules, the organisation's own for its events"
+    stream: S94
+    sprint: 2
+    priority: 2
+    size: L
+    depends_on: [S94-02, S94-03]
+    acceptance:
+      - "Two events of one project reach two destinations, and a destination named by two rules is told once"
+      - "An event no rule matches is recorded as unrouted"
+      - "A project with slack_channel or emails and no destinations keeps its target; one with neither is sent nothing on #choregos"
+      - "A destination whose connector is not available to the project is refused"
+  - id: S94-05
+    title: "feat(web): the project's Notifications page, destinations, rules, a test and what was sent"
+    stream: S94
+    sprint: 2
+    priority: 3
+    size: M
+    depends_on: [S94-04]
+    acceptance:
+      - "An owner adds a destination and a rule, tries it, and reads the last notices with their state"
+      - "A failed or unrouted notice is visible there"
+  - id: S94-06
+    title: "contract(adapters,api): notify/webhook, one signed document"
+    stream: S94
+    sprint: 2
+    priority: 2
+    size: S
+    depends_on: [S94-02]
+    acceptance:
+      - "A receiver verifies the signature with the documented recipe, and a retry carries the same Idempotency-Key"
+      - "A host off the allowlist, a private address and a redirect are refused"
+      - "The task deliveries sign through the same module, their header unchanged"
+  - id: S94-07
+    title: "contract(contracts,adapters): the notify profile a plugin's server implements"
+    stream: S94
+    sprint: 3
+    priority: 3
+    size: M
+    depends_on: [S94-02, S94-04]
+    acceptance:
+      - "An example plugin's server sends a notice to a person and to a place with no change in the core"
+      - "A server that misses a tool of the profile is refused at validation"
+      - "No run and no conversation is offered the profile's tools"
+  - id: S94-11
+    title: "contract(api), feat(api,web): the Teams application of the bot is downloaded from the console"
+    stream: S94
+    sprint: 3
+    priority: 3
+    size: S
+    depends_on: [S94-02]
+    acceptance:
+      - "The administrator downloads the application that carries the organisation's bot, written from the connector"
+      - "It holds no secret, and a provider the core does not know may serve its own"
+  - id: S94-08
+    title: "docs(adr): a member proves a phone number and consents to be told there"
+    stream: S94
+    sprint: 3
+    priority: 4
+    size: S
+    depends_on: [S94-01]
+    acceptance:
+      - "An ADR decides the code, its limits, the consent and its withdrawal"
+  - id: S94-09
+    title: "feat(plugins): WhatsApp through Meta's Cloud API"
+    stream: S94
+    sprint: 4
+    priority: 4
+    size: M
+    depends_on: [S94-07, S94-08]
+    acceptance:
+      - "A notice reaches a proven number against the fake Cloud API, and an unproven number is never sent to"
+      - "The procedure says what Meta asks: the verified business, the number, the approved template"
+  - id: S94-10
+    title: "refactor(api): an assistant's task deliveries and Web Push through the same providers"
+    stream: S94
+    sprint: 4
+    priority: 5
+    size: M
+    depends_on: [S94-03, S94-06]
+    acceptance:
+      - "A task's email, Teams and webhook deliveries go through the organisation's connectors, once per revision"
+      - "A person told on a device is not told again on the next channel"
+  - id: S95-01
+    title: "docs(adr): 0295 an artifact belongs to a work item or to a person, keeps its source, and is shared by grant"
+    stream: S95
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "ADR 0295 is proposed and indexed (tests/docs/test_adr_index.py)"
+      - "Stream S95 and its stories are in the backlog and have a status row"
+  - id: S95-02
+    title: "contract(api), feat(api): a person holds artifacts, heads and revisions in the object store, their owner's alone"
+    stream: S95
+    sprint: 1
+    priority: 1
+    size: L
+    depends_on: [S95-01]
+    acceptance:
+      - "A revision written for a person is read back by its owner with the plain sha256 of its bytes, and bytes altered behind the platform are refused on read"
+      - "The same content written twice makes no new version, and a different content makes the next one"
+      - "Another member and an organisation administrator get 404 on the head, its revisions and every listing, and a test fails if a route reads a person's artifact outside the one function"
+      - "A row of artifacts has a work item or a head, never both and never neither, and the migration is replayed down and up on PostgreSQL"
+  - id: S95-03
+    title: "feat(api,web,plugin): Ask writes and edits an artifact, and an Office file is its export"
+    stream: S95
+    sprint: 1
+    priority: 1
+    size: L
+    depends_on: [S95-02]
+    acceptance:
+      - "write_artifact stores Markdown as version 1 and edit_artifact makes version 2 from one replaced passage, with no file kept as a discussion file"
+      - "An edit whose passage is not found answers with the current text, bounded, and makes no version"
+      - "The export of one revision to pptx, docx and xlsx is rendered once, served from memory the second time, and is never a row nor a stored object"
+      - "The panel lists the versions the server numbered and previews the export with the viewers a ticket uses"
+      - "The row records tranibor_ask_tool_definition_tokens before and after the two definitions"
+    notes: "The rework of S63-137 (pull request #3096): its renderer, child process, panel and shared viewer stay; its storage and its versions by file name go."
+  - id: S95-04
+    title: "feat(api,web): a person keeps an artifact, and finds theirs on one page"
+    stream: S95
+    sprint: 2
+    priority: 2
+    size: M
+    depends_on: [S95-03]
+    acceptance:
+      - "An artifact nobody kept is erased with its discussion, bytes first"
+      - "A kept artifact is still read, exported and listed after its discussion is erased"
+      - "The page lists the person's kept artifacts with their layout, version and date, and opens one in the viewer"
+  - id: S95-05
+    title: "feat(api): a revision records what it was made from, and whether it is restricted"
+    stream: S95
+    sprint: 2
+    priority: 2
+    size: M
+    depends_on: [S95-02]
+    acceptance:
+      - "A revision written after a knowledge search, a connector call and a dropped file names the three as references, and holds none of their content"
+      - "A revision written in a discussion that read a restricted base is marked restricted, and an earlier revision of the same output is not"
+      - "The organisation setting artifacts.sharing takes all, not_restricted and off, and is all when unset"
+  - id: S95-06
+    title: "contract(api), feat(api): an artifact is shared by grant, and a reader reads its published version"
+    stream: S95
+    sprint: 3
+    priority: 2
+    size: L
+    depends_on: [S95-04, S95-05]
+    acceptance:
+      - "A grant to a person, a group, a project and the organisation each lets its members read the published version, its exports and its provenance, and nothing else of the head or of the discussion"
+      - "A version written after sharing is not read by a reader until the owner publishes it"
+      - "A removed grant answers 404 at the next request"
+      - "A restricted revision is shared only with the second confirmation, and never when the setting is not_restricted or off"
+      - "Sharing with a person queues one artifact_shared notice with a reference and a link and no content, and a retried share queues none"
+      - "Keep, share, unshare, publish, erase and a reader's first read of a version each leave one audit row without content"
+  - id: S95-07
+    title: "feat(web): the share dialog, the artifact's own page and what is shared with me"
+    stream: S95
+    sprint: 3
+    priority: 3
+    size: M
+    depends_on: [S95-06]
+    acceptance:
+      - "The dialog names what the revision was made from before the person shares, and asks again for a restricted one"
+      - "A reader opens the artifact's page from the notice's link and sees the published version, its producer and its provenance"
+      - "The Artifacts page has the person's own and those shared with them, and a search result opens the same page"
+  - id: S95-08
+    title: "feat(api): a person's artifacts are erased with them, and the upgrade notes say what to back up"
+    stream: S95
+    sprint: 2
+    priority: 2
+    size: M
+    depends_on: [S95-04]
+    acceptance:
+      - "The erasure by user deletes the person's heads, revisions and grants, bytes first, and their readers get 404"
+      - "An erasure the object store refuses deletes nothing and can be asked again"
+      - "The erasure by subject deletes the revisions whose provenance names the subject"
+      - "The upgrade notes say that kept artifacts live in the object store and that its backup is the deployment's to turn on"
+  - id: S95-09
+    title: "feat(api): the MCP door lists and reads a person's artifacts and those shared with them"
+    stream: S95
+    sprint: 4
+    priority: 4
+    size: S
+    depends_on: [S95-06]
+    acceptance:
+      - "list_my_artifacts and read_my_artifact answer for the caller's own artifacts and for the published version of those shared with them, through the same function as the console"
+      - "A token without the read scope, and a caller with no grant, are refused as for an artifact that does not exist"
+  - id: S95-10
+    title: "docs(adr): a page that runs, HTML, Mermaid and charts in a frame that cannot reach the network"
+    stream: S95
+    sprint: 4
+    priority: 3
+    size: S
+    depends_on: [S95-01]
+    acceptance:
+      - "An ADR decides the frame's policy, the short-lived address of one revision, the libraries the platform serves and the separate origin, after a security review whose findings it lists"
+      - "It says what a deployment must provide for the separate origin, and what is refused without it"
+  - id: S95-11
+    title: "feat(api,web): a work item's output is shared outside its project"
+    stream: S95
+    sprint: 4
+    priority: 3
+    size: M
+    depends_on: [S95-06]
+    acceptance:
+      - "A person who reads a work item shares one of its outputs, which gets a head, and a reader outside the project reads its published version and not the work item"
+      - "An output of a restricted work item follows the rule of a restricted revision"
+      - "A person who cannot read the work item cannot share its outputs"
+  - id: S95-12
+    title: "contract(contracts,orchestrator): a workflow publishes an output to an audience when its step ends"
+    stream: S95
+    sprint: 5
+    priority: 4
+    size: M
+    depends_on: [S95-11]
+    acceptance:
+      - "A workflow that declares an audience for an output shares its new version when the step ends, once, on a replayed activity too"
+      - "A workflow naming an audience the project may not reach is refused when it is validated"
+  - id: S95-13
+    title: "feat(api,web): a ticket's Markdown output is exported to an Office file"
+    stream: S95
+    sprint: 4
+    priority: 4
+    size: S
+    depends_on: [S95-03]
+    acceptance:
+      - "A Markdown artifact of a work item is exported to docx, pptx and xlsx by the same route and cache as a person's, under the project's rights"
+  - id: S95-14
+    title: "feat(charts,api): a deployment declares its content origin"
+    stream: S95
+    sprint: 4
+    priority: 3
+    size: S
+    depends_on: [S95-10]
+    acceptance:
+      - "The chart renders an ingress rule for the content host and refuses one equal to the console's or the API's host"
+      - "The content host answers the shell, the page and the libraries only, never reads or sets a cookie and never redirects"
+      - "A local install reached as localhost declares 127.0.0.1, and a deployment that declares nothing runs no page and says why"
+      - "The session cookie has no Domain, and a test fails if one is added"
+  - id: S95-15
+    title: "feat(api,web,plugin): a page and a diagram run in the frame"
+    stream: S95
+    sprint: 5
+    priority: 3
+    size: L
+    depends_on: [S95-14, S95-05, S95-03]
+    acceptance:
+      - "A hostile page tries each line of ADR 0301's table on Chromium, Firefox and WebKit against listeners: lines 1 to 4 and 9 hold, and line 5 is recorded as failing"
+      - "The routes refuse a request that is not a frame's, an expired or foreign token, a revision whose bytes changed, and a restricted or tainted revision"
+      - "A page loads on a click and a diagram at once; the console's JavaScript grows by the frame alone, and the libraries are counted apart"
+      - "write_artifact takes the layouts page and diagram, and an html or mermaid output of a run is shown by the same frame"
+      - "The organisation setting artifacts.pages says which pages run: none, those made from no outside source (the default), or also those made from sources"
+  - id: S95-16
+    title: "contract(api), feat(api,web): the search finds a person's artifacts and those shared with them"
+    stream: S95
+    sprint: 4
+    priority: 3
+    size: S
+    depends_on: [S95-07]
+    acceptance:
+      - "The search finds the caller's own artifacts by their title, and those shared with them by the title they were published under"
+      - "The caller's own are those the Artifacts page lists: one they did not keep is in its discussion, and not found here"
+      - "A title the owner wrote after publishing is not found by a reader, and an artifact with no grant is absent for everyone else, an administrator included"
+      - "A result opens the artifact's page"
+
+  - id: S95-17
+    title: "feat(api): an extension says who may share, what an export looks like and how long a kept artifact is kept"
+    stream: S95
+    sprint: 4
+    priority: 3
+    size: S
+    depends_on: [S95-12, S95-13]
+    acceptance:
+      - "An extension's check refuses a share with an audience, by hand and in a saved workflow, and nothing is shared"
+      - "An export is written in the presentation or the document an extension provides, without any of its text"
+      - "A template that holds a macro or an embedded object, or that links outside itself, is refused before it is stored"
+      - "What a person kept is erased after the number of days an extension says, and never without one"

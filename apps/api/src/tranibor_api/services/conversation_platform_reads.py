@@ -28,16 +28,19 @@ from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_core.prompt_cache import append_to_system, content_text
 from tranibor_core.prompt_loop import LoopTool
 
-from ..db.models import AgentSessionRecord, HumanRequest, Organization, WorkItem
+from ..db.models import AgentSessionRecord, HumanRequest, Organization, Run, WorkItem
 from ..errors import ApiError
 from ..mcp.caller import Caller
 from ..mcp.tools import TITLES_ARE_DATA, WORK_ITEM_IS_DATA, Context, Tool, ToolRefused, core_tools
 from ..tenant_host import org_base_url
+from .artifacts import SENT_BY_A2A, SENT_BY_PERSON
 from .conversation_launches import person_of
 from .conversation_steps import TurnObserver, current, numbered
 from .human_assignee import assignee_of_the_request
+from .project_notes import kept_inside
 
 PREFIX = "platform_"
 #: The door's readers a discussion is offered, by the door's tool name (a name the door does not have yet is
@@ -166,6 +169,9 @@ async def call(
     except (ToolRefused, ApiError) as refused:
         return f"error: {refused}"
     text = _in_plain_words(tool.name, _without_restricted(text, structured), structured)
+    # Only the overview carries the notes of the project's owners: anywhere else their fence is a copy.
+    notes = structured.get("notes") if tool.name == "project_overview" and structured else None
+    text = kept_inside(text, notes)
     await _taint_if_marked(session, record, structured)
     if len(text) > RESULT_MAX:
         text = text[:RESULT_MAX]
@@ -177,17 +183,47 @@ async def call(
     return numbered(n, wrapped) if n is not None else wrapped
 
 
+async def _items_served(session: AsyncSession, structured: Any) -> set[str]:
+    """The ids of the work items whose content a read served: the one it was about, its run's, those of the
+    changes it detailed and those whose question it quoted among what waits. A change without a detail, or a
+    wait told by the item's title, says what any list says: the key, the title and the state."""
+    if not isinstance(structured, dict):
+        return set()
+    found = {structured.get("work_item")}
+    if isinstance(run_id := structured.get("run"), str) and run_id:
+        run = await session.get(Run, run_id)
+        found.add(run.work_item_id if run is not None else None)
+    changes = structured.get("changes")
+    for change in changes if isinstance(changes, list) else []:
+        if isinstance(change, dict) and change.get("detail"):
+            found.add(change.get("work_item_id"))
+    waiting = structured.get("waiting")
+    rows = [w for w in waiting if isinstance(w, dict)] if isinstance(waiting, list) else []
+    if said := {(w["work_item_id"], w.get("what")) for w in rows if w.get("work_item_id")}:
+        titles = await session.execute(
+            select(WorkItem.id, WorkItem.title).where(WorkItem.id.in_({i for i, _ in said}))
+        )
+        found |= {i for i, _ in said - {(row.id, row.title) for row in titles}}
+    return {i for i in found if isinstance(i, str) and i}
+
+
 async def _taint_if_marked(session: AsyncSession, record: AgentSessionRecord, structured: Any) -> None:
     """A read that served a work item marked by a restricted base (ADR 0114, S63-71) taints the discussion:
-    the web is withdrawn from it from now on (ADR 0238, S63-72)."""
-    work_item = structured.get("work_item") if isinstance(structured, dict) else None
-    if not isinstance(work_item, str) or not work_item:
-        return
-    item = await session.get(WorkItem, work_item)
-    if item is not None and item.restricted_knowledge:
-        from .conversation_web import taint
+    the web is withdrawn from it from now on (ADR 0238, S63-72), and what it proposes takes the same mark. So
+    does a file a person or an application handed to a work item (`read_artifact`, whose `run` is then who
+    sent it), as one dropped in the discussion does."""
+    from .conversation_web import FILE_REASON, taint
 
-        taint(record, "marked_work_item")
+    sent = structured.get("run") if isinstance(structured, dict) else None
+    if isinstance(sent, str) and sent.startswith((SENT_BY_PERSON, SENT_BY_A2A)):
+        taint(record, FILE_REASON)
+    served = await _items_served(session, structured)
+    if not served:
+        return
+    rows = await session.execute(select(WorkItem.restricted_knowledge).where(WorkItem.id.in_(served)))
+    marks = {slug for found in rows.scalars() for slug in found or []}
+    if marks:
+        taint(record, "marked_work_item", marks)
 
 
 def _numbered(tool: str, structured: Any, arguments: Mapping[str, Any], console: str = "") -> int | None:
@@ -261,9 +297,17 @@ SOURCE_PHRASES: dict[str, str] = {
     "ask.source.whats_waiting": "What waits for you",
     "ask.source.decisions_waiting": "Decisions waiting for you",
     "ask.source.tickets_found": "Tickets found",
+    "ask.source.tickets_found_in": "Tickets found in {project}",
+    "ask.source.ticket_found": "Ticket found: {key}",
+    "ask.source.no_ticket_found": "No ticket found",
+    "ask.source.no_ticket_found_in": "No ticket found in {project}",
     "ask.source.tickets_waiting": "Tickets waiting for a person",
+    "ask.source.tickets_waiting_in": "Tickets waiting for a person in {project}",
     "ask.source.projects": "Your projects",
     "ask.source.workflows_found": "Workflows found",
+    "ask.source.workflows_in": "Workflows of {project}",
+    "ask.source.workflow_found": "Workflow {workflow} of {project}",
+    "ask.source.no_workflow_found": "No workflow found",
     "ask.source.project": "Project {project}",
     "ask.source.workflow_of": "How {project} works",
     "ask.source.changes_since": "What changed since {since}",
@@ -284,24 +328,58 @@ def _run_title(structured: dict[str, Any]) -> tuple[str, dict[str, str]]:
     return "ask.source.run_no_stage", {"status": status}
 
 
+def _tickets_title(
+    structured: dict[str, Any], waiting: bool, projects: str
+) -> tuple[str, dict[str, str], str]:
+    """A ticket search's source: what it found and where, never the words searched. The source is journaled
+    (`turn.source`) and a journal row holds labels, never the words of the person's question (ADR 0235 §5,
+    ADR 0236 §3), which may carry an address or a secret. It opens the one ticket found, else the searched
+    project's tickets, else the projects (S63-144)."""
+    found = [r for r in structured.get("work_items") or [] if isinstance(r, dict) and not r.get("restricted")]
+    project = str(structured.get("project_name") or "")
+    where = {"project": project} if project else {}
+    suffix = "_in" if project else ""
+    url = _path(structured) or projects
+    if waiting:
+        return f"ask.source.tickets_waiting{suffix}", where, url
+    if not found:
+        return f"ask.source.no_ticket_found{suffix}", where, url
+    if len(found) == 1 and found[0].get("key"):
+        return "ask.source.ticket_found", {"key": str(found[0]["key"])}, _path(found[0]) or url
+    return f"ask.source.tickets_found{suffix}", where, url
+
+
+def _workflows_title(structured: dict[str, Any], projects: str) -> tuple[str, dict[str, str], str]:
+    """A workflow search's source (S63-103), without its words for the same reason: it opens the one workflow
+    found, else the workflows of the project they all belong to, else the projects (S63-144)."""
+    found = [w for w in structured.get("workflows") or [] if isinstance(w, dict)]
+    if not found:
+        phrase = "workflows_found" if structured.get("templates") else "no_workflow_found"
+        return f"ask.source.{phrase}", {}, projects
+    project, url = str(found[0].get("project_name") or ""), _path(found[0])
+    if project and len(found) == 1:
+        return "ask.source.workflow_found", {"workflow": str(found[0]["name"]), "project": project}, url
+    if project and len({w.get("project") for w in found}) == 1:
+        return "ask.source.workflows_in", {"project": project}, url.rpartition("/")[0]
+    return "ask.source.workflows_found", {}, projects
+
+
 def _list_title(
     tool: str, structured: dict[str, Any], arguments: Mapping[str, Any], console: str
 ) -> tuple[str, dict[str, str], str] | None:
     """The source line of a list read, in words a person knows, as a catalogue key and what fills it, and the
     console page that shows the same."""
+    projects = f"{console}/projects" if console else ""
     if tool == "whats_waiting":
         return "ask.source.whats_waiting", {}, f"{console}/inbox" if console else ""
     if tool == "get_pending_decision":  # the list form: the single one is a ticket's own source
         return "ask.source.decisions_waiting", {}, f"{console}/inbox" if console else ""
     if tool == "search_work_items":
-        # A fixed title: the source is journaled (`turn.source`) and a journal row holds labels, never the
-        # words of the person's question (ADR 0235 §5, ADR 0236 §3), which may carry an address or a secret.
-        waiting = arguments.get("waiting_for_human")
-        return ("ask.source.tickets_waiting" if waiting else "ask.source.tickets_found"), {}, ""
+        return _tickets_title(structured, bool(arguments.get("waiting_for_human")), projects)
     if tool == "list_projects":
-        return "ask.source.projects", {}, f"{console}/projects" if console else ""
-    if tool == "list_workflows":  # S63-103's reader; fixed title, for the same reason as a ticket search
-        return "ask.source.workflows_found", {}, ""
+        return "ask.source.projects", {}, projects
+    if tool == "list_workflows":
+        return _workflows_title(structured, projects)
     project = structured.get("project_name") or structured.get("project")  # the slug only without a name
     if tool == "project_overview" and project:
         return "ask.source.project", {"project": str(project)}, _path(structured)
@@ -309,7 +387,10 @@ def _list_title(
         return "ask.source.workflow_of", {"project": str(project)}, _path(structured)
     if tool == "whats_changed":
         since = str(structured.get("since") or "")[:10]
-        return ("ask.source.changes_since", {"since": since}, "") if since else ("ask.source.changes", {}, "")
+        url = _path(structured) or projects
+        return (
+            ("ask.source.changes_since", {"since": since}, url) if since else ("ask.source.changes", {}, url)
+        )
     return None
 
 
@@ -580,8 +661,8 @@ def _in_plain_words(tool: str, text: str, structured: Any) -> str:
 def tell_scope(messages: list[dict[str, Any]]) -> None:
     """Says once, in the system message, how the platform is read (stable text: the prompt cache keeps it)."""
     if messages and messages[0].get("role") == "system":
-        if SCOPE_RULE not in str(messages[0].get("content")):
-            messages[0] = {**messages[0], "content": f"{messages[0].get('content')}\n\n{SCOPE_RULE}"}
+        if SCOPE_RULE not in content_text(messages[0].get("content")):
+            messages[0] = append_to_system(messages[0], SCOPE_RULE)
     else:
         messages.insert(0, {"role": "system", "content": SCOPE_RULE})
     from .conversation_knowledge import with_citation_rule
@@ -689,12 +770,22 @@ async def focus_card(session: AsyncSession, record: AgentSessionRecord) -> str |
     body = "\n".join(lines)
     if len(body) > FOCUS_MAX:
         body = body[:FOCUS_MAX] + "\n[truncated]"
+    body = kept_inside(body)  # titles and names people wrote
     if notes:
         body += "\n" + notes
     return (
         f"{FOCUS_OPEN}\nThis discussion is about {about} below, as of this turn: name it by its key or its "
         f"name, never as a card or a focus. {DATA_LINE}\n{body}\n{FOCUS_CLOSE}"
     )
+
+
+def add_to_card(card: str | None, note: str | None) -> str | None:
+    """`card` with `note` as a line before its close; a card of its own when there is none."""
+    if not note:
+        return card
+    if card is None:
+        return f"{FOCUS_OPEN}\n{note}\n{FOCUS_CLOSE}"
+    return card.removesuffix(FOCUS_CLOSE).rstrip("\n") + f"\n{note}\n{FOCUS_CLOSE}"
 
 
 def with_focus(messages: list[Any], card: str | None) -> list[Any]:

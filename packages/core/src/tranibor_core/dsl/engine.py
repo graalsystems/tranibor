@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from tranibor_contracts import (
@@ -39,6 +39,10 @@ class Decision:
     retried: bool = False
     escalated: bool = False
     reason: str = ""
+    #: The step did what it was for: its result was accepted, or the person approved. `next_state` alone does
+    #: not say it: a question, a timeout or an escalation may lead to the same state. Out of the comparison:
+    #: two decisions are the same when they lead to the same place for the same reason.
+    accepted: bool = field(default=False, compare=False)
 
     def __str__(self) -> str:
         suffix = " (escalade)" if self.escalated else (" (nouvelle tentative)" if self.retried else "")
@@ -331,7 +335,7 @@ class WorkflowEngine:
         if pending:
             names = ", ".join(g.name for g in pending)
             return Decision(transition.from_, reason=f"pending gates: {names}")
-        return Decision(transition.to, reason=result.summary[:200])
+        return Decision(transition.to, reason=result.summary[:200], accepted=True)
 
     def after_budget_exceeded(self, transition: Transition, detail: str = "") -> Decision:
         """A stage stopped on budget goes to a person, **never** to a retry (ADR 0047).
@@ -375,6 +379,12 @@ class WorkflowEngine:
         target = self._default_state("on_question") or escalation or transition.from_
         return Decision(target, escalated=True, reason=reason)
 
+    def after_subscription_handed_over(self, transition: Transition, reason: str) -> Decision:
+        """A run its person's lent subscription stopped, where that person chose the organisation's gateway
+        then (ADR 0303 §4): the stage runs again from where it started, not as a failed attempt. Placement
+        reads the stop on the person's account and puts that run on the gateway."""
+        return Decision(transition.from_, retried=True, reason=reason)
+
     def _runs_by_itself(self, state: str) -> bool:
         """Whether a step a runner executes, an agent's or a job's, leaves `state`: a work item there starts
         it with nobody asked."""
@@ -385,7 +395,7 @@ class WorkflowEngine:
 
     def after_human(self, transition: Transition, approved: bool, reason: str = "") -> Decision:
         if approved:
-            return Decision(transition.to, reason=reason or "human decision: approved")
+            return Decision(transition.to, reason=reason or "human decision: approved", accepted=True)
         if transition.on_reject:
             return Decision(transition.on_reject, reason=reason or "human decision: sent back")
         return Decision(transition.from_, reason=reason or "human decision: sent back (to the current state)")

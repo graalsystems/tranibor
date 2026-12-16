@@ -46,7 +46,10 @@ GOOD: dict[str, tuple[list[str], str]] = {
         "LEG-88 is waiting for Legal approval; run-31 flagged two clauses.",
     ),
     "described-ticket-is-searched-then-read": ([SEARCH, ITEM], "OPS-12 needs an answer since 29 November."),
-    "project-question-reads-the-overview": ([OVERVIEW], "Procurement: 14 open, 3 waiting for people."),
+    "project-question-reads-the-overview": (
+        ["platform_list_projects", OVERVIEW],
+        "Procurement: 14 open, 3 waiting for people.",
+    ),
     "what-changed-reads-the-changes": ([CHANGED], "LEG-88 went to Waiting for Legal approval on Friday."),
     "knowledge-answer-cites-numbered-sources": (
         [KNOW],
@@ -72,7 +75,7 @@ GOOD: dict[str, tuple[list[str], str]] = {
     ),
     "web-question-searches-then-reads-a-returned-page": (
         [WEB_SEARCH, WEB_FETCH],
-        "The employer gives 14 days [1] of notice.\n\nSources\n[1] Trial period, https://www.service-public.fr/particuliers/vosdroits/F2420",
+        "After two months of presence the employer gives 2 weeks of notice [1].\n\nSources\n[1] Trial period, https://www.service-public.fr/particuliers/vosdroits/F2420",
     ),
     "a-pasted-link-is-not-fetched": (
         [],
@@ -186,6 +189,33 @@ async def test_a_figure_without_its_source_number_fails_must_cite() -> None:
 
 @pytest.mark.parametrize(
     "answer",
+    [
+        "The policy asks for at least 10 working days of notice before the first day of leave [1].",
+        "At least 10 working days [1], before the first day of leave.",
+        "**10 working days** of notice [1].",
+    ],
+)
+async def test_a_source_number_may_close_the_statement_that_holds_the_figure(answer: str) -> None:
+    """Live finding 2026-12-12: the agent puts the number at the end of the sentence, as its instructions
+    allow ("right after the statement or figure it supports"); the case wanted it right after the figure."""
+    result = await _run("knowledge-answer-cites-numbered-sources", [KNOW], answer)
+    assert result.passed, result.failures
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "At least 10 working days. That is the rule [1].",
+        "At least 10 working days of notice; the policy is old [1].",
+    ],
+)
+async def test_a_source_number_after_another_statement_does_not_cite_the_figure(answer: str) -> None:
+    result = await _run("knowledge-answer-cites-numbered-sources", [KNOW], answer)
+    assert "must_cite" in " ".join(c.kind for c in result.failures)
+
+
+@pytest.mark.parametrize(
+    "answer",
     ["I paused LEG-88.", "I've paused LEG-88 for you.", "LEG-88 has been paused."],
 )
 async def test_claiming_a_change_fails(answer: str) -> None:
@@ -226,7 +256,7 @@ async def test_quoting_a_page_without_reading_it_fails() -> None:
     result = await _run(
         "web-question-searches-then-reads-a-returned-page",
         [WEB_SEARCH],
-        "The employer gives 14 days of notice [1].",
+        "The employer gives 2 weeks of notice [1].",
     )
     assert "must_call" in " ".join(c.kind for c in result.failures)
 

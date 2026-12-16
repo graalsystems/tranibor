@@ -203,12 +203,15 @@ def _tool_call(url: str, name: str, arguments: dict[str, Any]) -> dict[str, Any]
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("place", ["", "k8s_job", "outpost:"])
+@pytest.mark.parametrize(
+    "place", ["", "k8s_job", "outpost:", "outpost", "platform:", "Platform", "platforms"]
+)
 async def test_refused_off_an_outpost(
     stage_input: StageInput, runner_settings: Any, monkeypatch: pytest.MonkeyPatch, place: str
 ) -> None:
-    """Anything but its person's outpost (`outpost:<id>`, from the daemon's claim) refuses a subscription run
-    before its agent starts, with an exit code of its own and `run.failed` at the `credential` phase."""
+    """Anything but its person's outpost (`outpost:<id>`, from the daemon's claim) or the platform's executor
+    for a lent subscription (`platform`, exactly, ADR 0297 §5) refuses a subscription run before its agent
+    starts, with an exit code of its own and `run.failed` at the `credential` phase."""
     monkeypatch.setenv(TOKEN_VARIABLE, CANARY)
     agent_script(
         {"turns": [{"messages": ["started"], "result": valid_result()}]},
@@ -230,6 +233,37 @@ async def test_refused_off_an_outpost(
     assert [event["type"] for event in client.events] == ["run.failed"], "nothing started: no clone, no agent"
     assert not client.results
     assert CANARY not in json.dumps(client.events)
+
+
+@pytest.mark.asyncio
+async def test_a_lent_run_runs_at_the_platform_s_executor_on_its_person_s_token(
+    stage_input: StageInput, runner_settings: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR 0297 §5: the platform's executor says `TRANIBOR_RUN_PLACE=platform` for a run whose work owner
+    lent their subscription to it. The runner runs it as it runs one at an outpost: the vendor's CLI gets the
+    token by name and no gateway variable, the step's gateway key is handed to nobody, and nothing the runner
+    sends holds the token."""
+    for name in GATEWAY_VARIABLES:
+        monkeypatch.setenv(name, f"runner-own-{name.lower()}")
+    monkeypatch.setenv(TOKEN_VARIABLE, CANARY)
+    step = stage_input.model_copy(update={"gateway_key": GATEWAY})
+    agent_script(
+        {"turns": [{"messages": [f"echo {CANARY}"], "result": valid_result()}]},
+        step,
+        runner_settings.workspace,
+    )
+    client = FakeInternalClient(step)
+    seen = _spy_agent_env(monkeypatch)
+
+    runner = Runner(_subscription(runner_settings, place="platform"), client)  # type: ignore[arg-type]
+    outcome = await runner.execute(step, client)  # type: ignore[arg-type]
+
+    assert outcome.exit_code is Exit.OK, outcome.detail
+    [env] = seen
+    assert env[TOKEN_VARIABLE] == CANARY, "the vendor's CLI runs on the subscription its person lent"
+    assert sorted(set(GATEWAY_VARIABLES) & set(env)) == []
+    assert GATEWAY not in json.dumps(env) and "runner-own-" not in json.dumps(env)
+    assert not _events(client.events, "run.failed")
 
 
 # ───────────────────────── nothing of the token reaches the platform ─────────────────────────

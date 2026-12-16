@@ -218,7 +218,7 @@ export function NewAccessToken() {
       <div className="space-y-4">
         {clear ? (
           <div className="space-y-3">
-            <div className="border border-line border-l-2 border-l-accent bg-surface p-3 text-sm">
+            <div className="border border-line border-l-2 border-l-primary bg-surface p-3 text-sm">
               <p className="text-xs text-ink-muted">
                 {t("shell.tokensCard.copyNow")}
               </p>

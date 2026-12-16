@@ -36,6 +36,7 @@ from tranibor_core import telemetry
 from tranibor_core.argument_grants import conditional_policy, interpolate, narrowed, violation
 from tranibor_core.mcp import data_once, serializes
 from tranibor_core.temporal_connection import organisation_scope
+from tranibor_core.tool_schemas import concise
 
 if TYPE_CHECKING:
     from ..schemas.actions import ApprovalSpec
@@ -53,7 +54,7 @@ from ..db.session import outside_the_transaction
 from . import member_secrets
 from .catalogue_rights import SELECTED_PROJECTS, enabled_ids
 from .connected_accounts import NOT_CONNECTED, AccountNotConnected, connect_url, consented_token
-from .connectors import declared_operation, human_floor, stricter
+from .connectors import declared_operation, held_back, human_floor, stricter
 from .identity_exchange import (
     UNAVAILABLE,
     USER_CONSENT,
@@ -169,9 +170,10 @@ class BrokerTool:
             return "approval"
         return "write" if self.is_write else "read"
 
-    def announcement(self) -> dict[str, Any]:
+    def announcement(self, *, keep_confirm: bool = False) -> dict[str, Any]:
         """The MCP format the side-car serves to the agent. `readOnlyHint` is MCP's own annotation:
-        true only when a call reads, never for a proposal, which writes into the inbox."""
+        true only when a call reads, never for a proposal, which writes into the inbox. The connector's
+        confirm argument is never offered (ADR 0290); `keep_confirm` is for Ask, which hides it itself."""
         description = self.operation.description or self.operation.name
         if self.needs_approval:
             description += " — needs a human approval: calling it proposes the action, it does not run it"
@@ -188,13 +190,27 @@ class BrokerTool:
             )
         elif self.is_write:
             description += " — runs as a governed action: journaled, done once, undone if a later step fails"
+        # Shown shorter than it is stored; a call is checked against the stored one (`check_arguments`).
+        schema = narrowed(concise(self.operation.input_schema), [c.schema for c in self.constraints])
+        if not keep_confirm and (confirms := two_step_argument(self)) is not None:
+            # ADR 0290: the confirm argument is the platform's, never the model's: it is not offered.
+            schema = without_property(schema, confirms)
+            description += "; the platform sets the server's own confirmation when the call is allowed"
         return {
             "name": self.name,
-            "description": f"[{self.connector.name}] {description}",
+            # The organisation's own name for it too (ADR 0292), so a question that says it finds the tools.
+            # Never the server's announced title: no digest guards it, as one does the operations.
+            "description": f"[{announced_name(self.connector)}] {description}",
             # What the model reads is what the broker enforces: the operation's schema AND the bounds.
-            "inputSchema": narrowed(self.operation.input_schema, [c.schema for c in self.constraints]),
+            "inputSchema": schema,
             "annotations": {"readOnlyHint": self.access == "read" and not self.conditional},
         }
+
+
+def announced_name(connector: Any) -> str:
+    """`Keystone, ophelie` when the organisation renamed the connector, else its technical name."""
+    title = getattr(connector, "title", None)
+    return f"{title}, {connector.name}" if title and title != connector.name else str(connector.name)
 
 
 def is_job_step(run: Run) -> bool:
@@ -326,7 +342,7 @@ async def _profile_entries_of_run(session: AsyncSession, run: Run, org_id: str) 
     return profile_entries_of_spec(spec)
 
 
-async def tools_of_selection(
+async def tools_of_selection(  # noqa: PLR0913 - one selection: what, where, who, keyword-only options
     session: AsyncSession,
     selection: Selection,
     project: Project,
@@ -336,6 +352,7 @@ async def tools_of_selection(
     bound: frozenset[str] = frozenset(),
     left_out: dict[str, str] | None = None,
     person: frozenset[str] | None = None,
+    service_decides: bool = False,
 ) -> dict[str, BrokerTool]:
     """What a selection reaches in a project: the run's, or a session's agent's (S41-09). `left_out`, when
     given, collects every operation of a named connector that is NOT offered, with why (S90-18): the same
@@ -347,8 +364,13 @@ async def tools_of_selection(
     space; the organisation's operation policy, the project's narrowing and the operation's groups are.
     `person` is the groups the person behind the run or the discussion carries (`connector_persons`): a
     connector with `user_groups` is offered only when one matches, and `None`, nobody, matches none of them
-    (ADR 0279)."""
-    tools = await _tools_of_connectors(session, selection, project, None, bound, left_out, person)
+    (ADR 0279). `service_decides` (ADR 0282, Ask's connectors only) leaves the rights to the service that
+    exposes the connector, which applies the person's own: the organisation's and the project's policy, the
+    plugin's approval floor, the operations' groups and the approval conditions no longer filter; an
+    undeclared tool and a drifted definition still do (`connectors.held_back`)."""
+    tools = await _tools_of_connectors(
+        session, selection, project, None, bound, left_out, person, service_decides
+    )
     for entry in profiles:
         for name, tool in (await _profile_tools(session, entry, project, report, person)).items():
             tools.setdefault(name, tool)
@@ -408,6 +430,7 @@ async def _tools_of_connectors(
     bound: frozenset[str] = frozenset(),
     left_out: dict[str, str] | None = None,
     person: frozenset[str] | None = None,
+    service_decides: bool = False,
 ) -> dict[str, BrokerTool]:
     """The tools of named connectors; `only` keeps the operations of that set (a profile's tools); a
     connector of `bound` is reached whatever its availability (`tools_of_selection`). `left_out` collects
@@ -450,13 +473,23 @@ async def _tools_of_connectors(
         ):
             skipped[name] = "the connector is not enabled for this project"
             continue
-        effective = human_floor(
-            connector, operation.name, stricter(operation.policy, tightened.get(operation.id))
-        )
+        if service_decides:
+            if (held := held_back(connector, operation)) is not None:
+                skipped[name] = (
+                    NOT_DECLARED
+                    if held == "undeclared"
+                    else "closed by a drift of its definition: a person reviews it and reopens it"
+                )
+                continue
+            effective = "allowed"
+        else:
+            effective = human_floor(
+                connector, operation.name, stricter(operation.policy, tightened.get(operation.id))
+            )
         if effective == "forbidden":
             skipped[name] = _why_forbidden(operation, tightened.get(operation.id))
             continue
-        if operation.groups and not groups & set(operation.groups):
+        if not service_decides and operation.groups and not groups & set(operation.groups):
             skipped[name] = f"reserved to the project groups {', '.join(sorted(operation.groups))}"
             continue
         grants = [g for g in selection.get(connector.name, []) if fnmatchcase(operation.name, _pattern(g))]
@@ -485,7 +518,9 @@ async def _tools_of_connectors(
             operation,
             needs_approval=effective == "approval",
             constraints=tuple(constraints),
-            conditions=tuple(_conditions(connector, operation, project_rule, grants, project.slug)),
+            conditions=()
+            if service_decides
+            else tuple(_conditions(connector, operation, project_rule, grants, project.slug)),
         )
     if left_out is not None:
         _named_but_absent(selection, rows, left_out)
@@ -563,6 +598,7 @@ async def propose_call(
     doubt. It never tells a settled action as still pending."""
     from ..errors import ApiError
 
+    arguments = without_confirm(tool, arguments)  # ADR 0290: the platform's, never the model's
     # ADR 0105, ADR 0149 §7: the route is judged BEFORE the action exists, so a refused connector (mode
     # `required`, `off`, no gateway; an outpost that is paused or revoked) leaves no pending action for a
     # person to approve.
@@ -843,6 +879,7 @@ async def write_through_action(
 
     Returns (code, body, created) — `created`: this call created the action (the price is counted once).
     """
+    arguments = without_confirm(tool, arguments)  # ADR 0290: the platform's, never the model's
     # ADR 0105: the route is judged BEFORE the action exists. Refused here, nothing is created, the
     # price is 0 (`created` is False) and the ledger skips a `network_policy` result; judged only in the
     # workers, an action and a priced line would already exist.
@@ -992,7 +1029,11 @@ class ArgumentsOutsideGrant(ArgumentsRefused):
 def check_arguments(tool: BrokerTool, arguments: dict[str, Any]) -> None:
     """The announced schema is applied BEFORE the call: a paying provider does not receive a
     malformed call, and the registry does not count it. Then each level's constraint (S60-06): a call
-    the schema accepts may still leave what the agent, the organisation or the project grants."""
+    the schema accepts may still leave what the agent, the organisation or the project grants. The connector's
+    confirm argument is the platform's (ADR 0290): checked as the platform will send it, false."""
+    confirms = two_step_argument(tool)
+    if confirms is not None:
+        arguments = {**arguments, confirms: False}
     if tool.operation.input_schema:
         import jsonschema
 
@@ -1071,10 +1112,22 @@ async def _client_for(
     project: Project | None,
     acting: Acting | None,
 ) -> Any:
-    """The client of one call. A person's mode (ADR 0135) never goes through a gateway and never falls back
-    to the connector's own identity: its token is one call's, exchanged or drawn here and handed to this
-    client only."""
-    instance = tool.connector
+    """The client of one call (see `_client_of`)."""
+    return await _client_of(session, tool.connector, tool.operation.name, via_gateway, run, project, acting)
+
+
+async def _client_of(
+    session: AsyncSession,
+    instance: OrgConnector,
+    operation: str,
+    via_gateway: bool,
+    run: Run | None,
+    project: Project | None,
+    acting: Acting | None,
+) -> Any:
+    """The client of one call, or of one listing (`list_as`). A person's mode (ADR 0135) never goes through a
+    gateway and never falls back to the connector's own identity: its token is one call's, exchanged or drawn
+    here and handed to this client only."""
     mode = acting.mode if acting is not None else None
     # What the person types for this server (ADR 0278): for a plugin's server only, which never goes through
     # a gateway or an outpost; `_person_behind` is None for a call nobody asked for.
@@ -1108,9 +1161,55 @@ async def _client_for(
     return await connector_client(
         session,
         instance,
-        lambda: identity_of_run(session, run, project, instance, tool.operation.name),
+        lambda: identity_of_run(session, run, project, instance, operation),
         member_headers=member_headers,
     )
+
+
+async def begin_list_as(
+    session: AsyncSession, connector: OrgConnector, acting: Acting, *, timeout_s: float | None = None
+) -> asyncio.Task[list[str]]:
+    """Starts the `tools/list` of `connector` as the person `acting` names, and returns the task that ends
+    with the names the server lists for them (S63-130, ADR 0285).
+
+    It takes the same steps as a call, in the same order: the route (ADR 0105, ADR 0149), the organisation's
+    network bounds (ADR 0070), the person's token (ADR 0135, never the connector's own identity) and the
+    organisation's egress allowlist. Those steps use `session`, so they run here, one after another; the
+    request itself runs in the task, which holds no session and captured the egress scope, so a caller may
+    start several and await them together. The route's refusals, an unavailable identity and a missing
+    account are raised here, before anything is sent; a failure of the server is the task's.
+
+    `timeout_s` bounds the whole listing (`initialize`, the pages): the task then ends with `TimeoutError`."""
+    from .egress import egress_scope_for_org
+
+    if acting.mode not in (USER_EXCHANGE, USER_CONSENT):
+        raise IdentityUnavailable(
+            "a listing as a person needs the `user_exchange` or `user_consent` identity"
+        )
+    async with egress_scope_for_org(session, connector.org_id, "api", f"mcp:{connector.name}"):
+        route = await route_of(session, connector)
+        try:
+            await enforce_connector_call(session, connector, polite=not route.via_gateway, host=route.host)
+        except (PlatformNetworkRefused, PlatformRateLimited) as refused:
+            raise IdentityUnavailable(str(refused)) from refused
+        client = await _client_of(session, connector, "tools/list", route.via_gateway, None, None, acting)
+        if not hasattr(client, "list_tools"):
+            raise IdentityUnavailable(f"`{connector.name}` is not an MCP server")
+
+        async def listing() -> list[str]:
+            tools = client.list_tools()
+            found = await (asyncio.wait_for(tools, timeout_s) if timeout_s else tools)
+            return [str(tool.name) for tool in found]
+
+        # The task copies the context here: the egress scope of this block governs its requests.
+        return asyncio.create_task(listing())
+
+
+async def list_as(
+    session: AsyncSession, connector: OrgConnector, acting: Acting, *, timeout_s: float | None = None
+) -> list[str]:
+    """The names `connector`'s server lists for the person `acting` names (see `begin_list_as`)."""
+    return await (await begin_list_as(session, connector, acting, timeout_s=timeout_s))
 
 
 def trace_id_sent(tool: BrokerTool, run: Run | None) -> str | None:
@@ -1432,6 +1531,51 @@ def effects_of(tool: BrokerTool) -> set[str]:
     or its type declares (ADR 0253 §2)."""
     declared = declared_operation(tool.connector, tool.operation.name)
     return set(tool.operation.effects or []) | set(declared.effects if declared is not None else ())
+
+
+def two_step_name(connector: OrgConnector, operation: ConnectorOperation) -> str | None:
+    """The boolean argument an operation takes to preview while it is false and apply once it is true, when
+    the administrator declared it on the connector (`config.confirm_argument`, S63-129, ADR 0284) AND the
+    operation's schema has it as a boolean. Never detected from a schema: a `dry_run` or `confirm` flag only
+    promises no side effect if the administrator says so."""
+    name = (getattr(connector, "config", None) or {}).get("confirm_argument")
+    if not isinstance(name, str) or not name:
+        return None
+    properties = (operation.input_schema or {}).get("properties")
+    declared = properties.get(name) if isinstance(properties, dict) else None
+    return name if isinstance(declared, dict) and declared.get("type") == "boolean" else None
+
+
+def two_step_argument(tool: BrokerTool) -> str | None:
+    """`two_step_name` of a tool's connector and operation."""
+    return two_step_name(tool.connector, tool.operation)
+
+
+def without_property(schema: dict[str, Any], name: str) -> dict[str, Any]:
+    """A schema without one property and its `required` entry (a copy; the input is not touched)."""
+    properties = schema.get("properties")
+    if not isinstance(properties, dict) or name not in properties:
+        return schema
+    out = {**schema, "properties": {k: v for k, v in properties.items() if k != name}}
+    if isinstance(out.get("required"), list):
+        out["required"] = [n for n in out["required"] if n != name]
+    return out
+
+
+def without_confirm(tool: BrokerTool, arguments: dict[str, Any]) -> dict[str, Any]:
+    """The arguments a MODEL sent, without the connector's confirm argument (ADR 0290): it is the platform's,
+    so a value the model sends is dropped before the arguments are checked, keyed and stored."""
+    name = two_step_argument(tool)
+    if name is None or name not in arguments:
+        return arguments
+    return {k: v for k, v in arguments.items() if k != name}
+
+
+def confirmed_for_a_read(tool: BrokerTool, arguments: dict[str, Any]) -> dict[str, Any]:
+    """A run's READ whose schema declares the confirm argument is called with it false, whatever the model
+    sent, so a write the administrator classed as a read can never apply (ADR 0284 §5, ADR 0290)."""
+    name = two_step_argument(tool)
+    return arguments if name is None else {**arguments, name: False}
 
 
 async def exports_after_restricted_read(session: AsyncSession, run: Run, tool: BrokerTool) -> bool:

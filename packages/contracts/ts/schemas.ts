@@ -199,6 +199,33 @@ export type ArtifactDisplay = {
   better?: "higher" | "lower" | null;
 };
 
+export type ArtifactProvenance = {
+  /** Each source once, in the order first read. */
+  sources?: Array<ArtifactSource>;
+  /** The discussion had read more sources than are listed. */
+  truncated?: boolean;
+  /** The discussion was marked when the revision was written (ADR 0238): it had made a restricted read, or read a file of the person's. */
+  tainted?: boolean;
+};
+
+/** One thing a discussion had read when it wrote a revision: a reference, never the content. */
+export type ArtifactSource = {
+  kind: "knowledge" | "connector" | "file" | "web" | "platform";
+  /** What names the source, by kind: `base`, `document` and `version` (knowledge); `connector` and `operation`; `file`; `host`, or `operation` for a search (web); `type` with `url` or `name` (platform). */
+  ref: {
+    [key: string]: string;
+  };
+  /** The name a person reads; in English when the server worded it. */
+  label: string;
+  /** The console's catalogue key that says `label` in the person's language, when the server worded it. */
+  label_key?: string | null;
+  label_params?: {
+    [key: string]: string;
+  } | null;
+  /** Whether the source is restricted (ADR 0114): a knowledge base that is, when the revision was written. */
+  restricted?: boolean;
+};
+
 export type ArtifactDiffStat = {
   files: number;
   additions: number;
@@ -209,7 +236,7 @@ export type ArtifactDiffStat = {
   withheld?: Array<string>;
 };
 
-/** One revision of a named output of a work item: typed, stored and traced (ADR 0049). */
+/** One revision of a named output of a work item (ADR 0049) or of a person (ADR 0295): typed, stored and traced. */
 export type Artifact = {
   /** The output's name, as the transition declares it. */
   name: string;
@@ -243,6 +270,10 @@ export type Artifact = {
   handed_by?: "person" | "a2a" | null;
   /** A `level` or a `metric`, once its digest checked (ADR 0129); anything else is read from its content. */
   value?: string | number | null;
+  /** What a person's revision was made from (ADR 0295): references, never content, snapshotted when it was written. Null for a work item's revision and for one written outside a discussion. */
+  provenance?: null | ArtifactProvenance;
+  /** Whether the discussion had made a restricted read (ADR 0114) when a person's revision was written. Always false for a work item's revision: its restriction is its work item's mark. */
+  restricted?: boolean;
 };
 
 /** English snake_case: lower-case letters and digits, single underscores (a double underscore separates a need from its operation) */
@@ -689,7 +720,7 @@ export type Event = {
   id: string;
   /** /tranibor/orchestrator, /tranibor/api, /tranibor/runner/<run_id>… */
   source: string;
-  /** An open list (ADR 0181): the core's types, tranibor.workitem.created, tranibor.workitem.state_changed, tranibor.workitem.closed, tranibor.workitem.human_requested, tranibor.workitem.human_decided, tranibor.workitem.workflow_failed, tranibor.workitem.migrated, tranibor.workitem.migration_refused, tranibor.workitem.status_comment_missed, tranibor.workitem.responsible_changed, tranibor.run.queued, tranibor.run.started, tranibor.run.progress, tranibor.run.finished, tranibor.finding.reported, tranibor.finding.created, tranibor.finding.duplicate, tranibor.finding.dismissed, tranibor.cost.recorded, tranibor.cost.alert, tranibor.project.provisioning.step, tranibor.project.provisioning.completed, tranibor.project.provisioning.failed, tranibor.security.injection_suspected, tranibor.security.content_checked, tranibor.tool.called, tranibor.network.denied, tranibor.action.proposed, tranibor.action.decided, tranibor.action.effect_done, tranibor.action.effect_compensated, tranibor.action.succeeded, tranibor.action.failed, tranibor.action.settled, and the types an installed extension declares (the release train's `tranibor.release.*` are the software-delivery plugin's since round D). A type under the former `choregos.` prefix is accepted and read as its `tranibor.` twin until 0.32.0 (ADR 0226). The platform refuses any other. */
+  /** An open list (ADR 0181): the core's types, tranibor.workitem.created, tranibor.workitem.state_changed, tranibor.workitem.closed, tranibor.workitem.human_requested, tranibor.workitem.human_decided, tranibor.workitem.workflow_failed, tranibor.workitem.migrated, tranibor.workitem.migration_refused, tranibor.workitem.status_comment_missed, tranibor.workitem.responsible_changed, tranibor.workitem.output_published, tranibor.workitem.output_not_published, tranibor.run.queued, tranibor.run.started, tranibor.run.progress, tranibor.run.finished, tranibor.finding.reported, tranibor.finding.created, tranibor.finding.duplicate, tranibor.finding.dismissed, tranibor.cost.recorded, tranibor.cost.alert, tranibor.project.provisioning.step, tranibor.project.provisioning.completed, tranibor.project.provisioning.failed, tranibor.security.injection_suspected, tranibor.security.content_checked, tranibor.tool.called, tranibor.network.denied, tranibor.action.proposed, tranibor.action.decided, tranibor.action.effect_done, tranibor.action.effect_compensated, tranibor.action.succeeded, tranibor.action.failed, tranibor.action.settled, and the types an installed extension declares (the release train's `tranibor.release.*` are the software-delivery plugin's since round D). A type under the former `choregos.` prefix is accepted and read as its `tranibor.` twin until 0.32.0 (ADR 0226). The platform refuses any other. */
   type: string;
   subject?: string | null;
   time: string;
@@ -727,6 +758,10 @@ export type HumanDecision = {
   };
   /** A task: the attested sentence, as it was shown. */
   attestation?: string | null;
+  /** An approval on a transition that declares `publish`: by output it publishes, the version the work item held when the person approved, which is the one published. */
+  outputs?: {
+    [key: string]: number;
+  };
   decided_by: string;
   decided_at: string;
   channel?: "web" | "tracker" | "slack" | "cli" | "api" | "board";
@@ -826,6 +861,36 @@ export type LocalStatus = {
   checks: Array<LocalStatusCheck>;
   /** `open --print-url` only: the console's URL with a single-use owner ticket (ADR 0242), on the loopback door. */
   open_url?: string | null;
+};
+
+/** What the platform posts to a `notify/webhook` (ADR 0294 §5). It is signed: `X-Tranibor-Signature: t=<unix>,v1=<hex HMAC-SHA256 of "<t>.<body>">`. It holds references, a title and a link: no evidence, no question, no log. A decision is taken in the console, never from an answer to this document. */
+export type NoticeWebhook = {
+  /** The shape's version: a field removed or given another meaning is another one; a receiver ignores a field it does not know. */
+  version: 1;
+  /** The notice's identity, also in `Idempotency-Key`. A delivery is at least once: a second document with this id is the same notice. */
+  id: string;
+  /** `work_item.decision_needed`, `finding.recorded`, a plugin's own, or `notice.test` for the console's test. */
+  event: string;
+  /** The organisation's slug. */
+  organisation: string;
+  /** The project's slug; null for the organisation's own events. */
+  project: string | null;
+  /** The tone of the notice. */
+  severity: "info" | "success" | "warning" | "error";
+  /** The severity of the finding the notice is about; null for any other event. */
+  finding_severity: "low" | "medium" | "high" | "critical" | null;
+  /** Words the platform chose, and references. */
+  title: string;
+  /** The one free text: the title of a work item or of a finding, `Withheld` when its work item is restricted. */
+  line: string;
+  /** Identifiers the API reads: `work_item_id`, `request_id`. */
+  refs: {
+    [key: string]: string;
+  };
+  /** The page of the console. */
+  url: string | null;
+  /** When the event happened, whatever the attempt. */
+  created_at: string;
 };
 
 /** A tool as the MCP client reads a `tools/list` entry. */
@@ -1827,6 +1892,25 @@ export type Project = {
   /** Cluster reference (executor). */
   cluster?: string;
   notify?: {
+    /** Places several people read, each through a connector of the organisation available to the project, or a webhook of the project's own (ADR 0294). Empty: the project's own `notify` connector, with `slack_channel` or `emails`, takes every event. */
+    destinations?: Array<{
+      name: string;
+      connector?: string;
+      /** One of `connector` and `webhook` is given, never both. A URL that takes the signed document of `notice-webhook.schema.json`, in place of a connector. A project only, and only to a host the organisation's egress list opens. */
+      webhook?: string;
+      /** What the connector's type asks to know where to post: a channel, a list of addresses, or nothing. */
+      target?: {
+        [key: string]: unknown;
+      };
+    }>;
+    /** Every rule that matches applies, and a destination named by two is told once. An event no rule matches is sent nowhere and recorded as `unrouted`. */
+    rules?: Array<{
+      /** An event (`finding.recorded`), a family (`finding.*`), or every event (`*`). */
+      events: Array<string>;
+      /** Narrows `finding.recorded` to this severity and above. */
+      min_severity?: "low" | "medium" | "high" | "critical";
+      to: Array<string>;
+    }>;
     slack_channel?: string;
     emails?: Array<string>;
   };
@@ -2577,6 +2661,14 @@ export type UiManifest = {
   description?: string;
   /** optional: the section's icon in the administration's navigation, from a closed vocabulary the console draws itself (no plugin asset is loaded). Absent: the generic settings icon. */
   icon?: "building" | "shield" | "gauge" | "fingerprint" | "log-in" | "palette" | "users" | "key" | "lock" | "plug" | "globe" | "server" | "database" | "wallet" | "scroll" | "bell" | "settings";
+  /** optional (S95-18): the page of the core this section completes. Its blocks are drawn there, after the core's own cards, and it has no entry of its own in the navigation; its address `/admin/x/{id}` leads to that page. Announced by `section_page` in `SECTION_FEATURES`. */
+  page?: "artifacts";
+  /** optional (S95-18): the section's own words in the console's other languages, each a map from the text as this manifest writes it to its translation. The console looks up the titles, labels, descriptions, confirmations and help lines it draws, in the blocks and in their JSON Schemas; a text with no entry is shown as written. A refusal of the extension's routes is not translated here. Announced by `section_texts` in `SECTION_FEATURES`. */
+  texts?: {
+    [key: string]: {
+      [key: string]: string;
+    };
+  };
   scope: "platform" | "organisation";
   /** a core permission, e.g. member:manage; platform:admin for the platform scope */
   permission: string;
@@ -2691,11 +2783,21 @@ export type WorkflowState = {
   kind?: "work" | "wait" | "terminal";
   /** How a terminal state ends the work item: `success` (the default), `declined` (a request turned down) or `cancelled` (dropped). Only a terminal state may declare another value; the console shows only a success green. */
   outcome?: "success" | "declined" | "cancelled";
-  /** A production state: it can only be reached `via: release_train` (before #175: the name's `deployed_prod` prefix). */
+  /** A production state: it can only be reached by a governed action with an `approval` (ADR 0302) or `via: release_train` (before #175: the name's `deployed_prod` prefix). */
   production?: boolean;
 };
 
 export type WorkflowTransition = unknown | unknown;
+
+/** The audience of a published output: the workflow's project, a group of the organisation, the organisation. Never a person, never anyone outside the organisation. */
+export type WorkflowPublication = {
+  to: Array<"project" | "organisation" | WorkflowPublicationGroup>;
+};
+
+export type WorkflowPublicationGroup = {
+  /** A group of the organisation; `{project}` is the project's slug, as in a human actor's group. */
+  group: string;
+};
 
 export type WorkflowRetry = {
   to: WorkflowIdentifier;
@@ -2924,6 +3026,7 @@ export type ChoregosContract =
   | HumanDecision
   | InboundEvent
   | LocalStatus
+  | NoticeWebhook
   | OutpostAnswer
   | OutpostAuditLine
   | OutpostCall

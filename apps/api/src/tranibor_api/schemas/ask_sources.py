@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from .base import Dto
 
@@ -30,6 +30,10 @@ class AskConnector(Dto):
     """One connector of the organisation as the "MCP servers Ask can use" table shows it."""
 
     name: str
+    #: The name people read (ADR 0292): the organisation's own, else its server's title, else `name`.
+    title: str
+    #: Where people open the application behind it (ADR 0292), when there is an address.
+    website_url: str | None = None
     description: str | None = None
     #: How Ask would call it, as the person: null when it cannot (see `not_offerable`).
     identity: ReachIdentity | None = None
@@ -37,7 +41,7 @@ class AskConnector(Dto):
     #: `all_projects` or `selected_projects`: opening a `selected_projects` connector lifts that for Ask.
     availability: str
     offered: bool
-    #: The read operations the organisation's policy leaves `allowed`, not restricted to groups.
+    #: The read operations of the connector (every one, ADR 0282; a drifted or undeclared one aside).
     read_operations: int
     #: Of those, the ones Ask is offered (0 when not offered or not offerable).
     offered_operations: int
@@ -55,3 +59,19 @@ class AskConnectorList(Dto):
     can_change: bool
     #: The slug of the house assistant's installation; null when Ask is not installed.
     ask_installation: str | None = None
+
+
+class AskConnectorOffer(Dto):
+    """The optional body of opening a connector to Ask (S63-131, ADR 0286): the administrator's audited
+    override of a refusal because the server does not enforce identity."""
+
+    #: Opens the connector although its server lists its tools without a person's token; needs a `reason`.
+    accept_open_listing: bool = False
+    #: Why the administrator accepts it; recorded in the audit.
+    reason: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def _the_override_says_why(self) -> AskConnectorOffer:
+        if self.accept_open_listing and not (self.reason or "").strip():
+            raise ValueError("`reason` is required with `accept_open_listing`: say why it is accepted")
+        return self

@@ -35,6 +35,7 @@ from tranibor_api.schemas import (
 from tranibor_api.services import effective_policy, persist_event, release_dto
 from tranibor_api.temporal import get_temporal, train_id
 
+from ..deployments import NO_BATCH
 from ..names import ReleaseEvent
 
 router = APIRouter(tags=["trains"])
@@ -49,7 +50,8 @@ async def list_releases(
     page: Pagination,
     env: Annotated[str | None, Query()] = None,
 ) -> ReleasePage:
-    query = select(Release).where(Release.project_id == ctx.id)
+    # The trains' batches: the row of a `gitops.sync` deployment is no train's (`deployments.py`).
+    query = select(Release).where(Release.project_id == ctx.id, Release.batch_no != NO_BATCH)
     if env:
         query = query.where(Release.env == env)
     window, meta = await keyset_page(session, query, sort=Release.created_at, tiebreak=Release.id, page=page)

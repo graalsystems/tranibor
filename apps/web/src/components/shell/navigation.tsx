@@ -8,6 +8,7 @@ import {
   BookOpen,
   Building2,
   Database,
+  FileStack,
   Fingerprint,
   Gauge,
   KeyRound,
@@ -51,6 +52,7 @@ import {
 import Link from "next/link";
 import { useId } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useAdminSections } from "@/lib/admin-sections";
 import { api } from "@/lib/api";
 import { canManageOutposts } from "@/lib/memberships";
 import { hasReleaseTrain } from "@/lib/release-train";
@@ -90,6 +92,13 @@ export const NAV: {
     label: "Ask",
     key: "shell.nav.ask",
     icone: MessageSquareText,
+  },
+  // What the person kept of what Ask wrote for them (S95-04, ADR 0295 §6): beside the discussions.
+  {
+    href: "/artifacts",
+    label: "Artifacts",
+    key: "shell.nav.artifacts",
+    icone: FileStack,
   },
   {
     href: "/projects",
@@ -184,7 +193,15 @@ export const GROUPS: {
     titre: "Work",
     key: "shell.nav.groupWork",
     hue: GROUP_HUES.work,
-    entrees: ["/", "/ask", "/projects", "/assistants", "/inbox", "/activity"],
+    entrees: [
+      "/",
+      "/ask",
+      "/artifacts",
+      "/projects",
+      "/assistants",
+      "/inbox",
+      "/activity",
+    ],
   },
   {
     titre: "Library",
@@ -417,6 +434,7 @@ export function adminGroups(
     title: string;
     icon?: AdminSection["icon"];
     scope?: AdminSection["scope"];
+    page?: AdminSection["page"];
   }[] = [],
   can: { outposts?: boolean } = {},
   t: Translate = english,
@@ -438,7 +456,8 @@ export function adminGroups(
     title: string;
     icon?: AdminSection["icon"];
   }) => page(`/admin/x/${s.id}`, s.title, sectionIcon(s.icon));
-  const shown = extensionSections.filter((s) => !isIdentitySection(s));
+  // A section drawn on a page of the core (Identity, or the one its `page` names) has no entry of its own.
+  const shown = extensionSections.filter((s) => !isIdentitySection(s) && !s.page);
   return [
     {
       title: t("shell.nav.groupAdministration"),
@@ -449,6 +468,8 @@ export function adminGroups(
         pages("/admin/members", t("shell.nav.members"), Users),
         pages("/admin/groups", t("shell.nav.groups"), UsersRound),
         page("/admin/ask", t("shell.nav.askReach"), MessageSquareText),
+        page("/admin/artifacts", t("shell.nav.artifactSettings"), FileStack),
+        page("/admin/notifications", t("shell.nav.notifications"), Bell),
         page("/admin/models", t("shell.nav.models"), Cpu),
         page("/admin/models/providers", t("shell.nav.providers"), PlugZap),
         page("/admin/remote-agents", t("shell.nav.remoteAgents"), Bot),
@@ -613,9 +634,7 @@ export function useNavGroups(
   const scope = scopeOf(pathname);
   const { org, me } = useSession();
   const { t } = useMessages();
-  const sections = useQuery({
-    queryKey: ["admin-sections", org],
-    queryFn: () => api.adminSections(org),
+  const sections = useAdminSections(org, {
     retry: false,
     enabled: scope.kind === "admin",
   });
@@ -654,7 +673,7 @@ export function Count({ n, className }: { n: number; className?: string }) {
   return (
     <span
       className={cn(
-        "ml-1.5 inline-flex min-w-5 items-center justify-center rounded-pill bg-accent px-1.5 font-mono text-[11px] tabular-nums text-accent-ink",
+        "ml-1.5 inline-flex min-w-5 items-center justify-center rounded-pill bg-primary px-1.5 font-mono text-[11px] tabular-nums text-primary-foreground",
         className,
       )}
     >
@@ -833,7 +852,7 @@ export function NavigationList({
                         className={cn(
                           "grid size-[26px] shrink-0 place-items-center rounded-tile border",
                           active
-                            ? "border-accent bg-accent text-accent-ink"
+                            ? "border-primary bg-primary text-primary-foreground"
                             : "border-line bg-surface-muted text-ink-muted",
                         )}
                       >

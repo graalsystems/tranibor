@@ -65,7 +65,7 @@ export type Tone =
 const PASTILLE: Record<Tone, string> = {
   neutral: "border-neutral-line bg-neutral-soft text-neutral-ink",
   ink: "border-line-strong bg-surface-muted text-ink",
-  accent: "border-accent-line bg-accent-soft text-accent-strong",
+  accent: "border-primary-line bg-primary-subtle text-primary-text",
   ok: "border-succeeded-line bg-succeeded-soft text-succeeded-ink",
   succeeded: "border-succeeded-line bg-succeeded-soft text-succeeded-ink",
   warn: "border-waiting-line bg-waiting-soft text-waiting-ink",
@@ -75,14 +75,14 @@ const PASTILLE: Record<Tone, string> = {
   running: "border-running-line bg-running-soft text-running-ink",
   retrying: "border-retrying-line bg-retrying-soft text-retrying-ink",
   agent: "border-agent-line bg-agent-soft text-agent-ink",
-  info: "border-info-line bg-info-soft text-info",
+  info: "border-info-line bg-info-soft text-info-text",
 };
 
 /** A tone's dot: round, filled. */
 const POINT: Record<Tone, string> = {
   neutral: "bg-neutral",
   ink: "bg-ink",
-  accent: "bg-accent",
+  accent: "bg-primary",
   ok: "bg-succeeded",
   succeeded: "bg-succeeded",
   warn: "bg-waiting",
@@ -99,7 +99,7 @@ const POINT: Record<Tone, string> = {
 const TEXT: Record<Tone, string> = {
   neutral: "text-ink-muted",
   ink: "text-ink",
-  accent: "text-accent-strong",
+  accent: "text-primary-text",
   ok: "text-succeeded-ink",
   succeeded: "text-succeeded-ink",
   warn: "text-waiting-ink",
@@ -109,7 +109,7 @@ const TEXT: Record<Tone, string> = {
   running: "text-running-ink",
   retrying: "text-retrying-ink",
   agent: "text-agent-ink",
-  info: "text-info",
+  info: "text-info-text",
 };
 
 // ───────────────────────────── dots, pills, legends ─────────────────────────────
@@ -430,7 +430,7 @@ const VARIANTES: Record<ButtonVariant, string> = {
   primary:
     "border-inverse bg-inverse text-inverse-ink hover:border-inverse-hover hover:bg-inverse-hover",
   accent:
-    "border-accent bg-accent text-accent-ink hover:border-accent-hover hover:bg-accent-hover",
+    "border-primary bg-primary text-primary-foreground hover:border-primary-hover hover:bg-primary-hover",
   secondary: "border-line-strong bg-raised text-ink hover:bg-surface-muted",
   ghost:
     "border-transparent bg-transparent text-ink-muted hover:bg-surface-muted hover:text-ink",
@@ -469,7 +469,7 @@ export function tabClasses(active: boolean, className?: string) {
   return cn(
     "-mb-px inline-flex items-center gap-2 border-b-2 py-2.5 text-sm whitespace-nowrap no-underline transition-colors duration-200",
     active
-      ? "border-accent font-medium text-ink"
+      ? "border-primary font-medium text-ink"
       : "border-transparent text-ink-muted hover:text-ink",
     className,
   );
@@ -480,7 +480,7 @@ export function tabClasses(active: boolean, className?: string) {
 /** A field's look: 32 px, a control border (3:1), 4 px corners, the accent on focus. */
 export const FIELD =
   "w-full rounded border border-line-strong bg-surface px-2.5 text-[13px] text-ink transition-colors duration-200 ease-standard " +
-  "hover:border-ink-subtle focus:border-accent focus:outline-none pointer-coarse:min-h-11 " +
+  "hover:border-ink-subtle focus:border-primary focus:outline-none pointer-coarse:min-h-11 " +
   "disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-ink-subtle aria-invalid:border-danger";
 
 export const Input = forwardRef<
@@ -549,7 +549,7 @@ export function Field({
       {message && (
         <p
           id={messageId}
-          className={cn("text-xs", error ? "text-danger" : "text-ink-muted")}
+          className={cn("text-xs", error ? "text-danger-text" : "text-ink-muted")}
         >
           {message}
         </p>
@@ -661,7 +661,7 @@ export function CostChip({
       title={title}
       className={cn(
         "inline-flex items-baseline gap-1 text-xs tabular-nums",
-        over ? "text-danger" : "text-ink",
+        over ? "text-danger-text" : "text-ink",
       )}
     >
       {usd(costUsd)}
@@ -957,7 +957,7 @@ export function Checkbox({
       className={cn(
         "inline-flex size-4 shrink-0 items-center justify-center rounded-sm border",
         checked
-          ? "border-accent bg-accent text-accent-ink"
+          ? "border-primary bg-primary text-primary-foreground"
           : "border-line-strong bg-surface",
         className,
       )}
@@ -1034,20 +1034,20 @@ export function Wordmark({
             data-testid="wordmark-logo-dark"
             src={dark}
             alt=""
-            className="block h-5 w-auto max-w-32 shrink-0 [:root[data-theme=light]_&]:hidden"
+            className="block h-5 w-auto max-w-32 shrink-0 [:root[data-mode=light]_&]:hidden"
           />
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             data-testid="wordmark-logo-light"
             src={light}
             alt=""
-            className="hidden h-5 w-auto max-w-32 shrink-0 [:root[data-theme=light]_&]:block"
+            className="hidden h-5 w-auto max-w-32 shrink-0 [:root[data-mode=light]_&]:block"
           />
         </>
       ) : tile ? (
         <span
           data-testid="wordmark-tile"
-          className="grid size-[26px] shrink-0 place-items-center rounded-tile bg-accent text-accent-ink"
+          className="grid size-[26px] shrink-0 place-items-center rounded-tile bg-primary text-primary-foreground"
         >
           <svg
             aria-hidden

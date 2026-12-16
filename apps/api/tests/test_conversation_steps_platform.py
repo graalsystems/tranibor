@@ -110,7 +110,7 @@ async def test_an_organisation_discussion_counts_every_read_it_cites_in_its_sour
     body = answer.json()
     assert [(s["n"], s["title"]) for s in body["sources"]] == [
         (1, "What waits for you"),
-        (2, "Tickets waiting for a person"),
+        (2, "Tickets waiting for a person in Billing API"),
     ], "each read is a source, and the same read keeps its number"
     assert body["sources"][0]["url"].endswith("/inbox")
     assert body["reach"]["work_items"] == 1 and body["reach"]["projects"] == 1, body["reach"]
@@ -129,7 +129,7 @@ async def test_an_organisation_discussion_counts_every_read_it_cites_in_its_sour
     # each carries its catalogue key; `title` stays as the English fallback.
     assert [(s["title_key"], s["params"]) for s in shown["sources"]] == [
         ("ask.source.whats_waiting", None),
-        ("ask.source.tickets_waiting", None),
+        ("ask.source.tickets_waiting_in", {"project": "Billing API"}),
     ]
 
 
@@ -250,11 +250,11 @@ async def test_a_list_read_is_titled_in_plain_words_and_never_journals_the_perso
 
     titles = [e[2]["title"] for e in seen if e[1] == "source"]
     expected = [
-        "Tickets found",
-        "Tickets found",
+        "Ticket found: REC-13",
+        "No ticket found in Billing API",
         "Project Billing API",
         "How Billing API works",
-        "Workflows found",
+        "No workflow found",
     ]
     assert titles == expected, titles
     assert not any("northwind:" in t for t in titles), "no `org:slug` key shown to the person"
@@ -266,12 +266,13 @@ async def test_a_list_read_is_titled_in_plain_words_and_never_journals_the_perso
     shown = next(m for m in read["messages"] if m["role"] == "assistant")
     assert [s["title"] for s in shown["sources"]] == titles
     keyed = [
-        ("ask.source.tickets_found", None),
-        ("ask.source.tickets_found", None),
+        ("ask.source.ticket_found", {"key": "REC-13"}),
+        ("ask.source.no_ticket_found_in", {"project": "Billing API"}),
         ("ask.source.project", {"project": "Billing API"}),
         ("ask.source.workflow_of", {"project": "Billing API"}),
-        ("ask.source.workflows_found", None),
+        ("ask.source.no_workflow_found", None),
     ]
+    assert all("/p/billing-api" in s["url"] or s["url"].endswith("/projects") for s in shown["sources"])
     assert [(s["title_key"], s["params"]) for s in shown["sources"]] == keyed, "said in the person's language"
     assert [(e[2]["title_key"], e[2]["params"]) for e in seen if e[1] == "source"] == keyed
     assert secret not in str(shown["sources"]) and "supplier" not in str(shown["sources"])
@@ -523,7 +524,15 @@ async def test_a_platform_proposal_is_announced_with_the_action_it_made(
     (action,) = (await client.get(f"{ME}/{conversation}/actions")).json()["items"]
 
     proposals = [e[2] for e in seen if e[1] == "proposal"]
-    assert proposals == [{"action_id": action["id"], "summary": action["summary"]}]
+    # S63-126: additive `summary_phrase`, the keyed plain title (an old client ignores it)
+    assert proposals == [
+        {
+            "action_id": action["id"],
+            "summary": action["summary"],
+            "summary_phrase": action["summary_phrase"],
+        }
+    ]
+    assert action["summary_phrase"]["key"] == "title.item_action.pause"
     names = [e[1] for e in seen]
     assert names.index("proposal") < names.index("response.completed")
     done = [e[2] for e in seen if e[1] == "step" and e[2]["state"] == "done"]

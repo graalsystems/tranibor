@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.errors import AdapterError
 from tranibor_contracts import CHANGE_REQUEST, EventType, Workflow, wire
 from tranibor_contracts.open_lists import STORED
-from tranibor_core.domain import NewItem
+from tranibor_core.domain import PARENT, NewItem
 from tranibor_core.restricted import RESTRICTED_TITLE, WITHHELD, mark
 from tranibor_core.secrets import SecretNotFound
 from tranibor_core.temporal_connection import organisation_scope
@@ -69,6 +69,7 @@ from .events import persist_event
 from .handed_files import refuse_start_without_files
 from .human_assignee import StepAssignee, actor_of_the_step, assignee_from_actor, assignee_of_row
 from .initiator import of_principal
+from .pending_requests import by_default
 from .responsibility import Birth, birth_holder, record_birth
 from .routing import WorkItemBirth, new_work_item, verify_birth
 from .work_item_repository import RepositoryView, repository_views
@@ -240,7 +241,7 @@ async def work_item_dtos(
         key = row.id if row is not None else None
         if key not in models:
             models[key] = workflow_model(row)
-    # The latest queued or running run and the latest undecided request: each work item's first, newest first.
+    # The latest queued or running run of each work item: its first here, newest first.
     current: dict[str, Run] = {}
     for run in (
         await session.execute(
@@ -250,7 +251,8 @@ async def work_item_dtos(
         )
     ).scalars():
         current.setdefault(str(run.work_item_id), run)
-    pending: dict[str, HumanRequest] = {}
+    # The request shown is the one a decision answers by default: the abandon step last (FON-319).
+    waiting: dict[str, list[HumanRequest]] = {}
     for request in (
         await session.execute(
             select(HumanRequest)
@@ -258,7 +260,7 @@ async def work_item_dtos(
             .order_by(HumanRequest.requested_at.desc(), HumanRequest.id.desc())
         )
     ).scalars():
-        pending.setdefault(str(request.work_item_id), request)
+        waiting.setdefault(str(request.work_item_id), []).append(request)
     # What the ticket has cost is the ledger's sum — models AND tools (S27-03): the counter kept on
     # the row adds model spend only. A ticket with no ledger line keeps its counter.
     booked: dict[str, tuple[Any, Any]] = {
@@ -276,14 +278,15 @@ async def work_item_dtos(
     dtos = []
     for item in items:
         row = definitions[item.id]
+        workflow = models[row.id if row is not None else None]
         dtos.append(
             _work_item_dto(
                 item,
                 project,
                 row,
-                models[row.id if row is not None else None],
+                workflow,
                 current=current.get(item.id),
-                pending=pending.get(item.id),
+                pending=by_default(workflow, waiting.get(item.id, [])),
                 booked=booked.get(item.id, (None, None)),
                 repository=repositories[item.id],
                 estimate=estimates[item.id],
@@ -537,9 +540,12 @@ async def project_tracker(session: AsyncSession, project: Project) -> tuple[Conn
     from tranibor_adapters import build
 
     try:
+        from tranibor_adapters.project_repository import with_project_repository
+
         from .plugin_tracker import pin_plugin_tracker
 
-        pinned = await pin_plugin_tracker(session, project.org_id, "tracker", row.type, row.config)
+        used = with_project_repository("tracker", row.type, row.config, project.config)
+        pinned = await pin_plugin_tracker(session, project.org_id, "tracker", row.type, used)
         # Through the platform's resolver: a token typed in the console is a sealed `store:` value.
         config = await resolved_configuration(
             session, project.org_id, "tracker", row.type, pinned, row.secret_refs, row.secret_ref
@@ -581,9 +587,14 @@ def store_outputs(item: WorkItem, outputs: Any, declared: list[str] | None = Non
     `evaluation`) never were: `outputs_present` saw them in the result, then they disappeared. On
     the 2026-09-24 bench, the HR qualification looked for "the profiles proposed at the previous
     stage" in an empty workspace. An output declared by the transition (`outputs: [profiles]`) is
-    stored under its name.
+    stored under its name, except under `PARENT`: the platform alone says which work item opened this one.
     """
-    documents = {**(item.documents or {}), **outputs_to_store(outputs, declared)}
+    stored = outputs_to_store(outputs, declared)
+    if stored.pop(PARENT, None) is not None:
+        structlog.get_logger().warning(
+            "output under a reserved name not stored", work_item=item.tracker_key, name=PARENT
+        )
+    documents = {**(item.documents or {}), **stored}
     item.documents = documents
     return documents
 
@@ -827,7 +838,81 @@ def _decision_entry(req: HumanRequest) -> TimelineEntry:
     )
 
 
+#: Why a workflow did not publish an output, by the event's `reason` (S95-12): what a person may do about it
+#: comes with it. The codes are those of `workflow_publications` and of a by-hand share.
+NOT_PUBLISHED: dict[str, str] = {
+    "nobody": "nobody to act for: no responsible person accepted this ticket, and nobody who started it is a "
+    "member of the organisation who reads it now. Take charge of the ticket, or share the output by hand",
+    "withdrawn": "its owner stopped sharing it, and the workflow does not go back on that. They may share it "
+    "again by hand",
+    "no_output": "this ticket had no such output when the step was accepted",
+    "version_gone": "the version that was accepted is no longer on the ticket, and no other is published in "
+    "its place",
+    "chosen_by_hand": "its readers have a version its owner chose by hand, which no step of the workflow "
+    "published: the workflow neither replaces it nor gives it to anybody else. The owner may publish the "
+    "accepted version by hand",
+    "restricted_confirmation_required": "its content is restricted, and a workflow never confirms that for "
+    "a person: somebody who reads the ticket must share it by hand",
+    "restricted_not_shared": "its content is restricted, and the organisation does not let a restricted "
+    "artifact be shared",
+    "sharing_off": "the organisation does not let artifacts be shared",
+    "unknown_subject": "this audience does not exist any more, or the person the workflow acts for may not "
+    "share with it",
+    "type": "an output of this type is read on its ticket, and not shared",
+    "handed": "it was handed to the ticket: it is an input, not an output",
+    "too_large": "it is too large to be shared",
+    "too_many_grants": "its owner already shares it with the maximum number of people and groups",
+    "too_many": "its owner already holds the maximum number of copies from this ticket",
+    "failed": "publishing failed. The ticket went on; share the output by hand",
+}
+#: Why a workflow acts for this person.
+_BASIS: dict[str, str] = {
+    "owner": "through whom it already publishes this output",
+    "responsible": "who is responsible for the ticket",
+    "initiator": "who started the ticket",
+}
+
+
+def _audiences(to: Any) -> str:
+    """`[{"type": "project"}, {"type": "group", "group": "readers"}]`, as a person reads it."""
+    named = {"project": "the project", "org": "the organisation"}
+    said = [
+        named.get(str(each.get("type")), f"the group {each.get('group')}")
+        for each in to or []
+        if isinstance(each, dict)
+    ]
+    return " and ".join([", ".join(said[:-1]), said[-1]] if len(said) > 1 else said) or "nobody"
+
+
+def _publication_entry(event: Event) -> TimelineEntry:
+    """An output a workflow published, or did not, and why (S95-12, ADR 0295 §14)."""
+    said = event.payload
+    name, to = said.get("name"), _audiences(said.get("to"))
+    by = str(said.get("workflow") or "workflow")
+    if wire.event_type(event.type) == EventType.WORKITEM_OUTPUT_PUBLISHED:
+        owner = f"{said.get('acted_for_name') or 'a member'}, {_BASIS.get(str(said.get('basis')), '')}"
+        return TimelineEntry(
+            ts=event.ts,
+            kind="publication",
+            title=f"version {said.get('version')} of {name} was published to {to}",
+            detail=f"for {owner.rstrip(', ')}: the artifact is theirs, and they may stop sharing it",
+            actor=by,
+            actor_kind="system",
+        )
+    reason = str(said.get("reason"))
+    return TimelineEntry(
+        ts=event.ts,
+        kind="error" if reason == "failed" else "publication",
+        title=f"{name} was not published to {to}",
+        detail=NOT_PUBLISHED.get(reason, f"refused: {reason}"),
+        actor=by,
+        actor_kind="system",
+    )
+
+
 def _event_entry(event: Event) -> TimelineEntry | None:
+    if wire.event_type(event.type) in _PUBLICATIONS:
+        return _publication_entry(event)
     if wire.event_type(event.type) == EventType.WORKITEM_STATE_CHANGED:
         return TimelineEntry(
             ts=event.ts,
@@ -862,10 +947,12 @@ def _finding_entry(finding: Finding) -> TimelineEntry:
     )
 
 
+_PUBLICATIONS = (EventType.WORKITEM_OUTPUT_PUBLISHED, EventType.WORKITEM_OUTPUT_NOT_PUBLISHED)
 #: The events a timeline shows (the others are the platform's own bookkeeping).
 _TIMELINE_EVENTS = (
     *wire.event_type_twins(EventType.WORKITEM_STATE_CHANGED),
     *wire.event_type_twins(EventType.WORKITEM_STATUS_COMMENT_MISSED),
+    *(twin for published in _PUBLICATIONS for twin in wire.event_type_twins(published)),
 )
 
 

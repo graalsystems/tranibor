@@ -3,7 +3,7 @@
 # the diff: a ceiling that rises, or a file that enters, is justified in the pull request.
 2	.claude-plugin/marketplace.json
 2	.env.example
-22	.github/workflows/ci.yml
+8	.github/workflows/ci.yml
 2	.github/workflows/hosted-agent-examples.yml
 5	.github/workflows/nightly.yml
 7	.github/workflows/release.yml
@@ -230,7 +230,6 @@
 10	apps/api/tests/test_idp_membership_revocation.py
 1	apps/api/tests/test_in_process_plugin_servers.py
 9	apps/api/tests/test_internal_api_guard.py
-1	apps/api/tests/test_knowledge_sources.py
 4	apps/api/tests/test_live_pages.py
 1	apps/api/tests/test_llm_routing.py
 2	apps/api/tests/test_local_demo.py
@@ -330,7 +329,7 @@
 1	apps/orchestrator/pyproject.toml
 1	apps/orchestrator/src/tranibor_orchestrator/activities/actions.py
 1	apps/orchestrator/src/tranibor_orchestrator/activities/agent_session.py
-2	apps/orchestrator/src/tranibor_orchestrator/activities/base.py
+1	apps/orchestrator/src/tranibor_orchestrator/activities/base.py
 1	apps/orchestrator/src/tranibor_orchestrator/activities/children.py
 1	apps/orchestrator/src/tranibor_orchestrator/activities/decision.py
 2	apps/orchestrator/src/tranibor_orchestrator/activities/eval_doors.py
@@ -379,7 +378,6 @@
 3	apps/orchestrator/tests/test_job_step.py
 1	apps/orchestrator/tests/test_llm_guard_on_the_run_key.py
 3	apps/orchestrator/tests/test_migration.py
-1	apps/orchestrator/tests/test_notification_target.py
 4	apps/orchestrator/tests/test_project_manifests_names.py
 2	apps/orchestrator/tests/test_project_rbac.py
 1	apps/orchestrator/tests/test_queue_routing.py
@@ -413,7 +411,7 @@
 2	apps/web/src/lib/remembered-org.ts
 3	apps/web/src/lib/served-theme-server.ts
 3	apps/web/src/lib/stored-names.ts
-91	apps/web/src/mocks/procedures.json
+92	apps/web/src/mocks/procedures.json
 1	apps/web/src/mocks/procedures.ts
 1	apps/web/tests/draft-storage-key.test.ts
 3	apps/web/tests/embed-lib.test.ts
@@ -470,7 +468,7 @@
 2	charts/tranibor/templates/guard.yaml
 2	charts/tranibor/templates/hosted-images-policy.yaml
 3	charts/tranibor/templates/monitoring.yaml
-31	charts/tranibor/templates/networkpolicies.yaml
+30	charts/tranibor/templates/networkpolicies.yaml
 1	charts/tranibor/templates/outposts-door.yaml
 1	charts/tranibor/templates/plugin-servers-rbac.yaml
 1	charts/tranibor/templates/values/keys/merged/first.yaml
@@ -545,7 +543,6 @@
 1	docs/procedures/agent.remote.a2a.atlassian-rovo.md
 5	docs/procedures/connector.ci.tekton.md
 1	docs/procedures/connector.notify.email.md
-2	docs/procedures/connector.notify.slack.md
 1	docs/procedures/connector.runtime.agent_sandbox.md
 3	docs/procedures/connector.runtime.local_docker.md
 1	docs/procedures/connector.runtime.tekton.md
@@ -616,7 +613,7 @@
 1	packages/adapters/src/tranibor_adapters/__init__.py
 1	packages/adapters/src/tranibor_adapters/azure_devops.py
 2	packages/adapters/src/tranibor_adapters/azure_devops_events.py
-5	packages/adapters/src/tranibor_adapters/builtins.py
+4	packages/adapters/src/tranibor_adapters/builtins.py
 2	packages/adapters/src/tranibor_adapters/documents/web.py
 2	packages/adapters/src/tranibor_adapters/errors.py
 3	packages/adapters/src/tranibor_adapters/executor/aca.py
@@ -639,10 +636,8 @@
 1	packages/adapters/src/tranibor_adapters/memory/ecphoria.py
 2	packages/adapters/src/tranibor_adapters/netops/gitops.py
 2	packages/adapters/src/tranibor_adapters/netops/pfsense.py
-1	packages/adapters/src/tranibor_adapters/notify/slack.py
 5	packages/adapters/src/tranibor_adapters/plugin_servers.py
 2	packages/adapters/src/tranibor_adapters/sealing.py
-1	packages/adapters/src/tranibor_adapters/specs.py
 2	packages/adapters/src/tranibor_adapters/tracker/azure_boards.py
 2	packages/adapters/src/tranibor_adapters/tracker/github.py
 5	packages/adapters/src/tranibor_adapters/tracker/github_events.py
@@ -797,7 +792,6 @@
 1	packages/core/src/tranibor_core/procedures/agent.remote.a2a.atlassian-rovo.md
 5	packages/core/src/tranibor_core/procedures/connector.ci.tekton.md
 1	packages/core/src/tranibor_core/procedures/connector.notify.email.md
-2	packages/core/src/tranibor_core/procedures/connector.notify.slack.md
 1	packages/core/src/tranibor_core/procedures/connector.runtime.agent_sandbox.md
 3	packages/core/src/tranibor_core/procedures/connector.runtime.local_docker.md
 1	packages/core/src/tranibor_core/procedures/connector.runtime.tekton.md
@@ -995,7 +989,6 @@
 3	templates/github-tekton-argo-k8s/tekton/pipeline-ci.yaml
 4	templates/github-tekton-argo-k8s/tekton/triggers.yaml
 2	templates/software-delivery-governed/policy.yaml
-1	tests/architecture/fixtures/connector_registry.json
 1	tests/architecture/test_supply_chain_pinned.py
 1	tests/build/test_buildkit.py
 7	tests/charts/conftest.py

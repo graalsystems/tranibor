@@ -158,7 +158,7 @@ def _spoken(answer: dict[str, Any]) -> str:
         )
     text = str(answer["text"])
     for action in answer["pending_actions"]:
-        text += f"\nTo confirm: {action['summary']} ({action['confirm_url']})"
+        text += f"\nTo confirm: {action.get('title') or action['summary']} ({action['confirm_url']})"
     for account in answer["missing_accounts"]:
         text += f"\nConnect your {account['need']} account first: {account['connect_url']}"
     return text

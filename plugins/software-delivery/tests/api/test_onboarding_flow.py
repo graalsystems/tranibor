@@ -12,8 +12,9 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import pytest
 from httpx import AsyncClient
-from tranibor_core.dsl import template_yaml
+from tranibor_testkit.delivery.train_templates import train_template
 
 STUDY = """apiVersion: tranibor/v1
 kind: Workflow
@@ -74,11 +75,12 @@ def _boardings() -> dict[str, list[dict[str, Any]]]:
     return trains
 
 
+@pytest.mark.usefixtures("train_templates")
 async def test_each_merged_work_item_boards_the_train_of_its_own_workflow(
     client: AsyncClient, project: dict[str, Any]
 ) -> None:
     pid = project["id"]
-    careful_yaml = template_yaml("advanced").replace("name: advanced", "name: careful", 1)
+    careful_yaml = train_template("advanced").replace("name: advanced", "name: careful", 1)
     for name, text in (("study", STUDY), ("careful", careful_yaml)):
         published = await client.put(f"/api/v1/projects/{pid}/workflows/{name}", json={"yaml": text})
         assert published.status_code in {200, 201}, published.text

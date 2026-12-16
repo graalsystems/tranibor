@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.31.7
+  version: 0.32.8
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -2480,12 +2480,13 @@ paths:
       operationId: listWorkItemArtifacts
       description: >-
         The revisions of the work item's artifacts (ADR 0049), by name then version, one page at a time
-        (ADR 0206): its type, media type, size, sha256 digest and the run that produced it.
+        (ADR 0206): its type, media type, size, sha256 digest and the run that produced it. `my_shares` says
+        which of the outputs on the page the CALLER shares (S95-11, ADR 0295 §14), never that someone else does.
       parameters:
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
       responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactPage" } } } }
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItemArtifactPage" } } } }
         "422": { $ref: "#/components/responses/ValidationError" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -2521,6 +2522,97 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /work-items/{id}/artifacts/{ref}/export:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: ref, in: path, required: true, description: "`name` for the latest revision, `name@version` for a given one", schema: { type: string } }
+    get:
+      tags: [work-items]
+      operationId: exportWorkItemArtifact
+      description: >-
+        A Markdown revision of the work item as a file (S95-13, ADR 0295 §4): a `docx`, a `pptx` or an `xlsx` laid
+        out from it (a child process, nothing fetched, never a formula), or `md`, the source itself. A work item's
+        output has no layout: without `format`, a docx. Read under the rights of the revision's content
+        (`getWorkItemArtifactContent`): the project's, and the mark of a restricted work item (404). The content's
+        sha256 is checked again before anything is laid out or served: content that no longer matches its digest
+        is refused (409). Always a download, served sandboxed (CSP). Rendered on demand and kept in the API's
+        memory for a short while, never stored: the same export as a person's artifact
+        (`exportArtifactVersion`), with no row, no version and no object. 422 for a revision that is not
+        `markdown`, and for a content the format cannot hold (a workbook needs a table).
+      parameters:
+        - { name: format, in: query, required: false, schema: { type: string, enum: [pptx, docx, xlsx, md], default: docx }, description: "The file to lay out; a docx by default." }
+      responses:
+        "200":
+          description: The file, as an attachment named after the artifact.
+          content:
+            application/octet-stream: { schema: { type: string, format: binary } }
+            text/markdown: { schema: { type: string } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /work-items/{id}/artifacts/{ref}/page:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: ref, in: path, required: true, description: "`name` for the latest revision, `name@version` for a given one", schema: { type: string } }
+    post:
+      tags: [work-items]
+      operationId: openWorkItemArtifactPage
+      description: >-
+        The address the console opens this output of a run at, in a frame (S95-15, ADR 0301), as
+        `openArtifactPage` gives one for a person's artifact: an `html` page or a `mermaid` diagram, for the
+        person and the browser session that ask, five minutes. An output counts as made from sources outside a
+        discussion, so it runs where the organisation's setting is `all`, unless the work item is marked
+        restricted or a file was handed to it. For whoever reads the work item.
+      responses:
+        "200": { description: "The address, and until when it opens the page.", content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactPageAddress" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "`code` is `pages_off` (the organisation's setting), `restricted` (the work item is), `handed_file` (a file was handed to the work item, whichever output is asked for), `sourced` (the organisation's setting is not `all`) or `no_browser_session` (asked with a token, not from a signed-in browser); none when the person does not read the project.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `no_content_origin` (the deployment declares no host for pages) or `altered` (the bytes are not those of the revision's digest).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
+        "422": { description: "`code` is `not_a_page` (neither `html` nor `mermaid`) or `too_large` (a page over 2 MiB).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
+        "429": { description: "`code` is `too_many`: this browser session asked for more than thirty addresses in a minute (`Retry-After`).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
+  /work-items/{id}/artifacts/{ref}/share:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: ref, in: path, required: true, description: "`name` for the latest revision, `name@version` for a given one", schema: { type: string } }
+    post:
+      tags: [agents]
+      operationId: shareWorkItemArtifact
+      description: >-
+        A person who reads the work item shares one of its outputs with people who may not (S95-11, ADR 0295 §14).
+        The version chosen (`ref`, or `version` of the body; 422 `versions_disagree` when they name two) is COPIED to
+        an artifact of the caller's own, with the same content, type and digest, and published to the subject named;
+        the work item's artifact is not touched, and nothing of the work item is reachable from the copy: a reader
+        is told that it is "an output of a ticket", by the output's name. One artifact per person, work item and
+        output: shared again, the same one gains a reader of the version published (409 `already_published` for
+        another version). Everything after goes through `/artifacts/{id}`: its grants, its erasure, and publishing a
+        later version of the work item's output (`POST /artifacts/{id}/publish` with `source_version`).
+
+
+        Refused in this order: whoever does not read the work item now, as by its content route (404 when it does not
+        exist or a restricted base marks it that they do not read, 403 without a role on its project); a machine
+        account (403 `not_a_person`); a person with a role in a project only (403 `organisation_role_required`: an
+        artifact is held by a member of the organisation); a version the work item does not have (404); an output no
+        copy is made of (422: `handed`, a file given to the work item; `type`, a level, a metric, a key-value or a
+        diff; `too_large`, over 10 MiB); then what any share refuses (`shareArtifact`), the version named being the
+        work item's. The copy is `restricted` when a restricted base marks the work item (ADR 0114), and takes the
+        second confirmation. 409 also when the output no longer matches its digest; 422 `too_many` past 50 outputs of
+        one work item. 201 for a new grant, 200 for one that existed. One audit row (`artifact.share`), which names
+        the work item.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactGrantCreate" } } }
+      responses:
+        "200": { description: The grant existed; nothing changed, content: { application/json: { schema: { $ref: "#/components/schemas/SharedOutput" } } } }
+        "201": { description: Shared, content: { application/json: { schema: { $ref: "#/components/schemas/SharedOutput" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "No role on the work item's project (no `code`), or `code` is `not_a_person`, `organisation_role_required`, `sharing_off` or `restricted_not_shared`.", content: { application/problem+json: { schema: { anyOf: [{ $ref: "#/components/schemas/ArtifactSharingRefused" }, { $ref: "#/components/schemas/Problem" }] } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `restricted_confirmation_required` (with `version`, the work item's, and `restricted_sources`), `already_published` or `too_many_grants`; none when the content no longer matches its digest.", content: { application/problem+json: { schema: { anyOf: [{ $ref: "#/components/schemas/ArtifactSharingRefused" }, { $ref: "#/components/schemas/Problem" }] } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "502": { description: "The object store did not take the copy: nothing was shared.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /work-items/{id}/files:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     post:
@@ -2895,6 +2987,59 @@ paths:
       requestBody:
         content: { application/json: { schema: { type: object, properties: { reason: { type: string } } } } }
       responses: { "202": { description: Abort passed on } }
+  /projects/{id}/notice-options:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [session]
+      operationId: getProjectNoticeOptions
+      description: "What the project's `notify.destinations` and `notify.rules` may name (ADR 0294 §3, §4): the events the core and the installed plugins declare, and the organisation's connectors available to this project that post to a place, each with the JSON Schema of its target. `own_connector`: the project declares no destination, and its own `notify` connector takes every event."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NoticeOptions" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /projects/{id}/notices:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [session]
+      operationId: listProjectNotices
+      description: "The project's last notices, newest first, and what became of each (ADR 0294 §8). Kept 30 days once closed. The title of a work item restricted since is withheld."
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NoticeRecordList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /projects/{id}/notice-destinations/{destination}/test:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: destination, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    post:
+      tags: [session]
+      operationId: testProjectNoticeDestination
+      description: "Sends one test notice to a destination as it is saved (`default` for the project's own connector). 422 when it cannot be told. Whoever may edit the project's settings. Audited as `project.notice_test`."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NoticeDestinationTest" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /projects/{id}/notice-destinations/{destination}/signing-key:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: destination, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    post:
+      tags: [session]
+      operationId: mintNoticeSigningKey
+      description: "Mints the key the project's webhook is signed with, and shows it this once. Asked again, it makes a new one and the one before stops signing. 422 when the destination is not a saved webhook; 409 when the installation cannot seal a secret. Whoever may edit the project's settings. Audited as `project.notice_key_minted`, without the key."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NoticeSigningKey" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /projects/{id}/findings:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -4394,11 +4539,13 @@ paths:
       summary: The console's search box, every kind in one request (OR-1204-23, ADR 0266)
       description: >-
         What the caller may read in the organisation whose names contain `q` (case ignored): projects, work items,
-        agents, assistants, workflows, skills, knowledge bases, connectors and members, grouped by kind in that
-        order. Each kind is read under the rule of its own list route (`listProjects`, `listWorkItems` of the
+        artifacts, agents, assistants, workflows, skills, knowledge bases, connectors and members, grouped by kind
+        in that order. Each kind is read under the rule of its own list route (`listProjects`, `listWorkItems` of the
         projects the caller reads, `listAgents`, `listMyAssistants`, `listWorkflows`, `listSkills`,
         `listKnowledgeBases`, `listOrgConnectors`, `listMembers` organisation-wide): a kind the caller may not read
-        is absent, an empty kind too. Each group holds at most `limit` items and `more` says others match. A
+        is absent, an empty kind too. Artifacts are those the caller kept (`listMyArtifacts` with `kept`), by their
+        title, and those shared with them (`listArtifactsSharedWithMe`), by the title they were published under;
+        nobody else's, whatever the caller's role. Each group holds at most `limit` items and `more` says others match. A
         stranger to the organisation gets 403 before the lookup.
       parameters:
         - { name: q, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 200 } }
@@ -4415,7 +4562,7 @@ paths:
       description: >-
         The organisation's memberships — to its members only; with `project`, that project's memberships, to the
         project's members (S30-06). One page at a time, ordered by e-mail then id, so one person's memberships are
-        neighbours (ADR 0206); `q` matches a substring of the e-mail.
+        neighbours (ADR 0206); `q` matches a substring of the e-mail or of the person's name.
       parameters:
         - { name: project, in: query, required: false, schema: { type: string } }
         - { name: q, in: query, required: false, schema: { type: string, maxLength: 200 } }
@@ -5088,7 +5235,7 @@ paths:
     get:
       tags: [session]
       operationId: getMyNoticeChannels
-      description: "The caller's order of notice channels in an organisation (ADR 0246 §4): the channels a personal notice tries, first to last, and whether the order is the platform's default (`web_push`, `slack`, `email`) or the person's own. An empty order tells the person nothing outside the console. The person's own session only (403 for a token, a machine account or a run); 404 for an organisation the caller does not belong to."
+      description: "The caller's order of notice channels in an organisation (ADR 0246 §4): the channels a personal notice tries, first to last, and whether the order is the organisation's or the person's own. A channel is `web_push` or the name of one of the organisation's connectors (ADR 0294 §2). Only the channels the organisation offers are listed (`offered`, with what each still needs from the person: a linked account, a device); an offer withdrawn leaves the order without it. An empty order tells the person nothing outside the console. The person's own session only (403 for a token, a machine account or a run); 404 for an organisation the caller does not belong to."
       parameters:
         - { name: org, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 120 } }
       responses:
@@ -5099,7 +5246,7 @@ paths:
     put:
       tags: [session]
       operationId: putMyNoticeChannels
-      description: "Writes the caller's order of notice channels in an organisation: a list of distinct channels, possibly empty. Audited as `notice.channels`. 422 for a repeated channel or one the platform does not offer (`teams` is not offered yet). The person's own session only (403 otherwise)."
+      description: "Writes the caller's order of notice channels in an organisation: a list of distinct channels, possibly empty. Audited as `notice.channels`. 422 for a repeated channel or one the organisation does not offer (`PUT /orgs/{org}/notice-connectors`). The person's own session only (403 otherwise)."
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/NoticeChannelsPut" } } }
@@ -5240,6 +5387,59 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /me/lent-subscriptions:
+    parameters:
+      - { name: org, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 63 }, description: "the slug of an organisation the caller is a member of" }
+    get:
+      tags: [session]
+      operationId: listMyLentSubscriptions
+      description: "The model subscriptions the caller may lend to the platform's executors for their own runs in this organisation (ADR 0297): for each provider whose token can be lent, whether the caller lent one, when, what they chose for it (ADR 0303 §2) and what last stopped it; and the projects they may choose, with what the organisation's administrator decided. Never a value. Where the deployment does not serve it (`TRANIBOR_LENT_SUBSCRIPTIONS`, off by default) it answers `open: false` with only what the caller lent while it was on, which they may withdraw, and 404 when that is nothing. 404 for an organisation the caller is not a member of."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MyLentSubscriptionList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/lent-subscriptions/{provider}:
+    parameters:
+      - { name: provider, in: path, required: true, schema: { type: string, pattern: "^[a-z][a-z0-9-]{0,62}$" }, description: "the provider whose subscription is lent; today `anthropic`. A provider whose token cannot be lent is a 404." }
+      - { name: org, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 63 }, description: "the slug of an organisation the caller is a member of" }
+    put:
+      tags: [session]
+      operationId: lendMySubscription
+      description: "The caller lends, or replaces, their own subscription token for this provider (ADR 0297 §3): exactly what the provider's own sign-in printed on a machine of theirs (`claude setup-token` for `anthropic`), with nothing around it. Sealed (ADR 0058) in the caller's name, never returned, and opened only to start a run the caller is the work owner of. The person's own gesture: a console session, an embedded frame or a developer surface (403 `decision_requires_session` for an API token), authenticated less than 15 minutes ago (401 `step_up_required`). `choice` says where it serves and what follows a stop, as `PATCH` does; absent, the choice already made is kept, and a first one serves the caller's own space only. 422 for a value that is not a token of that provider; the answer never repeats the value. 404 when the deployment does not serve it, for an organisation the caller is not a member of and for a provider whose token cannot be lent; 409 when the deployment has no secrets key."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/LentSubscriptionValue" } } }
+      responses:
+        "200": { description: Lent, content: { application/json: { schema: { $ref: "#/components/schemas/MyLentSubscription" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    patch:
+      tags: [session]
+      operationId: chooseMyLentSubscription
+      description: "The caller says where the subscription they lent serves, and what follows a run it stops (ADR 0303 §2, §4), without giving the token again. It replaces the whole choice and changes the runs placed from then on. A person's session only (403 `decision_requires_session` for an API token). 404 when none is lent, when the deployment does not serve it and for an organisation the caller is not a member of; 422 for `projects` with no project, or a project the caller cannot read. Audited as `subscription.chosen`."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/LentSubscriptionChoice" } } }
+      responses:
+        "200": { description: Chosen, content: { application/json: { schema: { $ref: "#/components/schemas/MyLentSubscription" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [session]
+      operationId: withdrawMySubscription
+      description: "The caller withdraws the subscription they lent for this provider, at once (ADR 0297 §3): no later run starts on it. A person's session only; no fresh authentication, since withdrawing reveals nothing. It works where the deployment no longer serves lending too: what is sealed stays its owner's to take back. 404 when nothing is lent and for an organisation the caller is not a member of."
+      responses:
+        "204": { description: Withdrawn }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /me/linked-accounts:
     get:
       tags: [session]
@@ -5551,10 +5751,21 @@ paths:
         Erasure by user (ADR 0133 point 6): removes what belongs to the caller in the installation, whatever the
         audience says today: their conversations with the transcripts, their `user` and `user_subject` memories, and
         (lot 2) their connected accounts and delegations. Journaled in the audit log. The reads journal keeps its lines.
+        The artifacts the installation's discussions wrote for the caller go too, kept or not, shared or not (ADR
+        0295 point 12): the bytes of their files first, then their grants, revisions and heads, so their readers are
+        answered 404; and the grants that name the caller on other people's artifacts of the installation, with the
+        caller's first-read marks. So do all the copies of work items' outputs the caller holds in the organisation,
+        whichever of its assistants is asked, since a copy belongs to none (ADR 0295 point 14). An export is never
+        stored: there is none to erase. `others` counts them (`artifacts` for what the discussions wrote,
+        `artifact_copies` for the copies, and for both together `artifact_revisions`, `artifact_files`,
+        `artifact_grants`, `artifact_grants_received`, `artifact_reads`). 502 when the object store refuses to delete a file: nothing was erased, ask again.
+        Someone removed from the organisation may still ask it for what they left there; 403 to anyone else it
+        holds nothing of, whatever exists.
       responses:
         "200": { description: What was removed, content: { application/json: { schema: { $ref: "#/components/schemas/UserErasure" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "502": { description: The object store refused; nothing was erased, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /orgs/{org}/assistants/{slug}/reads:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -5587,6 +5798,15 @@ paths:
         `by_subject`, else 409). `export` returns every memory of the subject across the installation's users and the
         conversations where it was resolved; `erase` deletes those memories and redacts (or deletes) those
         conversations. Journaled with who did it; the subject's key is recorded as a digest.
+        People's artifacts (ADR 0295 point 12): `erase` deletes the revisions a discussion of the installation wrote
+        once it had read about the subject (the reads journal names the discussion and the moment; a discussion that
+        resolved the subject with no line in the journal loses every revision it wrote), the bytes of their files
+        first. An artifact left with no revision goes with its grants; one whose published version went is published
+        to nobody until its owner publishes another; one written before the read stays. An artifact that keeps
+        earlier revisions loses its title and its layout, the published ones too, and is called by its name until it
+        is written again. The copies people hold of the outputs of the task runs whose reads were about the subject
+        go whole, whoever holds them (point 14). `export` says how many revisions an erasure would delete and lists none: an artifact is its owner's alone. 502 when the object
+        store refuses to delete a file: nothing was erased, ask again.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/SubjectErasureRequest" } } }
@@ -5596,6 +5816,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+        "502": { description: The object store refused; nothing was erased, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /me/conversations:
     get:
       tags: [agents]
@@ -6047,6 +6268,310 @@ paths:
             image/jpeg: { schema: { type: string, format: binary } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /me/artifacts:
+    get:
+      tags: [agents]
+      operationId: listMyArtifacts
+      description: >-
+        The artifacts the caller holds (S95-02, ADR 0295), the last written first, one page at a time (ADR 0206):
+        each with its name, its layout, the discussion that first wrote it and what its latest revision is, never a
+        content. Only the caller's own: those shared with the caller are `GET /me/artifacts/shared`, and no role
+        reads another person's.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+        - { name: conversation, in: query, required: false, schema: { type: string, maxLength: 64 }, description: "Only those this discussion wrote (its id)." }
+        - { name: kept, in: query, required: false, schema: { type: boolean }, description: "S95-04: only those the caller kept (`true`) or did not keep (`false`); every one when absent." }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactHeadPage" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/artifacts/shared:
+    get:
+      tags: [agents]
+      operationId: listArtifactsSharedWithMe
+      description: >-
+        The artifacts shared with the caller (S95-06, ADR 0295 §7 to §9), the last published first, one page at a
+        time (ADR 0206): those a grant names the caller for, in person, through one of their groups, through a
+        project they are a member of, or as a member of the organisation; never the caller's own. Each in the
+        reader's view (`SharedArtifact`): its title, its layout, who holds it and what its published version is.
+        Nothing else of the artifact: not the discussion that wrote it, not its other versions, not who else reads
+        it. An artifact whose grant was removed, or that its organisation no longer lets be shared, is absent.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/SharedArtifactPage" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /artifacts/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [agents]
+      operationId: getArtifact
+      description: >-
+        An artifact a person holds (ADR 0295). Its owner reads the head and one page of its revisions, the newest
+        first (`ArtifactHeadDetail`, `access: owner`): `cursor` and `limit` page the revisions. A reader, someone a
+        grant names (S95-06, §7 to §9), reads the published version and who holds it, and nothing else
+        (`SharedArtifactDetail`, `access: reader`): not the discussion, not the other versions, not who else reads
+        it; their first read of a version leaves one audit row (`artifact.read`). Anyone else, an administrator
+        included, is answered 404, as for an artifact that does not exist; never 403.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: The owner's view, or the reader's; `access` says which.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { $ref: "#/components/schemas/ArtifactHeadDetail" }
+                  - { $ref: "#/components/schemas/SharedArtifactDetail" }
+                discriminator:
+                  propertyName: access
+                  mapping: { owner: "#/components/schemas/ArtifactHeadDetail", reader: "#/components/schemas/SharedArtifactDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [agents]
+      operationId: deleteArtifact
+      description: >-
+        The owner erases the artifact: the bytes of its files first, then its revisions, its grants and its head;
+        one audit row (`artifact.erase`: who, which artifact and name, never a content). Its readers are answered
+        404 at their next request. Only its owner (404 otherwise, a reader included). 502 when the object store
+        refuses to delete a file: nothing was erased, ask again.
+      responses:
+        "204": { description: Erased }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "502": { description: The object store refused; nothing was erased, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /artifacts/{id}/keep:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      tags: [agents]
+      operationId: keepArtifact
+      description: >-
+        The owner keeps the artifact (S95-04, ADR 0295 §6): `kept_at` is set, and the artifact then outlives the
+        discussion that wrote it, until its owner erases it. Idempotent: asked again, the first date stays and
+        nothing else is written. One audit row for a real change (`artifact.keep`: who, which artifact and name,
+        never a content). Only its owner (404 otherwise, as if it did not exist).
+      responses:
+        "200": { description: The artifact, kept, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactHead" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [agents]
+      operationId: unkeepArtifact
+      description: >-
+        The owner stops keeping the artifact (S95-04): `kept_at` is cleared, and the artifact is erased with its
+        discussion again. Idempotent: an artifact that is not kept is answered as it is. One audit row for a real
+        change (`artifact.unkeep`). Only its owner (404 otherwise). 409 `shared` while a grant names anyone
+        (S95-06): sharing keeps, so the owner stops sharing it first. 409 `discussion_gone` once the discussion
+        that wrote it no longer exists: the artifact would belong to nothing and never be erased, so its owner
+        erases it instead (`DELETE /artifacts/{id}`). 409 `from_a_work_item` for a copy of a work item's output
+        (S95-11), which no discussion wrote.
+      responses:
+        "200": { description: The artifact, no longer kept, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactHead" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `shared` (a grant exists: stop sharing first) , `discussion_gone` (the discussion no longer exists: erase it instead) or `from_a_work_item` (a copy of a ticket's output: erase it instead).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactKeepRefused" } } } }
+  /artifacts/{id}/grants:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [agents]
+      operationId: listArtifactGrants
+      description: >-
+        Who the artifact is shared with (S95-06, ADR 0295 §7): its grants, the version its readers read and what
+        the organisation lets be shared now (`sharing`). Shown to its owner only: anyone else, a reader included,
+        is answered 404, so a reader never learns who else reads it.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactGrants" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [agents]
+      operationId: shareArtifact
+      description: >-
+        The owner shares the artifact with one subject (S95-06, ADR 0295 §7): a member of the organisation
+        (`user`: their id or their address), a group (`group`: one of the organisation's own, or one the owner
+        carries), a project the owner reads (`project`: its slug; neither archived nor a personal space) or the
+        organisation
+        (`org`). The only role is `viewer`. The first share publishes a version, the latest unless `version` names
+        one, and keeps the artifact (§6); a later share adds a reader of the version already published (409
+        `already_published` for another `version`). A subject that does not exist and one the owner may not see
+        are answered the same 422 (`code`: `unknown_subject`); the owner themselves is refused 422
+        `subject_is_owner`. At most 100 grants (409 `too_many_grants`). Refused in this order: not the owner's
+        (404), the organisation's setting (403), the subject (422), the restricted confirmation (409): a person is
+        asked to confirm only a share whose subject is known.
+
+
+        The organisation's setting `artifacts.sharing` decides (§10): 403 `sharing_off` under `off`; 403
+        `restricted_not_shared` for a restricted version under `not_restricted`; under `all` a restricted version
+        needs `confirm_restricted: true`, and is otherwise refused 409 `restricted_confirmation_required` with
+        `version`, the version it is about, and `restricted_sources`, the labels its provenance names. The
+        confirmation is for the version the caller names: `confirm_restricted: true` without `version` is
+        refused 422 (`code`: `confirmation_names_no_version`).
+
+
+        201 for a new grant, with one audit row (`artifact.share`: the artifact, the subject, the version, whether
+        the restricted confirmation was given; never a content) and, for a person, one notice (`artifact_shared`,
+        ADR 0246: a link, never the title or the content). 200 for a grant that existed: nothing changes and nobody
+        is told twice. Only its owner (404 otherwise).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactGrantCreate" } } }
+      responses:
+        "200": { description: The grant existed; nothing changed, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactGrants" } } } }
+        "201": { description: Shared, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactGrants" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "The organisation does not let this be shared: `code` is `sharing_off` or `restricted_not_shared`. `source_not_readable` (S95-11) for a copy of a ticket's output its owner no longer reads.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactSharingRefused" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `restricted_confirmation_required` (with `version` and `restricted_sources`), `already_published`, `too_many_grants` or `nothing_to_share`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactSharingRefused" } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /artifacts/{id}/grants/{grant_id}:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: grant_id, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [agents]
+      operationId: unshareArtifact
+      description: >-
+        The owner removes one grant (S95-06): its subject is answered 404 at the next request, whatever was
+        cached. Removing the last grant clears `published_version`; the artifact stays kept. One audit row
+        (`artifact.unshare`); nobody is told. Only its owner (404 otherwise, and for a grant the artifact does not
+        have).
+      responses:
+        "204": { description: Removed }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /artifacts/{id}/publish:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [agents]
+      operationId: publishArtifact
+      description: >-
+        The owner chooses the version the readers read (S95-06, ADR 0295 §9): a version written after sharing is
+        its owner's alone until it is published. The organisation's setting and the restricted confirmation apply
+        as for a share (403 `sharing_off` or `restricted_not_shared`; 409 `restricted_confirmation_required`). 409
+        `not_shared` for an artifact nobody reads: sharing is what publishes first. One audit row for a real
+        change (`artifact.publish`); the version already published changes nothing. Only its owner (404 otherwise,
+        and for a version the artifact does not have).
+
+
+        For a copy of a work item's output (S95-11, ADR 0295 §14), `source_version` publishes a version of the WORK
+        ITEM's output: it is copied as the artifact's next revision, then published. Its owner must read the work
+        item now (403 `source_not_readable`); 422 `not_from_a_work_item` for another artifact; 404 for a version the
+        work item does not have. A work item marked by a restricted base (ADR 0114) makes the version restricted,
+        whenever it was copied: its readers read nothing from then on, until its owner confirms it here.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactPublish" } } }
+      responses:
+        "200": { description: The artifact, with its published version, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactHead" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "The organisation does not let this be shared: `code` is `sharing_off` or `restricted_not_shared`. `source_not_readable` (S95-11) for a copy of a ticket's output its owner no longer reads.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactSharingRefused" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `restricted_confirmation_required` (with `version` and `restricted_sources`) or `not_shared`; none when the ticket's output no longer matches its digest.", content: { application/problem+json: { schema: { anyOf: [{ $ref: "#/components/schemas/ArtifactSharingRefused" }, { $ref: "#/components/schemas/Problem" }] } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "502": { description: "The object store did not take the copy: nothing was published.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /artifacts/{id}/versions/{version}:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      tags: [agents]
+      operationId: getArtifactVersion
+      description: >-
+        One revision of an artifact a person holds, without its content: its type, media type, size, sha256 digest
+        and its producer (`assistant:<discussion id>`), what it was made from (`provenance`: references to the
+        sources its discussion had read, never their content) and whether it is `restricted` (S95-05, ADR 0295 §10).
+        The artifact's owner reads every version. A reader (S95-06) reads the published version only, and its
+        producer is `assistant`, without the discussion; any other version is answered 404 as an artifact that
+        does not exist, whether the artifact has it or not. Anyone else: 404.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Artifact" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /artifacts/{id}/versions/{version}/content:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      tags: [agents]
+      operationId: getArtifactVersionContent
+      description: >-
+        The bytes of a revision, with its media type, once their sha256 has been checked again. Content that no
+        longer matches its digest is refused (409), never served. Served sandboxed (CSP), as a work item's
+        artifact is. The artifact's owner, for every version; a reader (S95-06), for the published version only
+        (404 for any other, and for anyone else).
+      parameters:
+        - { name: download, in: query, description: "attachment rather than inline", schema: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: The content; `X-Tranibor-Digest` and `ETag` carry the digest.
+          content: { "*/*": { schema: { type: string, format: binary } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /artifacts/{id}/versions/{version}/export:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      tags: [agents]
+      operationId: exportArtifactVersion
+      description: >-
+        A Markdown revision as a file (S95-03, ADR 0295 §4): a `pptx`, a `docx` or an `xlsx` laid out from it (a
+        child process, nothing fetched, never a formula), or `md`, the source itself. A page (`html`) or a diagram
+        (`mermaid`) has one export, its source: `md` or no format answers it as a plain text attachment named
+        `.html` or `.mmd`, and an Office format is refused (422, ADR 0301 point 12). Without `format`, the
+        layout's own: slides give a pptx, a sheet an xlsx, anything else a docx. Always a download, served
+        sandboxed (CSP). Rendered on demand and kept in the API's memory for a short while, never stored: an
+        export has no row, no version and no object. 422 for a revision of any other type, and for a
+        content the format cannot hold (a workbook needs a table). The artifact's owner, for every version; a
+        reader (S95-06), for the published version only (404 for any other, and for anyone else). Who reads is
+        decided at every request, before the memory is looked at.
+      parameters:
+        - { name: format, in: query, required: false, schema: { type: string, enum: [pptx, docx, xlsx, md] }, description: "The file to lay out; by default the layout's own." }
+      responses:
+        "200":
+          description: The file, as an attachment named after the artifact.
+          content:
+            application/octet-stream: { schema: { type: string, format: binary } }
+            text/markdown: { schema: { type: string } }
+            text/plain: { schema: { type: string } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /artifacts/{id}/versions/{version}/page:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    post:
+      tags: [agents]
+      operationId: openArtifactPage
+      description: >-
+        The address the console opens this revision at, in a frame (S95-15, ADR 0301): an `html` page or a `mermaid`
+        diagram a model wrote, served by the deployment's content host. It is for the person and the browser
+        session that ask, for this one revision, and for five minutes; it opens nothing outside a frame. Everything
+        is asked again when it is opened: the session, the read, the revision's digest, its mark, its provenance
+        and the organisation's setting; whatever closed it, the content host answers the same 404. A page that may
+        not run is refused with a `code`. A copy of a work item's output (S95-11) runs only where that output would:
+        asked of the work item as it is now. The artifact's owner, for every version; a reader, for the published
+        version only (404 for any other, and for anyone else).
+      responses:
+        "200": { description: "The address, and until when it opens the page.", content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactPageAddress" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "`code` is `pages_off` (the organisation's setting), `restricted`, `tainted` (a file was read before it was written, or handed to the work item it copies an output of), `provenance_unknown` (what it was made from is not recorded, or not entirely), `sourced` (it names a source outside the discussion, and the organisation's setting is not `all`) or `no_browser_session` (asked with a token, not from a signed-in browser).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `no_content_origin` (the deployment declares no host for pages) or `altered` (the bytes are not those of the revision's digest).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
+        "422": { description: "`code` is `not_a_page` (neither `html` nor `mermaid`) or `too_large` (a page over 2 MiB).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
+        "429": { description: "`code` is `too_many`: this browser session asked for more than thirty addresses in a minute (`Retry-After`).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
   /me/conversations/{conversation_id}/jobs:
     parameters:
       - { name: conversation_id, in: path, required: true, schema: { type: string } }
@@ -7521,6 +8046,112 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AskKnowledge" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/notice-rules:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      tags: [session]
+      operationId: getOrgNoticeRules
+      description: "Where the organisation's own events go, an agent's monthly budget and the memory report (ADR 0294 §3): its destinations, its rules, and what they may name. For the organisation's administrator (`tools:grant`)."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/OrgNoticeRules" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [session]
+      operationId: putOrgNoticeRules
+      description: "Writes them, whole: what is left out is removed. 422 for a rule that names an unknown destination or an event nobody declares, a connector that posts to no place, or a target its type does not take; what was already saved and has since stopped being valid may be written again. Audited as `org.notice_rules`. The organisation's administrator only."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/OrgNoticeRulesPut" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/OrgNoticeRules" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/notices:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      tags: [session]
+      operationId: listOrgNotices
+      description: "The notices of the organisation's own events, newest first, and what became of each. The organisation's administrator only."
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NoticeRecordList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/notice-destinations/{destination}/test:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: destination, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    post:
+      tags: [session]
+      operationId: testOrgNoticeDestination
+      description: "Sends one test notice to one of the organisation's destinations as it is saved. 422 when it cannot be told. The organisation's administrator only. Audited as `org.notice_test`."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NoticeDestinationTest" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/notice-connectors:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      tags: [session]
+      operationId: getOrgNoticeConnectors
+      description: "The connectors through which the organisation tells its members, in order, those it could also offer, and the connector types of the installation that tell a person (ADR 0246 §4, ADR 0294 §1): the platform names no provider, an extension's is listed like the core's. For the organisation's administrator (`tools:grant`)."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NoticeConnectors" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [session]
+      operationId: putOrgNoticeConnectors
+      description: "Lists the connectors offered, whole and in order: one left out is no longer offered to the members, whose orders are kept and read without it. Audited as `org.notice_connectors`. 422 for a connector that does not exist, whose type tells no person, or that lacks the secret it sends with. The organisation's administrator only."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/NoticeConnectorsPut" } } }
+      responses:
+        "200": { description: Written, content: { application/json: { schema: { $ref: "#/components/schemas/NoticeConnectors" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/notice-connectors/{connector}/test:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: connector, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    post:
+      tags: [session]
+      operationId: testOrgNoticeConnector
+      description: "Sends the calling administrator, and nobody else, one test notice through a connector the organisation offers (422 otherwise). No destination is taken: it goes to their own address or their own verified account. The administrator's own session only (403 for a token)."
+      responses:
+        "200": { description: "What became of it", content: { application/json: { schema: { $ref: "#/components/schemas/NoticeConnectorTest" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/notice-connectors/{connector}/package:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: connector, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    get:
+      tags: [session]
+      operationId: getOrgNoticeConnectorPackage
+      description: "The file an administrator installs at the vendor so that the connector reaches the members, written from its configuration: for Microsoft Teams, the application that carries the organisation's bot. It holds no secret. 404 for a connector whose type has none (`package` is null in its setting). The organisation's administrator only."
+      responses:
+        "200": { description: The file, content: { application/zip: { schema: { type: string, format: binary } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /orgs/{org}/ask/connectors:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -7540,13 +8171,17 @@ paths:
     put:
       tags: [assistants]
       operationId: offerAskConnector
-      description: "S63-118, ADR 0277: opens an MCP connector to Ask (no body, idempotent). Every member's discussion of the house assistant is then offered its read operations (`allowed`, not restricted to groups), each called as the person, and its `selected_projects` availability is lifted for Ask's discussions. The organisation's administrator only (the right to set a connector's availability, ADR 0074); audited as `ask.connector.offered`. 422 with `code: not_offerable` and a `reason` (`own_identity_only`, `outpost`, `gateway`, `not_mcp`) for a connector that cannot call as the person. Answers the connector as the table shows it."
+      description: "S63-118, ADR 0277: opens an MCP connector to Ask (idempotent). Every member's discussion of the house assistant is then offered every operation of the connector (ADR 0282), each called as the person, and its `selected_projects` availability is lifted for Ask's discussions. The organisation's administrator only (the right to set a connector's availability, ADR 0074); audited as `ask.connector.offered`. 422 with `code: not_offerable` and a `reason` (`own_identity_only`, `outpost`, `gateway`, `not_mcp`) for a connector that cannot call as the person. S63-131, ADR 0286: when the connector goes from closed to open, the platform first asks its server for its tool list with no credential and with a forged token (a signed-looking token that no identity provider issued) and opens it only if the server refuses both, because the rights are enforced by the service exposing the MCP server. 422 with `code: identity_not_enforced` and a `reason` (`unauthenticated_listing`: it listed its tools to a request without a token; `forged_token_accepted`: it listed them to a forged token; `foreign_audience_accepted`: it listed them to a validly signed token for another audience) when it does not; audited as `ask.connector.offer_refused`, and the connector stays closed. 502 with `code: probe_failed` when the server could not be asked (network error, timeout, 5xx): nothing is opened, retry. An administrator who knows the server lists publicly and checks rights on each call opens it anyway with `accept_open_listing: true` and a `reason` (required, 1 to 500 characters, audited with the opening); the body is optional and a bodyless request is valid. A connector already open is not probed again. Answers the connector as the table shows it."
+      requestBody:
+        required: false
+        content: { application/json: { schema: { $ref: "#/components/schemas/AskConnectorOffer" } } }
       responses:
         "200": { description: Open, content: { application/json: { schema: { $ref: "#/components/schemas/AskConnector" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
-        "422": { $ref: "#/components/responses/ValidationError" }
+        "422": { description: "Not offerable (`code: not_offerable`), the server does not enforce identity (`code: identity_not_enforced`, with a `reason`), or the body is invalid (`accept_open_listing` without a `reason`)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "502": { description: "The server could not be asked whether it enforces identity (`code: probe_failed`): network error, timeout or 5xx. Nothing is opened", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
     delete:
       tags: [assistants]
       operationId: withdrawAskConnector
@@ -8993,6 +9628,21 @@ paths:
                         type: [string, "null"]
                         pattern: "^[0-9a-f]{7,40}$"
                         description: the source revision the image was built from; null when the build did not record it
+                  pages:
+                    type: object
+                    required: [available, reason]
+                    description: >-
+                      whether a page written by a model (an `html` or `mermaid` artifact) can run on this
+                      deployment (ADR 0301 point 3), and what is missing when it cannot
+                    properties:
+                      available: { type: boolean, description: the deployment declares a content origin }
+                      reason:
+                        type: [string, "null"]
+                        enum: [no_content_origin, null]
+                        description: >-
+                          null when pages can run. `no_content_origin`: the deployment declares no host of its
+                          own for them (`TRANIBOR_CONTENT_ORIGIN`), so an html artifact is a download and a
+                          diagram is text
                   docs_url:
                     type: string
                     pattern: "^https?://"
@@ -9099,101 +9749,121 @@ components:
       description: Unprocessable entity
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
   schemas:
-    ThemeColour: { type: string, pattern: "^#[0-9a-fA-F]{6}$", description: "#rrggbb only: no var(), no name, no alpha, so it is safe to emit as CSS and measurable for contrast" }
+    ThemeColour:
+      type: string
+      pattern: "^(?:#[0-9a-fA-F]{6}|oklch\\((0(\\.\\d{1,4})?|1(\\.0{1,4})?) (0(\\.\\d{1,4})?) ((360|3[0-5]\\d|[12]?\\d?\\d)(\\.\\d{1,3})?)\\))$"
+      description: "Either `#rrggbb` or the strict `oklch(L C H)` form: no var(), no name, no alpha, so it is safe to emit as CSS and measurable for contrast"
     ThemeTokens:
       type: object
       description: >
-        Sparse overrides of the console's colour roles (the names are the `--tranibor-*` custom
-        properties of `theme.css` without the prefix). A role left out keeps the console default.
+        Sparse overrides of the console's colour roles. The property names are the 101 overridable
+        roles of the graal design system (`--g-<role>`, without the prefix), generated from
+        `@graalsystems/theme`. A role left out keeps the console default. The legacy `--tranibor-*` role
+        names are accepted on input until 0.34.0 and normalised to these names by the API: this
+        contract describes the new names only.
       additionalProperties: false
       properties:
-        accent: { $ref: "#/components/schemas/ThemeColour" }
-        accent-hover: { $ref: "#/components/schemas/ThemeColour" }
-        accent-ink: { $ref: "#/components/schemas/ThemeColour" }
-        accent-line: { $ref: "#/components/schemas/ThemeColour" }
-        accent-soft: { $ref: "#/components/schemas/ThemeColour" }
-        accent-strong: { $ref: "#/components/schemas/ThemeColour" }
-        agent-ink: { $ref: "#/components/schemas/ThemeColour" }
+        agent: { $ref: "#/components/schemas/ThemeColour" }
+        agent-foreground: { $ref: "#/components/schemas/ThemeColour" }
         agent-line: { $ref: "#/components/schemas/ThemeColour" }
-        agent-soft: { $ref: "#/components/schemas/ThemeColour" }
-        agent-solid: { $ref: "#/components/schemas/ThemeColour" }
-        cat-1-ink: { $ref: "#/components/schemas/ThemeColour" }
+        agent-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        agent-text: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-black: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-blue: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-bright-black: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-bright-blue: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-bright-cyan: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-bright-green: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-bright-magenta: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-bright-red: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-bright-white: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-bright-yellow: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-cyan: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-green: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-magenta: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-red: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-white: { $ref: "#/components/schemas/ThemeColour" }
+        ansi-yellow: { $ref: "#/components/schemas/ThemeColour" }
+        background: { $ref: "#/components/schemas/ThemeColour" }
+        border: { $ref: "#/components/schemas/ThemeColour" }
+        cat-1: { $ref: "#/components/schemas/ThemeColour" }
         cat-1-line: { $ref: "#/components/schemas/ThemeColour" }
-        cat-1-soft: { $ref: "#/components/schemas/ThemeColour" }
-        cat-1-solid: { $ref: "#/components/schemas/ThemeColour" }
-        cat-2-ink: { $ref: "#/components/schemas/ThemeColour" }
+        cat-1-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        cat-1-text: { $ref: "#/components/schemas/ThemeColour" }
+        cat-2: { $ref: "#/components/schemas/ThemeColour" }
         cat-2-line: { $ref: "#/components/schemas/ThemeColour" }
-        cat-2-soft: { $ref: "#/components/schemas/ThemeColour" }
-        cat-2-solid: { $ref: "#/components/schemas/ThemeColour" }
-        cat-3-ink: { $ref: "#/components/schemas/ThemeColour" }
+        cat-2-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        cat-2-text: { $ref: "#/components/schemas/ThemeColour" }
+        cat-3: { $ref: "#/components/schemas/ThemeColour" }
         cat-3-line: { $ref: "#/components/schemas/ThemeColour" }
-        cat-3-soft: { $ref: "#/components/schemas/ThemeColour" }
-        cat-3-solid: { $ref: "#/components/schemas/ThemeColour" }
-        cat-4-ink: { $ref: "#/components/schemas/ThemeColour" }
+        cat-3-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        cat-3-text: { $ref: "#/components/schemas/ThemeColour" }
+        cat-4: { $ref: "#/components/schemas/ThemeColour" }
         cat-4-line: { $ref: "#/components/schemas/ThemeColour" }
-        cat-4-soft: { $ref: "#/components/schemas/ThemeColour" }
-        cat-4-solid: { $ref: "#/components/schemas/ThemeColour" }
-        cat-5-ink: { $ref: "#/components/schemas/ThemeColour" }
+        cat-4-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        cat-4-text: { $ref: "#/components/schemas/ThemeColour" }
+        cat-5: { $ref: "#/components/schemas/ThemeColour" }
         cat-5-line: { $ref: "#/components/schemas/ThemeColour" }
-        cat-5-soft: { $ref: "#/components/schemas/ThemeColour" }
-        cat-5-solid: { $ref: "#/components/schemas/ThemeColour" }
-        cat-6-ink: { $ref: "#/components/schemas/ThemeColour" }
+        cat-5-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        cat-5-text: { $ref: "#/components/schemas/ThemeColour" }
+        cat-6: { $ref: "#/components/schemas/ThemeColour" }
         cat-6-line: { $ref: "#/components/schemas/ThemeColour" }
-        cat-6-soft: { $ref: "#/components/schemas/ThemeColour" }
-        cat-6-solid: { $ref: "#/components/schemas/ThemeColour" }
-        cat-7-ink: { $ref: "#/components/schemas/ThemeColour" }
+        cat-6-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        cat-6-text: { $ref: "#/components/schemas/ThemeColour" }
+        cat-7: { $ref: "#/components/schemas/ThemeColour" }
         cat-7-line: { $ref: "#/components/schemas/ThemeColour" }
-        cat-7-soft: { $ref: "#/components/schemas/ThemeColour" }
-        cat-7-solid: { $ref: "#/components/schemas/ThemeColour" }
-        cat-8-ink: { $ref: "#/components/schemas/ThemeColour" }
+        cat-7-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        cat-7-text: { $ref: "#/components/schemas/ThemeColour" }
+        cat-8: { $ref: "#/components/schemas/ThemeColour" }
         cat-8-line: { $ref: "#/components/schemas/ThemeColour" }
-        cat-8-soft: { $ref: "#/components/schemas/ThemeColour" }
-        cat-8-solid: { $ref: "#/components/schemas/ThemeColour" }
+        cat-8-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        cat-8-text: { $ref: "#/components/schemas/ThemeColour" }
+        chart-1: { $ref: "#/components/schemas/ThemeColour" }
+        chart-2: { $ref: "#/components/schemas/ThemeColour" }
+        chart-3: { $ref: "#/components/schemas/ThemeColour" }
+        chart-4: { $ref: "#/components/schemas/ThemeColour" }
+        chart-5: { $ref: "#/components/schemas/ThemeColour" }
         danger: { $ref: "#/components/schemas/ThemeColour" }
-        failed-ink: { $ref: "#/components/schemas/ThemeColour" }
-        failed-line: { $ref: "#/components/schemas/ThemeColour" }
-        failed-soft: { $ref: "#/components/schemas/ThemeColour" }
-        failed-solid: { $ref: "#/components/schemas/ThemeColour" }
-        focus: { $ref: "#/components/schemas/ThemeColour" }
+        danger-foreground: { $ref: "#/components/schemas/ThemeColour" }
+        danger-line: { $ref: "#/components/schemas/ThemeColour" }
+        danger-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        danger-text: { $ref: "#/components/schemas/ThemeColour" }
+        foreground: { $ref: "#/components/schemas/ThemeColour" }
         info: { $ref: "#/components/schemas/ThemeColour" }
         info-line: { $ref: "#/components/schemas/ThemeColour" }
-        info-soft: { $ref: "#/components/schemas/ThemeColour" }
-        ink: { $ref: "#/components/schemas/ThemeColour" }
-        ink-muted: { $ref: "#/components/schemas/ThemeColour" }
-        ink-placeholder: { $ref: "#/components/schemas/ThemeColour" }
-        ink-subtle: { $ref: "#/components/schemas/ThemeColour" }
-        inverse: { $ref: "#/components/schemas/ThemeColour" }
-        inverse-hover: { $ref: "#/components/schemas/ThemeColour" }
-        inverse-ink: { $ref: "#/components/schemas/ThemeColour" }
-        line: { $ref: "#/components/schemas/ThemeColour" }
-        line-strong: { $ref: "#/components/schemas/ThemeColour" }
-        neutral-ink: { $ref: "#/components/schemas/ThemeColour" }
+        info-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        info-text: { $ref: "#/components/schemas/ThemeColour" }
+        input: { $ref: "#/components/schemas/ThemeColour" }
+        muted-foreground: { $ref: "#/components/schemas/ThemeColour" }
+        neutral: { $ref: "#/components/schemas/ThemeColour" }
         neutral-line: { $ref: "#/components/schemas/ThemeColour" }
-        neutral-soft: { $ref: "#/components/schemas/ThemeColour" }
-        neutral-solid: { $ref: "#/components/schemas/ThemeColour" }
-        ok: { $ref: "#/components/schemas/ThemeColour" }
-        raised: { $ref: "#/components/schemas/ThemeColour" }
-        retrying-ink: { $ref: "#/components/schemas/ThemeColour" }
-        retrying-line: { $ref: "#/components/schemas/ThemeColour" }
-        retrying-soft: { $ref: "#/components/schemas/ThemeColour" }
-        retrying-solid: { $ref: "#/components/schemas/ThemeColour" }
-        running-ink: { $ref: "#/components/schemas/ThemeColour" }
-        running-line: { $ref: "#/components/schemas/ThemeColour" }
-        running-soft: { $ref: "#/components/schemas/ThemeColour" }
-        running-solid: { $ref: "#/components/schemas/ThemeColour" }
+        neutral-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        neutral-text: { $ref: "#/components/schemas/ThemeColour" }
+        popover: { $ref: "#/components/schemas/ThemeColour" }
+        primary: { $ref: "#/components/schemas/ThemeColour" }
+        primary-foreground: { $ref: "#/components/schemas/ThemeColour" }
+        primary-hover: { $ref: "#/components/schemas/ThemeColour" }
+        primary-line: { $ref: "#/components/schemas/ThemeColour" }
+        primary-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        primary-text: { $ref: "#/components/schemas/ThemeColour" }
+        ring: { $ref: "#/components/schemas/ThemeColour" }
+        scheduled: { $ref: "#/components/schemas/ThemeColour" }
+        scheduled-line: { $ref: "#/components/schemas/ThemeColour" }
+        scheduled-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        scheduled-text: { $ref: "#/components/schemas/ThemeColour" }
         sidebar: { $ref: "#/components/schemas/ThemeColour" }
-        succeeded-ink: { $ref: "#/components/schemas/ThemeColour" }
-        succeeded-line: { $ref: "#/components/schemas/ThemeColour" }
-        succeeded-soft: { $ref: "#/components/schemas/ThemeColour" }
-        succeeded-solid: { $ref: "#/components/schemas/ThemeColour" }
-        surface: { $ref: "#/components/schemas/ThemeColour" }
-        surface-muted: { $ref: "#/components/schemas/ThemeColour" }
-        surface-sunken: { $ref: "#/components/schemas/ThemeColour" }
-        waiting-ink: { $ref: "#/components/schemas/ThemeColour" }
-        waiting-line: { $ref: "#/components/schemas/ThemeColour" }
-        waiting-soft: { $ref: "#/components/schemas/ThemeColour" }
-        waiting-solid: { $ref: "#/components/schemas/ThemeColour" }
-        warn: { $ref: "#/components/schemas/ThemeColour" }
+        subtle-foreground: { $ref: "#/components/schemas/ThemeColour" }
+        success: { $ref: "#/components/schemas/ThemeColour" }
+        success-line: { $ref: "#/components/schemas/ThemeColour" }
+        success-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        success-text: { $ref: "#/components/schemas/ThemeColour" }
+        surface-1: { $ref: "#/components/schemas/ThemeColour" }
+        surface-2: { $ref: "#/components/schemas/ThemeColour" }
+        surface-3: { $ref: "#/components/schemas/ThemeColour" }
+        warning: { $ref: "#/components/schemas/ThemeColour" }
+        warning-line: { $ref: "#/components/schemas/ThemeColour" }
+        warning-subtle: { $ref: "#/components/schemas/ThemeColour" }
+        warning-text: { $ref: "#/components/schemas/ThemeColour" }
     ThemeAsset:
       type: string
       pattern: "^/api/v1/[A-Za-z0-9/_.-]{1,200}$"
@@ -9219,6 +9889,7 @@ components:
       required: [id, product_name, default_mode, tokens]
       additionalProperties: false
       properties:
+        schema_version: { type: integer, const: 1, description: "Emitted by `@graalsystems/theme`'s `resolve()`; absent in themes built before the graal design system" }
         id: { type: string, pattern: "^[a-z0-9][a-z0-9_-]{0,63}$", description: "`default` in the community edition" }
         product_name: { type: string, minLength: 1, maxLength: 40, description: "The wordmark text and the document-title suffix" }
         default_mode: { type: string, enum: [dark, light], description: "The mode used when the person has no preference" }
@@ -9816,6 +10487,10 @@ components:
             - { type: "null" }
         description: { type: [string, "null"], description: "what it is for, in one sentence: the organisation's own (`PATCH`), else its plugin's manifest's, else what its MCP server said of itself at its last discovery (contract-change OR-1204-22)" }
         description_source: { type: [string, "null"], enum: [organisation, plugin, server, null], description: "where `description` comes from; null when there is none" }
+        title: { type: string, description: "the name people read (ADR 0292): the organisation's own (`PATCH`), else the title its server announced at its last discovery, else `name`; never an identifier" }
+        title_source: { type: string, enum: [organisation, server, name], description: "where `title` comes from" }
+        website_url: { type: [string, "null"], description: "where people open the application behind the connector (ADR 0292): the organisation's own (`PATCH`), else its server's `websiteUrl` when it is `https`" }
+        website_url_source: { type: [string, "null"], enum: [organisation, server, null], description: "where `website_url` comes from; null when there is none" }
         created_at: { type: [string, "null"], format: date-time, description: "when it was declared or installed; `created_by` says by whom" }
         operation_count: { type: integer, minimum: 0, description: "its operations (an MCP server's tools), counted even when `summary` leaves them out" }
         version: { type: [string, "null"], description: "the version its server announced (`serverInfo.version`) at its last discovery, else its plugin's version" }
@@ -9981,21 +10656,159 @@ components:
         auth: { type: string, minLength: 1, maxLength: 64 }
     NoticeChannel:
       type: string
-      enum: [web_push, slack, email]
-      description: "A channel a personal notice may go to (ADR 0246 §4)."
+      minLength: 1
+      maxLength: 64
+      description: "A channel a personal notice may go to: `web_push`, the installation's own, or the name of one of the organisation's connectors (ADR 0294 §2)."
     NoticeChannels:
       type: object
-      required: [org, channels, is_default]
+      required: [org, channels, offered, is_default]
       properties:
         org: { type: string }
-        channels: { type: array, items: { $ref: "#/components/schemas/NoticeChannel" }, description: "First to try first; empty tells the person nothing outside the console." }
+        channels: { type: array, items: { $ref: "#/components/schemas/NoticeChannel" }, description: "First to try first, among the channels offered; empty tells the person nothing outside the console." }
+        offered: { type: array, items: { $ref: "#/components/schemas/NoticeChannelOffer" }, description: "Every channel the organisation offers its members, in the organisation's order." }
         is_default: { type: boolean, description: "True while the person has written no order of their own." }
+    NoticeChannelOffer:
+      type: object
+      required: [channel, label, reach]
+      properties:
+        channel: { $ref: "#/components/schemas/NoticeChannel" }
+        label: { type: [string, "null"], description: "What its type calls itself to a member, for example `Microsoft Teams`; null for Web Push." }
+        reach: { type: string, enum: [ready, link_account, no_device], description: "What the channel still needs from the person: nothing, their account in the chat tool linked and verified, or a device registered for Web Push." }
+    NoticeConnectorSetting:
+      type: object
+      required: [connector, state, connector_type, label, sign_in_type, members_can_link]
+      properties:
+        connector: { type: string, description: "The organisation's connector, by name." }
+        state: { type: string, enum: [ready, missing, incomplete], description: "`missing`: it no longer exists; `incomplete`: it lacks the secret it sends with. Only a `ready` one is offered to the members." }
+        connector_type: { type: [string, "null"], description: "`<kind>/<type>`, for example `chat/teams`; null when it no longer exists." }
+        label: { type: [string, "null"], description: "What its type calls itself to a member." }
+        sign_in_type: { type: [string, "null"], description: "The connector type through which a member proves their account in the tool; null for one that needs no account." }
+        members_can_link: { type: [boolean, "null"], description: "Whether the organisation has such a sign-in connector; null where none is needed." }
+        package: { type: [string, "null"], description: "The name of the file to install at the vendor, served at `/orgs/{org}/notice-connectors/{connector}/package`; null when its type has none." }
+    NoticeProvider:
+      type: object
+      description: "A connector type of the installation that can tell a person (ADR 0294 §1)."
+      required: [connector_type, label, needs, elsewhere, reaches]
+      properties:
+        connector_type: { type: string }
+        label: { type: string }
+        needs: { type: [string, "null"], description: "The secret it cannot send without; null when it may send without one." }
+        elsewhere: { type: array, items: { type: string }, description: "The fields of the type that play no part in a notice." }
+        reaches: { type: string, enum: [email, account], description: "`email`: the address the member signs in with; `account`: their own verified linked account." }
+    NoticeConnectors:
+      type: object
+      required: [org, web_push, offered, available, providers]
+      properties:
+        org: { type: string }
+        web_push: { type: boolean, description: "Whether the installation sends Web Push; the operator's setting, not the organisation's." }
+        offered: { type: array, items: { $ref: "#/components/schemas/NoticeConnectorSetting" }, description: "In the order a member with no order of their own is told." }
+        available: { type: array, items: { $ref: "#/components/schemas/NoticeConnectorSetting" }, description: "The organisation's other connectors that can tell a person." }
+        providers: { type: array, items: { $ref: "#/components/schemas/NoticeProvider" } }
+    NoticeConnectorsPut:
+      type: object
+      description: "The connectors offered, whole and in order, each once: one left out is no longer offered."
+      required: [connectors]
+      properties:
+        connectors: { type: array, maxItems: 20, items: { type: string, minLength: 1, maxLength: 64 } }
+    NoticeDestination:
+      type: object
+      description: "A place several people read: one of the organisation's connectors, or a project's own webhook. One of the two."
+      required: [name]
+      properties:
+        name: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$" }
+        connector: { type: [string, "null"], minLength: 1, maxLength: 64 }
+        webhook: { type: [string, "null"], pattern: "^https://[^\\s]+$", maxLength: 500, description: "A URL that takes the signed document of `notice-webhook.schema.json`, in place of a connector. A project only, and only to a host the organisation's egress list opens." }
+        target: { type: object, additionalProperties: true, description: "what the connector's type asks to know where to post (`target_schema`)" }
+    NoticeRule:
+      type: object
+      description: "Every rule that matches applies; a destination named by two is told once."
+      required: [events, to]
+      properties:
+        events: { type: array, minItems: 1, maxItems: 20, items: { type: string }, description: "an event (`finding.recorded`), a family (`finding.*`) or every event (`*`)" }
+        min_severity: { type: [string, "null"], enum: [low, medium, high, critical, null], description: "narrows `finding.recorded` to this severity and above" }
+        to: { type: array, minItems: 1, maxItems: 20, items: { type: string } }
+    NoticeEventView:
+      type: object
+      required: [name, label]
+      properties:
+        name: { type: string }
+        label: { type: string }
+    NoticePlaceConnector:
+      type: object
+      required: [connector, connector_type, label, target_schema, ready]
+      properties:
+        connector: { type: string }
+        connector_type: { type: string }
+        label: { type: string }
+        target_schema: { type: object, additionalProperties: true, description: "the JSON Schema of a destination's `target`" }
+        ready: { type: boolean, description: "false while it lacks the secret it sends with: a destination that names it is refused" }
+    NoticeOptions:
+      type: object
+      required: [events, connectors, own_connector]
+      properties:
+        events: { type: array, items: { $ref: "#/components/schemas/NoticeEventView" } }
+        connectors: { type: array, items: { $ref: "#/components/schemas/NoticePlaceConnector" } }
+        own_connector: { type: boolean }
+        signed_webhooks: { type: array, items: { type: string }, description: "the project's webhooks that have their signing key; nothing leaves for another" }
+    NoticeSigningKey:
+      type: object
+      description: "Shown once, by the call that minted it."
+      required: [key, version]
+      properties:
+        key: { type: string }
+        version: { type: integer }
+    OrgNoticeRules:
+      type: object
+      required: [destinations, rules, events, connectors]
+      properties:
+        destinations: { type: array, items: { $ref: "#/components/schemas/NoticeDestination" } }
+        rules: { type: array, items: { $ref: "#/components/schemas/NoticeRule" } }
+        events: { type: array, items: { $ref: "#/components/schemas/NoticeEventView" } }
+        connectors: { type: array, items: { $ref: "#/components/schemas/NoticePlaceConnector" } }
+    OrgNoticeRulesPut:
+      type: object
+      properties:
+        destinations: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/NoticeDestination" } }
+        rules: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/NoticeRule" } }
+    NoticeRecord:
+      type: object
+      required: [id, event, destination, title, line, url, status, attempts, outcome, error, created_at, closed_at]
+      properties:
+        id: { type: string }
+        event: { type: string }
+        destination: { type: string, description: "empty when no rule chose one" }
+        title: { type: string }
+        line: { type: string }
+        url: { type: string }
+        status: { type: string, enum: [queued, sent, moot, undelivered, unrouted], description: "`moot`: the decision it asked for was taken first; `unrouted`: no rule chose a destination" }
+        attempts: { type: integer }
+        outcome: { type: [string, "null"] }
+        error: { type: [string, "null"], description: "the class of the last error, never a body" }
+        created_at: { type: string, format: date-time }
+        closed_at: { type: [string, "null"], format: date-time }
+    NoticeRecordList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/NoticeRecord" } }
+    NoticeDestinationTest:
+      type: object
+      required: [outcome]
+      properties:
+        outcome: { type: string, enum: [sent, not_reachable, failed] }
+        detail: { type: [string, "null"], description: "why it did not leave; never a secret" }
+    NoticeConnectorTest:
+      type: object
+      required: [outcome]
+      properties:
+        outcome: { type: string, enum: [sent, link_account, not_reachable, failed], description: "`link_account`: the caller has no verified account in the tool; `not_reachable`: the tool refuses them, for example a Teams bot not installed for them; `failed`: refused or unreachable. `detail` says why." }
+        detail: { type: [string, "null"] }
     NoticeChannelsPut:
       type: object
       required: [org, channels]
       properties:
         org: { type: string, minLength: 1, maxLength: 120 }
-        channels: { type: array, maxItems: 3, items: { $ref: "#/components/schemas/NoticeChannel" } }
+        channels: { type: array, maxItems: 21, items: { $ref: "#/components/schemas/NoticeChannel" } }
     PushSubscriptionCreate:
       type: object
       required: [endpoint, keys, device_name]
@@ -10069,6 +10882,78 @@ components:
       required: [items]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/MyConnectorSecret" } }
+    LentSubscriptionValue:
+      type: object
+      additionalProperties: false
+      required: [value]
+      properties:
+        value: { type: string, minLength: 1, maxLength: 4096, writeOnly: true, description: "The caller's own subscription token, as the provider's sign-in printed it; sealed at rest and never returned (ADR 0297)." }
+        choice: { oneOf: [{ $ref: "#/components/schemas/LentSubscriptionChoice" }, { type: "null" }], description: "Where it serves and what follows a stop; absent or null: what the caller chose before, else their own space only." }
+    LentSubscriptionChoice:
+      type: object
+      additionalProperties: false
+      required: [serves]
+      description: "What a person chose for the subscription they lent (ADR 0303 §2, §4). It serves runs they are the work owner of, never another person's."
+      properties:
+        serves: { type: string, enum: [personal, projects, all], description: "`personal`: the runs of their own space. `projects`: those, and their runs in the projects named. `all`: every run of theirs. A project is served only where the organisation's `project_subscriptions` lets it." }
+        projects: { type: array, items: { type: string }, maxItems: 500, default: [], description: "the slugs of the projects it serves, with `serves: projects` only (at least one then)" }
+        on_stop: { type: string, enum: [ask, organisation], default: ask, description: "what follows a run it stopped, signed out or at its usage limit. `ask`: the stage waits for its person. `organisation`: the stage runs again on the organisation's gateway, which pays for it, and the runs that follow go there too until the subscription answers again." }
+        reserve_percent: { type: integer, minimum: 0, maximum: 90, default: 0, description: "what the person keeps of each of the plan's usage windows for themselves, in percent (ADR 0304 §3). Once the plan is that full, whoever filled it, no run of theirs starts on it until the window is reset: they go to the organisation's gateway, which pays for them. 0: nothing is kept." }
+    LentSubscriptionStop:
+      type: object
+      required: [reason, at]
+      description: "The last run a lent subscription stopped since it was lent or replaced."
+      properties:
+        reason: { type: string, enum: [subscription_login_required, subscription_limit] }
+        at: { type: string, format: date-time }
+    LentSubscriptionWindow:
+      type: object
+      required: [window, used_percent, resets_at]
+      description: "One of the plan's usage windows, as its vendor last said it."
+      properties:
+        window: { type: string, enum: [five_hour, seven_day, seven_day_opus, seven_day_sonnet] }
+        used_percent: { type: number, minimum: 0, description: "how full it was, whoever filled it: this platform's runs or the person's own use; 0 once it was reset" }
+        resets_at: { type: string, format: date-time }
+    LentSubscriptionUsage:
+      type: object
+      required: [windows, days, runs, tokens_in, tokens_out, tokens_cached]
+      description: "What is known of the use of a lent subscription (ADR 0304)."
+      properties:
+        measured_at: { type: [string, "null"], format: date-time, description: "when the vendor last said how full the plan is, during a run; null when it never did since the subscription was lent or replaced" }
+        windows: { type: array, items: { $ref: "#/components/schemas/LentSubscriptionWindow" } }
+        reserved_until: { type: [string, "null"], format: date-time, description: "set when the plan is as full as its person lets the runs make it (`reserve_percent`): until then no run of theirs starts on it" }
+        days: { type: integer, description: "the number of days the figures below cover" }
+        runs: { type: integer, description: "the caller's runs on it here, in this organisation" }
+        tokens_in: { type: integer, description: "the tokens those runs sent, the cache's included" }
+        tokens_out: { type: integer }
+        tokens_cached: { type: integer, description: "the part of tokens_in read from the vendor's cache" }
+    LentSubscriptionProject:
+      type: object
+      required: [slug, name]
+      description: "A project the caller may choose for the subscription they lent."
+      properties:
+        slug: { type: string }
+        name: { type: string }
+        refused: { type: [string, "null"], enum: [masked, masking_required, null], default: null, description: "Why a lent subscription serves no run there now. `masked`: the project masks secrets, or masks or blocks personal data, on the gateway, and the organisation lets it serve only the projects that do neither. `masking_required`: the organisation's policy ceiling requires one of them. Null: nothing of the project's masking stands in the way." }
+    MyLentSubscription:
+      type: object
+      required: [provider, lent]
+      description: "Whether the caller lent their subscription of a provider to the platform's executors, and since when (ADR 0297). Never a value."
+      properties:
+        provider: { type: string, description: "the provider's name; today `anthropic`" }
+        lent: { type: boolean, description: "Whether the caller lent one in this organisation." }
+        updated_at: { type: [string, "null"], format: date-time, description: "When the caller last lent or replaced it; null when none is lent." }
+        choice: { oneOf: [{ $ref: "#/components/schemas/LentSubscriptionChoice" }, { type: "null" }], default: null, description: "What the caller chose for it (ADR 0303 §2); null when none is lent." }
+        stopped: { oneOf: [{ $ref: "#/components/schemas/LentSubscriptionStop" }, { type: "null" }], default: null, description: "What last stopped a run on it since it was lent or replaced; null when nothing did." }
+        usage: { oneOf: [{ $ref: "#/components/schemas/LentSubscriptionUsage" }, { type: "null" }], default: null, description: "What is known of its use; null when none is lent." }
+    MyLentSubscriptionList:
+      type: object
+      required: [open, items]
+      properties:
+        open: { type: boolean, description: "Whether a subscription can be lent here now. False: the operator turned it off, and what is listed serves no run and can only be withdrawn." }
+        items: { type: array, items: { $ref: "#/components/schemas/MyLentSubscription" } }
+        in_projects: { type: [string, "null"], enum: [unmasked_projects, every_project, null], default: null, description: "The organisation's `project_subscriptions`: the projects a person's own subscription may serve; null: none, their own space only." }
+        projects: { type: array, items: { $ref: "#/components/schemas/LentSubscriptionProject" }, default: [], description: "The projects the caller reads in this organisation and may choose; empty while `in_projects` is null." }
     ConnectorMemberSecretHolder:
       type: object
       required: [user_id, email, fields]
@@ -10243,6 +11128,8 @@ components:
         secret_values: { type: object, additionalProperties: { type: string }, writeOnly: true, description: "secret values typed in the console, field -> value: sealed, never returned (ADR 0058). A key may be a slot of a pooled field (`api_key.2`, ADR 0089)." }
         availability: { $ref: "#/components/schemas/ConnectorAvailability" }
         description: { type: [string, "null"], maxLength: 500, description: "what it is for, in one sentence (OR-1204-22)" }
+        title: { type: [string, "null"], maxLength: 80, description: "the name people read (ADR 0292); without it, its server's title or `name` shows" }
+        website_url: { type: [string, "null"], maxLength: 500, description: "where people open the application behind it, `http` or `https` (ADR 0292); without it, its server's `websiteUrl`" }
         allow_egress: { type: boolean, default: false, description: "open the hosts this needs in the organisation's egress allowlist, in the same call (S39-22); needs `tools:grant`. Without it a missing host is a 409 `egress_required`" }
     OrgConnectorUpdate:
       type: object
@@ -10253,6 +11140,8 @@ components:
         secret_values: { type: [object, "null"], additionalProperties: { type: string }, writeOnly: true }
         availability: { oneOf: [{ $ref: "#/components/schemas/ConnectorAvailability" }, { type: "null" }], description: "the organisation's administrator only; switching to selected_projects turns it on for no project (ADR 0074)" }
         description: { type: [string, "null"], maxLength: 500, description: "what it is for, in one sentence (OR-1204-22); an empty text clears it, and the plugin's or the server's description shows again. Alone, it changes nothing else: the configuration, the secrets and the state stay" }
+        title: { type: [string, "null"], maxLength: 80, description: "the name people read (ADR 0292); an empty text clears it, and its server's title or `name` shows again. `name` never changes. Alone, it changes nothing else" }
+        website_url: { type: [string, "null"], maxLength: 500, description: "where people open the application behind it, `http` or `https` (ADR 0292); an empty text clears it, and its server's `websiteUrl` shows again" }
         allow_egress: { type: boolean, default: false, description: "open the hosts this needs in the organisation's egress allowlist, in the same call (S39-22); needs `tools:grant`. Without it a missing host is a 409 `egress_required`" }
         manager_groups: { type: [array, "null"], items: { type: string, pattern: "^[a-z][a-z0-9-]{1,62}$" }, description: "the groups whose members may configure this connector (ADR 0279); the organisation's administrator only; `[]` clears them" }
         user_groups: { type: [array, "null"], items: { type: string, pattern: "^[a-z][a-z0-9-]{1,62}$" }, description: "the groups whose members may use its tools (ADR 0279); the organisation's administrator only; `[]` is every member. A group is the organisation's own (ADR 0160) or the identity provider's" }
@@ -11113,7 +12002,8 @@ components:
       required: [action_id, summary]
       properties:
         action_id: { type: string }
-        summary: { type: string }
+        summary: { type: string, description: "The stored summary, English audit text." }
+        summary_phrase: { $ref: "#/components/schemas/Phrase", description: "S63-126: the summary in plain words as a key and parameters, for the console to say in the person's language; absent when the server has none. An older client ignores it." }
     AgentReach:
       type: object
       description: "S63-52: what the turn actually read, counted by the server (not by the model)."
@@ -11139,6 +12029,7 @@ components:
         id: { type: string }
         summary: { type: string }
         confirm_url: { type: string, description: "the console's address where the person decides; the CLI and an editor cannot compute it" }
+        title: { type: [string, "null"], description: "S63-126: the proposal in plain English, without JSON or slugs (what the MCP door tells the person); absent on an older server." }
     AgentMissingAccount:
       type: object
       required: [need, connect_url]
@@ -11240,6 +12131,7 @@ components:
         response: { type: [integer, "null"], description: "S63-54: the 1-based position of this answer among all the answers of the conversation, the `response` a thumb names (a replaced turn keeps its number)." }
         reach: { oneOf: [{ $ref: "#/components/schemas/AgentReach" }, { type: "null" }], description: "S63-54: what that turn read, counted by the server, for the line `Searched: 3 projects, 5 bases`; null when unknown." }
         decisions: { type: array, items: { $ref: "#/components/schemas/AgentDecision" }, description: "S63-64: the requests this answer left a draft for; the console shows each under the decision bar." }
+        artifacts: { type: array, items: { $ref: "#/components/schemas/MessageArtifact" }, description: "S95-03 (ADR 0295 §5): the artifacts the turn of this answer wrote, each at the version it wrote, those that still exist; `GET /artifacts/{id}` lists the versions and `/artifacts/{id}/versions/{version}/export` serves each as a file." }
         report: { oneOf: [{ $ref: "#/components/schemas/ConversationReport" }, { type: "null" }], description: "S63-78: on the notice a finished task posted, its report (summary, numbered sources, link), read from the quoted message the transcript leaves out; null elsewhere." }
         images: { type: array, items: { type: string }, description: "S63-93: the discussion's images this message of the person attached (ids of `GET .../files`; `.../files/{id}/content` serves each)." }
         usage: { oneOf: [{ $ref: "#/components/schemas/AgentTurnUsage" }, { type: "null" }], description: "S63-87: what the turn that gave this answer cost (model, tokens, tool calls, money, time), from its `turn.usage` row; null on a question, or when the turn did not settle." }
@@ -11258,12 +12150,16 @@ components:
       description: "What one answer cost (S63-87): numbers and labels only, journaled when the turn settles."
       properties:
         model: { type: [string, "null"], description: "The model the conversation calls (its profile or alias, as the gateway knows it)." }
-        provider_model: { type: [string, "null"], description: "The provider's model the gateway reported for the turn, when it said one." }
-        input_tokens: { type: integer, default: 0 }
+        provider_model: { type: [string, "null"], description: "The provider's model behind it: what the organisation's catalogue names (`provider_model`), else what the gateway reported for the turn, when it said one." }
+        input_tokens: { type: integer, default: 0, description: "The prompt tokens of every model call of the turn, added up: each call sends the whole context again." }
+        cache_read_tokens: { type: [integer, "null"], description: "S63-140: of `input_tokens`, those the provider read from its prompt cache; null on a turn that predates it." }
+        cache_write_tokens: { type: [integer, "null"], description: "S63-140: of `input_tokens`, those the provider wrote to its prompt cache; null on a turn that predates it." }
+        model_calls: { type: [integer, "null"], description: "S63-140: how many times the turn called its model; null on a turn that predates it." }
         output_tokens: { type: integer, default: 0 }
         tool_calls: { type: integer, default: 0 }
         cost_usd: { type: [number, "null"], description: "The turn's spend as the gateway booked it; null when it could not be read back." }
         duration_s: { type: [number, "null"], description: "From the turn's start to its settlement, in seconds." }
+        context: { oneOf: [{ $ref: "#/components/schemas/ContextBreakdown" }, { type: "null" }], description: "S63-140: what filled the model's context at the last call of the turn that was measured (ADR 0141); null when none was." }
     AgentDecision:
       type: object
       required: [work_item, request]
@@ -12929,6 +13825,16 @@ components:
         versions: { type: [array, "null"], items: { $ref: "#/components/schemas/SkillVersion" } }
         risk: { type: [string, "null"], enum: [low, medium, high, null], description: "the gate's tier of the latest version; null before the gate existed" }
         review_status: { type: string, enum: [approved, pending_review] }
+    KnowledgeIndexConfig:
+      type: [object, "null"]
+      additionalProperties: false
+      description: "an `external` base (ADR 0291): where its documents live in the index and how a person's permissions are derived"
+      required: [project]
+      properties:
+        project: { type: string, minLength: 1, maxLength: 128, description: "the index's project (its own namespace) that holds the documents" }
+        sources: { type: array, items: { type: string }, maxItems: 50, description: "only documents of these sources (`confluence`, `sharepoint`...); empty: all" }
+        containers: { type: array, items: { type: string }, maxItems: 200, description: "only documents of these containers (a space key, a site or drive id); empty: all" }
+        everyone_principal: { type: [string, "null"], description: "the principal every person of the organisation holds in the index (`org:all`), when its documents use one" }
     KnowledgeBaseCreate:
       type: object
       required: [slug, name]
@@ -12942,6 +13848,10 @@ components:
         groups: { type: array, items: { type: string }, maxItems: 200 }
         serving_mode: { type: string, enum: [files, index], default: files, description: "`files`: the converted corpus mounted read-only in the workspace; `index`: hybrid search" }
         restricted: { type: boolean, default: false, description: "people read it only through a grant (or as an administrator or owning-project owner); a run attached to it is served it only on behalf of a person who may read it: the person who started its work item, or of a fan-out child its parent's (S42-11, ADR 0081, ADR 0097)" }
+        index_backend: { type: string, enum: [builtin, external], default: builtin, description: "`builtin`: the platform indexes the documents it holds; `external`: the base is a window on an index the organisation runs (ADR 0291): it has no sources or uploads, requires `serving_mode: index` and an `index_connector`" }
+        index_connector: { type: [string, "null"], description: "an `external` base: the name of the organisation's `knowledge-index` connector" }
+        index_config: { $ref: "#/components/schemas/KnowledgeIndexConfig" }
+        language: { type: string, enum: [simple, french, english, german, spanish, italian, dutch, portuguese], default: simple, description: "a built-in base's search language (S93-04): `simple` finds words as written; another also finds the forms of a word in that language (PostgreSQL text-search configuration). Not for an `external` base" }
     ProjectKnowledgeBaseCreate:
       type: object
       required: [slug, name]
@@ -12951,6 +13861,10 @@ components:
         name: { type: string, minLength: 1, maxLength: 200 }
         description: { type: [string, "null"], maxLength: 2000 }
         serving_mode: { type: string, enum: [files, index], default: files }
+        index_backend: { type: string, enum: [builtin, external], default: builtin, description: "`builtin`: the platform indexes the documents it holds; `external`: the base is a window on an index the organisation runs (ADR 0291): it has no sources or uploads, requires `serving_mode: index` and an `index_connector`, and only an organisation administrator may create it from a project (403 otherwise)" }
+        index_connector: { type: [string, "null"], description: "an `external` base: the name of the organisation's `knowledge-index` connector" }
+        index_config: { $ref: "#/components/schemas/KnowledgeIndexConfig" }
+        language: { type: string, enum: [simple, french, english, german, spanish, italian, dutch, portuguese], default: simple, description: "a built-in base's search language (S93-04): `simple` finds words as written; another also finds the forms of a word in that language (PostgreSQL text-search configuration). Not for an `external` base" }
     KnowledgeBasePatch:
       type: object
       additionalProperties: false
@@ -12964,6 +13878,9 @@ components:
         status: { type: [string, "null"], enum: [active, archived, null] }
         restricted: { type: [boolean, "null"], description: "`agent:manage` only, like the rest of the reach (S42-11)" }
         hidden_from_ask: { type: [boolean, "null"], description: "`agent:manage` only: when true no Ask conversation is ever served the base (S63-71)" }
+        index_connector: { type: [string, "null"], description: "an `external` base: the name of the organisation's `knowledge-index` connector" }
+        index_config: { $ref: "#/components/schemas/KnowledgeIndexConfig" }
+        language: { type: [string, "null"], enum: [simple, french, english, german, spanish, italian, dutch, portuguese, null], description: "a built-in base's search language (S93-04); a change re-tokenises its indexed chunks in place" }
     AskKnowledgeBase:
       type: object
       required: [slug, name, scope, serving_mode, restricted, hidden_from_ask, groups, projects, grants, searched_by_ask]
@@ -12996,20 +13913,29 @@ components:
         reason: { type: string, enum: [over_cap, bad_name, reserved], description: "past the cap (`over_cap`), a tool name the model APIs refuse (`bad_name`), or a connector whose name a turn's own tools use (`reserved`)" }
     AskConnector:
       type: object
-      required: [name, availability, offered, read_operations, offered_operations]
+      required: [name, title, availability, offered, read_operations, offered_operations]
       additionalProperties: false
       description: One connector of the organisation as the "MCP servers Ask can use" table shows it (S63-118, ADR 0277).
       properties:
         name: { type: string }
+        title: { type: string, description: "the name people read (ADR 0292): the organisation's own, else its server's title, else `name`" }
+        website_url: { type: [string, "null"], description: "where people open the application behind it (ADR 0292)" }
         description: { type: [string, "null"] }
         identity: { type: [string, "null"], enum: [user_exchange, user_consent, null], description: "how Ask would call it, always as the person; null when it cannot (see `not_offerable`)" }
         not_offerable: { type: [string, "null"], enum: [own_identity_only, outpost, gateway, not_mcp, null], description: "why it cannot be opened to Ask: it answers under its own identity only, it is reached through an outpost or the MCP gateway, or it is not an MCP server" }
         availability: { type: string, description: "`all_projects` or `selected_projects`; opening a `selected_projects` connector lifts that for Ask's discussions" }
         offered: { type: boolean }
-        read_operations: { type: integer, description: "the read operations the organisation's policy leaves `allowed`, not restricted to groups" }
-        offered_operations: { type: integer, description: "of those, the ones Ask is offered (0 when not offered)" }
+        read_operations: { type: integer, description: "the read operations the connector has, whatever the organisation's policy: every operation of an opened connector is offered, the service that exposes it decides (ADR 0282)" }
+        offered_operations: { type: integer, description: "of those, the ones Ask is offered: all of them except an undeclared tool or a drifted definition held back (0 when not offered)" }
         left_out: { type: array, items: { $ref: "#/components/schemas/AskLeftOut" } }
         user_groups: { type: array, items: { type: string }, description: "the groups the connector's tools are restricted to (ADR 0279); empty: every member. Ask offers it only to the discussions of a member of one of them" }
+    AskConnectorOffer:
+      type: object
+      additionalProperties: false
+      description: "The optional body of opening a connector to Ask (S63-131, ADR 0286): the administrator's audited override of a refusal because the server does not enforce identity."
+      properties:
+        accept_open_listing: { type: boolean, description: "open the connector although its server lists its tools without a person's token; needs a `reason`" }
+        reason: { type: string, minLength: 1, maxLength: 500, description: "why the administrator accepts it (for instance: the server checks rights on each call); recorded in the audit" }
     AskConnectorList:
       type: object
       required: [items, tool_cap, can_change]
@@ -13168,6 +14094,10 @@ components:
         projects: { type: array, items: { type: string } }
         groups: { type: array, items: { type: string } }
         serving_mode: { type: string, enum: [files, index] }
+        index_backend: { type: string, enum: [builtin, external], description: "`external`: a window on an index the organisation runs (ADR 0291)" }
+        index_connector: { type: [string, "null"] }
+        index_config: { $ref: "#/components/schemas/KnowledgeIndexConfig" }
+        language: { type: string, enum: [simple, french, english, german, spanish, italian, dutch, portuguese], description: "a built-in base's search language (S93-04)" }
         status: { type: string }
         document_count: { type: integer }
         documents_by_status: { type: object, additionalProperties: { type: integer } }
@@ -13177,11 +14107,14 @@ components:
         documents: { type: [array, "null"], items: { $ref: "#/components/schemas/KnowledgeDocument" } }
         index:
           type: [object, "null"]
-          description: "`index` mode: chunks, documents indexed, and the search mode (`hybrid`, `full-text` without pgvector or embedder, `in-process` on SQLite)"
+          description: "`index` mode: chunks, documents indexed, and the search mode (`hybrid`, `full-text` without pgvector or embedder, `in-process` on SQLite, `external` for a window on an index the organisation runs)"
           properties:
             chunks: { type: integer }
             documents: { type: integer }
             mode: { type: string }
+            restricted_documents: { type: [integer, "null"], description: "an `external` base: how many of its documents carry a permission list, as the index counts them; absent when the index does not answer" }
+            last_ingest_at: { type: [string, "null"], format: date-time, description: "an `external` base: when the index last ingested a document, as it says; absent when the index does not answer" }
+            error: { type: [string, "null"], description: "an `external` base: why the index does not answer (misconfigured connector, refusal, outage), told to the administrators who read the page; absent when it answers" }
         eval_set: { type: array, items: { $ref: "#/components/schemas/KnowledgeEvalCase" } }
         sources: { type: [array, "null"], items: { $ref: "#/components/schemas/KnowledgeSource" }, description: returned by the reading of one base }
         sources_count: { type: integer, description: "how many sources the base is synced from; a listing carries it too" }
@@ -13358,12 +14291,14 @@ components:
         heading_path: { type: array, items: { type: string } }
         excerpt: { type: string }
         score: { type: number, description: reciprocal rank fusion score }
+        source_url: { type: [string, "null"], description: "an `external` base: where the document lives at its source, to link the citation to" }
     KnowledgeSearchResult:
       type: object
       required: [mode, hits]
       properties:
-        mode: { type: string, enum: [hybrid, full-text, in-process] }
+        mode: { type: string, enum: [hybrid, full-text, in-process, external] }
         hits: { type: array, items: { $ref: "#/components/schemas/KnowledgeCitation" } }
+        unavailable: { type: array, items: { type: string }, description: "slugs of the `external` bases whose index did not answer: their passages are missing from `hits`, which is not proof the knowledge is silent" }
     WorkflowIssue:
       type: object
       required: [code, message]
@@ -14271,14 +15206,24 @@ components:
       additionalProperties: false
       properties:
         version: { type: string, minLength: 1, maxLength: 128, description: "an exact version or a range; absent, the newest admissible" }
+    PluginHeldAgent:
+      type: object
+      additionalProperties: false
+      description: An agent whose new revision is saved and not in production, its conversation suites refusing it (ADR 0140).
+      required: [agent, version, reason]
+      properties:
+        agent: { type: string }
+        version: { type: integer }
+        reason: { type: string, description: "the suites below their threshold and the cases that fail, or why they could not be played" }
     PluginUpgradeResult:
       type: object
       additionalProperties: false
-      required: [plugin, previous_version, offered]
+      required: [plugin, previous_version, offered, held]
       properties:
         plugin: { $ref: "#/components/schemas/InstalledPlugin" }
         previous_version: { type: string }
         offered: { type: array, items: { type: string }, description: "agent slugs the organisation changed: offered the update, not overwritten (ADR 0040)" }
+        held: { type: array, items: { $ref: "#/components/schemas/PluginHeldAgent" }, description: "agents whose new revision is saved but not in production: the previous one still answers" }
     RelayOutboundProxy:
       type: object
       additionalProperties: false
@@ -14627,8 +15572,11 @@ components:
         tool_scripts: { type: [string, "null"], enum: [enabled, disabled, null], default: null, description: "whether the organisation's runs may be offered tool scripts (S57-05b, ADR 0122 §6): `enabled`, `disabled`, or null to follow the deployment's default (`TRANIBOR_TOOL_SCRIPTS`). Past it, the organisation's ceiling and each project's policy (`tools.scripts: offer`) decide; the deployment's brake (`TRANIBOR_TOOL_SCRIPTS_ALLOWED`) wins over it." }
         complete_agents: { type: [string, "null"], enum: [required, null], default: null, description: "whether a new version of an internal agent must inherit nothing from its project (S60-05, ADR 0127 §8): `required` refuses it with a 422 `agent_incomplete` naming the components it leaves out; null does not. A restore and a fork reproduce a version already accepted and are not judged." }
         start_workflows: { type: string, enum: [person, bound], default: person, description: "who a discussion may propose to start a workflow for (S63-60, ADR 0158 amended): `person` (the default) lets it propose any workflow its person may start (`item:control`) that is not `metadata.requestable: false`; `bound` only through a need bound to a workflow." }
+        artifacts_sharing: { type: string, enum: [all, not_restricted, "off"], default: all, description: "which revisions of an artifact a person holds may be shared (S95-05, ADR 0295 §10), the organisation setting `artifacts.sharing`: `all` (the default), `not_restricted` (only a revision that is not restricted) or `off` (none). Read on every share, every publish and every read of a shared artifact (S95-06): turning it down stops what was shared before, and the grants stay." }
+        artifacts_pages: { type: string, enum: [all, not_sourced, "off"], default: not_sourced, description: "which pages and diagrams a model wrote run in the console's frame, where the deployment declares a content origin (S95-15, ADR 0301 points 2 and 11), the organisation setting `artifacts.pages`: `not_sourced` (the default: only a version whose recorded provenance names no source outside the discussion; an output of a run counts as made from one), `all` (those made from such sources as well: a page that runs can send out what it shows) or `off` (none: an `html` artifact is a download and a `mermaid` one is text). A restricted, tainted, handed or unrecorded one runs with none of them. Read when a page's address is asked for and at every request for the page: turning it down stops an address already given. A stored value that is none of the three is `off`." }
         language: { type: [string, "null"], enum: [en, fr, null], default: null, description: "the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins." }
         connector_discovery_interval_s: { type: [integer, "null"], default: null, description: "how often the organisation's MCP connectors are discovered again without a person, in seconds, when it chose longer than the deployment (ADR 0254 §4); null follows the deployment's `TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S`." }
+        project_subscriptions: { type: [string, "null"], enum: [unmasked_projects, every_project, null], default: null, description: "whether a person's own AI subscription may serve their runs in a project that is not their personal space (ADR 0248 §6, ADR 0303 §3): `unmasked_projects`, in the projects whose policy masks neither secrets nor personal data; `every_project`, in every project, unmasked there, unless the organisation's policy ceiling requires masking; null, in none." }
     OrgCreate:
       type: object
       required: [slug, name]
@@ -14646,8 +15594,11 @@ components:
         tool_scripts: { type: [string, "null"], enum: [enabled, disabled, null], description: "the organisation's switch for tool scripts (S57-05b); org_admin only, a platform administrator who is not one is refused (403). Absent: unchanged; `enabled` or `disabled`: the organisation's choice; null: back to the deployment's default. Audited in `org.update`." }
         complete_agents: { type: [string, "null"], enum: [required, null], description: "require complete agents (S60-05, ADR 0127 §8); org_admin only (403 otherwise). Absent: unchanged; `required`: required; null: no longer required. Audited in `org.update`." }
         start_workflows: { type: [string, "null"], enum: [person, bound, null], description: "who a discussion may propose to start a workflow for (S63-60); org_admin only (403 otherwise). Absent: unchanged; `person` or `bound`: the choice; null: back to the default, `person`. Audited in `org.update`." }
+        artifacts_sharing: { type: [string, "null"], enum: [all, not_restricted, "off", null], description: "which revisions of a person's artifacts may be shared (S95-05, ADR 0295 §10); org_admin only (403 otherwise). Absent: unchanged; `all`, `not_restricted` or `off`: the choice; null: back to the default, `all`. Audited in `org.update`." }
+        artifacts_pages: { type: [string, "null"], enum: [all, not_sourced, "off", null], description: "which pages and diagrams run in the console's frame (S95-15, ADR 0301 point 11); org_admin only (403 otherwise). Absent: unchanged; `all`, `not_sourced` or `off`: the choice; null: back to the default, `not_sourced`. Audited in `org.update`." }
         language: { type: [string, "null"], enum: [en, fr, null], description: "the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`." }
         connector_discovery_interval_s: { type: [integer, "null"], minimum: 900, description: "how often its MCP connectors are discovered again without a person, in seconds (ADR 0254 §4); org_admin only (403 otherwise). Shorter than the deployment's interval changes nothing: the deployment's holds. Absent: unchanged; null: back to the deployment's. Audited in `org.update`." }
+        project_subscriptions: { type: [string, "null"], enum: [unmasked_projects, every_project, null], description: "the projects a person's own AI subscription may serve (ADR 0303 §3); org_admin only (403 otherwise). Absent: unchanged; null: none. Audited in `org.update`." }
     WorkItemCreate:
       type: object
       required: [title]
@@ -14755,6 +15706,11 @@ components:
                 required: [title, url]
                 properties: { title: { type: string }, url: { type: string } }
             origin: { type: string, description: "`shipped`, `extra` or `plugin:<name>`" }
+            docs_page:
+              type: [string, "null"]
+              description: >-
+                The procedure's page on the documentation site, relative to `docs_url` (`GET /edition`):
+                `connectors/cd/argocd`. Null for a deployment's own procedure and for a plugin's.
     TokenScope:
       type: string
       enum: ["*", "mcp:read", "mcp:write", "mcp:admin", "a2a"]
@@ -14851,7 +15807,8 @@ components:
       description: One MCP server Ask may use in a discussion, as the person's own (S63-118, ADR 0277).
       properties:
         connector: { type: string }
-        title: { type: string }
+        title: { type: string, description: "the name people read (ADR 0292): the organisation's own, else its server's title, else `connector`" }
+        website_url: { type: [string, "null"], description: "where the person opens the application behind the source (ADR 0292)" }
         identity: { type: string, enum: [user_exchange, user_consent], description: "how Ask calls it for this person" }
         state: { type: string, enum: [ready, connect, reconnect], description: "`ready`; `connect` (no account yet, or the sign-in no longer reaches it); `reconnect` (an account whose source's settings changed or whose grant the source ended)" }
         connect_url: { type: [string, "null"], description: "where the person goes to connect, when `state` is not `ready`" }
@@ -14951,6 +15908,7 @@ components:
         key: { type: string }
         params: { type: object, additionalProperties: { type: string } }
         i18n: { type: object, additionalProperties: { type: object, additionalProperties: { type: string } }, description: "Parameter values a task's manifest wrote in another language, by language (`{fr: {what: ...}}`); the console puts the person's language over `params`, else `params` stand. Absent when there is none (S63-116)." }
+        marked: { type: boolean, description: "S63-126: the proposal was drafted after a restricted read; the console appends the mark (`warning.restricted_mark`) after the sentence in the person's language. Absent when false." }
     ActionPreview:
       type: object
       required: [title, lines, warnings]
@@ -15158,6 +16116,9 @@ components:
         conversations_redacted: { type: integer }
         conversations_deleted: { type: integer }
         task_artifacts_erased: { type: integer, description: "The artifacts of the task runs whose reads were about the subject, deleted." }
+        person_artifact_revisions: { type: integer, description: "`export`: how many revisions of people's artifacts an erasure would delete, the copies of the outputs of the task runs that read about the subject included (ADR 0295 points 12 and 14). A number, never a list: an artifact is its owner's alone." }
+        person_artifact_revisions_erased: { type: integer, description: "`erase`: the revisions of people's artifacts written in a discussion once it had read about the subject, and the copies of the outputs of the task runs that read about it, deleted." }
+        person_artifacts_erased: { type: integer, description: "`erase`: of the artifacts those revisions belonged to, those left with no revision, deleted with their grants." }
     UserErasure:
       type: object
       required: [conversations, memory_stores, memory_facts, memory_profiles]
@@ -15166,7 +16127,7 @@ components:
         memory_stores: { type: integer }
         memory_facts: { type: integer }
         memory_profiles: { type: integer }
-        others: { type: object, additionalProperties: { type: integer } }
+        others: { type: object, additionalProperties: { type: integer }, description: "What the other holders of a person's data removed, by name: `connected_accounts`, `delegations`, `task_subscriptions`, `task_artifacts`, and of the person's artifacts (ADR 0295 points 12 and 14) `artifacts`, `artifact_copies` (copies of work items' outputs, in the whole organisation), `artifact_revisions`, `artifact_files`, `artifact_grants`, `artifact_grants_received`, `artifact_reads`." }
     MemorySubject:
       type: object
       required: [type, key]
@@ -15310,7 +16271,7 @@ components:
         bound: { type: [boolean, "null"], description: "whether the installation bound it; null outside an installation" }
     SearchKind:
       type: string
-      enum: [project, work_item, agent, assistant, workflow, skill, knowledge_base, connector, member]
+      enum: [project, work_item, artifact, agent, assistant, workflow, skill, knowledge_base, connector, member]
       description: A kind the organisation's search reads (ADR 0266), in the order the console shows them.
     SearchHit:
       type: object
@@ -15318,10 +16279,11 @@ components:
       description: One item found, enough to name it and open its page.
       properties:
         kind: { $ref: "#/components/schemas/SearchKind" }
-        key: { type: string, description: "what the item's page is addressed by: a slug, a name, an id (a work item, a member's user id)" }
+        key: { type: string, description: "what the item's page is addressed by: a slug, a name, an id (a work item, an artifact, a member's user id)" }
         title: { type: string }
-        detail: { type: [string, "null"], description: "a second line: a work item's key and state, a description, a member's e-mail" }
+        detail: { type: [string, "null"], description: "a second line: a work item's key and state, a description, a member's e-mail; the layout of an artifact of the caller's own, the display name of who shared one with them (null when they have none, never an address)" }
         project: { type: [string, "null"], description: "the project the item lives in (a work item, a workflow)" }
+        layout: { type: [string, "null"], enum: [document, slides, sheet, page, diagram, null], description: "the layout of an artifact of the caller's own, which `detail` repeats as a word: a client names it in the reader's language. Null for every other hit, one shared with the caller included, whose `detail` is a person's name" }
     SearchGroup:
       type: object
       required: [kind, items]
@@ -16283,7 +17245,7 @@ components:
       required: [ts, kind, title]
       properties:
         ts: { type: string, format: date-time }
-        kind: { type: string, enum: [state_change, run, decision, finding, release, comment, error] }
+        kind: { type: string, enum: [state_change, run, decision, finding, release, comment, error, publication] }
         title: { type: string }
         detail: { type: [string, "null"] }
         actor: { type: [string, "null"] }
@@ -17708,11 +18670,249 @@ components:
         meta: { $ref: "#/components/schemas/PageMeta" }
     ArtifactPage:
       type: object
-      description: One page of a work item's artifact revisions, by name then version (ADR 0206).
+      description: One page of the revisions of an artifact a person holds, the newest first (ADR 0206).
       required: [items, meta]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/Artifact" } }
         meta: { $ref: "#/components/schemas/PageMeta" }
+    WorkItemArtifactPage:
+      type: object
+      description: One page of a work item's artifact revisions, by name then version (ADR 0206).
+      required: [items, meta]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Artifact" } }
+        my_shares: { type: array, items: { $ref: "#/components/schemas/MyArtifactShare" }, description: "S95-11 (ADR 0295 §14): which of the outputs on this page the CALLER shares; empty for a machine account. Never that another person shares one." }
+        org: { type: string, description: "S95-11: the slug of the work item's organisation: whose members and projects an output is shared with, and whose `artifacts.sharing` decides." }
+        meta: { $ref: "#/components/schemas/PageMeta" }
+    MyArtifactShare:
+      type: object
+      description: "The caller's own share of a work item's output (S95-11): their artifact, and the version of the WORK ITEM's output its readers read."
+      required: [output, artifact_id]
+      properties:
+        output: { type: string, description: "The output's name." }
+        artifact_id: { type: string, description: "The caller's artifact: `GET /artifacts/{id}`, its grants, its erasure." }
+        published_version: { type: [integer, "null"], description: "The work item's version its readers read; null when none is published." }
+        suspended: { type: boolean, default: false, description: "Its readers read nothing: a restricted base marked the work item since it was published (ADR 0114). Its owner confirms the version, or publishes another." }
+    ArtifactTicketSource:
+      type: object
+      description: "The work item's output an artifact was copied from (S95-11, ADR 0295 §14), told to its OWNER only: a reader is told \"an output of a ticket\". The five fields that name the work item are null once its owner no longer reads it: what is published stays shared, and nothing more is shared or published from it. The versions are the work item's, which the artifact's do not follow."
+      required: [output, readable]
+      properties:
+        output: { type: string }
+        readable: { type: boolean, description: "Whether its owner reads the work item now." }
+        work_item_id: { type: [string, "null"] }
+        key: { type: [string, "null"] }
+        title: { type: [string, "null"] }
+        project: { type: [string, "null"], description: "The slug of the work item's project." }
+        latest_version: { type: [integer, "null"], description: "The work item's latest version of the output." }
+        version: { type: [integer, "null"], description: "The work item's version the artifact's latest revision copies." }
+        published_version: { type: [integer, "null"], description: "The work item's version its readers read." }
+        suspended: { type: boolean, default: false, description: "Its readers read nothing: a restricted base marked the work item since it was published." }
+    SharedOutput:
+      type: object
+      description: "What sharing a work item's output made (S95-11): the caller's artifact, and who reads it."
+      required: [artifact, grants]
+      properties:
+        artifact: { $ref: "#/components/schemas/ArtifactHead" }
+        grants: { $ref: "#/components/schemas/ArtifactGrants" }
+    ArtifactHead:
+      type: object
+      description: "A named output a person holds (S95-02, ADR 0295), with what its latest revision is; never a content."
+      required: [id, org, name, origin, created_at, updated_at]
+      properties:
+        id: { type: string }
+        org: { type: string, description: "S95-06: the slug of the organisation it belongs to, whose `artifacts.sharing` decides what is shared. A reader is not told it." }
+        access: { type: string, enum: [owner], default: owner, description: "S95-06: what the caller is to the artifact. These are its owner's fields; a reader is answered a `SharedArtifact`." }
+        name: { type: string, description: "The output's name, unique in the discussion that wrote it." }
+        title: { type: [string, "null"] }
+        layout: { type: [string, "null"], enum: [document, slides, sheet, page, diagram, null], description: "How the content is laid out: a fact of display, not a type." }
+        origin: { type: string, description: "The id of the discussion that first wrote it; it may name a discussion that no longer exists. For a copy of a work item's output (S95-11), `work-item:<id>`." }
+        source: { anyOf: [{ $ref: "#/components/schemas/ArtifactTicketSource" }, { type: "null" }], description: "S95-11 (ADR 0295 §14): the ticket's output it was copied from; null for what an assistant wrote. A reader is not told it." }
+        origin_exists: { type: boolean, default: false, description: "S95-04: whether the discussion `origin` names still exists; false once it was erased, which only a kept artifact outlives." }
+        kept: { type: boolean, default: false, description: "S95-04 (ADR 0295 §6): whether its owner kept it. A kept artifact outlives its discussion; one that is not is erased with it." }
+        kept_at: { type: [string, "null"], format: date-time, description: "Since when it is kept; null when it is not." }
+        version: { type: [integer, "null"], description: "The number of its latest revision." }
+        type: { type: [string, "null"], description: "The type of its latest revision." }
+        media_type: { type: [string, "null"] }
+        size: { type: [integer, "null"], description: "The size of its latest revision, in bytes." }
+        restricted: { type: boolean, default: false, description: "Whether its latest revision was written in a discussion that had read a restricted source (S95-05, ADR 0295 §10); an earlier revision may not be." }
+        shared: { type: boolean, default: false, description: "S95-06 (ADR 0295 §7): whether a grant names anyone. Its published version is then read by others." }
+        published_version: { type: [integer, "null"], description: "S95-06 (ADR 0295 §9): the one version its readers read; null while it is shared with nobody. `version` may be later: it is its owner's alone until it is published." }
+        published_at: { type: [string, "null"], format: date-time, description: "When `published_version` last moved." }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time, description: "When it was last written." }
+    MessageArtifact:
+      type: object
+      description: "A version of an artifact an answer's turn wrote (S95-03, ADR 0295 §5): where to read it, never its content."
+      required: [id, name, version]
+      properties:
+        id: { type: string, description: "The artifact's id: `GET /artifacts/{id}`." }
+        name: { type: string, description: "The name the discussion knows it by." }
+        title: { type: [string, "null"], description: "The title the person reads." }
+        version: { type: integer, minimum: 1, description: "The version this answer wrote; the artifact may have later ones." }
+        layout: { type: [string, "null"], enum: [document, slides, sheet, page, diagram, null] }
+        restricted: { type: boolean, default: false, description: "Whether this version was written after the discussion read a restricted source (S95-05, ADR 0295 §10)." }
+    ArtifactHeadPage:
+      type: object
+      description: One page of the caller's artifacts, the last written first (ADR 0206).
+      required: [items, meta]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ArtifactHead" } }
+        meta: { $ref: "#/components/schemas/PageMeta" }
+    ArtifactHeadDetail:
+      type: object
+      description: "An artifact a person holds and one page of its revisions, the newest first (S95-02, ADR 0295)."
+      required: [id, org, name, origin, created_at, updated_at, versions]
+      properties:
+        id: { type: string }
+        org: { type: string, description: "S95-06: the slug of the organisation it belongs to." }
+        access: { type: string, enum: [owner], default: owner, description: "S95-06: what the caller is to the artifact. These are its owner's fields; a reader is answered a `SharedArtifact`." }
+        name: { type: string }
+        title: { type: [string, "null"] }
+        layout: { type: [string, "null"], enum: [document, slides, sheet, page, diagram, null] }
+        origin: { type: string }
+        source: { anyOf: [{ $ref: "#/components/schemas/ArtifactTicketSource" }, { type: "null" }], description: "S95-11 (ADR 0295 §14): the ticket's output it was copied from; null for what an assistant wrote. A reader is not told it." }
+        origin_exists: { type: boolean, default: false, description: "S95-04: whether the discussion `origin` names still exists; false once it was erased, which only a kept artifact outlives." }
+        kept: { type: boolean, default: false, description: "S95-04 (ADR 0295 §6): whether its owner kept it. A kept artifact outlives its discussion; one that is not is erased with it." }
+        kept_at: { type: [string, "null"], format: date-time, description: "Since when it is kept; null when it is not." }
+        version: { type: [integer, "null"] }
+        type: { type: [string, "null"] }
+        media_type: { type: [string, "null"] }
+        size: { type: [integer, "null"] }
+        restricted: { type: boolean, default: false, description: "Whether its latest revision is restricted (S95-05); each revision in `versions` says it for itself." }
+        shared: { type: boolean, default: false, description: "S95-06 (ADR 0295 §7): whether a grant names anyone. Its published version is then read by others." }
+        published_version: { type: [integer, "null"], description: "S95-06 (ADR 0295 §9): the one version its readers read; null while it is shared with nobody. `version` may be later: it is its owner's alone until it is published." }
+        published_at: { type: [string, "null"], format: date-time, description: "When `published_version` last moved." }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        versions: { $ref: "#/components/schemas/ArtifactPage" }
+    ArtifactOwner:
+      type: object
+      description: "Who holds a shared artifact, as its reader is told (S95-06): a name, never an address."
+      required: [id, display_name]
+      properties:
+        id: { type: string }
+        display_name: { type: [string, "null"], description: "Null for an owner who has no name: their address is never shown instead." }
+    SharedArtifact:
+      type: object
+      description: "An artifact shared with the caller (S95-06, ADR 0295 §9): its published version and who holds it. Nothing else of the artifact: not the discussion that wrote it, not its other versions nor whether it has any, not who else reads it, not whether it is kept."
+      required: [id, access, title, owner, published_version, type, media_type, size]
+      properties:
+        id: { type: string }
+        access: { type: string, enum: [reader], default: reader, description: "What the caller is to the artifact: a reader." }
+        title: { type: string, description: "The title it had when the version was published, or its name: a version the owner wrote since and has not published does not change it." }
+        layout: { type: [string, "null"], enum: [document, slides, sheet, page, diagram, null], description: "The layout it had when the version was published." }
+        owner: { $ref: "#/components/schemas/ArtifactOwner" }
+        published_version: { type: integer, minimum: 1, description: "The one version the caller reads." }
+        published_at: { type: [string, "null"], format: date-time }
+        type: { type: string, description: "The type of the published revision." }
+        media_type: { type: string }
+        size: { type: integer, description: "The size of the published revision, in bytes." }
+        restricted: { type: boolean, default: false, description: "Whether the published revision was written after a restricted read (ADR 0295 §10)." }
+    SharedArtifactPage:
+      type: object
+      description: One page of the artifacts shared with the caller, the last published first (ADR 0206).
+      required: [items, meta]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/SharedArtifact" } }
+        meta: { $ref: "#/components/schemas/PageMeta" }
+    SharedArtifactDetail:
+      type: object
+      description: "A shared artifact and its published revision, as a reader reads it (S95-06, ADR 0295 §9): what the revision is, its digest, what it was made from (`provenance`: labels and references, never anything read from a source) and whether it is restricted. Its producer is `assistant`, without the discussion, and `storage_url` is null."
+      required: [id, access, title, owner, published_version, type, media_type, size, revision]
+      properties:
+        id: { type: string }
+        access: { type: string, enum: [reader], default: reader }
+        title: { type: string }
+        layout: { type: [string, "null"], enum: [document, slides, sheet, page, diagram, null] }
+        owner: { $ref: "#/components/schemas/ArtifactOwner" }
+        published_version: { type: integer, minimum: 1 }
+        published_at: { type: [string, "null"], format: date-time }
+        type: { type: string }
+        media_type: { type: string }
+        size: { type: integer }
+        restricted: { type: boolean, default: false }
+        revision: { $ref: "#/components/schemas/Artifact" }
+    ArtifactGrant:
+      type: object
+      description: "One subject an artifact is shared with (S95-06, ADR 0295 §7), as its owner reads it. The shape of a knowledge base's grant (ADR 0081), with the organisation as one more subject."
+      required: [id, subject_type, subject, display, role, created_at]
+      properties:
+        id: { type: string }
+        subject_type: { type: string, enum: [user, group, project, org] }
+        subject: { type: string, description: "A member's id, a group's bare name, a project's slug, or the organisation's id." }
+        display: { type: string, description: "The name a person reads for the subject." }
+        role: { type: string, enum: [viewer], default: viewer, description: "The only role: a reader reads the published version, and decides nothing." }
+        created_by: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+    ArtifactGrants:
+      type: object
+      description: "Who an artifact is shared with, the version they read, and what the organisation lets be shared now (S95-06)."
+      required: [sharing, grants]
+      properties:
+        sharing: { type: string, enum: [all, not_restricted, "off"], description: "The organisation's setting `artifacts.sharing` (ADR 0295 §10). It is read at every request: under `off` nothing is read by a reader, whatever the grants; under `not_restricted` a restricted published version is not." }
+        published_version: { type: [integer, "null"], description: "The version the readers read; null while there is no grant." }
+        published_at: { type: [string, "null"], format: date-time }
+        grants: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/ArtifactGrant" } }
+    ArtifactGrantCreate:
+      type: object
+      description: "One share (S95-06): a subject, and for a restricted version the second confirmation."
+      required: [subject_type]
+      properties:
+        subject_type: { type: string, enum: [user, group, project, org] }
+        subject: { type: [string, "null"], maxLength: 320, description: "A member's id or address, a group's name, a project's slug. Not needed for `org`. No control character. A group is stored under its bare name, however it was spelled." }
+        version: { type: [integer, "null"], minimum: 1, description: "The version a first share publishes; the latest when absent. Required with `confirm_restricted: true`." }
+        confirm_restricted: { type: boolean, default: false, description: "The second confirmation a restricted version takes (ADR 0295 §10), given for the `version` named: 422 without one." }
+    ArtifactPublish:
+      type: object
+      description: "The version the readers read from now on (S95-06, ADR 0295 §9): one of `version` and `source_version`, not both (422)."
+      properties:
+        version: { type: [integer, "null"], minimum: 1, description: "One of the artifact's own versions." }
+        source_version: { type: [integer, "null"], minimum: 1, description: "S95-11 (ADR 0295 §14): for a copy of a work item's output, a version of the WORK ITEM's, copied first." }
+        confirm_restricted: { type: boolean, default: false, description: "The second confirmation a restricted version takes (ADR 0295 §10)." }
+    ArtifactPageAddress:
+      type: object
+      description: "Where the console frames one revision that runs (S95-15, ADR 0301 point 6). Never kept: a new one is asked for each time the page is opened."
+      required: [url, expires_at]
+      properties:
+        url: { type: string, description: "On the deployment's content origin." }
+        expires_at: { type: string, format: date-time }
+    ArtifactPageRefused:
+      type: object
+      description: "The body of a page that does not run (S95-15, ADR 0301): `code` says why, for a console that names the reason."
+      required: [type, title, status]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string, enum: [not_a_page, no_content_origin, pages_off, restricted, tainted, provenance_unknown, handed_file, sourced, too_large, no_browser_session, altered, too_many] }
+    ArtifactSharingRefused:
+      type: object
+      description: "The body of a refused share or publish (S95-06, ADR 0295 §10): `code` says why, for a dialog that names the reason."
+      required: [type, title, status, code]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string, enum: [sharing_off, restricted_not_shared, restricted_confirmation_required, already_published, too_many_grants, nothing_to_share, not_shared, source_not_readable, not_a_person, organisation_role_required] }
+        version: { type: integer, description: "The version the refusal is about, when it is about one." }
+        published_version: { type: integer, description: "With `already_published`: the version that is published." }
+        restricted_sources: { type: array, items: { type: string }, description: "With `restricted_confirmation_required`: the labels of the restricted sources the version's provenance names; empty when the restricted read names no source." }
+    ArtifactKeepRefused:
+      type: object
+      description: "The body of a refused `unkeepArtifact` (S95-04, S95-06): `code` says which reason it is."
+      required: [type, title, status, code]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string, enum: [shared, discussion_gone, from_a_work_item] }
     TimelinePage:
       type: object
       description: One page of a work item's timeline, oldest first (ADR 0206).

@@ -18,6 +18,7 @@ from ...knowledge import refresh
 from ...knowledge.access import (
     KnowledgeAction,
 )
+from ...knowledge.backends import router as backends
 from ...knowledge.sync import CONNECTED_KINDS, OPTIONALLY_CONNECTED
 from ...schemas.knowledge import (
     KnowledgeBaseDto,
@@ -53,6 +54,7 @@ async def create_knowledge_source(
     repository; synced at once, then every `interval_minutes`. `agent:manage`."""
     base = await _base(session, principal, org, slug)
     _require(principal, org, base, KnowledgeAction.EDIT)
+    backends.require(base, "sources")
     organisation = await organisation_by_slug(session, org)
     config = await _checked_source_config(session, organisation, body.kind, body.connector, body.config)
     config = await checked_github_app(
@@ -108,6 +110,7 @@ async def update_knowledge_source(
 ) -> KnowledgeSourceDto:
     base = await _base(session, principal, org, slug)
     _require(principal, org, base, KnowledgeAction.EDIT)
+    backends.require(base, "sources")
     source = await _source(session, base, source_id)
     if body.name is not None:
         source.name = body.name
@@ -231,6 +234,7 @@ async def sync_knowledge_source(
     """Syncs now rather than at the end of the interval. `agent:manage`."""
     base = await _base(session, principal, org, slug)
     _require(principal, org, base, KnowledgeAction.EDIT)
+    backends.require(base, "sources")
     source = await _source(session, base, source_id)
     source.sync_requested_at = refresh.utcnow()
     dto = await _source_dto(session, source)
@@ -251,6 +255,7 @@ async def sync_knowledge_base(org: str, slug: Slug, session: Db, principal: Me) 
     (ADR 0051 §12, ADR 0081): it was `agent:manage` only, which the per-source routes never were."""
     base = await _base(session, principal, org, slug)
     _require(principal, org, base, KnowledgeAction.EDIT)
+    backends.require(base, "sources")
     sources = (
         (await session.execute(select(KnowledgeSource).where(KnowledgeSource.knowledge_base_id == base.id)))
         .scalars()

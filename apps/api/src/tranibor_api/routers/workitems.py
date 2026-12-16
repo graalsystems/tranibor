@@ -4,14 +4,12 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query, Request, Response, status
 from sqlalchemy import or_, select
 from starlette.datastructures import UploadFile
-from tranibor_adapters.storage import ObjectStoreError
-from tranibor_contracts import Artifact, Control, EventType, HumanDecision, HumanRequestKind, Role
-from tranibor_contracts.wire import both_headers
+from tranibor_contracts import Artifact, Control, EventType, HumanDecision, HumanRequestKind, Role, Workflow
 from tranibor_core import WorkflowEngine, utcnow
 from tranibor_core.dsl.groups import group_for
 from tranibor_core.temporal_connection import organisation_scope
@@ -23,13 +21,13 @@ from ..deps import Config, Db, Me, Pagination, ProjectCtx, resolve_project
 from ..errors import ApiError, conflict, forbidden, not_found, unprocessable
 from ..extensions import GestureRequest, check_gesture
 from ..keyset import keyset_page
-from ..knowledge.marked import listed_only, readable_ids, require_readable
+from ..knowledge.marked import listed_only, readable_ids
 from ..logging import get_logger
 from ..object_store import object_store
+from ..origin_guard import console_of
 from ..personal_installation import decided_alone, decides_alone, require_fresh_alone
 from ..rbac import Permission
 from ..schemas import (
-    ArtifactPage,
     AssigneeChange,
     DecisionRequest,
     HandOffPage,
@@ -42,8 +40,11 @@ from ..schemas import (
     WorkItemPage,
     WorkItemUpdate,
 )
+from ..schemas.person_artifacts import MyArtifactShare, PageAddress, WorkItemArtifactPage
 from ..services import (
     active_workflow_named,
+    artifact_exports,
+    artifact_pages,
     human_request_dto,
     persist_event,
     personal_notices,
@@ -62,13 +63,7 @@ from ..services import (
 from ..services import (
     timeline_page as timeline_of,
 )
-from ..services.artifacts import (
-    ArtifactCorruptedError,
-    filename_of,
-    read_content,
-    revision,
-    to_contract,
-)
+from ..services.artifacts import content_headers, content_or_conflict, revision, to_contract
 from ..services.capabilities import GRANTED, REFUSED, grant
 from ..services.decision_drafts import compared, may_answer
 from ..services.handed_files import (
@@ -87,10 +82,15 @@ from ..services.human_assignee import (
     step_verdict,
     users_known_in,
 )
+from ..services.pending_requests import is_parking_request, pending_request, supersede_parking_requests
 from ..services.receipts import work_item_handoffs
 from ..services.routing import refuse_reserved_fields, validate_fields
+from ..services.shared_outputs import shares_of
+from ..services.work_item_access import load as _load
+from ..services.work_item_access import readable_item as _readable
 from ..services.work_item_controls import apply_control, grant_top_up
 from ..services.work_item_repository import apply_repository_change
+from ..services.workflow_publications import approved_versions
 from ..temporal import (
     InterpreterNotRunningError,
     deliver_control,
@@ -115,23 +115,6 @@ async def stream_work_item_events(id: str, session: Db, principal: Me) -> Any:
 
     item, _ = await _load(session, id, principal)
     return live_signals(f"work-item:{item.id}")
-
-
-async def _load(session: Any, item_id: str, principal: Any) -> tuple[WorkItem, Project]:
-    """The work item and its project; a work item whose content the caller may not read (ADR 0114)
-    does not exist for them, whatever they then ask of it."""
-    item = await session.get(WorkItem, item_id)
-    if item is None:
-        item = (
-            await session.execute(select(WorkItem).where(WorkItem.tracker_key == item_id).limit(1))
-        ).scalar_one_or_none()
-    if item is None:
-        raise not_found("Work item", item_id)
-    project = await session.get(Project, item.project_id)
-    if project is None:
-        raise not_found("Project", item.project_id)
-    await require_readable(session, principal, item, project.org_id)
-    return item, project
 
 
 @router.get("/projects/{id}/work-items", response_model=WorkItemPage, operation_id="listWorkItems")
@@ -274,19 +257,14 @@ async def hand_offs(id: str, session: Db, principal: Me, page: Pagination) -> Ha
     return await work_item_handoffs(session, item, page)
 
 
-async def _readable(session: Any, principal: Any, id: str) -> WorkItem:
-    item, project = await _load(session, id, principal)
-    _, org_slug = await resolve_project(session, project.id)
-    if not principal.can(Permission.PROJECT_READ, org_slug, project.slug):
-        raise forbidden()
-    return item
-
-
-@router.get("/work-items/{id}/artifacts", response_model=ArtifactPage, operation_id="listWorkItemArtifacts")
-async def list_artifacts(id: str, session: Db, principal: Me, page: Pagination) -> ArtifactPage:
+@router.get(
+    "/work-items/{id}/artifacts", response_model=WorkItemArtifactPage, operation_id="listWorkItemArtifacts"
+)
+async def list_artifacts(id: str, session: Db, principal: Me, page: Pagination) -> WorkItemArtifactPage:
     """The revisions of the work item's artifacts, by name then version (ADR 0049), one page at a time
     (ADR 0206): the cursor is the `(name, version)` of the last one, so a revision written meanwhile
-    shifts nothing."""
+    shifts nothing. `my_shares` says which outputs of the page the CALLER shares (S95-11), never that someone
+    else does."""
     item = await _readable(session, principal, id)
     rows, meta = await keyset_page(
         session,
@@ -297,7 +275,23 @@ async def list_artifacts(id: str, session: Db, principal: Me, page: Pagination) 
         page=page,
         descending=False,
     )
-    return ArtifactPage(items=[to_contract(row) for row in rows], meta=meta)
+    mine = await shares_of(session, principal, item.id)
+    _, organisation = await resolve_project(session, item.project_id)
+    return WorkItemArtifactPage(
+        items=[to_contract(row) for row in rows],
+        my_shares=[
+            MyArtifactShare(
+                output=name,
+                artifact_id=held.artifact_id,
+                published_version=held.published_version,
+                suspended=held.suspended,
+            )
+            for name, held in mine.items()
+            if name in {row.name for row in rows}
+        ],
+        org=organisation,
+        meta=meta,
+    )
 
 
 @router.post(
@@ -351,27 +345,61 @@ async def get_artifact_content(
     content altered behind the platform is refused (409), never served."""
     item = await _readable(session, principal, id)
     row = await revision(session, item.id, ref)
-    try:
-        data = await read_content(object_store(), row)
-    except ArtifactCorruptedError as exc:
-        raise conflict(str(exc)) from exc
-    except ObjectStoreError as exc:
-        raise conflict(
-            f"artifact `{row.name}` v{row.version} cannot be read from the object store: {exc}"
-        ) from exc
-    disposition = "attachment" if download else "inline"
-    return Response(
-        content=data,
-        media_type=row.media_type,
-        headers={
-            "Content-Disposition": f'{disposition}; filename="{filename_of(row)}"',
-            "ETag": f'"{row.digest}"',
-            **both_headers("Digest", row.digest),
-            "X-Content-Type-Options": "nosniff",
-            # An HTML or SVG artifact is an agent's content: it must never run as the console's page.
-            "Content-Security-Policy": "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'",
-        },
+    data = await content_or_conflict(object_store(), row)
+    return Response(content=data, media_type=row.media_type, headers=content_headers(row, download=download))
+
+
+@router.get(
+    "/work-items/{id}/artifacts/{ref}/export",
+    operation_id="exportWorkItemArtifact",
+    response_class=Response,
+    responses={200: {"content": {"application/octet-stream": {}, "text/markdown": {}}}},
+)
+async def export_artifact(
+    id: str,
+    ref: str,
+    session: Db,
+    principal: Me,
+    format: Annotated[
+        Literal["pptx", "docx", "xlsx", "md"],
+        Query(description="the file to lay out; a work item's output has no layout: a docx by default"),
+    ] = "docx",
+) -> Response:
+    """A Markdown revision of the work item as a file (S95-13, ADR 0295 §4): a docx, a pptx or an xlsx laid
+    out from it, or `md`, the source itself. Read under the rights of the revision's content (the project,
+    and the mark of a restricted work item), decided here before the export is rendered or taken from
+    memory; the rest is a person's export (`artifact_exports.download`): the same check of the digest, the
+    same cache, nothing stored."""
+    item = await _readable(session, principal, id)
+    row = await revision(session, item.id, ref)
+    served = await artifact_exports.download(
+        session, object_store(), row, format, title=artifact_exports.title_of(row)
     )
+    return Response(content=served.data, media_type=served.media_type, headers=served.headers)
+
+
+@router.post(
+    "/work-items/{id}/artifacts/{ref}/page",
+    response_model=PageAddress,
+    operation_id="openWorkItemArtifactPage",
+)
+async def open_artifact_page(
+    id: str, ref: str, request: Request, session: Db, principal: Me, settings: Config
+) -> PageAddress:
+    """The address the console frames this output at, for five minutes and this browser session (ADR 0301
+    point 6), or why it does not run (`code`)."""
+    item = await _readable(session, principal, id)
+    project = await session.get_one(Project, item.project_id)
+    address = await artifact_pages.ask(
+        session,
+        principal,
+        await revision(session, item.id, ref),
+        org_id=project.org_id,
+        holder_id=item.id,
+        console=await console_of(request, settings),
+        item=item,
+    )
+    return PageAddress(url=address.url, expires_at=address.expires_at)
 
 
 @router.get("/work-items/{id}/journey", response_model=WorkItemJourney, operation_id="getWorkItemJourney")
@@ -434,22 +462,8 @@ async def post_decision(
     if not principal.can(Permission.ITEM_DECIDE, org_slug, project.slug):
         raise forbidden("deciding needs at least the developer role")
 
-    query = select(HumanRequest).where(
-        HumanRequest.work_item_id == item.id, HumanRequest.decided_at.is_(None)
-    )
-    if body.request_id:
-        # The request is one of THIS work item's: a decision never answers (and closes) another item's
-        # request, which that item's interpreter would not receive (S67-15).
-        query = select(HumanRequest).where(
-            HumanRequest.id == body.request_id, HumanRequest.work_item_id == item.id
-        )
-    request_row = (
-        await session.execute(query.order_by(HumanRequest.requested_at.desc()).limit(1))
-    ).scalar_one_or_none()
-    if request_row is None:
-        raise conflict("no human request is pending on this work item")
-    if request_row.decided_at is not None:
-        raise conflict("this request has already been decided")
+    workflow = workflow_model(await work_item_workflow(session, item))
+    request_row = await _request_to_decide(session, item, workflow, body.request_id)
     # A step addressed to a group is answered by a member of it (ADR 0044, ADR 0052), one addressed to
     # a person by that person, the group joining once the SLA has passed (ADR 0153): the rank above is
     # necessary, not sufficient. An organisation administrator may override — audited, never silent.
@@ -495,6 +509,7 @@ async def post_decision(
         ),
     )
 
+    replays = _replays_with(workflow, item, request_row, body)
     is_task = request_row.kind == HumanRequestKind.TASK.value
     is_capability = request_row.kind == HumanRequestKind.CAPABILITY.value
     if is_capability and body.kind not in {"approve", "reject"}:
@@ -528,6 +543,9 @@ async def post_decision(
         decided_by=principal.email,
         channel="web",
     )
+    if decision.approved:
+        # What they approve, before anything else is written: the step publishes these versions (S95-12).
+        decision.outputs = await approved_versions(session, item, request_row.transition_id)
     request_row.decided_at = utcnow()
     request_row.decided_by = principal.email
     # The interpreter receives the decision as the contract writes it; the row keeps the mark beside it.
@@ -542,7 +560,10 @@ async def post_decision(
         await _decide_capability(session, principal, project, request_row, decision)
     elif not item.imported:
         try:
-            await deliver_decision(project.slug, item.tracker_key, decision)
+            if replays is None:
+                await deliver_decision(project.slug, item.tracker_key, decision)
+            else:
+                await _replay_the_parked_stage(session, principal, project, item, request_row, replays)
         except InterpreterNotRunningError as gone:
             # The request transaction rolls back: the request stays pending, and the same request is
             # answered once the interpreter runs again. Restarting it here would undo a `stop`, and would
@@ -581,6 +602,69 @@ async def post_decision(
         **decided_alone(met_alone),
     )
     return human_request_dto(request_row)
+
+
+async def _request_to_decide(
+    session: Db, item: WorkItem, workflow: Workflow, request_id: str | None
+) -> HumanRequest:
+    """The request a decision answers: the one it names, or the one the console shows."""
+    if request_id:
+        # The request is one of THIS work item's: a decision never answers (and closes) another item's
+        # request, which that item's interpreter would not receive (S67-15).
+        named = select(HumanRequest).where(
+            HumanRequest.id == request_id, HumanRequest.work_item_id == item.id
+        )
+        row = (await session.execute(named)).scalar_one_or_none()
+    else:
+        # Never the abandon step while another request is open (FON-319): see `pending_requests`.
+        row = await pending_request(session, item, workflow)
+    if row is None:
+        raise conflict("no human request is pending on this work item")
+    if row.decided_at is not None:
+        raise conflict("this request has already been decided")
+    return row
+
+
+def _replays_with(
+    workflow: Workflow, item: WorkItem, request_row: HumanRequest, body: DecisionRequest
+) -> str | None:
+    """The words an approval or a send-back gives the step that parked the work item, which replays with
+    them (empty: it just replays); None when the decision goes to the workflow as it is."""
+    if body.kind not in {"approve", "reject"} or not is_parking_request(workflow, item, request_row):
+        return None
+    words = (body.reason or body.answer or "").strip()
+    if not words and request_row.kind == HumanRequestKind.QUESTION.value:
+        raise unprocessable("a question is answered with a text (`answer`), not approved or sent back empty")
+    return words
+
+
+async def _replay_the_parked_stage(
+    session: Db, principal: Me, project: Project, item: WorkItem, request_row: HumanRequest, words: str
+) -> None:
+    """A person approved or sent back what the step that parked the work item asked: the step replays
+    (FON-319, FON-346).
+
+    Their words go to the interpreter as the answer to the request: the agent that resumes reads them,
+    whatever inputs its step declares. Without a word, an approval is "Replay the stage". Either way the
+    interpreter closes the abandon step left open and gives the stage one more attempt. Sent as an approval,
+    the interpreter ignored it as stale (#1795), and the only button that did something abandoned the work
+    item. An escalation's spent budget is refused here, as for "Replay the stage": the replay would be
+    refused its key at once and park the work item again."""
+    if request_row.kind != HumanRequestKind.QUESTION.value:
+        await grant_top_up(session, principal, project, item, None)
+    if words:
+        answer = HumanDecision(
+            request_id=request_row.id,
+            kind=HumanRequestKind.QUESTION,
+            approved=True,
+            answer=words,
+            decided_by=principal.email,
+            channel="web",
+        )
+        await deliver_decision(project.slug, item.tracker_key, answer)
+        return
+    replay = Control(action="rerun_stage", reason="the escalation was approved", by=principal.email)
+    await deliver_control(project.slug, item.tracker_key, replay)
 
 
 @router.delete(
@@ -680,8 +764,9 @@ async def reassign_human_request(
 
 async def _migration_target(
     session: Any, item: WorkItem, project: Project, body: WorkItemAction
-) -> dict[str, Any]:
-    """The target definition of a `migrate`, read and checked HERE (ADR 0031).
+) -> tuple[WorkflowDef, str, dict[str, Any]]:
+    """The target definition of a `migrate`, the state the work item takes in it, and what the
+    interpreter receives, read and checked HERE (ADR 0031).
 
     The interpreter does no I/O: it receives the definition itself, not its
     identifier. The ticket's current state must exist in the target, or be mapped to it — otherwise 422,
@@ -707,10 +792,31 @@ async def _migration_target(
         )
     target = workflow_model(definition_row)
     try:
-        WorkflowEngine(target).can_migrate_to(target, item.state, body.state_mapping)
+        state = WorkflowEngine(target).can_migrate_to(target, item.state, body.state_mapping)
     except ValueError as error:
         raise unprocessable(str(error)) from error
-    return target.model_dump(mode="json", by_alias=True, exclude_none=True)
+    return definition_row, state, target.model_dump(mode="json", by_alias=True, exclude_none=True)
+
+
+async def _migrate_before_start(
+    session: Any, project: Project, item: WorkItem, target: WorkflowDef, state: str
+) -> None:
+    """A work item nobody started has no interpreter to receive the migration: the pin and the state
+    change here, as `_reroute` does, and its timeline says it as `record_migration` writes it. Nothing is
+    started: the interpreter reads the pin when a person, or the tracker, starts the work item."""
+    from_state, item.workflow_def_id, item.state = item.state, target.id, state
+    await persist_event(
+        session,
+        EventType.WORKITEM_MIGRATED,
+        project_id=project.id,
+        work_item_id=item.id,
+        project_slug=project.slug,
+        subject=item.tracker_key,
+        from_state=from_state,
+        to_state=state,
+        workflow_def_id=target.id,
+        workflow=f"{target.name}@{target.version}",
+    )
 
 
 async def _reroute(
@@ -858,20 +964,30 @@ async def post_action(id: str, body: WorkItemAction, session: Db, principal: Me)
             return {"status": "accepted", "action": body.action}
         if body.action == "rerun_stage":
             await grant_top_up(session, principal, project, item, body.top_up_usd)
-        target = await _migration_target(session, item, project, body) if body.action == "migrate" else None
-        control = Control(
-            action=body.action,
-            workflow_def_id=body.workflow_def_id,
-            workflow=target,
-            state_mapping=body.state_mapping,
-            run_id=body.run_id,
-            reason=body.reason,
-            by=principal.email,
-        )
-        try:
-            await deliver_control(project.slug, item.tracker_key, control)
-        except InterpreterNotRunningError as gone:
-            raise await _control_not_delivered(item, body.action, gone) from gone
+            await supersede_parking_requests(session, item, principal.email)
+        definition: dict[str, Any] | None = None
+        started = True
+        if body.action == "migrate":
+            target, state, definition = await _migration_target(session, item, project, body)
+            # An eval item never has an interpreter, and an ended one no longer moves: both are refused below.
+            ended, by_eval = item.closed_at is not None, item.created_by == "eval"
+            started = item.temporal_wf_id is not None or ended or by_eval
+            if not started:
+                await _migrate_before_start(session, project, item, target, state)
+        if started:
+            control = Control(
+                action=body.action,
+                workflow_def_id=body.workflow_def_id,
+                workflow=definition,
+                state_mapping=body.state_mapping,
+                run_id=body.run_id,
+                reason=body.reason,
+                by=principal.email,
+            )
+            try:
+                await deliver_control(project.slug, item.tracker_key, control)
+            except InterpreterNotRunningError as gone:
+                raise await _control_not_delivered(item, body.action, gone) from gone
 
     await record(
         session,

@@ -258,6 +258,9 @@ export const project: Record<keyof typeof english, string> = {
   "project.history.added": "ajouté : ", // lang: fr-ok
   "project.history.removed": "retiré : ", // lang: fr-ok
   "project.trains.read": "les trains de livraison de la politique", // lang: fr-ok
+  "project.trains.deprecated":
+    "Les trains de livraison sont dépréciés et seront retirés dans une prochaine version. Déployez avec Argo CD depuis le workflow : la plateforme montre le plan, une personne l'approuve, et le ticket attend que les applications soient saines.", // lang: fr-ok
+  "project.trains.howToReplace": "Remplacer un train", // lang: fr-ok
   "project.trains.noneTitle": "Aucun train de livraison", // lang: fr-ok
   "project.trains.none":
     "La politique de ce projet ne déclare aucun environnement release_train.", // lang: fr-ok
@@ -632,7 +635,7 @@ export const project: Record<keyof typeof english, string> = {
   "project.events.older": "Événements plus anciens", // lang: fr-ok
   "project.notifications.title": "Notifications", // lang: fr-ok
   "project.notifications.lead":
-    "Où les trains de livraison, les constats et les revues de mémoire s'annoncent, et demandent une décision.", // lang: fr-ok
+    "Quels canaux ou quelles adresses sont prévenus, et de quoi.", // lang: fr-ok
   "project.notifications.connector": "Connecteur de notification", // lang: fr-ok
   "project.notifications.noConnector":
     "Aucun connecteur de notification n'est configuré.", // lang: fr-ok
@@ -647,6 +650,79 @@ export const project: Record<keyof typeof english, string> = {
   "project.notifications.emailsHint": "Séparées par des virgules.", // lang: fr-ok
   "project.notifications.notAddress": "Adresse invalide : {list}", // lang: fr-ok
   "project.notifications.save": "Enregistrer les paramètres de notification", // lang: fr-ok
+  "project.notices.destinations": "Où l'on prévient", // lang: fr-ok
+  "project.notices.noConnector": "Aucun connecteur de votre organisation ne peut porter les notifications de ce projet : un administrateur en ajoute un dans Administration, Connecteurs. Vous pouvez tout de même donner un webhook à vous.", // lang: fr-ok
+  "project.notices.noDestination": "Aucune destination pour l'instant. Ajoutez-en une pour choisir où prévenir : un canal, ou une liste d'adresses.", // lang: fr-ok
+  "project.notices.addDestination": "Ajouter une destination", // lang: fr-ok
+  "project.notices.destinationNamed": "Destination « {name} »", // lang: fr-ok
+  "project.notices.name": "Nom", // lang: fr-ok
+  "project.notices.connector": "Connecteur", // lang: fr-ok
+  "project.notices.choose": "Choisir un connecteur", // lang: fr-ok
+  "project.notices.connectorNamed": "{label} : {name}", // lang: fr-ok
+  "project.notices.connectorNotReady": "{label} : {name}, secret manquant", // lang: fr-ok
+  "project.notices.withdrawn": "{name} : plus disponible", // lang: fr-ok
+  "project.notices.withdrawnWhy": "Ce connecteur a été supprimé, ou n'est plus ouvert à votre projet : rien n'y est envoyé.", // lang: fr-ok
+  "project.notices.noTargetNeeded": "Elle publie là où son connecteur l'indique : rien d'autre à régler.", // lang: fr-ok
+  "project.notices.ownWebhook": "Un webhook de ce projet", // lang: fr-ok
+  "project.notices.webhookUrl": "URL du webhook", // lang: fr-ok
+  "project.notices.webhookHint": "Une adresse https qui reçoit un document JSON signé. Son hôte doit être ouvert dans la liste de sortie de l'organisation. L'URL est lisible par quiconque lit ces paramètres : n'y mettez aucun secret.", // lang: fr-ok
+  "project.notices.webhookUrlMissing": "Donnez une URL https.", // lang: fr-ok
+  "project.notices.key": "la clé de signature", // lang: fr-ok
+  "project.notices.keyMissing": "Rien ne part vers ce webhook tant qu'il n'a pas sa clé de signature.", // lang: fr-ok
+  "project.notices.keyCreate": "Créer la clé de signature", // lang: fr-ok
+  "project.notices.keyReplace": "Remplacer la clé de signature", // lang: fr-ok
+  "project.notices.keyReplaceWhy": "La clé actuelle cesse de signer aussitôt : mettez la nouvelle chez le destinataire.", // lang: fr-ok
+  "project.notices.keyOnce": "Copiez cette clé maintenant, elle ne sera plus affichée :", // lang: fr-ok
+  "project.notices.badName": "Le nom se compose de minuscules, de chiffres et de tirets.", // lang: fr-ok
+  "project.notices.nameTwice": "Une autre destination porte déjà ce nom.", // lang: fr-ok
+  "project.notices.chooseConnector": "Choisissez le connecteur qui la porte.", // lang: fr-ok
+  "project.notices.targetMissing": "Indiquez où elle publie.", // lang: fr-ok
+  "project.notices.test": "Envoyer un test", // lang: fr-ok
+  "project.notices.saveFirst": "Enregistrez d'abord : le test part vers ce qui est enregistré.", // lang: fr-ok
+  "project.notices.test.sent": "Envoyé : regardez la destination.", // lang: fr-ok
+  "project.notices.test.failed": "Non envoyé : {reason}", // lang: fr-ok
+  "project.notices.remove": "Retirer", // lang: fr-ok
+  "project.notices.rules": "Règles", // lang: fr-ok
+  "project.notices.rulesLead": "Toutes les règles qui correspondent s'appliquent, et une destination n'est prévenue qu'une fois. Ce qu'aucune règle ne retient apparaît plus bas, sans destination.", // lang: fr-ok
+  "project.notices.noRule": "Aucune règle : ces destinations ne reçoivent rien.", // lang: fr-ok
+  "project.notices.addRule": "Ajouter une règle", // lang: fr-ok
+  "project.notices.removeRule": "Retirer cette règle", // lang: fr-ok
+  "project.notices.ruleNumber": "Règle {n}", // lang: fr-ok
+  "project.notices.when": "Quand", // lang: fr-ok
+  "project.notices.tell": "Prévenir", // lang: fr-ok
+  "project.notices.everyEvent": "N'importe quel événement", // lang: fr-ok
+  "project.notices.noEvent": "Choisissez au moins un événement.", // lang: fr-ok
+  "project.notices.noTarget": "Choisissez au moins une destination.", // lang: fr-ok
+  "project.notices.severity": "Constats, à partir de cette gravité", // lang: fr-ok
+  "project.notices.severity.any": "Toutes les gravités", // lang: fr-ok
+  "project.notices.severity.low": "Faible", // lang: fr-ok
+  "project.notices.severity.medium": "Moyenne", // lang: fr-ok
+  "project.notices.severity.high": "Élevée", // lang: fr-ok
+  "project.notices.severity.critical": "Critique", // lang: fr-ok
+  "project.notices.event.decisionNeeded": "Une décision ou une tâche attend quelqu'un", // lang: fr-ok
+  "project.notices.event.decisionReminder": "Une décision attend toujours", // lang: fr-ok
+  "project.notices.event.findingRecorded": "Un agent a relevé un constat", // lang: fr-ok
+  "project.notices.event.falsePositives": "Trop de constats sont jugés sans intérêt", // lang: fr-ok
+  "project.notices.event.agentBudget": "Un agent approche ou atteint son budget mensuel", // lang: fr-ok
+  "project.notices.event.memoryReport": "Le rapport hebdomadaire sur la mémoire", // lang: fr-ok
+  "project.notices.save": "Enregistrer les destinations et les règles", // lang: fr-ok
+  "project.notices.saved": "Destinations et règles enregistrées", // lang: fr-ok
+  "project.notices.ownConnector": "Tant que le projet ne déclare aucune destination ci-dessus, ce connecteur porte toutes les notifications.", // lang: fr-ok
+  "project.notices.history": "Dernières notifications", // lang: fr-ok
+  "project.notices.reading": "les notifications", // lang: fr-ok
+  "project.notices.nothingYet": "Rien n'a encore été annoncé.", // lang: fr-ok
+  "project.notices.lostOnly": "Seulement celles qui n'ont prévenu personne ({n})", // lang: fr-ok
+  "project.notices.col.when": "Date", // lang: fr-ok
+  "project.notices.col.event": "Événement", // lang: fr-ok
+  "project.notices.col.subject": "Sujet", // lang: fr-ok
+  "project.notices.col.destination": "Destinataire", // lang: fr-ok
+  "project.notices.col.outcome": "État", // lang: fr-ok
+  "project.notices.status.queued": "En cours d'envoi", // lang: fr-ok
+  "project.notices.status.sent": "Envoyée", // lang: fr-ok
+  "project.notices.status.moot": "Devenue inutile", // lang: fr-ok
+  "project.notices.status.undelivered": "Non remise", // lang: fr-ok
+  "project.notices.status.unrouted": "Sans destination", // lang: fr-ok
+  "project.notices.attempts": "Tentative {n} : {error}", // lang: fr-ok
   "project.tools.saved": "Outils enregistrés", // lang: fr-ok
   "project.tools.title": "Outils", // lang: fr-ok
   "project.tools.lead":
@@ -730,6 +806,11 @@ export const project: Record<keyof typeof english, string> = {
   "project.connectorForm.implementation": "Implémentation", // lang: fr-ok
   "project.connectorForm.secrets":
     "Secrets — saisis une fois, jamais réaffichés", // lang: fr-ok
+  "project.connectorForm.fromProject": "Les dépôts du projet. Ils se déclarent une seule fois, dans ses paramètres généraux.", // lang: fr-ok
+  "project.connectorForm.repoVisible": "visible par l'application", // lang: fr-ok
+  "project.connectorForm.repoHidden": "absent des dépôts confiés à l'application", // lang: fr-ok
+  "project.connectorForm.changeRepositories": "Modifier les dépôts du projet", // lang: fr-ok
+  "project.connectorForm.otherRepository": "Utiliser un autre dépôt pour ce connecteur", // lang: fr-ok
   "project.connectorForm.save": "Enregistrer", // lang: fr-ok
   "project.connectorCard.via": "via l'application Tranibor sur {account}", // lang: fr-ok
   "project.connectorCard.notInstalled":
@@ -1161,4 +1242,5 @@ export const project: Record<keyof typeof english, string> = {
   "project.guardrails.noRule": "aucune règle écrite", // lang: fr-ok
   "project.guardrails.rulesSummary": "{deny} jamais · {ask} sur décision d'une personne · {allow} autorisées", // lang: fr-ok
   "project.guardrails.tryLead": "Demandez ce que les règles disent d'un appel, avant qu'un agent ne le fasse. Rien n'est exécuté.", // lang: fr-ok
+  "project.knowledgePage.externalAdminOnly": "Créer une base de connaissances qui est une fenêtre sur un index externe demande un administrateur de l'organisation : son connecteur détient une clé qui peut lire comme n'importe quelle personne. Demandez-en un, ou passez par la page des connaissances de l'organisation.", // lang: fr-ok
 };

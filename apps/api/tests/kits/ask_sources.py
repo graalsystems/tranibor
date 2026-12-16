@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from httpx import AsyncClient
+from sqlalchemy import select
 
 from ..test_agent_sessions import Upstream
 from .assistant_rights import ME
@@ -19,6 +20,48 @@ async def _open_to_ask(client: AsyncClient, name: str = SUPPLIER) -> None:
     opened = await client.put(f"{ASK_CONNECTORS}/{name}")
     assert opened.status_code == 200, opened.text
     assert opened.json()["offered"] is True and opened.json()["name"] == name
+
+
+async def _exchange_connector(
+    name: str,
+    operations: dict[str, str] | tuple[str, ...],
+    *,
+    availability: str = "all_projects",
+    offered: bool = True,
+    kind: str = "mcp",
+    type_: str = "mcp",
+    config: dict[str, Any] | None = None,
+    access: str = "read",
+) -> None:
+    """A connector written straight to the table, with `operations` (a name or a name -> policy) allowed."""
+    from tranibor_api.db.models import ConnectorOperation, Organization, OrgConnector
+    from tranibor_api.db.session import session_scope
+
+    declared = config or {
+        "url": f"https://{name}.test/mcp",
+        "identity_modes": ["service", "user_exchange"],
+        "token_exchange": {"audience": f"{name}-mcp"},
+    }
+    policies = operations if isinstance(operations, dict) else dict.fromkeys(operations, "allowed")
+    async with session_scope() as session:
+        org_id = (await session.execute(select(Organization.id))).scalar_one()
+        connector = OrgConnector(
+            org_id=org_id,
+            name=name,
+            kind=kind,
+            type=type_,
+            config=declared,
+            availability=availability,
+            offered_to_ask=offered,
+        )
+        session.add(connector)
+        await session.flush()
+        for operation, policy in policies.items():
+            session.add(
+                ConnectorOperation(
+                    org_id=org_id, connector_id=connector.id, name=operation, access=access, policy=policy
+                )
+            )
 
 
 async def _ask_turn(client: AsyncClient, upstream: Upstream, *calls: tuple[str, dict[str, Any]]) -> Any:

@@ -118,7 +118,7 @@ function DraftInput({
         )}
       </p>
       {problem && (
-        <p className="text-xs text-danger" role="alert">
+        <p className="text-xs text-danger-text" role="alert">
           {problem}
         </p>
       )}
@@ -171,6 +171,7 @@ export function SecretField({
           onChange={(next) => onChange?.(next)}
           allowReference={allowReference}
         />
+        {hint && <SecretHint hint={hint} field={field} />}
       </div>
     );
   }

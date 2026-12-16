@@ -120,6 +120,11 @@ class Backend:
         own `$HOME`: nothing for a backend that is no vendor's CLI."""
         return {}
 
+    def subscription_session_meta(self) -> dict[str, Any]:
+        """The `_meta` a subscription run's session is opened with, so that the vendor's CLI also sends what
+        it knows of the tokens and of the plan (ADR 0304 §1): nothing for a backend that has no such thing."""
+        return {}
+
     # ───────────────────────── shared tools ─────────────────────────
 
     @staticmethod

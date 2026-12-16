@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Metadata, Viewport } from "next";
-import { GeistMono } from "geist/font/mono";
-import { GeistSans } from "geist/font/sans";
 import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -40,7 +38,7 @@ export const metadata: Metadata = {
 };
 
 // Both themes exist: the browser draws its native controls (scrollbars,
-// selectors) in the page's one, which `data-theme` sets (ADR 0043).
+// selectors) in the page's one, which `data-mode` sets (ADR 0043).
 export const viewport: Viewport = { colorScheme: "dark light" };
 
 export default async function RootLayout({
@@ -62,13 +60,8 @@ export default async function RootLayout({
   const locale = localeFromCookie((await cookies()).get(LOCALE_KEY)?.value);
   await loadCatalogue(locale);
   return (
-    // The font variables on <html>: the theme tokens (`:root`) read them at this level.
-    <html
-      lang={locale}
-      suppressHydrationWarning
-      data-default-theme={theme.default_mode}
-      className={`${GeistSans.variable} ${GeistMono.variable}`}
-    >
+    // The fonts are the design system's (`@graalsystems/fonts`, imported by `globals.css`): self-hosted, `font-src 'self'`.
+    <html lang={locale} suppressHydrationWarning data-default-theme={theme.default_mode}>
       <head>
         {/* The served theme as CSS variables, in the page itself: styles may be inline (CSP), and the
             first paint is already themed. The organisation swap rewrites this element's text. */}
@@ -108,8 +101,7 @@ export default async function RootLayout({
                 rail) and the page on the right; below that, a single column. */}
                   <div className="min-h-screen xl:grid xl:grid-cols-[240px_minmax(0,1fr)] xl:rail:grid-cols-[52px_minmax(0,1fr)]">
                     <Sidebar />
-                    {/* A side panel (the agent builder's) publishes its width; the page makes room for it instead of sitting under it. */}
-                    <div className="tranibor-pad-for-panel flex min-h-screen min-w-0 flex-col">
+                    <div className="flex min-h-screen min-w-0 flex-col">
                       {/* 48 px, border included: its rule continues the brand's, in the sidebar. */}
                       <header
                         data-top-bar
@@ -126,10 +118,11 @@ export default async function RootLayout({
                           <TopNav demo={demo} />
                         </Container>
                       </header>
+                      {/* A side panel (Ask's file preview) publishes its width; the page makes room for it, under the bar. */}
                       <main
                         id="content"
                         tabIndex={-1}
-                        className="flex-1 focus:outline-none"
+                        className="tranibor-pad-for-panel flex-1 focus:outline-none"
                       >
                         {/* A page that needs the whole window (the board's columns) says so with `data-full-width`. */}
                         <Container
@@ -139,7 +132,7 @@ export default async function RootLayout({
                           {children}
                         </Container>
                       </main>
-                      <footer className="border-t border-line">
+                      <footer className="tranibor-pad-for-panel border-t border-line">
                         <Container
                           size="wide"
                           className="flex min-h-9 items-center py-2"

@@ -6,6 +6,7 @@ import { ChevronDown, Plug } from "lucide-react";
 import { useState } from "react";
 import { startConnection } from "@/components/assistants/connected-accounts";
 import { Popover } from "@/components/popover";
+import { SourceName } from "@/components/source-name";
 import { assistantsApi, type ConversationSource } from "@/lib/assistants-api";
 import { cn } from "@/lib/cn";
 import { useMessages } from "@/lib/i18n";
@@ -96,7 +97,7 @@ export function SourcesChip({
           title={label}
           data-testid="sources-chip"
           className={cn(
-            "relative inline-flex h-8 max-w-full items-center gap-1.5 rounded-pill px-2.5 text-xs font-medium text-ink-muted transition-colors sm:max-w-48",
+            "relative inline-flex h-8 max-w-full items-center gap-1.5 rounded px-2.5 text-xs font-medium text-ink-muted transition-colors sm:max-w-48",
             "hover:bg-surface-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:h-10",
           )}
         >
@@ -146,8 +147,8 @@ export function SourcesChip({
               data-testid={`source-${source.connector}`}
             >
               <span className="min-w-0">
-                <span className="block truncate text-sm text-ink" data-verbatim>
-                  {source.title}
+                <span className="block truncate text-sm text-ink">
+                  <SourceName title={source.title} url={source.website_url} />
                 </span>
                 <span className="block text-xs text-ink-muted">
                   {t(`ask.sourcesState.${source.state}`)} ·{" "}

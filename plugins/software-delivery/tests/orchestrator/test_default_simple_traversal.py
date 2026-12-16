@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`default-simple` from end to end: agents, human, system, pull request, CI, review, train.
+"""`default-simple` from end to end: agents, human, system, pull request, CI, review, merge.
 
 Moved from `apps/orchestrator/tests/test_interpreter.py` (S83-05n): the traversal opens and merges a
-pull request and boards the release train, the `software-delivery` plugin's. The interpreter's own
+pull request, the `software-delivery` plugin's. The interpreter's own
 mechanisms stay in the core suite, on a workflow of the core's.
 """
 
@@ -18,7 +18,7 @@ pytestmark = pytest.mark.asyncio
 
 
 async def test_default_simple_full_traversal(setup: Fixture, temporal_env: Any, worker_factory: Any) -> None:
-    """A ticket goes through `default-simple` from end to end: agents, human, system, train."""
+    """A ticket goes through `default-simple` from end to end: agents, human, system, merge."""
     scripted(
         setup.adapters,
         stage_result("spec written", outputs={"size": "M", "risk": "low", "spec_markdown": "## Spec"}),
@@ -27,7 +27,6 @@ async def test_default_simple_full_traversal(setup: Fixture, temporal_env: Any, 
         ),
         stage_result("verified"),
     )
-    setup.adapters.cd.set_health("billing-api", "Healthy")
 
     async with worker_factory():
         handle = await start(temporal_env, setup)
@@ -61,21 +60,15 @@ async def test_default_simple_full_traversal(setup: Fixture, temporal_env: Any, 
             },
         )
 
-        # 3. the train announces the successful deployment
-        await wait_state(handle, "merged")
-        await handle.signal(
-            "inbound",
-            {
-                "type": "cd.rollout.completed",
-                "source": "argocd",
-                "delivery_id": "d3",
-                "payload": {"env": "prod"},
-            },
-        )
+        # 3. the merge is the end: what deploys is the repository's, or another workflow's
         outcome = await handle.result()
 
-    assert outcome["state"] == "deployed_prod"
+    assert outcome["state"] == "merged"
     assert outcome["cost_usd"] >= 0
     comment = setup.adapters.tracker.status_comment(setup.tracker_key)
     assert comment is not None and "Tranibor — progress" in comment
+    # Nothing is left to do: the issue is closed, and says which pull request did it.
+    assert setup.adapters.tracker.items[setup.tracker_key].closed_at is not None
+    closing = setup.adapters.tracker.status_comment(setup.tracker_key, "<!-- tranibor:delivered -->")
+    assert closing is not None and "is merged and closed as" in closing
     assert "agent refine" in comment and "agent implement" in comment

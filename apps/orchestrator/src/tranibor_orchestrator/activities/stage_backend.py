@@ -7,6 +7,7 @@ Helpers of `stage`, which re-exports them; none of them is a Temporal activity.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 import structlog
@@ -24,7 +25,10 @@ from tranibor_core import (
 )
 from tranibor_core.cross_review import reviewer_candidates
 from tranibor_core.effort import inherit as inherit_effort
+from tranibor_core.models import ModelPolicy, SubscriptionResolver
+from tranibor_core.placement import provider_of
 
+from .placement import StepAsks
 from .plan import StagePlan
 from .remote import A2A_BACKEND
 
@@ -194,6 +198,59 @@ async def _require_backend_enabled(session: Any, agent: Any, backend: str) -> No
     )
 
 
+async def _implementer(session: Any, item: Any) -> str | None:
+    """The backend that wrote the work item's code, last."""
+    wrote: str | None = (
+        await session.execute(
+            select(Run.backend)
+            .where(
+                Run.work_item_id == item.id,
+                Run.stage_role == str(StageRole.IMPLEMENT),
+                Run.backend.is_not(None),
+            )
+            .order_by(Run.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    return wrote
+
+
+async def step_asks(
+    session: Any,
+    bundle: Any,
+    item: Any,
+    plan: StagePlan,
+    backend: str,
+    asks: StepAsks,
+    *,
+    crossed: bool,
+    catalogue: ModelPolicy | None,
+) -> StepAsks:
+    """`asks`, and what this step asks that its work owner's lent subscription cannot give (ADR 0303 §2), so
+    that their choice never fails a step the gateway runs: a model their provider does not serve, or
+    (`crossed`, the policy's `review.cross_backend` on a step that can be swapped) the review of what
+    `backend` wrote. Asks nothing of a backend that is no vendor's CLI."""
+    provider = provider_of(backend)
+    if provider is None:
+        return asks
+    resolver = SubscriptionResolver(provider, catalogue=catalogue)
+    refusal: str | None = None
+    try:
+        resolver.resolve(
+            plan.model_request,
+            project=bundle.config,
+            size=item.size,
+            backend=backend,
+            role=plan.role,
+            effort=plan.effort,
+        )
+    except ModelResolutionError as refused:
+        refusal = str(refused)
+    reviews = crossed and plan.role == str(StageRole.REVIEW)
+    own = reviews and await _implementer(session, item) == backend
+    return replace(asks, model_refusal=refusal, reviews_its_own=own)
+
+
 async def _reviewer_backend(
     session: Any,
     bundle: Any,
@@ -210,18 +267,7 @@ async def _reviewer_backend(
     one backend is installed would be worse than the degraded review, and
     `GET /projects/{id}/metrics/cross-backend` counts these cases.
     """
-    implementer = (
-        await session.execute(
-            select(Run.backend)
-            .where(
-                Run.work_item_id == item.id,
-                Run.stage_role == str(StageRole.IMPLEMENT),
-                Run.backend.is_not(None),
-            )
-            .order_by(Run.created_at.desc())
-            .limit(1)
-        )
-    ).scalar_one_or_none()
+    implementer = await _implementer(session, item)
     if not implementer or implementer != wanted:
         return wanted
     for candidate in reviewer_candidates(implementer, list(bundle.config.agent.allowed_backends)):

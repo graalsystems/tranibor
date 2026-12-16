@@ -279,6 +279,21 @@ def _new_session(message_id: Any, script: dict[str, Any]) -> None:
     send({"jsonrpc": "2.0", "id": message_id, "result": {"sessionId": "sess-fake-1"}})
 
 
+def _raw_types(message: dict[str, Any]) -> set[str]:
+    """The types of the CLI's own messages a session asked for (`emitRawSDKMessages`), as the pinned
+    `claude-agent-acp` reads them."""
+    meta = (message.get("params") or {}).get("_meta") or {}
+    return {asked["type"] for asked in (meta.get("claudeCode") or {}).get("emitRawSDKMessages") or []}
+
+
+def _sdk(session_id: str, messages: list[dict[str, Any]], asked: set[str]) -> None:
+    """`sdk_messages`: the vendor's CLI's own messages, relayed when the session asked for their type."""
+    for said in messages:
+        if said.get("type") in asked:
+            params = {"sessionId": session_id, "message": said}
+            send({"jsonrpc": "2.0", "method": "_claude/sdkMessage", "params": params})
+
+
 def _from_environment(value: Any) -> Any:
     """The scenario with every `{env:NAME}` replaced by that variable of the agent's own environment
     (empty when unset): what an agent that read a credential it was given would then say or write
@@ -297,6 +312,7 @@ def main() -> int:
     workspace = Path(os.environ.get("TRANIBOR_WORKSPACE_PATH", ".")).resolve()
     outgoing_id = 1000
     prompts_seen = 0
+    raw_types: set[str] = set()
     _exit_at_start(script)
 
     while True:
@@ -305,6 +321,7 @@ def main() -> int:
             return 0
         method = message.get("method")
         message_id = message.get("id")
+        raw_types = _raw_types(message) or raw_types
 
         if method == "initialize":
             if not _initialize(message_id, script):
@@ -325,6 +342,7 @@ def main() -> int:
             plan = _plan_for(script, prompts_seen)
             session_id = (message.get("params") or {}).get("sessionId", "sess-fake-1")
 
+            _sdk(session_id, plan.get("sdk_messages", []), raw_types)
             if _ended_early(plan, message_id, workspace):
                 continue
 

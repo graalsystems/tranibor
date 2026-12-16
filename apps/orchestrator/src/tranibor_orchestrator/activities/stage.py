@@ -86,7 +86,7 @@ from .images import named_image
 from .injection_guard import guard_against_injection
 from .job import NO_MODEL, prepare_job
 from .outcome import collect_spend, record_run_outcome
-from .placement import hold_the_holder, place_run, record_placement, subscription_resolver
+from .placement import StepAsks, hold_the_holder, place_run, record_placement, subscription_resolver
 from .plan import StagePlan
 from .remote import A2A_BACKEND, a2a_runtime, check_remote_agent, remote_budget, remote_call
 from .repositories import refuse_unclaimed_owners, scope_urls
@@ -107,6 +107,7 @@ from .stage_backend import (
     _require_backend_allowed,
     _require_backend_enabled,
     _reviewer_backend,
+    step_asks,
 )
 from .stage_playbook import _body_with_its_reporter, _render_playbook_text  # noqa: F401 - re-exported
 from .stage_refusals import (
@@ -236,11 +237,19 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
             bundle,
             item,
             backend=backend,
-            remote=remote_runtime is not None,
-            hosted=hosted is not None,
             environment=settings.env,
             # The run's deny list: the instance's, the organisation's ceiling and the project's.
             deny=run_network(bundle, None, settings).deny,
+            step=await step_asks(
+                session,
+                bundle,
+                item,
+                plan,
+                backend,
+                StepAsks(remote=remote_runtime is not None, hosted=hosted is not None),
+                crossed=engine.cross_backend_review() and not _fixed_backend(agent),
+                catalogue=await load_policy(session, bundle.project.org_id),
+            ),
         )
         # An agent's daily and monthly budgets are what its runs spend on the organisation's gateway: a run
         # on its work owner's own subscription spends none of it, and no USD cap bounds it (ADR 0264 §7).
@@ -477,7 +486,11 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
             else forced_context(plan.eval_cell["context"], allowed_by_deployment=settings.context_reduction),
             # The run token is minted by `start_run`, for the run's Secret only: neither this row
             # nor a Temporal payload holds it (#519).
-            callbacks=Callbacks(api_url=f"{settings.callback_url}/api/v1/internal", run_token=REDACTED),
+            # A run placed on its work owner's runner calls back at a run door, from that person's network
+            # (ADR 0262 §12); every other run at the cluster's own address.
+            callbacks=Callbacks(
+                api_url=f"{_callback_url(settings, placement)}/api/v1/internal", run_token=REDACTED
+            ),
         )
 
         payload = stage_input_payload(stage_input)
@@ -572,6 +585,13 @@ def _stage_budget(engine: Any, plan: StagePlan, item: Any, resolved: Any) -> Bud
     if plan.max_minutes:
         budget = Budget(usd=budget.usd, max_turns=budget.max_turns, max_minutes=plan.max_minutes)
     return budget
+
+
+def _callback_url(settings: Any, placement: Placement) -> str:
+    """Where the run calls back, without the internal API suffix: the runner's run door for a run placed on a
+    person's runner (`TRANIBOR_RUNNER_API_URL`), the address the platform's pods call for every other: a run
+    on a lent subscription runs in one of them (ADR 0297)."""
+    return str(settings.runner_callback_url if placement.outpost_id else settings.callback_url)
 
 
 async def _model_resolver(session: Any, bundle: Any, settings: Any, placement: Placement) -> ModelResolver:

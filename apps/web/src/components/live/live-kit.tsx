@@ -452,7 +452,7 @@ const TICKER_TONE: Record<TickerEntry["kind"], string> = {
   succeeded: "bg-succeeded",
   failed: "bg-failed",
   cancelled: "bg-neutral",
-  moved: "bg-accent",
+  moved: "bg-primary",
   decided: "bg-waiting",
 };
 

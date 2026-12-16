@@ -186,3 +186,41 @@ def test_a_handed_file_says_who_handed_it() -> None:
     validator = Draft202012Validator(contracts.load_schema("artifact.schema.json"))
     assert list(validator.iter_errors({**_example(), "handed_by": "a2a"})) == []
     assert list(validator.iter_errors({**_example(), "handed_by": "robot"}))
+
+
+# ───────────────────────── an output published to an audience (ADR 0295 §14) ─────────────────────────
+
+
+def _publishing(*to: object) -> dict[str, object]:
+    raw = _workflow(None)
+    del raw["metadata"]["attachments"]  # type: ignore[attr-defined]
+    raw["transitions"][0]["publish"] = {"report": {"to": list(to)}}  # type: ignore[index]
+    return raw
+
+
+def test_a_transition_publishes_to_the_project_a_group_or_the_organisation() -> None:
+    good = _publishing("project", "organisation", {"group": "finance-readers"})
+    assert not _schema_errors(good)
+    publish = contracts.Workflow.model_validate(good).transitions[0].publish
+    assert publish is not None and publish["report"].model_dump(mode="json") == {
+        "to": ["project", "organisation", {"group": "finance-readers"}]
+    }
+
+
+@pytest.mark.parametrize(
+    "to",
+    [(), ("everyone",), ({"user": "ada@example.org"},), ({"group": "finance-readers", "user": "ada"},)],
+    ids=["nobody", "anyone", "a person", "a person beside a group"],
+)
+def test_no_other_audience_is_one(to: tuple[object, ...]) -> None:
+    """Never a person, never anything outside the organisation: the contract has no word for them."""
+    assert _schema_errors(_publishing(*to))
+    with pytest.raises(ValueError):
+        contracts.Workflow.model_validate(_publishing(*to))
+
+
+def test_a_workflow_without_it_is_written_as_it_was() -> None:
+    raw = _workflow({"accept": ["pdf"]})
+    assert not _schema_errors(raw)
+    written = contracts.Workflow.model_validate(raw).model_dump(mode="json", by_alias=True, exclude_none=True)
+    assert "publish" not in written["transitions"][0]

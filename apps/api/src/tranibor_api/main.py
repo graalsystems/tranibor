@@ -38,10 +38,14 @@ from .audit_retention import Pruner
 from .audit_retention import retention_loop as audit_retention_loop
 from .bootstrap import bootstrap_installation
 from .config import DEFAULT_DOCS_URL, Settings, get_settings
+from .content.address import redact as redact_page_addresses
+from .content.host import announce as announce_the_content_origin
+from .content.host import install_content_host, pages_availability
 from .db.session import create_all, dispose_engine
 from .doors import install_door_guard
 from .errors import REQUEST_ID_PATTERN, install_error_handlers, internal_error
 from .events import PostgresRelay
+from .former_cookies import FormerCookiesMiddleware
 from .internal_api_guard import announce as announce_the_internal_api_guard
 from .internal_api_guard import install_internal_api_guard
 from .knowledge.conversion import conversions
@@ -96,6 +100,7 @@ from .routers import (
     integrations,
     internal,
     knowledge,
+    lent_subscriptions,
     linked_accounts,
     machine_accounts,
     mcp_admin_routes,  # noqa: F401 - registers the routes the MCP door's administration tools call
@@ -114,6 +119,7 @@ from .routers import (
     my_sessions,
     my_work,
     notice_channels,
+    notice_rules,
     org_connectors,
     org_groups,
     org_security,
@@ -122,6 +128,7 @@ from .routers import (
     passkeys,
     pending,
     permissions,
+    person_artifacts,
     platform_identity,
     plugin_sources,
     plugins,
@@ -147,6 +154,7 @@ from .routers import (
     workitems,
 )
 from .security import check_session_secret
+from .services import artifact_pages
 from .services import chat_socket as chat_socket_service
 from .services.action_relay import relay_loop
 from .services.assistant_retention import retention_loop
@@ -236,6 +244,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     _warn_without_secrets_key(settings.fakes)
     # What the run's API guard does here, and what to configure when it cannot refuse (ADR 0144).
     announce_the_internal_api_guard(settings)
+    announce_the_content_origin(settings)
     _warn_without_egress_report_key(settings)
     metrics_refresh = asyncio.create_task(refresh_loop(settings.metrics_refresh_seconds))
     relay = None if settings.is_sqlite else PostgresRelay(settings.database_url)
@@ -310,6 +319,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await stop_inline_worker(inline_worker)
     # A conversion cut here stays `converting`; the next start-up takes it back once stale.
     await conversions.stop()
+    # The external knowledge indexes' adapters (ADR 0291): their connections end with the API.
+    from .knowledge.backends.connectors import close_adapters
+
+    await close_adapters()
     if relay is not None:
         await relay.stop()
     for task in (
@@ -579,8 +592,6 @@ def create_app() -> FastAPI:
     # A personal installation answers through its edge only, which names the door (ADR 0242 §6): outside the
     # origin guard and the limiter, inside the logging middleware, so that a refusal is logged with its id.
     install_door_guard(app)
-    from .former_cookies import FormerCookiesMiddleware
-
     # Outside the origin guard and every route: a cookie set under its former name (`choregos_*`) is
     # read under its new one, then cleared (ADR 0226).
     app.add_middleware(FormerCookiesMiddleware)
@@ -607,11 +618,15 @@ def create_app() -> FastAPI:
         duration_ms = round((time.perf_counter() - start) * 1000, 2)
         response.headers["X-Response-Time-Ms"] = str(duration_ms)
         response.headers["X-Request-Id"] = request_id
-        route = getattr(request.scope.get("route"), "path", request.url.path)
+        route = getattr(request.scope.get("route"), "path", redact_page_addresses(request.url.path))
         http_requests.labels(request.method, route, str(response.status_code)).inc()
         if not request.url.path.startswith(("/healthz", "/readyz")):
             logger.info("request", status=response.status_code, duration_ms=duration_ms)
         return response
+
+    # The content host (ADR 0301): outermost, so that a request for it meets no session, no CORS, no route of
+    # the API and no log of its path. Nothing is added to the middlewares after it.
+    install_content_host(app, artifact_pages.resolve)
 
     core_routers = (
         auth.router,
@@ -674,6 +689,7 @@ def create_app() -> FastAPI:
         conversations.router,
         conversation_actions.router,
         conversation_files.router,
+        person_artifacts.router,
         conversation_jobs.router,
         me_ask.router,
         pending.router,
@@ -686,6 +702,7 @@ def create_app() -> FastAPI:
         event_proposals.router,
         event_rules.router,
         notice_channels.router,
+        notice_rules.router,
         delegations.router,
         agent_imports.router,
         agent_realtime.router,
@@ -699,6 +716,7 @@ def create_app() -> FastAPI:
         assistant_embed.router,
         connected_accounts.router,
         member_secrets.router,
+        lent_subscriptions.router,
         plugins.router,
         plugin_sources.router,
         knowledge.router,
@@ -773,6 +791,7 @@ def create_app() -> FastAPI:
             "licence": CORE_LICENCE,
             "edition_licence": edition_licence(),
             "build": {"revision": _build_revision()},
+            "pages": pages_availability(get_settings()),
         }
 
     # The contract places it under `/api/v1` (`servers: /api/v1`): that is where the console asks

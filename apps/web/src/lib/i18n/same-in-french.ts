@@ -7,6 +7,11 @@
  * chunk, about 5 kB that no reader uses (bundle budget, `scripts/bundle-budget.mjs`).
  */
 export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
+  "shell.nav.notifications",
+  "partsA.knowledgeExternal.sources",
+  "partsA.knowledgeExternal.documents",
+  "partsA.knowledgeExternal.sections",
+  "partsA.picker.suggestions",
   "agents.rules.level.agent",
   "agents.rules.level.ceiling",
   "project.guardrails.permissions",
@@ -123,6 +128,9 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "assistants.tasks.cron",
   "assistants.workspace.tabSources",
   "partsA.artifacts.sarif.message",
+  "partsA.artifacts.exportFormat.docx",
+  "partsA.artifacts.exportFormat.pptx",
+  "partsA.artifacts.exportFormat.xlsx",
   "partsA.common.agent",
   "partsA.contextReduction.compression",
   "partsA.edition.documentation",

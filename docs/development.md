@@ -459,8 +459,8 @@ providers under one name are refused when the second one loads.
 The **DSL validator** decides whether a workflow can be published. It refuses, with a blocking error, a
 gate this deployment cannot judge, so that a work item never reaches it: `gate.unknown` for a gate no
 installed extension registers, naming the plugin when the core knows which one serves it
-(`tranibor_core.gates.PLUGIN_GATES`: the twelve software-delivery gates, which move to the
-`software-delivery` plugin in round C2), and `gate.provider_missing` for a registered gate whose context
+(`tranibor_core.gates.PLUGIN_GATES`: the software-delivery gates, which the
+`software-delivery` plugin serves since round C2), and `gate.provider_missing` for a registered gate whose context
 provider no extension declares, naming the gate's plugin. `packages/core/tests/test_gate_outside_the_tree.py`
 and `packages/core/tests/test_gate_seam.py` prove it, and `apps/orchestrator/tests/test_gate_seam_extension.py`
 installs a test plugin's extension for real and has the gate activity judge its gate on its provider's facts.
@@ -769,7 +769,7 @@ section's permission still applies first; `GET /api/v1/ui/admin-sections` then l
 caller lacks, and lists the section only if at least one block remains. Start-up stops on an unknown
 block permission, as on a section's. Nested `row_actions`, `bulk_actions` and `create` have no permission of their own. An extension
 detects the feature without parsing versions: `tranibor_api.extensions.SECTION_FEATURES` is a frozenset,
-currently `{"block_permission", "asset_upload", "section_icon", "theme_preview", "table_list", "form_facts", "form_excludes"}` (S42-13: a form property of `format: "asset"` uploads its file to its `x-upload` path; S42-15: a section names its navigation `icon` from the schema's closed vocabulary, see ADR 0032; OR-1204A, below).
+currently `{"block_permission", "asset_upload", "section_icon", "theme_preview", "table_list", "form_facts", "form_excludes", "section_page", "section_texts"}` (S42-13: a form property of `format: "asset"` uploads its file to its `x-upload` path; S42-15: a section names its navigation `icon` from the schema's closed vocabulary, see ADR 0032; OR-1204A, below).
 
 A `table` block is the console's list ([ADR 0265](adr/0265-a-list-page-is-a-table-with-search-pages-bulk-gestures-and-a-create-page.md),
 announced as `table_list`): a search box over every column, 25 rows a page, every column sortable, and a
@@ -783,6 +783,12 @@ once for the whole selection. A bulk action never carries `reauth` (the schema r
 would otherwise stand for a gesture on every row. Their paths are checked at start-up like the others. An
 extension declares them only when the core announces `table_list`: an older core refuses the unknown fields. Give a block a `description` ("this organisation", "the whole
 instance") to say which level it edits; every block kind renders it.
+
+A section may complete a page of the core, once the core announces `section_page`
+([ADR 0032](adr/0032-admin-sections-by-manifest.md), addendum S95-18): `"page": "artifacts"` draws its blocks on
+`/admin/artifacts`, after the core's own cards, with no entry of its own. It may carry its words in the
+console's other languages, once the core announces `section_texts`: `"texts": {"fr": {"<text as written>":
+"<its translation>"}}`. A text without an entry is shown as written. An older core refuses both fields.
 
 A `form` block may also declare, once the core announces `form_facts` and `form_excludes`
 ([ADR 0032](adr/0032-admin-sections-by-manifest.md), addendum #2955/#2956), `facts`: read-only values its
@@ -836,6 +842,12 @@ def register_extension() -> None:
 `policy` is what a **workflow** action needs to run this effect: `approval` (a person decides,
 the default), `allowed` (the transition is enough) or `forbidden`. `connector.call` has none of its
 own: the operation it calls carries the policy, in the organisation and in the project.
+
+An effect may be **planned** ([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md)):
+`planned_effects.declare_planned_effect(name, plan)`. The plan is made when the action is **proposed**: it reads
+what it needs with `call_unattended` (operations the project's policy allows, no other) and returns
+`Plan(effects, summary)`. The action stores those effects, so the approver decides on the calls that will run, and
+the summary joins its justification. `gitops.sync` of the software-delivery plugin is one.
 
 An effect can ask the action to **wait for its proof** — the collector's next report, a delivery
 confirmed elsewhere: it returns `{"attendre_une_preuve": {"jusqu_a": "<iso datetime>"}}`. The action
@@ -984,8 +996,12 @@ Three hooks in `tranibor_api.edition`, next to the group mapper:
 
 ## Refusing a human gesture from an extension
 
-Three routes consult extension checks **after** the core's rights and **before** acting:
-`project.create`, `workitem.decision` and `release.approve`.
+Some gestures consult extension checks **after** the core's rights and **before** acting; their names are
+`tranibor_api.extensions.GESTURES`: `project.create`, `workitem.decision`, `release.approve`,
+`agent.release` and `artifact.share`. The last one is asked each time a person, or a workflow for them,
+shares an artifact, and when a workflow that names a group or the organisation in `publish` is saved; its
+target says whom (`subject_type`: `user`, `group`, `project` or `org`, and `subject`). It does not stop the
+reads of what was shared before.
 
 ```python
 from tranibor_api.extensions import GestureRefused, declare_gesture_check
@@ -1002,6 +1018,26 @@ def register_extension() -> None:
 The nature picks the answer: `forbidden` → 403, `conflict` → 409, `reauth` → 401 pointing at
 `/api/v1/auth/login?reauth=1`. A check can only refuse more than the core; an exception other
 than `GestureRefused` propagates. `apps/api/tests/test_gesture_checks.py` proves the three routes.
+
+## What an extension decides of people's artifacts
+
+Beside the check `artifact.share` above, two providers (ADR 0295 §15); each is declared once, and a second
+declaration stops the start.
+
+- **`declare_export_template_provider(fn)`**: `fn(session_db, org, format) -> bytes | None`, sync or async,
+  for `pptx` and `docx`. The export is written in that file: its text is dropped, its layouts, styles, header
+  and footer are kept, and the theme's accent only fills the header of a table. A provider that fails, or a
+  file that cannot be used, costs the design and never the export. Before it stores a template, an extension
+  asks `await tranibor_api.documents.template.check_in_child(data, ".pptx", timeout_s=...)`: it raises
+  `DocumentError`, with a sentence to show, for a file that is not a plain `.pptx` or `.docx` (10 MiB at
+  most), that holds a macro or an embedded object, or that links to something outside itself.
+- **`declare_kept_artifact_retention(fn)`**: `fn(session_db, org) -> int | None`, the days an organisation
+  keeps what its people kept, 30 at least. The daily pass erases a kept artifact that nobody wrote,
+  published or kept again for that long, shared or not. `None`, a failure or an answer that is not a number
+  of days erases nothing. Nobody is told before: an extension that sets one says so where it is set.
+
+`apps/api/tests/test_documents_template.py`, `test_person_artifacts_sharing.py` and
+`test_person_artifacts_erasure.py` prove them.
 
 ## Running the API suite on PostgreSQL
 
@@ -1023,6 +1059,36 @@ In that mode, a test's bare `session_scope()` — a fixture setting up data — 
 Product code never opens an unscoped session, so this hides nothing; `test_rls_postgres.py` keeps the
 real fail-closed behaviour. Three defects only showed there (webhooks routing nothing, `POST /orgs`
 answering 500, a project role becoming an organisation role).
+
+## What the suites read once per process
+
+Each test of the API has its own application and its own database. Two things are the same for all of them
+and are kept, by the test kit only: the API's resolved routes (`tranibor_testkit.kept_routes`) and what a
+YAML text parses to (`tranibor_testkit.kept_yaml`). On PostgreSQL, only the tables a test wrote to are emptied.
+
+## Our own runner for the two long jobs
+
+`python` and `python-postgres` run where the repository variable `PYTHON_RUNNER` says: the label of our own
+runners, or GitHub when it is empty. **Empty it when our machine is off**: a job waits for its label, it does
+not fall back. The repository is public, so a fork's pull request and a dependency bump always run at GitHub.
+That choice lives in the workflow, which a fork's pull request may rewrite: the repository must also require an
+approval for every outside contributor's run (Settings, Actions, General), and each job has a container of its
+own, destroyed after it, with nothing of the host mounted (no home, no key, no Docker socket).
+
+[`tools/ci_runner/`](../tools/ci_runner/) holds the image and the service. On the machine, with `docker` and a
+`gh` signed in as an administrator of the repository:
+
+```sh
+mkdir -p ~/tranibor-runner && cp tools/ci_runner/* ~/tranibor-runner/
+echo "REPOSITORY=$(gh repo view --json nameWithOwner -q .nameWithOwner)" > ~/tranibor-runner/config
+docker build -t tranibor-runner:local ~/tranibor-runner
+cp ~/tranibor-runner/tranibor-runner@.service ~/.config/systemd/user/
+systemctl --user enable --now tranibor-runner@1 tranibor-runner@2
+gh variable set PYTHON_RUNNER --body tranibor-heavy
+```
+
+Our runner has the Docker client and no daemon: the two tests of the suite that need one run in
+`conformance-backends`, at GitHub.
 
 ## A test that hangs
 

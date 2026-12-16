@@ -132,6 +132,7 @@ PLUGIN_GATES: Mapping[str, str] = dict.fromkeys(
         "scans_ok",
         "provenance_signed",
         "already_fixed_proven",
+        "applications_healthy",
     ),
     "software-delivery",
 )

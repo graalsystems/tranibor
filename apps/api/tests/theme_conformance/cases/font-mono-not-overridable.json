@@ -1,0 +1,20 @@
+{
+  "name": "font-mono-not-overridable",
+  "description": "The monospace font is not a theme field",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "fonts": {
+          "mono": {
+            "family": "Mono",
+            "weight": 400,
+            "faces": []
+          }
+        }
+      }
+    }
+  ]
+}

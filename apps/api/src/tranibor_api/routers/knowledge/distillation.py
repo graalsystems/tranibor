@@ -15,6 +15,7 @@ from ...knowledge import refresh
 from ...knowledge.access import (
     KnowledgeAction,
 )
+from ...knowledge.backends import router as backends
 from ...logging import get_logger
 from ...schemas.knowledge import (
     KnowledgeBaseDto,
@@ -43,6 +44,7 @@ async def estimate_knowledge_distillation(
     """What distilling the base would read and cost, with no model call. Same rights as `distill`."""
     base = await _base(session, principal, org, slug)
     _require(principal, org, base, KnowledgeAction.DISTILL)
+    backends.require(base, "distill")
     from ...knowledge.distill import estimate_for
 
     estimate = await estimate_for(session, base, exclude or [])
@@ -133,6 +135,7 @@ async def distill_knowledge_base(
     version waits for a person's approval (`pending_review`). `agent:manage`."""
     base = await _base(session, principal, org, slug)
     _require(principal, org, base, KnowledgeAction.DISTILL)
+    backends.require(base, "distill")
     return await _start_distillation(
         session,
         principal,
@@ -158,6 +161,7 @@ async def relaunch_knowledge_distillation(
     keeps the last run's `exclude` and `max_usd`. The parts already stored are not called again."""
     base = await _base(session, principal, org, slug)
     _require(principal, org, base, KnowledgeAction.DISTILL)
+    backends.require(base, "distill")
     last = base.distillation
     if not last:
         raise ApiError(

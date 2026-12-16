@@ -35,6 +35,7 @@ from typing import Any, Final
 from PIL import ExifTags, Image, UnidentifiedImageError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_core.prompt_cache import append_to_system, content_text
 
 from ..db.models import AgentSessionRecord, ConversationSource, KnowledgeDocument, ModelCatalogueRow
 from ..errors import ApiError
@@ -362,8 +363,8 @@ def with_image_parts(body: dict[str, Any], urls: Mapping[str, str], *, vision: b
 def with_image_rule(messages: list[dict[str, Any]]) -> None:
     """Tells the model, once, in the system message, that an image is data."""
     if messages and messages[0].get("role") == "system":
-        if IMAGE_RULE not in str(messages[0].get("content")):
-            messages[0] = {**messages[0], "content": f"{messages[0].get('content')}\n\n{IMAGE_RULE}"}
+        if IMAGE_RULE not in content_text(messages[0].get("content")):
+            messages[0] = append_to_system(messages[0], IMAGE_RULE)
     else:
         messages.insert(0, {"role": "system", "content": IMAGE_RULE})
 

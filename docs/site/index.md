@@ -55,8 +55,8 @@ software-delivery template.
    the diff stays in scope. A failed check sends the work back, a few times at most, then to a person.
 6. **Agents review the change**, then the platform opens the pull request. A maintainer approves it
    in Tranibor. When the repository's checks are green, the platform merges it.
-7. **A release train deploys it**, first to staging, then to production after a release captain
-   approves the departure. An agent checks production from measured facts.
+7. **The platform deploys it** with Argo CD. A release captain says when; a person approves the plan, which
+   shows what would change and at which commit. An agent then checks production from measured facts.
 8. **Everything stays readable.** The work item's page draws its journey, step by step. Each run shows
    its cost, its evidence, what the agent read, wrote and was refused, and its full log.
 

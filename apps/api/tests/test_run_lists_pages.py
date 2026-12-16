@@ -21,8 +21,11 @@ async def _item(client: AsyncClient, project: dict[str, Any]) -> dict[str, Any]:
     return dict(created.json())
 
 
-async def _pages(client: AsyncClient, url: str, key: Any, **params: Any) -> list[list[Any]]:
-    """Every page of `url`, its cursor followed to the end: what `key` reads in each item."""
+async def _pages(
+    client: AsyncClient, url: str, key: Any, *, beside: frozenset[str] = frozenset(), **params: Any
+) -> list[list[Any]]:
+    """Every page of `url`, its cursor followed to the end: what `key` reads in each item. `beside`: what the
+    page holds next to its items and its meta."""
     pages: list[list[Any]] = []
     cursor: str | None = None
     while True:
@@ -30,7 +33,7 @@ async def _pages(client: AsyncClient, url: str, key: Any, **params: Any) -> list
         response = await client.get(url, params=query)
         assert response.status_code == 200, response.text
         body = response.json()
-        assert set(body) == {"items", "meta"}
+        assert set(body) == {"items", "meta"} | beside
         assert len(body["items"]) <= PAGE
         pages.append([key(item) for item in body["items"]])
         if not body["meta"]["has_more"]:
@@ -130,7 +133,8 @@ async def test_artifacts_are_paged_by_name_then_version(client: AsyncClient, pro
                     )
                 )
     url = f"/api/v1/work-items/{item['id']}/artifacts"
-    seen = _flat(await _pages(client, url, lambda a: (a["name"], a["version"])))
+    shares = frozenset({"my_shares", "org"})  # what sharing the page's outputs needs (S95-11)
+    seen = _flat(await _pages(client, url, lambda a: (a["name"], a["version"]), beside=shares))
     assert seen == sorted((n, v) for n in ("alpha", "beta", "gamma", "delta") for v in (1, 2, 3))
     await _refused(client, url)
 

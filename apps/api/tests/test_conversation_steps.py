@@ -160,7 +160,19 @@ async def test_a_proposal_is_announced_when_asked_for() -> None:
     observer._journal = _nothing  # type: ignore[method-assign]
     await observer._flush()
     assert [n for n, _ in sent] == ["proposal"]
-    assert json.loads(sent[0][1]) == {"action_id": "act_1", "summary": "Order two laptops"}
+    assert json.loads(sent[0][1]) == {"action_id": "act_1", "summary": "Order two laptops"}, (
+        "no phrase, no field: the event is the one older clients know"
+    )
+    sent.clear()
+    from tranibor_api.schemas.conversation_actions import Phrase
+
+    observer.proposed("act_2", "x", Phrase(key="title.write.create", params={"object": "issue"}, marked=True))
+    await observer._flush()
+    assert json.loads(sent[0][1])["summary_phrase"] == {
+        "key": "title.write.create",
+        "params": {"object": "issue"},
+        "marked": True,
+    }
 
 
 async def _nothing(*_: Any, **__: Any) -> None:

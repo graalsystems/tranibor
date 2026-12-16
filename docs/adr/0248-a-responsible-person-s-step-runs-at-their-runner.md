@@ -7,7 +7,8 @@
   person only, the refusal of [ADR 0147](0147-an-outpost-only-dials-out.md) "A personal device as an execution
   place of a shared project's workflow", as [ADR 0262](0262-a-person-s-own-machine-runs-that-person-s-runs.md)
   announced; keeps [ADR 0061](0061-agent-ownership-scopes-and-forks.md) §3; each clause is quoted under
-  "Amended, and how")
+  "Amended, and how"; §6 and §7 amended by [ADR 0303](0303-a-person-chooses-where-the-subscription-they-lent-serves.md),
+  2026-12-15: see the amendment at the end)
 - **Concerns**: the run's chain at stage start (`_record_chain` in
   `apps/orchestrator/src/tranibor_orchestrator/activities/stage.py`, and `activities/job.py`,
   `activities/decision.py`) and ADR 0262 §7's columns `runs.work_owner_user_id` and `runs.on_behalf_of`; the run's
@@ -353,3 +354,18 @@ This record is the decision; it proves nothing. No step outside a personal space
 legal reading of (7) has not been made, and nothing here shows that the use it asks about is permitted. The run door
 is unproven on a real ingress (S65-02). Whether a cancel reaches a sleeping machine before its lease lapses is
 untried; the close of ADR 0143 does not depend on it.
+
+## Amendment, 2026-12-15: the legal reading of (7) is made, and the switch of (6) is offered (S89-93)
+
+The product owner decided it on 2026-12-15, from two pages of the vendor read that day, *Legal and compliance* and
+*Authentication* of Claude Code. The questions of (7), the answer to each, the plans it covers and what stays
+unsettled are in [ADR 0303](0303-a-person-chooses-where-the-subscription-they-lent-serves.md),
+"The legal reading ADR 0248 §7 asked for". In short: an accepted responsible person's own Claude subscription may
+serve their own runs in an organisation's projects, on every plan that makes such a token, where their
+organisation's administrator turned the switch on after telling its members what follows.
+
+`project_subscriptions` is therefore written by `PATCH /orgs/{org}`, by an organisation administrator, off by default,
+with two states instead of one: `unmasked_projects` (what `true` meant here) and `every_project`. For a step at a
+person's runner the two are the same switch, and everything else of (6) holds. The refusal `legal_reading_owed` was
+never built, nor was the test (6) names for it; what holds the switch now is
+`apps/api/tests/test_lent_subscriptions.py` and `packages/core/tests/test_project_subscriptions_switch.py`.

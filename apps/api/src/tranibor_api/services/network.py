@@ -125,6 +125,34 @@ async def project_effective_network(
     return effective, ceiling
 
 
+async def discussion_network(
+    session: AsyncSession, project: Project, agent_net: AgentNetwork | None = None
+) -> EffectiveNetwork:
+    """The network a discussion's page reader reads the web through (ADR 0238 §4, amended 2026-12-11).
+
+    The hosts the ORGANISATION's ceiling allows (`PolicyCeiling.network.allow_domains`), not the person's
+    personal space's own allowlist, which by default opens only package registries: Ask could then never
+    open the page a search returned. Never broader than the ceiling: its list is the allowlist, narrowed by
+    the agent's declared network when it declares one. Every deny list still wins: the instance's, the MCP
+    gateway's, the ceiling's and the personal space's. An empty ceiling list is closed: nothing is read. A
+    ceiling that sets no list at all (`None`, "no cap") is no decision to open the web to discussions: the
+    personal space's own network applies, as before. The rates are the lowest of the space's and the
+    ceiling's. No repository host: a discussion clones nothing."""
+    policy = await effective_policy(session, project.id)
+    ceiling = ceiling_of(await session.get(Organization, project.org_id))
+    space = policy.sandbox.network
+    cap = ceiling.network.allow_domains if ceiling is not None else None
+    if cap is not None:
+        space = space.model_copy(update={"allow_domains": list(cap)})
+    return effective_network(
+        space,
+        agent_net,
+        ceiling.network if ceiling else None,
+        implied_hosts=await org_runner_hosts(session, project.org_id),
+        instance_deny=[*instance_deny(), *await _gateway_deny(session, project.org_id)],
+    )
+
+
 async def agent_version_network(
     session: AsyncSession, org_id: str, slug: str | None, version: int | str | None
 ) -> AgentNetwork | None:

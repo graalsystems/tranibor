@@ -55,6 +55,17 @@ def undeclared(connector: OrgConnector, operation: str) -> bool:
     return server is not None and operation not in (server.get("operations") or {})
 
 
+def held_back(connector: OrgConnector, operation: Any) -> str | None:
+    """Why an operation stays out of Ask although the service that exposes the connector decides what a member
+    may do there (ADR 0282): an undeclared tool of a plugin's server (ADR 0096), or a definition that drifted
+    and awaits a person's review (`pending_definition`, ADR 0254). Integrity, not a right: None otherwise."""
+    if undeclared(connector, operation.name):
+        return "undeclared"
+    if getattr(operation, "pending_definition", None) is not None:
+        return "drift"
+    return None
+
+
 def human_floor(connector: OrgConnector, operation: str, policy: str) -> str:
     """An operation its type (or its plugin's server) declares `human_approval` (ADR 0052, ADR 0096)
     is never below `approval`: the organisation cannot open it to the policy, and a row edited behind

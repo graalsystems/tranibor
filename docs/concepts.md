@@ -45,6 +45,105 @@ version). Markdown and JSON values stay in the platform's database; files go to 
 The digest is checked again on every read: content altered behind the platform is not served. The
 same content produced again makes no new version.
 
+An artifact belongs to a work item or to a person, never to both (ADR 0295). A person's artifact
+has a head (`artifact_heads`: its name, its title, its layout, the discussion it was made in) and
+revisions stored the same way, files under `orgs/<org>/people/<user>/artifacts/<head>/<sha256>`.
+It is its owner's, and its readers' once it is shared (below): another member and an organisation
+administrator get 404 on `GET /me/artifacts`, `GET /artifacts/{id}` and its versions, the database
+refuses the rows to any session that names neither the owner nor a reader, and every route asks one
+function (`artifact_access.readable`). A person holds at most 50 artifacts per discussion and a revision at
+most 10 MiB. Deleting the discussion, by hand, by retention or by an erasure, erases the artifacts
+nobody kept and their bytes; when the object store refuses, nothing is erased and the discussion
+stays.
+
+A person **keeps** an artifact (ADR 0295 §6): `PUT /artifacts/{id}/keep` sets `kept_at`, once, and
+`DELETE /artifacts/{id}/keep` clears it; each real change leaves one audit row (`artifact.keep`,
+`artifact.unkeep`) that names the head and no content. A kept artifact outlives its discussion: it
+is still read, exported and listed, with what it was made from, until its owner erases it
+(`DELETE /artifacts/{id}`); `origin` then names a discussion that no longer exists, which
+`origin_exists` says. Stopping to keep it at that point is refused (409): it would belong to
+nothing, and nothing would ever erase it. `GET /me/artifacts?kept=true` is what the console's
+Artifacts page lists. Keeping is the owner's alone and stays so when an artifact is shared: a
+reader reads, and decides nothing about how long it lives (`artifact_access.owns`).
+
+A revision an assistant writes in a discussion records what it was made from (ADR 0295 §10): its
+`provenance` lists, once each and in the order first read, the references of what the discussion had
+read by then — a knowledge document (its base, its id, its version), a connector's operation, a file
+or an image of the discussion (its id), a web page (its host) or a web search, a work item, run or
+work item's artifact the platform showed — with the name a person reads, and never a passage, an
+argument or a result. It names at most 100 sources (`truncated` says the list was cut) and `tainted`
+says whether the discussion was marked (ADR 0238). The revision is `restricted` when the discussion
+had read a passage of a restricted base or a work item marked by one (ADR 0114); a file of the
+person's marks the discussion without restricting what it writes. Both are taken once, when the
+revision is written: an earlier revision of the same artifact keeps what it had, and the same content
+written again changes nothing. An organisation's administrator chooses what its members may share of
+their artifacts with `artifacts_sharing` on `PATCH /orgs/{org}`: `all` (the default), `not_restricted`
+or `off`; `null` returns to the default, anyone else gets `403`, and the change is audited as
+`org.update`.
+
+A person **shares** an artifact by grant (ADR 0295 §7 to §11): `POST /artifacts/{id}/grants` names
+a member of the organisation (their id or their address), a group (one of the organisation's own, or
+one the owner carries; stored under its bare name), a project the owner reads (neither archived nor
+a personal space) or the organisation itself; the only role is `viewer`, and an artifact has at most
+100 grants. A subject that does not exist and one the owner may not see are refused with the same
+422 (`unknown_subject`), before any confirmation is asked. The first share **publishes** a version,
+the latest unless the request names one, and keeps the artifact; a later share adds a reader of the
+version already published. `DELETE /artifacts/{id}/grants/{grant_id}` removes a grant (the last one
+removed clears `published_version`), `GET /artifacts/{id}/grants` lists them for the owner alone,
+and `POST /artifacts/{id}/publish` moves `published_version`: a version written after sharing, by
+the assistant's tools or otherwise, is its owner's alone until then.
+
+A **reader** is a person a grant names now: in person, through a group they carry, as a member of
+the named project, or as a member of the organisation at any level; never a machine account, and
+never someone who left the organisation. `GET /artifacts/{id}` answers them the reader's view
+(`access: reader`): the title, the layout, the owner's name, the published version with its type,
+digest, date, provenance and *restricted* mark, and nothing else — not the discussion that wrote it,
+not the other versions nor whether there are any, not who else reads it, not whether it is kept.
+They read that one version's metadata, content and exports; any other version, and every route that
+decides something (the grants, publishing, keeping, erasing), answers 404, as for an artifact that
+does not exist. The title and the layout they are shown, and their exports are named and laid out
+by, are those the artifact had when that version was published: a later write changes the owner's
+only. An artifact whose owner left the organisation has no reader: the removal takes its grants.
+`GET /me/artifacts/shared` lists what is shared with the caller, the last published first. The
+organisation's search (`GET /orgs/{org}/search`, ADR 0266) finds an artifact under the same rule: the
+caller's own kept ones by their title, and those shared with them by the title they were published under.
+Membership, the grant and the organisation's setting are read at every request, before any cached
+export: a removed grant answers 404 at the next one. A person's own client reads the same through the
+MCP door (`list_my_artifacts`, `read_my_artifact`; `docs/integrations.md`): the owner any
+version, a reader the published one, and nothing is decided there.
+
+The organisation's setting decides what is shared, on a share, on a publish and on every read: under
+`off` nothing is (403 `sharing_off`, and readers are answered 404 while it lasts); under
+`not_restricted` a restricted version is not (403 `restricted_not_shared`); under `all` a restricted
+version takes a second confirmation (`confirm_restricted: true`; without it 409
+`restricted_confirmation_required`, with the labels of the restricted sources its provenance names),
+asked again for every new reader and given for a version the request names (`version`; 422 without
+one). Sharing with a person queues one personal notice (`artifact_shared`, ADR 0246): a fixed
+sentence and a link, never the title, the owner or the content; a share asked again queues none,
+shared again after an unshare tells them once, a person who no longer reads it when the notice would
+leave is told nothing, and a group, a project or the organisation is not told member by member. Each
+gesture leaves one audit row without content (`artifact.share`, `artifact.unshare`,
+`artifact.publish`, beside `artifact.keep` and `artifact.erase`), and so does a reader's **first**
+read of a version (`artifact.read`); the owner's own reads are not audited. Erasing the artifact
+removes its grants, and deleting one of the organisation's groups removes the grants that named it.
+A shared artifact stays kept (409 `shared`): the owner stops sharing it first.
+
+A person's artifacts are **erased with them** (ADR 0295 §12). A head remembers the assistant
+installation whose discussion wrote it (`artifact_heads.installation_id`), so the erasures find it
+once the discussion is gone. The erasure by user (`DELETE /me/assistants/{org}/{slug}`) erases every
+artifact that installation's discussions wrote for the person, kept or not, shared or not, then the
+grants that name them on other people's artifacts and their first-read marks. The copies of tickets'
+outputs a person shares belong to no assistant: the erasure by user of any of them takes them all.
+Someone removed from the organisation may still ask it. The erasure by subject erases the revisions a discussion wrote
+once it had read about the subject (the reads journal says when), and the copies of the outputs of
+the task runs that read about it; an artifact left with no revision
+goes, and one whose published version went is published to nobody until its owner publishes another.
+One that stays loses its title and its layout, which a later write may have given it, and is called by
+its name. The retention erases an artifact nobody kept whose discussion is gone, thirty days after its last
+write. Always the files' bytes first and the rows after: a store that refuses one fails the erasure
+(502) with no row deleted, and it is asked again. An export is never stored, so there is none to
+erase.
+
 A workflow also says, from its YAML alone, how documents travel between its steps (the artifact
 flow, `graph.artifacts`): for each name, the transitions that output it, the ones that list it in
 `inputs`, and where it comes from. `step`: some transition outputs it; `feedback`: `human_feedback`,
@@ -240,6 +339,9 @@ adr_number_free · already_fixed_proven · ci_green · coverage_delta_min · dif
 markdown_sections · no_secrets · provenance_signed · review_approved · scans_ok · scope_respected
 ```
 
+and one that reads a GitOps provider, `applications_healthy`: what the transition's `gitops.sync` deployed
+runs the approved revision and is healthy ([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md)).
+
 A workflow that names one of them where the extension is not installed is refused when it is
 published, naming the plugin; `tranibor workflow validate` offline reports it as a warning, since only
 the deployment knows what it installed.
@@ -393,7 +495,8 @@ which is deduplicated, triaged and turned into a linked ticket. A finding has a 
 (`security`, `docs`, `ux`), a plugin's, or one the workflow declares for itself in
 `metadata.finding_types` (`duplicate-claim`, with the title the console shows); a type the workflow does
 not allow is refused with a 422 naming the workflow and the allowed ones
-([ADR 0217](adr/0217-a-workflow-declares-its-own-finding-types.md)). A *release train* batches
+([ADR 0217](adr/0217-a-workflow-declares-its-own-finding-types.md)). A *release train* (deprecated: a workflow
+[deploys with Argo CD](usage.md#deploy-with-argo-cd), ADR 0302) batches
 what is ready, opens its window, requires its approval, and can be frozen with a reason. A
 project has trains only when one of its active workflows has a `via: release_train` transition
 (`has_release_train` on the project): otherwise — an HR project born from `joiners-leavers`, say —

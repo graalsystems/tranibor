@@ -31,7 +31,7 @@ from prometheus_client import CollectorRegistry, generate_latest
 from prometheus_client import Counter as PromCounter
 from prometheus_client.core import GaugeMetricFamily, HistogramMetricFamily
 from prometheus_client.registry import Collector
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from tranibor_core import utcnow
 
 from . import __version__
@@ -60,6 +60,14 @@ http_requests = PromCounter(
     registry=registry,
 )
 
+#: Tools a server listed for a person that the platform never discovered: Ask does not offer them (S63-130,
+#: ADR 0285), and an administrator who sees this rise discovers the connector again.
+ask_listing_undiscovered = PromCounter(
+    "tranibor_ask_listing_undiscovered_total",
+    "Tools a connector lists for a person that were never discovered, left out of Ask",
+    registry=registry,
+)
+
 
 def _buckets(values: Iterable[float], bounds: tuple[float, ...]) -> tuple[list[tuple[str, float]], float]:
     """Cumulative counts per bound, as Prometheus expects them, and the sum."""
@@ -78,6 +86,12 @@ class Snapshot:
         self.run_start: tuple[list[tuple[str, float]], float] = ([], 0.0)
         self.cost: dict[tuple[str, str, str], float] = {}
         self.daily_cost: dict[str, float] = {}
+        #: By (organisation, assistant, kind): the prompt tokens of the assistants' turns, `fresh` /
+        #: `cache_read` / `cache_write` (the provider's cache, S63-128): the three add up to `tokens_in`.
+        self.prompt_tokens: dict[tuple[str, str, str], float] = {}
+        #: By organisation: an estimate of the tokens of the tools every member is offered alike, the
+        #: prompt cache's shared prefix (S63-128, ADR 0283).
+        self.ask_tool_tokens: dict[str, float] = {}
         self.daily_budget: dict[str, float] = {}
         self.first_pass: dict[str, float] = {}
         self.lead_time: tuple[list[tuple[str, float]], float] = ([], 0.0)
@@ -130,6 +144,23 @@ class PlatformCollector(Collector):
         )
         for (project, stage, model), v in s.cost.items():
             g.add_metric([project, stage, model], v)
+        yield g
+        g = GaugeMetricFamily(
+            "tranibor_assistant_prompt_tokens_total",
+            "Prompt tokens of the assistants' turns by what the provider's cache did with them (S63-128)",
+            labels=["org", "assistant", "kind"],
+        )
+        for (org, assistant, kind), v in s.prompt_tokens.items():
+            g.add_metric([org, assistant, kind], v)
+        yield g
+        g = GaugeMetricFamily(
+            "tranibor_ask_tool_definition_tokens",
+            "Estimated tokens of the tool definitions every member of an organisation is offered alike "
+            "(Ask, the prompt cache's shared prefix, S63-128)",
+            labels=["org"],
+        )
+        for org, v in s.ask_tool_tokens.items():
+            g.add_metric([org], v)
         yield g
         g = GaugeMetricFamily(
             "tranibor_project_daily_cost_usd", "Spend of the day (UTC) per project", labels=["project"]
@@ -231,12 +262,14 @@ def expose() -> bytes:
 async def refresh() -> Snapshot:
     """Recomputes the snapshot from the database. One pass: about ten bounded queries."""
     from .db.models import (
+        AssistantInstallation,
         AuditChainHead,
         AuditExportCursor,
         AuditLog,
         CostLedger,
         MemoryFact,
         Organization,
+        OrgConnector,
         Project,
         Run,
         RunEvent,
@@ -288,6 +321,53 @@ async def refresh() -> Snapshot:
             (slug.get(str(pid), "?"), str(stage or ""), str(model or "")): float(total or 0.0)
             for pid, stage, model, total in costs.all()
         }
+        # The prompt cache, per assistant (S63-128): `tokens_cached` and `tokens_cache_write` are parts of
+        # `tokens_in` (`cache_pricing`), clamped as the pricing clamps them, so the three kinds add up.
+        # `case`, not `least`/`greatest`: the same query runs on SQLite in the tests.
+        reads = case(
+            (CostLedger.tokens_cached < 0, 0),
+            (CostLedger.tokens_cached > CostLedger.tokens_in, CostLedger.tokens_in),
+            else_=CostLedger.tokens_cached,
+        )
+        writes = case(
+            (CostLedger.tokens_cache_write < 0, 0),
+            (CostLedger.tokens_cache_write > CostLedger.tokens_in - reads, CostLedger.tokens_in - reads),
+            else_=CostLedger.tokens_cache_write,
+        )
+        prompts = await session.execute(
+            select(
+                Organization.slug,
+                AssistantInstallation.slug,
+                func.sum(CostLedger.tokens_in),
+                func.sum(reads),
+                func.sum(writes),
+            )
+            .select_from(CostLedger)
+            .join(AssistantInstallation, AssistantInstallation.id == CostLedger.installation_id)
+            .join(Organization, Organization.id == AssistantInstallation.org_id)
+            .where(CostLedger.kind == "model", measured_cost)
+            .group_by(Organization.slug, AssistantInstallation.slug)
+        )
+        for org_slug, assistant, total_in, total_read, total_written in prompts.all():
+            read, written = int(total_read or 0), int(total_written or 0)
+            for kind, n in (
+                ("fresh", int(total_in or 0) - read - written),
+                ("cache_read", read),
+                ("cache_write", written),
+            ):
+                fresh.prompt_tokens[(str(org_slug), str(assistant), kind)] = float(n)
+        # What the shared prefix of Ask's tools weighs (ADR 0283), for the organisations that opened a
+        # connector to it: an estimate from the discovered definitions, not a measure.
+        from .services.ask_sources import shared_definition_tokens
+
+        opened = await session.execute(
+            select(Organization.id, Organization.slug)
+            .join(OrgConnector, OrgConnector.org_id == Organization.id)
+            .where(OrgConnector.offered_to_ask.is_(True))
+            .distinct()
+        )
+        for org_id, org_slug in opened.all():
+            fresh.ask_tool_tokens[str(org_slug)] = float(await shared_definition_tokens(session, str(org_id)))
         midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
         today = await session.execute(
             select(CostLedger.project_id, func.sum(CostLedger.cost_usd))

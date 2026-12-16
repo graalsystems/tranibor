@@ -509,14 +509,11 @@ def _masking_required(organisation: Organization) -> bool:
     mask`, which the load applies as the same setting): `llm_security_analyzer: false` is an excess the policy
     route refuses (`policy_ceiling.widenings`) and the load forces back to `true`, so the seed does not write
     it and the run keeps its refusal."""
+    from tranibor_core.policy_ceiling import requires_masking
+
     from .services.definitions import ceiling_of
 
-    ceiling = ceiling_of(organisation)
-    if ceiling is None:
-        return False
-    return ceiling.guardrails.secret_masking is not None or (
-        ceiling.content is not None and ceiling.content.secrets == "mask"
-    )
+    return requires_masking(ceiling_of(organisation))
 
 
 def _analyzer_unwritten(document: dict[str, Any]) -> bool:

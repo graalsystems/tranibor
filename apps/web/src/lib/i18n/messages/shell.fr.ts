@@ -7,6 +7,7 @@ import type { shell as english } from "./shell.en";
 export const shell: Record<keyof typeof english, string> = {
   "shell.nav.home": "Accueil", // lang: fr-ok
   "shell.nav.ask": "Ask", // lang: fr-ok
+  "shell.nav.artifacts": "Artefacts", // lang: fr-ok
   "shell.nav.projects": "Projets", // lang: fr-ok
   "shell.nav.agents": "Agents", // lang: fr-ok
   "shell.nav.skills": "Compétences", // lang: fr-ok
@@ -38,7 +39,9 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.nav.settings": "Paramètres", // lang: fr-ok
   "shell.nav.groupAdministration": "Administration", // lang: fr-ok
   "shell.nav.groups": "Groupes", // lang: fr-ok
+  "shell.nav.notifications": "Notifications",
   "shell.nav.askReach": "Ce que Ask peut lire", // lang: fr-ok
+  "shell.nav.artifactSettings": "Artefacts", // lang: fr-ok
   "shell.nav.installedConnectors": "Connecteurs installés", // lang: fr-ok
   "shell.nav.models": "Modèles", // lang: fr-ok
   "shell.nav.remoteAgents": "Agents distants", // lang: fr-ok
@@ -276,8 +279,9 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.noticeChannels.default": "C'est l'ordre par défaut de la plateforme. Changez-le et il devient le vôtre.", // lang: fr-ok
   "shell.noticeChannels.none": "Aucun canal : vous n'êtes prévenu que dans la console.", // lang: fr-ok
   "shell.noticeChannels.web_push": "Web Push (vos appareils)", // lang: fr-ok
-  "shell.noticeChannels.slack": "Slack (message direct)", // lang: fr-ok
-  "shell.noticeChannels.email": "E-mail (votre adresse)", // lang: fr-ok
+  "shell.noticeChannels.notOffered": "Votre organisation ne propose encore aucun canal : vous n'êtes prévenu que dans la console. Un administrateur les règle dans Administration, Notifications.", // lang: fr-ok
+  "shell.noticeChannels.linkAccount": "Liez votre compte pour être joint ici", // lang: fr-ok
+  "shell.noticeChannels.noDevice": "Activez les notifications sur un appareil pour être joint ici", // lang: fr-ok
   "shell.noticeChannels.up": "Monter", // lang: fr-ok
   "shell.noticeChannels.down": "Descendre", // lang: fr-ok
   "shell.noticeChannels.remove": "Retirer", // lang: fr-ok
@@ -384,6 +388,70 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.accountPage.tokens": "Jetons d'accès", // lang: fr-ok
   "shell.accountPage.connectorSecrets": "Secrets de connecteur", // lang: fr-ok
   "shell.accountPage.linkedAccounts": "Comptes liés", // lang: fr-ok
+  "shell.lentSubscription.title": "Mes comptes IA", // lang: fr-ok
+  "shell.lentSubscription.intro":
+    "Connectez votre abonnement Claude : la plateforme l'utilise pour vos propres exécutions, sur ses exécuteurs, et pour celles de personne d'autre. Lancez `claude setup-token` sur votre machine et collez ce qu'il affiche. Ces exécutions appellent Claude directement : la plateforme n'y masque ni les secrets ni les données personnelles. Elle en compte les tokens, pas l'argent. Le jeton est scellé et ne s'affiche plus jamais ; vous pouvez le retirer ici.", // lang: fr-ok
+  "shell.lentSubscription.closed":
+    "Les abonnements personnels sont désactivés sur ce déploiement : le jeton est toujours scellé et aucune exécution ne démarre dessus. Vous pouvez le retirer.", // lang: fr-ok
+  "shell.lentSubscription.lentSince": "Connecté depuis le {when}", // lang: fr-ok
+  "shell.lentSubscription.notLent": "Non connecté", // lang: fr-ok
+  "shell.lentSubscription.tokenFor": "Jeton de votre abonnement {subscription}", // lang: fr-ok
+  "shell.lentSubscription.lend": "Connecter", // lang: fr-ok
+  "shell.lentSubscription.replace": "Remplacer", // lang: fr-ok
+  "shell.lentSubscription.withdraw": "Retirer", // lang: fr-ok
+  "shell.lentSubscription.sealed": "Scellé. Il ne s'affiche plus.", // lang: fr-ok
+  "shell.lentSubscription.withdrawQuestion":
+    "Retirer votre abonnement {subscription} ? Plus aucune de vos exécutions ne démarrera dessus.", // lang: fr-ok
+  "shell.aiAccounts.serves.legend": "L'utiliser pour", // lang: fr-ok
+  "shell.aiAccounts.serves.personal": "Mon espace personnel seulement", // lang: fr-ok
+  "shell.aiAccounts.serves.projects": "Mon espace personnel et les projets que je choisis", // lang: fr-ok
+  "shell.aiAccounts.serves.all": "Toutes mes exécutions", // lang: fr-ok
+  "shell.aiAccounts.serves.mine":
+    "Une exécution est la vôtre dans votre espace personnel et, dans un projet, quand vous êtes responsable de sa tâche.", // lang: fr-ok
+  "shell.aiAccounts.projectsOff":
+    "Votre organisation n'autorise pas les comptes IA personnels dans les projets. Un administrateur le change dans Administration, Comptes IA personnels.", // lang: fr-ok
+  "shell.aiAccounts.projects": "Projets", // lang: fr-ok
+  "shell.aiAccounts.masked":
+    "Non utilisé dans {projects} : les secrets ou les données personnelles y sont masqués par la passerelle de l'organisation, que votre compte n'emprunte pas.", // lang: fr-ok
+  "shell.aiAccounts.usage.title":
+    "Remplissage de votre forfait", // lang: fr-ok
+  "shell.aiAccounts.usage.window.five_hour":
+    "Fenêtre de cinq heures", // lang: fr-ok
+  "shell.aiAccounts.usage.window.seven_day":
+    "Semaine, tous modèles", // lang: fr-ok
+  "shell.aiAccounts.usage.window.seven_day_opus":
+    "Semaine, Opus", // lang: fr-ok
+  "shell.aiAccounts.usage.window.seven_day_sonnet":
+    "Semaine, Sonnet", // lang: fr-ok
+  "shell.aiAccounts.usage.used":
+    "{used} utilisés, remise à zéro le {when}", // lang: fr-ok
+  "shell.aiAccounts.usage.measured":
+    "Indiqué par {subscription} le {when}, votre propre usage ailleurs compris.", // lang: fr-ok
+  "shell.aiAccounts.usage.unknown":
+    "Pas encore connu : {subscription} l'indique pendant une exécution.", // lang: fr-ok
+  "shell.aiAccounts.usage.reserved":
+    "Votre réserve est atteinte : vos prochaines exécutions passent par le modèle de l'organisation jusqu'au {when}.", // lang: fr-ok
+  "shell.aiAccounts.usage.spent":
+    "Vos exécutions ici sur les {days} derniers jours : {runs}. Tokens : {in} en entrée, dont {cached} depuis le cache, {out} en sortie.", // lang: fr-ok
+  "shell.aiAccounts.usage.plan":
+    "{subscription} n'indique pas le type de votre forfait (Pro, Max, Ultra) à ce genre de jeton.", // lang: fr-ok
+  "shell.aiAccounts.reserve.label":
+    "À garder pour moi", // lang: fr-ok
+  "shell.aiAccounts.reserve.none":
+    "Rien : mes exécutions peuvent tout utiliser", // lang: fr-ok
+  "shell.aiAccounts.reserve.part":
+    "{kept} : mes exécutions s'arrêtent à {limit}", // lang: fr-ok
+  "shell.aiAccounts.reserve.help":
+    "Au-delà, vos prochaines exécutions passent par le modèle de l'organisation jusqu'à la remise à zéro de la fenêtre du forfait. Une exécution déjà lancée continue.", // lang: fr-ok
+  "shell.aiAccounts.onStop.label": "Quand il ne répond plus (limite atteinte, jeton expiré)", // lang: fr-ok
+  "shell.aiAccounts.onStop.ask": "Arrêter et me demander", // lang: fr-ok
+  "shell.aiAccounts.onStop.organisation": "Continuer sur le modèle de l'organisation", // lang: fr-ok
+  "shell.aiAccounts.stopped.limit": "Il a atteint sa limite d'utilisation le {when}.", // lang: fr-ok
+  "shell.aiAccounts.stopped.signedOut":
+    "Claude a refusé le jeton le {when} : relancez `claude setup-token` et remplacez-le.", // lang: fr-ok
+  "shell.aiAccounts.save": "Enregistrer le choix", // lang: fr-ok
+  "shell.aiAccounts.saved":
+    "Enregistré. Cela s'applique aux exécutions qui démarrent à partir de maintenant.", // lang: fr-ok
   "shell.accountPage.roles": "Rôles", // lang: fr-ok
   "shell.accountPage.preferences": "Préférences", // lang: fr-ok
   "shell.accountPage.title": "Mon compte", // lang: fr-ok
@@ -540,7 +608,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.knowledge.scopeGroups":
     "Certains groupes (des personnes seulement, jamais une exécution)", // lang: fr-ok
   "shell.knowledge.projectsServed": "Projets servis", // lang: fr-ok
-  "shell.knowledge.idpGroups": "Groupes de l'IdP, séparés par des virgules", // lang: fr-ok
+  "shell.knowledge.idpGroups": "Groupes", // lang: fr-ok
   "shell.knowledge.servedFiles": "Fichiers : montés dans l'espace de travail", // lang: fr-ok
   "shell.knowledge.servedIndex": "Index : recherché, avec citations", // lang: fr-ok
   "shell.knowledge.projectOwn":
@@ -566,6 +634,8 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.knowledge.bulkRefused": "{slug} : {reason}", // lang: fr-ok
   "shell.knowledge.createIntro":
     "Une base naît vide : une fois créée, sa page reçoit ses documents et les sources qu'elle synchronise.", // lang: fr-ok
+  "shell.knowledge.createIntroExternal":
+    "Une base externe ne détient aucun document : une fois créée, sa page montre ce que l'index contient et l'interroge.", // lang: fr-ok
   "shell.knowledge.description": "Présentation", // lang: fr-ok
   "shell.knowledge.slugReserved":
     "« {slug} » est réservé par les adresses de la console : choisissez un autre identifiant.", // lang: fr-ok
@@ -625,7 +695,8 @@ export const shell: Record<keyof typeof english, string> = {
     "Lettres minuscules, chiffres et tirets uniquement", // lang: fr-ok
   "shell.newProject.slugProcess": "arrivee-salarie", // lang: fr-ok
   "shell.newProject.nameProcess": "Arrivée d'un salarié", // lang: fr-ok
-  "shell.newProject.repoInvalid": "Attendu : `owner/repo` ou une URL https", // lang: fr-ok
+  "shell.newProject.repoInvalid": 
+    "Attendu : l'URL complète, comme https://github.com/acme/app ou https://gitlab.com/acme/app", // lang: fr-ok
   "shell.newProject.waitOtherRepos": "Corrigez les autres dépôts pour continuer", // lang: fr-ok
   "shell.newProject.otherRepositories": "Autres dépôts", // lang: fr-ok
   "shell.newProject.otherRepositoriesHint":
@@ -649,6 +720,14 @@ export const shell: Record<keyof typeof english, string> = {
     "D'autres connecteurs (un stockage de documents, un SIRH ou un outil de tickets, des notifications) s'ajoutent dans les paramètres du projet.", // lang: fr-ok
   "shell.newProject.otherSoftware":
     "Les autres connecteurs (SCM, CI, CD, passerelle) se règlent dans les paramètres du projet.", // lang: fr-ok
+  "shell.newProject.pickOnGitHub": "Choisir plutôt sur GitHub", // lang: fr-ok
+  "shell.newProject.change": "Changer", // lang: fr-ok
+  "shell.newProject.changeRepository": "Changer : {label}", // lang: fr-ok
+  "shell.newProject.sumScm": "Code source", // lang: fr-ok
+  "shell.newProject.scmComes": "GitHub, connecté avec le projet", // lang: fr-ok
+  "shell.newProject.scmLater": "À connecter dans les paramètres du projet", // lang: fr-ok
+  "shell.newProject.otherWithScm":
+    "GitHub est connecté avec le projet ; les autres connecteurs (CI, CD, passerelle) se règlent dans les paramètres du projet.", // lang: fr-ok
   "shell.newProject.retryNote":
     "— une nouvelle tentative reprend à partir de là, ou", // lang: fr-ok
   "shell.newProject.openProject": "ouvrez le projet", // lang: fr-ok
@@ -691,6 +770,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.search.keysClose": "Échap pour fermer", // lang: fr-ok
   "shell.search.kindProject": "Projets", // lang: fr-ok
   "shell.search.kindWorkItem": "Tickets", // lang: fr-ok
+  "shell.search.kindArtifact": "Artefacts", // lang: fr-ok
   "shell.search.kindAgent": "Agents", // lang: fr-ok
   "shell.search.kindAssistant": "Assistants", // lang: fr-ok
   "shell.search.kindWorkflow": "Workflows", // lang: fr-ok
@@ -702,6 +782,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.myRunners.lead": "Vos propres machines, qui exécutent vos runs avec votre propre connexion. Chacune montre ce qu'elle a annoncé ; aucune page ici ne détient un jeton.", // lang: fr-ok
   "shell.myRunners.reading": "vos runners", // lang: fr-ok
   "shell.myRunners.empty": "Vous n'avez pas encore de runner. Enrôlez une machine avec `tranibor-outpost personal enrol`, puis revenez comparer son empreinte.", // lang: fr-ok
+  "shell.myRunners.notServed": "Les runners personnels ne sont pas activés sur ce déploiement ; un administrateur les active (`global.outposts.personalRunners` dans le chart).", // lang: fr-ok
   "shell.myRunners.org": "Organisation : {org}", // lang: fr-ok
   "shell.myRunners.owner": "Propriétaire {owner}", // lang: fr-ok
   "shell.myRunners.waiting": "{count} runs attendent qu'une instance interroge", // lang: fr-ok
@@ -738,6 +819,116 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.run.signInTitle": "Ce run s'est arrêté : Claude n'est pas connecté sur votre runner", // lang: fr-ok
   "shell.run.signIn": "Il n'a pas été rejoué et n'est pas passé sur la passerelle de l'organisation. Connectez Claude sur votre runner, puis rejouez l'étape.", // lang: fr-ok
   "shell.run.signInLink": "Ouvrir Mon runner", // lang: fr-ok
+  "shell.artifacts.title": "Artefacts", // lang: fr-ok
+  "shell.artifacts.description":
+    "Les artefacts que vous avez conservés, et ceux que d’autres ont partagés avec vous. Un artefact écrit par Ask vit aussi longtemps que sa discussion ; conservé, il reste ici jusqu’à ce que vous l’effaciez.", // lang: fr-ok
+  "shell.artifacts.kept": "Artefacts que vous avez conservés", // lang: fr-ok
+  "shell.artifacts.read": "vos artefacts", // lang: fr-ok
+  "shell.artifacts.search": "Rechercher dans vos artefacts", // lang: fr-ok
+  "shell.artifacts.col.title": "Titre", // lang: fr-ok
+  "shell.artifacts.col.layout": "Mise en page", // lang: fr-ok
+  "shell.artifacts.col.version": "Dernière version", // lang: fr-ok
+  "shell.artifacts.col.written": "Dernière écriture", // lang: fr-ok
+  "shell.artifacts.col.discussion": "Vient de", // lang: fr-ok
+  "shell.artifacts.open": "Ouvrir {name}", // lang: fr-ok
+  "shell.artifacts.openDiscussion": "Ouvrir la discussion", // lang: fr-ok
+  "shell.artifacts.discussionErased": "Effacée", // lang: fr-ok
+  "shell.artifacts.none": "Rien de conservé pour l’instant", // lang: fr-ok
+  "shell.artifacts.noneHint":
+    "Un artefact écrit par Ask est effacé avec sa discussion. Ouvrez-en un depuis une réponse et choisissez Conserver : il reste ici après l’effacement de la discussion.", // lang: fr-ok
+  "shell.artifacts.goToAsk": "Aller à Ask", // lang: fr-ok
+  "shell.artifacts.unkeep": "Ne plus conserver", // lang: fr-ok
+  "shell.artifacts.unkeepRefused":
+    "sa discussion n’existe plus, il ne peut donc pas cesser d’être conservé : effacez-le plutôt", // lang: fr-ok
+  "shell.artifacts.unkeepShared": "d’autres le lisent, il reste donc conservé : cessez d’abord de le partager", // lang: fr-ok
+  "shell.artifacts.erase": "Effacer", // lang: fr-ok
+  "shell.artifacts.eraseQuestion":
+    "Effacer {name} ? Toutes ses versions sont effacées, sans retour possible.", // lang: fr-ok
+  "shell.artifacts.eraseManyQuestion":
+    "Effacer ces {n} artefacts ? Toutes les versions de chacun sont effacées, sans retour possible.", // lang: fr-ok
+  "shell.artifacts.eraseConfirm": "Effacer {name}", // lang: fr-ok
+  "shell.artifacts.eraseMany": "Effacer {n} artefacts", // lang: fr-ok
+  "shell.artifacts.tabs": "À qui sont les artefacts", // lang: fr-ok
+  "shell.artifacts.tab.mine": "Les miens", // lang: fr-ok
+  "shell.artifacts.tab.shared": "Partagés avec moi", // lang: fr-ok
+  "shell.artifacts.shared": "Artefacts partagés avec vous", // lang: fr-ok
+  "shell.artifacts.sharedRead": "ce qui est partagé avec vous", // lang: fr-ok
+  "shell.artifacts.sharedSearch": "Rechercher dans ce qui est partagé avec vous", // lang: fr-ok
+  "shell.artifacts.col.owner": "Partagé par", // lang: fr-ok
+  "shell.artifacts.col.published": "Publié le", // lang: fr-ok
+  "shell.artifacts.sharedNone": "Rien n’est partagé avec vous pour l’instant", // lang: fr-ok
+  "shell.artifacts.sharedNoneHint": "Un artefact qu’un collègue partage avec vous, avec l’un de vos groupes, avec l’un de vos projets ou avec toute l’organisation apparaît ici.", // lang: fr-ok
+  "shell.artifacts.page.read": "cet artefact", // lang: fr-ok
+  "shell.artifacts.page.missing": "Cet artefact n’existe pas ou n’est pas partagé avec vous.", // lang: fr-ok
+  "shell.artifacts.page.back": "Retour aux artefacts", // lang: fr-ok
+  "shell.artifacts.page.empty": "Il n’a pas encore de version.", // lang: fr-ok
+  "shell.artifacts.page.sharedBy": "Partagé par {name}", // lang: fr-ok
+  "shell.artifacts.page.sharedBySomeone": "Partagé par un membre de votre organisation", // lang: fr-ok
+  "shell.artifacts.someone": "Un membre de votre organisation", // lang: fr-ok
+  "shell.artifacts.page.published": "Version {n}, publiée le {date}", // lang: fr-ok
+  "shell.artifacts.page.reader": "Vous lisez la version publiée par son propriétaire. Ses autres versions et la discussion qui l’a écrit ne sont qu’à lui.", // lang: fr-ok
+  "shell.artifacts.from.title": "Écrit à partir de", // lang: fr-ok
+  "shell.artifacts.from.titleOf": "La version {n} a été écrite à partir de", // lang: fr-ok
+  "shell.artifacts.from.nothing": "Rien de ce que sa discussion a lu n’a été noté pour cette version.", // lang: fr-ok
+  "shell.artifacts.from.kind.knowledge": "Bases de connaissances", // lang: fr-ok
+  "shell.artifacts.from.kind.connector": "Connecteurs", // lang: fr-ok
+  "shell.artifacts.from.kind.file": "Fichiers", // lang: fr-ok
+  "shell.artifacts.from.kind.web": "Le Web", // lang: fr-ok
+  "shell.artifacts.from.kind.platform": "Projets et tickets", // lang: fr-ok
+  "shell.artifacts.from.more": "et {n} de plus", // lang: fr-ok
+  "shell.artifacts.from.truncated": "La discussion avait lu plus de sources qu’il n’en est listé ici.", // lang: fr-ok
+  "shell.artifacts.share.title": "Partager {name}", // lang: fr-ok
+  "shell.artifacts.share.willRead": "Les personnes avec qui vous le partagez liront la version {n}.", // lang: fr-ok
+  "shell.artifacts.share.read": "Ses lecteurs lisent la version {n}.", // lang: fr-ok
+  "shell.artifacts.share.readSince": "Ses lecteurs lisent la version {n}, publiée le {date}.", // lang: fr-ok
+  "shell.artifacts.share.fact": "Un lecteur obtient ce que dit l’artefact, quels que soient ses propres droits sur les sources dont il est tiré.", // lang: fr-ok
+  "shell.artifacts.share.behind": "Les lecteurs voient la version {published} : vous êtes sur la version {n}.", // lang: fr-ok
+  "shell.artifacts.share.publish": "Publier la version {n}", // lang: fr-ok
+  "shell.artifacts.share.who": "Qui le lit", // lang: fr-ok
+  "shell.artifacts.share.nobody": "Personne d’autre ne le lit pour l’instant.", // lang: fr-ok
+  "shell.artifacts.share.with": "Partager avec", // lang: fr-ok
+  "shell.artifacts.share.kindOrg": "l’organisation", // lang: fr-ok
+  "shell.artifacts.share.everyMember": "Tous les membres de l’organisation.", // lang: fr-ok
+  "shell.artifacts.share.action": "Partager", // lang: fr-ok
+  "shell.artifacts.share.subject.user": "personne", // lang: fr-ok
+  "shell.artifacts.share.subject.group": "groupe", // lang: fr-ok
+  "shell.artifacts.share.subject.project": "projet", // lang: fr-ok
+  "shell.artifacts.share.subject.org": "toute l’organisation", // lang: fr-ok
+  "shell.artifacts.share.confirm.title": "La version {n} est restreinte", // lang: fr-ok
+  "shell.artifacts.share.confirm.sources": "Elle a été écrite après la lecture, par sa discussion, de contenu restreint venant de :", // lang: fr-ok
+  "shell.artifacts.share.confirm.noSource": "Elle a été écrite après la lecture de contenu restreint par sa discussion.", // lang: fr-ok
+  "shell.artifacts.share.confirm.fact": "Ses lecteurs obtiendront ce qu’elle dit, même ceux qui ne peuvent pas lire ce contenu eux-mêmes.", // lang: fr-ok
+  "shell.artifacts.share.confirm.share": "Partager quand même", // lang: fr-ok
+  "shell.artifacts.share.confirm.publish": "Publier quand même", // lang: fr-ok
+  "shell.artifacts.share.refused.sharing_off": "Votre organisation ne laisse pas ses membres partager des artefacts : personne d’autre ne lit celui-ci.", // lang: fr-ok
+  "shell.artifacts.share.refused.restricted_not_shared": "La version {n} est restreinte, et votre organisation ne laisse pas partager une version restreinte.", // lang: fr-ok
+  "shell.artifacts.share.refused.already_published": "La version {n} est celle que voient ses lecteurs : publiez d’abord cette version, puis partagez.", // lang: fr-ok
+  "shell.artifacts.share.refused.too_many_grants": "Il est déjà partagé avec autant de personnes, de groupes et de projets qu’un artefact en accepte : partagez-le plutôt avec un groupe, un projet ou l’organisation.", // lang: fr-ok
+  "shell.artifacts.share.refused.nothing_to_share": "Il n’a pas encore de version à partager.", // lang: fr-ok
+  "shell.artifacts.share.refused.not_shared": "Il n’est partagé avec personne : partagez-le, et cette version est publiée.", // lang: fr-ok
+  "shell.artifacts.share.refused.subject_is_owner": "Il est à vous : vous le lisez déjà, il ne se partage pas avec vous.", // lang: fr-ok
+  "shell.artifacts.share.refused.unknown_subject": "Il ne peut pas être partagé avec ce nom : cette personne, ce groupe ou ce projet n’existe pas dans cette organisation, ou vous ne pouvez pas le nommer.", // lang: fr-ok
+  "shell.artifacts.openTicket": "Ouvrir le ticket {key}", // lang: fr-ok
+  "shell.artifacts.ticketClosed": "Un ticket que vous ne lisez plus", // lang: fr-ok
+  "shell.artifacts.unkeepTicket": "c’est une copie d’une sortie de ticket, qu’aucune discussion n’a écrite : effacez-la plutôt", // lang: fr-ok
+  "shell.artifacts.from.ticketOutput": "Une sortie de ticket : {name}", // lang: fr-ok
+  "shell.artifacts.output.notShared": "Seules les personnes qui lisent le ticket la lisent.", // lang: fr-ok
+  "shell.artifacts.output.shared": "Vous la partagez : ses lecteurs voient la version {n}.", // lang: fr-ok
+  "shell.artifacts.output.behind": "Vous la partagez : ses lecteurs voient la version {published}, le ticket en est à la version {n}.", // lang: fr-ok
+  "shell.artifacts.output.unpublished": "Personne ne lit votre copie.", // lang: fr-ok
+  "shell.artifacts.output.suspended": "Vous la partagez, mais ses lecteurs ne lisent rien : le ticket a lu un contenu restreint depuis. Confirmez-la à nouveau.", // lang: fr-ok
+  "shell.artifacts.output.copyOf": "Copié de {output}, version {n}, d’un ticket.", // lang: fr-ok
+  "shell.artifacts.share.ticket.fact": "Un lecteur obtient une copie de ce que dit cette sortie, et apprend qu’elle vient d’un ticket : ni lequel, ni son projet.", // lang: fr-ok
+  "shell.artifacts.share.ticket.behind": "Les lecteurs voient la version {published}, le ticket en est à la version {n}.", // lang: fr-ok
+  "shell.artifacts.share.ticket.suspended": "Le ticket a lu un contenu restreint après la publication de la version {n} : ses lecteurs ne lisent rien tant que vous ne la confirmez pas.", // lang: fr-ok
+  "shell.artifacts.share.ticket.confirm": "Confirmer la version {n}", // lang: fr-ok
+  "shell.artifacts.share.ticket.sources": "Le ticket a lu un contenu restreint de :", // lang: fr-ok
+  "shell.artifacts.share.ticket.noSource": "Le ticket a lu un contenu restreint.", // lang: fr-ok
+  "shell.artifacts.share.refused.source_not_readable": "Vous ne lisez plus le ticket dont il vient : rien de plus n’en est partagé ni publié. Vous pouvez encore retirer ses lecteurs, ou l’effacer.", // lang: fr-ok
+  "shell.artifacts.share.refused.organisation_role_required": "Vous n’avez un rôle que dans ce projet : demandez à un administrateur un rôle dans l’organisation pour partager ce qu’un ticket a produit.", // lang: fr-ok
+  "shell.artifacts.share.refused.too_large": "C’est trop volumineux pour être partagé : 10 Mo au plus.", // lang: fr-ok
+  "shell.artifacts.share.refused.too_many": "Vous avez déjà une copie d’autant de sorties de ce ticket qu’une personne peut en avoir : effacez-en d’abord une depuis votre page Artefacts.", // lang: fr-ok
+  "shell.artifacts.share.failed": "Action impossible : {reason}", // lang: fr-ok
   "shell.eventRules.title": "Règles d'événements", // lang: fr-ok
   "shell.eventRules.lead": "Ce que fait un événement qui vous est adressé dans Slack, Teams ou Notion, essayé dans cet ordre : la première règle qui correspond agit, et ne fait qu'une chose. Seuls vos propres gestes peuvent lancer une tâche ou créer un élément ; ce qu'un autre a écrit ne peut que vous prévenir ou proposer.", // lang: fr-ok
   "shell.eventRules.reading": "vos règles d'événements", // lang: fr-ok
@@ -788,4 +979,26 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.eventRules.search": "Rechercher dans mes règles", // lang: fr-ok
   "shell.eventRules.deleteQuestion": "Supprimer {n} règle(s) : {names} ? Les événements auxquels elles répondaient ne font plus rien, sauf si une règle suivante correspond.", // lang: fr-ok
   "shell.eventRules.back": "Retour à mes règles d’événements", // lang: fr-ok
+  "shell.knowledge.where": "Où est l'index ?", // lang: fr-ok
+  "shell.knowledge.whereBuiltin": "Intégré — la plateforme indexe les documents", // lang: fr-ok
+  "shell.knowledge.whereExternal": "Index externe — une fenêtre sur un index que vous exploitez", // lang: fr-ok
+  "shell.knowledge.whereHelp": "L'index intégré convient à quelques centaines de documents par base : jusqu'à 5 000 documents (TRANIBOR_KNOWLEDGE_MAX_DOCUMENTS), recherche exacte, un seul jeu de droits par base. Un corpus plus grand relève d'un index externe.", // lang: fr-ok
+  "shell.knowledge.language": "Langue de recherche", // lang: fr-ok
+  "shell.knowledge.languageHelp": "Trouve aussi les autres formes d'un mot dans cette langue. La changer plus tard réindexe les passages de la base en arrière-plan.", // lang: fr-ok
+  "shell.knowledge.externalWhat": "Une base externe ne détient aucun document : c'est une fenêtre sur un index que votre organisation exploite et qu'un autre système alimente. La plateforme ne fait que le chercher et le lire, et montre chaque citation avec un lien vers sa source.", // lang: fr-ok
+  "shell.knowledge.externalPermissions": "L'index décide, document par document, ce que chacun voit ; la portée et les droits de cette base décident seulement qui peut l'ouvrir.", // lang: fr-ok
+  "shell.knowledge.connector": "Connecteur d'index", // lang: fr-ok
+  "shell.knowledge.connectorPick": "Choisir un connecteur", // lang: fr-ok
+  "shell.knowledge.connectorNone": "Votre organisation n'a pas encore de connecteur d'index de connaissances.", // lang: fr-ok
+  "shell.knowledge.connectorDeclare": "En déclarer un sur la page des connecteurs", // lang: fr-ok
+  "shell.knowledge.connectorReading": "Lecture des connecteurs…", // lang: fr-ok
+  "shell.knowledge.indexProject": "Projet dans l'index", // lang: fr-ok
+  "shell.knowledge.indexProjectHelp": "L'espace de noms de l'index qui contient les documents.", // lang: fr-ok
+  "shell.knowledge.indexSources": "Sources (facultatif)", // lang: fr-ok
+  "shell.knowledge.indexSourcesHelp": "Séparées par des virgules, par exemple confluence, sharepoint. Vide : toutes les sources.", // lang: fr-ok
+  "shell.knowledge.indexContainers": "Conteneurs (facultatif)", // lang: fr-ok
+  "shell.knowledge.indexContainersHelp": "Séparés par des virgules : une clé d'espace, un site ou un identifiant de lecteur. Vide : tous les conteneurs.", // lang: fr-ok
+  "shell.knowledge.everyone": "Principal « tout le monde » (facultatif)", // lang: fr-ok
+  "shell.knowledge.everyoneHelp": "Le principal que tout membre détient dans l'index, par exemple org:all. Laissez vide si l'index n'en utilise pas.", // lang: fr-ok
+  "shell.knowledge.externalIncomplete": "Une base externe a besoin d'un connecteur et du projet de l'index.", // lang: fr-ok
 };

@@ -25,6 +25,19 @@ def test_an_output_declared_by_the_transition_is_stored_under_its_name() -> None
     assert documents["spec_markdown"] == "old", "the existing documents stay"
 
 
+def test_an_output_never_replaces_the_parent_the_platform_recorded() -> None:
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.services import store_outputs
+
+    recorded = {"work_item_id": "1", "key": "BILLING-1"}
+    for documents in ({"parent": recorded}, {}):
+        item = WorkItem(documents=dict(documents))
+        stored = store_outputs(
+            item, {"parent": {"work_item_id": "2", "key": "BILLING-2"}, "notes": "n"}, ["parent", "notes"]
+        )
+        assert stored == item.documents == {**documents, "notes": "n"}
+
+
 def test_the_software_documents_are_always_stored_even_without_a_declaration() -> None:
     from tranibor_api.db.models import WorkItem
     from tranibor_api.services import store_outputs

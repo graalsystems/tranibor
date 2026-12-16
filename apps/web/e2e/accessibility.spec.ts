@@ -30,6 +30,7 @@ const PAGES = [
   "/login",
   "/account",
   "/admin",
+  "/admin/artifacts",
   "/connectors/installed",
   "/connectors/mcp-servers",
   "/connectors/types",
@@ -74,6 +75,12 @@ const PAGES = [
   "/skills/library",
   "/costs",
   "/activity",
+  // What the person kept of what Ask wrote (S95-04).
+  "/artifacts",
+  // What is shared with them, an artifact's own page as a reader reads it and as its owner does (S95-07).
+  "/artifacts?tab=shared",
+  "/artifacts/a-onboarding-guide",
+  "/artifacts/a-release-notes",
   "/skills/onboarding-procedure",
   "/p/billing-api/agents",
   "/p/billing-api/agents/pin",
@@ -97,7 +104,7 @@ for (const theme of ["dark", "light"] as const) {
       test(`${path} has no serious violation`, async ({ page }) => {
         await page.goto(path);
         await page.waitForLoadState("networkidle");
-        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        await expect(page.locator("html")).toHaveAttribute("data-mode", theme);
         const results = await new AxeBuilder({ page })
           .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"])
           .analyze();

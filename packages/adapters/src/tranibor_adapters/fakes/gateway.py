@@ -65,6 +65,10 @@ class FakeGateway:
         self.keys: dict[str, VirtualKey] = {}
         self.spends: dict[str, Spend] = {}
         self.revoked: list[str] = []
+        #: Reads of a key's spend that answer nothing before the real figure shows, as LiteLLM's batched
+        #: writes do (ADR 0289); `spend_reads` counts the reads per key.
+        self.spend_delay_reads = 0
+        self.spend_reads: dict[str, int] = {}
         #: The teams (a project's day budget) and what each has spent, as LiteLLM keeps them (S27-10).
         self.teams: dict[str, dict[str, Any]] = {}
         self.team_spend: dict[str, float] = {}
@@ -156,6 +160,9 @@ class FakeGateway:
         return self.spends[key_id]
 
     async def spend(self, key_id: str) -> Spend:
+        self.spend_reads[key_id] = self.spend_reads.get(key_id, 0) + 1
+        if self.spend_reads[key_id] <= self.spend_delay_reads:
+            return Spend()  # the real gateway writes its spend logs a little after the call (ADR 0289)
         return self.spends.get(key_id, Spend())
 
     async def revoke(self, key_id: str) -> None:

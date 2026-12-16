@@ -23,6 +23,7 @@ import httpx
 import yaml
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_adapters.project_repository import with_project_repository
 from tranibor_adapters.storage import ObjectStoreError
 from tranibor_contracts import ARTIFACT_TYPES, ProjectConfig
 from tranibor_core import ModelResolutionError, backend_enabled, checksum, parse_workflow
@@ -216,6 +217,10 @@ class Facts:
     #: `connector/operation` of each operation this project can reach that a change of its definition closed
     #: and that waits for a person (ADR 0254 §5), sorted
     drifted_operations: tuple[str, ...] = ()
+    #: (effect, workflow) of each governed effect an active workflow's transition asks for, sorted
+    workflow_effects: tuple[tuple[str, str], ...] = ()
+    #: (profile, connector) of each plugin server this project can reach, by what it implements, sorted
+    profile_connectors: tuple[tuple[str, str], ...] = ()
     now: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
@@ -594,6 +599,12 @@ def item_notifications(f: Facts) -> list[ReadinessItem]:
         return [
             _item("notifications", "notifications", title, "not_needed", "nothing announces itself.", fix)
         ]
+    if f.config.notify.destinations:
+        told = ", ".join(d.name for d in f.config.notify.destinations)
+        if not f.config.notify.rules:
+            silent = f"destinations {told}, but no rule sends them anything."
+            return [_item("notifications", "notifications", title, "todo", silent, fix)]
+        return [_item("notifications", "notifications", title, "done", f"Announcements go to {told}.", fix)]
     strong = f.has_release_train
     notify = f.connectors.get("notify")
     channel = f.config.notify.slack_channel
@@ -1010,7 +1021,8 @@ async def _github_owners(
     for kind, connector in connectors.items():
         if not github_app.served_by_the_app(kind, connector.type) or connector.config.get("api_url"):
             continue
-        owner = github_app.owner_of(github_app.repo_of(kind, connector.type, connector.config))
+        used = with_project_repository(kind, connector.type, connector.config, project.config)
+        owner = github_app.owner_of(github_app.repo_of(kind, connector.type, used))
         if owner is None:
             continue
         claimed = await github_app.claimed_installation_for(session, project.org_id, owner) is not None
@@ -1344,6 +1356,37 @@ async def _direct_mcp_connectors(session: AsyncSession, project: Project) -> tup
     )
 
 
+def _workflow_effects(workflows: list[Any]) -> tuple[tuple[str, str], ...]:
+    """What the active workflows' actions do, by effect: an extension's readiness item asks for what one
+    of its effects needs (a deployment needs a GitOps provider)."""
+    found = {
+        (effect.effect, workflow.metadata.name)
+        for workflow in workflows
+        for transition in workflow.transitions
+        if transition.action
+        for effect in transition.action.effects
+    }
+    return tuple(sorted(found))
+
+
+async def _profile_connectors(session: AsyncSession, project: Project) -> tuple[tuple[str, str], ...]:
+    """The plugin servers this project can reach, availability as the broker reads it, by profile."""
+    rows = (
+        (await session.execute(select(OrgConnector).where(OrgConnector.org_id == project.org_id)))
+        .scalars()
+        .all()
+    )
+    enabled = await enabled_ids(session, project)
+    return tuple(
+        sorted(
+            (str(profile), row.name)
+            for row in rows
+            if row.availability != SELECTED_PROJECTS or row.id in enabled
+            for profile in (row.plugin_server or {}).get("implements") or []
+        )
+    )
+
+
 async def _drifted_operations(session: AsyncSession, project: Project) -> tuple[str, ...]:
     """The operations a drift closed (a held definition) on the organisation's connectors this project can
     reach, availability as the broker reads it. The held definition is filtered in Python: the JSON column
@@ -1426,6 +1469,8 @@ async def load_facts(session: AsyncSession, project: Project, org_slug: str) -> 
         webhook_reach=await _webhook_reach(),
         direct_mcp_connectors=await _direct_mcp_connectors(session, project),
         drifted_operations=await _drifted_operations(session, project),
+        workflow_effects=_workflow_effects(workflows),
+        profile_connectors=await _profile_connectors(session, project),
         file_outputs=file_outputs,
         object_store=await probe_object_store() if file_outputs else None,
         runtime=runtime_fact(connectors, policy),

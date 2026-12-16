@@ -828,6 +828,10 @@ async def _revoke_unmapped_memberships(
             reason="no identity-provider group maps to this organisation any more",
         )
         await release_after_membership(session, None, row.org_id, user.id, reason=MEMBERSHIP_REMOVED)
+        # As an administrator's removal does: what they shared stops being shared (ADR 0295 §7).
+        from ..services.artifact_grants import forget_member
+
+        await forget_member(session, None, row.org_id, user.id)
 
 
 async def _same_organisation(session: Any, first: str, second: str) -> bool:

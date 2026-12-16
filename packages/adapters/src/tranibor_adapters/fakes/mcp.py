@@ -54,6 +54,12 @@ class FakeMcpServer:
     #: the protected-resource metadata (RFC 9728) a `GET` of a path answers; a path not here is a 404
     protected_resources: dict[str, dict[str, Any]] = field(default_factory=dict)
 
+    #: what `tools/list` shows a bearer, when it differs by person (S63-130): names listed for it.
+    #: A tool not named is hidden from the listing, not from a call (a server may judge at call time).
+    listed_for: Callable[[str], set[str]] | None = None
+    #: a status the next `tools/list` answers instead of its tools while set (a server down or refusing)
+    listing_status: int | None = None
+
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self.respond)
 
@@ -76,7 +82,10 @@ class FakeMcpServer:
             return httpx.Response(202)
         if method != "initialize" and headers.get("mcp-session-id") != self.session:
             return httpx.Response(400, json={"error": "missing session"})
-        result = self._result(method, body.get("params") or {})
+        if method == "tools/list" and self.listing_status is not None:
+            return httpx.Response(self.listing_status, json={"error": "listing refused"})
+        bearer = headers.get("authorization", "").partition(" ")[2]
+        result = self._result(method, body.get("params") or {}, bearer)
         message: dict[str, Any] = {"jsonrpc": "2.0", "id": body["id"]}
         if isinstance(result, tuple):
             message["error"] = {"code": result[0], "message": result[1]}
@@ -91,7 +100,9 @@ class FakeMcpServer:
             )
         return httpx.Response(200, json=message, headers=response_headers)
 
-    def _result(self, method: str, params: dict[str, Any]) -> dict[str, Any] | tuple[int, str]:
+    def _result(
+        self, method: str, params: dict[str, Any], bearer: str = ""
+    ) -> dict[str, Any] | tuple[int, str]:
         if method == "initialize":
             return {
                 "protocolVersion": params.get("protocolVersion", "2025-06-18"),
@@ -100,9 +111,13 @@ class FakeMcpServer:
             }
         if method == "tools/list":
             start = int(params.get("cursor") or 0)
-            page = self.tools[start : start + self.page_size]
+            shown = self.tools
+            if self.listed_for is not None:
+                visible = self.listed_for(bearer)
+                shown = [tool for tool in self.tools if tool["name"] in visible]
+            page = shown[start : start + self.page_size]
             following = start + self.page_size
-            return {"tools": page, **({"nextCursor": str(following)} if following < len(self.tools) else {})}
+            return {"tools": page, **({"nextCursor": str(following)} if following < len(shown) else {})}
         if method == "resources/list":
             start = int(params.get("cursor") or 0)
             listed = self.resources[start : start + self.page_size]

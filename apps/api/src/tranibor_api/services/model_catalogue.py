@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import CatalogueEntry, GatewayModel, ModelPolicy, Spend, utcnow
 from tranibor_core.cache_pricing import ResolvedMultipliers, input_cost_usd
 from tranibor_core.cache_pricing import resolve as resolve_multipliers
-from tranibor_core.models import DECISION_MODE, PLATFORM_PROFILES, TIERS, USAGES
+from tranibor_core.models import DECISION_MODE, PLATFORM_PROFILES, TIERS, USAGES, is_decision_model
 
 from ..db.models import Agent, AgentVersion, ModelCatalogueRow, Organization, Project
 from ..schemas.agents import AgentSpec
@@ -162,6 +162,12 @@ def refusal_for_spec(policy: ModelPolicy, spec: AgentSpec) -> str | None:
     """Why an agent version may not name its model, or `None`. A project may remap a profile
     (checked where the project's profiles are written)."""
     for name in models_named_by(spec, policy):
+        entry = policy.entries.get(name)
+        if is_decision_model(name, usages=entry.usages if entry else ()):
+            return (
+                f"the model `{name}` is a decision model (ADR 0121): it answers a workflow's decision steps "
+                "and cannot run an agent"
+            )
         refusal = policy.check(name, None, usage="agent")
         if refusal is not None:
             return refusal
@@ -329,6 +335,20 @@ def price_from(row: ModelCatalogueRow | None, facts: dict[str, Any] | None) -> P
     if facts and (facts.get("input_cost_per_1k") is not None or facts.get("output_cost_per_1k") is not None):
         return Price(facts.get("input_cost_per_1k"), facts.get("output_cost_per_1k"), "gateway")
     return Price(None, None, "none")
+
+
+async def provider_model_of(session: AsyncSession, org_id: str, model: str) -> str | None:
+    """The provider's model behind a gateway name, as the gateway's operator states it
+    (`model_info.provider_model`, kept in the catalogue); `None` when it is not stated. The gateway's own
+    logs may name another gateway's alias (`anthropic/house-claude-opus`), which no person recognises."""
+    facts = (
+        await session.execute(
+            select(ModelCatalogueRow.gateway_facts).where(
+                ModelCatalogueRow.org_id == org_id, ModelCatalogueRow.model_name == model
+            )
+        )
+    ).scalar_one_or_none()
+    return str((facts or {}).get("provider_model") or "").strip() or None
 
 
 async def max_input_tokens_of(session: AsyncSession, org_id: str, model: str) -> int | None:

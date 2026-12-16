@@ -8,6 +8,7 @@ import {
   RotateCcw,
   ThumbsDown,
   ThumbsUp,
+  X,
 } from "lucide-react";
 import {
   createContext,
@@ -65,7 +66,7 @@ export function IconAction({
   );
 }
 
-/** Copies `text` to the clipboard and says so for two seconds. */
+/** Copies `text` to the clipboard and says for two seconds whether it did: a refused clipboard is never silent. */
 export function CopyButton({
   text,
   label,
@@ -75,21 +76,36 @@ export function CopyButton({
   label?: string;
 }) {
   const { t } = useMessages();
-  const [copied, setCopied] = useState(false);
+  const [outcome, setOutcome] = useState<"copied" | "failed" | null>(null);
   useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 2000);
+    if (!outcome) return;
+    const timer = setTimeout(() => setOutcome(null), 2000);
     return () => clearTimeout(timer);
-  }, [copied]);
+  }, [outcome]);
+  async function copy() {
+    try {
+      // Absent over plain HTTP, refused by some browsers' policies: both throw here.
+      await navigator.clipboard.writeText(text);
+      setOutcome("copied");
+    } catch {
+      setOutcome("failed");
+    }
+  }
   return (
     <IconAction
-      label={copied ? t("ask.copied") : (label ?? t("ask.copy"))}
-      onClick={() => {
-        void navigator.clipboard?.writeText(text).then(() => setCopied(true));
-      }}
+      label={
+        outcome === "copied"
+          ? t("ask.copied")
+          : outcome === "failed"
+            ? t("ask.copyFailed")
+            : (label ?? t("ask.copy"))
+      }
+      onClick={() => void copy()}
     >
-      {copied ? (
+      {outcome === "copied" ? (
         <Check size={15} aria-hidden />
+      ) : outcome === "failed" ? (
+        <X size={15} aria-hidden />
       ) : (
         <Copy size={15} aria-hidden />
       )}
@@ -116,7 +132,7 @@ export function EditButton({ onEdit }: { onEdit: () => void }) {
 }
 
 /**
- * The actions under one message, in one row of small icon buttons: copy an answer, retry, edit (the person's last
+ * The actions under one message, in one row of small icon buttons: copy the message, retry, edit (the person's last
  * message), and a thumb up or down on an answer. The row shows on hover and on keyboard focus; `always` keeps
  * it shown (the last answer, a touch screen, a thumb being commented). A thumb opens an optional comment under
  * the row; once sent, the row says thank you instead of the thumbs.

@@ -60,6 +60,7 @@ from tranibor_core.production import ENVIRONMENT_VARIABLE, is_production
 from tranibor_core.recap import build_recap, parse_journal
 from tranibor_core.redaction import REDACTED, redact
 from tranibor_core.subscription_stop import SUBSCRIPTION_STOPS, THEN_ITS_AGENTS_WORDS
+from tranibor_core.subscription_usage import PLAN_USAGE_EVENT
 from tranibor_core.write_roots import write_root_fault
 
 from . import compression, confine, run_dir, safe_files, tool_scripts
@@ -129,14 +130,15 @@ from .subscription import (
     PUSH_UNREAD_REASON,
     REDACTED_EVENT,
     Scrubber,
-    at_an_outpost,
     limit_summary,
+    placed_for_a_subscription,
     platform_client,
     signed_out_summary,
     token_values,
     vendor_cli_base,
     vendor_environment,
 )
+from .subscription_meter import SubscriptionMeter
 from .workspace import (
     Member,
     Workspace,
@@ -184,6 +186,8 @@ NO_WAIT = frozenset({"plan"})
 
 
 def _no_wait(type_: str, payload: dict[str, Any]) -> bool:
+    if type_ == PLAN_USAGE_EVENT:
+        return True  # the next runs' placement reads how full the plan is (ADR 0304 §3)
     if type_ != "session/update":
         return False
     update = payload.get("update", payload)
@@ -601,6 +605,7 @@ class Runner:
             await journal.record("session/request_permission", {**decision.to_event(), "params": params})
             return decision.allowed, decision.reason
 
+        meter = SubscriptionMeter(journal.record)
         diagnostics = Diagnostics()
         #: Filled by `_open_session` when a resumed run could not reload its conversation (ADR 0223).
         recap_text: list[str] = []
@@ -620,6 +625,9 @@ class Runner:
                     write_guard=file_system_guard(guards),
                     unset=self._agent_unset(),
                     base=self._agent_base(),
+                    # What a subscription run used is asked of its vendor's CLI (ADR 0304 §1).
+                    session_meta=backend.subscription_session_meta() if self.subscription else None,
+                    on_extension=meter if self.subscription else None,
                     # Enforced, not only prompted (S27-07): past max_turns tool calls, or one call
                     # repeated `loop_threshold` times in a row, the session is cancelled.
                     guard=TurnGuard(
@@ -636,6 +644,7 @@ class Runner:
                     where=(stage_input.transition.id, stage_input.work_item.title),
                 ),
             ) as agent:
+                meter.tally.reloaded = agent.reloaded
                 # 7. premier tour
                 prompt = _under_the_recap(
                     recap_text,
@@ -649,7 +658,14 @@ class Runner:
                 # retry, no reminder, no repair — each would only be refused again (S27-01). So does a
                 # vendor's CLI signed out of its person's subscription (ADR 0264 §8).
                 signed_in = self.settings.run_provider if self.subscription else None
-                refused = await _turn(agent, prompt, budget_seconds, probe, subscription=signed_in)
+                refused = await _turn(
+                    agent,
+                    prompt,
+                    budget_seconds,
+                    probe,
+                    subscription=signed_in,
+                    place=self.settings.run_place,
+                )
 
                 # 8. boucle DoD
                 max_iterations = max(0, stage_input.permissions.dod_iterations)
@@ -675,6 +691,7 @@ class Runner:
                         self._remaining(budget_seconds),
                         probe,
                         subscription=signed_in,
+                        place=self.settings.run_place,
                     )
                     report = await self._checks(stage_input, workspace.path)
 
@@ -690,6 +707,7 @@ class Runner:
                         self._remaining(budget_seconds),
                         probe,
                         subscription=signed_in,
+                        place=self.settings.run_place,
                     )
                     scope_result = await check_scope(
                         workspace, start_ref, guards.allowed_paths, denied_paths=guards.permissions.deny_paths
@@ -713,6 +731,7 @@ class Runner:
                         self._remaining(budget_seconds),
                         probe,
                         subscription=signed_in,
+                        place=self.settings.run_place,
                     )
                     load = load_result(
                         workspace.result_path(), inline_outputs(stage_input), _files(stage_input), displays
@@ -794,7 +813,7 @@ class Runner:
         exit_code, summary = Exit.AGENT_UNREACHABLE, f"the agent did not start ({phase}): {detail}"
         if signed_out is not None:
             reason, exit_code = SUBSCRIPTION_LOGIN_REQUIRED, Exit.SUBSCRIPTION_SIGNED_OUT
-            summary = signed_out_summary(signed_out, self.settings.run_provider)
+            summary = signed_out_summary(signed_out, self.settings.run_provider, self.settings.run_place)
         elif isinstance(cause, AgentProtocolError):
             reason = "agent_session_refused"
         elif isinstance(cause, AgentExitedError) or (phase != "start" and code is not None):
@@ -1034,15 +1053,17 @@ class Runner:
         return GATEWAY_VARIABLES if self.subscription else ALL_TOKEN_VARIABLES
 
     async def _refuse_off_an_outpost(self, journal: EventJournal) -> RunOutcome | None:
-        """ADR 0264 §2: a subscription is used at one place, its person's own outpost, whose daemon starts
-        the runner with `TRANIBOR_RUN_PLACE=outpost:<id>` for a run it claimed. Started by anything else (a
-        platform executor, a hand-made start, a stale template), the run stops before anything of it starts:
-        the orchestrator refuses first (`start_run`), the runner repeats it on its own."""
-        if not self.subscription or at_an_outpost(self.settings.run_place):
+        """ADR 0264 §2: a subscription is used at its person's own outpost, whose daemon starts the runner
+        with `TRANIBOR_RUN_PLACE=outpost:<id>` for a run it claimed, or, lent by that person, on the
+        platform's executor, which says `platform` (ADR 0297 §5). Started by anything else (an executor that
+        names no place, a hand-made start, a stale template), the run stops before anything of it starts: the
+        orchestrator refuses first (`start_run`), the runner repeats it on its own."""
+        if not self.subscription or placed_for_a_subscription(self.settings.run_place):
             return None
         detail = (
             "a run on its person's own subscription runs only at that person's outpost "
-            f"(TRANIBOR_RUN_PLACE=outpost:<id>), not here ({self.settings.run_place or 'no place'})"
+            "(TRANIBOR_RUN_PLACE=outpost:<id>) or, lent by them, on the platform's executor "
+            f"(TRANIBOR_RUN_PLACE=platform), not here ({self.settings.run_place or 'no place'})"
         )
         await journal.record(
             "run.failed",
@@ -2369,13 +2390,17 @@ async def _turn(
     probe: Callable[[], Awaitable[str | None]] | None = None,
     *,
     subscription: SubscriptionProvider | None = None,
+    place: str = "",
 ) -> _Refusal | None:
     """One prompt turn; then the gateway's budget refusal, if the agent met one (S27-01). A turn that
     ended in an error naming none asks the gateway itself (S65-35): an agent may drop the refusal. On its
     person's `subscription` the CLI signed out, then its plan at its limit, come first: the run has no
     gateway (ADR 0264 §3, §8)."""
     await agent.prompt(text, timeout=timeout)
-    if subscription is not None and (stopped := _subscription_stopped(agent, subscription)) is not None:
+    if (
+        subscription is not None
+        and (stopped := _subscription_stopped(agent, subscription, place)) is not None
+    ):
         return stopped
     refused = _budget_refusal(agent)
     if refused is None and probe is not None and agent.outcome.stop_reason == "error":
@@ -2391,13 +2416,15 @@ def _budget_refusal(agent: Any) -> str | None:
     return gateway_budget_refusal(outcome.errors, agent.stderr_tail[-20:], outcome.said)
 
 
-def _subscription_stopped(agent: Any, provider: SubscriptionProvider) -> _Refusal | None:
+def _subscription_stopped(agent: Any, provider: SubscriptionProvider, place: str = "") -> _Refusal | None:
     """What stops a run on its person's `provider` subscription after a turn (ADR 0264 §8): its vendor's CLI
     signed out, then its plan at its usage limit. Either refuses every further turn, and the run ends with
     the reason that sends it to its person."""
     if (said := _signed_out(agent)) is not None:
         return _Refusal(
-            SUBSCRIPTION_LOGIN_REQUIRED, Exit.SUBSCRIPTION_SIGNED_OUT, signed_out_summary(said, provider)
+            SUBSCRIPTION_LOGIN_REQUIRED,
+            Exit.SUBSCRIPTION_SIGNED_OUT,
+            signed_out_summary(said, provider, place),
         )
     if (said := _at_its_limit(agent)) is not None:
         return _Refusal(SUBSCRIPTION_LIMIT, Exit.SUBSCRIPTION_LIMIT, limit_summary(said))

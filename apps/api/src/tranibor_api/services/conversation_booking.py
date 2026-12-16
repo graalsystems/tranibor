@@ -198,6 +198,8 @@ def need_of_extra(name: str) -> str:
 
     if name in KNOWLEDGE_TOOLS:
         return "knowledge"
+    if name in ("write_artifact", "edit_artifact"):
+        return "files"
     if name == "run_task":
         return "task"
     if name.startswith("launch"):
@@ -210,7 +212,8 @@ def need_of_extra(name: str) -> str:
 def status_of_extra(text: str) -> int:
     """The status a conversation's own tool reports through its text: the tools answer in prose (or in
     memory's `{"error": ...}` payload): a refusal is read from its opening (422), the rest is a 200."""
-    if text.startswith(("task not started", "not proposed", "not drafted", '{"error"')):
+    refusals = ("task not started", "not proposed", "not drafted", "not created", "not edited", '{"error"')
+    if text.startswith(refusals):
         return 422
     return 200
 

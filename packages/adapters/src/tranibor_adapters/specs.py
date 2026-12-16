@@ -34,6 +34,19 @@ from .identity.entra import OPERATIONS_ENTRA as _OPERATIONS_ENTRA
 from .netops.cilium import CiliumNetwork as _CiliumNetwork
 from .netops.nginx import NginxConfig as _NginxConfig
 from .netops.pfsense import PfSenseFirewall as _PfSenseFirewall
+from .notices import ADDRESSES as _ADDRESSES
+from .notices import CHANNEL as _CHANNEL
+from .notices import EMAIL as _EMAIL
+from .notices import NOTHING as _NOTHING
+from .notices import NoticeSpec
+from .notify.slack import direct_messages as _slack_sender
+from .notify.slack import instance_of_config as _slack_instance
+from .notify.teams_bot import EGRESS as _TEAMS_BOT_EGRESS
+from .notify.teams_bot import KIND as _TEAMS_BOT_KIND
+from .notify.teams_bot import TYPE as _TEAMS_BOT_TYPE
+from .notify.teams_bot import check_config as _check_teams_bot
+from .notify.teams_bot import instance_of_config as _teams_instance
+from .notify.teams_package import teams_package as _teams_package
 from .registry import ConnectorTypeSpec, OperationSpec
 
 
@@ -101,9 +114,27 @@ def _check_token_url(url: Any) -> None:
         raise ConfigurationError("`token_url` must carry neither credentials nor a fragment")
 
 
+#: A tool argument's name: an identifier of at most 64 characters (S63-129, ADR 0284).
+CONFIRM_ARGUMENT_PATTERN = r"^[A-Za-z_][A-Za-z0-9_]{0,63}$"
+
+
+def _check_confirm_argument(name: Any) -> None:
+    """`confirm_argument`, when set: the name of the boolean argument the server's writes preview while it is
+    false and apply once it is true. The platform sets it, never the model (ADR 0284)."""
+    if name in (None, ""):
+        return
+    if not isinstance(name, str) or re.fullmatch(CONFIRM_ARGUMENT_PATTERN, name) is None:
+        raise ConfigurationError(
+            "`confirm_argument` is the name of a tool argument: an identifier of at most 64 characters"
+        )
+
+
 def _mcp_check(config: dict[str, Any]) -> None:
     """A direct MCP server's authentication: a known scheme, and for `oauth_client_credentials` a token
     endpoint and a client id (the secret is sealed, never in the configuration)."""
+    _check_confirm_argument(config.get("confirm_argument"))
+    if config.get("lists_per_person") is not None and not isinstance(config["lists_per_person"], bool):
+        raise ConfigurationError("`lists_per_person` is true or false")
     scheme = config.get("auth_scheme", "bearer")
     if scheme not in MCP_AUTH_SCHEMES:
         raise ConfigurationError(f"unknown MCP auth scheme `{scheme}`: one of {', '.join(MCP_AUTH_SCHEMES)}")
@@ -206,6 +237,12 @@ _OUTPOST_CONFIGURATION: dict[str, Any] = {
         },
     },
 }
+
+
+def _check_webhook(config: dict[str, Any]) -> None:
+    from .notify.webhook import check_config
+
+    check_config(config)
 
 
 def _mcp_outpost_check(config: dict[str, Any]) -> None:
@@ -405,12 +442,13 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
                 "repo": {
                     "type": "string",
                     "format": "github-repo",
-                    "description": "owner/repo, picked among the repositories the App can see",
+                    "description": "owner/repo, picked among the repositories the App can see; blank: the "
+                    "project's",
+                    "x-from-project": "delivery.repo.url",
                 },
                 "project_number": _INTEGER,
                 "org": _TEXT,
             },
-            ("repo",),
         ),
         ("webhook_secret",),
         github_repository="repo",
@@ -660,6 +698,31 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
         ),
         ("token",),
     ),
+    # An external index of documents that another system fills (ADR 0291): read with a `service` key, which
+    # may assert the principals of the person it reads for.
+    ("knowledge-index", "ecphoria"): ConnectorTypeSpec(
+        "Ecphoria (external knowledge index)",
+        ("knowledge-index",),
+        _object_schema(
+            {
+                "base_url": {
+                    "type": "string",
+                    "format": "uri",
+                    "description": "the address of the index's HTTP API, reachable from the platform's API "
+                    "(for example http://index.<namespace>.svc:8432); with https behind a private CA, the CA "
+                    "must be in the API's trust store",
+                },
+                "tenant": {
+                    **_TEXT,
+                    "description": "the index's tenant that holds the documents; empty: the key's own. The "
+                    "token below must be a key of role `service` of that tenant: it may read as any person, "
+                    "so it is a high-value secret, given to this connector alone",
+                },
+            },
+            ("base_url",),
+        ),
+        ("token",),
+    ),
     ("memory", "lexical"): ConnectorTypeSpec("lexical (fallback, no service)", ("memory",)),
     ("memory", "pgvector"): ConnectorTypeSpec(
         "pgvector (deprecated alias of lexical)", ("memory",), deprecated=True
@@ -906,9 +969,49 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
             ("signing_secret", "bot_token", "app_token"),
             egress=_chat_door_egress_of(source),
             check_config=_chat_door_check_of(source),
+            notifies=NoticeSpec(
+                "Slack",
+                "account:slack",
+                instance=_slack_instance,
+                needs="bot_token",
+                elsewhere=("mode", "signing_secret", "app_token"),
+                sender=_slack_sender,
+                place=_CHANNEL,
+                address=lambda target: str(target["channel"]),
+            ),
         )
         for source, display in (("slack", "Slack events (a member's mentions and messages reach them)"),)
     },
+    # The organisation's own Teams bot, which tells one member at a time (ADR 0246 §4). It sends only: no
+    # delivery from Teams is received through it, and an agent calls nothing.
+    (_TEAMS_BOT_KIND, _TEAMS_BOT_TYPE): ConnectorTypeSpec(
+        "Microsoft Teams bot (tells a member in person)",
+        (_TEAMS_BOT_KIND,),
+        _object_schema(
+            {
+                "app_id": {
+                    "type": "string",
+                    "description": "the bot's application (client) id, a GUID",
+                },
+                "tenant_id": {
+                    "type": "string",
+                    "description": "the directory (tenant) id of the organisation, a GUID",
+                },
+            },
+            ("app_id", "tenant_id"),
+        ),
+        ("client_secret",),
+        egress=lambda cfg: list(_TEAMS_BOT_EGRESS),
+        check_config=_check_teams_bot,
+        notifies=NoticeSpec(
+            "Microsoft Teams",
+            "account:entra",
+            instance=_teams_instance,
+            needs="client_secret",
+            package_name="tranibor-teams.zip",
+            package=_teams_package,
+        ),
+    ),
     # The business families (S20-04) have no real type yet: `demo` holds them in memory, each
     # process for itself: a demonstration, refused in staging and prod.
     ("mdm", "demo"): ConnectorTypeSpec(
@@ -1079,6 +1182,22 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
                     "type": "string",
                     "description": "the audience asked for, when the token endpoint needs one",
                 },
+                "confirm_argument": {
+                    "type": "string",
+                    "pattern": CONFIRM_ARGUMENT_PATTERN,
+                    "description": "the boolean argument this server's writes take to preview while it is "
+                    "false and apply when it is true (`confirm`): Ask then previews a write at the source "
+                    "and applies it once, when the person confirms. Declare it only when the server really "
+                    "applies nothing while it is false",
+                },
+                "lists_per_person": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "this server's `tools/list` differs by person (it hides the tools one "
+                    "may not use): Ask then lists it as each person and offers only what it lists for them, "
+                    "within the operations in force. Declare it only for such a server: it costs a listing "
+                    "per person",
+                },
                 "timeout_s": {"type": "number", "default": 30},
             },
             ("url",),
@@ -1124,8 +1243,9 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
     ("notify", "slack"): ConnectorTypeSpec(
         "Slack",
         ("notify",),
-        _object_schema({"channel": {"type": "string", "default": "#choregos"}, "public_url": _TEXT}),
+        _object_schema({"channel": _TEXT, "public_url": _TEXT}),
         ("webhook_url", "bot_token"),
+        notifies=NoticeSpec("Slack", place=_CHANNEL, address=lambda target: str(target["channel"])),
     ),
     # The URL is the credential: a sealed secret, never a configuration value. The host is not known
     # until it is resolved, so the organisation's list opens it when the first card is refused.
@@ -1135,6 +1255,19 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
         _object_schema({}),
         ("webhook_url",),
         egress=lambda cfg: [],
+        notifies=NoticeSpec(
+            "Microsoft Teams channel", needs="webhook_url", place=_NOTHING, address=lambda target: ""
+        ),
+    ),
+    # The URL is a setting, read by whoever reads the connector: the signature authenticates the call, so a
+    # URL that is itself a credential has no place here.
+    ("notify", "webhook"): ConnectorTypeSpec(
+        "Webhook (one signed JSON document)",
+        ("notify",),
+        _object_schema({"url": {"type": "string", "title": "URL", "format": "uri"}}, ("url",)),
+        ("signing_key",),
+        check_config=_check_webhook,
+        notifies=NoticeSpec("Webhook", needs="signing_key", place=_NOTHING, address=lambda target: ""),
     ),
     # SMTP does not go through the httpx egress guard: the spec declares its egress, and the
     # operator's network policy must open it.
@@ -1155,5 +1288,12 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
         ),
         ("password",),
         egress=lambda cfg: [(str(cfg["host"]), int(cfg.get("port", 587)))],
+        notifies=NoticeSpec(
+            "E-mail",
+            _EMAIL,
+            elsewhere=("to",),
+            place=_ADDRESSES,
+            address=lambda target: ",".join(target["to"]),
+        ),
     ),
 }

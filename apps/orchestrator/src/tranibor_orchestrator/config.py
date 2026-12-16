@@ -36,6 +36,12 @@ class OrchestratorSettings(BaseSettings):
     # message naming the URL. It had existed here from the start and was read nowhere: the
     # callbacks took `api_url`.
     internal_api_url: str = "http://localhost:8000"
+    #: Where a run placed on a person's own runner calls back (`TRANIBOR_RUNNER_API_URL`, ADR 0262 §12): a
+    #: run door, reached from that person's network. A hosted deployment that serves personal runners sets
+    #: it (the chart's `global.outposts.personalRunners`), so that the cluster's own address above stays what
+    #: the platform's pods call and is never offered to a laptop. Empty: the address above, which is right
+    #: where the two are one (a personal installation's `runs` network, ADR 0242).
+    runner_api_url: str = ""
     gateway_url: str = "http://localhost:4000"
     gateway_type: str = "litellm"
     #: The memory (Ecphoria). The chart has always passed it (`TRANIBOR_MEMORY_URL` of
@@ -104,6 +110,10 @@ class OrchestratorSettings(BaseSettings):
     #: Below this reservation (USD), a stage does not start: its key would be refused at its first
     #: model call (ADR 0047, S27-02). `TRANIBOR_MIN_RUN_RESERVATION_USD`.
     min_run_reservation_usd: float = Field(default=0.01, ge=0)
+    #: The most a retry may be reserved after the runner's guard stopped a stage that had done its work
+    #: (ADR 0287): the retry gets what a normal attempt of the stage is allotted, up to this. Once per stage
+    #: and work item. `TRANIBOR_GUARD_RETRY_RESERVE_MAX_USD`.
+    guard_retry_reserve_max_usd: float = Field(default=5.0, ge=0)
 
     #: The deployment's kill switch for context reduction (ADR 0055): `off` turns rtk and headroom
     #: off for every run, whatever a policy asks. `on` (the default) lets the policy decide, and a
@@ -139,6 +149,12 @@ class OrchestratorSettings(BaseSettings):
     def callback_url(self) -> str:
         """What the runner receives in `callbacks.api_url`, without the internal API suffix."""
         return (self.internal_api_url or self.api_url).rstrip("/").removesuffix("/api/v1/internal")
+
+    @property
+    def runner_callback_url(self) -> str:
+        """What a run placed on a person's runner receives in `callbacks.api_url`, without the internal API
+        suffix: the run door of `runner_api_url`, else `callback_url`."""
+        return self.runner_api_url.rstrip("/").removesuffix("/api/v1/internal") or self.callback_url
 
     @property
     def tools_sidecar_url(self) -> str:

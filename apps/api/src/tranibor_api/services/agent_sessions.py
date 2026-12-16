@@ -45,6 +45,7 @@ from ..config import get_settings
 from ..db.models import (
     AgentSessionEvent,
     AgentSessionRecord,
+    ConversationAction,
     GatewayKeyRow,
     ModelCatalogueRow,
     Organization,
@@ -638,7 +639,7 @@ async def respond(  # noqa: PLR0913 - the turn's terms, one by one
     from .conversation_toolset import turn_toolset
 
     messages = list(record.messages or [])
-    toolset = await turn_toolset(session, record, spec, project, messages)
+    toolset = await turn_toolset(session, record, spec, project, messages, by_index=True)
     tools, extras = toolset.tools, toolset.extras
     for text in inputs:
         messages.append({"role": "user", "content": text})
@@ -695,9 +696,12 @@ async def respond(  # noqa: PLR0913 - the turn's terms, one by one
         return parsed
 
     # S63-52: a conversation shows its work (steps, numbered sources, proposals) and journals it as labels.
-    observer = observing(record, session, extras, emit, wants, connector_tools=tools)
+    observer = observing(
+        record, session, extras, emit, wants, connector_tools=tools, connector_names=toolset.connector_names()
+    )
 
     dispatch = _dispatcher(session, record, project, toolset)
+    offered = toolset.loop_tools
 
     async def call_tool(name: str, arguments: dict[str, Any]) -> str:
         await cancel_if_requested(session, record)
@@ -729,11 +733,13 @@ async def respond(  # noqa: PLR0913 - the turn's terms, one by one
                     max_output_tokens=getattr(runtime, "max_output_tokens", None),
                     tool_choice=getattr(runtime, "tool_choice", "auto"),
                     response_format=getattr(runtime, "response_format", "text"),
+                    # ADR 0283: the next turn sends this history again, up to the focus card.
+                    cache_history=True,
                 ),
                 messages,
-                toolset.loop_tools,
+                offered,
                 complete,
-                call_tool,
+                toolset.loading(session, record, offered, call_tool),
                 on_event=on_event,
                 on_call=meter.observe,
             )
@@ -812,7 +818,7 @@ async def _book_the_response(
         # its turn; the next turn is reserved from what is left of the conversation's cap.)
         await close_session(session, record, reason="budget_exceeded")
     await release_connection(session)
-    return AgentResponse(
+    booked = AgentResponse(
         id=response_id,
         session_id=record.id,
         status=status,
@@ -821,10 +827,12 @@ async def _book_the_response(
         usage=usage,
         error=error,
     )
+    booked.measured.update(outcome.usage if outcome else {})  # for the settlement (ADR 0289)
+    return booked
 
 
 def tool_parameters(tool: BrokerTool) -> dict[str, Any]:
-    schema = tool.announcement().get("inputSchema")
+    schema = tool.announcement(keep_confirm=True).get("inputSchema")
     return dict(schema) if isinstance(schema, dict) else {"type": "object", "properties": {}}
 
 
@@ -1188,7 +1196,14 @@ async def journal(
     )
     await session.flush()
     if type_ == "action.proposed":  # every proposal, whichever tool made it, is shown (S63-52)
-        note_proposal(str(payload.get("action_id") or ""), str(payload.get("summary") or ""))
+        from .action_preview import summary_phrase_of
+
+        proposed = await session.get(ConversationAction, str(payload.get("action_id") or ""))
+        note_proposal(
+            str(payload.get("action_id") or ""),
+            str(payload.get("summary") or ""),
+            summary_phrase_of(proposed) if proposed is not None else None,
+        )
 
 
 async def _calls_so_far(session: AsyncSession, record: AgentSessionRecord) -> int:

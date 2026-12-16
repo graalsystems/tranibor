@@ -5,6 +5,7 @@
  * Two modes: `live` (the real API, relayed by Next) and `mock` (local fixtures, so that the front
  * end moves on without the API: `NEXT_PUBLIC_API_MODE=mock`).
  */
+import type { ExportFormat } from "./artifacts";
 import { type CliManifest, MANIFEST_PATH } from "./cli-download";
 import { clearEmbedToken, embedHeaders, isFrameSession } from "./embed-token";
 import { asksForOwnerTicket } from "./owner-sign-in";
@@ -116,6 +117,7 @@ import type {
   SkillVersion,
   AskConnector,
   AskConnectorList,
+  AskConnectorOffer,
   AskKnowledge,
   KnowledgeBase,
   KnowledgeDistillEstimate,
@@ -151,6 +153,8 @@ import type {
   VapidPublicKey,
   Artifact,
   ArtifactRef,
+  MyArtifactShare,
+  WorkItemArtifactPage,
   AdminSection,
   AuditEntryDetail,
   AuditPage,
@@ -185,12 +189,24 @@ import type {
   ConnectorMemberSecrets,
   MyConnectorSecretField,
   MyConnectorSecretList,
+  LentSubscriptionChoice,
+  MyLentSubscription,
+  MyLentSubscriptionList,
   EventProposal,
   EventRule,
   EventRuleCreate,
   EventRuleList,
   NoticeChannels,
   NoticeChannelsPut,
+  NoticeConnectors,
+  NoticeDestinationTest,
+  NoticeOptions,
+  NoticeRecordList,
+  NoticeSigningKey,
+  OrgNoticeRules,
+  OrgNoticeRulesPut,
+  NoticeConnectorsPut,
+  NoticeConnectorTest,
   Avatar,
   MemberProfile,
   Org,
@@ -252,7 +268,7 @@ import type {
   WorkflowAgentPage,
   WorkflowDefPage,
   WorkflowSummaryPage,
-  ArtifactPage,
+  ArtifactPageAddress,
   HandOffPage,
   RunEventPage,
   RunPage,
@@ -354,6 +370,14 @@ export const API_BASE = "/api/v1";
 /** Where the bytes of one revision (`name@version`) are downloaded: the content route, digest checked by the API. */
 export function artifactDownloadUrl(id: string, ref: string): string {
   return `${API_BASE}/work-items/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(ref)}/content?download=true`;
+}
+/**
+ * Where a Markdown revision (`name@version`) of a work item is exported to a file (S95-13, ADR 0295 §4): a docx,
+ * a pptx or an xlsx the API lays out on demand, under the rights of the revision's content. A plain link: the
+ * browser downloads the API's answer as served.
+ */
+export function artifactExportUrl(id: string, ref: string, format: ExportFormat): string {
+  return `${API_BASE}/work-items/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(ref)}/export?format=${format}`;
 }
 /**
  * Where an agent's definition is exported (ADR 0249, S90-22): the document (`json`, `yaml`) or the sheet
@@ -481,6 +505,9 @@ export type Problem = {
   /** The connector whose lookup token was sent or could not be read (`forge_private`,
    * `forge_lookup_token_unusable`). */
   connector?: string;
+  /** Why the API refused: `identity_not_enforced` (S63-131, ADR 0286) says which probe the server failed
+   * (`unauthenticated_listing`, `forged_token_accepted`, `foreign_audience_accepted`). */
+  reason?: string;
 };
 
 export class ApiError extends Error {
@@ -643,7 +670,12 @@ async function artifactContent(id: string, ref: string): Promise<Blob> {
     const { mockArtifactContent } = await import("@/mocks/data");
     return mockArtifactContent(id, ref);
   }
-  const response = await fetch(`${API_BASE}/work-items/${id}/artifacts/${encodeURIComponent(ref)}/content`, {
+  return fileAt(`/work-items/${id}/artifacts/${encodeURIComponent(ref)}/content`);
+}
+
+/** The bytes the API serves at `path`, for a viewer and a download; a refusal is an `ApiError`. */
+export async function fileAt(path: string): Promise<Blob> {
+  const response = await fetch(`${API_BASE}${path}`, {
     credentials: "include",
     cache: "no-store",
   });
@@ -1201,9 +1233,14 @@ export const api = {
   askKnowledge: (org: string) => request<AskKnowledge>(`/orgs/${org}/ask/knowledge`),
   /** The MCP servers Ask can use (S63-118, ADR 0277): administrators only; every connector, why one cannot be opened. */
   askConnectors: (org: string) => request<AskConnectorList>(`/orgs/${org}/ask/connectors`),
-  /** Opens a connector to Ask (idempotent): every member's discussion is offered its reads, each as the person. */
-  offerAskConnector: (org: string, name: string) =>
-    request<AskConnector>(`/orgs/${org}/ask/connectors/${encodeURIComponent(name)}`, { method: "PUT" }),
+  /** Opens a connector to Ask (idempotent): every member's discussion is offered its operations, each as the
+   * person. Its server is asked first whether it enforces identity (422 `identity_not_enforced`, 502
+   * `probe_failed`); the body is the audited override for a server that lists publicly (ADR 0286). */
+  offerAskConnector: (org: string, name: string, body?: AskConnectorOffer) =>
+    request<AskConnector>(`/orgs/${org}/ask/connectors/${encodeURIComponent(name)}`, {
+      method: "PUT",
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    }),
   /** Closes it to Ask again (idempotent, 204). */
   withdrawAskConnector: (org: string, name: string) =>
     request<void>(`/orgs/${org}/ask/connectors/${encodeURIComponent(name)}`, { method: "DELETE" }),
@@ -1329,6 +1366,29 @@ export const api = {
   deleteMyConnectorSecret: (connector: string, field: string, org: string) =>
     request<void>(
       `/me/connector-secrets/${encodeURIComponent(connector)}/${encodeURIComponent(field)}?org=${encodeURIComponent(org)}`,
+      { method: "DELETE" },
+    ),
+  /**
+   * Whether I lent my own model subscription to the platform's executors in this organisation, per provider
+   * (ADR 0297): never a value. 404 where the deployment does not serve it, which is all the console knows of
+   * the setting. Lending is my own gesture, in a session younger than 15 minutes (401 `step_up_required`).
+   */
+  myLentSubscriptions: (org: string) =>
+    request<MyLentSubscriptionList>(`/me/lent-subscriptions?org=${encodeURIComponent(org)}`),
+  lendMySubscription: (provider: string, org: string, value: string, choice?: LentSubscriptionChoice) =>
+    request<MyLentSubscription>(
+      `/me/lent-subscriptions/${encodeURIComponent(provider)}?org=${encodeURIComponent(org)}`,
+      { method: "PUT", body: JSON.stringify({ value, choice }) },
+    ),
+  /** Where it serves and what follows a stop (ADR 0303), without giving the token again. */
+  chooseMyLentSubscription: (provider: string, org: string, choice: LentSubscriptionChoice) =>
+    request<MyLentSubscription>(
+      `/me/lent-subscriptions/${encodeURIComponent(provider)}?org=${encodeURIComponent(org)}`,
+      { method: "PATCH", body: JSON.stringify(choice) },
+    ),
+  withdrawMySubscription: (provider: string, org: string) =>
+    request<void>(
+      `/me/lent-subscriptions/${encodeURIComponent(provider)}?org=${encodeURIComponent(org)}`,
       { method: "DELETE" },
     ),
   /** Who has set which member secret of a connector, for its administrator: never a value. */
@@ -1552,6 +1612,52 @@ export const api = {
   /** Writes the whole order: distinct channels, first to try first, possibly none. */
   putMyNoticeChannels: (body: NoticeChannelsPut) =>
     request<NoticeChannels>("/me/notice-channels", { method: "PUT", body: JSON.stringify(body) }),
+  /** The connectors through which the organisation tells its members (ADR 0294 §2): its administrator's. */
+  noticeConnectorPackage: async (org: string, connector: string): Promise<Blob> =>
+    IS_MOCK
+      ? new Blob([], { type: "application/zip" })
+      : fileAt(`/orgs/${encodeURIComponent(org)}/notice-connectors/${encodeURIComponent(connector)}/package`),
+  noticeConnectors: (org: string) => request<NoticeConnectors>(`/orgs/${encodeURIComponent(org)}/notice-connectors`),
+  /** Names them, whole: a channel left out is no longer offered to the members. */
+  putNoticeConnectors: (org: string, body: NoticeConnectorsPut) =>
+    request<NoticeConnectors>(`/orgs/${encodeURIComponent(org)}/notice-connectors`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  /** Sends one test notice to the caller, and to nobody else. */
+  testNoticeConnector: (org: string, connector: string) =>
+    request<NoticeConnectorTest>(`/orgs/${encodeURIComponent(org)}/notice-connectors/${encodeURIComponent(connector)}/test`, {
+      method: "POST",
+    }),
+  /** What a project's destinations and rules may name: events, and connectors with the schema of their target. */
+  noticeOptions: (project: string) => request<NoticeOptions>(`/projects/${qualify(project)}/notice-options`),
+  /** A project's last notices, newest first, and what became of each (ADR 0294 §8). */
+  projectNotices: (project: string) => request<NoticeRecordList>(`/projects/${qualify(project)}/notices`),
+  /** Sends one test notice to a destination as it is saved. */
+  testNoticeDestination: (project: string, destination: string) =>
+    request<NoticeDestinationTest>(
+      `/projects/${qualify(project)}/notice-destinations/${encodeURIComponent(destination)}/test`,
+      { method: "POST" },
+    ),
+  /** A new key for a project's own webhook, shown by this answer alone. */
+  mintNoticeSigningKey: (project: string, destination: string) =>
+    request<NoticeSigningKey>(
+      `/projects/${qualify(project)}/notice-destinations/${encodeURIComponent(destination)}/signing-key`,
+      { method: "POST" },
+    ),
+  /** Where the organisation's own events go: its administrator's. */
+  orgNoticeRules: (org: string) => request<OrgNoticeRules>(`/orgs/${encodeURIComponent(org)}/notice-rules`),
+  putOrgNoticeRules: (org: string, body: OrgNoticeRulesPut) =>
+    request<OrgNoticeRules>(`/orgs/${encodeURIComponent(org)}/notice-rules`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  orgNotices: (org: string) => request<NoticeRecordList>(`/orgs/${encodeURIComponent(org)}/notices`),
+  testOrgNoticeDestination: (org: string, destination: string) =>
+    request<NoticeDestinationTest>(
+      `/orgs/${encodeURIComponent(org)}/notice-destinations/${encodeURIComponent(destination)}/test`,
+      { method: "POST" },
+    ),
   /** The caller's own runners, one per organisation at most (ADR 0262 §1, S89-54): names and counts, never a credential. */
   myRunners: () => request<PersonalRunnerList>("/me/runners"),
   /** The caller's event rules in an organisation, in the order they are tried (S89-66, ADR 0273 §9). */
@@ -2000,9 +2106,27 @@ export const api = {
     everyRow((cursor) => request<HandOffPage>(`/work-items/${id}/hand-offs${pageQuery({ cursor, limit: 200 })}`)),
   /** Every revision of every artifact of a work item (ADR 0049), every page: they are grouped by name. */
   artifacts: (id: string): Promise<Artifact[]> =>
-    everyRow((cursor) => request<ArtifactPage>(`/work-items/${id}/artifacts${pageQuery({ cursor, limit: 200 })}`)),
+    everyRow((cursor) => request<WorkItemArtifactPage>(`/work-items/${id}/artifacts${pageQuery({ cursor, limit: 200 })}`)),
+  /**
+   * The outputs of a work item the caller shares (S95-11), one each, never that someone else shares one; with the
+   * organisation of the work item, which may not be the one in view. Read from the same pages as the revisions, and
+   * an output whose revisions span two pages is on both.
+   */
+  artifactShares: async (id: string): Promise<{ org: string | undefined; shares: MyArtifactShare[] }> => {
+    let org: string | undefined;
+    const shares = await everyRow((cursor) =>
+      request<WorkItemArtifactPage>(`/work-items/${id}/artifacts${pageQuery({ cursor, limit: 200 })}`).then((page) => {
+        org = page.org;
+        return { items: page.my_shares ?? [], meta: page.meta };
+      }),
+    );
+    return { org, shares: [...new Map(shares.map((share) => [share.artifact_id, share])).values()] };
+  },
   /** The bytes of one revision (`name@version`), digest checked by the API; a refusal is an `ApiError`. */
   artifactContent: (id: string, ref: string) => artifactContent(id, ref),
+  /** Where the console frames an output that is a page or a diagram, for five minutes (S95-15, ADR 0301 point 6). */
+  openArtifactPage: (id: string, ref: string) =>
+    request<ArtifactPageAddress>(`/work-items/${id}/artifacts/${encodeURIComponent(ref)}/page`, { method: "POST" }),
   /** The ticket's journey in ITS workflow, in one read: what the animated map draws (S22-01). */
   journey: (id: string) => request<WorkItemJourney>(`/work-items/${id}/journey`),
   decide: (id: string, body: unknown) =>

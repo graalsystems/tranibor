@@ -131,7 +131,41 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // and a page per plugin, the Identity page's summaries, the audit log's entry page and its renderers by action
 // (#2951, #2953, #2954), and Ask's sources (the composer chip, the admin and member tables, #2959), with their
 // English and French messages: the build measures 3904 kB with main at 663bb861f. No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4000);
+// 2026-12-12 (T-1, the console on the graal design system): 4000 -> 4050 kB. Main measures 3904 kB; the build on
+// `@graalsystems/*` measures 4018 kB, 114 kB more. All of it is `toCss` and `normaliseLegacy` of `@graalsystems/theme`, which
+// the browser runs when an organisation's theme replaces the instance's (`lib/served-theme.ts`): they pull in the
+// colour science of `@graalsystems/tokens` (the oklch conversions, the derivation formulas and the default colours) in
+// one 96 kB chunk. The stylesheet is not counted here, and `geist` (CSS and fonts) left the JS for `@graalsystems/fonts`.
+// 2026-12-13 (T-1 merged with main at 9cf0639f1): 4050 -> 4075 kB. Main went from 3904 to 3997 kB (S93's external
+// index screens, #3085, among others), 3 kB under its own budget; with the design system the build measures
+// 4053 kB. No new dependency in this merge.
+// 2026-12-13 (S63-136): 4000 -> 4025 kB. Main sits on the 4000 kB line; a connector's name and link (the link
+// component, the "Rename or link" form) and their messages bring the build to 4002 kB. No new dependency.
+// 2026-12-13 (org-notice-channels, ADR 0246's amendment): still 4025 kB. Administration > Notifications (one card
+// per channel, its set-up form, its test) and its English and French messages: the build measures 4008 kB. No new
+// dependency.
+// 2026-12-13 (S94-05): 4025 -> 4040 kB. 4030 measured: the editor of a project's and an organisation's notices
+// (destinations, rules, a test) and their history, 21 kB for the two pages that share them.
+// 2026-12-14 (T-1 merged with main at 342c165ca): 4075 -> 4110 kB. Main's own budget went to 4040 kB for the notices
+// (S94-05); with the design system's `toCss` and colour science (about 60 kB) the build measures 4096 kB. No new
+// dependency in this merge.
+// 2026-12-14 (S89-91, ADR 0297): 4040 -> 4060 kB. 4045 measured: My account's My subscription card (the card, its
+// read per organisation, three client operations, its English and French messages), 5 kB. No new dependency; loading
+// it on demand would not lower a total that counts every chunk.
+// 2026-12-14 (T-1 merged with main at d2abc7602): 4110 -> 4130 kB, the 20 kB main added to its own budget above. The
+// build measures 4109 kB: the subscription card and the connector's repository screens came with main. No new
+// dependency in this merge.
+// 2026-12-14 (S95-03, ADR 0293 and 0295): 4130 -> 4150 kB. 4129 measured on the merge with main: the artifact cards
+// and the preview panel of Ask, on the viewers already shipped, with their messages. No new dependency.
+// 2026-12-14 (S95-07, ADR 0295 §7 to §11): 4150 -> 4195 kB. 4173 measured on the merge with main: the share dialog (on
+// the pickers every form uses), the artifact's own page, what is shared with the person, the organisation's sharing
+// card and their English and French messages, 32 kB when they were written. No new dependency.
+// 2026-12-15 (S95-15, ADR 0301): 4195 -> 4220 kB. 4202 measured on S95-16 at 4182: the page's frame, the keyboard's
+// guard (`lib/kept-focus.ts`), the organisation's setting and their English and French messages. No new dependency:
+// the two drawing libraries are not here, see below.
+// 2026-12-15 (S89-93, ADR 0303): 4220 -> 4240 kB. 4222 measured on the merge with main: where a person's AI account
+// serves, the organisation's switch for it and their English and French messages. No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4240);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {
@@ -150,7 +184,14 @@ for (const path of files(CHUNKS)) {
   if (kb > biggest.kb) biggest = { path, kb };
 }
 console.log(`JS chunks: ${total.toFixed(0)} kB in total (budget ${TOTAL_MAX_KB}), the biggest ${biggest.kb.toFixed(0)} kB (budget ${CHUNK_MAX_KB}) — ${biggest.path.replace(process.cwd() + "/", "")}`);
+// S95-15 (ADR 0301 points 8 and 10): the drawing libraries of a page are not the console's JavaScript. The content
+// host serves them, on another site, to the page that names one and to a diagram; they are counted apart, as they
+// are committed (`manifest.json`, whose digests the API's tests hold), and none of them may be in a chunk above.
+const LIBS = join(process.cwd(), "../api/src/tranibor_api/content/libs");
+const libraries = readdirSync(LIBS).filter((name) => name.endsWith(".js"));
+for (const name of libraries) console.log(`Library of a page, counted apart: ${(statSync(join(LIBS, name)).size / 1024).toFixed(0)} kB — ${name}`);
 let failed = false;
+if (libraries.length === 0) { console.error(`no library found in ${LIBS}`); failed = true; }
 if (total > TOTAL_MAX_KB) { console.error(`budget exceeded: ${total.toFixed(0)} kB > ${TOTAL_MAX_KB} kB`); failed = true; }
 if (biggest.kb > CHUNK_MAX_KB) { console.error(`chunk too big: ${biggest.kb.toFixed(0)} kB > ${CHUNK_MAX_KB} kB`); failed = true; }
 process.exit(failed ? 1 : 0);

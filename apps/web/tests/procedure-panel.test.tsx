@@ -2,11 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProcedurePanel } from "@/components/procedures/procedure-panel";
+import { ConnectorForm } from "@/components/project-settings/connector-form";
 import { api } from "@/lib/api";
-import { connectorTargets, markSeen, presetOfMcpUrl, hostOf, wasSeen } from "@/lib/procedures";
+import { connectorTargets, markSeen, presetOfMcpUrl, hostOf, wasSeen, withFieldHelp } from "@/lib/procedures";
 import { installedPlugins, serverConnectorOf } from "@/mocks/plugins";
 import { proceduresApi } from "@/mocks/procedures";
-import type { Procedure } from "@/lib/types";
+import type { ConnectorType, Procedure } from "@/lib/types";
 
 vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
@@ -186,6 +187,51 @@ describe("the setup procedure panel (S39-23b)", () => {
     expect(await screen.findByTestId("procedure-panel")).toBeInTheDocument();
     spy.mockRestore();
     set.mockRestore();
+  });
+});
+
+describe("the panel's documentation page and the form's own help (S58-27)", () => {
+  it("links the page of the documentation site, in a new tab", async () => {
+    view(<ProcedurePanel target="connector:cd/argocd" />);
+    const link = await screen.findByTestId("procedure-docs");
+    expect(link.getAttribute("href")).toMatch(/^https:\/\/.+\/connectors\/cd\/argocd$/);
+    expect(link).toHaveAttribute("target", "_blank");
+  });
+
+  it("links nothing for a procedure the site does not publish", async () => {
+    view(<ProcedurePanel target={connectorTargets(serverConnectorOf("servicenow", "0.1.0", "servicenow"))} />);
+    await screen.findByTestId("procedure-panel");
+    expect(screen.queryByTestId("procedure-docs")).toBeNull();
+  });
+
+  it("says under each field of the connector, secrets included, what to put in it", async () => {
+    const type = {
+      kind: "cd",
+      type: "argocd",
+      display: "Argo CD",
+      available: true,
+      config_schema: { type: "object", properties: { base_url: { type: "string" }, app_pattern: { type: "string", description: "its own sentence" } } },
+      capabilities: [],
+      secret_fields: ["token"],
+      pooled_fields: [],
+    } as unknown as ConnectorType;
+    markSeen("connector.cd.argocd");
+    const nothing = async () => undefined;
+    view(<ConnectorForm types={[type]} onSave={nothing} onSecret={nothing} onClearSecret={nothing} />);
+    const help = (proceduresApi("GET", "/procedures/connector.cd.argocd") as Procedure).fields;
+    expect(await screen.findByText(help.base_url!)).toBeInTheDocument();
+    expect(screen.getByText(help.token!)).toBeInTheDocument();
+    expect(screen.getByText("its own sentence")).toBeInTheDocument();
+    expect(screen.queryByText(help.app_pattern!)).toBeNull();
+  });
+
+  it("leaves a field that already explains itself, and one the procedure does not name", () => {
+    const schema = { properties: { a: { type: "string" }, b: { type: "string", description: "mine" }, c: { type: "string", "x-help": "mine" }, d: { type: "string" } } };
+    const out = withFieldHelp(schema as never, { a: "yours", b: "yours", c: "yours" }).properties as Record<string, Record<string, unknown>>;
+    expect(out.a!["x-help"]).toBe("yours");
+    expect(out.b).toEqual(schema.properties.b);
+    expect(out.c).toEqual(schema.properties.c);
+    expect(out.d).toEqual(schema.properties.d);
   });
 });
 

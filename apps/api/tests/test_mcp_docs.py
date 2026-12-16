@@ -12,9 +12,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from httpx import AsyncClient, Response
+from httpx import AsyncClient
 
 from .conftest import SUITE_ON_POSTGRES, login
+from .kits.mcp_docs import rpc as _rpc
+from .kits.mcp_docs import token as _token
 
 ADMIN = "admin@northwind.dev"
 BASE = "https://docs.example.test/choregos"
@@ -82,26 +84,6 @@ def docs_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, app: Any) -> Path:
     monkeypatch.setenv("TRANIBOR_DOCS_URL", BASE)
     reset_settings_cache()
     return site
-
-
-async def _token(client: AsyncClient, *scopes: str, project: str | None = None) -> str:
-    body: dict[str, Any] = {"name": "claude-code", "scopes": list(scopes)}
-    if project:
-        body["project"] = project
-    created = await client.post("/api/v1/me/tokens", json=body)
-    assert created.status_code == 201, created.text
-    token = str(created.json()["token"])
-    client.cookies.clear()
-    return token
-
-
-async def _rpc(
-    client: AsyncClient, token: str, method: str, params: dict[str, Any] | None = None, path: str = "/mcp"
-) -> Response:
-    message: dict[str, Any] = {"jsonrpc": "2.0", "id": 1, "method": method}
-    if params is not None:
-        message["params"] = params
-    return await client.post(path, json=message, headers={"Authorization": f"Bearer {token}"})
 
 
 async def _tool(client: AsyncClient, token: str, name: str, **arguments: Any) -> dict[str, Any]:

@@ -27,10 +27,14 @@ without one.
 The field at the top of every page (**Search or ask…**), **Ctrl+K** (**Cmd+K** on a Mac) or **/** outside a
 text field open the search: a large box over the page, which does not move under it. Typing finds, grouped
 by kind, the console's pages (and the administration's, for an organisation administrator) and what the
-organisation holds that you may open: projects, work items, agents, assistants, workflows, skills, knowledge
-bases, connectors and MCP servers, and members for those who read the members list. Each kind follows the
-rule of its own list: the search never shows what the list would not (ADR 0266). The match is on names,
-keys and titles; a document's content is what **Ask** and the knowledge search answer.
+organisation holds that you may open: projects, work items, your artifacts, agents, assistants, workflows,
+skills, knowledge bases, connectors and MCP servers, and members for those who read the members list. Each
+kind follows the rule of its own list: the search never shows what the list would not (ADR 0266). The match is
+on names, keys and titles; a document's content is what **Ask** and the knowledge search answer.
+
+The artifacts found are those of your **Artifacts** page: the ones you kept, by their title, and the ones
+shared with you, by the title they were published under, with the name of who shared them. Nobody finds an
+artifact that is neither theirs nor shared with them, an administrator included.
 
 **↑** and **↓** move, **Enter** opens the result, **Esc** closes. The first line, *Ask the assistant: "…"*,
 opens a new discussion about the page you are on with your words as its first question (**Ctrl+Enter**
@@ -612,7 +616,8 @@ transition that declares no `outputs:`. If you mean it, say so: `params: { allow
 
 **What the platform does is written, not named.** A system transition says what the platform does
 when it takes it — `does: open_pr` opens the ticket's pull request, `does: merge_pr` merges it — and
-a production state says so — `production: true`, reachable only through a release train:
+a production state says so — `production: true`, reachable only by a governed action whose `approval` is
+written in the workflow ([Deploy with Argo CD](#deploy-with-argo-cd)), or through a release train (deprecated):
 
 ```yaml
 states:
@@ -907,7 +912,7 @@ same way. A ticket of one repository merges exactly as before.
    "CI failure in `platform-agents`" and sends the ticket back to verification; once green, the change set
    merges in order, `platform-agents` first and `platform` last, each at the commit its gates judged.
 5. Each pull request's merge webhook reaches the ticket; `scm.pr.merged` is delivered once for the whole
-   change set, and the release train takes the ticket to production.
+   change set, and the ticket ends merged.
 
 Had the forge refused the primary's merge, `platform-agents` would stay merged, the change set would read
 `partially_merged`, and the ticket would wait for a person with a message naming both. The test
@@ -915,11 +920,14 @@ Had the forge refused the primary's merge, `platform-agents` would stay merged, 
 memory, with the real interpreter and the real runner. What it does not play: the network between the
 runner and GitHub (each URL is mapped to a local bare repository, and no token is minted), the runner's
 HTTP calls to the API (an in-memory client stands in), the forge (`FakeScm`, onto which each push is
-mirrored at the commit the runner made), the release train (Argo's `cd.rollout.completed` is signalled),
-and the refine and verify agents (scripted).
+mirrored at the commit the runner made), and the refine and verify agents (scripted).
 
 A project may hold several repositories, whatever its first one is: the *New project* wizard asks for the
 primary and lets you add the others (a name each, defaulting to the URL's last segment; names and URLs unique).
+Where the deployment has a GitHub App, both are picked among the repositories it sees, and the form offers to
+install the App on another account; the project is then created with its GitHub source code connector, tested on
+each repository (ADR 0298). Otherwise their full URL is entered, whatever
+the forge (a short `owner/repo` is refused: it does not say which one), and the connector is set in *Settings, Connections*.
 To narrow one ticket to some of the repositories, give `fields.repository` when filing it, `PATCH` it, or
 label the tracker issue `repository:<name>`: the ticket's page shows its scope ("All 3 repositories") and its
 change set, and has no repository picker (ADR 0275 §10). A webhook from any of the
@@ -1052,7 +1060,8 @@ curl         $API/projects/acme:hr/workflows                                    
   or running an agent answers `409`: pause it, let the run finish, then migrate. A parked or
   paused item moves at once, its pin follows the new version, and its timeline shows
   `workitem.migrated`; if its state changed in between, the migration is refused
-  (`workitem.migration_refused`) and the item carries on, on its own version.
+  (`workitem.migration_refused`) and the item carries on, on its own version. An item nobody
+  started yet moves the same way, under the same checks, and stays unstarted: no agent runs.
 
 ### The workflow catalogue
 
@@ -1068,12 +1077,12 @@ catalogue (the `software-delivery` plugin the platform ships), installed on adop
 
 | Workflow | For | Human decisions | Production |
 |---|---|---|---|
-| `dev-feature` | a feature, end to end: specification, plan, implementation, tests, documentation, code and security reviews, release notes | specification (`product-owners`), pull request (`maintainers`), production (`release-captains`) | staging, then production by the release train, checked by an agent |
-| `dev-fix` | a small, low-risk bug fix | none unless something goes wrong | release train, checked by an agent |
-| `hotfix` | an urgent production fix | pull request (`maintainers`, 2 h), production (`release-captains`, 1 h) | release train, checked by an agent |
-| `refactoring` | technical debt without behaviour change: plan, QA with mutation testing | pull request (`maintainers`) | release train, checked by an agent |
-| `dependency-upgrade` | newer versions of dependencies, with a supply-chain scan that must approve | pull request (`maintainers`) | release train, checked by an agent |
-| `vulnerability-fix` | a CVE, a secret, an exploitable flaw: supply-chain scan and security review both approve | pull request (`maintainers`), production (`release-captains`) | release train, checked by an agent |
+| `dev-feature` | a feature, end to end: specification, plan, implementation, tests, documentation, code and security reviews, release notes | specification (`product-owners`), pull request (`maintainers`), when to deploy (`release-captains`), the deployment's plan (`approver`) | [Argo CD](#deploy-with-argo-cd), checked by an agent |
+| `dev-fix` | a small, low-risk bug fix | none unless something goes wrong | — (merged) |
+| `hotfix` | an urgent production fix | pull request (`maintainers`, 2 h), when to deploy (`release-captains`, 1 h), the deployment's plan (`approver`) | [Argo CD](#deploy-with-argo-cd), checked by an agent |
+| `refactoring` | technical debt without behaviour change: plan, QA with mutation testing | pull request (`maintainers`) | — (merged) |
+| `dependency-upgrade` | newer versions of dependencies, with a supply-chain scan that must approve | pull request (`maintainers`) | — (merged) |
+| `vulnerability-fix` | a CVE, a secret, an exploitable flaw: supply-chain scan and security review both approve | pull request (`maintainers`), when to deploy (`release-captains`), the deployment's plan (`approver`) | [Argo CD](#deploy-with-argo-cd), checked by an agent |
 | `code-audit` | architecture, quality, tests, debt and risks, with evidence; read-only | acceptance (`product-owners`) | — |
 | `security-audit` | scanners interpreted, code security review, licences and personal data; read-only | acceptance (`security`) | — |
 | `ux-audit` | screens or a journey against the design system and WCAG; read-only | acceptance (`product-owners`) | — |
@@ -1082,8 +1091,9 @@ catalogue (the `software-delivery` plugin the platform ships), installed on adop
 | `spike` | a question answered with options and evidence; read-only | acceptance (`product-owners`) | — |
 | `incident-postmortem` | timeline, root causes and actions, blameless; read-only | acceptance (`maintainers`) | — |
 
-`default-simple`, `full-auto`, `advanced`, `default-request`, `blank` and `decision-triage` stay
-as they were. A group may name the project (`{project}-maintainers`, S59-01): an organisation that
+`default-simple` and `full-auto` end at the merge; `advanced` deploys with Argo CD, like `dev-feature`. A workflow
+that ends at the merge deploys once you add [Deploy with Argo CD](#deploy-with-argo-cd) after it. No shipped
+workflow takes a release train any more ([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md)). A group may name the project (`{project}-maintainers`, S59-01): an organisation that
 shares one of these with its own groups serves every project with its own people.
 
 ```bash
@@ -1321,6 +1331,14 @@ value written in `outputs` under the same name does not stand for it. The types 
 `gif`, `webp`, `svg`, `mp4`, `webm`, `file`, `diff`, `keyvalue`, `level` and `metric`; the validator
 refuses an unknown type, a type for an output `outputs:` does not declare, and a name that cannot be a
 file name. A `level` or a `metric` is declared in `artifacts:`, below, which holds its scale or its unit.
+
+**Publish an output to an audience** ([ADR 0295](adr/0295-an-artifact-belongs-to-a-work-item-or-to-a-person-keeps-its-source-and-is-shared-by-grant.md) §14).
+`publish: { report: { to: [project, organisation, { group: finance-readers }] } }` on a transition shares the
+output once the step is accepted, or, on a person's transition, once they approved. It is a by-hand share made by
+the workflow in a person's name, so whoever publishes the workflow names only audiences they could share with
+themselves (422 `publish.*`; a machine account and a template name only `project`), and each step asks again for
+the person it acts for. What is not published, and why, is on the ticket's timeline and in the event
+`tranibor.workitem.output_not_published`; it never fails the step. [Every rule](site/reference/workflow-yaml.md#publish).
 
 **What a value is, and where it is seen** ([ADR 0129](adr/0129-an-artifact-says-how-it-is-shown.md)).
 A workflow's top-level `artifacts:` block says, once per output name, what a value is and where it
@@ -2711,6 +2729,21 @@ curl -X POST $API/orgs/acme/knowledge/architecture/documents -F file=@zoning-pri
 50 by default), `?cursor=` (the `meta.next_cursor` of the page before), `?q=` (a part of the slug or the name) and
 `?scope=org|projects|groups`. `GET /orgs/{org}/skills` pages the same way (`?q=` on the slug or the description).
 
+**Ceilings, language and the way out** (S93-04). A base holds at most `TRANIBOR_KNOWLEDGE_MAX_DOCUMENTS`
+documents (5000 by default; it was 500): the upload that would pass it is a 409 and a source's sync keeps
+the documents it has and says why it stopped. A Confluence source keeps at most
+`TRANIBOR_KNOWLEDGE_CONFLUENCE_MAX_PAGES` pages per sync (5000) and a Microsoft Graph drive follows at most
+`TRANIBOR_KNOWLEDGE_GRAPH_MAX_DELTA_PAGES` delta pages per sync (200, then resumes where it stopped).
+Every refusal names the limit, the setting that moves it and, beyond it, the external index
+(`index_backend: external`, ADR 0291). A base has a search `language` (`simple` by default, or `french`,
+`english`, `german`, `spanish`, `italian`, `dutch`, `portuguese`; built-in bases only): a word is also
+found by its stem and still verbatim; changing it refills the stems of the documents already indexed, in the
+background, without cutting or embedding them again. On PostgreSQL the stems come from PostgreSQL's own
+text-search configuration of the language, kept in a second column, `search_tsv_lang`, and the text is
+matched with its accents as written (an accent-less spelling does not find an accented word there, and a
+`simple` base does not find one by either spelling); on SQLite, the stems come from a light per-language rule
+that also folds accents.
+
 An upload (Word, PowerPoint, Excel, PDF, HTML, markdown, text, and structured text: YAML (`.yaml`,
 `.yml`), JSON, TOML; 20 MiB by default,
 `TRANIBOR_KNOWLEDGE_MAX_UPLOAD_MIB`) is answered `202 pending` and converted to markdown **in the
@@ -2971,8 +3004,8 @@ curl -X PUT $API/orgs/acme/knowledge/architecture/grants -H 'Content-Type: appli
 `group` or `project` (its explicit members). The list is replaced as a whole (at most 200). A
 `restricted` base is read by people only through a grant, and a run is served it only on behalf of a
 person who reads it: the person who started the work item (a fan-out child acts for its parent's).
-A scheduled or tracker-triggered work item names no person, so its runs stop at stage start with
-`KnowledgeRefused` ([ADR 0097](adr/0097-a-run-reads-a-restricted-base-on-behalf-of-its-initiator.md)).
+A scheduled or tracker-triggered work item, or one an action of another project filed, names no person,
+so its runs stop at stage start with `KnowledgeRefused` ([ADR 0097](adr/0097-a-run-reads-a-restricted-base-on-behalf-of-its-initiator.md)).
 A run of a person's standing task (a schedule, a poll, an event: `subscriber:<email>`,
 [ADR 0273](adr/0273-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §12)
 acts for that person only while the task's standing delegation holds, judged at each read; without one
@@ -2989,7 +3022,9 @@ the base opens it again. Nothing of its content leaves the platform: the tracker
 carries no run summary, a question is posted as a link to the console (on the tracker and in Slack), a
 pull request's body is the link (the code still ships), a finding is filed as "Restricted work item"
 with no evidence and no Slack message; the work item writes no shared memory, and its fan-out children
-and findings are born with the same mark.
+and findings are born with the same mark. A work item proposed in a discussion is marked with the
+restricted bases given to the assistant and those the discussion **read** before proposing it, directly or
+through a marked work item; a base Ask could have searched and did not marks nothing.
 
 #### A knowledge base as code
 
@@ -3097,6 +3132,70 @@ inputs:
   source reading an undeclared input, a base twice, a cron under five minutes) creates no project (`422`).
   A network refusal or a missing connector shows on the source at its first sync; it does not refuse the
   project.
+
+#### A knowledge base that is an external index
+
+A corpus too large to hold in the platform (a Confluence of tens of thousands of pages, a SharePoint) lives in
+an index the organisation runs, and a base can be a window on it ([ADR 0291](adr/0291-knowledge-at-scale-an-external-index-and-per-document-permissions.md)).
+Declare the index once as an organisation connector of kind `knowledge-index` (type `ecphoria`: `base_url`,
+`tenant` and a `token` secret holding a `service` key), then create the base with
+`"index_backend": "external"`, `"serving_mode": "index"`, `"index_connector": "<connector name>"` and
+`"index_config": {"project": "kb", "sources": ["confluence"], "containers": ["ENG"], "everyone_principal": "org:all"}`
+(`project` is required; `sources` and `containers` narrow what the base shows; `everyone_principal` is optional).
+Agents search and read it through the same `knowledge_search` and `knowledge_read` tools; a citation carries
+`source_url`, the page's address at its source, and a search over built-in and external bases together fuses
+their rankings (its `mode` is `external` when only external bases answered, otherwise the built-in mode).
+
+**Which regime for which corpus.** Two ways to hold knowledge, and a third that holds none:
+
+| | Built-in base | External index | Live search (`documents` plugins) |
+|:--|:--|:--|:--|
+| Corpus size | up to `TRANIBOR_KNOWLEDGE_MAX_DOCUMENTS` documents per base (5 000 by default), a few hundred is comfortable | tens of thousands of documents and more: the index's own limits | no corpus: the source answers each question |
+| Who cleans the data | the platform: it converts uploads and synced sources to markdown | another system, a document pipeline you run, which extracts, cleans and loads the index | nobody: the source's pages are read as they are |
+| Permissions | **per base**: scope, grants and `restricted` decide who reads every document of it | **per document**: the index keeps each document's ACL and the platform sends the principals of the person; the base's own scope and grants decide only who may open the base | the person's **own rights** at the source, through their connected account |
+| Freshness | as of the last sync of each source | as of the last load of the index, **including permissions**: a right withdrawn at the source disappears once the pipeline has refreshed the index | live |
+| What the platform holds | the documents, their markdown and their index (Postgres) | the base's pointer (connector, project, filters) and nothing of the corpus; it never writes to the index | nothing |
+| Search | hybrid: exact (brute-force) vector search plus full text, in the base's `language` | the index's own ranking; the platform fuses several bases by reciprocal rank | the source's own search |
+| Uploads, sources, sync, reindex, eval set, distillation | yes | **no**: each is refused (409) with the reason | not applicable |
+
+The limits, plainly. The built-in path holds at most `TRANIBOR_KNOWLEDGE_MAX_DOCUMENTS` documents per base
+(raise it between 500 and 5 000, or move the corpus out); its vector search is **exact, with no approximate
+(ANN) index**, which is right at that size and is not meant to grow past it. **Per-document permissions exist
+only on the external path**: a built-in base never knows which of its documents a person may see, so one broad
+site indexed in one built-in base is shown to every reader of that base (ADR 0238 §3). The third way, live
+search through a `documents` plugin (Confluence, SharePoint), needs no index and shows exactly what the person
+may read, one question at a time; it has no ranking across sources and no citations kept.
+
+**In the console.** *Knowledge → Create a knowledge base* asks **Where is the index?**: *Built in* (today's
+form, plus the base's search language) or *External index*, which asks for the `knowledge-index` connector, the
+index's project, the optional sources and containers, and the optional everyone principal. A project's own
+creation page asks the same question; the *External index* choice is shown to an organisation administrator
+only (`org_admin`), because the connector holds a key that may read as any person, and the API refuses a
+project owner who is not one (403, naming the organisation's knowledge page). A project owner still creates a
+built-in base there, with its search language. The page of an external base shows where it points, what the index holds (documents, sections, restricted
+documents, last load) or the index's own error, a search whose citations link to their source, and, for someone
+who may widen the base's reach, the connector and its configuration to change. It offers no upload, source,
+reindex, distillation or eval set. A search that could not ask an index says which base did not answer and that
+the result is incomplete.
+
+**What it cannot do.** The platform holds none of its documents, so an external base takes no upload, no source,
+no reindex, no eval set and no distillation: each is refused (409) with the reason. Its page shows what the index
+says it holds (`index`), and the reason when the connector is missing or the index refused its key.
+
+**Who sees which document.** The index keeps each document's permissions and the platform sends the principals of
+the person it reads for: `user:<e-mail, lower case>`; `group:<external_id>` for each organisation group of the
+person that a directory pushed (SCIM, `external_id` set; an internal group has none); `atlassian:<account id>`
+when the person has a connected account on a connector whose `url` is on `atlassian.com`; and the base's
+`everyone_principal`. A document the person may not see is answered as one that does not exist. A run reads
+for the person it acts for (for an external base always, restricted or not); **a run with nobody behind it
+(a schedule, a webhook) is sent no principal and gets only the documents that carry no restriction**. The same
+holds for a conversation and Ask. The platform's own rules (grants, `restricted`, scope) still decide who is
+served the base at all; the index decides which of its documents.
+
+**When the index is down** a search still answers: the base is named in `unavailable` (and a conversation tells
+the person the search was incomplete), the other bases answer. A refused credential or a missing connector is a
+configuration error shown to administrators (the console's search answers 502 with the reason; a run is only told
+the index is not answering).
 
 ## 4. Write the policy
 
@@ -3707,7 +3806,7 @@ in the run's activity. The project's **Agents** settings show, in **Tools**, the
 **A policy does not decide who approves a work item.** People are declared in the **workflow**: a
 transition `by` a human actor, or `train: {approval: <actor>}` on a release train
 ([ADR 0041](adr/0041-approval-follows-what-the-batch-ships.md)). The policy's own human gate is
-the release train's: `delivery.release_train.<env>.approval` holds a departure until its group approves.
+the release train's (deprecated, ADR 0302): `delivery.release_train.<env>.approval` holds a departure until its group approves.
 
 `approvals.*` (`spec`, `merge`, `prod`, `scope_change`), `attempts.default_max` and
 `review.require_human_for_risk` are still part of the schema, but **nothing enforces them**: no one
@@ -3967,6 +4066,40 @@ transitions:
   the interpreter that proposed it (`action_settled`), and a rejection does too. The item also
   re-reads the action every six hours, in case a signal was lost.
 
+#### Deploy with Argo CD
+
+A system transition deploys with the effect `gitops.sync`
+([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md)). No agent takes part:
+
+1. **The plan.** When the action is proposed, the platform asks Argo CD to read git again, then reads each
+   application and what a sync would change.
+2. **The approval.** The action's page shows, per application, the revision that runs, the one that would, and what
+   is created, updated and deleted. Reject it and nothing happens.
+3. **The sync.** The platform syncs each application to the revision in the plan. A commit pushed while the
+   approval waited is not deployed.
+4. **The result.** `applications_healthy` waits until each application runs that revision and is healthy. If the
+   sync fails, or an application is neither there nor moving after ten minutes, the work item takes `on_fail`.
+   Nothing is rolled back on its own.
+5. **The ticket.** When the work item then ends, its issue is closed in the tracker with a comment that says so.
+
+What it needs, once:
+
+- An organisation administrator installs the plugin `gitops-argocd` and fills in the Argo CD address, the token of
+  a dedicated account and the Argo CD projects it may touch.
+- On the connector's page, `get_application` and `plan_sync` are **allowed**: the platform reads on its own only
+  what the policy allows. `refresh_application` too, or the plan may miss a commit of the last minutes, and says so.
+  `sync_application` asks for an approval: that is its floor.
+- The connector is available to the project.
+- The project names its applications in `delivery.gitops.apps`, or the workflow does in `with.applications`.
+
+In the console, open the workflow's map, select the transition and fill in **Deploy with Argo CD**. The YAML it
+writes is in [the workflow reference](site/reference/workflow-yaml.md#deploy-with-argo-cd). An application under
+automated sync can be deployed this way too, but Argo CD then takes no revision: the plan says it is not pinned.
+
+Deploying comes after the merge, not with it: an image is built, then its tag is committed where Argo CD reads. Put
+a state where a person says *ready* before the deployment, as `dev-feature` does (`integrated`, then `releasing`), or
+the plan finds nothing to change.
+
 **A task, with its proof.** Some steps are gestures a person makes — handing over a badge,
 unpacking a laptop. A human transition can be a **task**: what to do, a form whose properties are
 fields of the item, and a sentence the person attests.
@@ -4081,6 +4214,32 @@ tranibor items list billing-api
 tranibor runs tail <run-id>        # live ACP log over SSE
 ```
 
+### My AI accounts
+
+Where the deployment serves it ([Deployment](deployment.md), `global.lentSubscriptions`), **My account**, **My AI
+accounts** connects your own Claude subscription to your own runs ([ADR 0303](adr/0303-a-person-chooses-where-the-subscription-they-lent-serves.md)):
+
+1. On your machine, run `claude setup-token` and sign in: it prints a token that lasts a year.
+2. Paste it and press **Connect**. It is sealed, never shown again, and used for nobody else's runs. **Withdraw** takes
+   it back; **Replace** puts a new one in its place.
+3. Say what it is for: **My personal space only**, **My personal space and the projects I choose**, or **All my runs**. A
+   run is yours in your personal space, and in a project when you took charge of its work item. The last two need an
+   organisation administrator to have allowed it, in **Administration**, **Personal AI accounts**. A project that masks
+   secrets or personal data is named there when your account does not serve it.
+4. Say what you keep for yourself: **Keep for myself**, a part of the plan your runs leave alone. At 20 %, once a window
+   of your plan is 80 % used, by your runs or by you elsewhere, your next runs use the organisation's model until that
+   window is reset. A run that has started goes on.
+5. Say what follows when it stops answering (its limit is reached, or the token expired): **Stop and ask me**, or
+   **Continue on the organisation's model**, which spends the organisation's budget. The page shows the last stop.
+
+Under the account's name the page shows how full your plan is: one bar for each window Claude names (five hours, a week,
+a week of one model family), when it is reset, and when Claude last said so, which is during a run. Below it are your
+runs on the account over the last seven days and their tokens. Claude does not tell the type of your plan (Pro, Max,
+Ultra) to this kind of token. Nobody else sees this page.
+
+The choice applies to the runs that start from then on. A run that used your subscription shows `platform` and
+`subscription` beside its credential; one that did not says why in its `placement.decided` line.
+
 ### Linked accounts
 
 A member links their own accounts on code forges (ADR 0161): **My account**, **Linked forge accounts**, **Link**
@@ -4160,8 +4319,15 @@ sortable columns and pages. It reads every page of the API before drawing the ta
 straddle two pages is one row. A row opens the member's page, which holds what the list no longer does: the
 organisation role (changed once confirmed), the removal from the organisation, the projects, the groups, the status and
 the linked forge accounts. **Invite a member** opens `/admin/members/new`. A project's **Members** page still reads 50
-at a time and shows **More**; the person pickers (group, knowledge access, reassigning a request) search on the server and
-show its first 200 matches.
+at a time and shows **More**.
+
+**Naming a project, a group or a person** (OR-1213-01) is the same gesture in every form: type a few letters of the name
+or the slug (of the name or the e-mail for a person) and pick in the list, with the mouse or the arrow keys and Enter. A field that takes
+several keeps each as a chip; a comma, Enter or leaving the field keeps what is typed, Backspace in an empty field removes
+the last one. People are searched on the server, which answers its first 200 matches. A group the organisation does not
+list is accepted as typed, with a notice, since the identity provider may send it. **Project groups** of a connector's
+operation are not groups of people: they are what a project's configuration declares (`config.groups`), and the list says
+which projects declare each.
 
 ### A member's profile
 
@@ -4366,7 +4532,10 @@ under `approval` or `forbidden`.
 
 A member sees, in the composer next to the model, a **Sources** chip: the number of sources Ask can use, a dot when
 one needs a connection, and a list with a **Connect**, **Sign in again** or **Reconnect** button for it; the same
-table, **Sources Ask can use**, is on *My connected accounts*. The chip is absent when no source is open. A source that reads with the person's own account (`user_consent`) is
+table, **Sources Ask can use**, is on *My connected accounts*. The chip is absent when no source is open. A source's name
+opens its application in a new tab when it has an address. Both are what its server announces, unless the administrator
+wrote others on the connector's page (**Name**, *Rename or link*: an alias such as "Keystone" for the connector
+`ophelie`, [ADR 0292](adr/0292-a-connector-has-a-name-people-read-and-a-link.md)); the technical name never changes. A source that reads with the person's own account (`user_consent`) is
 connected once, from there. One that reads with the person's sign-in (`user_exchange`) asks to **sign in
 again** when the sign-in no longer reaches it (the sign-in lasts as long as the single sign-on session);
 after it the person is brought back to their discussion. Until then Ask says what it could not read and goes on
@@ -4644,7 +4813,7 @@ assistant (`assistant=<installation id>`: its conversations' turns and its tasks
 
 The panels read the cost report with a filter: `agent` (its slug), `workflow` (its name) and `work_item`
 narrow it, combined with each other and with `kind` (`model`, `tool`, `distill`, or `subscription`: the
-lines of runs on a person's own subscription, at 0 and unmeasured, see
+lines of runs on a person's own subscription, with their tokens and at cost 0, see
 [A personal installation](personal.md#what-a-run-on-the-subscription-spends)), `since` and `until`; `group_by=run` names each run by
 its work item's key and stage (`PAY-12 · review #2` for a second attempt). `assistant` (an assistant
 installation's id) narrows it to that assistant's conversation turns and tasks, and `group_by=assistant`
@@ -4759,7 +4928,8 @@ proposes to remember appears as a card to confirm or reject. When a source needs
 answer carries a *Connect* link. *Memory, accounts and tasks* (one page per assistant) holds:
 
 - *Memory*: what the assistant remembers, per space and per subject; confirm, reject, pin, delete, forget a
-  space, export it, or erase everything about you;
+  space, export it, or erase everything about you (the artifacts the assistant wrote for you too, kept and
+  shared ones included, and the outputs of tickets you shared, whichever assistant you ask);
 - *Connected accounts*: connect through the source's own consent page, or revoke;
 - *Tasks*: subscribe to a task on a cron and a time zone, run it now, pause or unsubscribe;
 - *Inbox*: what your tasks delivered;

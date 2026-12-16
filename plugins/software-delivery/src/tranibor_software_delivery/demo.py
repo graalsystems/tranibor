@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """`make demo`: the full chain on a workstation, with no cluster and no server.
 
-A ticket comes in, a simulated agent works, the gates check, a human approves, the train
-deploys: this is the plan's M1 scenario, played in memory with the fakes. It is software delivery's
-scenario end to end (`default-simple`, a pull request, the release train), so it is the `software-delivery`
+A ticket comes in, a simulated agent works, the gates check, a human approves, the
+platform merges: this is the plan's M1 scenario, played in memory with the fakes. It is software delivery's
+scenario end to end (`default-simple`, a pull request), so it is the `software-delivery`
 plugin's since round D of ADR 0181 (it was `tranibor_orchestrator.demo`).
 """
 
@@ -23,7 +23,7 @@ if TYPE_CHECKING:  # the fakes expose staging methods (seed, set_diff...)
 BANNER = """
   ┌─────────────────────────────────────────────────────────────────────┐
   │  Tranibor — offline demonstration                                   │
-  │  A work item comes in, a controlled production release comes out.  │
+  │  A work item comes in, a reviewed and merged change comes out.      │
   └─────────────────────────────────────────────────────────────────────┘
 """
 
@@ -31,7 +31,7 @@ BANNER = """
 async def seed() -> tuple[str, str, Any]:
     """Create the organization, the project, the ticket and the simulated adapters."""
     from tranibor_adapters import AdapterSet
-    from tranibor_api.db.models import Organization, Project
+    from tranibor_api.db.models import Connector, Organization, Project
     from tranibor_api.db.session import create_all, session_scope
     from tranibor_api.services import WorkItemBirth, ensure_defaults, new_work_item
     from tranibor_api.services.initiator import initiator
@@ -81,6 +81,7 @@ async def seed() -> tuple[str, str, Any]:
         )
         session.add(project)
         await session.flush()
+        session.add(Connector(project_id=project.id, kind="notify", type="fake", config={}))
         await ensure_defaults(session, project)
         item = await new_work_item(
             session,
@@ -166,7 +167,7 @@ async def main_async() -> int:
     seen: dict[str, Any] = {}
 
     async def world(state: str) -> None:
-        """The outside world reacts: CI runs, a maintainer reviews, Argo deploys."""
+        """The outside world reacts: CI runs, a maintainer reviews."""
         scm = adapters.slot("scm")
         if state == "pr_open" and scm.prs and "pr" not in seen:
             ref = next(iter(scm.prs.values())).ref
@@ -174,9 +175,6 @@ async def main_async() -> int:
             scm.submit_review(ref, "marie", "approved")
             seen["pr"] = ref
             print(f"· CI green and review approved on {ref.url}")
-        if state == "merged" and "merged" not in seen:
-            seen["merged"] = True
-            print("· the release train takes the work item in its next batch")
 
     trace = await run_local(project_id, work_item_id, approve=lambda *_: True, on_state=world)
     ref = seen.get("pr")
@@ -191,9 +189,15 @@ async def main_async() -> int:
     print(f"· total cost           : {trace.cost_usd:.2f} USD")
     print(f"· pull request         : {ref.url if ref else '—'}")
     print(f"· findings filed       : {len(findings)}" + (f" ({findings[0].key})" if findings else ""))
-    print(f"· notifications        : {len(adapters.notify.sent)}")
+    from sqlalchemy import func, select
+    from tranibor_api.db.models import PlaceNotice
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        queued = (await session.execute(select(func.count()).select_from(PlaceNotice))).scalar_one()
+    print(f"· notices queued       : {queued}")
     print(f"· final state          : {trace.final_state}")
-    return 0 if trace.final_state in {"merged", "deployed_prod", "pr_open"} else 1
+    return 0 if trace.final_state in {"merged", "pr_open"} else 1
 
 
 def main() -> None:

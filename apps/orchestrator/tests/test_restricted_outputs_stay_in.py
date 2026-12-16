@@ -12,6 +12,7 @@ import importlib.util
 from typing import Any
 
 import pytest
+from tranibor_testkit.orchestrator import project_notices
 
 from .conftest import Fixture
 
@@ -91,8 +92,9 @@ async def test_the_question_goes_to_the_console_not_to_the_tracker_or_slack(
     )
     assert (SECRET in _tracker_text(setup)) is not marked
     assert (WITHHELD in _tracker_text(setup)) is marked
-    sent = setup.adapters.notify.sent[-1][1]
-    assert (sent.body == WITHHELD) is marked
+    (notice,) = await project_notices(setup.project_id)
+    assert (notice.payload["line"] == WITHHELD) is marked
+    assert SECRET not in str(notice.payload), "the question stays in the console, marked or not"
 
 
 @pytest.mark.parametrize("marked", [True, False])
@@ -124,7 +126,9 @@ async def test_a_finding_of_a_marked_work_item_files_nothing_of_it_and_is_marked
     )
     assert outcome["status"] == "created", outcome
     assert (SECRET in _tracker_text(setup)) is not marked
-    assert any(SECRET in m.body for _, m in setup.adapters.notify.sent) is not marked
+    # The finding's title at most, never its evidence; nothing at all of a marked work item.
+    notices = await project_notices(setup.project_id)
+    assert [n.payload["line"] for n in notices] == ([] if marked else [f"Leak: {SECRET}"])
     assert (SECRET in _memory_text(setup)) is not marked
     async with session_scope() as session:
         created = (
@@ -176,6 +180,36 @@ async def test_a_marked_work_item_writes_no_shared_memory(setup: Fixture, marked
         {"project_slug": setup.project_slug, "sources": ["closed_issues", "run_lessons", "findings"]}
     )
     assert (SECRET in _memory_text(setup)) is not marked
+
+
+@pytest.mark.parametrize("marked", [True, False])
+async def test_a_deployment_that_failed_reaches_the_memory_without_what_a_marked_item_hides(
+    setup: Fixture, marked: bool
+) -> None:
+    """The deployments an action made (S58-30), told in words: one that succeeded, one that failed."""
+    from tranibor_api.db.models import Release
+    from tranibor_api.db.session import session_scope
+    from tranibor_orchestrator.activities.memory import ingest_sources
+
+    await _mark(setup, marked)
+    items = [{"work_item_key": setup.tracker_key, "work_item_id": setup.work_item_id}]
+    async with session_scope() as session:
+        for status, notes in (("done", None), ("failed", SECRET)):
+            session.add(
+                Release(
+                    project_id=setup.project_id,
+                    env="prod",
+                    batch_no=0,
+                    status=status,
+                    items=items,
+                    notes=notes,
+                )
+            )
+    await ingest_sources({"project_slug": setup.project_slug, "sources": ["deployments"]})
+    told = _memory_text(setup)
+    assert f"{setup.tracker_key} deployed to prod" in told
+    assert f"The deployment of {setup.tracker_key} to prod failed" in told
+    assert (SECRET in told) is not marked
 
 
 @pytest.mark.parametrize("marked", [True, False])

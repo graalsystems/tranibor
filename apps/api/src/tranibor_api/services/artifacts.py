@@ -11,6 +11,10 @@ rewrites the same specification) make no new version, so recording is idempotent
 
 Every read recomputes the digest. Bytes that no longer match — an object rewritten behind the
 platform's back, a value edited in the database — are refused, never served.
+
+A named output is held by a work item, or by a person (ADR 0295 §2): the revisions of a person's output are
+recorded here too (`record_for_head`), by the same rules, and read only through
+`services.person_artifacts`.
 """
 
 from __future__ import annotations
@@ -21,10 +25,10 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from tranibor_adapters.storage import ObjectStore
+from tranibor_adapters.storage import ObjectStore, ObjectStoreError
 from tranibor_contracts import (
     ARTIFACT_NAME_PATTERN,
     ARTIFACT_TYPES,
@@ -43,10 +47,11 @@ from tranibor_contracts import (
     resolve_display,
     type_of_value,
 )
+from tranibor_contracts.wire import both_headers
 from tranibor_core.unified_diff import UnifiedDiff
 
 from ..db.models import ArtifactRecord, Run, WorkItem
-from ..errors import not_found
+from ..errors import conflict, not_found
 
 log = structlog.get_logger(__name__)
 
@@ -106,11 +111,42 @@ async def producing_runs(
     return runs
 
 
+async def _latest_held(
+    session: AsyncSession, *, item: WorkItem | None, head_id: str | None, name: str
+) -> ArtifactRecord | None:
+    """The latest revision of what holds the output: a work item's name, or a person's head."""
+    if item is not None:
+        return await latest(session, item.id, name)
+    return (
+        await session.execute(
+            select(ArtifactRecord)
+            .where(ArtifactRecord.head_id == head_id)
+            .order_by(ArtifactRecord.version.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+
+def is_same_revision(
+    previous: ArtifactRecord, digest: str, source_version: int | None, restricted: bool
+) -> bool:
+    """Whether writing `digest` after `previous` makes no new version: the same content (ADR 0049 §6). A copy
+    of a work item's output (`source_version`, S95-11) also says which version it copies and whether the work
+    item was marked: the same bytes copied from another version, or copied again once the work item is
+    marked, are another revision, since a row never changes."""
+    if previous.digest != digest:
+        return False
+    return source_version is None or (previous.source_version, previous.restricted) == (
+        source_version,
+        restricted,
+    )
+
+
 async def _record(  # noqa: PLR0913 - one row, field by field, keyword-only
     session: AsyncSession,
     *,
     org_id: str,
-    item: WorkItem,
+    item: WorkItem | None,
     run: Run | None,
     name: str,
     type_: str,
@@ -121,18 +157,27 @@ async def _record(  # noqa: PLR0913 - one row, field by field, keyword-only
     url: str | None = None,
     producer: str | None = None,
     display: ArtifactDisplay | None = None,
+    head_id: str | None = None,
+    provenance: dict[str, Any] | None = None,
+    restricted: bool = False,
+    source_version: int | None = None,
 ) -> ArtifactRecord:
     entry = artifact_type(type_)
     produced_by = run.id if run is not None else producer
     if produced_by is None:
         raise ValueError(f"artifact `{name}`: a revision names its producer")
+    if (item is None) == (head_id is None):
+        raise ValueError(f"artifact `{name}`: held by a work item or by a person's head, one of the two")
     for _ in range(_ROUNDS):
-        previous = await latest(session, item.id, name)
-        if previous is not None and previous.digest == digest:
+        previous = await _latest_held(session, item=item, head_id=head_id, name=name)
+        # A person's text written as a document, then as a diagram, is two versions (S95-15): one is drawn.
+        typed = item is not None or (previous is not None and previous.type == type_)
+        if previous is not None and typed and is_same_revision(previous, digest, source_version, restricted):
             return previous
         row = ArtifactRecord(
             org_id=org_id,
-            work_item_id=item.id,
+            work_item_id=item.id if item is not None else None,
+            head_id=head_id,
             name=name,
             version=(previous.version + 1) if previous else 1,
             type=type_,
@@ -149,6 +194,9 @@ async def _record(  # noqa: PLR0913 - one row, field by field, keyword-only
             agent_slug=run.agent_slug if run is not None else None,
             agent_version=run.agent_version if run is not None else None,
             display=display.model_dump(mode="json", exclude_none=True) if display is not None else None,
+            provenance=provenance,
+            restricted=restricted,
+            source_version=source_version,
         )
         try:
             async with session.begin_nested():
@@ -495,6 +543,54 @@ async def record_held_note(
     )
 
 
+async def record_for_head(  # noqa: PLR0913 - one row, field by field, keyword-only
+    session: AsyncSession,
+    *,
+    org_id: str,
+    head_id: str,
+    name: str,
+    type_: str,
+    digest: str,
+    size: int,
+    producer: str,
+    content: Any = None,
+    key: str | None = None,
+    url: str | None = None,
+    provenance: dict[str, Any] | None = None,
+    restricted: bool = False,
+    source_version: int | None = None,
+) -> ArtifactRecord:
+    """A revision of a person's output (ADR 0295 §2), by the rules of any revision: the same content as the
+    head's latest makes no new version, a different one makes the next, and the row never changes. A file's
+    bytes are already in the object store under `key`; an inline value is `content`. `provenance` and
+    `restricted` are what the revision records of where it comes from (ADR 0295 §10): kept on a new row,
+    ignored when the content is the latest revision's, whose own are the ones taken when it was written.
+    `source_version` is the version of a work item's output the revision copies (S95-11).
+
+    Called by `services.person_artifacts` only, which checks the name, the type and the bounds first. The
+    revision snapshots that it is shown as its type: what a well-known name means on a ticket (ADR 0129 §9)
+    says nothing of a person's output."""
+    return await _record(
+        session,
+        org_id=org_id,
+        item=None,
+        head_id=head_id,
+        run=None,
+        producer=producer,
+        name=name,
+        type_=type_,
+        digest=digest,
+        size=size,
+        content=content,
+        key=key,
+        url=url,
+        display=ArtifactDisplay(type=type_),
+        provenance=provenance,
+        restricted=restricted,
+        source_version=source_version,
+    )
+
+
 async def read_content(store: ObjectStore, row: ArtifactRecord) -> bytes:
     """The bytes of a revision, after checking they still hash to its digest."""
     data = await store.get(row.storage_key) if row.storage_key else inline_bytes(row.content)
@@ -513,6 +609,32 @@ async def read_content(store: ObjectStore, row: ArtifactRecord) -> bytes:
             f"(recorded {row.digest}, found {found}) — it is not served"
         )
     return data
+
+
+async def content_or_conflict(store: ObjectStore, row: ArtifactRecord) -> bytes:
+    """The bytes of a revision for a route to serve, their digest checked again: content altered behind the
+    platform, or that the object store does not give back, is refused (409), never served."""
+    try:
+        return await read_content(store, row)
+    except ArtifactCorruptedError as exc:
+        raise conflict(str(exc)) from exc
+    except ObjectStoreError as exc:
+        raise conflict(
+            f"artifact `{row.name}` v{row.version} cannot be read from the object store: {exc}"
+        ) from exc
+
+
+def content_headers(row: ArtifactRecord, *, download: bool = False) -> dict[str, str]:
+    """What a revision's bytes are served with, whoever holds it: its file name, its digest, and a sandbox."""
+    disposition = "attachment" if download else "inline"
+    return {
+        "Content-Disposition": f'{disposition}; filename="{filename_of(row)}"',
+        "ETag": f'"{row.digest}"',
+        **both_headers("Digest", row.digest),
+        "X-Content-Type-Options": "nosniff",
+        # An HTML or SVG artifact is an agent's content: it must never run as the console's page.
+        "Content-Security-Policy": "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'",
+    }
 
 
 def _checked_value(row: ArtifactRecord, display: ArtifactDisplay) -> str | int | float | None:
@@ -554,6 +676,8 @@ def to_contract(row: ArtifactRecord) -> Artifact:
             "display": display,
             "value": value,
             "handed_by": handed(row),
+            "provenance": row.provenance,
+            "restricted": bool(row.restricted),
         }
     )
 
@@ -571,6 +695,33 @@ async def artifacts_of(session: AsyncSession, work_item_id: str) -> list[Artifac
         .scalars()
         .all()
     )
+
+
+#: How many fan-out parents `holds_handed` follows; past them it answers as if one held a file.
+MAX_PARENTS = 5
+
+
+async def holds_handed(session: AsyncSession, item: WorkItem) -> bool:
+    """Whether a person or an application handed any file, in any version still kept, to the work item or to
+    one it was fanned out from: a child's title and fields come from what its parent's steps wrote, which
+    may be the file (S17, ADR 0199). The parent is the one `initiated_by` names, in the same project."""
+    sent = [ArtifactRecord.run_id.startswith(by, autoescape=True) for by in (SENT_BY_PERSON, SENT_BY_A2A)]
+    held_by, started_by = item.id, item.initiated_by
+    for _ in range(MAX_PARENTS + 1):
+        file = select(ArtifactRecord.id).where(ArtifactRecord.work_item_id == held_by, or_(*sent)).limit(1)
+        if (await session.execute(file)).first() is not None:
+            return True
+        kind, _, key = (started_by or "").partition(":")
+        if kind != "work_item" or not key:
+            return False
+        parent = select(WorkItem.id, WorkItem.initiated_by).where(
+            WorkItem.project_id == item.project_id, WorkItem.tracker_key == key
+        )
+        found = (await session.execute(parent)).one_or_none()
+        if found is None:
+            return False
+        held_by, started_by = found
+    return True
 
 
 async def handed_artifacts(session: AsyncSession, work_item_id: str) -> list[ArtifactRecord]:

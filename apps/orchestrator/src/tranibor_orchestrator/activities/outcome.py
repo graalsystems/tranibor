@@ -17,11 +17,13 @@ import structlog
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from temporalio import activity
-from tranibor_api.db.models import Agent, AgentVersion, Project, Run, WorkItem
+from tranibor_api.db.models import Agent, AgentVersion, Project, Run, RunEvent, WorkItem
 from tranibor_api.db.models import Finding as FindingRow
 from tranibor_api.services import (
     DecidedBy,
     expire_pending,
+    lent_subscriptions,
+    outputs_to_store,
     persist_event,
     record_cost,
     record_decisions,
@@ -32,22 +34,24 @@ from tranibor_api.services.budget_alerts import unsent_month_alerts
 from tranibor_api.services.budgets import ticket_budget, ticket_spent
 from tranibor_api.services.finding_types import workflow_of
 from tranibor_api.services.model_catalogue import priced_spend
-from tranibor_api.services.tickets import outputs_to_store
+from tranibor_api.services.receipts import produced_files
 from tranibor_contracts import CHANGE_REQUEST, EventType, StageInput, StageResult, StageStatus
 from tranibor_contracts.enums import RunCredential
 from tranibor_contracts.open_lists import STORED
-from tranibor_core import Message, Spend, elapsed_seconds, utcnow
+from tranibor_core import Spend, elapsed_seconds, notice_events, utcnow
 from tranibor_core.decision_ledger import declared_confidences
 from tranibor_core.domain import REPOSITORIES_DOCUMENT, DiffSummary
 from tranibor_core.finding_types import refusal
+from tranibor_core.lent_choice import ORGANISATION
 from tranibor_core.placement import SUBSCRIPTION_KIND, provider_of
 from tranibor_core.run_stop import stopped_by_a_person
+from tranibor_core.subscription_usage import MODEL_USAGE_EVENT, tokens_used
 from tranibor_core.temporal_connection import organisation_scope
 from tranibor_core.unified_diff import unified_diff
 
 from ..config import get_settings
 from ..train_client import signal_findings
-from .base import db, load_work_item, notification_target, project_bundle, work_item_workflow
+from .base import console_base, db, load_work_item, project_bundle, tell_organisation, work_item_workflow
 from .placement import JOB_BACKEND
 from .remote import declared_cost_usd
 from .repositories import adopt
@@ -58,33 +62,31 @@ logger = structlog.get_logger("choregos.outcome")
 AGENT_SOURCE = "agent"
 
 
-async def _tell_slack_of_agent_alerts(session: Any, bundle: Any) -> None:
-    """The monthly alerts of the organisation's agents (50, 80, 100 %) that Slack has not heard yet.
-    One message each; `notified_at` is what makes it once. A notifier that is absent or down leaves
-    the alert unsent: the next stage end tries again, and the inbox has it meanwhile."""
+async def _tell_of_agent_alerts(session: Any, bundle: Any) -> None:
+    """The monthly alerts of the organisation's agents (50, 80, 100 %) that were not announced yet. One notice
+    each, to the organisation's own destinations and never a project's (ADR 0294 §3); `notified_at` says one
+    was queued. With no destination the alert is in the inbox, and the notice recorded `unrouted`."""
+    base = await console_base(bundle)
     for alert in await unsent_month_alerts(session, bundle.project.org_id):
         full = alert.threshold >= 100
-        try:
-            await bundle.adapters.notify.send(
-                notification_target(bundle),
-                Message(
-                    title=(
-                        f"Agent {alert.subject}: monthly budget {alert.threshold} % "
-                        f"({alert.spent_usd:.2f} / {alert.budget_usd:.2f} $)"
-                    ),
-                    body=(
-                        "The agent is suspended: its new runs are refused until it is resumed."
-                        if full
-                        else "Nothing is stopped yet."
-                    ),
-                    severity="error" if full else "warning",
-                    context={"agent": alert.subject, "month": alert.period_key},
-                ),
-            )
-        except Exception as error:
-            activity.logger.warning("agent budget alert not sent: %s", error)
-            return
-        alert.notified_at = utcnow()
+        if await tell_organisation(
+            session,
+            bundle.project.org_id,
+            notice_events.AGENT_BUDGET,
+            alert.id,
+            title=(
+                f"Agent {alert.subject}: monthly budget {alert.threshold} % "
+                f"({alert.spent_usd:.2f} / {alert.budget_usd:.2f} $)"
+            ),
+            line=(
+                "The agent is suspended: its new runs are refused until it is resumed."
+                if full
+                else "Nothing is stopped yet."
+            ),
+            url=f"{base}/agents/{alert.subject}",
+            severity="error" if full else "warning",
+        ):
+            alert.notified_at = utcnow()
 
 
 @activity.defn(name="collect_spend")
@@ -104,7 +106,7 @@ async def book_spend(session: Any, bundle: Any, run: Run, settings: Any) -> dict
     key is revoked, in the activity that minted it. Counted once (`spend_collected`)."""
     if run.spend_collected or not await _claim_the_spend(session, run):
         booked = {**(run.tokens or {}), **await ticket_view(session, bundle, run.work_item_id)}
-        return {**booked, **_on_its_subscription(run)}
+        return {**booked, **await _on_its_subscription(session, bundle, run)}
     if run.credential == RunCredential.SUBSCRIPTION.value:
         return await _book_subscription(session, bundle, run, settings)
     spend = Spend()
@@ -201,7 +203,7 @@ async def book_spend(session: Any, bundle: Any, run: Run, settings: Any) -> dict
     # The run is over: its key is revoked and no copy of it stays on the row (#519, #523).
     await release_run_key(session, bundle, run, spend_usd=spend.cost_usd)
     await session.flush()
-    await _tell_slack_of_agent_alerts(session, bundle)
+    await _tell_of_agent_alerts(session, bundle)
     # What the ticket has cost, read from the ledger — this run's line included, tool calls
     # too (S27-03): the interpreter's counter is this, not a sum it keeps in memory.
     return {**run.tokens, **await ticket_view(session, bundle, item.id)}
@@ -213,11 +215,12 @@ _TOKENS = ("tokens_in", "tokens_out", "tokens_cached", "tokens_cache_write", "to
 
 async def _book_subscription(session: Any, bundle: Any, run: Run, settings: Any) -> dict[str, Any]:
     """A run on its work owner's own subscription (ADR 0264 §7): one ledger line of kind `subscription`, at 0,
-    unmeasured, naming the provider and the model marked `(subscription)`.
+    naming the provider and the model marked `(subscription)`.
 
     No gateway is asked for a spend (the run had no key, ADR 0264 §3) and nothing is priced: the vendor bills
-    the person, not the organisation, and nothing the platform sees measures it. So no USD cap counts the
-    line, the run's tokens say `priced_by: none` and `unmeasured`, and its model calls are unknown, not zero:
+    the person, not the organisation. Its tokens are those the vendor's CLI counted and the runner journaled
+    (ADR 0304 §1); a run whose CLI counted none is `unmeasured`, its tokens unknown and written 0. No USD cap
+    counts the line, the run's tokens say `priced_by: none`, and its model calls are unknown, not zero:
     the work item stops counting its calls, as it does after a run whose calls a gateway could not read back.
 
     What it returns says `credential: subscription`: the interpreter then leaves the run's result alone on a
@@ -225,13 +228,15 @@ async def _book_subscription(session: Any, bundle: Any, run: Run, settings: Any)
     """
     item = await load_work_item(session, run.work_item_id)
     provider = provider_of(run.backend)
+    used = await _counted_by_its_cli(session, run)
+    counted = dict.fromkeys(_TOKENS, 0) | (used or {})
     run.tokens = {
-        **dict.fromkeys(_TOKENS, 0),
+        **counted,
         "cost_usd": 0.0,
         "cost_eur": 0.0,
         "runs": 1,
         "priced_by": "none",
-        "unmeasured": True,
+        "unmeasured": used is None,
     }
     run.cost_usd = 0.0
     run.spend_collected = True
@@ -247,16 +252,17 @@ async def _book_subscription(session: Any, bundle: Any, run: Run, settings: Any)
         backend=run.backend,
         stage_role=run.stage_role,
         size=item.size,
-        tokens_in=0,
-        tokens_out=0,
-        tokens_cached=0,
+        tokens_in=counted["tokens_in"],
+        tokens_out=counted["tokens_out"],
+        tokens_cached=counted["tokens_cached"],
+        tokens_cache_write=counted["tokens_cache_write"],
         cost_usd=0.0,
         fx_rate=settings.fx_usd_eur,
     )
     totals = dict(item.totals or {})
     totals.pop("requests", None)
     for field in _TOKENS:
-        totals[field] = int(totals.get(field, 0))
+        totals[field] = int(totals.get(field, 0)) + counted[field]
     totals["cost_usd"] = float(totals.get("cost_usd", 0.0))
     totals["cost_eur"] = float(totals.get("cost_eur", 0.0))
     totals["runs"] = int(totals.get("runs", 0)) + 1
@@ -269,15 +275,31 @@ async def _book_subscription(session: Any, bundle: Any, run: Run, settings: Any)
     # are closed here, as for any run, or they would hold the work item's and the day's money.
     await release_run_key(session, bundle, run)
     await session.flush()
-    return {**run.tokens, **await ticket_view(session, bundle, item.id), **_on_its_subscription(run)}
+    view = await ticket_view(session, bundle, item.id)
+    return {**run.tokens, **view, **await _on_its_subscription(session, bundle, run)}
 
 
-def _on_its_subscription(run: Run) -> dict[str, str]:
+async def _counted_by_its_cli(session: Any, run: Run) -> dict[str, int] | None:
+    lines = await session.execute(
+        select(RunEvent.payload).where(RunEvent.run_id == run.id, RunEvent.type == MODEL_USAGE_EVENT)
+    )
+    return tokens_used(lines.scalars())
+
+
+async def _on_its_subscription(session: Any, bundle: Any, run: Run) -> dict[str, str]:
     """`credential: subscription` for a run on its work owner's own subscription, in what `collect_spend`
-    returns the interpreter, a retry's included; nothing for any other run, whose answer is unchanged."""
-    if run.credential == RunCredential.SUBSCRIPTION.value:
-        return {"credential": RunCredential.SUBSCRIPTION.value}
-    return {}
+    returns the interpreter, a retry's included; nothing for any other run, whose answer is unchanged.
+
+    A lent subscription that stopped the run is recorded on its owner's account here, and `on_stop:
+    organisation` says they chose the organisation's gateway then (ADR 0303 §4): the interpreter runs the
+    stage again, which placement puts on the gateway. The run's result is on its row before its spend is
+    read (`post_result`, `_closed`)."""
+    if run.credential != RunCredential.SUBSCRIPTION.value:
+        return {}
+    said = {"credential": RunCredential.SUBSCRIPTION.value}
+    if await lent_subscriptions.note_stop(session, bundle.project.org_id, run):
+        said["on_stop"] = ORGANISATION
+    return said
 
 
 async def _claim_the_spend(session: Any, run: Run) -> bool:
@@ -375,16 +397,24 @@ async def record_run_outcome(payload: dict[str, Any]) -> dict[str, Any]:
         # After `documents` is final: recording flushes, and a later in-place change of the same
         # dict would no longer be seen.
         project = await session.get(Project, run.project_id)
+        versions: dict[str, int] = {}
         if project is not None:
             await expire_pending(session, run, project)  # a request nobody answered ends with its run
-            await record_inline_outputs(
+            types = dict(((run.stage_input or {}).get("transition") or {}).get("output_types") or {})
+            rows = await record_inline_outputs(
                 session,
                 org_id=project.org_id,
                 item=item,
                 run=run,
                 outputs=outputs_to_store(outputs, declared_outputs),
-                types=dict(((run.stage_input or {}).get("transition") or {}).get("output_types") or {}),
+                types=types,
             )
+            # The versions this run produced, kept in the workflow's history: accepting its result accepts
+            # these, and a publication publishes them whatever is written afterwards (S95-12). None for an
+            # answer the content guard held back, whose files are written already.
+            if result.status == StageStatus.DONE:
+                files = [name for name in declared_outputs if name in types]
+                versions = await produced_files(session, run, files) | {r.name: r.version for r in rows}
         # The change the step proposes: its `change_request` link (ADR 0181 C1).
         change_request = result.artifacts.link(CHANGE_REQUEST)
         if change_request:
@@ -392,7 +422,7 @@ async def record_run_outcome(payload: dict[str, Any]) -> dict[str, Any]:
         if result.status == StageStatus.DONE and project is not None and run.backend != JOB_BACKEND:
             await _record_declared_confidences(session, project, item, run, result, declared_outputs)
         recorded = await _persist_findings(session, run, item, result)
-        outcome = {"recorded": True, "status": run.status, "findings": recorded}
+        outcome = {"recorded": True, "status": run.status, "findings": recorded, "outputs": versions}
     if outcome["status"] == "failed":
         await _keep_the_lesson(payload["run_id"])
     return outcome

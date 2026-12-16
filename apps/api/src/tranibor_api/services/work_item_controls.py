@@ -17,6 +17,7 @@ from ..db.models import Project, WorkItem
 from ..errors import conflict, forbidden
 from ..rbac import Permission, Principal
 from ..temporal import deliver_control
+from .pending_requests import supersede_parking_requests
 from .run_cancel import cancel_current_runs
 
 #: The reason a run stopped with its work item carries when the stop gave none.
@@ -98,6 +99,7 @@ async def rerun_stage(
     console's `rerun_stage` action (a spent budget needs a top-up, which only the console grants), the same
     signal and the same audit row. The caller checked `ITEM_CONTROL`."""
     await grant_top_up(session, principal, project, item, None)
+    await supersede_parking_requests(session, item, principal.email)
     await deliver_control(
         project.slug, item.tracker_key, Control(action="rerun_stage", reason=reason, by=principal.email)
     )

@@ -7,7 +7,7 @@ import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type React
 import { MarkdownView } from "@/components/markdown-view";
 import { Badge, ErrorNote } from "@/components/ui";
 import { citationsOf, connectLinksOf, connectLinksOfSteps } from "@/lib/assistants";
-import { assistantsApi, type Conversation, type ConversationMessage } from "@/lib/assistants-api";
+import { assistantsApi, type Conversation, type ConversationMessage, type MessageArtifact } from "@/lib/assistants-api";
 import { cn } from "@/lib/cn";
 import { effortOf } from "@/lib/effort";
 import { clockOrDate, fullDate } from "@/lib/format";
@@ -25,6 +25,7 @@ import { PrepareAnswer } from "./prepare-answer";
 import { DecisionInline } from "./decision-inline";
 import { MessageImages } from "./discussion-images";
 import { ConnectCards, withoutLinks } from "./connect-card";
+import { ArtifactCards } from "./artifact-cards";
 import { AnswerDetails } from "./answer-details";
 import { MessageActions } from "./message-actions";
 import { ResearchCards, ReportSummary, SuggestedResearch, jobsKey } from "./research-card";
@@ -32,6 +33,7 @@ import { ReachLine, SourceList } from "./source-list";
 import { StepList } from "./step-list";
 import { useAutoScroll } from "./use-auto-scroll";
 import { useFirstMessage } from "./use-first-message";
+import { useLateDetails } from "./use-late-details";
 import { isHeld, useTurn } from "./use-turn";
 
 /** The accounts an answer says it could not use: the steps that failed for it, then any link in its text. */
@@ -122,6 +124,8 @@ function Answer({
   last,
   decisions,
   onRunner,
+  onOpenArtifact,
+  openArtifact,
 }: {
   message: ConversationMessage;
   index: number;
@@ -133,6 +137,8 @@ function Answer({
   decisions: ReadonlySet<string>;
   /** The conversation runs on the person's runner: its answers show no cost. */
   onRunner: boolean;
+  onOpenArtifact?: (artifact: MessageArtifact) => void;
+  openArtifact?: { id: string; version: number } | null;
 }) {
   const { t } = useMessages();
   const sources = message.sources ?? [];
@@ -150,6 +156,7 @@ function Answer({
         </h2>
         <StepList steps={message.steps ?? []} settled />
         <MarkdownView prose text={text} sources={sources} idPrefix={prefix} sourceLabel={(n) => t("ask.sourceN", { n })} links="safe" />
+        <ArtifactCards artifacts={message.artifacts ?? []} onOpen={onOpenArtifact} open={openArtifact} />
         <SourceList sources={sources} idPrefix={prefix} />
         <ReachLine reach={message.reach} />
         {(message.decisions ?? []).filter((d) => decisions.has(d.request)).map((d) => (
@@ -190,8 +197,8 @@ export function spoken(content: string): string {
 }
 
 /**
- * What the person said: a soft bubble on the right, the images it attaches above it (S63-93), with Edit and Try
- * again under the last one.
+ * What the person said: a soft bubble on the right, the images it attaches above it (S63-93), with Copy under
+ * each (S63-135), and Edit and Try again under the last one.
  */
 function Question({
   content,
@@ -218,7 +225,7 @@ function Question({
         {t("ask.you")}
       </h2>
       <MessageImages conversation={conversation} ids={images} />
-      <div className="ml-auto max-w-[85%] rounded-xl border border-accent-line bg-accent-soft px-4 py-2.5 text-[15px] leading-6 break-words whitespace-pre-wrap text-ink">
+      <div className="ml-auto max-w-[85%] rounded-xl border border-primary-line bg-primary-subtle px-4 py-2.5 text-[15px] leading-6 break-words whitespace-pre-wrap text-ink">
         {spoken(content)}
       </div>
       {at && (
@@ -226,7 +233,7 @@ function Question({
           <Stamp at={at} />
         </div>
       )}
-      {(onEdit || onRetry) && <MessageActions onEdit={onEdit} onRetry={onRetry} align="end" />}
+      <MessageActions copy={spoken(content)} onEdit={onEdit} onRetry={onRetry} align="end" />
     </article>
   );
 }
@@ -245,12 +252,18 @@ export function AskThread({
   conversation,
   detach = false,
   after,
+  onOpenArtifact,
+  openArtifact,
 }: {
   id: string;
   conversation: Conversation | undefined;
   /** The turn survives the client (the side panel closes, the person navigates): ADR 0154 §4. */
   detach?: boolean;
   after?: ReactNode;
+  /** Previews an artifact an answer wrote (S95-03, ADR 0295); without it, the card only downloads. */
+  onOpenArtifact?: (artifact: MessageArtifact) => void;
+  /** The artifact and the version previewed now. */
+  openArtifact?: { id: string; version: number } | null;
 }) {
   const { t } = useMessages();
   const turn = useTurn(id, { detach });
@@ -297,6 +310,7 @@ export function AskThread({
   const reportAfter = kinds.slice(Math.max(lastUser, lastAnswer) + 1).some((k) => k === "report");
   const shown = turn.replacing && lastUser >= 0 ? messages.slice(0, lastUser) : messages;
   const idle = !turn.busy && !turn.following;
+  useLateDetails(id, idle && lastAnswer > lastUser ? messages[lastAnswer] : undefined);
   const decisionsShown = useMemo(() => latestDecisions(shown), [shown]);
 
   // A turn this page did not start: follow it once per hold.
@@ -414,7 +428,7 @@ export function AskThread({
     // Dropping and pasting files on the thread are shortcuts; the paperclip is the keyboard path.
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
-      className={cn("relative mx-auto flex w-full max-w-3xl flex-1 flex-col", dragging && "rounded-md outline-2 outline-offset-4 outline-accent outline-dashed")}
+      className={cn("relative mx-auto flex w-full max-w-3xl flex-1 flex-col", dragging && "rounded-md outline-2 outline-offset-4 outline-primary outline-dashed")}
       data-testid="ask-thread"
       onDragOver={onDragOver}
       onDragLeave={(event) => {
@@ -468,6 +482,8 @@ export function AskThread({
               message={m}
               index={index}
               conversation={id}
+              onOpenArtifact={onOpenArtifact}
+              openArtifact={openArtifact}
               onRunner={conversation?.placement === "personal_runner"}
               last={index === lastAnswer && idle}
               prepare={idle ? prepare : undefined}
@@ -519,9 +535,11 @@ export function AskThread({
           leaves this space empty, so the box rests at the bottom as it does once the discussion is long. */}
       <div aria-hidden className="flex-1" />
       <Composer
+        key={id}
         sticky
         ref={composer}
         files={{ conversation: id, ticket }}
+        kept={id}
         busy={turn.busy || turn.following}
         onStop={() => void turn.stop()}
         research={{ on: research, onChange: setResearch }}
@@ -533,7 +551,7 @@ export function AskThread({
         tools={
           <>
             <EffortChip value={effortOf(conversation?.effort)} disabled={!idle} onChange={(effort) => void chooseEffort(effort)} />
-            <ModelChip models={models.data} value={conversation?.model ?? null} disabled={!idle} onChange={(model) => void chooseModel(model)} />
+            <ModelChip models={models.data} value={conversation?.model ?? null} started={messages.length > 0} disabled={!idle} onChange={(model) => void chooseModel(model)} />
             <SourcesChip conversation={id} returnTo={`/ask/${id}`} disabled={!idle} />
           </>
         }
@@ -554,12 +572,12 @@ export function AskThread({
             )}
             {idle && <PrepareAnswer onPrepare={prepare} />}
             {effortError && (
-              <p className="px-3 text-xs text-danger" role="alert">
+              <p className="px-3 text-xs text-danger-text" role="alert">
                 {effortError}
               </p>
             )}
             {modelError && (
-              <p className="px-3 text-xs text-danger" role="alert">
+              <p className="px-3 text-xs text-danger-text" role="alert">
                 {modelError}
               </p>
             )}

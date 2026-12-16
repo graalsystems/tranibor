@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
@@ -13,7 +13,7 @@ import {
   useSectionRows,
 } from "@/components/admin/section";
 import { Card, Empty, ErrorNote } from "@/components/ui";
-import { api } from "@/lib/api";
+import { useAdminSections } from "@/lib/admin-sections";
 import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import type { AdminSection, AdminTable } from "@/lib/types";
@@ -26,10 +26,7 @@ function useTableBlock(
   | { state: "reading" | "error" | "missing"; error?: unknown }
   | { state: "found"; section: AdminSection; bloc: AdminTable; href: string } {
   const { org } = useSession();
-  const sections = useQuery({
-    queryKey: ["admin-sections", org],
-    queryFn: () => api.adminSections(org),
-  });
+  const sections = useAdminSections(org);
   if (sections.error) return { state: "error", error: sections.error };
   if (!sections.data) return { state: "reading" };
   const section = sections.data.find((candidate) => candidate.id === id);

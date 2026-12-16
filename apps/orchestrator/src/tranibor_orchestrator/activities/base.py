@@ -15,7 +15,6 @@ from typing import Any
 import structlog
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from temporalio import activity
 from tranibor_adapters import (
     AdapterSet,
     account_of,
@@ -24,11 +23,12 @@ from tranibor_adapters import (
     load_extensions,
     resolved_configuration,
 )
+from tranibor_adapters.project_repository import with_project_repository
 from tranibor_adapters.registry import default_memory_type
 from tranibor_api.adapter_wiring import attach_lexical_memory, attach_outposts
 from tranibor_api.db.models import Connector, Organization, OrgConnector, PolicyDef, Project, WorkItem
 from tranibor_api.db.session import ALL_ORGS, session_scope, wait_for_a_connection_up_to
-from tranibor_api.services import default_workflow, org_base_url, policy_model, workflow_model
+from tranibor_api.services import default_workflow, org_base_url, place_notices, policy_model, workflow_model
 from tranibor_api.services import work_item_workflow as _workflow_du_ticket
 from tranibor_api.services.definitions import ceiling_of
 from tranibor_api.services.github_app import pin_for_runtime
@@ -41,10 +41,10 @@ from tranibor_contracts import (
     Workflow,
     resolve_display,
 )
-from tranibor_core import Message, PolicyEngine
+from tranibor_core import PolicyEngine
 from tranibor_core.memory_scope import memory_key
 from tranibor_core.policy_ceiling import PolicyCeiling, clamp
-from tranibor_core.project_subscriptions_switch import project_subscriptions_on
+from tranibor_core.project_subscriptions_switch import OrgProjectSubscriptions, org_project_subscriptions
 from tranibor_core.tool_scripts_switch import OrgToolScripts, org_tool_scripts
 
 logger = structlog.get_logger("choregos.activities.base")
@@ -89,9 +89,9 @@ class ProjectBundle:
     #: The organisation's choice on tool scripts (S57-05b, ADR 0122 §6): `enabled`, `disabled`, or `None`
     #: to follow the deployment's default. Read with the organisation, so a stage costs no extra query.
     org_tool_scripts: OrgToolScripts | None = None
-    #: The organisation's switch `project_subscriptions` (ADR 0248 §6): may a person's own subscription
-    #: serve a project that is not a personal space. Off by default and not offered yet (ADR 0248 §7).
-    org_project_subscriptions: bool = False
+    #: The organisation's switch `project_subscriptions` (ADR 0248 §6, ADR 0303 §3): the projects that are not
+    #: a personal space a person's own subscription may serve. `None`, the default: none.
+    org_project_subscriptions: OrgProjectSubscriptions | None = None
     #: The project's connectors as stored, by kind (`type`, `config`, secret references, sealed values):
     #: what an extension reads to rebuild one of its adapters for another target (the
     #: `software-delivery` plugin's source control, for a repository of another owner, ADR 0124 §5).
@@ -152,13 +152,15 @@ async def load_project(session: AsyncSession, project_id: str) -> ProjectBundle:
     sealed = {c.kind: await _sealed_values(session, project.org_id, c) for c in connectors}
     # A GitHub connector builds with the installation its organisation claimed, injected here and
     # never stored (ADR 0073); on a multi-organisation instance an unclaimed owner raises.
+    # A connector that names no repository takes its project's (ADR 0298), here as everywhere it is read.
+    used = {c.kind: with_project_repository(c.kind, c.type, c.config, project.config) for c in connectors}
     configs = {
         c.kind: await pin_plugin_tracker(
             session,
             project.org_id,
             c.kind,
             c.type,
-            await pin_for_runtime(session, project.org_id, c.kind, c.type, dict(c.config or {})),
+            await pin_for_runtime(session, project.org_id, c.kind, c.type, used[c.kind]),
         )
         for c in connectors
     }
@@ -194,11 +196,11 @@ async def load_project(session: AsyncSession, project_id: str) -> ProjectBundle:
         gateway_url=gateway_url,
         tracker_via=tracker_via_of(connectors),
         org_tool_scripts=org_tool_scripts(org.settings if org else None),
-        org_project_subscriptions=project_subscriptions_on(org.settings if org else None),
+        org_project_subscriptions=org_project_subscriptions(org.settings if org else None),
         stored_connectors={
             c.kind: {
                 "type": c.type,
-                "config": dict(c.config or {}),
+                "config": used[c.kind],
                 "secret_refs": c.secret_refs or {},
                 "secret_ref": c.secret_ref,
                 "resolved": sealed[c.kind],
@@ -442,29 +444,62 @@ def as_dict(value: Any) -> dict[str, Any]:
     return dict(value or {})
 
 
-async def send_courtesy(notify: Any, channel: str, message: Message) -> bool:
-    """Send a notification that is a courtesy, not the act: never raise, say whether it went out.
+async def tell_project(  # noqa: PLR0913 - a notice, field by field, keyword-only
+    session: AsyncSession,
+    bundle: ProjectBundle,
+    event: str,
+    reference: str,
+    *,
+    title: str,
+    line: str = "",
+    path: str | None = None,
+    url: str | None = None,
+    severity: place_notices.Severity = "info",
+    level: str | None = None,
+    item: WorkItem | None = None,
+    request_id: str | None = None,
+) -> bool:
+    """Queue a notice for the project (ADR 0294 §8), whether somebody can be told. `path` is under the
+    project's console page; `url` replaces it for a link elsewhere.
 
-    A deployment without a notifier (the dev tenant has no Slack) makes `notify.send` raise
-    the Slack "no `bot_token` nor `webhook_url`" error. Raised from an activity, that killed what
-    sent it: the human request (2026-09-27), the train (S22-26), then the 24 h reminder of a
-    pending human request, which failed the WorkItem interpreter (#497). Every notification an
-    activity sends goes through here, and the silence is logged and returned instead."""
-    try:
-        await notify.send(channel, message)
-    # Deliberately broad: no notifier failure may kill the work that notifies.
-    except Exception as exc:
-        activity.logger.warning("notification NOT sent on %s (%s): %s", channel, message.title, exc)
+    A notice is a courtesy, not the act. Sent from here, a deployment without a notifier raised "no
+    `bot_token` nor `webhook_url`" and killed what notified: the human request (2026-09-27), the train
+    (S22-26), the 24 h reminder, which failed the WorkItem interpreter (#497). Nothing is sent from an
+    activity any more: a row is written beside the act, and the API's loop delivers it and retries."""
+    link = (
+        url if url is not None else f"{await console_base(bundle)}/p/{bundle.slug}/{path or ''}".rstrip("/")
+    )
+    return await place_notices.tell_project(
+        session,
+        bundle.project,
+        event,
+        reference,
+        title=title,
+        line=line,
+        url=link,
+        severity=severity,
+        level=level,
+        item=item,
+        request_id=request_id,
+    )
+
+
+async def tell_organisation(
+    session: AsyncSession, org_id: str, event: str, reference: str, **words: Any
+) -> bool:
+    """Queue a notice of the organisation's own event for its own destinations; whether there is one."""
+    organisation = await session.get(Organization, org_id)
+    if organisation is None:
         return False
-    return True
+    return await place_notices.tell_organisation(session, organisation, event, reference, **words)
 
 
 def notification_target(bundle: Any) -> str:
-    """Where notifications go: the e-mail addresses for an e-mail notifier, else the Slack channel."""
+    """Where the provisioning's test message goes: the addresses for an e-mail notifier, else the channel."""
     emails = list(bundle.config.notify.emails)
     if emails and getattr(bundle.adapters.notify, "channel_kind", "") == "email":
         return ",".join(emails)
-    return str(bundle.config.notify.slack_channel or "#choregos")
+    return str(bundle.config.notify.slack_channel or "")
 
 
 def without_secrets(stage_input: dict[str, Any] | None, *, keep_gateway_key: bool) -> dict[str, Any]:

@@ -401,6 +401,57 @@ async def test_usable_models_follow_the_catalogue_roles_and_usages(
     assert set(await names(role="review")) == {"platform/strong"}
 
 
+async def test_decision_and_embedding_models_are_not_offered_to_an_agent(
+    client: AsyncClient, admin: str, gateway: Scripted
+) -> None:
+    """ADR 0121: the decision model answers a workflow's decision steps and an embedding model returns
+    vectors; neither is offered to an agent, even when the gateway lists the decision model as a chat model
+    (an OpenAI-compatible route). A chat model an administrator also enables for `decide` stays an agent
+    model. The catalogue still lists them all."""
+    gateway.models += [
+        # As a deployment declares it behind an inference gateway: a chat model, by the gateway's word.
+        GatewayModel(model_name="platform/decide", litellm_model="openai/house-decide", provider="openai"),
+        GatewayModel(model_name="acme/judge", litellm_model="openai/house-judge", provider="openai"),
+        GatewayModel(model_name="acme/decider", litellm_model="openai/house-decider", provider="openai"),
+        GatewayModel(model_name="acme/evaluator", litellm_model="typesafe/multilingual", mode="evaluation"),
+        GatewayModel(model_name="platform/embed", litellm_model="openai/house-embed", mode="embedding"),
+    ]
+
+    async def usable(**query: str) -> set[str]:
+        found = await client.get(f"{BASE}/usable", params={**query, "limit": "200"})
+        assert found.status_code == 200, found.text
+        return {m["model_name"] for m in found.json()["items"]}
+
+    offered = {"platform/standard", "platform/strong", "acme/judge", "acme/decider"}
+    assert await usable() == offered, "before any sync: the gateway's own word and the platform's alias"
+
+    await client.post(f"{BASE}/sync")
+    entries = await _entries(client)
+    for name, usages in (("acme/judge", ["agent", "decide"]), ("acme/decider", ["decide"])):
+        patched = await client.patch(f"{BASE}/{entries[name]['id']}", json={"usages": usages})
+        assert patched.status_code == 200, patched.text
+    assert await usable() == {"platform/standard", "platform/strong", "acme/judge"}, (
+        "an entry enabled for `decide` alone is left out; one also enabled for `agent` stays"
+    )
+    entries = await _entries(client)
+    assert {"platform/decide", "acme/judge", "acme/decider", "acme/evaluator", "platform/embed"} <= set(
+        entries
+    ), "the catalogue an administrator manages still lists them"
+
+    for model in ("platform/decide", "acme/decider", "acme/evaluator"):
+        refused = await client.post(
+            "/api/v1/orgs/northwind/agents",
+            json={"slug": "decider", "display_name": "D", "spec": {**SPEC, "model": model}},
+        )
+        assert refused.status_code == 422, (model, refused.text)
+        assert "decision model" in refused.text
+    kept = await client.post(
+        "/api/v1/orgs/northwind/agents",
+        json={"slug": "worker", "display_name": "W", "spec": {**SPEC, "model": "acme/judge"}},
+    )
+    assert kept.status_code in (200, 201), "a chat model also enabled for `decide` runs an agent"
+
+
 async def test_switching_to_curated_needs_enabled_tier_models(
     client: AsyncClient, admin: str, gateway: Scripted
 ) -> None:

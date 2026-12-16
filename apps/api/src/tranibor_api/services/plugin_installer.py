@@ -68,12 +68,13 @@ from ..db.models import (
 from ..errors import conflict, not_found, unprocessable
 from ..rbac import SYSTEM, Principal
 from ..schemas.agents import MAX_TAGS, AgentCreate, AgentEvalCase
-from ..schemas.plugins import InstalledPlugin, PluginContents
+from ..schemas.plugins import InstalledPlugin, PluginContents, PluginHeldAgent
 from . import plugin_servers
 from .agent_catalogue import DIVERGE, kept_knowledge, kept_note
 from .agent_evals import evaluate as evaluate_cases
 from .agent_releases import after_publish
 from .agents import digest, require_complete, version_errors
+from .hosted_images import pin_hosted_runtime
 from .installation import install_skills_and_agents
 from .network import check_agent_network
 from .plugin_files import (
@@ -511,9 +512,15 @@ async def _install_agent(
 
 
 async def _upgrade_agent(
-    session: AsyncSession, org_id: str, prepared: _Prepared, slug: str, principal: Principal
+    session: AsyncSession,
+    org_id: str,
+    prepared: _Prepared,
+    slug: str,
+    principal: Principal,
+    held: list[PluginHeldAgent],
 ) -> str:
-    """`published`, `unchanged`, `offered` (the organisation changed it) or `foreign` (not the plugin's)."""
+    """`published`, `unchanged`, `offered` (the organisation changed it) or `foreign` (not the plugin's).
+    `held` gets a published revision that its conversation suites keep out of production."""
     agent, versions = await _agent_and_versions(session, org_id, slug)
     if agent is None:
         return "absent"
@@ -526,6 +533,10 @@ async def _upgrade_agent(
     kept_by_org: list[str] = []
     if kept is not None:  # the organisation only added knowledge bases (ADR 0127): they stay
         spec, kept_by_org = kept
+    # A hosted agent's image (ADR 0080 §8): pinned where the version is written, as at install. Unpinned,
+    # the upgraded agent's every step is refused (`hosted_image_unpinned`); and the version of an unchanged
+    # one never compares equal to the installed, pinned one.
+    spec = await pin_hosted_runtime(session, org_id, spec)
     new_tags = [t for t in entry.tags if t not in (agent.tags or [])]
     agent.tags = [*(agent.tags or []), *new_tags][:MAX_TAGS]
     if versions[-1].checksum == digest(spec):
@@ -547,7 +558,9 @@ async def _upgrade_agent(
     await session.flush()
     await record(session, principal, "agent.publish", org_id=org_id, target_type="agent", target_id=agent.id,
                  version=version, via=author, kept_knowledge=kept_by_org or None)  # fmt: skip
-    await after_publish(session, principal, agent, version, author)
+    refused = await after_publish(session, principal, agent, version, author)
+    if refused is not None:
+        held.append(PluginHeldAgent(agent=slug, version=version, reason=refused.detail or refused.name))
     return "published"
 
 
@@ -765,9 +778,10 @@ async def upgrade(
     principal: Principal,
     *,
     approval: str | None = None,
-) -> tuple[str, list[str]]:
-    """Moves `row` to `plugin`; returns the previous version and the agents offered the update."""
-    previous = row.version
+) -> tuple[str, list[str], list[PluginHeldAgent]]:
+    """Moves `row` to `plugin`; returns the previous version, the agents offered the update and those whose
+    new revision is held out of production by its conversation suites."""
+    previous, previous_digest = row.version, row.digest
     if plugin.name != row.name:
         raise unprocessable(f"the source served `{plugin.name}` for `{row.name}`")
     if plugin.digest == row.digest:
@@ -780,9 +794,10 @@ async def upgrade(
         # And the agents and skills of this version the organisation does not have: a row written
         # by the S43-09 migration names only the agents the organisation had then (S59-06).
         await _install_what_is_missing(session, org_id, row, plugin, settings, principal)
-        return previous, []
+        return previous, [], []
     prepared = await _prepare(session, org_id, plugin, settings, replacing=row)
     offered: list[str] = []
+    held: list[PluginHeldAgent] = []
     from . import assistants
 
     needs_before = {
@@ -794,6 +809,12 @@ async def upgrade(
     skipped: dict[str, list[str]] = {"skills": [], "agents": []}
     old = PluginContents.model_validate(row.contents or {})
 
+    # The files move BEFORE the agents: publishing a revision plays the conversation suites the installed
+    # plugin ships (ADR 0140), and a revision is judged by the suites it comes with, not by those it replaces.
+    await _store_files(session, org_id, plugin.digest, prepared.files)
+    row.version, row.digest, row.manifest = plugin.version, plugin.digest, dict(plugin.manifest)
+    await session.flush()
+
     skills = await _upgrade_each(
         sorted(prepared.skills),
         lambda n: _upgrade_skill(session, org_id, prepared, n),
@@ -803,7 +824,7 @@ async def upgrade(
     )
     agents = await _upgrade_each(
         sorted(prepared.agents),
-        lambda s: _upgrade_agent(session, org_id, prepared, s, principal),
+        lambda s: _upgrade_agent(session, org_id, prepared, s, principal, held),
         lambda s: _install_agent(session, org_id, prepared, s, skipped["agents"]),
         skipped["agents"],
         offered,
@@ -818,8 +839,7 @@ async def upgrade(
         if not await _remove_skill(session, org_id, row.name, name, in_use):
             kept["skills"].append(name)
 
-    await _store_files(session, org_id, plugin.digest, prepared.files)
-    await _drop_files(session, org_id, row.digest)
+    await _drop_files(session, org_id, previous_digest)
     await plugin_servers.provision(session, org_id, plugin, principal, settings)
     servers, status = _servers_and_status(plugin)
     contents = PluginContents(
@@ -830,7 +850,6 @@ async def upgrade(
         procedures=sorted(prepared.procedures),
         servers=sorted(servers),
     )
-    row.version, row.digest, row.manifest = plugin.version, plugin.digest, dict(plugin.manifest)
     row.contents = contents.model_dump()
     row.details = {
         "templates": prepared.templates,
@@ -850,9 +869,10 @@ async def upgrade(
     await record(session, principal, "plugin.upgrade", org_id=org_id, target_type="plugin",
                  target_id=row.name, previous_version=previous, version=plugin.version,
                  digest=plugin.digest, offered=offered, kept=kept,
+                 held=[h.model_dump() for h in held],
                  servers=contents.servers, knowledge=knowledge,
                  **({"approval": approval} if approval else {}))  # fmt: skip
-    return previous, offered
+    return previous, offered, held
 
 
 async def _install_what_is_missing(

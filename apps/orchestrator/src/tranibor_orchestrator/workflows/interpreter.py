@@ -76,6 +76,10 @@ BUDGET_NEVER_RETRIES = "budget-never-retries"
 #: their runner; replay once the plan resets). Asked only for such a result: no history before this marker
 #: holds the question, and one recorded before it retried the stage as a failed attempt, as it replays.
 SUBSCRIPTION_NEVER_RETRIES = "subscription-never-retries"
+#: A lent subscription that stopped a run, where its person chose the organisation's gateway then (S89-93,
+#: ADR 0303 §4): the stage runs again, on the gateway, instead of waiting for its person. Asked only when
+#: `collect_spend` answers `on_stop: organisation`: no history before this marker holds that answer.
+SUBSCRIPTION_HANDS_OVER = "subscription-hands-over"
 #: A run queued at its start (an offer waiting for its person's runner, a Job waiting for a slot) is awaited
 #: for its queue bound (`QUEUE_MAX_MINUTES`) on top of its budget (S89-17, ADR 0262 §6). Before this marker
 #: `await_run` had the budget's time only: an offer to a laptop asleep longer than that ended with the
@@ -202,6 +206,11 @@ FAILED_STEP_HOLDS = "failed-step-holds-where-it-started"
 #: A work item of one repository never meets either, and asks nothing: its history is the one it was.
 CHANGE_SET_MERGE = "change-set-merge"
 
+#: A transition that declares `publish:` publishes its outputs once its result is accepted, or once its
+#: person approved (S95-12, ADR 0295 §14): one `publish_step_output` each, after the state is written. Asked
+#: only where the transition declares it: the history of a workflow that does not is the one it was.
+PUBLISH_OUTPUTS = "publish-outputs"
+
 
 def _attempts_ceiling(context: dict[str, Any], actor: Any) -> int | None:
     """The policy's ceiling on this transition's attempts (`attempts.by_role`, S27-08); `None`
@@ -297,6 +306,9 @@ class WorkflowInterpreter(
         self.last_outcome: str | None = None
         #: The outputs of the work item's last stage: a transition's `when` chooses on them (S48-01).
         self.last_outputs: dict[str, Any] | None = None
+        #: The work item's version of each output that the step being played was accepted with, or will be:
+        #: what its run produced, or what its person approved. `publish:` publishes these (S95-12).
+        self.accepted_versions: dict[str, int] = {}
         self.workflow_override: dict[str, Any] | None = None
         self.state_mapping: dict[str, str] = {}
         #: The whole `migrate` signal: the definition, its identifier, the mapping.
@@ -520,6 +532,7 @@ class WorkflowInterpreter(
             self.ledger_run = self._recorded_run(kind, transition, decision)
             self.state = decision.next_state
             await self._mirror(params, decision.reason)
+            await self._publish_outputs(params, engine, transition, decision)
             await self._hold_where_it_started(params, kind, transition, decision)
 
             if workflow.info().get_current_history_length() > params.history_threshold:

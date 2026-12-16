@@ -1,0 +1,16 @@
+{
+  "graal": {
+    "schema_version": 1,
+    "id": "graal",
+    "extends": null
+  },
+  "graal-night": {
+    "schema_version": 1,
+    "id": "graal-night",
+    "extends": "graal",
+    "radius": {
+      "control": 0,
+      "surface": 0
+    }
+  }
+}

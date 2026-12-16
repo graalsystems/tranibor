@@ -40,6 +40,8 @@ NO_SCRIPTED_RESULT = "error: the source has no scripted result for this call"
 class ToolCall:
     name: str
     arguments: dict[str, Any] = field(default_factory=dict)
+    #: What the source answered, shown to the judge (a rubric scores an answer against what was read).
+    result: str = ""
 
 
 @dataclass
@@ -281,7 +283,11 @@ class ScriptedSources:
         self.journal = Journal()
 
     async def call(self, name: str, arguments: dict[str, Any]) -> str:
-        self.journal.calls.append(ToolCall(name, dict(arguments)))
+        answer = self._answer(name)
+        self.journal.calls.append(ToolCall(name, dict(arguments), answer))
+        return answer
+
+    def _answer(self, name: str) -> str:
         if name not in self._results:
             return NO_SCRIPTED_RESULT
         answer = self._results[name]

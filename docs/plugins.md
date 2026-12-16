@@ -479,7 +479,7 @@ instead, which does not depend on the installed Ask version ([ADR 0277](adr/0277
 
 ```
 GET    /api/v1/orgs/{org}/ask/connectors          # every connector, why one cannot be opened, what the cap leaves out
-PUT    /api/v1/orgs/{org}/ask/connectors/{name}   # open it to Ask (idempotent); 422 not_offerable
+PUT    /api/v1/orgs/{org}/ask/connectors/{name}   # open it to Ask (idempotent); 422 not_offerable, 422 identity_not_enforced, 502 probe_failed
 DELETE /api/v1/orgs/{org}/ask/connectors/{name}   # close it again
 GET    /api/v1/me/conversations/sources?org=&conversation=   # a member's view: ready, connect, reconnect
 ```
@@ -489,12 +489,52 @@ connector to Ask (`org_connectors.offered_to_ask`, audited as `ask.connector.off
 `ask.connector.withdrawn`). Every discussion of the house assistant is then offered that connector's
 operations as `<connector>__<operation>`, at every turn, whoever the member is. What is offered:
 
-- the operations the organisation's policy leaves `allowed` and that no project group restricts (a personal
-  space has none). A **read** is called. A **write** is a proposal (S63-121): calling it changes nothing, the
-  member sees a card and confirms or refuses it, and only then does the source act, as them. An operation under
-  `approval` or `forbidden` is not offered (an `approval` write would run under the connector's own identity).
+- **every operation the connector has** (ADR 0282): the service that exposes the MCP server decides what each
+  member may do, since the connector is called as the person. The organisation's per-operation policy
+  (`allowed`, `approval`, `forbidden`), the plugin's `human_approval` floor and an operation's project groups
+  no longer filter what Ask offers or runs. A **read** is called. A **write** is a proposal (S63-121): calling
+  it changes nothing, the member sees a card and confirms or refuses it, and only then does the source act, as
+  them. Still held back: a plugin server's undeclared tool, an operation whose definition drifted and awaits a
+  person's review (ADR 0254), a connector restricted by `user_groups` (ADR 0279) to a member of those groups.
   A discussion opened with a read-only token gets no write, and an `exports_data` write is withheld once the
-  discussion read restricted content (ADR 0253);
+  discussion read restricted content (ADR 0253). Every other agent, run and project keeps the policy as
+  before; an organisation that wants Ask not to reach an operation closes the connector to Ask or restricts it
+  by `user_groups`;
+- a **two-step write** (ADR 0284): a connector whose writes preview while a boolean argument is false
+  (ada's `confirm`) declares it in its settings, `confirm_argument`. Ask then hides that argument from the
+  model and, when the model proposes the write, calls it itself as the person with the argument false: what
+  the server says it would do fills the card, and a refused preview files no card and tells the model why.
+  Confirming sends the call once with the argument true, so the card says `executed` only when the server
+  applied it;
+- a connector whose `tools/list` **differs by person** (ada hides its DAR tools from whoever is not in DAR)
+  declares it, `lists_per_person` ([ADR 0285](adr/0285-ask-offers-what-the-server-lists-for-the-person.md)).
+  Ask then lists it again as each person and offers only the operations in force whose name that listing
+  contains: the discovery was the administrator's view. The listing never brings a definition in, so a tool
+  the person lists that was never discovered is not offered (it is counted in the log and in
+  `tranibor_ask_listing_undiscovered_total`: discover the connector again). It is kept in memory for
+  10 minutes per person (`TRANIBOR_ASK_PERSON_LISTING_TTL_S`), a discovery or an edit of the connector
+  renews it, and one listing waits at most `TRANIBOR_ASK_PERSON_LISTING_TIMEOUT_S` (3 s). When it cannot be
+  had Ask fails open, as the service decides at the call anyway: the person's last good listing under 24 h
+  old, else every operation, and every operation when the person has not signed in or connected (the first
+  call gives the link); a server that answers 401 or 403 to the person's valid token, and an empty listing,
+  offer nothing of that connector. Confirming a write does not read the listing;
+- **only a server that refuses a caller it cannot identify** ([ADR 0286](adr/0286-a-connector-opened-to-ask-must-refuse-an-unauthenticated-or-forged-token.md),
+  S63-131): rights are enforced by the service that exposes the MCP server, so before a connector goes from
+  closed to open the platform lists its tools three times, under the connector's egress scope: with no
+  `Authorization` header, with a forged token (RS256-shaped, the organisation's issuer and the connector's
+  audience, a random signature), and with an `alg: none` token. A real token of a person or an administrator
+  is never sent, and no `tools/call` is ever made. A 401 or 403, or a JSON-RPC error, is a refusal. A server that
+  lists at least one tool is refused with 422 `identity_not_enforced` (`reason`: `unauthenticated_listing` or
+  `forged_token_accepted`; `foreign_audience_accepted` is reserved for a probe with a validly signed token
+  for another audience, which no deployment sends yet), audited as `ask.connector.offer_refused`, and stays
+  closed. An empty listing passes, noted in the audit. A server that cannot be asked (network, timeout, 5xx) is
+  502 `probe_failed`: nothing is opened, retry. A server that lists publicly and checks rights on each call
+  is opened by an administrator who says why: `PUT` with `{"accept_open_listing": true, "reason": "…"}`
+  (the console asks for the reason), audited in `ask.connector.offered` with the override and the reason; it
+  does not skip a 502. Only the opening is checked: a connector already open is not asked again, and nothing
+  re-checks it on a schedule yet. Under `TRANIBOR_FAKES=1` the demo's default fake MCP server accepts any caller,
+  so opening a connector to it needs the override; the test fakes verify the tokens their fake identity provider
+  issued;
 - **only connectors that call as the person**: `user_consent` with complete settings, else `user_exchange`
   with an audience. A connector that answers under its own identity only, an `mcp-outpost`, an `mcp-gateway`
   and a connector that is not MCP cannot be opened (`not_offerable`, with the reason on the administrator's
@@ -503,15 +543,22 @@ operations as `<connector>__<operation>`, at every turn, whoever the member is. 
 - a **`selected_projects` connector** is reached too: opening it is the gesture that lifts its availability
   for Ask's discussions, which run in a personal space no administrator selects (as a binding's lift does for
   a need, S63-89);
-- at most `TRANIBOR_ASK_SOURCE_TOOL_CAP` tools a turn (96 by default), round-robin across connectors by name,
+- at most `TRANIBOR_ASK_SOURCE_TOOL_CAP` tools a turn (200 by default), round-robin across connectors by name,
   so one large server does not crowd the others out; a tool name the model APIs refuse (longer than 64
   characters, or outside `[A-Za-z0-9_-]`) and the tools of a connector named `launch` are left out. Each
   connector's reads come before its writes in the round-robin. The
   administrator's page names every tool left out and why.
+- past `TRANIBOR_ASK_DIRECT_TOOL_TOKENS` (30000 tokens of definitions by default), or past the cap, the platform's
+  loop leaves none out: the model reads an **index** (each tool's name and the first sentence of its description)
+  and loads the definitions it needs with `load_tools`. So a server's first sentence is what gets its tool
+  chosen: say there what the tool answers
+  ([ADR 0296](adr/0296-past-a-size-ask-names-its-tools-in-an-index-and-loads-the-ones-it-needs.md));
 
 Ask's plugin 0.3.6 carries the instructions for using them. An older Ask is offered the tools too but does not
 know when to use them: upgrade the plugin. The runner of a person's own runner gets the same set as the
-platform's loop (both go through `turn_toolset`). A source read does not taint the discussion (a decision of
+platform's loop (both go through `turn_toolset`). The tools stay in the list whatever the discussion read (a restricted read refuses the web tools and the
+`exports_data` writes at the call, it does not remove them: [ADR 0283](adr/0283-the-prompt-cache-holds-a-stable-prefix-of-tools.md)).
+A source read does not taint the discussion (a decision of
 [ADR 0277](adr/0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md) to confirm with the product owner): web search stays available in the same discussion.
 
 #### Installing an assistant and binding its needs
@@ -620,7 +667,10 @@ dismisses it (`…/dismiss`); both are final, and both are on the installation p
 The suites of an installed assistant reach the gate: the installation registers its manifest's eval files, read
 from the installed plugin, plus the accepted cases (`services/installed_suites.py`). A `SuitePlayer` plays them.
 Production is then refused below a suite's threshold, whether the revision is released explicitly (409) or
-saved with `on_publish: stable` (production stays where it is).
+saved with `on_publish: stable` (production stays where it is). A plugin's upgrade publishes its agents' new
+revisions, so it plays these suites too: those of the version being installed, never those it replaces. A revision
+they refuse is saved and the previous one still answers; the upgrade succeeds and says it (`held`: the agent, its
+version and the reason, also in the console). Once the cause is fixed, release the version from the agent's page.
 
 **The default player.** With no player registered (`set_suite_player`: tests and CI register `scripted_player`
 on a scripted model) the platform's own plays each case through the prompt loop on the platform's model gateway
@@ -642,7 +692,9 @@ setting `TRANIBOR_CONVERSATION_JUDGE_MODEL`; empty, it is `default_model_profile
 else `platform/standard`. Tests script it on `FakeModelServer` (`say_for("conversation_judge", ...)`).
 
 A task's workflow (`tasks[].workflow`) must be a valid workflow (the workflow schema and its static rules):
-`tranibor plugin validate` refuses a stub, naming the file.
+`tranibor plugin validate` refuses a stub, naming the file. It runs in a personal space, where a transition's
+`publish:` has nobody to share with. A template's workflow has no author: `publish: { report: { to: [project] } }` is
+the only audience it may name ([`publish`](site/reference/workflow-yaml.md#publish)).
 #### Writes in a conversation
 
 A write need with `approval: inline` is offered to the agent as `<need>__<operation>` (the agent's `mcp_servers`
@@ -818,7 +870,12 @@ row-level policy.
   memories in that installation, their standing delegations (revoked first), task subscriptions, the artifacts of
   their task runs (the work item stays as the trace; the bytes of a file artifact are deleted from the object store first, the row after: a store
   that refuses fails the erasure with a 502 and nothing is erased, the person asks again) and their connected accounts at the connectors the installation binds with `user_consent`
-  (revoked at the source when it offers it), and is written in the audit log. The person's journal lines stay as
+  (revoked at the source when it offers it), and is written in the audit log. The artifacts its conversations
+  wrote for the person go first, kept or shared included, bytes before rows, with their grants; so do the grants
+  that name the person on other people's artifacts of the installation, and their first-read marks (ADR 0295 §12),
+  and every copy of a ticket's output the person holds in the organisation, whichever assistant is asked (§14).
+  `others` in the answer counts them. Someone removed from the organisation may still ask it for what they left
+  there; anyone it holds nothing of is refused (403) in the same words whatever exists. The person's journal lines stay as
   the accountability record (ADR 0133 point 6 lists no deletion of it) but lose who: their `user_id` becomes
   `erased-user:<random>`, one token per erasure, not derived from the id.
 - **Erasure and export by subject.** `POST /api/v1/orgs/{org}/assistants/{slug}/erasure` with
@@ -826,7 +883,13 @@ row-level policy.
   `by_subject`. `export` returns every person's memory of the subject, the conversations where it was
   resolved and the artifacts (inline content, or the storage key of a file) of the task runs whose reads were about
   it; `erase` deletes those memories and redacts those conversations (`conversations: delete` deletes
-  them), and deletes the artifacts of the task runs whose reads (the reads journal) were about the subject.
+  them), and deletes the artifacts of the task runs whose reads (the reads journal) were about the subject, with the
+  copies people hold of them. It
+  also deletes the revisions of people's artifacts written in a conversation from its first read about the
+  subject on, whoever keeps or shares them (ADR 0295 §12): an artifact left with none goes, and one whose
+  published version went is published to nobody; one that stays loses its title and its layout, and is called by
+  its name. `export` gives their number and nothing else
+  (`person_artifact_revisions`): an artifact is its owner's alone.
   Delegations and connected accounts belong to a person, not a subject. Both are audited, the key as a digest.
 
 ## Pack and index

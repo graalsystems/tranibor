@@ -1548,11 +1548,11 @@
     "type": "String(length=8)"
    },
    {
-    "name": "model_choice",
-    "type": "String(length=200)",
-    "nullable": true,
     "default": null,
-    "server_default": null
+    "name": "model_choice",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=200)"
    },
    {
     "default": null,
@@ -2570,8 +2570,223 @@
   ],
   "uniques": []
  },
- "artifacts": {
+ "artifact_heads": {
+  "columns": [
+   {
+    "name": "org_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "owner_user_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "name",
+    "type": "String(length=128)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "title",
+    "type": "String(length=300)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "layout",
+    "type": "String(length=16)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "origin",
+    "type": "String(length=64)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "installation_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "published_version",
+    "type": "Integer()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "published_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "published_title",
+    "type": "String(length=300)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "published_layout",
+    "type": "String(length=16)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "kept_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "source_work_item_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "owner_left_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   },
+   {
+    "name": "created_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   },
+   {
+    "name": "updated_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_artifact_heads_org_id_organizations"
+   ],
+   [
+    [
+     "owner_user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_artifact_heads_owner_user_id_users"
+   ],
+   [
+    [
+     "source_work_item_id"
+    ],
+    [
+     "work_items.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_artifact_heads_source_work_item_id_work_items"
+   ]
+  ],
+  "uniques": [
+   [
+    "uq_artifact_heads_owner_origin_name",
+    [
+     "owner_user_id",
+     "origin",
+     "name"
+    ]
+   ],
+   [
+    "uq_artifact_heads_owner_source_name",
+    [
+     "owner_user_id",
+     "source_work_item_id",
+     "name"
+    ]
+   ]
+  ],
   "checks": [],
+  "indexes": [
+   [
+    "ix_artifact_heads_installation_id",
+    [
+     "artifact_heads.installation_id"
+    ],
+    false
+   ],
+   [
+    "ix_artifact_heads_org_id",
+    [
+     "artifact_heads.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_artifact_heads_owner_user_id",
+    [
+     "artifact_heads.owner_user_id"
+    ],
+    false
+   ],
+   [
+    "ix_artifact_heads_source_work_item_id",
+    [
+     "artifact_heads.source_work_item_id"
+    ],
+    false
+   ]
+  ]
+ },
+ "artifacts": {
+  "checks": [
+   [
+    "ck_artifacts_work_item_or_head",
+    "(work_item_id IS NULL) <> (head_id IS NULL)"
+   ]
+  ],
   "columns": [
    {
     "default": null,
@@ -2583,7 +2798,14 @@
    {
     "default": null,
     "name": "work_item_id",
-    "nullable": false,
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "head_id",
+    "nullable": true,
     "server_default": null,
     "type": "String(length=36)"
    },
@@ -2700,6 +2922,27 @@
     "type": "Json()"
    },
    {
+    "default": null,
+    "name": "provenance",
+    "nullable": true,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
+    "default": "False",
+    "name": "restricted",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.elements.False_ object>",
+    "type": "Boolean()"
+   },
+   {
+    "default": null,
+    "name": "source_version",
+    "nullable": true,
+    "server_default": null,
+    "type": "Integer()"
+   },
+   {
     "default": "<function uuid7>",
     "name": "id",
     "nullable": false,
@@ -2722,6 +2965,17 @@
    }
   ],
   "foreign_keys": [
+   [
+    [
+     "head_id"
+    ],
+    [
+     "artifact_heads.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_artifacts_head_id_artifact_heads"
+   ],
    [
     [
      "org_id"
@@ -2747,6 +3001,13 @@
   ],
   "indexes": [
    [
+    "ix_artifacts_head_id",
+    [
+     "artifacts.head_id"
+    ],
+    false
+   ],
+   [
     "ix_artifacts_org_id",
     [
      "artifacts.org_id"
@@ -2765,6 +3026,13 @@
    "id"
   ],
   "uniques": [
+   [
+    "uq_artifacts_head_version",
+    [
+     "head_id",
+     "version"
+    ]
+   ],
    [
     "uq_artifacts_version",
     [
@@ -8194,6 +8462,34 @@
     "type": "String(length=16)"
    },
    {
+    "default": "'builtin'",
+    "name": "index_backend",
+    "nullable": false,
+    "server_default": "'builtin'",
+    "type": "String(length=16)"
+   },
+   {
+    "default": null,
+    "name": "index_connector",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=64)"
+   },
+   {
+    "default": null,
+    "name": "index_config",
+    "nullable": true,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
+    "default": "'simple'",
+    "name": "language",
+    "nullable": false,
+    "server_default": "'simple'",
+    "type": "String(length=16)"
+   },
+   {
     "default": "<function uuid7>",
     "name": "id",
     "nullable": false,
@@ -9420,6 +9716,155 @@
    "id"
   ],
   "uniques": []
+ },
+ "lent_accounts": {
+  "checks": [],
+  "columns": [
+   {
+    "name": "org_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "user_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "provider",
+    "type": "String(length=32)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "serves",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": "'personal'",
+    "server_default": null
+   },
+   {
+    "name": "project_ids",
+    "type": "Json()",
+    "nullable": false,
+    "default": "<function list>",
+    "server_default": null
+   },
+   {
+    "name": "on_stop",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": "'ask'",
+    "server_default": null
+   },
+   {
+    "name": "stopped_reason",
+    "type": "String(length=40)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "stopped_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "reserve_percent",
+    "type": "Integer()",
+    "nullable": false,
+    "default": "0",
+    "server_default": "'0'"
+   },
+   {
+    "name": "plan_usage",
+    "type": "Json()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   },
+   {
+    "name": "created_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   },
+   {
+    "name": "updated_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   }
+  ],
+  "foreign_keys": [
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_lent_accounts_org_id_organizations"
+   ],
+   [
+    [
+     "user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_lent_accounts_user_id_users"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_lent_accounts_org_id",
+    [
+     "lent_accounts.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_lent_accounts_user_id",
+    [
+     "lent_accounts.user_id"
+    ],
+    false
+   ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": [
+   [
+    "uq_lent_accounts_one_each",
+    [
+     "org_id",
+     "user_id",
+     "provider"
+    ]
+   ]
+  ]
  },
  "linked_accounts": {
   "checks": [],
@@ -11625,6 +12070,20 @@
     "nullable": true,
     "server_default": null,
     "type": "Json()"
+   },
+   {
+    "default": null,
+    "name": "title",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=80)"
+   },
+   {
+    "default": null,
+    "name": "website_url",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=500)"
    },
    {
     "default": "False",
@@ -14152,6 +14611,152 @@
    ]
   ]
  },
+ "output_publications": {
+  "columns": [
+   {
+    "name": "org_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "owner_user_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "work_item_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "name",
+    "type": "String(length=128)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "workflow",
+    "type": "String(length=128)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "version",
+    "type": "Integer()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "withdrawn",
+    "type": "Json()",
+    "nullable": false,
+    "default": "<function list>",
+    "server_default": null
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   },
+   {
+    "name": "created_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   },
+   {
+    "name": "updated_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_output_publications_org_id_organizations"
+   ],
+   [
+    [
+     "owner_user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_output_publications_owner_user_id_users"
+   ],
+   [
+    [
+     "work_item_id"
+    ],
+    [
+     "work_items.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_output_publications_work_item_id_work_items"
+   ]
+  ],
+  "uniques": [
+   [
+    "uq_output_publications_owner",
+    [
+     "work_item_id",
+     "name",
+     "owner_user_id"
+    ]
+   ]
+  ],
+  "checks": [],
+  "indexes": [
+   [
+    "ix_output_publications_org_id",
+    [
+     "output_publications.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_output_publications_owner_user_id",
+    [
+     "output_publications.owner_user_id"
+    ],
+    false
+   ],
+   [
+    "ix_output_publications_work_item_id",
+    [
+     "output_publications.work_item_id"
+    ],
+    false
+   ]
+  ]
+ },
  "owner_tickets": {
   "checks": [],
   "columns": [
@@ -14411,6 +15016,181 @@
     [
      "credential_id"
     ]
+   ]
+  ]
+ },
+ "place_notices": {
+  "columns": [
+   {
+    "name": "org_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "project_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "event",
+    "type": "String(length=64)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "reference",
+    "type": "String(length=200)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "destination",
+    "type": "String(length=64)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "payload",
+    "type": "Json()",
+    "nullable": false,
+    "default": "<function dict>",
+    "server_default": null
+   },
+   {
+    "name": "status",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": "'queued'",
+    "server_default": "'queued'"
+   },
+   {
+    "name": "attempts",
+    "type": "Integer()",
+    "nullable": false,
+    "default": "0",
+    "server_default": "'0'"
+   },
+   {
+    "name": "next_attempt_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "outcomes",
+    "type": "Json()",
+    "nullable": false,
+    "default": "<function list>",
+    "server_default": null
+   },
+   {
+    "name": "closed_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   },
+   {
+    "name": "created_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   },
+   {
+    "name": "updated_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_place_notices_org_id_organizations"
+   ],
+   [
+    [
+     "project_id"
+    ],
+    [
+     "projects.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_place_notices_project_id_projects"
+   ]
+  ],
+  "uniques": [
+   [
+    "uq_place_notices_once_per_destination",
+    [
+     "project_id",
+     "event",
+     "reference",
+     "destination"
+    ]
+   ]
+  ],
+  "checks": [],
+  "indexes": [
+   [
+    "ix_place_notices_due",
+    [
+     "place_notices.status",
+     "place_notices.next_attempt_at"
+    ],
+    false
+   ],
+   [
+    "ix_place_notices_org_id",
+    [
+     "place_notices.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_place_notices_project_id",
+    [
+     "place_notices.project_id"
+    ],
+    false
+   ],
+   [
+    "uq_place_notices_once_per_org_destination",
+    [
+     "place_notices.org_id",
+     "place_notices.event",
+     "place_notices.reference",
+     "place_notices.destination"
+    ],
+    true
    ]
   ]
  },
@@ -18570,7 +19350,7 @@
    },
    {
     "name": "channel",
-    "type": "String(length=16)",
+    "type": "String(length=64)",
     "nullable": true,
     "default": null,
     "server_default": null
@@ -18751,6 +19531,286 @@
      "memory_ingestions.project_id"
     ],
     true
+   ]
+  ]
+ },
+ "artifact_grants": {
+  "checks": [],
+  "columns": [
+   {
+    "default": null,
+    "name": "org_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "head_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "owner_user_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "subject_type",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=16)"
+   },
+   {
+    "default": null,
+    "name": "subject",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=320)"
+   },
+   {
+    "default": "'viewer'",
+    "name": "role",
+    "nullable": false,
+    "server_default": "'viewer'",
+    "type": "String(length=16)"
+   },
+   {
+    "default": null,
+    "name": "created_by",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=200)"
+   },
+   {
+    "default": "<function uuid7>",
+    "name": "id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "created_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "updated_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   }
+  ],
+  "foreign_keys": [
+   [
+    [
+     "head_id"
+    ],
+    [
+     "artifact_heads.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_artifact_grants_head_id_artifact_heads"
+   ],
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_artifact_grants_org_id_organizations"
+   ],
+   [
+    [
+     "owner_user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_artifact_grants_owner_user_id_users"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_artifact_grants_head_id",
+    [
+     "artifact_grants.head_id"
+    ],
+    false
+   ],
+   [
+    "ix_artifact_grants_named",
+    [
+     "artifact_grants.org_id",
+     "artifact_grants.subject_type",
+     "artifact_grants.subject"
+    ],
+    false
+   ],
+   [
+    "ix_artifact_grants_org_id",
+    [
+     "artifact_grants.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_artifact_grants_owner_user_id",
+    [
+     "artifact_grants.owner_user_id"
+    ],
+    false
+   ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": [
+   [
+    "uq_artifact_grants_subject",
+    [
+     "head_id",
+     "subject_type",
+     "subject"
+    ]
+   ]
+  ]
+ },
+ "artifact_reads": {
+  "checks": [],
+  "columns": [
+   {
+    "default": null,
+    "name": "org_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "head_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "version",
+    "nullable": false,
+    "server_default": null,
+    "type": "Integer()"
+   },
+   {
+    "default": null,
+    "name": "reader_user_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": "<function uuid7>",
+    "name": "id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "created_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "updated_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   }
+  ],
+  "foreign_keys": [
+   [
+    [
+     "head_id"
+    ],
+    [
+     "artifact_heads.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_artifact_reads_head_id_artifact_heads"
+   ],
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_artifact_reads_org_id_organizations"
+   ],
+   [
+    [
+     "reader_user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_artifact_reads_reader_user_id_users"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_artifact_reads_head_id",
+    [
+     "artifact_reads.head_id"
+    ],
+    false
+   ],
+   [
+    "ix_artifact_reads_org_id",
+    [
+     "artifact_reads.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_artifact_reads_reader_user_id",
+    [
+     "artifact_reads.reader_user_id"
+    ],
+    false
+   ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": [
+   [
+    "uq_artifact_reads_reader",
+    [
+     "head_id",
+     "version",
+     "reader_user_id"
+    ]
    ]
   ]
  }

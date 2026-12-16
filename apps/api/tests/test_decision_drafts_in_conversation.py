@@ -116,7 +116,41 @@ async def test_the_tool_is_offered_only_when_a_request_waits_for_the_person(
     (_, last) = upstream.model.requests[-1]
     tools = {t["function"]["name"]: t for t in last["tools"]}
     assert DRAFT in tools
-    assert key in tools[DRAFT]["function"]["description"], "the description names what waits"
+    assert key not in tools[DRAFT]["function"]["description"], "the description is static (ADR 0283)"
+    assert "platform_get_pending_decision" in tools[DRAFT]["function"]["description"]
+
+
+async def test_the_description_of_the_tool_never_changes_with_what_waits_and_the_card_says_it(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    """ADR 0283: a description that listed the waiting requests changed the tool list, and with it the
+    prompt cache's prefix, at every new request. It is static, and a ticket's or a project's focus card (the
+    last message of the prompt) says which requests wait."""
+    await _ready(client, offline)
+    await set_groups(ADMIN, [AUDIENCE])
+    conversation = await _open(
+        "northwind",
+        ADMIN,
+        installation_id=await installation_id(),
+        scope=("project", project["id"]),
+    )
+    _, first_key, _ = await _request(client, project["id"], "Ship 1.2", user=ADMIN)
+    upstream.model.say("Ok.")
+    assert (await _say(client, conversation, "Anything for me?")).status_code == 200
+    _, second_key, _ = await _request(client, project["id"], "Ship 1.3", user=ADMIN)
+    upstream.model.say("Ok.")
+    assert (await _say(client, conversation, "And now?")).status_code == 200
+
+    def description(index: int) -> str:
+        (_, sent) = upstream.model.requests[index]
+        tool = next(t for t in sent["tools"] if t["function"]["name"] == DRAFT)
+        return str(tool["function"]["description"])
+
+    assert description(0) == description(-1), "one more request waits: not one byte of the tool changed"
+    (_, sent) = upstream.model.requests[-1]
+    card = str(sent["messages"][-1]["content"])
+    assert card.startswith("<focus_card>") and first_key in card and second_key in card
+    assert "Requests that wait for the person" in card
 
 
 async def test_a_draft_is_deposited_labelled_and_decides_nothing(

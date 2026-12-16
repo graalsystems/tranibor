@@ -12,6 +12,7 @@ from tranibor_contracts import ModelRef, StageInput
 from tranibor_contracts.enums import SubscriptionProvider
 
 from ..guardrails import SECRET_FILE_PATTERNS
+from ..subscription_meter import READ_MESSAGES
 from ..tool_scripts import offered_script_directory
 from .base import Backend, LaunchPlan
 
@@ -149,6 +150,11 @@ class ClaudeCodeBackend(Backend):
     def subscription_env(self, home: Path) -> dict[str, str]:
         """The runner's own configuration directory, inside the run's `$HOME` (ADR 0264 §5)."""
         return {CONFIG_DIR_VARIABLE: str(home / CONFIG_DIR)}
+
+    def subscription_session_meta(self) -> dict[str, Any]:
+        """The adapter relays these two messages of the CLI as they are (`_claude/sdkMessage`,
+        `subscription_meter`), and no other."""
+        return {"claudeCode": {"emitRawSDKMessages": [{"type": name} for name in READ_MESSAGES]}}
 
 
 def _rtk_config(stage_input: StageInput) -> str:

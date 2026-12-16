@@ -7,8 +7,11 @@ governed search serves the person's personal space: `web_search.offered` reads t
 `PolicyCeiling.web_search` (born closed), the space's policy and the backend's declared data handling, so a
 ceiling that is closed, or a `regulated` bar the backend does not meet, offers nothing.
 `web_fetch` (S63-73) is offered under the same conditions, when the version names `fetch` as well
-(S63-81), and when the network of the person's personal space
-(narrowed by the agent's) allows at least one host. It reads ONLY a link that a search of this very discussion
+(S63-81), and when the discussion's network allows at least one host: the hosts the ORGANISATION's ceiling
+allows (`PolicyCeiling.network.allow_domains`, narrowed by the agent's, every deny list winning), not only
+the personal space's, whose default opens package registries alone (ADR 0238 §4, amended 2026-12-11,
+`network.discussion_network`). An empty ceiling list reads nothing; a ceiling without a list leaves the
+personal space's network in force. It reads ONLY a link that a search of this very discussion
 returned (`context.web_results`): any other URL is refused with a plain message, nothing sent, nothing booked.
 When it is not offered, `web_search`'s description says no page can be read in this discussion; when it is,
 a result on a host the network does not allow is `fetchable: false` and says so (`number_search_results`),
@@ -35,7 +38,8 @@ extra tool of a conversation goes through):
 (`context.tainted_restricted`): a passage of a restricted base (ADR 0114), a work item marked by one, or
 anything of the person's discussion files. The mark is read at the CALL, not at the start of the turn: a
 model that read a restricted passage and, in the same turn, calls `web_search` is refused,
-and the next turns are no longer offered the tool.
+and so is every later call. The tools stay in the list (ADR 0283): the list never changes with the taint,
+so the prompt cache's prefix holds, and the description says the call is refused after a restricted read.
 The mark is only ever added to, and the proposals made after it carry it (`conversation_actions`).
 """
 
@@ -57,6 +61,15 @@ if TYPE_CHECKING:
 
 #: What first tainted the conversation: `restricted_passage`, `marked_work_item` or `discussion_file`.
 TAINTED_BY = "tainted_by"
+#: The reasons that are a restricted read (ADR 0114), the one that is not, and the key that remembers a
+#: restricted read made after a file had already marked the discussion (S95-05): `tainted_by` names the first
+#: reason only.
+RESTRICTED_REASONS = frozenset({"restricted_passage", "marked_work_item"})
+FILE_REASON = "discussion_file"
+RESTRICTED_READ = "restricted_read"
+#: The slugs of the restricted bases the discussion was served content of, directly or through a work item
+#: they mark: what a work item it proposes is marked with (ADR 0114).
+BASES_READ = "restricted_bases_read"
 #: The slug prefix of a person's discussion-files base (ADR 0237).
 DISCUSSION_FILES_PREFIX = "discussion-files-"
 
@@ -68,6 +81,14 @@ _WITHDRAWN = (
     "{tool} is withdrawn from this discussion: it already read restricted content "
     "(a restricted knowledge passage, a restricted work item or a file of the person's), and what is read "
     "there must never reach {where}. Answer from what you have read."
+)
+#: The web tools sit last in the list (`LoopTool.tier`, ADR 0283): they depend on policy that can change
+#: between two turns of one discussion.
+WEB_TIER = 2
+#: Said in both tools' descriptions, which never change with the taint (ADR 0283): the refusal is at the call.
+_AFTER_RESTRICTED = (
+    "Once this discussion has read restricted content (a restricted knowledge passage, a restricted work "
+    "item or a file of the person's) the tool is refused for the rest of it."
 )
 WITHDRAWN = _WITHDRAWN.format(tool="web_search", where="a search query")
 WITHDRAWN_FETCH = _WITHDRAWN.format(tool="web_fetch", where="the web")
@@ -96,11 +117,56 @@ def carry_mark(record: AgentSessionRecord, action: Any) -> dict[str, bool]:
     return {"tainted_restricted": True}
 
 
-def taint(record: AgentSessionRecord, reason: str) -> bool:
-    """Marks the conversation, once and for good; whether this call is the one that marked it."""
+def read_restricted(record: AgentSessionRecord) -> bool:
+    """Whether the discussion made a restricted read in the sense of ADR 0114: a passage of a restricted
+    base, the list of its documents, or a work item marked by one. A file of the person's taints the
+    discussion without being one. A mark that names no reason is a restricted read: it was the only reason
+    there was before a mark named one, and the doubt goes to the restriction."""
+    context = record.context or {}
+    if context.get(RESTRICTED_READ) or context.get(BASES_READ):
+        return True
+    return is_tainted(record) and context.get(TAINTED_BY) != FILE_REASON
+
+
+def note_bases_read(record: AgentSessionRecord, slugs: Iterable[str]) -> None:
+    """Adds restricted bases to what the discussion read, which is only ever added to. A discussion tainted
+    before the bases were recorded has no list, and gets none: a partial one would read as the whole. That
+    it read one is remembered all the same, since a file may be what had tainted it (`read_restricted`)."""
+    known, added = restricted_bases_read(record), set(slugs)
+    if known is None:
+        if added and not read_restricted(record):
+            record.context = {**(record.context or {}), RESTRICTED_READ: True}
+        return
+    after = sorted({*known, *added})
+    if after != known:
+        record.context = {**(record.context or {}), BASES_READ: after}
+
+
+def restricted_bases_read(record: AgentSessionRecord) -> list[str] | None:
+    """The restricted bases the discussion was served content of; `None` when it read something restricted
+    before they were recorded, so nobody knows which."""
+    context = record.context or {}
+    if BASES_READ in context:
+        return list(context[BASES_READ])
+    return None if is_tainted(record) else []
+
+
+def taint(record: AgentSessionRecord, reason: str, bases: Iterable[str] = ()) -> bool:
+    """Marks the conversation, once and for good; whether this call is the one that marked it. `bases` are
+    the restricted bases behind the read: they are added whether or not it was already marked. A restricted
+    read is remembered as one even when a file had marked the discussion first (`read_restricted`): the mark
+    names only its first reason, and what is written afterwards must know which kind it was (ADR 0295 §10)."""
+    note_bases_read(record, bases)
     if is_tainted(record):
+        if reason in RESTRICTED_REASONS and not read_restricted(record):
+            record.context = {**(record.context or {}), RESTRICTED_READ: True}
         return False
-    record.context = {**(record.context or {}), TAINTED_RESTRICTED: True, TAINTED_BY: reason}
+    record.context = {
+        BASES_READ: [],
+        **(record.context or {}),
+        TAINTED_RESTRICTED: True,
+        TAINTED_BY: reason,
+    }
     return True
 
 
@@ -113,9 +179,9 @@ def taint_from_reads(
     for item in cited:
         slug = item.get("base") or ""
         if slug.startswith(DISCUSSION_FILES_PREFIX):
-            taint(record, "discussion_file")
+            taint(record, FILE_REASON)
         elif getattr(by_slug.get(slug), "restricted", False):
-            taint(record, "restricted_passage")
+            taint(record, "restricted_passage", [slug])
 
 
 def names_web_search(spec: AgentSpec) -> bool:
@@ -134,10 +200,10 @@ async def offered(
     session: AsyncSession, record: AgentSessionRecord, spec: AgentSpec, project: Project
 ) -> dict[str, LoopTool]:
     """`web_search` for this turn: a conversation, a version that names it, a search the personal space's
-    policy and the organisation's ceiling let through, and a discussion not tainted yet. `web_fetch` comes
-    with it when the version names `fetch` too and the network the discussion reads the web through allows a
-    host."""
-    if record.kind != "conversation" or is_tainted(record) or not names_web_search(spec):
+    policy and the organisation's ceiling let through (the taint is read at the call, ADR 0283). `web_fetch`
+    comes with it when the version names `fetch` too and the network the discussion reads the web through
+    allows a host."""
+    if record.kind != "conversation" or not names_web_search(spec):
         return {}
     if not await web_search.offered(session, project):
         return {}
@@ -146,7 +212,7 @@ async def offered(
         "Search the web through the platform: links and snippets, never pages. Do not put secrets, "
         "credentials, names of people or anything read in this discussion in a query: a query that holds "
         f"a secret is refused. At most {web_search.MAX_RESULTS} results, each with its number `n`: cite what "
-        "you use by that number, as [n]."
+        "you use by that number, as [n]. " + _AFTER_RESTRICTED
     )
     reads = names_web_fetch(spec) and await web_fetch.offered(session, WebCaller.for_turn(record, project))
     if not reads:
@@ -156,15 +222,18 @@ async def offered(
             "snippets, and say plainly that the answer rests on search snippets, not on the pages."
         )
     tools = {
-        web_search.TOOL_NAME: LoopTool(web_search.TOOL_NAME, description, dict(announced["inputSchema"]))
+        web_search.TOOL_NAME: LoopTool(
+            web_search.TOOL_NAME, description, dict(announced["inputSchema"]), tier=WEB_TIER
+        )
     }
     if reads:
         reader = (
             "Read one web page (text) through the platform: ONLY a link that a web_search of this discussion "
-            "returned with `fetchable: true`; any other link is refused. Cite the page by its number."
+            "returned with `fetchable: true`; any other link is refused. Cite the page by its number. "
+            + _AFTER_RESTRICTED
         )
         tools[web_fetch.TOOL_NAME] = LoopTool(
-            web_fetch.TOOL_NAME, reader, dict(web_fetch.announcement()["inputSchema"])
+            web_fetch.TOOL_NAME, reader, dict(web_fetch.announcement()["inputSchema"]), tier=WEB_TIER
         )
     return tools
 

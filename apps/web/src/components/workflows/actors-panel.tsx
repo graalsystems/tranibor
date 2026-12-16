@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { GroupPicker } from "@/components/pickers/directory";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { EffortSelect } from "@/components/effort-select";
@@ -103,7 +104,7 @@ export function ActorsPanel({ org }: { org: string }) {
                   )}
                   <button
                     type="button"
-                    className="text-xs text-ink-muted underline hover:text-danger"
+                    className="text-xs text-ink-muted underline hover:text-danger-text"
                     aria-label={t("workflow.actors.removeLabel", { name })}
                     onClick={() =>
                       void draft.apply(operations.removeActor(name))
@@ -334,7 +335,12 @@ function AddActorForm({ org, taken }: { org: string; taken: Set<string> }) {
             <span className="text-xs text-ink-muted">
               {t("workflow.actors.group")}
             </span>
-            <Input value={group} onChange={(e) => setGroup(e.target.value)} />
+            <GroupPicker
+              org={org}
+              aria-label={t("workflow.actors.group")}
+              value={group}
+              onChange={setGroup}
+            />
           </label>
           <label className="block space-y-1">
             <span className="text-xs text-ink-muted">

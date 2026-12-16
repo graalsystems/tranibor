@@ -38,7 +38,7 @@ const STATE = {
     tone: "text-warn",
     words: "project.readiness.check",
   },
-  todo: { Icon: Circle, tone: "text-danger", words: "project.readiness.todo" },
+  todo: { Icon: Circle, tone: "text-danger-text", words: "project.readiness.todo" },
   not_needed: {
     Icon: CircleCheck,
     tone: "text-ink-muted",

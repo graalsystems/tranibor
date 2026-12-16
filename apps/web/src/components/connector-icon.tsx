@@ -16,6 +16,7 @@ import {
   Brain,
   Cloud,
   Container,
+  Database,
   DoorClosedLocked,
   FlaskConical,
   GitBranch,
@@ -88,6 +89,8 @@ const LUCIDE_OF_KIND: Record<string, LucideIcon> = {
   memory: Brain,
   notify: Bell,
   documents: Library,
+  // An index of documents that another system fills (ADR 0291): a generic database glyph, no product's mark.
+  "knowledge-index": Database,
   identity: IdCard,
   forge_account: GitBranch,
   chat_account: MessageSquare,

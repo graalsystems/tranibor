@@ -38,6 +38,7 @@ from tranibor_core.permissions import Decision
 from tranibor_core.run_closure import run_is_closed
 from tranibor_core.run_journal import platform_written
 from tranibor_core.subscription_stop import disowned
+from tranibor_core.subscription_usage import PLAN_USAGE_EVENT
 from tranibor_core.workspace import is_read_only_scope
 
 from ..catalogue import call as call_catalogue_tool
@@ -86,6 +87,7 @@ from ..schemas.memory import RunMemoryHit, RunMemorySearch
 from ..schemas.network import EgressToken, NetworkDecisionBatch, RunNetwork
 from ..services import (
     effective_policy,
+    lent_subscriptions,
     new_human_request,
     persist_event,
     store_outputs,
@@ -199,20 +201,29 @@ async def post_events(id: str, body: RunEventsBatch, session: Db, claims: RunAut
         (await session.execute(select(RunEvent.seq).where(RunEvent.run_id == run.id))).scalars().all()
     )
     written = 0
+    plan_told: list[Any] = []
     for event in body.events:
         if event.seq in known:
             continue
+        payload = event.payload
+        if event.type == PLAN_USAGE_EVENT:
+            # How full a person's plan is, their own use included, is theirs: the journal, which the project's
+            # members read, keeps that it was said and not what (ADR 0304 §2).
+            plan_told.append(payload)
+            payload = {}
         session.add(
             RunEvent(
                 run_id=run.id,
                 seq=event.seq,
                 type=event.type,
-                payload=event.payload,
+                payload=payload,
                 ts=event.ts or utcnow(),
             )
         )
         known.add(event.seq)
         written += 1
+    if plan_told:  # at once: the person's next run is placed on what is left of their plan (ADR 0304 §2)
+        await lent_subscriptions.note_usage(session, project.org_id, run, plan_told)
     if written:
         await persist_event(
             session,
@@ -791,7 +802,7 @@ async def search_knowledge(
     from dataclasses import asdict
 
     from ..db.models import KnowledgeBase
-    from ..knowledge.index import search
+    from ..knowledge.backends.router import search
     from ..knowledge.on_behalf import OnBehalf
 
     run, item, project = await _run_and_item(session, id)
@@ -812,7 +823,8 @@ async def search_knowledge(
         ).scalars()
         if await on_behalf.refusal(base, project.slug) is None
     ]
-    result = await search(session, bases, body.query, k=body.k)
+    # An external base answers for the person the run acts for (ADR 0291): nobody, when none is resolvable.
+    result = await search(session, bases, body.query, k=body.k, reader=await on_behalf.reader())
     # What the run was shown, for the grounding guard (ADR 0257 §7): excerpts only, no broadcast.
     if result.hits:
         session.add(
@@ -826,7 +838,7 @@ async def search_knowledge(
             )
         )
     return KnowledgeSearchResult.model_validate(
-        {"mode": result.mode, "hits": [asdict(h) for h in result.hits]}
+        {"mode": result.mode, "hits": [asdict(h) for h in result.hits], "unavailable": result.unavailable}
     )
 
 
@@ -842,12 +854,10 @@ async def read_knowledge(
     `StageInput` names, whole or one section, under the same reach as `knowledge_search` — served to the
     run's project and, when restricted, readable by the person the run acts for (ADR 0097). Anything else
     is 404, the same answer as a document that does not exist."""
-    from sqlalchemy.orm import undefer
-
-    from ..db.models import KnowledgeBase, KnowledgeDocument
-    from ..knowledge import okf
+    from ..db.models import KnowledgeBase
+    from ..knowledge.backends import router as backends
+    from ..knowledge.backends.base import IndexMisconfiguredError, IndexUnavailableForReadError
     from ..knowledge.on_behalf import OnBehalf
-    from ..knowledge.reading import read
 
     run, item, project = await _run_and_item(session, id)
     named = {
@@ -869,29 +879,24 @@ async def read_knowledge(
     on_behalf = OnBehalf.for_run(session, project.org_id, run, item)
     if base is None or await on_behalf.refusal(base, project.slug) is not None:
         raise not_found("Knowledge base of the run", body.knowledge_base)
-    document = (
-        await session.execute(
-            select(KnowledgeDocument)
-            .options(undefer(KnowledgeDocument.markdown))
-            .where(
-                KnowledgeDocument.id == body.document_id,
-                KnowledgeDocument.knowledge_base_id == base.id,
-                KnowledgeDocument.status == "ready",
-            )
+    try:
+        found = await backends.read(
+            session, base, body.document_id, body.section, reader=await on_behalf.reader()
         )
-    ).scalar_one_or_none()
-    # A document that declares itself withdrawn is neither indexed nor served (ADR 0174): not read either.
-    if document is None or okf.deprecated(document.markdown or ""):
+    except (IndexUnavailableForReadError, IndexMisconfiguredError) as error:
+        # The agent is told the index does not answer, never why: a configuration error is for administrators.
+        raise backends.unavailable_error(error) from error
+    # Absent, withdrawn or (an external index) not visible to the person the run acts for: one answer.
+    if found is None:
         raise not_found("Knowledge document", body.document_id)
-    # Read as it is laid down for a run: with its OKF header (ADR 0174).
-    reading = read(okf.served_document(document), document.filename, body.section)
+    reading = found.reading
     return KnowledgeReading(
         found=reading.found,
-        knowledge_base=base.slug,
-        document_id=document.id,
-        document=document.title,
-        filename=document.filename,
-        version=document.source_version or document.digest,
+        knowledge_base=found.knowledge_base,
+        document_id=found.document_id,
+        document=found.document,
+        filename=found.filename,
+        version=found.version,
         section=reading.section,
         heading_path=reading.heading_path,
         text=reading.text,
@@ -1670,13 +1675,14 @@ async def _read_by_the_broker(
     connector's key resolved HERE, and what the server returns passed to the injection guard: a
     third-party server writes what the agent will read."""
     from ..services.assistant_delegations import DelegationRefused
-    from ..services.broker import ArgumentsRefused, call, check_arguments
+    from ..services.broker import ArgumentsRefused, call, check_arguments, confirmed_for_a_read
     from ..services.task_reads import acting_for_read, journal_run_read
 
     try:
         check_arguments(tool, arguments)
     except ArgumentsRefused as refusal:
         raise _arguments_problem(refusal) from refusal
+    arguments = confirmed_for_a_read(tool, arguments)  # ADR 0290: a read never applies a two-step write
     # A step of a task's work item reads as the person under a standing delegation (S63-14), and its read is
     # a line of the reads journal (S63-16).
     try:

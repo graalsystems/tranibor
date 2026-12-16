@@ -653,6 +653,42 @@ describe("a conversation", () => {
       }),
     );
 
+    it(
+      "appends the catalogue mark to a marked summary phrase, in French (S63-126)",
+      inFrench(async () => {
+        mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+        mocks.conversationActions.mockResolvedValue({
+          items: [
+            action("a1", {
+              summary: 'crm: createIssue({"title": "x"}) [drafted after reading restricted content]',
+              tainted_restricted: true,
+              summary_phrase: { key: "title.write.create", params: { object: "issue" }, marked: true },
+            }),
+          ],
+        });
+        wrap(<ConversationView id="c1" />);
+        const card = await screen.findByTestId("proposal-card");
+        expect(card).toHaveTextContent("Créer issue [Rédigé après la lecture de contenu restreint]"); // lang: fr-ok
+        expect(card.textContent).not.toContain("createIssue");
+        expect(card.textContent).not.toContain("drafted after reading restricted content");
+      }),
+    );
+
+    it("appends the catalogue mark to a marked summary phrase, in English (S63-126)", async () => {
+      mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+      mocks.conversationActions.mockResolvedValue({
+        items: [
+          action("a1", {
+            summary: "x [drafted after reading restricted content]",
+            tainted_restricted: true,
+            summary_phrase: { key: "title.item_action.pause", params: { ticket: "LEG-88" }, marked: true },
+          }),
+        ],
+      });
+      wrap(<ConversationView id="c1" />);
+      expect(await screen.findByTestId("proposal-card")).toHaveTextContent("Pause LEG-88 [Drafted after reading restricted content]");
+    });
+
     it("leaves a summary alone when the action does not say it is marked", async () => {
       mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
       mocks.conversationActions.mockResolvedValue({ items: [action("a1", { summary: "Quote [drafted after reading restricted content]" })] });

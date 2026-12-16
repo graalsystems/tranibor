@@ -1,0 +1,21 @@
+{
+  "name": "legacy-graal-names-resolve",
+  "description": "resolve reads a document of graal names without schema_version as graal",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "id": "graal-names",
+        "product_name": "Graal names",
+        "default_mode": "dark",
+        "tokens": {
+          "dark": {
+            "danger": "#FF6363",
+            "info": "#60A5FA"
+          },
+          "light": {}
+        }
+      }
+    }
+  ]
+}
