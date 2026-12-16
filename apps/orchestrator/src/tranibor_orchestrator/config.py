@@ -80,6 +80,10 @@ class OrchestratorSettings(BaseSettings):
     #: `networkPolicies.dns`, as JSON in `TRANIBOR_DNS_POLICY`, the same value the API reads. Unset:
     #: `kube-system`, UDP 53.
     dns_policy: DnsPolicy = UPSTREAM
+    #: The deployment's pull secrets, comma-separated (`TRANIBOR_RUNNER_IMAGE_PULL_SECRETS`, the chart's
+    #: `global.imagePullSecrets`): the `k8s_job` executor names them in each runner pod, and provisioning on
+    #: each project's runners service accounts (`gitops.py`, #1173).
+    runner_image_pull_secrets: str = ""
     # The proxy an agent pod goes out through (`HTTP_PROXY`/`HTTPS_PROXY`), with `{namespace}` for
     # the runners' one: provisioning deploys a Squid there whose allowlist is the project policy's.
     # Empty: no proxy, as on the local bench, whose namespace has neither NetworkPolicy nor proxy.

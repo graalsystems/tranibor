@@ -119,3 +119,39 @@ async def test_the_written_manifests_open_the_resolver_the_workers_read() -> Non
         "to": [{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "openshift-dns"}}}],
         "ports": [{"protocol": "UDP", "port": 5353}],
     }
+
+
+async def test_the_runners_accounts_name_the_deployment_s_pull_secrets() -> None:
+    """#1173: the step hands the workers' `runner_image_pull_secrets` (`TRANIBOR_RUNNER_IMAGE_PULL_SECRETS`,
+    the chart's `global.imagePullSecrets`) to the renderer, which names them on each runners service account:
+    a Tekton run or a runner pod of the project pulls a private image. Without the value, none is named."""
+    from tranibor_orchestrator.activities.provisioning import _execute
+    from tranibor_orchestrator.config import OrchestratorSettings
+    from tranibor_orchestrator.gitops import RUNNER_ACCOUNTS
+
+    async def accounts(settings: Any) -> dict[str, dict[str, Any]]:
+        written: dict[str, dict[str, str]] = {}
+
+        async def write_files(path: str, files: dict[str, str]) -> None:
+            written[path] = files
+
+        adapters = AdapterSet.fakes()
+        adapters.extra["cd"] = SimpleNamespace(write_files=write_files)
+        await _execute("gitops.write_project_manifests", {}, _bundle(adapters), settings, {})
+        [files] = written.values()
+        return {
+            d["metadata"]["name"]: d
+            for text in files.values()
+            for d in yaml.safe_load_all(text)
+            if d and d["kind"] == "ServiceAccount"
+        }
+
+    settings = OrchestratorSettings(runner_image_pull_secrets="harbor-pull, ghcr-pull,")
+    named = await accounts(settings)
+    assert set(named) == set(RUNNER_ACCOUNTS)
+    for account in named.values():
+        assert account["metadata"]["namespace"] == "proj-billing-runners"
+        assert account["imagePullSecrets"] == [{"name": "harbor-pull"}, {"name": "ghcr-pull"}]
+
+    for account in (await accounts(OrchestratorSettings())).values():
+        assert "imagePullSecrets" not in account

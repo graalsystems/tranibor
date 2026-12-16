@@ -935,8 +935,11 @@ An image in a private registry project pulls with the same `global.imagePullSecr
 own pods (S51-09): the chart puts them on the runners' ServiceAccounts (`tranibor-runner`, and the former
 `choregos-runner` until 0.32.0) and hands their names
 to every worker (`TRANIBOR_RUNNER_IMAGE_PULL_SECRETS`), and the `k8s_job` executor names them in each
-runner pod it creates — a job step's image and a hosted agent's container alike. Each secret must
-exist in the namespace the runner pods run in (`runner.namespacePattern`).
+runner pod it creates — a job step's image and a hosted agent's container alike. A provisioned project's
+runners namespace (`proj-<slug>-runners`) gets the same names on its runners' ServiceAccounts
+(`gitops.write_project_manifests`, #1173), so a Tekton run there pulls too. Each secret must exist in the
+namespace the runner pods run in (`runner.namespacePattern`): provisioning writes only the names to Git,
+never a secret, so the tenant's base layer copies the pull secret into each runners namespace.
 
 ### Registries for hosted agents
 
