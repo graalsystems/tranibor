@@ -2852,7 +2852,10 @@ to another subject. A provider that says `email_verified: false` never links an 
 is accepted); it also refuses a new account for such an address and keeps a returning account's stored
 address. An account bound to another subject is refused, except that a per-organisation provider re-links
 an address of its own domains (audited `user.relink`), so an organisation can move to its own provider.
-Each sign-in records the issuer beside the subject (`users.oidc_issuer`). When you **change the instance's
+Each sign-in records the issuer beside the subject (`users.oidc_issuer`). A subject is unique within its
+issuer only: the same subject presented by another issuer than the recorded one is not that account, and
+is treated like an account bound elsewhere (moved by an open re-link window for the address it holds,
+refused otherwise); an account whose issuer was never recorded is found by its subject. When you **change the instance's
 identity provider** (every subject changes), accounts follow through a time-boxed re-link window:
 [Changing the identity provider](#changing-the-identity-provider). When the token endpoint returns an ID token, its `iss`, `aud` and `nonce` must match the
 sign-in and its `sub` must equal userinfo's; otherwise the sign-in is refused (401).
