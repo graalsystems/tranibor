@@ -230,6 +230,8 @@ global:
     embedded: false                 # true deploys LiteLLM
     url: http://litellm.choregos-gateway.svc:4000
     secretRef: choregos-gateway-secrets   # key `master-key`
+    egressCidrs: []                 # embedded, under network policies: where LiteLLM calls its providers on 443
+                                    # (`tranibor-litellm-egress`); empty = the Internet minus private ranges
   memory:
     embedded: false                 # true deploys Ecphoria
     url: http://ecphoria.choregos-memory.svc:8432
