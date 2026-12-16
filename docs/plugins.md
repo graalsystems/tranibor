@@ -352,7 +352,9 @@ now with `POST …/run`. Nothing changes in the Temporal workflows: the schedule
   (`costs.task_attribution`), so the month caps above read them like a conversation's.
 - **Reads journal**: every read of a task run's steps is a line with the work item's key (and the delegation's id
   under one), never the content.
-- **Delivery**: the run's artifacts are listed by `GET /me/inbox` (always). `email` and `teams` go through a
+- **Delivery**: the run's artifacts are listed by `GET /me/inbox` (always). The other channels are sent once the
+  run's work item ended in a terminal state whose `outcome` is `success`: a run its workflow ends `cancelled` or
+  `failed` sends nothing, and its outputs read `not_delivered: <outcome>` in the work item (#1739). `email` and `teams` go through a
   notifier, `webhook` is an HMAC-signed POST (`X-Tranibor-Signature: t=…,v1=…`, as the A2A push notifications)
   to the installation's `policy_overrides.delivery.webhook.url`; each is sent once per artifact revision and a
   channel nobody configured is recorded as `not_configured` in the work item. An `email` or `teams` message

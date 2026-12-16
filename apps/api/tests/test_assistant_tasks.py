@@ -384,6 +384,37 @@ async def test_an_email_of_a_personal_data_assistant_links_to_the_inbox_and_neve
     assert "`brief` of the task `morning_brief` is ready" in message.body and "/inbox" in message.body
 
 
+@pytest.mark.parametrize("ended", [None, "cancelled"])
+async def test_a_run_that_did_not_end_in_success_delivers_nothing(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    offline: Path,  # noqa: F811
+    markets: Any,  # noqa: F811
+    ended: str | None,
+) -> None:
+    """Every artifact was sent as soon as it existed, whatever the run's end (#1739): a run its workflow
+    routed to a `cancelled` end, or one still running, sends nothing; a cancelled one says why."""
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.task_delivery import deliver_pending, set_notifier_factory
+
+    await _ready(client)
+    mine = await _subscriber(client, app, "mine@northwind.dev")
+    run = (await mine.post(f"{TASKS}/morning_brief/run")).json()
+    await _produce(run["work_item_id"], ended=ended, brief="No brief: skipped.")
+    notifier = FakeNotifier()
+    set_notifier_factory(lambda row, channel: notifier if channel == "email" else None)
+    try:
+        async with session_scope(orgs="*") as session:
+            assert await deliver_pending(session) == 0
+    finally:
+        set_notifier_factory(None)
+    assert notifier.sent == []
+    ((item, _),) = await _runs()
+    ledger = (item.documents or {}).get("task_delivery") or {}
+    assert ledger == ({} if ended is None else {"brief@1": {"not_delivered": "cancelled"}})
+
+
 async def test_a_channel_nobody_configured_is_recorded_not_silent(
     client: AsyncClient,
     org: str,

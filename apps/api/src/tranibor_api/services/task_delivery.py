@@ -3,9 +3,11 @@
 
 The outputs of a task's work item are artifacts (ADR 0049). The **inbox** is never a delivery of its own:
 it is the artifacts of the caller's task work items, listed by `inbox`, so it always holds them. The other
-channels of the task's `deliver` list are sent once per artifact revision by `deliver_pending`, and what was
-sent is kept in the work item's `documents.task_delivery` (`<name>@<version>` -> channel -> state), so a
-second pass sends nothing twice and a failed channel is retried up to `MAX_ATTEMPTS` times.
+channels of the task's `deliver` list are sent once per artifact revision by `deliver_pending`, once the
+work item ended in a terminal state whose outcome is `success` (#1739), and what was sent is kept in the work
+item's `documents.task_delivery` (`<name>@<version>` -> channel -> state), so a second pass sends nothing
+twice and a failed channel is retried up to `MAX_ATTEMPTS` times. A run that ended otherwise sends nothing:
+its revisions read `{not_delivered: <outcome>}` there.
 
 - `email` and `teams` go through a `Notifier` (`tranibor_adapters`) that the installation's
   `policy_overrides.delivery.<channel>` describes (`{type, config}`); tests inject one with
@@ -71,6 +73,9 @@ CHANNELS = ("email", "teams", "webhook", "conversation")
 #: How many lines of the report's `Summary` section the conversation notice quotes.
 SUMMARY_LINES = 6
 REPORT_NAMES = ("report", "report.md")
+#: The terminal outcome a run's outputs are delivered on; any other is recorded as `not_delivered` (#1739).
+SUCCESS = "success"
+NOT_DELIVERED = "not_delivered"
 
 NotifierFactory = Callable[[AssistantInstallation, str], Notifier | None]
 _factory: list[NotifierFactory] = []
@@ -474,6 +479,17 @@ def link_notice(task: dict[str, Any], artifact: ArtifactRecord) -> str:
     )
 
 
+async def _ended(session: AsyncSession, item: WorkItem) -> str | None:
+    """How the task's work item ended: its terminal state's outcome, `cancelled` for one stopped outside a
+    terminal state; None while it runs."""
+    if item.closed_at is None:
+        return None
+    from .definitions import work_item_workflow, workflow_model
+
+    state = workflow_model(await work_item_workflow(session, item)).states.get(item.state)
+    return str(state.outcome) if state is not None and state.terminal else "cancelled"
+
+
 async def deliver_pending(session: AsyncSession) -> int:
     """Send what the `deliver` lists ask for beyond the inbox, once per artifact revision; the number of
     deliveries made. Runs at the platform scope (the loop)."""
@@ -495,6 +511,18 @@ async def deliver_pending(session: AsyncSession) -> int:
         wanted = [c for c in task.get("deliver") or [] if c in CHANNELS]
         ledger = {**((item.documents or {}).get("task_delivery") or {})}
         mine = dict(ledger.get(f"{artifact.name}@{artifact.version}") or {})
+        if not wanted or NOT_DELIVERED in mine:
+            continue
+        # Delivered once the run ended, and only if it ended in success (#1739): a run its workflow routed to
+        # a `cancelled` or `failed` end (no relationship, too few sources) sends nothing, and an output is
+        # never sent before the transition that decides whether the run succeeds.
+        ended = await _ended(session, item)
+        if ended is None:
+            continue
+        if ended != SUCCESS:
+            ledger[f"{artifact.name}@{artifact.version}"] = {NOT_DELIVERED: ended}
+            item.documents = {**(item.documents or {}), "task_delivery": ledger}
+            continue
         todo = [
             c
             for c in wanted
