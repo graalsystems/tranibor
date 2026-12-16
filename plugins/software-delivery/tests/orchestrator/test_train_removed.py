@@ -111,6 +111,19 @@ async def _activities(handle: Any) -> list[str]:
     ]
 
 
+async def _settles(handle: Any) -> None:
+    """Nothing more is scheduled for two seconds. The pause is read before the last activities of the
+    step are in the history, so the count is taken until it holds; a loop never lets it hold."""
+    seen = await _activities(handle)
+    for _ in range(15):
+        await asyncio.sleep(2)
+        now = await _activities(handle)
+        if now == seen:
+            return
+        seen = now
+    raise AssertionError(f"it turns in circles: {len(seen)} activities, the last ones {seen[-4:]}")
+
+
 async def _questions(setup: Fixture) -> list[str]:
     """What waits for a person on the work item, as a question."""
     from sqlalchemy import select
@@ -176,9 +189,7 @@ async def test_without_a_question_state_the_work_item_holds_paused_then_migrates
         async with worker_factory():
             ticket = await _start_at_merged(setup, temporal_env, NOWHERE)
             await wait_until_state(ticket, "status", lambda s: s["paused"] is True)
-            before = len(await _activities(ticket))
-            await asyncio.sleep(2)
-            assert len(await _activities(ticket)) == before, "it turns in circles"
+            await _settles(ticket)
             assert (await ticket.query("status"))["state"] == "merged"
 
             target, body = await _stored(setup, WITHOUT_A_TRAIN)
