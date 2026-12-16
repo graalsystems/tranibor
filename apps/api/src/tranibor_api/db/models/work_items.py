@@ -100,6 +100,9 @@ class WorkItem(Base, PkMixin, TimestampMixin):
     #: work item and everything under it needs reading every one of them (`knowledge/marked.py`).
     restricted_knowledge: Mapped[list[str] | None] = mapped_column(Json, nullable=True)
     paused: Mapped[bool] = mapped_column(Boolean, default=False)
+    #: Filed with `start: false`: until it has an interpreter (`temporal_wf_id`), only a person or the caller
+    #: that filed it starts it, never the catch-up of a project whose tracker is internal (ADR 0201 §7).
+    start_held: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     #: Why the ticket's interpreter died (`{message, activity, at}`), or nothing.
     #: Set by the workflow itself as it dies, cleared when it restarts.
     failure: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)

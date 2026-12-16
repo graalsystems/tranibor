@@ -695,6 +695,8 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
             item_id=item_id,
         ),
     )
+    # Said on the row: without it, the catch-up cannot tell a ticket held on purpose from one nobody saw.
+    item.start_held = not request.start
     if request.start and adapter is None:
         # An external tracker was checked by `verify_birth`, before its issue was created.
         refuse_start_without_files(workflow_model(await work_item_workflow(session, item)))

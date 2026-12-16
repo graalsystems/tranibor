@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from temporalio import activity
 from tranibor_api.db.models import Action, Deployment, Finding, HumanRequest, Release, Run, WorkItem
 from tranibor_api.logging import get_logger
@@ -802,6 +802,9 @@ async def reconcile_tracker(payload: dict[str, Any]) -> dict[str, Any]:
                             WorkItem.project_id == bundle.project.id,
                             WorkItem.closed_at.is_(None),
                             WorkItem.paused.is_(False),
+                            # Filed with `start: false` and not started since: a person's gesture
+                            # starts it (ADR 0201 §7), not the catch-up.
+                            or_(WorkItem.start_held.is_(False), WorkItem.temporal_wf_id.is_not(None)),
                             # A trial's work item is the platform's own scaffolding for an agent
                             # trial: its workflow is `AgentTrial`, never an interpreter (#1781).
                             WorkItem.state != TRIAL_STATE,

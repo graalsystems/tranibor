@@ -152,6 +152,8 @@ async def fire_schedules(payload: dict[str, Any]) -> dict[str, Any]:
                     key=key,
                     initiated_by=initiator.initiator("schedule", schedule.name),
                 )
+                # Not held: the catch-up of this same pass is what starts it.
+                item.start_held = False
             except ApiError as erreur:
                 # Fields the workflow refuses, a workflow that does not exist: the schedule is wrong,
                 # every retry would be refused the same way, and the other schedules must still fire.
