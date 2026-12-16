@@ -3,8 +3,11 @@ workspace, a member, a proven link and the journal's rows. Test modules never im
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Any
 
+import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 
@@ -66,3 +69,24 @@ async def _rows() -> list[Any]:
 
 def _by(rows: list[Any], outcome: str) -> list[Any]:
     return [r for r in rows if r.outcome == outcome]
+
+
+@dataclass
+class IntakeClock:
+    """The intake's clock, still unless a test moves it: the journal keeps one row a minute per outcome, so a
+    clock that runs would write a second row whenever a test's requests cross a minute (#3210)."""
+
+    now: datetime
+
+    def advance(self, by: timedelta) -> None:
+        self.now += by
+
+
+def pin_the_intake_clock(monkeypatch: pytest.MonkeyPatch) -> IntakeClock:
+    """Stops `chat_intake.utcnow` in the middle of the current minute; the test moves it with `advance`."""
+    from tranibor_api.services import chat_intake
+    from tranibor_core import utcnow
+
+    clock = IntakeClock(utcnow().replace(second=30, microsecond=0))
+    monkeypatch.setattr(chat_intake, "utcnow", lambda: clock.now)
+    return clock
