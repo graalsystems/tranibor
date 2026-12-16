@@ -495,8 +495,8 @@ which is deduplicated, triaged and turned into a linked ticket. A finding has a 
 (`security`, `docs`, `ux`), a plugin's, or one the workflow declares for itself in
 `metadata.finding_types` (`duplicate-claim`, with the title the console shows); a type the workflow does
 not allow is refused with a 422 naming the workflow and the allowed ones
-([ADR 0217](adr/0217-a-workflow-declares-its-own-finding-types.md)). A *release train* (deprecated: a workflow
-[deploys with Argo CD](usage.md#deploy-with-argo-cd), ADR 0302) batches
+([ADR 0217](adr/0217-a-workflow-declares-its-own-finding-types.md)). A *release train* (retired: no workflow is
+published with one any more, it [deploys with Argo CD](usage.md#deploy-with-argo-cd), ADR 0302) batches
 what is ready, opens its window, requires its approval, and can be frozen with a reason. A
 project has trains only when one of its active workflows has a `via: release_train` transition
 (`has_release_train` on the project): otherwise — an HR project born from `joiners-leavers`, say —
@@ -572,8 +572,9 @@ project already spent today (and its open keys); and with a LiteLLM gateway the 
 project joins: the gateway itself refuses calls once the day is spent, whichever run makes them.
 
 More money is a decision. "Replay the stage" on a work item whose budget is spent is refused (409)
-unless it carries a top-up (`top_up_usd`, or `tranibor items action <id> rerun_stage --top-up 5`);
-the top-up adds to the work item's budget and the audit log records who granted it
+unless it carries a top-up: the console then asks for the amount, in the same confirmation, and the
+API and the CLI take it as `top_up_usd` (`tranibor items action <id> rerun_stage --top-up 5`). The
+top-up adds to the work item's budget and the audit log records who granted it
 (`workitem.budget_top_up`).
 
 "Replay the stage" does not give a stage a fresh attempts allowance either: it leaves it one attempt

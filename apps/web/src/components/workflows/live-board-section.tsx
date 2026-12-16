@@ -3,7 +3,7 @@
 
 import { useMemo } from "react";
 import { type Feed, liveMoney, useLiveFlow } from "@/components/live/live-kit";
-import { columnsFromGraph, itemsOf, visibleColumns } from "@/components/workflows/board";
+import { columnsFromGraph, itemsOf, visibleColumns, waitsForAPerson } from "@/components/workflows/board";
 import { BoardSection, type BoardSectionModel } from "@/components/workflows/board-section";
 import type { Currency } from "@/lib/spend";
 import type { WorkflowGraph, WorkItemDto } from "@/lib/types";
@@ -59,7 +59,8 @@ export function LiveBoardSection({
         columns: shown,
         hidden,
         total: tickets.length,
-        waiting: tickets.filter((item) => item.pending_request).length,
+        waiting: tickets.filter(waitsForAPerson).length,
+        paused: tickets.filter((item) => item.paused).length,
       }}
       alone={alone}
       onDecided={onDecided}

@@ -384,3 +384,30 @@ async def test_an_mcp_server_that_times_out_with_an_empty_message_names_the_exce
 
     error = _events(client, "prompt.mcp_unavailable")[0]["error"]
     assert error.startswith("ReadTimeout")
+
+
+def _marked(message: dict[str, Any]) -> bool:
+    content = message.get("content")
+    return isinstance(content, list) and "cache_control" in content[-1]
+
+
+@pytest.mark.parametrize(
+    ("behind", "marked"), [("anthropic/claude-sonnet-5-5", True), ("openai/gpt-5.5", False)]
+)
+async def test_a_prompt_step_on_a_claude_alias_marks_its_system_prompt_and_its_last_message(
+    stage_input: StageInput, runner_settings: Any, behind: str, marked: bool
+) -> None:
+    """The alias says nothing of its provider, and the deployment's list of aliases is not in a run's pod:
+    the model the gateway declares behind it decides. Every turn sends the conversation again, so its end
+    is marked too: the next call reads it at the price of a cache read."""
+    alias = ModelRef(
+        litellm_model="platform/standard", provider_model=behind, base_url="http://gateway:4000/v1"
+    )
+    model = FakeModelServer(key=KEY).call("list_files", {"path": "."})
+    model.call("submit_result", {"status": "done", "summary": "ok"})
+    await _run(_prompt(stage_input, model=alias), model, runner_settings)
+
+    for _, body in model.requests:
+        assert _marked(body["messages"][0]) is marked
+        assert _marked(body["messages"][-1]) is marked
+    assert len(model.requests) == 2

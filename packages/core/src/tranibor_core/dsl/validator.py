@@ -137,8 +137,9 @@ def deployment_issues(wf: Workflow, report: ValidationReport) -> tuple[list[Issu
     return elsewhere, others
 
 
-def validate_workflow(wf: Workflow, source: Any = None) -> ValidationReport:
-    """Apply the DSL's static rules to an already deserialised workflow."""
+def validate_workflow(wf: Workflow, source: Any = None, *, stored: bool = False) -> ValidationReport:
+    """Apply the DSL's static rules to an already deserialised workflow. `stored`: a version the platform
+    stored, which what has been retired since does not make invalid."""
     report = ValidationReport()
     states = set(wf.states)
     gates = set(known_gates())
@@ -170,7 +171,8 @@ def validate_workflow(wf: Workflow, source: Any = None) -> ValidationReport:
     _check_unenforced_review(wf, report, source)
     _check_merge_holds_a_diff_guarantee(wf, report, source)
     _check_scope_readings(wf, report, source)
-    _check_deprecated_train(wf, report, source)
+    if not stored:
+        _check_retired_carriers(wf, report, source)
     _check_warnings(wf, report, source)
     return report
 
@@ -1109,27 +1111,28 @@ def _check_prod_states(wf: Workflow, report: ValidationReport, source: Any) -> N
             report.error(
                 "prod.requires_train",
                 f"the state {t.to} is production: it is reached by a governed action with an `approval` "
-                "(`gitops.sync` deploys through a GitOps provider), or through a carrier, "
-                "`via: release_train`",
+                "(`gitops.sync` deploys through a GitOps provider)",
                 ["transitions", index, "to"],
                 source,
             )
 
 
-def _check_deprecated_train(wf: Workflow, report: ValidationReport, source: Any) -> None:
-    """The release train leaves (ADR 0302): a workflow that takes one still runs, and is told once what to
-    write instead."""
+#: The carriers no workflow is published with any more. The release train left (ADR 0302, S58-30b): a version
+#: already stored still runs and is still read.
+RETIRED_CARRIERS = frozenset({"release_train"})
+
+
+def _check_retired_carriers(wf: Workflow, report: ValidationReport, source: Any) -> None:
+    """A workflow written now takes no release train, and its author reads what to write instead."""
     for index, t in enumerate(wf.transitions):
-        if t.via == "release_train":
-            report.warn(
-                "workflow.release_train_deprecated",
-                "`via: release_train` is deprecated and will be removed: deploy with a system transition "
-                "whose action carries `gitops.sync`, approved on its plan, and the guarantee "
-                "`applications_healthy`",
+        if t.via in RETIRED_CARRIERS:
+            report.error(
+                "workflow.release_train_retired",
+                f"`via: {t.via}` is retired: deploy with a system transition whose action carries "
+                "`gitops.sync`, approved on its plan, and the guarantee `applications_healthy`",
                 ["transitions", index, "via"],
                 source,
             )
-            return
 
 
 def _check_retries(wf: Workflow, report: ValidationReport, source: Any) -> None:

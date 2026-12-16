@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The release train is deprecated (S58-29, ADR 0302): no shipped workflow takes one, a workflow that does
-still publishes, and is told what to write instead."""
+"""The release train is retired (S58-29, S58-30b, ADR 0302): no shipped workflow takes one, a workflow written
+with one is refused and told what to write instead, and a version stored before is still read."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ DEPLOYS = {"advanced", "dev-feature", "hotfix", "vulnerability-fix", "dev-comple
 def test_no_shipped_workflow_takes_a_train(path: Path) -> None:
     workflow, report = parse_workflow(path.read_text(encoding="utf-8"), strict=True)
     assert not [t.id for t in workflow.transitions if t.via or t.train]
-    assert "workflow.release_train_deprecated" not in {w.code for w in report.warnings}
+    assert report.valid
 
 
 @pytest.mark.parametrize("path", SHIPPED, ids=lambda p: p.stem)
@@ -55,9 +55,11 @@ def test_no_shipped_template_declares_a_train_or_asks_for_its_connector() -> Non
         assert "cd" not in ((document.get("requires") or {}).get("connectors") or {}), path
 
 
-@pytest.mark.parametrize("name", ["default-simple", "advanced"])
-def test_a_workflow_that_takes_a_train_is_valid_and_warned_once(name: str) -> None:
-    _, report = parse_workflow(train_template(name), strict=True)
-    warned = [w for w in report.warnings if w.code == "workflow.release_train_deprecated"]
-    assert report.valid and len(warned) == 1
-    assert "gitops.sync" in warned[0].message and "applications_healthy" in warned[0].message
+@pytest.mark.parametrize(("name", "carried"), [("default-simple", 1), ("advanced", 2)])
+def test_a_workflow_that_takes_a_train_is_refused_unless_it_was_stored(name: str, carried: int) -> None:
+    _, report = parse_workflow(train_template(name), strict=False)
+    assert [e.code for e in report.errors] == ["workflow.release_train_retired"] * carried
+    assert "gitops.sync" in report.errors[0].message and "applications_healthy" in report.errors[0].message
+    assert report.errors[0].line is not None, "the editor shows where"
+    workflow, stored = parse_workflow(train_template(name), strict=True, stored=True)
+    assert stored.valid and len([t for t in workflow.transitions if t.via]) == carried

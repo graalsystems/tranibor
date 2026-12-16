@@ -1,6 +1,6 @@
 # 0305 — A step that names no backend runs on the CLI its work owner's subscription needs
 
-- **Status**: proposed, 2026-12-16 (stream S89; amends
+- **Status**: accepted, 2026-12-16 (the product owner's decision of 2026-12-16, stream S89; amends
   [ADR 0303](0303-a-person-chooses-where-the-subscription-they-lent-serves.md) §2, quoted under "Amended, and how")
 - **Concerns**: `tranibor_orchestrator.activities.stage_placement`, `tranibor_core.placement`
   (`vendor_cli_not_used`); the `placement.decided` line of a run; the pages *Agents and models* and

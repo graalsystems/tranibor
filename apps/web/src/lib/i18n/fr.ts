@@ -550,6 +550,10 @@ export const fr: Messages = {
   "item.replay": "Rejouer l'étape", // lang: fr-ok
   "item.replayQuestion":
     "Rejouer l'étape escaladée ? Un agent la reprend depuis le début : une nouvelle exécution, facturée.", // lang: fr-ok
+  "item.topUpNeeded":
+    "Ce dossier a dépensé son budget. Dites combien ajouter, et l'étape est rejouée : le journal d'audit garde qui l'a accordé.", // lang: fr-ok
+  "item.topUpAmount": "Montant à ajouter au budget du dossier, en dollars", // lang: fr-ok
+  "item.topUpAndReplay": "Ajouter et rejouer", // lang: fr-ok
   "inbox.eyebrow": "Ce qui attend une personne", // lang: fr-ok
   "inbox.title": "Boîte de réception", // lang: fr-ok
   "inbox.projectIntro":

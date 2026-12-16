@@ -1083,7 +1083,6 @@ export const project = {
   "project.run.transcript": "Full transcript",
   "project.run.replayQuestion":
     "Replay this stage? An agent runs it again from the start — a new run, billed like this one ({cost}).",
-  "project.run.replay": "Replay the stage",
   "project.run.replayAsked": "Replay asked — the new run appears on the ticket",
   "project.run.cost": "Cost",
   "project.run.tokens":

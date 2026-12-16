@@ -169,6 +169,12 @@ SEED = (
     "('u1', 'ada@example.org', 'Ada', false), ('u2', 'bob@example.org', 'Bob', false)",
     "INSERT INTO artifact_heads (id, org_id, owner_user_id, origin, name, published_version, published_at) "
     "VALUES ('written', 'o1', 'u1', 'conv-1', 'plan', 1, now())",
+    # In plain SQL, not through the models: the schema here is an old revision's, and a column added since
+    # is not in it.
+    "INSERT INTO projects (id, org_id, slug, name, config, status, provision_state) "
+    "VALUES ('p1', 'o1', 'billing', 'Billing', '{}', 'active', '{}')",
+    "INSERT INTO work_items (id, project_id, tracker_key, title, state, paused, allowed_paths, totals, "
+    "documents) VALUES ('w1', 'p1', 'BILLING-1', 'T', 'review', false, '[]', '{}', '{}')",
 )
 
 
@@ -182,15 +188,8 @@ async def _fetch(statement: str) -> list[tuple[Any, ...]]:
         await connection.close()
 
 
-async def _a_project_and_its_ticket() -> tuple[str, ...]:
-    """Through the models: the columns a project and a work item require are theirs to know."""
-    from tranibor_api.db.models import Project, WorkItem
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs="*") as session:
-        session.add(Project(id="p1", org_id="o1", slug="billing", name="Billing", config={}))
-        await session.flush()
-        session.add(WorkItem(id="w1", project_id="p1", tracker_key="BILLING-1", title="T", state="review"))
+def _the_two_heads() -> tuple[str, ...]:
+    """The copy of the work item's output, its revisions, their grants and a reading mark."""
     revision = (
         "INSERT INTO artifacts (id, org_id, head_id, name, version, type, kind, media_type, digest, size, "
         "content, run_id, restricted{column}) VALUES ('{id}', 'o1', '{head}', 'plan', 1, 'markdown', "
@@ -231,7 +230,7 @@ async def test_the_migration_goes_down_and_up_again_over_a_copy(monkeypatch: pyt
         # `migrations/env.py` calls `asyncio.run()`, refused inside a running loop: a thread each.
         await asyncio.to_thread(command.upgrade, config, REVISION)
         await _administer(PG_URL, *SEED)
-        copy = await _a_project_and_its_ticket()
+        copy = _the_two_heads()
         await _administer(PG_URL, *copy)
         assert await _fetch(heads) == [("copied",), ("written",)]
         with pytest.raises(asyncpg.UniqueViolationError):

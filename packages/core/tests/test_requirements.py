@@ -154,7 +154,7 @@ def test_what_the_platform_does_is_required_by_the_effect_not_by_the_name(stand_
             {"op": "rename_state", "from": "live", "to": "in_service"},
         ],
     ).yaml
-    workflow, report = parse_workflow(text, strict=False)
+    workflow, report = parse_workflow(text, strict=False, stored=True)
     assert report.valid, [i.format() for i in report.errors]
     reasons = {e.capability: " ".join(e.reasons) for e in requirements([workflow])}
     assert "t-publish publishes the notes" in reasons["scm"]

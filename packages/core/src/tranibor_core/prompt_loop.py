@@ -24,7 +24,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from .prompt_cache import with_prompt_cache
+from .prompt_cache import anthropic_family, with_prompt_cache
 
 Complete = Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
 CallTool = Callable[[str, dict[str, Any]], Awaitable[str]]
@@ -89,6 +89,10 @@ class LoopRequest:
     #: same history again (a conversation's turns). Off for a one-shot call, which would pay a cache write
     #: for nothing.
     cache_history: bool = False
+    #: The real model behind `model` when that is a gateway's alias, as the gateway declares it: says whether
+    #: the prompt takes Anthropic's cache marks where the deployment's list of aliases is not at hand (a
+    #: run's pod).
+    provider_model: str | None = None
 
     def body(self, messages: list[dict[str, Any]], tools: list[LoopTool]) -> dict[str, Any]:
         body: dict[str, Any] = {"model": self.model, "messages": messages}
@@ -99,7 +103,10 @@ class LoopRequest:
         if self.response_format == "json_object":
             body["response_format"] = {"type": "json_object"}
         return with_prompt_cache(
-            body, tiers={tool.name: tool.tier for tool in tools}, cache_history=self.cache_history
+            body,
+            {self.model} if anthropic_family(self.provider_model) else None,
+            tiers={tool.name: tool.tier for tool in tools},
+            cache_history=self.cache_history,
         )
 
 

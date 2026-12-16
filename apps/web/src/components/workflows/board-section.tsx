@@ -23,7 +23,12 @@ import {
   useReducedMotion,
   stageLine,
 } from "@/components/live/live-kit";
-import { type Column, foldedItems } from "@/components/workflows/board";
+import {
+  type Column,
+  foldedItems,
+  isNotStarted,
+  waitsForAPerson,
+} from "@/components/workflows/board";
 import type { LiveCard, LiveView } from "@/lib/live-flow";
 import { formatElapsed } from "@/lib/activity";
 import { cn } from "@/lib/cn";
@@ -45,6 +50,7 @@ export interface BoardSectionModel {
   /** Every ticket of the workflow, whatever the shown columns. */
   total: number;
   waiting: number;
+  paused: number;
 }
 
 /** What the live flow knows of a workflow (ADR 0187 §4): the reduction's view, and how to write what it spent. */
@@ -133,6 +139,8 @@ export function BoardSection({
               {t("workflow.board.waiting", { count: section.waiting })}
             </span>
           )}
+          {section.paused > 0 &&
+            t("workflow.board.paused", { count: section.paused })}
         </span>
         {!alone && (
           <Link
@@ -162,9 +170,7 @@ export function BoardSection({
             className="flex flex-wrap gap-x-4 gap-y-1 text-xs"
           >
             {section.columns.map((column) => {
-              const waiting = column.items.filter(
-                (item) => item.pending_request,
-              ).length;
+              const waiting = column.items.filter(waitsForAPerson).length;
               return (
                 <a
                   key={column.state}
@@ -378,6 +384,16 @@ function BoardCard({
         <p className="mt-1 flex flex-wrap items-center gap-2 font-mono text-xs text-ink-muted">
           {item.tracker_key}
           <ImportedBadge imported={item.imported} />
+          {item.paused && (
+            <Badge tone="neutral" title={t("next.paused.detail")}>
+              {t("next.paused.title")}
+            </Badge>
+          )}
+          {isNotStarted(item) && (
+            <Badge tone="neutral" title={t("workflow.board.notStartedTitle")}>
+              {t("next.notStarted.title")}
+            </Badge>
+          )}
         </p>
         {running && live ? (
           // What is running now: the stage (and the agent when it is not the stage's own name), for how
@@ -449,7 +465,7 @@ function BoardCard({
             })}
           </p>
         )}
-        {item.pending_request && (
+        {item.pending_request && waitsForAPerson(item) && (
           <div className="mt-2 space-y-2 border border-line border-l-2 border-l-waiting bg-surface p-2">
             <p className="text-xs text-waiting-ink">
               {String(

@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 from tranibor_testkit.orchestrator import Fixture, recording_history
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("trains_accepted")]
 
 HISTORIES = pathlib.Path(__file__).resolve().parents[4] / "tests" / "replay" / "histories"
 

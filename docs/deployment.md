@@ -428,6 +428,14 @@ What the cache did is measured, per assistant: `tranibor_assistant_prompt_tokens
 ledger), the "Assistant prompt tokens" panels of the costs dashboard, and one `conversation.prompt_cache` log
 line per turn (numbers only). A deployment whose alias is not listed shows `cache_read` at zero.
 
+**A run's own calls do not read this list**: no pod of a run holds it. An agent's step knows the model the
+gateway declares behind its alias (`litellm_params.model` in LiteLLM's `/model/info`), and that decides. Where
+it is an Anthropic-family model, a `prompt` agent marks its system prompt and its last message, and opencode
+is given the alias under a key that names the family, because it marks a prompt only when the model's key or id
+contains `anthropic` or `claude` (the request still names the alias). `claude-code` marks its own calls. Read a
+run's `tokens_cached` on its page: zero on a Claude model after a few turns means that the gateway declares an
+alias with no family in its name.
+
 Ask's tool list is built so that the cache holds from one turn to the next and from one member to the next
 ([ADR 0283](adr/0283-the-prompt-cache-holds-a-stable-prefix-of-tools.md)): the tools are sorted by tier (the
 connectors' tools every member gets alike first, then what is stable for a discussion, then `draft_decision` and
@@ -3332,6 +3340,20 @@ value>` on the first model call. Nothing said the key had never resolved.
 
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
+
+## Upgrading past 0.32.7: a workflow that takes a release train is no longer published
+
+([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md), S58-30b.) 0.32.6 and 0.32.7 warn;
+the next version refuses.
+
+- Publishing, restoring or importing a workflow with `via: release_train` is refused
+  (`workflow.release_train_retired`), and the message says what to write instead.
+- **A version already published keeps running.** Its work items, its train and its trains page do not change. The code
+  that carries them goes in a later version: leave the train before it.
+- On the workflow's map, the transition's panel offers **Take it off the release train**, then **Deploy with Argo CD**.
+  What the train did and where it goes is told [below](#upgrading-past-0325-the-release-train-is-deprecated).
+
+To find what is left, list the projects whose `has_release_train` is true (`GET /orgs/{org}/projects`).
 
 ## Upgrading past 0.32.7: the MCP door no longer announces `mcp:admin` by itself
 

@@ -31,6 +31,7 @@ import {
   columnsFromGraph,
   itemsOf,
   visibleColumns,
+  waitsForAPerson,
 } from "@/components/workflows/board";
 import { type BoardSectionModel } from "@/components/workflows/board-section";
 import { NewWorkItemForm } from "@/components/workflows/new-work-item";
@@ -148,7 +149,8 @@ export default function BoardPage({
       columns,
       hidden,
       total: tickets.length,
-      waiting: tickets.filter((item) => item.pending_request).length,
+      waiting: tickets.filter(waitsForAPerson).length,
+      paused: tickets.filter((item) => item.paused).length,
     };
   });
   const hiddenColumns = sections.reduce(
@@ -157,13 +159,16 @@ export default function BoardPage({
   );
   // What waits for a person, and where: a column can still be out of sight, and the only card with an
   // "approve" button used to sit there without a hint (second pass of 08/10, S23-09).
-  const waiting = sections.flatMap((section) =>
-    section.columns.flatMap((column) =>
-      column.items
-        .filter((item) => item.pending_request)
-        .map((item) => ({ item, column, workflow: section.name })),
-    ),
-  );
+  const waiting = sections
+    .flatMap((section) =>
+      section.columns.flatMap((column) =>
+        column.items
+          .filter(waitsForAPerson)
+          .map((item) => ({ item, column, workflow: section.name })),
+      ),
+    )
+    // The one that has waited longest first.
+    .sort((a, b) => askedAt(a.item) - askedAt(b.item));
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: ["items", slug] });
 
@@ -315,6 +320,9 @@ export default function BoardPage({
     </div>
   );
 }
+
+const askedAt = (item: WorkItemDto): number =>
+  Date.parse(item.pending_request?.requested_at ?? "") || 0;
 
 const HOLDER_LABEL = {
   all: "workflow.responsible.board.all",

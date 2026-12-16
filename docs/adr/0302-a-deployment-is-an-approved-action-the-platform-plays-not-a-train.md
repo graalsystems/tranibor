@@ -58,7 +58,8 @@ projects that deploy do so with an agent that holds a sync tool, so that what ru
    not always Argo CD.
 8. **The release train leaves in two steps.** The templates stop using it and it is marked deprecated (S58-29); it is
    removed, with the `cd` connectors, the trains page and the CLI commands, one release later (S58-30), and not
-   before a deployment by `gitops.sync` is recorded (#3158).
+   before a deployment by `gitops.sync` is recorded (#3158). In between, a workflow that takes a train is no longer
+   published (S58-30b): a version already stored runs and is read until the code goes.
 
 ## Alternatives rejected
 

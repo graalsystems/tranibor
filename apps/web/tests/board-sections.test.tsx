@@ -193,3 +193,42 @@ describe("an imported ticket on the board (ADR 0216)", () => {
     expect(badges[0]!.parentElement).toHaveTextContent("demo:inv-1");
   });
 });
+
+describe("a paused ticket and one never started, on the board (2026-12-16)", () => {
+  const task = (requested_at: string) => ({ id: requested_at, kind: "task", requested_at }) as WorkItemDto["pending_request"];
+  const ticket = (id: string, title: string, fields: Partial<WorkItemDto> = {}) =>
+    item({ id, tracker_key: id, title, state: "inbox", workflow_name: "fon-access", temporal_wf_id: `i-${id}`, ...fields });
+
+  beforeEach(() => {
+    search = new URLSearchParams("workflow=fon-access");
+    vi.mocked(api.workItems).mockResolvedValue({
+      items: [
+        ticket("w4", "Held for later", { paused: true, pending_request: task("2026-12-16T09:00:00Z") }),
+        ticket("w3", "Asked last", { pending_request: task("2026-12-16T11:00:00Z") }),
+        ticket("w2", "Asked first", { pending_request: task("2026-12-16T10:00:00Z") }),
+        ticket("w1", "Filed only", { temporal_wf_id: null }),
+      ],
+      meta: { has_more: false },
+    });
+  });
+
+  it("counts among the waiting ones only those a person can move, the oldest first", async () => {
+    board();
+    const waiting = await screen.findByTestId("board-waiting");
+    expect(waiting).toHaveTextContent("2 tickets wait for a person");
+    expect(within(waiting).getAllByRole("link").map((link) => link.textContent)).toEqual(["Asked first", "Asked last"]);
+    expect(await screen.findByTestId("board-count-fon-access")).toHaveTextContent("4 tickets · 2 waiting · 1 paused");
+    expect(screen.getByTestId("sum-waiting")).toHaveTextContent("2");
+  });
+
+  it("says on the card that it is paused or not started, and puts the paused ones last", async () => {
+    board();
+    const column = await screen.findByRole("region", { name: "To take, 4 tickets" });
+    const cards = [...column.querySelectorAll("[data-card-id]")];
+    expect(cards.map((card) => card.getAttribute("data-card-id"))).toEqual(["w3", "w2", "w1", "w4"]);
+    expect(cards[3]).toHaveTextContent("Paused");
+    expect(within(cards[3] as HTMLElement).queryByRole("link", { name: "Do the task" })).toBeNull();
+    expect(cards[2]).toHaveTextContent("Not started");
+    expect(cards[0]).not.toHaveTextContent(/Paused|Not started/);
+  });
+});

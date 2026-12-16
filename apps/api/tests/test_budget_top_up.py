@@ -47,6 +47,7 @@ async def test_replaying_an_exhausted_ticket_without_a_top_up_is_refused(
     refused = await _replay(client, ticket)
     assert refused.status_code == 409, refused.text
     assert "top_up_usd" in refused.text
+    assert [e["code"] for e in refused.json()["errors"]] == ["budget_spent"], "what the console reads"
     assert not [s for s in signals_of() if s[1] == "control"], "nothing is passed on"
 
 

@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { ReadTransition } from "@/components/workflows/document";
 import { GitopsDeploy, deployOperations } from "@/components/workflows/gitops-deploy";
+import { leaveTrainOperations } from "@/components/workflows/transition-fields";
 
 /** "Deploy with Argo CD" on a transition (ADR 0302): one form writes the action, its approval and its guarantee. */
 const bare: ReadTransition = { id: "t-deploy", from: "merged", to: "live", by: "platform" };
@@ -44,5 +45,25 @@ describe("deploying with Argo CD from the map", () => {
     render(<GitopsDeploy id="t-deploy" read={read} states={[]} apply={vi.fn()} />);
     expect(screen.getByTestId("gitops-deploy")).toHaveAttribute("open");
     expect(screen.getByDisplayValue("api")).toBeInTheDocument();
+  });
+});
+
+/** The train is retired (S58-30b): a stored workflow that takes one leaves it from the map. */
+describe("leaving a release train from the map", () => {
+  const carried = { id: "t-live", from: "merged", to: "live", via: "release_train", train: { env: "prod" } } as ReadTransition;
+
+  it("gives the transition to the workflow's system actor: without an actor the document is refused", () => {
+    const actors = { owner: { type: "human", group: "owners", sla_hours: 8 }, ci: { type: "system" } } as never;
+    expect(leaveTrainOperations("t-live", carried, actors)).toEqual([
+      { op: "set_transition", id: "t-live", field: "via", unset: true },
+      { op: "set_transition", id: "t-live", field: "train", unset: true },
+      { op: "set_transition", id: "t-live", field: "by", value: "ci", style: "flow" },
+    ]);
+  });
+
+  it("adds a system actor to a workflow that has none", () => {
+    const [added, ...rest] = leaveTrainOperations("t-live", carried, {});
+    expect(added).toEqual({ op: "add_actor", name: "platform", spec: { type: "system" } });
+    expect(rest.at(-1)).toMatchObject({ field: "by", value: "platform" });
   });
 });

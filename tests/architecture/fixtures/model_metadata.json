@@ -18794,6 +18794,13 @@
     "type": "Boolean()"
    },
    {
+    "default": "False",
+    "name": "start_held",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.elements.False_ object>",
+    "type": "Boolean()"
+   },
+   {
     "default": null,
     "name": "failure",
     "nullable": true,

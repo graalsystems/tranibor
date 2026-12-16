@@ -16,6 +16,17 @@ GITHUB_API = "https://api.github.com"
 TOKEN_SAFETY_MARGIN_S = 60
 
 
+#: GitHub's access levels, the narrowest first.
+ACCESS_LEVELS = ("read", "write", "admin")
+
+
+def _held(asked: str, granted: str | None) -> str | None:
+    """The level to ask for when the installation holds `granted`: never above either; `None` without it."""
+    if granted not in ACCESS_LEVELS or asked not in ACCESS_LEVELS:
+        return None
+    return min(asked, granted, key=ACCESS_LEVELS.index)
+
+
 @dataclass(slots=True)
 class InstallationToken:
     token: str
@@ -108,6 +119,18 @@ class GitHubAppAuth:
         response.raise_for_status()
         return int(response.json()["id"])
 
+    async def _granted_permissions(self, client: httpx.AsyncClient, installation_id: int) -> dict[str, str]:
+        """What the account granted to the installation (`GET /app/installations/{id}`); empty when GitHub
+        does not say, and the token then does without every optional permission."""
+        try:
+            response = await client.get(
+                f"{self.base_url}/app/installations/{installation_id}", headers=self._headers()
+            )
+            response.raise_for_status()
+            return {str(k): str(v) for k, v in (response.json().get("permissions") or {}).items()}
+        except (httpx.HTTPError, ValueError):
+            return {}
+
     async def token_for(
         self,
         client: httpx.AsyncClient,
@@ -169,8 +192,14 @@ class GitHubAppAuth:
         optional = OPTIONAL_PERMISSIONS & set(body.get("permissions") or {})
         if response.status_code == 422 and optional:
             # An installation that was not granted an optional permission (an App created before
-            # it was asked for) refuses the whole token: ask again without it (S59-10).
-            body["permissions"] = {k: v for k, v in body["permissions"].items() if k not in optional}
+            # it was asked for) refuses the whole token: ask again without it (S59-10), and with
+            # the optional ones it does hold.
+            granted = await self._granted_permissions(client, installation_id)
+            body["permissions"] = {
+                name: level
+                for name, asked in body["permissions"].items()
+                if (level := _held(asked, granted.get(name)) if name in optional else asked)
+            }
             response = await client.post(
                 f"{self.base_url}/app/installations/{installation_id}/access_tokens",
                 headers={

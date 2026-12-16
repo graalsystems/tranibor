@@ -578,6 +578,10 @@ export const en = {
   "item.replay": "Replay the stage",
   "item.replayQuestion":
     "Replay the stage that escalated? An agent runs it again from the start — a new run, billed.",
+  "item.topUpNeeded":
+    "This ticket has spent its budget. Say how much to add, and the stage is replayed: the audit log keeps who granted it.",
+  "item.topUpAmount": "Amount to add to the ticket's budget, in US dollars",
+  "item.topUpAndReplay": "Add and replay",
   "inbox.eyebrow": "What waits for a person",
   "inbox.title": "Inbox",
   "inbox.projectIntro":

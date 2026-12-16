@@ -7,6 +7,7 @@ import { useDraft } from "@/components/workflows/draft";
 import {
   transition as transitionOf,
   type ReadTransition,
+  type WorkflowActor,
 } from "@/components/workflows/document";
 import { GitopsDeploy } from "@/components/workflows/gitops-deploy";
 import { FieldsEditor } from "@/components/workflows/fields-editor";
@@ -57,12 +58,10 @@ function Labelled({ label, children }: { label: string; children: ReactNode }) {
 export function TransitionFields({
   id,
   states,
-  actors,
   workflows,
 }: {
   id: string;
   states: string[];
-  actors: string[];
   workflows: string[];
 }) {
   const draft = useDraft();
@@ -75,23 +74,40 @@ export function TransitionFields({
       id={id}
       read={read}
       states={states}
-      actors={actors}
       workflows={workflows}
     />
   );
+}
+
+/**
+ * The operations that take a transition off the retired release train: the platform takes it instead (a
+ * transition names an actor or a train, never neither), through the workflow's system actor or a new one.
+ */
+export function leaveTrainOperations(
+  id: string,
+  read: ReadTransition,
+  actors: Record<string, WorkflowActor> | undefined,
+): WorkflowOperation[] {
+  const named = Object.entries(actors ?? {}).find(
+    ([, actor]) => actor.type === "system",
+  )?.[0];
+  return [
+    ...(named ? [] : [operations.addActor("platform", { type: "system" })]),
+    operations.transitionField(id, "via", null),
+    ...(read.train ? [operations.transitionField(id, "train", null)] : []),
+    operations.transitionField(id, "by", named ?? "platform"),
+  ];
 }
 
 function TransitionFieldsForm({
   id,
   read,
   states,
-  actors,
   workflows,
 }: {
   id: string;
   read: ReadTransition;
   states: string[];
-  actors: string[];
   workflows: string[];
 }) {
   const { t } = useMessages();
@@ -121,11 +137,6 @@ function TransitionFieldsForm({
   const [escalate, setEscalate] = useState(read.on_fail?.escalate_to ?? "");
   const [onReject, setOnReject] = useState(read.on_reject ?? "");
   const [does, setDoes] = useState(read.does ?? "");
-  const [train, setTrain] = useState(read.via === "release_train");
-  const [trainEnv, setTrainEnv] = useState(read.train?.env ?? "prod");
-  const [trainApproval, setTrainApproval] = useState(
-    read.train?.approval ?? "",
-  );
   const [taskTitle, setTaskTitle] = useState(read.task?.title ?? "");
   const [taskInstructions, setTaskInstructions] = useState(
     read.task?.instructions ?? "",
@@ -262,53 +273,21 @@ function TransitionFieldsForm({
         <Button size="sm" onClick={() => set("does", does || null)}>
           {t("workflow.transition.saveEffect")}
         </Button>
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={train}
-            onChange={(e) => setTrain(e.target.checked)}
-          />
-          {t("workflow.transition.goesThroughTrain")}
-        </label>
-        {train && (
-          <div className="grid grid-cols-2 gap-2">
-            <Labelled label={t("workflow.transition.environment")}>
-              <Input
-                value={trainEnv}
-                onChange={(e) => setTrainEnv(e.target.value)}
-              />
-            </Labelled>
-            <Labelled label={t("workflow.transition.approvedBy")}>
-              <Select
-                value={trainApproval}
-                onChange={(e) => setTrainApproval(e.target.value)}
-              >
-                <option value="">—</option>
-                {actors.map((a) => (
-                  <option key={a} value={a}>
-                    {a}
-                  </option>
-                ))}
-              </Select>
-            </Labelled>
-          </div>
+        {read.via === "release_train" && (
+          <>
+            <p className="text-sm">
+              {t("workflow.transition.goesThroughTrain")}
+            </p>
+            <Button
+              size="sm"
+              onClick={() =>
+                apply(...leaveTrainOperations(id, read, draft.document?.actors))
+              }
+            >
+              {t("workflow.transition.leaveTrain")}
+            </Button>
+          </>
         )}
-        <Button
-          size="sm"
-          onClick={() =>
-            train
-              ? apply(
-                  ...field("via", "release_train"),
-                  ...field("train", {
-                    env: trainEnv,
-                    ...(trainApproval ? { approval: trainApproval } : {}),
-                  }),
-                )
-              : apply(...field("via", null), ...field("train", null))
-          }
-        >
-          {t("workflow.transition.saveTrain")}
-        </Button>
       </Section>
 
       <GitopsDeploy id={id} read={read} states={states} apply={apply} />
