@@ -457,6 +457,41 @@ async def withdraw(session: AsyncSession, principal: Principal, org: str, provid
     )
 
 
+#: Why a subscription was withdrawn without its person's gesture: their organisation membership ended (#3174).
+MEMBER_REMOVED: Final = "member_removed"
+
+
+async def withdraw_on_leaving(
+    session: AsyncSession, by: Principal | None, org_id: str, user_id: str, *, reason: str = MEMBER_REMOVED
+) -> list[str]:
+    """What `user_id` lent in this organisation is withdrawn, in the transaction that ended their membership
+    of it: once out, they could no longer withdraw it themselves (`withdraw` answers 404 for an organisation
+    the caller is not in), and nobody else can. Each provider withdrawn is audited `subscription.withdrawn`
+    with `reason`, by `by` (None: the system). Whether the deployment serves lending or not, as `withdraw`.
+    Returns the providers withdrawn."""
+    store = get_secret_store()
+    chosen = await _accounts(session, org_id, user_id)
+    withdrawn: list[str] = []
+    for provider in PROVIDERS:
+        removed = await store.delete(session, org_id, lent_subscription_name(user_id, provider))
+        if (row := chosen.get(provider)) is not None:
+            await session.delete(row)
+        if not removed:
+            continue
+        withdrawn.append(provider)
+        await record(
+            session,
+            by,
+            "subscription.withdrawn",
+            org_id=org_id,
+            target_type="user",
+            target_id=user_id,
+            provider=provider,
+            reason=reason,
+        )
+    return withdrawn
+
+
 async def lent_choices(session: AsyncSession, org_id: str, user_id: str | None) -> dict[str, LentChoice]:
     """What `user_id` lent in this organisation, by provider, and what they chose for each, for placement:
     never a value. Empty for nobody, and where the deployment does not serve it."""

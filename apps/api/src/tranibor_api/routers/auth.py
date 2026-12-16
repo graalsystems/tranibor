@@ -867,6 +867,10 @@ async def _revoke_unmapped_memberships(
         from ..services.artifact_grants import forget_member
 
         await forget_member(session, None, row.org_id, user.id)
+        # And what they lent is withdrawn, which they could no longer do themselves (#3174).
+        from ..services.lent_subscriptions import withdraw_on_leaving
+
+        await withdraw_on_leaving(session, None, row.org_id, user.id)
 
 
 async def _same_organisation(session: Any, first: str, second: str) -> bool:

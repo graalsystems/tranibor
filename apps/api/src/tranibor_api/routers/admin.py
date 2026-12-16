@@ -485,6 +485,12 @@ async def remove_member(
     from ..services.artifact_grants import forget_member
 
     await forget_member(session, principal, organization.id, user_id, project_id=project_id)
+    if project_id is None:
+        # The subscription they lent is withdrawn: out of the organisation, they could not withdraw it
+        # (ADR 0297, #3174).
+        from ..services.lent_subscriptions import withdraw_on_leaving
+
+        await withdraw_on_leaving(session, principal, organization.id, user_id)
     await record(
         session,
         principal,

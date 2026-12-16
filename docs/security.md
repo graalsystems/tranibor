@@ -1733,7 +1733,11 @@ start of a run of that person's, the executors. What holds the token, and what d
   (`subscription.lent` with the provider and the version, `subscription.withdrawn`) name the provider; the
   request body's model leaves the value out of its representation.
 - **Never someone else's.** The routes read and write under the caller's own id: no route says who lent one,
-  and neither a teammate nor an administrator can list or withdraw another person's. The one read of the
+  and neither a teammate nor an administrator can list or withdraw another person's. A person whose
+  organisation membership ends (`DELETE /orgs/{org}/members/{user_id}`, or a role the identity provider no
+  longer grants) has what they lent there withdrawn in the same transaction, with its choice, audited
+  `subscription.withdrawn` with `reason: member_removed`: out of the organisation they could no longer withdraw
+  it themselves (#3174). Leaving one project withdraws nothing. The one read of the
   value, `services.lent_subscriptions.token_for(org, user, provider)`, is for the start of a run of that
   user's, and answers nothing while the switch is off, for another user, for another provider and for another
   organisation; `lent_choices` reads the store's metadata and the person's choice, never a value.
