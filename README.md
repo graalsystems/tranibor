@@ -1,18 +1,47 @@
 # Tranibor
 
-Tranibor runs governed agents: workflows from any trade — software delivery, operations, joiners and
-leavers, data change — that agents and people move forward under budgets and checks you can read.
+**Put Claude Code, Codex or Gemini CLI to work in your company, and keep control of what they do.**
+Each run gets a disposable sandbox, a model and a hard budget; every write to a third-party system waits
+for a human approval made after a fresh sign-in; the evidence lands on the ticket. Open source
+(Apache 2.0), self-hosted on Kubernetes, and tried locally with Docker only.
 
-It drives agents (Claude Code, Codex, Gemini CLI, Goose, OpenCode…) behind one protocol (ACP), gives
-each run a disposable sandbox, a model, a budget and a workflow to follow, and makes every write to a
-third-party system wait for a re-authenticated human approval. For software, it deploys
-what a person approved, at the commit they read.
+[![Licence: Apache 2.0](https://img.shields.io/badge/licence-Apache%202.0-blue.svg)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/graalsystems/tranibor?sort=semver)](https://github.com/graalsystems/tranibor/releases)
+[![CI](https://github.com/graalsystems/tranibor/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/graalsystems/tranibor/actions/workflows/ci.yml)
+[![Images on ghcr.io](https://img.shields.io/badge/images-ghcr.io-2496ED?logo=docker&logoColor=white)](https://github.com/orgs/graalsystems/packages?repo_name=tranibor)
+
+**[Quick start](#quick-start)** ·
+**[Documentation](https://graal.systems/en/docs/agentic-platform)** ·
+**[How it compares](docs/positioning.md)** ·
+**[Agents and plugins](https://github.com/graalsystems/tranibor-agents)** ·
+**[Discuss](https://github.com/graalsystems/tranibor/issues)**
+
+## Why Tranibor
+
+Your teams want coding agents. Your security officer wants to know what an agent did, with which
+rights, at what cost, and who signed off. Tranibor answers both, inside your perimeter:
+
+- **Any agent, one protocol.** Claude Code, Codex, Gemini CLI, Goose, OpenCode and the other agents
+  that speak [ACP](https://agentclientprotocol.com) run behind the same runner; tools come over MCP,
+  models through an OpenAI-compatible gateway.
+- **Guarantees are mechanisms, not prompts.** A sandbox per run, one capped model key per run, tool
+  credentials the agent never sees, gates that refuse, a diff check that reverts what leaves the scope.
+- **People decide.** A question, an approval or a rejection is a state with a deadline and an escalation;
+  it is answered in the console after a fresh sign-in, never from a tracker comment.
+- **Proof, not trust.** Tests run by the platform, gate verdicts and cost per stage are written back to
+  the ticket (GitHub, GitLab, Jira or ServiceNow). For software, Tranibor deploys what a person approved,
+  at the commit they read.
+- **Not only code.** The same engine carries operations, joiners and leavers or a data change: any
+  workflow that agents and people move forward together.
+
+[Where Tranibor sits](docs/positioning.md) compares it, honestly, with OpenHands, Copilot, Codex,
+Devin, Cursor, the agent builders of the large platforms and the sandbox runtimes, including what they
+do better.
 
 Tranibor is published by [GRAAL.SYSTEMS SAS](https://github.com/graalsystems) under the Apache 2.0
-licence. It is the open core of the graal Agentic Platform.
-
-**Documentation:** [`docs/`](docs/README.md), also published as the project website (linked from the
-repository's About panel).
+licence. It is the open core of the [graal Agentic Platform](https://graal.systems/en/agentic-platform).
+The reference documentation is in [`docs/`](docs/README.md) and published on
+[graal.systems](https://graal.systems/en/docs/agentic-platform).
 
 ## Principles
 
@@ -48,7 +77,7 @@ tracker ──webhooks──▶ apps/api ──signals──▶ apps/orchestrato
 
 ## Quick start
 
-With Docker only:
+With Docker only (the first run builds the platform images, which takes a few minutes):
 
 ```bash
 cp .env.example .env    # optional: ANTHROPIC_API_KEY or OPENAI_API_KEY for real agents
@@ -101,7 +130,11 @@ overrides and the tests that touch the real world.
 
 ## Contributing
 
-Read [`AGENTS.md`](AGENTS.md) (it applies to humans too) and
+Questions, ideas and bug reports are welcome in the [issues](https://github.com/graalsystems/tranibor/issues).
+The simplest first contribution is often a plugin: an agent, its skills and its evals, in
+[tranibor-agents](https://github.com/graalsystems/tranibor-agents).
+
+Before a pull request, read [`AGENTS.md`](AGENTS.md) (it applies to humans too) and
 [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md). One story, one PR; contracts in
 `packages/contracts` change only through a PR labelled `contract-change`.
 
