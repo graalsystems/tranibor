@@ -77,6 +77,8 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.board.ticketsOne": "1 dossier", // lang: fr-ok
   "workflow.board.ticketsMany": "{count} dossiers", // lang: fr-ok
   "workflow.board.waiting": " · {count} en attente", // lang: fr-ok
+  "workflow.board.paused": " · {count} en pause", // lang: fr-ok
+  "workflow.board.notStartedTitle": "Rien ne s'exécute tant qu'une personne ne l'a pas démarré.", // lang: fr-ok
   "workflow.board.onlyThis": "Seulement ce workflow", // lang: fr-ok
   "workflow.board.noItem": "Aucun dossier dans ce workflow.", // lang: fr-ok
   "workflow.board.noItemHidden":

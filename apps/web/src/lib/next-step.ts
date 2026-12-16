@@ -101,6 +101,14 @@ export function nextStep(
       detail: t("next.ended.detail", { state }),
     };
   }
+  const paused: NextStep = {
+    tone: "neutral",
+    title: t("next.paused.title"),
+    detail: t("next.paused.detail"),
+    action: { kind: "resume" },
+  };
+  // Before what it asks: an answer given now would move nothing until it is resumed.
+  if (item.paused && item.pending_request) return paused;
   if (item.pending_request) {
     const request = item.pending_request;
     const payload = request.payload ?? {};
@@ -140,14 +148,7 @@ export function nextStep(
       action: { kind: "replay" },
     };
   }
-  if (item.paused) {
-    return {
-      tone: "neutral",
-      title: t("next.paused.title"),
-      detail: t("next.paused.detail"),
-      action: { kind: "resume" },
-    };
-  }
+  if (item.paused) return paused;
   const agent = runningAgent(journey);
   const run = item.current_run;
   if (agent || run) {

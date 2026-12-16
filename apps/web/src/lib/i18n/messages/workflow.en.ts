@@ -73,6 +73,8 @@ export const workflow = {
   "workflow.board.ticketsOne": "1 ticket",
   "workflow.board.ticketsMany": "{count} tickets",
   "workflow.board.waiting": " · {count} waiting",
+  "workflow.board.paused": " · {count} paused",
+  "workflow.board.notStartedTitle": "Nothing runs until a person starts it.",
   "workflow.board.onlyThis": "Only this workflow",
   "workflow.board.noItem": "No work item in this workflow.",
   "workflow.board.noItemHidden":
