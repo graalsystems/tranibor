@@ -81,4 +81,11 @@ class ProjectProvisioning:
             start_to_close_timeout=timedelta(minutes=2),
             retry_policy=RETRY,
         )
-        return {"completed": self.completed, "failed": self.failed, **result}
+        # `failed` is the workflow's own: the step it stopped at, as the `status` query answers.
+        # `finish_provisioning` names every step whose persisted state is failed: that list is
+        # `failed_steps`, and never replaces `failed` (#1053). Only the result changes, not a
+        # command: the recorded histories replay as they are.
+        finished = {key: value for key, value in result.items() if key != "failed"}
+        if "failed" in result:
+            finished["failed_steps"] = result["failed"]
+        return {**finished, "completed": self.completed, "failed": self.failed}
