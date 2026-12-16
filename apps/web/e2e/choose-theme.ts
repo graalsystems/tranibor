@@ -1,20 +1,15 @@
 import { expect, type Page } from "@playwright/test";
 
 /**
- * Picks a theme in the menu once React has hydrated the picker, and waits until the page applies it.
+ * Picks a theme in the account's menu, as a signed-in person does, and waits until the page applies it.
  *
- * A click that lands before hydration checks the bare radio and reaches no handler; React then hydrates
- * over a radio already checked, and every later `check()` is a no-op: the page never hears the choice.
- * Under load (the whole suite on a busy runner) the first click often lands that early, so the picker's
- * input is awaited until React owns it (its fiber is attached to the node).
+ * Until the API says who is signed in, the top bar shows "Sign in" with a picker of its own, which the
+ * account's menu then replaces. A choice made on that first picker races its removal: the radio is gone
+ * before the click, or was never hydrated. The account's button exists only once the account is known and
+ * React owns the page, so waiting for it settles both.
  */
 export async function chooseTheme(page: Page, name: "Dark" | "Light" | "System", applied: "dark" | "light") {
-  const radio = page.getByRole("radio", { name });
-  await expect
-    .poll(() => radio.evaluate((input) => Object.keys(input).some((key) => key.startsWith("__reactFiber"))), {
-      timeout: 15_000,
-    })
-    .toBe(true);
-  await radio.check({ force: true });
+  await page.getByRole("banner").getByRole("button", { name: /^Account of / }).click();
+  await page.locator("label", { has: page.getByRole("radio", { name }) }).click();
   await expect(page.locator("html")).toHaveAttribute("data-mode", applied);
 }
