@@ -26,15 +26,21 @@ def joined(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def settings_from(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., None]]:
+    from tranibor_api.config import reset_settings_cache as reset_the_api_s
     from tranibor_orchestrator.config import reset_settings_cache
 
     def apply(**variables: str) -> None:
+        # The test kit leaves it to the whole process it is imported in, and production refuses it. The worker
+        # also reads the API's settings, kept from an earlier test or not: without both, the order decides.
+        monkeypatch.delenv("TRANIBOR_DEV_LOGIN_ENABLED", raising=False)
         for name, value in variables.items():
             monkeypatch.setenv(name, value)
         reset_settings_cache()
+        reset_the_api_s()
 
     yield apply
     reset_settings_cache()
+    reset_the_api_s()
 
 
 @pytest.mark.parametrize("environment", ["staging", "prod"])
