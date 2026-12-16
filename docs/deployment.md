@@ -3341,6 +3341,13 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
+## Upgrading past 0.32.8: `docker compose up` pulls the runner of its own release
+
+(#2086.) The default `TRANIBOR_RUNNER_VERSION` of `compose.yaml` and `.env.example` is now the repository's version,
+written by `tools/bump_version.py` with every other version (it stood at `0.29.3`). The first run after the upgrade
+pulls that runner image and the `procurement` job image of the same release. A `TRANIBOR_RUNNER_VERSION` pinned in
+your `.env` still wins: remove it to follow the release.
+
 ## Upgrading past 0.32.7: a workflow that takes a release train is no longer published
 
 ([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md), S58-30b.) 0.32.6 and 0.32.7 warn;
