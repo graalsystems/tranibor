@@ -6,12 +6,15 @@ other middleware: a request for the content host never reaches the API's routes,
 its log of paths (a page's address is in its path). It meets this module, which knows three paths:
 
 - `/s/{token}`: the shell, a static document of the platform whose one frame holds the page;
-- `/p/{token}`: the page;
+- `/p/{token}`: the page, in the colours of its organisation (`look.py`);
 - `/libs/{file}`: a library of the closed list (`libraries.py`).
 
 Anything else is a 404. It answers GET and HEAD, reads no cookie, sets none and never redirects: nothing
 below is handed the request's headers but its `Sec-Fetch-Dest`. Conversely nothing here is a route of the
 API: under any other name, these paths are what the API's router makes of them, a 404.
+
+The one thing an address may add to its token is `?mode=light` or `?mode=dark`, the console's own mode, which
+chooses between two sets of colours. Any other query is ignored.
 
 **Which requests are the content host's.** Every `Host` line is read, in lower case, without its port or its
 final dot; one that names the content host is enough. The port is left out because a cookie ignores it. A
@@ -29,6 +32,7 @@ import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import parse_qs
 
 from fastapi import FastAPI
 from starlette.datastructures import Headers
@@ -40,8 +44,9 @@ from ..config import Settings, get_settings
 from ..internal_api_guard import hostname
 from ..logging import get_logger
 from ..metrics import http_requests
+from ..theme import Mode
 from . import headers as policy
-from . import libraries
+from . import libraries, look
 from .address import keep_addresses_out_of_server_logs
 from .libraries import Library
 from .origin import ContentOrigin, console_origin
@@ -59,10 +64,11 @@ _TEXT = "text/plain; charset=utf-8"
 class ContentPage:
     """What one token opens. `console_origin` is the only origin that may frame its shell: the console's,
     or the custom host (ADR 0175) the page was asked from. `document` reads the page's bytes, checked
-    against their digest, and is called for `/p/` only; `None` is refused as an unknown token is."""
+    against their digest, in the colours of the mode it is given (`None`: the browser's preference), and is
+    called for `/p/` only; `None` is refused as an unknown token is."""
 
     console_origin: str
-    document: Callable[[], Awaitable[bytes | None]]
+    document: Callable[[Mode | None], Awaitable[bytes | None]]
 
 
 #: A token to what it opens, `None` for anything it does not open. It is given the token and nothing else of
@@ -77,6 +83,11 @@ def is_content_request(scope: Scope, origin: ContentOrigin) -> bool:
 def made_by_a_frame(scope: Scope) -> bool:
     """The browser says a frame asked (`Sec-Fetch-Dest: iframe`), once: absent or anything else is not one."""
     return Headers(scope=scope).getlist("sec-fetch-dest") == ["iframe"]
+
+
+def _mode(scope: Scope) -> Mode | None:
+    asked = parse_qs(scope.get("query_string", b"").decode("latin-1")).get("mode", [])
+    return look.mode_of(asked[0]) if len(asked) == 1 else None
 
 
 def pages_availability(settings: Settings) -> dict[str, Any]:
@@ -155,7 +166,7 @@ class ContentHost:
         served = None
         if made_by_a_frame(scope):
             try:
-                served = await self._page(part, token, origin)
+                served = await self._page(part, token, origin, _mode(scope))
             except Exception:
                 # A refusal like the others outside; the cause is here, without the address.
                 logger.exception("content.page_failed", path=f"/{part}/{{token}}")
@@ -165,16 +176,16 @@ class ContentHost:
         return _response(200, body, _HTML, headers, head)
 
     async def _page(
-        self, part: str, token: str, origin: ContentOrigin
+        self, part: str, token: str, origin: ContentOrigin, mode: Mode | None
     ) -> tuple[bytes, dict[str, str]] | None:
         page = await self.pages(token)
         if page is None:
             return None
         if part == "s":
-            return policy.shell_document(origin.value, token), policy.shell_headers(
+            return policy.shell_document(origin.value, token, mode), policy.shell_headers(
                 origin.value, page.console_origin
             )
-        document = await page.document()
+        document = await page.document(mode)
         return (
             None if document is None else (document, policy.page_headers(origin.value, page.console_origin))
         )

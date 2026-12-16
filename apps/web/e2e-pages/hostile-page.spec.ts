@@ -141,6 +141,15 @@ function record(line: string, what: Record<string, unknown>): void {
   console.log(`[${project.name}] ${line}: ${JSON.stringify(what)}`);
 }
 
+/** The colour behind a document, as it is painted: the console writes its own in another notation than a page's. */
+const background = (): number[] => {
+  const context = document.createElement("canvas").getContext("2d")!;
+  context.fillStyle = getComputedStyle(document.body).backgroundColor;
+  context.fillRect(0, 0, 1, 1);
+  return [...context.getImageData(0, 0, 1, 1).data];
+};
+const distance = (one: number[], other: number[]): number => Math.max(...one.map((value, at) => Math.abs(value - other[at]!)));
+
 test("a page runs on a click, draws with the library, and a diagram is drawn at once", async ({ page }) => {
   const libraries = (await (await fetch(`${content}/libs/none.js`)).text()) === "Not Found";
   expect(libraries).toBe(true);
@@ -160,6 +169,20 @@ test("a page runs on a click, draws with the library, and a diagram is drawn at 
   await expect(page.getByTestId("page-frame")).toBeVisible();
   await expect.poll(() => inner(page)?.evaluate(() => document.querySelectorAll("svg .node").length).catch(() => 0)).toBe(2);
   expect(await textOf(inner(page))).toContain("Invoice");
+
+  // In the colours of the console around it, in the mode the person chose there and not in the system's.
+  for (const mode of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: mode === "light" ? "dark" : "light" });
+    await page.evaluate((chosen) => localStorage.setItem("tranibor.theme", chosen), mode);
+    const shown = await run(page, `<!doctype html><body style="background:var(--theme-background,red)"><p>${MARKER}</p></body>`);
+    const around = await page.evaluate(background);
+    expect(await page.evaluate(() => document.documentElement.dataset.mode)).toBe(mode);
+    expect(await shown.evaluate(() => document.compatMode)).toBe("CSS1Compat");
+    expect(distance(await shown.evaluate(background), around)).toBeLessThanOrEqual(2);
+    await page.goto(`/artifacts/${await write("flowchart LR\n  A[Order] --> B[Invoice]\n", { type: "mermaid", layout: "diagram", title: "Order flow" })}`);
+    await expect.poll(() => inner(page)?.evaluate(() => document.querySelectorAll("svg .node").length).catch(() => 0)).toBe(2);
+    expect(distance(await inner(page)!.evaluate(background), around)).toBeLessThanOrEqual(2);
+  }
 
   // Stopped: the document is gone, not hidden.
   await page.getByRole("button", { name: "Remove the diagram" }).click();

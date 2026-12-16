@@ -87,6 +87,11 @@ and a **diagram** ("draw the approval process"). They are artifacts like the oth
 4. **Source** shows the HTML or the Mermaid text, and the link at the top downloads it. A page has no PowerPoint,
    Word or Excel file.
 
+Pages and diagrams use your organisation's colours, in the light or dark mode of your console, and follow them when
+they change. Ask for other colours if you want some ("in green and grey"). A page written before your organisation's
+colours were available keeps its own: ask Ask to use them. The file you download does not hold them: it opens in
+neutral colours.
+
 A page runs apart from the console. It cannot read your session, open a window, post a form or read
 another site, so it shows the figures it was written with: it does not refresh them. Its content was generated. Check it
 before you rely on it, and **never type a password in a page**, whatever it looks like. After you press in a page it can

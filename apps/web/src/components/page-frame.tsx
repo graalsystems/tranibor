@@ -18,6 +18,13 @@ import { useSession } from "@/lib/session";
 /** The height of the frame, in pixels. The page says nothing of its own: the console does not listen to it. */
 const HEIGHT = { min: 240, max: 1600, step: 40, start: 520 };
 
+/** The address, with the console's mode: the frame would follow the system's, which the person may not have chosen
+ * here. It is read when the page is opened: a change of mode does not reload a page somebody is using. */
+function inTheConsolesMode(address: ArtifactPageAddress): ArtifactPageAddress {
+  const mode = document.documentElement.dataset.mode;
+  return mode === "light" || mode === "dark" ? { ...address, url: `${address.url}?mode=${mode}` } : address;
+}
+
 /**
  * A page or a diagram a model wrote, run in a frame that reaches nothing (S95-15, ADR 0301 points 4 to 9): the one
  * viewer of the Ask panel, of an artifact's page and of a ticket.
@@ -81,7 +88,7 @@ export function PageFrame({
   const running = round > 0 && !stopped && known === null && closed?.round !== round;
   const address = useQuery({
     queryKey: ["artifact-page-address", ...pageKey, round],
-    queryFn: ask,
+    queryFn: async () => inTheConsolesMode(await ask()),
     enabled: running,
     // An address opens one page for five minutes: never read again, never kept.
     staleTime: Infinity,

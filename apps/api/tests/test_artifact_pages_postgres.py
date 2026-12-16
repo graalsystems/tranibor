@@ -28,6 +28,7 @@ from .kits.artifact_pages import (
     a_page,
     a_runs_output,
     an_organisation,
+    as_served,
     ask,
     ask_item,
     opened,
@@ -58,7 +59,7 @@ async def test_the_owner_and_a_reader_open_a_persons_page(
         for part in ("s", "p"):
             answer = await opened(client, token, part)
             assert answer.status_code == 200, (name, part)
-        assert answer.content == PAGE
+        assert answer.content == as_served(PAGE)
     assert (await owner.delete(f"{API}/artifacts/{head}/grants/{grant['id']}")).status_code == 204
     assert (await opened(client, held["reader"])).status_code == 404
     assert (await opened(client, held["owner"])).status_code == 200
@@ -72,7 +73,7 @@ async def test_a_member_of_the_project_opens_a_runs_page(
     await a_runs_output(page_store, project, item)
     member = await people(READER, org_role=None, projects={project["slug"]: "viewer"})
     token = token_of(await ask_item(member, item["id"]))
-    assert (await opened(client, token)).content == PAGE
+    assert (await opened(client, token)).content == as_served(PAGE)
     await shape(READER, None, {}, "northwind")
     assert (await opened(client, token)).status_code == 404
 

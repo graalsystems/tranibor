@@ -11,6 +11,8 @@ from __future__ import annotations
 import re
 from html import escape
 
+from ..theme import Mode
+
 #: The powerful features a page never gets, denied twice: by the frame's `allow` attribute and by the
 #: response's `Permissions-Policy`.
 DENIED_FEATURES = (
@@ -145,9 +147,11 @@ def library_headers() -> dict[str, str]:
     }
 
 
-def shell_document(content_origin: str, token: str) -> bytes:
-    """The shell: no script, and one frame that gives the page nothing (points 4 and 5)."""
-    address = escape(f"{_source(content_origin)}/p/{token}", quote=True)
+def shell_document(content_origin: str, token: str, mode: Mode | None = None) -> bytes:
+    """The shell: no script, and one frame that gives the page nothing (points 4 and 5), but the mode of the
+    console it is shown in."""
+    query = f"?mode={mode}" if mode else ""
+    address = escape(f"{_source(content_origin)}/p/{token}{query}", quote=True)
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Page</title>'
         "<style>html,body{margin:0;height:100%}iframe{display:block;border:0;width:100%;height:100%}</style>"

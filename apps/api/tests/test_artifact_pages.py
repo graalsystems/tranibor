@@ -45,6 +45,7 @@ from .kits.artifact_pages import (
     a_runs_output,
     an_organisation,
     another_browser,
+    as_served,
     ask,
     ask_item,
     opened,
@@ -102,7 +103,7 @@ async def test_the_owner_opens_the_shell_then_the_bytes_of_the_page(
     assert f'src="https://{CONTENT}/p/{token}"' in shell.text and "MARMOTFALCON" not in shell.text
     assert f"frame-ancestors {CONSOLE}" in shell.headers["content-security-policy"]
     page = await opened(client, token)
-    assert (page.status_code, page.content) == (200, PAGE)
+    assert (page.status_code, page.content) == (200, as_served(PAGE))
     assert page.headers["content-security-policy"].startswith("sandbox allow-scripts; default-src 'none'")
     for served in (shell, page):
         assert served.headers["cache-control"] == "no-store" and "set-cookie" not in served.headers
@@ -188,7 +189,7 @@ async def test_the_matrix_of_a_persons_page(
     }
     async with another_browser(client) as nobody:
         assert (await ask(nobody, head)).status_code == 401
-    assert (await opened(client, token_of(await ask(reader, head)))).content == PAGE
+    assert (await opened(client, token_of(await ask(reader, head)))).content == as_served(PAGE)
 
 
 async def _write_again(page_store: FakeObjectStore) -> int:
@@ -217,7 +218,7 @@ async def test_the_matrix_of_a_runs_page(
         assert (await ask_item(nobody, item["id"])).status_code == 401
     for ref in ("absent", "dashboard@2"):
         assert (await ask_item(member, item["id"], ref)).status_code == 404, ref
-    assert (await opened(client, token_of(await ask_item(member, item["id"])))).content == PAGE
+    assert (await opened(client, token_of(await ask_item(member, item["id"])))).content == as_served(PAGE)
     drawn = await opened(client, token_of(await ask_item(member, item["id"], "flow@1")))
     assert "A[Order] --\\u003e B[Invoice]" in drawn.text
 
@@ -464,7 +465,7 @@ async def test_the_copy_of_a_runs_page_runs_where_the_output_would(
     await pages_run("all")
     held = [token_of(await ask(who, head)) for who in (owner, reader)]
     for token in held:
-        assert (await opened(client, token)).content == PAGE
+        assert (await opened(client, token)).content == as_served(PAGE)
 
     await a_runs_output(page_store, project, item, name="brief", type_="markdown", data=b"# Brief")
     brief = (ArtifactRecord.work_item_id == item["id"]) & (ArtifactRecord.name == "brief")
@@ -576,7 +577,7 @@ async def test_bytes_changed_behind_the_platform_are_not_served(
     page_store.tamper(row.storage_key, changed)
     await _refused(client, token)
     await _of(head, digest=artifact_digest(changed))
-    assert (await opened(client, token_of(await ask(owner, head)))).content == changed
+    assert (await opened(client, token_of(await ask(owner, head)))).content == as_served(changed)
     await _refused(client, token)
 
 
@@ -588,7 +589,7 @@ async def test_an_address_of_a_runs_page_ends_with_the_right_to_read_it(
     await a_runs_output(page_store, project, item)
     member = await people(READER, org_role=None, projects={project["slug"]: "viewer"})
     token = token_of(await ask_item(member, item["id"]))
-    assert (await opened(client, token)).content == PAGE
+    assert (await opened(client, token)).content == as_served(PAGE)
     await pages_run("off")
     await _refused(client, token)
     await pages_run("all")
@@ -606,7 +607,7 @@ async def test_a_later_version_does_not_change_what_an_address_opens(
     await a_runs_output(page_store, project, item)
     token = token_of(await ask_item(client, item["id"], "dashboard"))
     await a_runs_output(page_store, project, item, data=PAGE + b"<!-- 2 -->")
-    assert (await opened(client, token)).content == PAGE
+    assert (await opened(client, token)).content == as_served(PAGE)
     assert (await opened(client, token_of(await ask_item(client, item["id"])))).content != PAGE
 
 

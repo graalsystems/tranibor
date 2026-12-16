@@ -33,6 +33,10 @@ address was made for (its digest), every rule of `refusal`, and the sha256 of th
 unpublication, a sign-out, a restriction or the setting turned off closes the address at once; what a browser
 has already loaded stays in that browser. Nothing says which of them closed it: `None`, and the content host
 gives its one refusal.
+
+**What is served** (S95-19). The revision's own bytes, with the organisation's colours written after the
+doctype as CSS variables (`content/look.py`). They are read when the page is, so a change of colours reaches
+the pages already written; an organisation whose colours cannot be read has its pages in the platform's.
 """
 
 from __future__ import annotations
@@ -45,20 +49,24 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core.artifact_pages import artifact_pages_of
 
 from ..config import Settings, get_settings
-from ..content import libraries, tokens
+from ..content import libraries, look, tokens
 from ..content.diagram import diagram_document, library_of
 from ..content.host import ContentPage
 from ..content.origin import console_origin
 from ..content.tokens import HEAD, WORK_ITEM, PageToken
 from ..db.models import ArtifactRecord, Organization, Project, WorkItem
-from ..db.session import get_sessionmaker
+from ..db.session import ALL_ORGS, get_sessionmaker, limit_to_organisations
 from ..errors import ApiError
 from ..knowledge import marked
+from ..logging import get_logger
 from ..object_store import object_store
 from ..rate_limit import RateLimiter
 from ..rbac import Permission, Principal
+from ..theme import DEFAULT_THEME, Mode, resolve_theme
 from . import person_artifacts
 from .artifacts import content_or_conflict, holds_handed, revision
+
+logger = get_logger("tranibor.content")
 
 #: The types the frame shows (point 1): a page a model wrote, and a diagram the platform's page draws.
 PAGE: Final = "html"
@@ -256,8 +264,11 @@ async def _a_work_items(
     return await revision(session, item.id, f"{page.name}@{page.version}"), organisation.id, item
 
 
-async def _still_runs(session: AsyncSession, page: PageToken, settings: Settings) -> ArtifactRecord | None:
-    """The revision the address was made for, if everything that let it be made still holds."""
+async def _still_runs(
+    session: AsyncSession, page: PageToken, settings: Settings
+) -> tuple[ArtifactRecord, str] | None:
+    """The revision the address was made for and its organisation, if everything that let it be made still
+    holds."""
     from ..deps import principal_of_session  # `deps` imports the services
 
     principal = await principal_of_session(session, page.user_id, page.session_id)
@@ -270,7 +281,21 @@ async def _still_runs(session: AsyncSession, page: PageToken, settings: Settings
     row, org_id, item = found
     if row.digest != page.digest:
         return None
-    return row if await _why_not(session, row, org_id, settings, item) is None else None
+    return (row, org_id) if await _why_not(session, row, org_id, settings, item) is None else None
+
+
+async def _theme_of(org_id: str) -> dict[str, Any]:
+    """The console theme of the organisation, read as `GET /theme` reads it: a provider gets the platform
+    scope, in a session that reads nothing else. Colours never keep a page from opening."""
+    try:
+        async with get_sessionmaker()() as session:
+            await limit_to_organisations(session, ALL_ORGS)
+            organisation = await session.get(Organization, org_id)
+            theme, _ = await resolve_theme(session, organisation.slug if organisation else None)
+            return theme
+    except Exception:
+        logger.exception("content.theme_failed", org=org_id)
+        return DEFAULT_THEME
 
 
 async def resolve(token: str) -> ContentPage | None:
@@ -288,16 +313,17 @@ async def resolve(token: str) -> ContentPage | None:
         return None
     try:
         async with get_sessionmaker()() as session:  # reads only: nothing to commit
-            row = await _still_runs(session, page, settings)
-        if row is None:
+            found = await _still_runs(session, page, settings)
+        if found is None:
             return None
+        row, org_id = found
         data = await content_or_conflict(object_store(), row)
     except ApiError:
         return None
     if row.type == DIAGRAM:
         data = diagram_document(data.decode("utf-8", "replace"), library_of(libraries.load()))
 
-    async def document() -> bytes:
-        return data
+    async def document(mode: Mode | None) -> bytes:
+        return look.dressed(data, look.style(await _theme_of(org_id), mode))
 
     return ContentPage(console_origin=console, document=document)

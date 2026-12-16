@@ -63,13 +63,15 @@ class Pages:
     def __init__(self, **documents: bytes | None) -> None:
         self.documents = documents
         self.asked: list[str] = []
+        self.modes: list[str | None] = []
 
     async def __call__(self, token: str) -> ContentPage | None:
         self.asked.append(token)
         if token not in self.documents:
             return None
 
-        async def read() -> bytes | None:
+        async def read(mode: str | None) -> bytes | None:
+            self.modes.append(mode)
             return self.documents[token]
 
         return ContentPage(console_origin=CONSOLE, document=read)
@@ -396,10 +398,21 @@ async def test_a_request_no_frame_made_does_not_reach_the_resolver(
 async def test_the_shell_frames_the_page_and_the_page_is_its_document(
     with_pages: tuple[AsyncClient, Pages],
 ) -> None:
-    client, _ = with_pages
+    client, pages = with_pages
     shell = await _on_content(client, "/s/opens", **FRAME)
     assert shell.status_code == 200
     assert f'src="{ORIGIN}/p/opens"' in shell.text
+    # The console's mode goes down to the page, and nothing else of the query does.
+    for query, passed, mode in (
+        ("?mode=dark", "?mode=dark", "dark"),
+        ("?mode=light&x=1", "?mode=light", "light"),
+        ('?mode="><script>', "", None),
+        ("?mode=light&mode=dark", "", None),
+    ):
+        framed = await _on_content(client, f"/s/opens{query}", **FRAME)
+        assert f'src="{ORIGIN}/p/opens{passed}"' in framed.text, query
+        await _on_content(client, f"/p/opens{query}", **FRAME)
+        assert pages.modes[-1] == mode, query
     for name, value in policy.shell_headers(ORIGIN, CONSOLE).items():
         assert shell.headers[name] == value, name
     page = await _on_content(client, "/p/opens", **FRAME)

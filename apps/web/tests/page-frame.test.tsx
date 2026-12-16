@@ -93,6 +93,27 @@ describe("the frame of a page", () => {
     expect(element.hasAttribute("allowfullscreen")).toBe(false);
   });
 
+  it("opens the page in the console's mode, and does not reload it when the mode changes", async () => {
+    const root = document.documentElement;
+    try {
+      root.dataset.mode = "light";
+      const { rerender } = view();
+      run();
+      const element = await frame();
+      expect(element).toHaveAttribute("src", "https://pages.example.net/s/token-1?mode=light");
+      root.dataset.mode = "dark";
+      rerender(<div />);
+      view();
+      run();
+      expect(await frame()).toHaveAttribute("src", "https://pages.example.net/s/token-2?mode=dark");
+      root.dataset.mode = "light";
+      fireEvent.change(screen.getByRole("slider"), { target: { value: "600" } });
+      expect(await frame()).toHaveAttribute("src", "https://pages.example.net/s/token-2?mode=dark");
+    } finally {
+      delete root.dataset.mode;
+    }
+  });
+
   it("denies the features the content host denies, and no fewer", () => {
     const served = readFileSync(join(__dirname, "../../api/src/tranibor_api/content/headers.py"), "utf8");
     const listed = /DENIED_FEATURES = \(([^)]*)\)/.exec(served)?.[1] ?? "";

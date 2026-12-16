@@ -9,6 +9,10 @@ refuses script, and no HTML in labels, which `strict` alone allows, links includ
 out of it before it is shown: nothing in it can be followed. A browser may resolve a link's host name as soon
 as the link exists, and Mermaid measures its drawing in the page, so the document turns that off first. The
 drawing is inserted in the same frame, under the same walls as a page a model wrote (`headers.page_headers`).
+
+It is drawn in the organisation's colours, which the document receives as a page does (`look.py`). Mermaid
+computes its shades and takes no CSS variable: they are read from the document first, and without them the
+drawing has Mermaid's own.
 """
 
 from __future__ import annotations
@@ -33,11 +37,10 @@ LOCKED = (
 _PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="x-dns-prefetch-control" content="off"><title>Diagram</title>
 <style>
-:root{color-scheme:light dark}
-body{margin:0;padding:16px;background:#fff;color:#1a1a1a;font:14px/1.5 system-ui,sans-serif}
+body{margin:0;padding:16px;font:14px/1.5 system-ui,sans-serif;
+  background:var(--theme-background,#fff);color:var(--theme-foreground,#1a1a1a)}
 #drawing svg{display:block;margin:0 auto;max-width:100%;height:auto}
 pre{white-space:pre-wrap;overflow-wrap:anywhere}
-@media (prefers-color-scheme:dark){body{background:#16181d;color:#e6e6e6}}
 </style></head><body>
 <div id="drawing"></div>
 <script type="application/json" id="source">@SOURCE@</script>
@@ -45,12 +48,22 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}
 <script>
 (async () => {
   const drawing = document.getElementById("drawing");
+  const root = getComputedStyle(document.documentElement);
+  const colour = (role) => root.getPropertyValue("--theme-" + role).trim();
+  const [page, surface, ink] = [colour("background"), colour("surface-1"), colour("foreground")];
+  const look = !page ? {theme: "default"} : {theme: "base", themeVariables: {
+    darkMode: parseInt(page.slice(1, 3), 16) < 128, background: page, textColor: ink,
+    primaryColor: colour("primary-subtle"), primaryTextColor: ink, primaryBorderColor: colour("primary"),
+    secondaryColor: surface, tertiaryColor: surface, lineColor: colour("muted-foreground"),
+    noteBkgColor: surface, noteTextColor: ink, noteBorderColor: colour("border"),
+    ...Object.fromEntries([1, 2, 3, 4, 5].map((n) => ["pie" + n, colour("chart-" + n)])),
+  }};
   const source = JSON.parse(document.getElementById("source").textContent);
   try {
     mermaid.initialize({
       startOnLoad: false, securityLevel: "strict", maxTextSize: @MAX@, suppressErrorRendering: true,
       secure: @LOCKED@, htmlLabels: false, flowchart: {htmlLabels: false}, class: {htmlLabels: false},
-      theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "default",
+      ...look,
     });
     const aside = document.createElement("template");
     aside.innerHTML = (await mermaid.render("diagram", source)).svg;

@@ -336,6 +336,31 @@ the suite runs the whole browser with a profile on disk.
 
 Finding 12 is closed for the rules tried.
 
+## As built (S95-19): a page in the organisation's colours
+
+Asked by the owner on 2026-12-16: a page looked like nothing of the organisation that reads it, since it can ask
+nothing and the model chose its colours.
+
+- **The platform writes them in what it serves.** At `/p/`, a `<style>` of CSS variables follows the document's
+  doctype (`content/look.py`): `--theme-` and the name of a role of the console's theme (ADR 0064), sixteen of them.
+  The policy already allowed an inline style, so no wall moved. The bytes that are kept, their digest, the check of
+  it and the download are what they were: the colours are added after the check.
+- **They are read when the page is opened**, as `GET /theme` reads them, for the organisation that holds the
+  artifact, whoever reads it. A change of theme reaches the pages already written. A theme that cannot be read gives
+  the platform's colours: it never keeps a page from opening. Only `#rrggbb` values are written, so a provider's
+  mistake cannot add to the document.
+- **A page is free.** The style goes first, so a page's own rules win, and a page that names no variable is shown as
+  before. The definition of `write_artifact` asks the model for these variables, each with a fallback for the copy a
+  person downloads. The names are kept for as long as pages are: a role is added to the list, never renamed.
+- **The mode is the console's.** In the frame, `prefers-color-scheme` is the system's, which the person may have
+  overridden in the console. The console adds `?mode=light` or `?mode=dark` to the address, the shell hands it to the
+  page, and any other query is ignored. It is not signed: it chooses between two sets of colours. Without it both are
+  written and the browser chooses. Changing the mode does not reload a page in use.
+- **A diagram is drawn with the same colours**, read from the document by the platform's page, since Mermaid computes
+  its shades and takes no variable.
+- **What a page learns from it**: the organisation's public colours, which `GET /theme` already says to anyone, and
+  the mode of the reader's console, which the browser's preference told it in most cases.
+
 ## Alternatives discarded
 
 - **Claiming that nothing leaves.** Finding 5: no mechanism exists, and ADR 0010 does not let a prompt stand

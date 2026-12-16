@@ -13,6 +13,8 @@ from urllib.parse import urlsplit
 import pytest
 from httpx import ASGITransport, AsyncClient, Response
 from tranibor_adapters.fakes import FakeObjectStore
+from tranibor_api.content import look
+from tranibor_api.theme import DEFAULT_THEME, Mode
 
 from ..conftest import login
 from .person_artifacts import _write
@@ -27,6 +29,12 @@ PAGE = b"<!doctype html><title>Sales</title><p>MARMOTFALCON</p><script>document.
 DIAGRAM = b"flowchart LR\n  A[Order] --> B[Invoice]\n"
 #: A discussion that read nothing: the only provenance a page of a person runs with, sources aside.
 CLEAN: dict[str, Any] = {"sources": [], "truncated": False, "tainted": False}
+
+
+def as_served(data: bytes, theme: dict[str, Any] | None = None, mode: Mode | None = None) -> bytes:
+    """The bytes of a page as the content host gives them: its own, and the theme's colours (S95-19)."""
+    return look.dressed(data, look.style(theme or DEFAULT_THEME, mode))
+
 
 Enter = Callable[..., Awaitable[AsyncClient]]
 
