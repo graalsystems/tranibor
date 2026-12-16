@@ -16,8 +16,10 @@ async function writes(page: Page, pattern: RegExp): Promise<Write[]> {
 
 async function toTheBuilder(page: Page) {
   await page.goto("/agents/new");
-  await page.getByLabel("Name").fill("Release notes writer");
-  await page.getByLabel("What should it do?").fill("Writes the release notes of a project from its merged pull requests.");
+  // By role: a role query skips hidden elements. On a loaded runner the page held for a moment a second,
+  // hidden copy of this form (#3123), which `getByLabel` counted and refused in strict mode.
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Release notes writer");
+  await page.getByRole("textbox", { name: "What should it do?" }).fill("Writes the release notes of a project from its merged pull requests.");
   await page.getByRole("button", { name: "Start from a blank form" }).click();
   const builder = page.getByTestId("agent-builder");
   await expect(builder).toBeVisible();
