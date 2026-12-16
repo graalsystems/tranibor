@@ -106,6 +106,7 @@ async def test_an_image_is_kept_re_encoded_and_listed_as_one(
         served = await client.get(f"{ME}/{conversation}/files/{file['id']}/content")
         assert served.status_code == 200 and served.headers["content-type"] == mime, (name, served.headers)
         assert served.headers["x-content-type-options"] == "nosniff"
+        assert "frame-ancestors 'none'" in served.headers["content-security-policy"], "#3118"
         assert Image.open(io.BytesIO(served.content)).size == (64, 48)
     (document,) = [
         f

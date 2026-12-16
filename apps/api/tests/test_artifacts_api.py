@@ -136,6 +136,8 @@ async def test_the_artifacts_of_a_work_item_are_listed_and_served(
     assert deck.headers["content-type"] == PPTX
     assert deck.headers["content-disposition"] == 'attachment; filename="deck.pptx"'
     assert "sandbox" in deck.headers["content-security-policy"]
+    assert "frame-ancestors 'none'" in deck.headers["content-security-policy"], "no site frames it (#3118)"
+    assert "frame-ancestors 'none'" in text.headers["content-security-policy"]
 
 
 async def test_content_altered_in_the_store_is_refused_not_served(

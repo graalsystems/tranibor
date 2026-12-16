@@ -241,9 +241,11 @@ def _meta(meta: CatalogueMeta) -> CatalogueMetaDto:
 
 
 #: A logo is an image and nothing else: no script runs in it, even opened on its own (an SVG is a
-#: document), and the browser does not guess another type.
+#: document), the browser does not guess another type, and no page frames it.
 ICON_HEADERS = {
-    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+    "Content-Security-Policy": (
+        "default-src 'none'; style-src 'unsafe-inline'; sandbox; frame-ancestors 'none'"
+    ),
     "X-Content-Type-Options": "nosniff",
     "Cache-Control": "private, max-age=604800, immutable",
 }

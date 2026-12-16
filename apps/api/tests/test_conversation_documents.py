@@ -43,7 +43,7 @@ DECK = (
 ASKED = {"name": "Northwind: intro", "layout": "slides", "content": DECK}
 PASSAGE = {"name": "Northwind intro", "old": "the ZEBRAQUOKKA spice", "new": "PELICANWALRUS tea"}
 PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-SANDBOX = "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'"
+SANDBOX = "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; frame-ancestors 'none'"
 
 
 @pytest.fixture(autouse=True)

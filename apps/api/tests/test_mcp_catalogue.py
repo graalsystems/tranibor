@@ -383,6 +383,7 @@ async def test_a_member_reads_a_vendor_logo_from_the_image_and_nothing_runs_in_i
     assert logo.headers["x-content-type-options"] == "nosniff"
     assert "sandbox" in logo.headers["content-security-policy"]
     assert "default-src 'none'" in logo.headers["content-security-policy"]
+    assert "frame-ancestors 'none'" in logo.headers["content-security-policy"], "no site frames it (#3118)"
     assert logo.headers["etag"].strip('"') == github["icon_url"].rsplit("=", 1)[1]
     without = next(e for e in listed.values() if e["icon_url"] is None)
     assert (await client.get(f"{BASE}/{without['id']}/icon")).status_code == 404
