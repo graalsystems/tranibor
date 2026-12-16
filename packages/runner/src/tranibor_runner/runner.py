@@ -1304,7 +1304,10 @@ class Runner:
 
     async def _checks(self, stage_input: StageInput, workspace: Path) -> DodReport:
         """The project's checks: in the agent's container when there is one, since they run the code
-        the agent wrote (ADR 0146 §6)."""
+        the agent wrote (ADR 0146 §6). A step that cloned nothing (`workspace: none`, ADR 0119) runs its
+        fact commands only: the project's test, lint and typecheck commands would fail in an empty folder."""
+        if repository_of(stage_input) is None:
+            stage_input = without_commands(stage_input)
         env = (
             {"HOME": str(agent_home(stage_input)), **self.agent_proxy_env}
             if self.launcher is not None
