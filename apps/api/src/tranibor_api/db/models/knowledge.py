@@ -398,3 +398,6 @@ class KnowledgeChunk(Base, PkMixin, TimestampMixin):
     body: Mapped[str] = mapped_column(Text)
     text: Mapped[str] = mapped_column(Text)
     embedding: Mapped[list[float] | None] = mapped_column(Json, nullable=True, deferred=True)
+    #: The model that computed the chunk's vector (`embedding` or `embedding_vec`), None without one (#2854):
+    #: a search compares a query's vector only with the vectors of the model that computed it.
+    embedding_model: Mapped[str | None] = mapped_column(String(200), nullable=True)

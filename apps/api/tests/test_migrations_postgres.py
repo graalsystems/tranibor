@@ -498,6 +498,39 @@ async def test_the_folding_migration_rebuilds_both_vectors_and_back(monkeypatch:
         await _clean()
 
 
+#: The revision that records a chunk's embedding model (#2854).
+EMBEDDING_MODEL = "7b4d2e9a1c63"
+
+
+async def test_the_chunks_that_hold_a_vector_are_marked_with_the_current_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#2854: a chunk that holds a vector is marked with the model the deployment embeds with now, as the
+    migration job's role under forced RLS; a chunk without one is not; the downgrade drops the column."""
+    from tranibor_api.config import get_settings
+    from tranibor_api.knowledge.embeddings import embedding_model, get_embedder
+
+    config = await _migrate_as_the_job(monkeypatch)
+    try:
+        await asyncio.to_thread(command.upgrade, config, FOLDING)
+        await _seed()
+        await _administer(
+            PG_URL,
+            "UPDATE knowledge_chunks SET embedding = '[0.25, 0.5, 1.0]' WHERE id = 'k1'",
+            "INSERT INTO knowledge_chunks (id, org_id, knowledge_base_id, document_id, ordinal, "
+            "heading_path, body, text) VALUES ('k2', 'o1', 'kb1', 'd1', 1, '[]', 'no vector', 'no vector')",
+        )
+        await asyncio.to_thread(command.upgrade, config, EMBEDDING_MODEL)
+        embedder = get_embedder(get_settings())
+        model = embedder.model if embedder is not None else embedding_model(get_settings())
+        [marked] = await _fetch("SELECT id, embedding_model FROM knowledge_chunks ORDER BY id")
+        assert marked == [("k1", model), ("k2", None)]
+        await asyncio.to_thread(command.downgrade, config, FOLDING)
+        assert "embedding_model" not in await _columns("knowledge_chunks")
+    finally:
+        await _clean()
+
+
 # ───────────────────────────── as the migration job (S40-22e) ─────────────────────────────
 #
 # The chart's Job migrates as the API's own role (`tests/charts/test_migration_hook.py`), under

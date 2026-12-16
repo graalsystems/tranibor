@@ -2853,7 +2853,10 @@ heading path the hit printed), under the same reach; a text past 20 000 characte
 outline, so the agent reads on section by section. The ranking fuses PostgreSQL full-text and pgvector by reciprocal rank
 (`mode: hybrid`); without pgvector, or without a gateway key, it is full-text only and says so
 (`mode: full-text`). `POST …/search` gives the same answer in the console; `POST …/reindex`
-rebuilds the chunks. Each base keeps an **eval set** (`PUT …/eval`: questions, the documents,
+rebuilds the chunks. Each chunk records the model that computed its vector (#2854): after a change of
+embedding model, a search compares the query only with the vectors of the model that embedded it, ranks the
+other chunks by their words, and tells the agent or Ask that the semantic ranking was unavailable, until
+`POST …/reindex` embeds the base again with the new model. Each base keeps an **eval set** (`PUT …/eval`: questions, the documents,
 by file name or title, expected to answer them, and optionally the `section` expected to answer, by
 its headings: `Encryption > In transit`); `POST …/eval/run` measures **recall@5**, the share of
 questions whose first hit is right (`hit_at_1`) and the share whose expected section is found
