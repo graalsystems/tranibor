@@ -203,6 +203,9 @@ class Settings(BaseSettings):
     #: The MANDATORY audience of a door token: on a shared realm, a token obtained by another
     #: application must not open it.
     mcp_oauth_audience: str = "choregos-mcp"
+    #: The IdP grants `mcp:admin` (ADR 0271): the door announces it in `scopes_supported`. Off by default:
+    #: clients ask for every scope announced, and an IdP that does not know one refuses the whole sign-in.
+    mcp_oauth_admin_scope: bool = False
     #: The OAuth clients that the IdP registered for the door, by client of the Integrations page
     #: (`claude-code`, `claude-ai`...), as JSON: `{"claude-code": {"client_id": "...",
     #: "callback_port": 33418}}`. The page derives the exact command from them; without them, it

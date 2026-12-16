@@ -263,6 +263,7 @@ wait for you, each with the console link where you decide. Then ask it to open a
 | the client lands on the console's 404 page | the ingress does not route `/mcp` to the API: ask your operator |
 | `401` | the token is missing, unknown, revoked or expired |
 | `401 invalid_token` with OAuth | wrong audience or issuer, or an expired token |
+| the sign-in fails with `invalid_scope`, or the client cannot register | the identity provider does not know a scope the instance announces, most often `mcp:admin`: ask your operator |
 | `403` with OAuth, *sign in to the console once* | the identity provider knows you, Tranibor does not yet |
 | `403 insufficient_scope` | a full-access (`*`) token: mint an `mcp:read`, `mcp:write` or `mcp:admin` one |
 | `403` on `/mcp/projects/…` | the token is bound to another project |

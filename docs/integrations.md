@@ -343,6 +343,7 @@ an OAuth resource server (RFC 9728) once the platform runs with:
 | `enabled` | `TRANIBOR_MCP_OAUTH_ENABLED` | `true` |
 | `audience` | `TRANIBOR_MCP_OAUTH_AUDIENCE` | the audience your IdP puts in the door's tokens — default `choregos-mcp` |
 | `issuer` | `TRANIBOR_MCP_OAUTH_ISSUER` | empty: the console's own OIDC issuer; set it only for another IdP |
+| `adminScope` | `TRANIBOR_MCP_OAUTH_ADMIN_SCOPE` | `false`; `true` announces `mcp:admin` to the clients, once your IdP has that scope and grants it to them |
 | `clients` | `TRANIBOR_MCP_OAUTH_CLIENTS` | the clients your IdP registered, per client of the Integrations page — `{claude-code: {clientId, callbackPort}, claude-ai: {clientId}}` in the chart, `{"claude-code": {"client_id": …, "callback_port": …}}` as JSON; a name the page does not know stops the API at startup |
 
 With `clients`, the Integrations page shows each registered client's exact setup: the
@@ -361,6 +362,9 @@ obtained does not open it. HS256 and `alg: none` are refused.
   first. When the door trusts another IdP than the console, only the verified e-mail links the two.
 - **What you may do.** The `mcp:read`, `mcp:write` and `mcp:admin` scopes the IdP granted, `mcp:read` when it
   granted neither; then your role, as with a token. Still no decision through the door.
+- **Which scopes the client asks for.** Those the door announces: `mcp:read` and `mcp:write`, plus `mcp:admin`
+  with `adminScope`. An IdP that does not know one of them refuses the whole sign-in, which is why `mcp:admin`
+  is announced only on request; a `mcp:admin` token minted in Tranibor needs none of this.
 
 Setting up the IdP: [`runbooks/keycloak-mcp.md`](runbooks/keycloak-mcp.md). A platform reachable
 only through a VPN stays out of these clients' reach whatever its OAuth: they need a public HTTPS

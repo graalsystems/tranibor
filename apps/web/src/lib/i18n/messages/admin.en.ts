@@ -89,6 +89,7 @@ export const admin = {
   "admin.instanceIdentity.row.mcp.oauth.enabled": "MCP door accepts OAuth tokens",
   "admin.instanceIdentity.row.mcp.oauth.issuer": "MCP OAuth issuer",
   "admin.instanceIdentity.row.mcp.oauth.audience": "MCP OAuth audience",
+  "admin.instanceIdentity.row.mcp.oauth.admin_scope": "MCP OAuth announces the administration scope",
   "admin.instanceIdentity.row.mcp.oauth.client": "MCP OAuth client {name}",
   "admin.instanceIdentity.row.session.max_age": "Session lifetime",
   "admin.instanceIdentity.row.dev_login.enabled": "Development sign-in",

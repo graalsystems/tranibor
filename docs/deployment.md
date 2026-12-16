@@ -3333,6 +3333,14 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
+## Upgrading past 0.32.7: the MCP door no longer announces `mcp:admin` by itself
+
+With `global.mcp.oauth.enabled`, clients that signed in through the identity provider asked for `mcp:admin`, which
+the door announced; an identity provider without that scope refused the whole sign-in (`invalid_scope`). The door
+now announces `mcp:read` and `mcp:write`. If your identity provider grants `mcp:admin` and your administrators use
+it through OAuth, set `global.mcp.oauth.adminScope: true`. Tokens minted in Tranibor are unaffected
+([ADR 0271](adr/0271-an-administrator-administers-through-the-mcp-door-under-a-scope-of-its-own.md), amendment).
+
 ## Upgrading past 0.32.7: a deployment by Argo CD is recorded
 
 ([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md), S58-30a.) Nothing to do:

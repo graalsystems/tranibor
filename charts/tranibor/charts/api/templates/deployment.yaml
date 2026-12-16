@@ -289,6 +289,10 @@ spec:
             - name: TRANIBOR_MCP_OAUTH_AUDIENCE
               value: {{ . | quote }}
             {{- end }}
+            {{- if .adminScope }}
+            - name: TRANIBOR_MCP_OAUTH_ADMIN_SCOPE
+              value: "true"
+            {{- end }}
             {{- with .clients }}
             {{- $clients := dict }}
             {{- range $nom, $client := . }}

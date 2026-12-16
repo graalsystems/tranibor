@@ -77,6 +77,16 @@ def test_the_api_reads_what_the_chart_writes(monkeypatch: pytest.MonkeyPatch) ->
     assert settings.mcp_oauth_clients["claude-code"].callback_port == 33418
 
 
+def test_the_admin_scope_is_announced_only_when_asked_for(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tranibor_api.config import Settings
+
+    name = "TRANIBOR_MCP_OAUTH_ADMIN_SCOPE"
+    assert name not in _api_env("global.mcp.oauth.enabled=true")
+    env = _api_env("global.mcp.oauth.enabled=true", "global.mcp.oauth.adminScope=true")
+    monkeypatch.setenv(name, env[name])
+    assert Settings().mcp_oauth_admin_scope is True
+
+
 def test_a_variable_set_twice_is_refused() -> None:
     rendu = _rendered(
         "global.mcp.oauth.enabled=true",

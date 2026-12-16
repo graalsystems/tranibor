@@ -93,6 +93,7 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.instanceIdentity.row.mcp.oauth.enabled": "La porte MCP accepte les jetons OAuth", // lang: fr-ok
   "admin.instanceIdentity.row.mcp.oauth.issuer": "Émetteur OAuth MCP", // lang: fr-ok
   "admin.instanceIdentity.row.mcp.oauth.audience": "Audience OAuth MCP", // lang: fr-ok
+  "admin.instanceIdentity.row.mcp.oauth.admin_scope": "OAuth MCP annonce la portée d’administration", // lang: fr-ok
   "admin.instanceIdentity.row.mcp.oauth.client": "Client OAuth MCP {name}", // lang: fr-ok
   "admin.instanceIdentity.row.session.max_age": "Durée de session", // lang: fr-ok
   "admin.instanceIdentity.row.dev_login.enabled": "Connexion de développement", // lang: fr-ok

@@ -683,6 +683,10 @@ global:
       issuer: ""
       # The required audience of the gateway's tokens.
       audience: choregos-mcp
+      # `true`: the gateway announces `mcp:admin` (ADR 0271). Only once the IdP has that scope and grants it to
+      # every client below: clients ask for every scope announced, and the IdP refuses the whole sign-in
+      # (`invalid_scope`) for one it does not know (docs/runbooks/keycloak-mcp.md).
+      adminScope: false
       # The clients the IdP has registered, per client of the Integrations page — the page derives
       # the exact command from them. `callbackPort`: the port of the registered `http://localhost:PORT/callback`.
       #   claude-code: { clientId: choregos-claude-code, callbackPort: 33418 }
