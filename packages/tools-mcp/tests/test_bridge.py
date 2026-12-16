@@ -439,6 +439,63 @@ async def test_without_scripts_the_runner_s_server_has_no_bridge(method: str, pa
     assert not any(str(getattr(route, "path", "")).startswith("/bridge") for route in application.routes)
 
 
+# ───────────────────────── the body before the answer ─────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("scripts", "path", "headers", "status"),
+    [
+        (False, "/bridge/v1/scripts", [], 404),  # no bridge: the route does not exist
+        (True, f"/bridge/v1/tools/{TOOL}", [(b"x-tranibor-script", b"not-a-digest")], 400),  # on its headers
+        (True, "/bridge/v1/scripts", [], 201),
+    ],
+)
+async def test_no_answer_leaves_before_the_whole_body_has_come(
+    scripts: bool, path: str, headers: list[tuple[bytes, bytes]], status: int
+) -> None:
+    """A client writes its headers, then its body. An answer on the headers alone closed the connection
+    before the body came, and the body, landing on a closed socket, was answered with a reset that the
+    client read in place of the answer (#3183). The body comes here in two parts: no answer starts before
+    the second was read."""
+    api = FakeApi()
+    client = _client(api)
+    bridge = Bridge(client, ToolScripts(), Journal(), secrets=(TOKEN,)) if scripts else None
+    application = create_app(McpServer(client), bridge=bridge)
+    text = b"print(1)\n"
+    body = json.dumps({"sha256": hashlib.sha256(text).hexdigest(), "text": text.decode()}).encode()
+    parts = [body[:5], body[5:]]
+    read: list[int] = []
+    started: list[tuple[int, int]] = []
+
+    async def receive() -> dict[str, Any]:
+        if len(read) < len(parts):
+            read.append(len(parts[len(read)]))
+            return {"type": "http.request", "body": parts[len(read) - 1], "more_body": len(read) < len(parts)}
+        await asyncio.Event().wait()  # the client stays: nothing else comes
+        raise AssertionError("unreachable")
+
+    async def send(message: dict[str, Any]) -> None:
+        if message["type"] == "http.response.start":
+            started.append((message["status"], len(read)))
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode(),
+        "query_string": b"",
+        "root_path": "",
+        "headers": [(b"host", b"127.0.0.1"), (b"content-type", b"application/json"), *headers],
+        "client": ("127.0.0.1", 50000),
+        "server": ("127.0.0.1", 7777),
+    }
+    await application(scope, receive, send)
+    assert started == [(status, 2)], "the answer started before the body was read whole"
+
+
 # ───────────────────────── the Tekton sidecar ─────────────────────────
 
 
