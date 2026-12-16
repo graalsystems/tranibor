@@ -3418,7 +3418,7 @@ the next version refuses.
 - Publishing, restoring or importing a workflow with `via: release_train` is refused
   (`workflow.release_train_retired`), and the message says what to write instead.
 - **A version already published keeps its work items**, until the train itself is gone
-  ([above](#upgrading-past-0328-the-release-train-is-gone)): leave the train before that.
+  ([above](#upgrading-past-0329-the-release-train-is-gone)): leave the train before that.
 - On the workflow's map, the transition's panel offers **Take it off the release train**, then **Deploy with Argo CD**.
   What the train did and where it goes is told [below](#upgrading-past-0325-the-release-train-is-deprecated).
 
@@ -3536,7 +3536,7 @@ again. What the platform cannot reach is yours to bound:
 
 ([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md).) Nothing breaks: a project that
 uses a release train keeps its workflow, its policy, its `cd` connector and its trains page. A later release
-[removes the train](#upgrading-past-0328-the-release-train-is-gone). What changes:
+[removes the train](#upgrading-past-0329-the-release-train-is-gone). What changes:
 
 - **No shipped workflow takes a train.** `default-simple`, `full-auto`, `dev-fix`, `refactoring`,
   `dependency-upgrade` and `dev-simple` end at the merge. `advanced`, `dev-feature`, `hotfix`,
