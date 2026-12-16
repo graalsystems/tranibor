@@ -1,4 +1,4 @@
-"""The console's server calls the API through the release's in-cluster Service, and the network policies let it.
+"""The console's server calls the API through its release's Service, and the network policies let it.
 
 Before the theme is drawn, the console's server reads `GET /api/v1/theme` from `TRANIBOR_API_URL`
 (`apps/web/src/lib/served-theme-server.ts`), and falls back to the default look on any failure. The chart
@@ -95,7 +95,10 @@ def test_the_console_calls_the_api_service_of_its_release(overrides: tuple[str, 
 
 
 def test_an_api_outside_the_release_can_still_be_named() -> None:
-    assert _web_api_url(_documents("web.apiUrl=https://api.elsewhere.example.com")) == "https://api.elsewhere.example.com"
+    assert (
+        _web_api_url(_documents("web.apiUrl=https://api.elsewhere.example.com"))
+        == "https://api.elsewhere.example.com"
+    )
 
 
 def test_the_network_policies_let_the_console_reach_the_api() -> None:
@@ -105,9 +108,15 @@ def test_the_network_policies_let_the_console_reach_the_api() -> None:
     api_pod = _one(documents, "Deployment", "tranibor-api")["spec"]["template"]["spec"]
     container_ports = {p["containerPort"] for p in api_pod["containers"][0]["ports"]}
     policies = [d for d in documents if d["kind"] == "NetworkPolicy"]
-    egress = [p for p in policies if "Egress" in p["spec"]["policyTypes"] and _selects(p["spec"]["podSelector"], web)]
+    egress = [
+        p
+        for p in policies
+        if "Egress" in p["spec"]["policyTypes"] and _selects(p["spec"]["podSelector"], web)
+    ]
     # Egress is denied by default in the namespace: something must open the way.
-    assert any(not p["spec"].get("egress") for p in egress), "the default deny is expected to select the console"
+    assert any(not p["spec"].get("egress") for p in egress), (
+        "the default deny is expected to select the console"
+    )
     allowed = [
         rule
         for policy in egress
