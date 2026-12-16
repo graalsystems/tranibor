@@ -168,6 +168,22 @@ spec:
     - to: [{ podSelector: { matchExpressions: [{{ include "tranibor.anyPodName" "egress" }}] } }]
       ports: [{ protocol: TCP, port: {{ $egressPort }} }]
     {{- end }}
+---
+# The console's server reads the API before the first paint (the theme, an embed page's origins) and relays
+# a few paths to it (`next.config.mjs`): the API pods and that port only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: tranibor-web-to-api
+  labels: {{- include "tranibor.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - {{ include "tranibor.anyPodName" "web" }}
+  policyTypes: ["Egress"]
+  egress:
+    - to: [{ podSelector: { matchExpressions: [{{ include "tranibor.anyPodName" "api" }}] } }]
+      ports: [{ protocol: TCP, port: {{ $apiPort }} }]
 {{- if .Values.global.gateway.embedded }}
 ---
 # S64-08b: the embedded LiteLLM's callback posts the ACP CLIs' context breakdowns to the API's internal

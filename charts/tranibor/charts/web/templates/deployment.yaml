@@ -30,8 +30,13 @@ spec:
           securityContext: {{- toYaml .Values.global.securityContext | nindent 12 }}
           ports: [{ name: http, containerPort: {{ .Values.service.port }} }]
           env:
+            # What the console's server calls: the theme read before the first paint, an embed page's
+            # origins, the relays of `next.config.mjs`. The release's in-cluster Service, not a public
+            # hostname: `api.<domain>` need not exist (an install that serves the API under the console's
+            # own host had the default look on every first paint), and the network policies open the
+            # Service alone (`tranibor-web-to-api`).
             - name: TRANIBOR_API_URL
-              value: https://api.{{ .Values.global.domain }}
+              value: {{ .Values.apiUrl | default "http://tranibor-api:8000" | quote }}
             - name: NEXT_PUBLIC_API_MODE
               value: {{ ternary "mock" "live" .Values.global.fakes | quote }}
             - name: NODE_ENV
