@@ -355,7 +355,10 @@ now with `POST …/run`. Nothing changes in the Temporal workflows: the schedule
 - **Delivery**: the run's artifacts are listed by `GET /me/inbox` (always). `email` and `teams` go through a
   notifier, `webhook` is an HMAC-signed POST (`X-Tranibor-Signature: t=…,v1=…`, as the A2A push notifications)
   to the installation's `policy_overrides.delivery.webhook.url`; each is sent once per artifact revision and a
-  channel nobody configured is recorded as `not_configured` in the work item. `email` goes through whichever
+  channel nobody configured is recorded as `not_configured` in the work item. An `email` or `teams` message
+  carries the artifact's text (its first 4,000 characters), except for an assistant that declares
+  `audience.personal_data: true`: its message says which output of which task is ready, and when, and links to
+  the person's inbox, and the artifact never leaves the platform (#1738). `email` goes through whichever
   notifier `policy_overrides.delivery.email` (`{type, config}`) names. `teams` (S63-25) posts an Adaptive Card to a
   Microsoft Teams incoming webhook or Workflows URL: the manager seals the URL with
   `PUT /orgs/{org}/assistants/{slug}/delivery/teams` `{ "webhook_url": … }` (`assistant:manage`; `https` without

@@ -9,7 +9,9 @@ second pass sends nothing twice and a failed channel is retried up to `MAX_ATTEM
 
 - `email` and `teams` go through a `Notifier` (`tranibor_adapters`) that the installation's
   `policy_overrides.delivery.<channel>` describes (`{type, config}`); tests inject one with
-  `set_notifier_factory`. A channel nobody configured is recorded as `not_configured`, never silent.
+  `set_notifier_factory`. A channel nobody configured is recorded as `not_configured`, never silent. The
+  message carries the artifact's text, or, for an assistant that declares `audience.personal_data`, only a
+  notice and the link to the person's inbox (`link_notice`, #1738).
 - `webhook` posts the artifact as JSON to `policy_overrides.delivery.webhook.url`, through the organisation's
   egress guard, signed like the A2A push notifications: `X-Tranibor-Signature` (and the former
   `X-Choregos-Signature`, ADR 0226): `t=<unix>,v1=<hex HMAC-SHA256 of "<t>.<body>">`, under a key derived from
@@ -438,21 +440,38 @@ async def _send(
         }
         await _post(session, organisation, url, body, headers)
         return
+    from . import assistants
     from .egress import egress_scope
 
     notifier = await notifier_in(session, row, channel)
     if notifier is None:
         raise LookupError("not_configured")
+    # An assistant that processes personal data never copies its output into a mailbox or a channel, out of
+    # the platform's retention, erasure and audit (ADR 0136): the message says what is ready and links to it.
+    personal = ((await assistants.manifest(session, row) or {}).get("audience") or {}).get("personal_data")
     # The organisation's allowlist decides which hosts a notifier may reach, as for the webhook channel.
     async with egress_scope(session, organisation, "api", "assistant.task"):
         await notifier.send(
             user.email,
             Message(
                 title=f"{task.get('task')}: {artifact.name}",
-                body=_text(artifact),
+                body=link_notice(task, artifact) if personal is True else _text(artifact),
                 context={"task": str(task.get("task")), "artifact": artifact.name, "work_item": item.id},
             ),
         )
+
+
+def link_notice(task: dict[str, Any], artifact: ArtifactRecord) -> str:
+    """What an `email` or `teams` delivery of a personal-data assistant says instead of the artifact (#1738):
+    which task, which output, when, and the link to the person's inbox, where the artifact stays."""
+    when = artifact.created_at.strftime("%Y-%m-%d %H:%M UTC") if artifact.created_at else ""
+    inbox_url = f"{get_settings().public_url.rstrip('/')}/inbox"
+    return (
+        f"`{artifact.name}` of the task `{task.get('task')}` is ready{f' ({when})' if when else ''}. "
+        f"Read it in your inbox: {inbox_url}\n\n"
+        "Its content is not copied into this message: the assistant processes personal data, which stays "
+        "on the platform."
+    )
 
 
 async def deliver_pending(session: AsyncSession) -> int:

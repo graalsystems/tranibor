@@ -149,7 +149,9 @@ async def test_a_task_output_is_posted_as_a_card_once_and_only_where_the_organis
     assert (await _ledger())["teams"]["state"] == "sent"
     ((url, _),) = teams.posts
     assert url == URL, "the card went to the sealed URL"
-    assert teams.texts()[:2] == ["morning_brief: brief", "Hello"]
+    title, notice = teams.texts()[:2]
+    # The fixture's assistant processes personal data: the card links to the inbox, never the text (#1738).
+    assert title == "morning_brief: brief" and "Hello" not in notice and "/inbox" in notice
     assert {"task: morning_brief", "artifact: brief"} <= set(teams.texts())
     # Once per artifact revision: a second pass posts nothing.
     await _deliver()
@@ -185,7 +187,7 @@ async def test_a_failing_teams_is_retried_and_then_sent_once(
     await _deliver()
     assert (await _ledger())["teams"]["state"] == "sent"
     assert len(teams.posts) == 2, "the failed post and the one that went"
-    assert teams.texts()[-5:][:2] == ["morning_brief: brief", "Hello"]
+    assert teams.texts()[-5:][0] == "morning_brief: brief" and "/inbox" in teams.texts()[-5:][1]
 
 
 async def test_the_owners_of_an_upgrade_are_told_in_teams_as_one_card_and_a_failure_never_fails_it(

@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 from tranibor_adapters.fakes.notify import FakeNotifier
@@ -320,7 +321,7 @@ async def test_the_other_channels_send_each_artifact_once(
     assert [(channel, message.title) for channel, message in notifier.sent] == [
         ("mine@northwind.dev", "morning_brief: brief")
     ]
-    assert notifier.sent[0][1].body == "Hello"
+    assert "Hello" not in notifier.sent[0][1].body, "the fixture's assistant processes personal data (#1738)"
     assert len(received) == 1, "the webhook got the artifact once"
     request = received[0]
     body = request.content
@@ -336,6 +337,51 @@ async def test_the_other_channels_send_each_artifact_once(
     assert sent["artifact"]["name"] == "brief" and sent["artifact"]["content"] == "Hello"
     assert sent["task"] == "morning_brief" and sent["subscriber"] == "mine@northwind.dev"
     assert request.headers["idempotency-key"] == sent["artifact"]["id"]
+
+
+@pytest.mark.parametrize("personal_data", [True, False])
+async def test_an_email_of_a_personal_data_assistant_links_to_the_inbox_and_never_carries_the_artifact(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    offline: Path,  # noqa: F811
+    markets: Any,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    personal_data: bool,
+) -> None:
+    """The body was the artifact's text, possibly about a third person, in a mailbox out of the platform's
+    retention and erasure (#1738): an assistant that declares `audience.personal_data` sends a notice and
+    the link to the inbox; one that does not still sends the text."""
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import assistants
+    from tranibor_api.services.task_delivery import deliver_pending, set_notifier_factory
+
+    await _ready(client)
+    mine = await _subscriber(client, app, "mine@northwind.dev")
+    run = (await mine.post(f"{TASKS}/morning_brief/run")).json()
+    await _produce(run["work_item_id"], brief="Dana Smith asked about her medical leave.")
+    declared = assistants.manifest
+
+    async def manifest(session: Any, row: Any) -> dict[str, Any] | None:
+        document = await declared(session, row)
+        assert document is not None and document["audience"]["personal_data"] is True
+        return {**document, "audience": {**document["audience"], "personal_data": personal_data}}
+
+    monkeypatch.setattr(assistants, "manifest", manifest)
+    notifier = FakeNotifier()
+    set_notifier_factory(lambda row, channel: notifier if channel == "email" else None)
+    try:
+        async with session_scope(orgs="*") as session:
+            await deliver_pending(session)
+    finally:
+        set_notifier_factory(None)
+
+    ((_, message),) = notifier.sent
+    if not personal_data:
+        assert message.body == "Dana Smith asked about her medical leave."
+        return
+    assert "Dana" not in message.body and "medical" not in message.body
+    assert "`brief` of the task `morning_brief` is ready" in message.body and "/inbox" in message.body
 
 
 async def test_a_channel_nobody_configured_is_recorded_not_silent(
