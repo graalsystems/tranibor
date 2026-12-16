@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import os
+import stat
 from pathlib import Path
 from typing import Any
 
@@ -47,7 +47,8 @@ def test_a_base_lands_read_only_with_its_index(tmp_path: Path) -> None:
     assert sorted(written) == sorted(
         f"{ROOT}/architecture/{p}" for p in ("network-zoning.md", "encryption.md", INDEX)
     )
-    assert not os.access(folder / "encryption.md", os.W_OK), "the corpus is read-only"
+    # The mode, not `os.access`: root may write any file, whatever its mode (#1118).
+    assert stat.S_IMODE((folder / "encryption.md").stat().st_mode) & 0o222 == 0, "the corpus is read-only"
     assert f"`{ROOT}/architecture/`" in prompt and "cite the document" in prompt
 
 
