@@ -101,7 +101,58 @@ async def test_a_token_asks_for_statuses_and_does_without_when_the_app_lacks_the
         )
     assert token.token == "ghs_without_statuses"
     assert "statuses" in wire.body(0)["permissions"]
-    assert "statuses" not in wire.body(1)["permissions"], "asked again without the optional permission"
+    assert "statuses" not in wire.body(-1)["permissions"], "GitHub did not say what is granted: without it"
+
+
+async def test_a_token_refused_for_another_reason_still_fails(private_key: tuple[str, str]) -> None:
+    from tranibor_adapters.github.auth import DEFAULT_PERMISSIONS
+
+    pem, _ = private_key
+    refusal = (422, {"message": "There is at least one repository that does not exist."})
+    wire = Wire(
+        {
+            ("GET", "/app/installations/7"): (200, {"id": 7, "permissions": DEFAULT_PERMISSIONS}),
+            ("POST", "/app/installations/7/access_tokens"): [refusal, refusal],
+        }
+    )
+    auth = GitHubAppAuth(app_id="1", private_key=pem, base_url=API)
+    async with wire.client() as client:
+        with pytest.raises(httpx.HTTPStatusError, match="422"):
+            await auth.token_for(client, "northwind/x", installation_id=7, permissions=DEFAULT_PERMISSIONS)
+
+
+@pytest.mark.parametrize(
+    ("granted", "kept"),
+    [
+        ({"statuses": "write"}, {"statuses": "read"}),
+        ({"actions": "write"}, {"actions": "write"}),
+        ({"statuses": "read", "actions": "read"}, {"statuses": "read", "actions": "read"}),
+        ({}, {}),
+    ],
+)
+async def test_a_missing_optional_permission_takes_no_other_with_it(
+    private_key: tuple[str, str], granted: dict[str, str], kept: dict[str, str]
+) -> None:
+    """An App without `actions` lost `statuses` too: its commit statuses answered 403, `ci_green` saw no
+    check, and a pull request whose CI was green waited until its step timed out. The token asks again for
+    what the installation holds, and never above what was asked."""
+    from tranibor_adapters.github.auth import DEFAULT_PERMISSIONS, OPTIONAL_PERMISSIONS
+
+    pem, _ = private_key
+    wire = Wire(
+        {
+            ("GET", "/app/installations/7"): (200, {"id": 7, "permissions": granted}),
+            ("POST", "/app/installations/7/access_tokens"): [
+                (422, {"message": "The permissions requested are not granted to this installation."}),
+                (201, {"token": "ghs_narrowed"}),
+            ],
+        }
+    )
+    auth = GitHubAppAuth(app_id="1", private_key=pem, base_url=API)
+    async with wire.client() as client:
+        await auth.token_for(client, "northwind/x", installation_id=7, permissions=DEFAULT_PERMISSIONS)
+    required = {k: v for k, v in DEFAULT_PERMISSIONS.items() if k not in OPTIONAL_PERMISSIONS}
+    assert wire.body(-1)["permissions"] == {**required, **kept}
 
 
 async def test_the_client_replays_secondary_limits_and_5xx(monkeypatch: pytest.MonkeyPatch) -> None:
