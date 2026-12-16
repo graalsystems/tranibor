@@ -3,7 +3,7 @@ id: connector.cd.argocd
 title: Promote through Argo CD
 applies_to: {connector: cd/argocd}
 audience: operator
-version: 3
+version: 4
 reviewed: 2026-12-14
 vendor_docs:
   - {title: "Argo CD: local accounts and API tokens", url: "https://argo-cd.readthedocs.io/en/stable/operator-manual/user-management/"}
@@ -70,9 +70,9 @@ Check: `argocd account list` shows `tranibor`, enabled, with `apiKey`.
 If Argo CD is itself installed from git or by Helm, write the same line there instead (with the Helm chart,
 under `configs.cm`): a change made by hand would be undone.
 
-### 2. Give it the right to read your applications
+### 2. Give it the right to read your applications and roll them back
 
-Open the rights, and **add** these two lines at the end of `policy.csv`. Keep what is already there: it holds
+Open the rights, and **add** these three lines at the end of `policy.csv`. Keep what is already there: it holds
 everybody's rights.
 
 ```sh
@@ -83,11 +83,13 @@ kubectl -n argocd edit configmap argocd-rbac-cm
 data:
   policy.csv: |
     p, role:tranibor, applications, get, shop/*, allow
+    p, role:tranibor, applications, sync, shop/*, allow
     g, tranibor, role:tranibor
 ```
 
-The first line lets a role read every application of the project `shop`; the second gives that role to the
-account. Repeat the first line for each other project.
+The first line lets a role read every application of the project `shop`, the second roll one back to its
+previous deployment (Argo CD counts a rollback as a sync); the third gives that role to the account. Repeat
+the first two lines for each other project.
 
 Check: `argocd admin settings rbac can tranibor get applications 'shop/billing' --namespace argocd` answers
 `Yes`.
@@ -165,12 +167,14 @@ kubectl -n argocd annotate application billing \
 | Who | Right | What for |
 | :-- | :-- | :-- |
 | the Argo CD account | `applications, get` on your project | the test, and the health of the applications |
+| the Argo CD account | `applications, sync` on your project | the rollback of a failed train |
 | the GitHub App | `contents` and `pull_requests`, write, on the GitOps repository | the promotion pull request |
 
 Do not give the account `create`, `update`, `delete` or `*`.
 
-**The automatic rollback does not work yet**: Argo CD refuses the request Tranibor sends, whatever the rights.
-When a train fails after a promotion, roll back in Argo CD, or revert the pull request.
+**The rollback** of a failed train takes each application back to the deployment before the current one, from
+its Argo CD history. Argo CD refuses it for an application with automated sync, and there is nothing to go
+back to before its second deployment: Tranibor then says so, and you revert the pull request instead.
 
 ## In Tranibor
 
