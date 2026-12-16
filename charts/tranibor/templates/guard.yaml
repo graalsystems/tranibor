@@ -9,6 +9,14 @@ the development login.
 */ -}}
 {{- $g := .Values.global }}
 {{- /*
+ADR 0242: the personal posture is one person's installation (`deploy/personal/`), not a chart environment. Every
+process the chart deploys reads `TRANIBOR_ENV`; under `personal` they would apply that posture's defaults (the sole
+member, personal runners on by default, the posture's placement and gateway) on a cluster that serves several people.
+*/ -}}
+{{- if eq (lower (trim (toString ($g.environment | default "")))) "personal" }}
+{{- fail (printf "global.environment=%s refused: the personal posture is one person's installation, deployed with deploy/personal/ (docs/personal.md, ADR 0242), not with this chart. Use dev, staging or prod." (toString $g.environment)) }}
+{{- end }}
+{{- /*
 The enterprise edition is distributed through a PRIVATE registry: that is the whole access control
 (ADR 0024, decision 5 — no license key in phase 1). Announcing it without a pull secret
 gives an `ImagePullBackOff` that never names the cause, and an operator looks on the
