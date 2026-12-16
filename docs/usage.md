@@ -2154,6 +2154,10 @@ and a project without one gives no repository whatever the agent says.
 | `write` | today's run: the repository cloned, the work item's scope (`**` when it has none) |
 | absent | `write`; the field is left out of the stored spec, so a version published before it keeps its digest |
 
+The project's test, lint and typecheck commands do not run after a `none` step: there is nothing to check.
+After a `read` step they run and are reported, but red tests do not fail the step, which could not have
+broken them: put `evidence_present` on its transition to refuse them.
+
 An analysis agent that only reads the ticket declares `none`; a reviewer that reads the code,
 `read`. A remote (`a2a`) agent gets no workspace and refuses the field (`422`); a hosted agent says it
 in `runtime.workspace` (see [Hosted agents](hosted-agents.md)), and a top-level `workspace` that

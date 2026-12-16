@@ -61,6 +61,7 @@ from tranibor_core.recap import build_recap, parse_journal
 from tranibor_core.redaction import REDACTED, redact
 from tranibor_core.subscription_stop import SUBSCRIPTION_STOPS, THEN_ITS_AGENTS_WORDS
 from tranibor_core.subscription_usage import PLAN_USAGE_EVENT
+from tranibor_core.workspace import is_read_only_scope
 from tranibor_core.write_roots import write_root_fault
 
 from . import compression, confine, run_dir, safe_files, tool_scripts
@@ -779,6 +780,7 @@ class Runner:
             artifacts=Artifacts(delivery=_work_branch(stage_input)),
             diagnostics=diagnostics,
             scope_blocked=scope_result.remaining if scope_result else None,
+            read_only=is_read_only_scope(stage_input.allowed_paths),
         )
         code, detail = _for_its_person(final, refused)
         final = await self._publish(client, journal, workspace, stage_input, final, base, start_ref)

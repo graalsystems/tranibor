@@ -3341,6 +3341,18 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
+## Upgrading past 0.32.8: red tests no longer fail a step that cannot write
+
+After each step the runner runs the project's test, lint and typecheck commands, and red tests fail the step.
+Two cases change (S59-24, S59-25):
+
+- an agent with `workspace: none` no longer runs them. They ran in an empty folder and failed there;
+- an agent with `workspace: read` still runs them and reports the result, but red tests no longer fail its
+  step: its verdict and the transition's guarantees decide.
+
+If a workflow counted on a reviewer's step failing when the tests are red, add `evidence_present` to that
+transition. Nothing changes for an agent that writes.
+
 ## Upgrading past 0.32.7: a workflow that takes a release train is no longer published
 
 ([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md), S58-30b.) 0.32.6 and 0.32.7 warn;
