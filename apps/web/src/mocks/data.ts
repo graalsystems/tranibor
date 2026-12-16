@@ -3304,6 +3304,7 @@ const mockReadiness = (slug: string): ProjectReadiness => {
     { id: "connector-tracker", section: "connections", title: "Work tracker", state: "done", detail: "github-issues, connected.", fix: { by: "project_owner" } },
     { id: "connector-scm", section: "connections", title: "Source code", state: "done", detail: "github, connected.", fix: { by: "project_owner" } },
     { id: "connector-cd", section: "connections", title: "Deployment (CD)", state: "check", detail: "demo is a stand-in: nothing real is deployed.", fix: { href: `${settings}#connections`, by: "project_owner" } },
+    { id: "gitops-provider", section: "connections", title: "Argo CD connected", state: "todo", detail: "`advanced` deploys with Argo CD and this project reaches no such connector: an organisation administrator installs the plugin `gitops-argocd` and makes its connector available here.", fix: { href: "/library/plugins/gitops-argocd", by: "org_admin" } },
     { id: "connector-runtime", section: "connections", title: "Agent runtime", state: "done", detail: "Provided by the platform: agent_sandbox.", fix: { by: "platform_operator" } },
     { id: "backend", section: "agents", title: "Agent backend", state: "done", detail: `${config.agent?.default_backend ?? "claude-code"} is run by this deployment.`, fix: { by: "project_owner" } },
     { id: "budgets", section: "guardrails", title: "Budgets", state: "check", detail: "No daily project budget in the policy.", fix: { href: `${settings}#guardrails`, by: "project_owner" } },

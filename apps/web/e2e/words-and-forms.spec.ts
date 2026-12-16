@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
  */
 test("a state reads in words, and an engine sentence has no backticks", async ({ page }) => {
   await page.goto("/p/billing-api/actions");
-  await expect(page.locator("main")).toContainText("Pending approval");
+  await expect(page.locator("main")).toContainText("pending approval");
   await expect(page.locator("main")).not.toContainText("pending_approval");
 
   await page.goto("/p/billing-api/workflows/default-simple/steps");

@@ -481,7 +481,7 @@ async def test_a_runner_session_opens_no_other_route(
     assert "githubAppSetup" in asking, "a route asking itself who calls"
     # The `software-delivery` plugin's routes, where it is installed: the nightly's core-without-plugins job
     # leaves it out (ADR 0181, round D), and the core alone serves none of them.
-    plugin_routes = {"listReleases", "getProjectDora"} | PLUGIN_WEBHOOKS
+    plugin_routes = {"getRunDiff", "getProjectDora"} | PLUGIN_WEBHOOKS
     if SOFTWARE_DELIVERY:
         assert plugin_routes - PLUGIN_WEBHOOKS <= asking, "a plugin's routes are walked too"
     else:

@@ -686,7 +686,7 @@ test("getting started: a new project says what it lacks; a running project says 
   await expect(checklist).toBeVisible();
   await expect(page.getByTestId("step-provisioned")).toContainText("Project provisioned");
   await expect(page.getByTestId("step-connector-cd")).toContainText("demo is a stand-in");
-  await expect(page.getByTestId("step-people-release-captain")).toContainText("(to do)");
+  await expect(page.getByTestId("step-gitops-provider")).toContainText("(to do)");
   await page.getByTestId("step-connector-cd").getByRole("link", { name: "Fix" }).click();
   await expect(page).toHaveURL(/\/p\/checkout-web\/settings\/connections#connections$/);
 
