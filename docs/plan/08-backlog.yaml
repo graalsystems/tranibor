@@ -9597,3 +9597,16 @@ stories:
     size: M
     depends_on: [S56-02, S56-03]
     notes: "ADR 0113, amendment of 2026-12-14 (product owner). Acceptance: no raw configuration on the page; every key of a trigger and of a rule has its field; a save changes one entry of the latest configuration."
+  - id: S89-95
+    title: "feat(orchestrator,core): a step that names no backend runs on the CLI its work owner's subscription needs"
+    stream: S89
+    sprint: 20
+    priority: 10
+    size: M
+    depends_on: [S89-93]
+    acceptance:
+      - "Neither the step nor its agent names a backend, the project's default is no vendor's CLI: the run is on claude-code when placement puts it there on its work owner's own subscription"
+      - "A backend the step or its agent names is kept; a CLI the project does not allow or the platform disabled is not used"
+      - "Kept off that CLI, the run's placement.decided line says what kept it off; a person who lent nothing is told nothing"
+      - "The Platform page says where a project chooses its backend"
+    notes: "ADR 0305."

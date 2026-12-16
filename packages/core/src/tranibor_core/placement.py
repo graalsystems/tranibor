@@ -30,6 +30,10 @@ reads no database and calls nothing.
   choice, and it stands in for nothing: the organisation's switch, the deny lists and the masking its ceiling
   requires keep the run on the gateway. An account that stopped a run is left alone for a while where its
   person chose the gateway instead (`lent_at_rest`).
+- **A step that names no backend follows its work owner's subscription** (ADR 0305): a subscription is used
+  through its vendor's CLI alone, so such a step, on a project whose default backend is another, runs on that
+  CLI when the subscription would serve it and the project allows the CLI. The orchestrator asks this module
+  both questions (`activities/stage_placement.py`); kept from it, the run says `vendor_cli_not_used`.
 - **In phase A a runner takes subscription runs only, in docker mode or, by name, native** (ADR 0262 §9, §10):
   the mode follows what the runner announced; a native run is placed only under
   `sandbox.personal_runner.native: accepted` (`native_not_accepted` otherwise) and journals the opt-out
@@ -53,6 +57,7 @@ owner, never from the environment's name.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from typing import Any, Final
 
@@ -107,6 +112,9 @@ LENT_RESERVED: Final = "lent_reserved"
 LENT_MODEL_NOT_SERVED: Final = "lent_model_not_served"
 #: The policy has another backend review the code, which a subscription's one vendor cannot give (§2).
 LENT_REVIEWS_ITS_OWN: Final = "lent_reviews_its_own"
+#: The subscription would have served the run on its vendor's CLI, which the step, its agent, the project or
+#: the platform keeps it from (ADR 0305 §2).
+VENDOR_CLI_NOT_USED: Final = "vendor_cli_not_used"
 
 #: Why `start_run` refused a run that would start somewhere else than where it was placed.
 SUBSCRIPTION_NEEDS_PERSONAL_RUNNER: Final = "subscription_needs_personal_runner"
@@ -254,6 +262,9 @@ class Placement:
     on_behalf_of: str | None = None
     #: What stood in the way of the runner, for a `preferred` run kept on the platform.
     passed_over: tuple[str, ...] = field(default_factory=tuple)
+    #: What kept a run on the gateway off the subscription its work owner lent for this backend's vendor, as
+    #: codes and sentences; empty when they lent none, or when the run is on it.
+    off_the_lent_one: tuple[tuple[str, str], ...] = ()
 
     @property
     def outpost_id(self) -> str | None:
@@ -317,6 +328,11 @@ def outpost_of(executed_at: str | None) -> str | None:
 def provider_of(backend: str | None) -> SubscriptionProvider | None:
     """The vendor whose own CLI the backend is, None for any other backend."""
     return BACKEND_PROVIDERS.get(str(backend or ""))
+
+
+def vendor_clis() -> tuple[str, ...]:
+    """The backends a run on a person's subscription may use: the vendors' own CLIs placement places on."""
+    return tuple(name for name, provider in BACKEND_PROVIDERS.items() if provider in PLACED_PROVIDERS)
 
 
 def provider_hosts(
@@ -580,7 +596,7 @@ def _masked_on_the_gateway(facts: RunFacts) -> str:
     )
 
 
-def _said(obstacles: list[tuple[str, str]]) -> str:
+def _said(obstacles: Iterable[tuple[str, str]]) -> str:
     return "; ".join(f"`{code}`: {why}" for code, why in obstacles)
 
 
@@ -604,6 +620,7 @@ def decide(
 
     def on_the_platform(why: str, passed_over: tuple[str, ...] = ()) -> Placement:
         not_lent = ""
+        off_the_lent_one: tuple[tuple[str, str], ...] = ()
         provider = provider_of(facts.backend)
         lent_one = lent is not None and provider is not None and provider.value in lent.choices
         if lent is not None and (lent_one or _subscription_first(policy)):
@@ -618,6 +635,7 @@ def decide(
                     provider=provider,
                     passed_over=passed_over,
                 )
+            off_the_lent_one = tuple(obstacles) if lent_one else ()
             not_lent = f"; not on a lent subscription: {_said(obstacles)}"
             passed_over = (*passed_over, *(code for code, _ in obstacles if code not in passed_over))
         if _GATEWAY not in policy.credential:
@@ -635,6 +653,7 @@ def decide(
             policy=policy.placement,
             why=f"{why}{not_lent}",
             passed_over=passed_over,
+            off_the_lent_one=off_the_lent_one,
         )
 
     if facts.job:
@@ -750,6 +769,7 @@ __all__ = [
     "RUNTIMES_NOT_ON_A_RUNNER",
     "SUBSCRIPTION_NEEDS_PERSONAL_RUNNER",
     "SUBSCRIPTION_NOT_LISTED",
+    "VENDOR_CLI_NOT_USED",
     "Placement",
     "PlacementRefused",
     "RunFacts",

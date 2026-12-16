@@ -146,6 +146,12 @@ async def _backend_row(session: Any, backend: str) -> Any:
     ).scalar_one_or_none()
 
 
+def backend_allowed(bundle: Any, backend: str) -> bool:
+    """Whether the project's `agent.allowed_backends` lists the backend; an empty list restricts nothing."""
+    allowed = list(bundle.config.agent.allowed_backends)
+    return not allowed or backend in allowed
+
+
 def _require_backend_allowed(agent: Any, bundle: Any, backend: str) -> None:
     """Refuse the stage when the project's `agent.allowed_backends` does not list its backend.
 
@@ -153,11 +159,9 @@ def _require_backend_allowed(agent: Any, bundle: Any, backend: str) -> None:
     refusal has the same typed, non retryable shape as a backend the platform disabled."""
     from temporalio.exceptions import ApplicationError
 
-    if _fixed_backend(agent):
+    if _fixed_backend(agent) or backend_allowed(bundle, backend):
         return
     allowed = list(bundle.config.agent.allowed_backends)
-    if not allowed or backend in allowed:
-        return
     logger.info("stage refused: backend not allowed", backend=backend, allowed=allowed)
     raise ApplicationError(
         f"the agent backend `{backend}` is not one this project allows ({', '.join(allowed)}): "

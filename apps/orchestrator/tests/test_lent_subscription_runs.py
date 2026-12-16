@@ -31,6 +31,7 @@ from tranibor_testkit.workflows import use_workflow
 
 from .conftest import Fixture, recording_history, refine_result, stage_result
 from .kits.cross_backend import implemented_by, set_cross_backend, stage_plan
+from .kits.lent_subscription import ADA_TOKEN, choose, lend, lending, org_id, serve
 from .kits.work_owner import holds, switch_project_subscriptions
 from .test_placement import (
     GATEWAY_ONLY,
@@ -47,10 +48,10 @@ from .test_placement import (
 
 pytestmark = pytest.mark.asyncio
 
+__all__ = ["lending"]
+
 HISTORIES = pathlib.Path(__file__).resolve().parents[3] / "tests" / "replay" / "histories"
 
-# gitleaks:allow
-ADA_TOKEN = "sk-ant-oat01-" + "A" * 48
 # gitleaks:allow
 BOB_TOKEN = "sk-ant-oat01-" + "B" * 48
 #: The cluster's own address, which the platform's pods call, and the run door a person's runner calls.
@@ -59,13 +60,6 @@ RUN_DOOR = "https://runs.northwind.example"
 SUBSCRIPTION_FIRST = {"placement": "never", "credential": ["subscription", "gateway"]}
 SUBSCRIPTION_ONLY = {"placement": "never", "credential": ["subscription"]}
 PREFERRED_THEN_LENT = {"placement": "preferred", "credential": ["subscription", "gateway"]}
-
-
-def _serve(monkeypatch: pytest.MonkeyPatch, on: bool) -> None:
-    from tranibor_api.config import get_settings
-
-    monkeypatch.setenv("TRANIBOR_LENT_SUBSCRIPTIONS", "true" if on else "false")
-    get_settings.cache_clear()
 
 
 @pytest.fixture
@@ -86,54 +80,21 @@ def hosted(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     api_settings.cache_clear()
 
 
-@pytest.fixture
-def lending(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """A deployment whose operator lets a person lend their subscription to its executors."""
-    from tranibor_api.config import get_settings
-    from tranibor_api.secret_store import reset_fake_store
-
-    reset_fake_store()
-    _serve(monkeypatch, True)
-    yield
-    monkeypatch.undo()
-    get_settings.cache_clear()
-    reset_fake_store()
-
-
-async def _org_id(setup: Fixture) -> str:
-    from tranibor_api.db.models import Project
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope() as session:
-        project = await session.get(Project, setup.project_id)
-        assert project is not None
-        return str(project.org_id)
-
-
-async def _lend(setup: Fixture, user_id: str, token: str) -> None:
-    from tranibor_api.db.session import session_scope
-    from tranibor_api.secret_store import get_secret_store
-
-    async with session_scope() as session:
-        store: Any = get_secret_store()
-        await store.put_lent_subscription(session, await _org_id(setup), user_id, "anthropic", token)
-
-
 async def _withdraw(setup: Fixture, user_id: str) -> None:
     from tranibor_api.db.session import session_scope
     from tranibor_api.secret_store import get_secret_store, lent_subscription_name
 
     async with session_scope() as session:
         name = lent_subscription_name(user_id, "anthropic")
-        assert await get_secret_store().delete(session, await _org_id(setup), name)
+        assert await get_secret_store().delete(session, await org_id(setup), name)
 
 
 async def test_a_lent_run_starts_on_the_platform_s_executor_on_its_work_owner_s_token(
     setup: Fixture, lending: None
 ) -> None:
     ids = await _scene(setup, ada_runner=None, personal_runner=SUBSCRIPTION_FIRST)
-    await _lend(setup, ids["ada"], ADA_TOKEN)
-    await _lend(setup, ids["bob"], BOB_TOKEN)
+    await lend(setup, ids["ada"], ADA_TOKEN)
+    await lend(setup, ids["bob"], BOB_TOKEN)
     gateway = setup.adapters.gateway
     keys_before = dict(gateway.keys)
 
@@ -179,7 +140,7 @@ async def test_a_lent_run_s_permissions_and_egress_name_its_provider_s_host(
     assert run_provider_hosts(await _run(run.id)) == ()
 
     await _reset(setup)
-    await _lend(setup, ids["ada"], ADA_TOKEN)
+    await lend(setup, ids["ada"], ADA_TOKEN)
     run = await _prepared(setup)
     assert (run.executed_at, run.credential) == ("platform", "subscription")
     permissions = run.stage_input["permissions"]
@@ -193,7 +154,7 @@ async def test_what_the_initiator_lent_is_never_read_for_another_person_s_run(
 ) -> None:
     """Bob started the work in Ada's space and lent his subscription; Ada lent none. The run is hers."""
     ids = await _scene(setup, ada_runner=None, personal_runner=SUBSCRIPTION_FIRST)
-    await _lend(setup, ids["bob"], BOB_TOKEN)
+    await lend(setup, ids["bob"], BOB_TOKEN)
 
     run = await _prepared(setup)
     await _start(setup, run)
@@ -211,23 +172,6 @@ async def test_nothing_lent_and_no_gateway_listed_is_refused_at_placement(
     with pytest.raises(ApplicationError) as refused:
         await _prepared(setup)
     assert "`gateway_not_listed`" in str(refused.value) and "`no_lent_subscription`" in str(refused.value)
-
-
-async def _choose(setup: Fixture, user_id: str, **choice: Any) -> None:
-    """What the person chose in their account (`PATCH /me/lent-subscriptions/{provider}`), as it is stored."""
-    from tranibor_api.db.models import LentAccount
-    from tranibor_api.db.session import session_scope
-
-    org_id = await _org_id(setup)
-    async with session_scope() as session:
-        held = (
-            await session.execute(select(LentAccount).where(LentAccount.user_id == user_id))
-        ).scalar_one_or_none()
-        if held is None:
-            held = LentAccount(org_id=org_id, user_id=user_id, provider="anthropic", project_ids=[])
-            session.add(held)
-        for name, value in choice.items():
-            setattr(held, name, value)
 
 
 async def _account(user_id: str) -> Any:
@@ -248,13 +192,13 @@ async def test_past_what_the_person_keeps_for_themselves_their_next_run_is_the_o
     from tranibor_core import utcnow
 
     ids = await _scene(setup, ada_runner=None, personal_runner=None)
-    await _lend(setup, ids["ada"], ADA_TOKEN)
+    await lend(setup, ids["ada"], ADA_TOKEN)
 
     async def placed(used: float, *, hours: int = 5) -> str:
         await _reset(setup)
         window = {"used": used, "resets_at": (utcnow() + timedelta(hours=hours)).isoformat()}
         usage = {"windows": {"seven_day": window}, "at": utcnow().isoformat()}
-        await _choose(setup, ids["ada"], reserve_percent=20, on_stop="ask", plan_usage=usage)
+        await choose(setup, ids["ada"], reserve_percent=20, on_stop="ask", plan_usage=usage)
         return str((await _prepared(setup)).credential)
 
     assert await placed(0.79) == "subscription"
@@ -269,7 +213,7 @@ async def test_the_person_s_choice_serves_whatever_the_project_s_policy_lists(
     """No project's policy has to name it (ADR 0303 §2): the schema's default is the gateway alone, and a
     personal space has no page to write another."""
     ids = await _scene(setup, ada_runner=None, personal_runner=policy)
-    await _lend(setup, ids["ada"], ADA_TOKEN)
+    await lend(setup, ids["ada"], ADA_TOKEN)
     run = await _prepared(setup)
     assert (run.executed_at, run.credential) == ("platform", "subscription")
 
@@ -281,14 +225,14 @@ async def test_in_a_team_s_project_the_administrator_and_the_person_each_have_th
     Her subscription serves it when the organisation allows it in every project and she chose this one."""
     ids = await _scene(setup, personal=False, ada_runner=None, bob_runner=None, llm_security_analyzer=True)
     await holds(setup.work_item_id, ids["ada"])
-    await _lend(setup, ids["ada"], ADA_TOKEN)
-    await _lend(setup, ids["bob"], BOB_TOKEN)
-    await _choose(setup, ids["bob"], serves="all")
+    await lend(setup, ids["ada"], ADA_TOKEN)
+    await lend(setup, ids["bob"], BOB_TOKEN)
+    await choose(setup, ids["bob"], serves="all")
 
     async def placed(switch: Any, **choice: Any) -> str:
         await _reset(setup)
         await switch_project_subscriptions(setup, switch)
-        await _choose(setup, ids["ada"], **choice)
+        await choose(setup, ids["ada"], **choice)
         run = await _prepared(setup)
         assert (run.executed_at, run.work_owner_user_id) == ("platform", ids["ada"])
         return str(run.credential)
@@ -320,9 +264,9 @@ async def test_what_the_organisation_s_ceiling_has_the_gateway_guard_wins_over_b
     from tranibor_api.db.session import session_scope
 
     ids = await _scene(setup, ada_runner=None)
-    await _lend(setup, ids["ada"], ADA_TOKEN)
+    await lend(setup, ids["ada"], ADA_TOKEN)
     async with session_scope() as session:
-        org = await session.get(Organization, await _org_id(setup))
+        org = await session.get(Organization, await org_id(setup))
         assert org is not None
         org.settings = {**(org.settings or {}), "policy_ceiling": {"ceiling": ceiling}}
     await _scene_policy(setup, None, llm_security_analyzer=masks)
@@ -339,8 +283,8 @@ async def test_a_model_her_provider_does_not_serve_stays_on_the_gateway(
     from tranibor_api.db.session import session_scope
 
     ids = await _scene(setup, ada_runner=None)
-    await _lend(setup, ids["ada"], ADA_TOKEN)
-    await _choose(setup, ids["ada"], serves="all")
+    await lend(setup, ids["ada"], ADA_TOKEN)
+    await choose(setup, ids["ada"], serves="all")
     routed = {"litellm_model": "openrouter/anthropic/claude-sonnet"}
     known = setup.adapters.gateway.models
     known.append(known[0].model_copy(update={"model_name": routed["litellm_model"], **routed}))
@@ -362,7 +306,7 @@ async def test_a_review_the_policy_wants_from_another_backend_is_not_her_subscri
     ids = await _scene(setup, ada_runner=None)
     await set_cross_backend(setup.project_id, True)
     await implemented_by(setup, wrote)
-    await _lend(setup, ids["ada"], ADA_TOKEN)
+    await lend(setup, ids["ada"], ADA_TOKEN)
     prepared = await stage_activities.prepare_stage(stage_plan(setup, "review", backend="claude-code"))
     run = await _run(prepared["run_id"])
     assert run.credential == ("gateway" if wrote == "claude-code" else "subscription")
@@ -381,8 +325,8 @@ async def test_a_subscription_that_stops_a_run_hands_over_only_where_its_person_
     from tranibor_orchestrator.extension_parts import all_workflows
 
     ids = await _scene(setup, ada_runner=None, bob_runner=None)
-    await _lend(setup, ids["ada"], ADA_TOKEN)
-    await _choose(setup, ids["ada"], on_stop=on_stop)
+    await lend(setup, ids["ada"], ADA_TOKEN)
+    await choose(setup, ids["ada"], on_stop=on_stop)
     await use_workflow(setup)
     credentials: list[str] = []
 
@@ -421,8 +365,8 @@ async def test_the_run_a_subscription_stopped_takes_no_attempt_of_the_stage(
 
     ids = await _scene(setup, ada_runner=None, bob_runner=None)
     if lends:
-        await _lend(setup, ids["ada"], ADA_TOKEN)
-        await _choose(setup, ids["ada"], on_stop="organisation")
+        await lend(setup, ids["ada"], ADA_TOKEN)
+        await choose(setup, ids["ada"], on_stop="organisation")
     await use_workflow(setup)
     credentials: list[str] = []
 
@@ -477,8 +421,8 @@ async def test_the_stage_that_runs_again_is_the_one_that_was_stopped(
     from tranibor_contracts import StageInput, StageResult, StageStatus
 
     ids = await _scene(setup, ada_runner=None, bob_runner=None)
-    await _lend(setup, ids["ada"], ADA_TOKEN)
-    await _choose(setup, ids["ada"], on_stop="organisation")
+    await lend(setup, ids["ada"], ADA_TOKEN)
+    await choose(setup, ids["ada"], on_stop="organisation")
     await use_workflow(setup, ROUTED)
     ran: list[tuple[str, str]] = []
 
@@ -525,8 +469,8 @@ async def test_a_token_lent_again_during_the_run_is_not_the_one_that_was_stopped
     from tranibor_core import utcnow
 
     ids = await _scene(setup, ada_runner=None)
-    await _lend(setup, ids["ada"], ADA_TOKEN)
-    await _choose(setup, ids["ada"], on_stop="organisation")
+    await lend(setup, ids["ada"], ADA_TOKEN)
+    await choose(setup, ids["ada"], on_stop="organisation")
     run_id = (await _prepared(setup)).id
     for started, recorded in ((-timedelta(hours=1), None), (timedelta(hours=1), "subscription_limit")):
         async with session_scope() as session:
@@ -534,7 +478,7 @@ async def test_a_token_lent_again_during_the_run_is_not_the_one_that_was_stopped
             assert run is not None
             run.started_at = utcnow() + started
             run.result = {"reason": "subscription_limit", "status": "failed", "summary": "at its limit"}
-            assert await lent_subscriptions.note_stop(session, await _org_id(setup), run) is True
+            assert await lent_subscriptions.note_stop(session, await org_id(setup), run) is True
         assert (await _account(ids["ada"])).stopped_reason == recorded
 
 
@@ -542,7 +486,7 @@ async def test_the_owner_s_runner_comes_first_and_the_lent_subscription_when_it_
     setup: Fixture, lending: None
 ) -> None:
     ids = await _scene(setup, ada_runner="offline", personal_runner=PREFERRED_THEN_LENT)
-    await _lend(setup, ids["ada"], ADA_TOKEN)
+    await lend(setup, ids["ada"], ADA_TOKEN)
     run = await _prepared(setup)
     assert (run.executed_at, run.credential) == ("platform", "subscription")
 
@@ -553,7 +497,7 @@ async def test_a_deployment_that_does_not_serve_it_places_every_run_as_before(se
 
     reset_fake_store()
     ids = await _scene(setup, ada_runner=None, personal_runner=SUBSCRIPTION_FIRST)
-    await _lend(setup, ids["ada"], ADA_TOKEN)
+    await lend(setup, ids["ada"], ADA_TOKEN)
 
     run = await _prepared(setup)
     await _start(setup, run)
@@ -583,7 +527,7 @@ async def test_a_subscription_gone_since_the_placement_refuses_the_start_never_t
     setup: Fixture, lending: None, monkeypatch: pytest.MonkeyPatch, gone: str, code: str
 ) -> None:
     ids = await _scene(setup, ada_runner=None, personal_runner=SUBSCRIPTION_FIRST)
-    await _lend(setup, ids["ada"], ADA_TOKEN)
+    await lend(setup, ids["ada"], ADA_TOKEN)
     run = await _prepared(setup)
     assert run.credential == "subscription"
     gateway = setup.adapters.gateway
@@ -591,7 +535,7 @@ async def test_a_subscription_gone_since_the_placement_refuses_the_start_never_t
     if gone == "withdrawn":
         await _withdraw(setup, ids["ada"])
     else:
-        _serve(monkeypatch, False)
+        serve(monkeypatch, False)
 
     with pytest.raises(ApplicationError) as refused:
         await _start(setup, run)
@@ -611,7 +555,7 @@ async def test_a_lent_run_is_never_offered_to_a_person_s_runner(setup: Fixture, 
     from tranibor_adapters.fakes.outpost_runs import FakeRunOffers
 
     ids = await _scene(setup, ada_runner=None, personal_runner=SUBSCRIPTION_FIRST)
-    await _lend(setup, ids["ada"], ADA_TOKEN)
+    await lend(setup, ids["ada"], ADA_TOKEN)
     run = await _prepared(setup)
     offers = FakeRunOffers()
     setup.adapters.executor = OutpostRunExecutor(offers)
@@ -633,7 +577,7 @@ async def test_beside_the_outpost_s_executor_a_lent_run_goes_to_the_platform_s(
     from tranibor_adapters.fakes.outpost_runs import FakeRunOffers
 
     ids = await _scene(setup, ada_runner="offline", personal_runner=PREFERRED_THEN_LENT)
-    await _lend(setup, ids["ada"], ADA_TOKEN)
+    await lend(setup, ids["ada"], ADA_TOKEN)
     platform, offers = setup.adapters.executor, FakeRunOffers()
     setup.adapters.executor = PlacedRunExecutor(platform, OutpostRunExecutor(offers))
 

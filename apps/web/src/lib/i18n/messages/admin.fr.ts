@@ -675,7 +675,7 @@ export const admin: Record<keyof typeof english, string> = {
     "Un backend est la CLI d'agent de code que fournit l'image de l'exécuteur et qui exécute une étape d'agent (voir {link}).", // lang: fr-ok
   "admin.platform.actorLink": "Acteur dans les concepts", // lang: fr-ok
   "admin.platform.backendsNote":
-    "Activé ici = compté comme utilisable par le contrôle de disponibilité. Les backends qu'un projet peut utiliser sont définis par le déploiement ({env}, chart {chart}) et la politique du projet.", // lang: fr-ok
+    "Un interrupteur pour toute la plateforme : un backend désactivé n'exécute aucune étape, nulle part. Celui d'un projet se choisit dans le projet, Paramètres, Agents et modèles : son moteur par défaut, et ceux qu'il autorise (un seul coché est le seul à s'exécuter). La version d'un agent ou une étape de workflow peut en nommer un autre parmi eux. {env} et {chart} (chart) ne remplissent que les nouveaux projets.", // lang: fr-ok
   "admin.platform.readingBackends": "les backends d'agents", // lang: fr-ok
   "admin.platform.noBackend": "Aucun backend enregistré", // lang: fr-ok
   "admin.platform.executorsTitle":

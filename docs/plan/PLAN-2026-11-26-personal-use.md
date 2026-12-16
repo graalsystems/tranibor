@@ -1476,3 +1476,20 @@ Where: `packages/core/src/tranibor_core/{subscription_usage,lent_choice,placemen
 The test that fails without it: `packages/core/tests/test_subscription_usage.py` and `test_placement_lent.py`, `packages/runner/tests/test_subscription_usage_journal.py`, `apps/api/tests/test_lent_subscription_usage.py` and `test_lent_subscriptions.py`, `apps/orchestrator/tests/test_subscription_spend.py` and `test_lent_subscription_runs.py`, `apps/web/tests/my-lent-subscription.test.tsx`, `apps/web/e2e/my-ai-accounts.spec.ts`.
 
 ADR 0304, the product owner's request of 2026-12-15. Its row cannot claim a run on a real cluster with a real token; the CLI's messages were seen once on a real answer, the window field is one the vendor calls internal. Conversation turns at a person's runner still book no token.
+
+### S89-95 · feat(orchestrator,core): a step that names no backend runs on the CLI its work owner's subscription needs
+
+Phase C, wave 20, size M. Depends on: S89-93.
+
+Acceptance:
+
+- Neither the step nor its agent names a backend, the project's default is no vendor's CLI: the run is on claude-code when placement puts it there on its work owner's own subscription
+- A backend the step or its agent names is kept; a CLI the project does not allow or the platform disabled is not used
+- Kept off that CLI, the run's placement.decided line says what kept it off; a person who lent nothing is told nothing
+- The Platform page says where a project chooses its backend
+
+Where: `apps/orchestrator/src/tranibor_orchestrator/activities/stage_placement.py`, `packages/core/src/tranibor_core/placement.py`, `apps/web/src/lib/i18n/messages/{admin,project}.{en,fr}.ts`.
+
+The test that fails without it: `apps/orchestrator/tests/test_lent_subscription_cli.py`.
+
+ADR 0305.

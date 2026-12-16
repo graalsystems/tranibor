@@ -131,12 +131,14 @@ async def place_run(
     environment: str,
     deny: Iterable[str],
     step: StepAsks = NOTHING_ASKED,
+    asking: bool = False,
 ) -> Placement:
     """Where the run executes, or a non-retryable refusal a person reads; see the module. `deny`: the run's
     deny list (`run_network(...).deny`: the instance's, the organisation's ceiling and the project's), which
     wins over its provider's hosts (ADR 0264 §9). It has no default: every caller states it, `()` for a run
     that has none, so that none skips the rule by leaving it out. A deterministic job step (`backend` is
-    `JOB_BACKEND`) uses no credential and is placed on the platform under every policy (ADR 0262 §7)."""
+    `JOB_BACKEND`) uses no credential and is placed on the platform under every policy (ADR 0262 §7).
+    `asking`: where the run would go on this backend, to choose one (ADR 0305); nothing is logged of it."""
     policy = effective_runner_policy(bundle.policy.sandbox.personal_runner, environment)
     # One reading of the holder for the run's owner, its subject and its runner, so the three name the same
     # person (ADR 0248 §1). The runner is the work owner's: never the initiator's, never a teammate's.
@@ -172,12 +174,15 @@ async def place_run(
             lent=await _lent(session, bundle.project, owner),
         )
     except PlacementRefused as refusal:
-        logger.info(
-            "run.placement_refused", project=bundle.slug, work_item=item.tracker_key, code=refusal.code
-        )
+        if not asking:
+            logger.info(
+                "run.placement_refused", project=bundle.slug, work_item=item.tracker_key, code=refusal.code
+            )
         raise ApplicationError(
             f"run refused at placement (`{refusal.code}`): {refusal}", type=REFUSED_TYPE, non_retryable=True
         ) from refusal
+    if asking:
+        return placed
     if placed.mode == NATIVE:
         # The organisation's named opt-out of ADR 0222 is used: logged here and journaled with the run's
         # placement (`placement.decided`'s `agent_isolation`), for each native run (ADR 0262 §10).

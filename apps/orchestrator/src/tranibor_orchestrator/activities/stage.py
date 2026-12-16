@@ -86,7 +86,7 @@ from .images import named_image
 from .injection_guard import guard_against_injection
 from .job import NO_MODEL, prepare_job
 from .outcome import collect_spend, record_run_outcome
-from .placement import StepAsks, hold_the_holder, place_run, record_placement, subscription_resolver
+from .placement import StepAsks, hold_the_holder, record_placement, subscription_resolver
 from .plan import StagePlan
 from .remote import A2A_BACKEND, a2a_runtime, check_remote_agent, remote_budget, remote_call
 from .repositories import refuse_unclaimed_owners, scope_urls
@@ -107,8 +107,8 @@ from .stage_backend import (
     _require_backend_allowed,
     _require_backend_enabled,
     _reviewer_backend,
-    step_asks,
 )
+from .stage_placement import place_stage
 from .stage_playbook import _body_with_its_reporter, _render_playbook_text  # noqa: F401 - re-exported
 from .stage_refusals import (
     _admettre,
@@ -228,28 +228,18 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         # reserved, a hosted image without a digest or a build not ready (ADR 0080), and a scope of an
         # owner the organisation did not claim (ADR 0275 §8).
         code_runtime, remote_runtime, hosted = await _runtimes(session, bundle, agent, workspace, members)
-        backend = plan.backend or bundle.config.agent.default_backend
-        # Placement first, before the model and the money (ADR 0262 §7): where the run executes, on which
-        # credential, for whom; refused, never downgraded, when its work owner's runner cannot take it, a deny
-        # list that covers its provider's host included (ADR 0264 §9).
-        placement = await place_run(
+        # Placement first, before the model and the money (ADR 0262 §7): on which backend (ADR 0305), where
+        # the run executes, on which credential, for whom; refused, never downgraded, when its work owner's
+        # runner cannot take it, a deny list that covers its provider's host included (ADR 0264 §9).
+        backend, placement = await place_stage(
             session,
             bundle,
             item,
-            backend=backend,
-            environment=settings.env,
-            # The run's deny list: the instance's, the organisation's ceiling and the project's.
-            deny=run_network(bundle, None, settings).deny,
-            step=await step_asks(
-                session,
-                bundle,
-                item,
-                plan,
-                backend,
-                StepAsks(remote=remote_runtime is not None, hosted=hosted is not None),
-                crossed=engine.cross_backend_review() and not _fixed_backend(agent),
-                catalogue=await load_policy(session, bundle.project.org_id),
-            ),
+            plan,
+            agent,
+            StepAsks(remote=remote_runtime is not None, hosted=hosted is not None),
+            settings=settings,
+            catalogue=await load_policy(session, bundle.project.org_id),
         )
         # An agent's daily and monthly budgets are what its runs spend on the organisation's gateway: a run
         # on its work owner's own subscription spends none of it, and no USD cap bounds it (ADR 0264 §7).

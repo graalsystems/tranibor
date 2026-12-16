@@ -322,7 +322,7 @@ async def test_an_item_handed_over_while_its_run_is_placed_places_no_run_for_the
     placed, and Bob holds it when the row is about to be written. The stage is retried, not run: no run for
     Ada is left behind, and the retry places the run for Bob."""
     from temporalio.exceptions import ApplicationError
-    from tranibor_orchestrator.activities import stage
+    from tranibor_orchestrator.activities import stage_placement
     from tranibor_orchestrator.activities.placement import HOLDER_CHANGED_TYPE
 
     ids = await _scene(
@@ -334,7 +334,7 @@ async def test_an_item_handed_over_while_its_run_is_placed_places_no_run_for_the
         llm_security_analyzer=False,
     )
     await holds(setup.work_item_id, ids["ada"])
-    real = stage.place_run
+    real = stage_placement.place_run
     handed = False
 
     async def placed_then_handed_over(*args: Any, **kwargs: Any) -> Any:
@@ -345,7 +345,7 @@ async def test_an_item_handed_over_while_its_run_is_placed_places_no_run_for_the
             await holds(setup.work_item_id, ids["bob"])
         return placement
 
-    monkeypatch.setattr(stage, "place_run", placed_then_handed_over)
+    monkeypatch.setattr(stage_placement, "place_run", placed_then_handed_over)
     with pytest.raises(ApplicationError) as changed:
         await _prepare(project_id=setup.project_id, work_item_id=setup.work_item_id)
     assert changed.value.type == HOLDER_CHANGED_TYPE and not changed.value.non_retryable

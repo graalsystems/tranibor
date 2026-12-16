@@ -660,7 +660,7 @@ export const admin = {
     "A backend is the coding agent CLI that the runner image ships and that executes an agent stage (see {link}).",
   "admin.platform.actorLink": "Actor in the concepts",
   "admin.platform.backendsNote":
-    "Enabled here = counted as usable by readiness. Which backends a project may use is set by the deployment ({env}, chart {chart}) and the project's policy.",
+    "A switch for the whole platform: a disabled backend runs no stage anywhere. Which one a project uses is set in the project, Settings, Agents and models: its default backend, and those it allows (one alone is the only one that runs). An agent's version or a workflow step may name another of them. {env} and the chart's {chart} only fill in a new project.",
   "admin.platform.readingBackends": "the agent backends",
   "admin.platform.noBackend": "No backend registered",
   "admin.platform.executorsTitle": "Executors (where agent stages run)",

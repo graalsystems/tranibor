@@ -47,7 +47,7 @@ describe("the Platform page", () => {
   it("explains what a backend and an executor are, and where they are set", async () => {
     show();
     expect(await screen.findByText(/coding agent CLI that the runner image ships/)).toBeInTheDocument();
-    expect(screen.getByText(/counted as usable by readiness/)).toBeInTheDocument();
+    expect(screen.getByText(/is set in the project, Settings, Agents and models/)).toBeInTheDocument();
     expect(screen.getByText("TRANIBOR_ALLOWED_AGENT_BACKENDS")).toBeInTheDocument();
     expect(screen.getByText(/place where an agent stage runs/)).toBeInTheDocument();
     expect(screen.getByText("TRANIBOR_EXECUTOR_KIND")).toBeInTheDocument();

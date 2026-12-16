@@ -848,7 +848,7 @@ export const project = {
   "project.agentsModels.backendCard": "Agent backend",
   "project.agentsModels.defaultBackend": "Default backend",
   "project.agentsModels.defaultBackendHint":
-    "The backends this deployment runs. The runtime itself is a connector.",
+    "The one a step runs on when neither it nor its agent names one. If the person responsible for the work item lent their Claude account, those steps run on claude-code, where it is allowed.",
   "project.agentsModels.notRun": " (not run by this deployment)",
   "project.agentsModels.allowed":
     "Allowed backends (none ticked: the deployment's list)",

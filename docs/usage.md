@@ -753,7 +753,10 @@ list from `lg` up): **Readiness** (on top), **General**, **Connections**, **Agen
 - **Notifications**: the notify connector's state (it is configured in Connections), the Slack channel and
   the e-mail addresses (`notify.slack_channel`, `notify.emails`).
 - **Agents & models** also holds the default backend (a select over the backends the deployment runs) and
-  the allowed backends. **Tools** has a checkbox per catalogue tool and an explicit *open the whole catalogue*
+  the allowed backends. To choose `claude-code` or `opencode` for a whole project, set it here; allowing one alone
+  makes it the only one that runs. For one agent, set **Backend** in a new version of it; for one step, write
+  `backend:` in the workflow's actor. The step wins over the agent, and the agent over the project's default; a
+  backend the project does not allow is refused when the stage starts. **Tools** has a checkbox per catalogue tool and an explicit *open the whole catalogue*
   (`*`); the groups a tool is open to are read-only (only `tools:grant` changes `groups`).
 - **People** and **Knowledge & memory** count and link to Members, Knowledge and Memory; nothing is
   duplicated. **Danger zone** suspends or archives the project, each after a confirmation.
@@ -4239,6 +4242,10 @@ Under the account's name the page shows how full your plan is: one bar for each 
 a week of one model family), when it is reset, and when Claude last said so, which is during a run. Below it are your
 runs on the account over the last seven days and their tokens. Claude does not tell the type of your plan (Pro, Max,
 Ultra) to this kind of token. Nobody else sees this page.
+
+Your subscription is used through Claude Code only. When a step and its agent name no backend, it runs on `claude-code`
+for you even if the project's default is another, provided the project allows it ([ADR 0305](adr/0305-a-step-that-names-no-backend-runs-on-the-cli-its-owner-s-subscription-needs.md)).
+A step that names another backend, or a project that allows others only, stays on the organisation's model.
 
 The choice applies to the runs that start from then on. A run that used your subscription shows `platform` and
 `subscription` beside its credential; one that did not says why in its `placement.decided` line.

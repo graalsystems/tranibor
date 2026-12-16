@@ -867,7 +867,7 @@ export const project: Record<keyof typeof english, string> = {
   "project.agentsModels.backendCard": "Moteur des agents", // lang: fr-ok
   "project.agentsModels.defaultBackend": "Moteur par défaut", // lang: fr-ok
   "project.agentsModels.defaultBackendHint":
-    "Les moteurs que fait tourner ce déploiement. L'environnement d'exécution est lui-même un connecteur.", // lang: fr-ok
+    "Celui d'une étape quand ni elle ni son agent n'en nomment un. Si le responsable du dossier a prêté son compte Claude, ces étapes passent sur claude-code, s'il est autorisé.", // lang: fr-ok
   "project.agentsModels.notRun": " (non exécuté par ce déploiement)", // lang: fr-ok
   "project.agentsModels.allowed":
     "Moteurs autorisés (aucun coché : la liste du déploiement)", // lang: fr-ok

@@ -211,7 +211,8 @@ def unclaimed(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
 
     for module in (stage, job):
         monkeypatch.setattr(module, "unclaimed_owners", owners, raising=False)  # S58-11 imports it
-        monkeypatch.setattr(module, "place_run", placed)
+    monkeypatch.setattr(stage, "place_stage", placed)
+    monkeypatch.setattr(job, "place_run", placed)
     monkeypatch.setattr(stage, "_reserved_budget", placed)
     return asked
 
