@@ -9816,3 +9816,66 @@ stories:
     acceptance:
       - "A step whose evidence has tests_not_run waits for the change request's CI before its verdict counts, and says so on the map"
     notes: "Issue #3246's third proposal; not decided by ADR 0312."
+  - id: S100-01
+    title: "docs(adr): 0311 the MCP door can set up a project and drive its work items"
+    stream: S100
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "ADR 0311 is proposed and indexed (tests/docs/test_adr_index.py)"
+      - "Stream S100 and its stories are in the backlog and have a status row"
+  - id: S100-02
+    title: "feat(api): the MCP door creates a project and describes its settings"
+    stream: S100
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S100-01]
+    acceptance:
+      - "create_project creates a draft project through create_project_as, its creator owner, its repositories declared, the internal tracker, and an optional default workflow"
+      - "create_project is announced only with mcp:write to a person who holds project:create in an organisation, on the root door; anyone else gets -32602"
+      - "A refusal of the service (an existing slug, a reserved one) reaches the model in the route's words and leaves nothing"
+      - "describe_project gives the repositories, the tracker, the default workflow, the routing, the active workflows and what the caller may do, with console links"
+      - "The route's audit rows carry canal: mcp"
+    notes: "ADR 0311 points 1-4."
+  - id: S100-03
+    title: "feat(api): the MCP door validates, saves and routes a project's workflows"
+    stream: S100
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S100-02]
+    acceptance:
+      - "validate_workflow returns the project validation's errors and warnings with their paths and writes nothing"
+      - "save_workflow validates first: with an error it saves nothing and returns the errors; else it publishes through putNamedWorkflow with activate, create_only and base_version"
+      - "A stale base_version answers the route's 409"
+      - "set_workflow_routing sets the default and the rules through putWorkflowRouting; an inactive workflow is refused in the route's words"
+      - "save_workflow and set_workflow_routing need workflow:write; a contributor does not see them"
+    notes: "ADR 0311 points 1, 2 and 5."
+  - id: S100-04
+    title: "feat(api): the MCP door starts, pauses, resumes, stops, replays and moves a work item, and edits its fields"
+    stream: S100
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S100-02]
+    acceptance:
+      - "control_work_item runs postWorkItemAction's mark_agent_ready, pause, resume, stop, rerun_stage, reroute and migrate; a 409 reaches the model word for word"
+      - "update_work_item runs updateWorkItem; an invalid field is refused by the work item's workflow"
+      - "A viewer does not see either tool; a work item they cannot read answers not found"
+      - "When the work item waits for a decision, the answer gives the console link and the buttons to press"
+      - "With S96-02 and S96-03 on main: blocked_by on update_work_item and force on control_work_item"
+    notes: "ADR 0311 points 1, 6 and 7; top_up_usd is not carried (point 6)."
+  - id: S100-05
+    title: "feat(api): Ask reads a project's settings, checks a workflow, and proposes the setup writes"
+    stream: S100
+    sprint: 2
+    priority: 2
+    size: M
+    depends_on: [S100-03, S100-04]
+    acceptance:
+      - "describe_project and validate_workflow are among Ask's platform readers, with their step labels"
+      - "save_workflow, set_workflow_routing, control_work_item and update_work_item are proposals the person confirms (ADR 0158)"
+    notes: "ADR 0311, 'Consequences'."
