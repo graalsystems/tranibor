@@ -385,6 +385,17 @@ async def _embedded_by_another_model(
     return sorted(str(base) for base in (await session.execute(statement)).scalars())
 
 
+async def to_reindex(session: AsyncSession, base_id: str, embedder: Embedder | None = None) -> bool:
+    """Whether a base holds vectors another model than the deployment's computed (#2854): its search ranks
+    them by words alone, and its page and index report say "to reindex" until a reindex records the model.
+    False without an embedder, whose search compares no vector at all."""
+    embedder = embedder if embedder is not None else get_embedder()
+    if embedder is None:
+        return False
+    model = str(getattr(embedder, "model", "") or "")
+    return bool(await _embedded_by_another_model(session, [base_id], model))
+
+
 async def _in_process(
     session: AsyncSession,
     base_ids: list[str],

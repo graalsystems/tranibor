@@ -865,7 +865,12 @@ async def search_knowledge(
             )
         )
     return KnowledgeSearchResult.model_validate(
-        {"mode": result.mode, "hits": [asdict(h) for h in result.hits], "unavailable": result.unavailable}
+        {
+            "mode": result.mode,
+            "hits": [asdict(h) for h in result.hits],
+            "unavailable": result.unavailable,
+            "lexical_only": result.lexical_only,
+        }
     )
 
 

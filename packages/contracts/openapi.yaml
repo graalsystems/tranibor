@@ -14173,6 +14173,7 @@ components:
             restricted_documents: { type: [integer, "null"], description: "an `external` base: how many of its documents carry a permission list, as the index counts them; absent when the index does not answer" }
             last_ingest_at: { type: [string, "null"], format: date-time, description: "an `external` base: when the index last ingested a document, as it says; absent when the index does not answer" }
             error: { type: [string, "null"], description: "an `external` base: why the index does not answer (misconfigured connector, refusal, outage), told to the administrators who read the page; absent when it answers" }
+            to_reindex: { type: boolean, description: "a built-in base holds vectors another embedding model computed than the deployment's (#2854): its search ranks them by their words alone until a reindex (`POST .../reindex`) records the current model; absent for an `external` base" }
         eval_set: { type: array, items: { $ref: "#/components/schemas/KnowledgeEvalCase" } }
         sources: { type: [array, "null"], items: { $ref: "#/components/schemas/KnowledgeSource" }, description: returned by the reading of one base }
         sources_count: { type: integer, description: "how many sources the base is synced from; a listing carries it too" }
@@ -14357,6 +14358,7 @@ components:
         mode: { type: string, enum: [hybrid, full-text, in-process, external] }
         hits: { type: array, items: { $ref: "#/components/schemas/KnowledgeCitation" } }
         unavailable: { type: array, items: { type: string }, description: "slugs of the `external` bases whose index did not answer: their passages are missing from `hits`, which is not proof the knowledge is silent" }
+        lexical_only: { type: boolean, default: false, description: "the hits were ranked by their words alone, without the semantic ranking `mode` names (#2854): the query could not be embedded, or a base holds vectors another embedding model computed and waits for a reindex (`index.to_reindex` of the base)" }
     WorkflowIssue:
       type: object
       required: [code, message]

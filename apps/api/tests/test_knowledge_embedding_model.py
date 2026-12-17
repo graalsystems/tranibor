@@ -112,6 +112,51 @@ async def test_a_reindex_records_the_new_model_and_compares_its_vectors_again(
     assert not (await _search("credit notes")).lexical_only, "reindexed: its vectors are the model's again"
 
 
+@pytest.mark.skipif(SUITE_ON_POSTGRES, reason="the in-process ranking is SQLite's")
+async def test_the_base_says_to_reindex_and_the_console_s_search_says_words_alone(
+    client: AsyncClient, admin: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The rest of #2854: the base's page (`index.to_reindex`) and the console's search (`lexical_only`) say
+    what the search does once the deployment's model changed, and stop saying it once it is reindexed."""
+    from tranibor_api.knowledge import index
+    from tranibor_api.knowledge.embeddings import FakeEmbedder
+
+    await _indexed(client)
+
+    async def state() -> tuple[bool, bool]:
+        base = (await client.get(f"{BASE}/ledger")).json()
+        found = await client.post(f"{BASE}/ledger/search", json={"query": "credit notes"})
+        assert found.status_code == 200, found.text
+        assert found.json()["hits"], "ranked by words, still found"
+        return base["index"]["to_reindex"], found.json()["lexical_only"]
+
+    assert await state() == (False, False), "the model that embedded the base"
+
+    class Renamed(FakeEmbedder):
+        model = "fake/renamed"
+
+    monkeypatch.setattr(index, "get_embedder", lambda *a, **k: Renamed())
+    assert await state() == (True, True), "another model: to reindex, and the search ranked by words"
+    assert (await client.post(f"{BASE}/ledger/reindex")).status_code == 202
+    await _reindexed()
+    assert await state() == (False, False), "reindexed: its vectors are the deployment's model's again"
+
+
+async def _reindexed() -> None:
+    """The reindex the route started in the background, waited for."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import KnowledgeBase
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.knowledge import index
+
+    async with session_scope(orgs="*") as session:
+        base = (
+            await session.execute(select(KnowledgeBase).where(KnowledgeBase.slug == "ledger"))
+        ).scalar_one()
+        org, base_id = base.org_id, base.id
+    await index.reindex_base(org, base_id)
+
+
 class _Recorder:
     def __init__(self) -> None:
         self.calls: list[tuple[str, dict[str, Any]]] = []

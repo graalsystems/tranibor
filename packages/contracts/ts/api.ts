@@ -4685,6 +4685,8 @@ export type KnowledgeBase = {
     last_ingest_at?: string | null;
     /** an `external` base: why the index does not answer (misconfigured connector, refusal, outage), told to the administrators who read the page; absent when it answers */
     error?: string | null;
+    /** a built-in base holds vectors another embedding model computed than the deployment's (#2854): its search ranks them by their words alone until a reindex (`POST .../reindex`) records the current model; absent for an `external` base */
+    to_reindex?: boolean;
   } | null;
   eval_set?: Array<KnowledgeEvalCase>;
   /** returned by the reading of one base */
@@ -4894,6 +4896,8 @@ export type KnowledgeSearchResult = {
   hits: Array<KnowledgeCitation>;
   /** slugs of the `external` bases whose index did not answer: their passages are missing from `hits`, which is not proof the knowledge is silent */
   unavailable?: Array<string>;
+  /** the hits were ranked by their words alone, without the semantic ranking `mode` names (#2854): the query could not be embedded, or a base holds vectors another embedding model computed and waits for a reindex (`index.to_reindex` of the base) */
+  lexical_only?: boolean;
 };
 
 export type WorkflowIssue = {
