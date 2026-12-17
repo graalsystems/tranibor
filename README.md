@@ -144,19 +144,27 @@ agents on a single-node kind cluster, with a code project and an HR project on t
 One issue in a development project created from the software-delivery template:
 
 ```mermaid
-flowchart LR
-    A["📝 Issue labelled<br/>agent-ready"] --> B["🤖 Triage<br/>& sizing"]
-    B --> C["🤖 Specification<br/>with checkable criteria"]
-    C --> D{"🙋 Product owner<br/>approves?"}
-    D -- send back --> C
-    D -- approve --> E["🤖 Plan, implement,<br/>test, document"]
-    E --> G{"🚦 Gates<br/>tests · scope · secrets"}
-    G -- fail --> E
-    G -- pass --> H["🤖 Review,<br/>pull request"]
-    H --> I{"🙋 Maintainer<br/>approves?"}
-    I -- approve --> J["🔀 Merge<br/>when checks are green"]
-    J --> K{"🙋 Deployment<br/>plan approved?"}
-    K -- approve --> L["🚀 Deploy & verify<br/>production"]
+flowchart TB
+    subgraph SPEC["1 · Specify"]
+        direction LR
+        A["📝 Issue labelled<br/>agent-ready"] --> B["🤖 Triage<br/>and sizing"]
+        B --> C["🤖 Specification<br/>checkable criteria"]
+        C --> D{"🙋 Product owner<br/>approves"}
+        D -. send back .-> C
+    end
+    subgraph BUILD["2 · Build"]
+        direction LR
+        E["🤖 Plan, implement,<br/>test, document"] --> G{"🚦 Gates<br/>tests · scope · secrets"}
+        G -. fail .-> E
+        G --> H["🤖 Review and<br/>pull request"]
+        H --> I{"🙋 Maintainer<br/>approves"}
+    end
+    subgraph SHIP["3 · Ship"]
+        direction LR
+        J["🔀 Merge when<br/>checks are green"] --> K{"🙋 Deployment<br/>plan approved"}
+        K --> L["🚀 Deploy and<br/>verify production"]
+    end
+    SPEC --> BUILD --> SHIP
 ```
 
 The workflow is yours: change the steps, the gates, who decides and what each step may cost. See
@@ -165,7 +173,7 @@ for a non-software journey.
 
 ## 🧩 Works with your stack
 
-| | |
+| Layer | Supported |
 | :-- | :-- |
 | **Agents** | Claude Code, Codex, Gemini CLI, Goose, OpenCode, any ACP agent, [agents written in code](docs/code-agents.md) |
 | **Models** | any provider behind LiteLLM, or direct |
@@ -202,17 +210,17 @@ the support matrix; [a personal installation](docs/personal.md) runs it on one c
 ## 🏗️ Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
     T["Tracker<br/>GitHub · Jira · GitLab"] -- webhooks --> API
     U["People<br/>console · CLI · MCP · A2A"] --> API
     API["apps/api<br/>FastAPI"] -- signals --> O["apps/orchestrator<br/>Temporal workflows"]
     O --> X["Executor<br/>agent-sandbox · K8s Job · Tekton · Docker"]
     X --> R["packages/runner<br/>disposable sandbox"]
-    R -- internal API --> API
+    R -. internal API .-> API
+    R --> S[("Object store")]
     R -- ACP --> A["Agent<br/>Claude Code · Codex · …"]
     A -- MCP --> M["tools-mcp"]
     A --> L["LiteLLM"] --> LLM["Models"]
-    R --> S[("Object store")]
 ```
 
 Five principles hold it together:

@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 /**
  * The pages a person reaches signed out are drawn without the console's shell (no sidebar, no top bar, no
- * status bar), in the sign-in frame: the same layout as the graal data console's sign-in, so a company that
+ * status bar), in the sign-in frame: the same layout as a companion data console's sign-in, so a company that
  * runs both sees one way in. The shell's parts are stand-ins here: what is checked is which frame a path gets.
  */
 const route = { current: "/" };

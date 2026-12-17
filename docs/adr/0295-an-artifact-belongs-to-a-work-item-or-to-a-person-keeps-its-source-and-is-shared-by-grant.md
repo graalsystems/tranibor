@@ -75,7 +75,11 @@ Claude in its public documentation):
    accent: it is rendered on demand, kept in the API's memory for a short while and never stored, so it has no
    row, no version and nothing left to erase (amended by story S95-03: the object store has no listing, and a
    key that holds the accent could not be enumerated when the artifact is erased). The panel previews the
-   export with the Office viewers a ticket already uses, and shows the source beside it.
+   export with the Office viewers a ticket already uses, and shows the source beside it. As built (S95-20,
+   owner review of 2026-12-17: "it is not in the colours"): the plain document also draws a table's header in
+   the accent, its text in the ink that reads on it, as the deck and the workbook do; a template's tables keep
+   their own design. The console's Word viewer reads a colour a paragraph style gives (through `basedOn`) and
+   a cell's shading, so the headings it previews are in the accent the file holds.
 5. **Two tools, whatever the format.** `write_artifact(name, layout, content)` creates an output or replaces
    its content; `edit_artifact(name, old, new)` replaces one passage and makes the next version. A refused edit
    answers with the current text, bounded, so that revising no longer depends on what the model's history
