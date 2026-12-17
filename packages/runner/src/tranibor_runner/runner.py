@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
 
+import httpx
 from pydantic import ValidationError
 from tranibor_contracts import (
     Artifacts,
@@ -78,7 +79,7 @@ from .budget import (
     subscription_limit,
     subscription_signed_out,
 )
-from .client import GitGrant, InternalApiError, InternalClient
+from .client import GitGrant, InternalApiError, InternalClient, platform_unavailable
 from .config import RunnerSettings, agent_base_environment, get_settings
 from .dod import CheckOutcome, DodReport, run_checks, with_code_checks
 from .egress import AUTH_VARIABLE as EGRESS_AUTH_VARIABLE
@@ -281,6 +282,15 @@ async def _journal_update(journal: EventJournal, refusals: ShimRefusals, params:
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 
+def _platform_unavailable(call: str, error: BaseException) -> RunOutcome:
+    """A start-up call the platform never answered, through every try (#3233): the agent did not start,
+    and the exit code says so to the orchestrator, which does not count the run as an attempt of its step.
+    The runner's log says which call and what the platform answered."""
+    detail = f"the platform did not answer {call}: {str(error) or type(error).__name__}"[:500]
+    print(f"tranibor-runner: {detail}", file=sys.stderr)
+    return RunOutcome(Exit.PLATFORM_UNAVAILABLE, detail=detail)
+
+
 def with_gateway_key(stage_input: StageInput, gateway_key: str) -> StageInput:
     """The input with the run's gateway key from the run's Secret (#523).
 
@@ -453,8 +463,10 @@ class Runner:
             # token, since the agent inherits these variables.
             try:
                 credential = await self._egress_credential(client)
-            except InternalApiError as exc:
-                if exc.status_code != 409:
+            except (InternalApiError, httpx.TransportError) as exc:
+                if platform_unavailable(exc):
+                    return _platform_unavailable("the egress token", exc)
+                if not isinstance(exc, InternalApiError) or exc.status_code != 409:
                     raise
                 # The run is closed (ADR 0143): the platform has its result, or stopped waiting for
                 # it. As for the input below, there is nothing to do, and that is not a failure.
@@ -464,6 +476,8 @@ class Runner:
             try:
                 stage_input = await client.fetch_input()
             except Exception as exc:
+                if platform_unavailable(exc):
+                    return _platform_unavailable("the step's input", exc)
                 detail = str(exc)
                 if "409" in detail:  # the run is closed (result posted, or abandoned): we exit cleanly
                     return RunOutcome(Exit.OK, detail="result already posted")

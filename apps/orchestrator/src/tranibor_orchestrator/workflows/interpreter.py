@@ -86,6 +86,15 @@ SUBSCRIPTION_NEVER_RETRIES = "subscription-never-retries"
 #: ADR 0303 §4): the stage runs again, on the gateway, instead of waiting for its person. Asked only when
 #: `collect_spend` answers `on_stop: organisation`: no history before this marker holds that answer.
 SUBSCRIPTION_HANDS_OVER = "subscription-hands-over"
+#: A run that failed on the platform's own error before its agent started (`platform_error`: the internal API
+#: answered 5xx, or nothing, to the runner's start-up calls through every try, #3233) gives its attempt back,
+#: and the stage runs again, at most `PLATFORM_RETRIES` times; the timeline says "platform error, retried".
+#: Asked only for such a result: no history before this marker holds one, and one recorded before it
+#: counted the run as a failed attempt, as it replays.
+PLATFORM_ERROR_GIVES_THE_ATTEMPT_BACK = "platform-error-gives-the-attempt-back"
+#: How many runs of one stage a platform error may give back (#3233): past them, the next one counts as
+#: an attempt, so a platform that stays down ends in the stage's own escalation, not in a loop of runs.
+PLATFORM_RETRIES = 3
 #: A run queued at its start (an offer waiting for its person's runner, a Job waiting for a slot) is awaited
 #: for its queue bound (`QUEUE_MAX_MINUTES`) on top of its budget (S89-17, ADR 0262 §6). Before this marker
 #: `await_run` had the budget's time only: an offer to a laptop asleep longer than that ended with the
@@ -343,6 +352,8 @@ class WorkflowInterpreter(
         #: The attempts from before the last resumption: a run number is not reused (it makes up
         #: the run's identifier), while the attempts budget starts again from zero.
         self.attempt_resets: Counter[str] = Counter()
+        #: The runs of each stage a platform error gave back (#3233), at most `PLATFORM_RETRIES`.
+        self.platform_retries: Counter[str] = Counter()
         #: "Replay the stage" requested (`rerun_stage`), not yet played.
         self.rerun_requested: bool = False
         #: The policy's `attempts.by_role` ceilings, read with the context: a rerun needs them (S27-13).

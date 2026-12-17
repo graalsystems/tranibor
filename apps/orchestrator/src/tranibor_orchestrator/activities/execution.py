@@ -37,6 +37,7 @@ from tranibor_core.domain import (
     RUN_PLACE_ENV,
     RUN_PROVIDER_ENV,
 )
+from tranibor_core.exit_codes import PLATFORM_ERROR, Exit
 from tranibor_core.hosted import agent_container
 from tranibor_core.make import CPU as MAKE_CPU
 from tranibor_core.make import JOB_IMAGE as MAKE_IMAGE
@@ -736,12 +737,7 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
                         reason="invalid_result",
                     )
                     return await _closed(session, run, "missing_result", without_result)
-                ended = StageResult(
-                    status=StageStatus.FAILED,
-                    summary=status.message or f"run {status.state}",
-                    reason=status.state,
-                )
-                return await _closed(session, run, status.state, ended)
+                return await _closed(session, run, status.state, _ended_without_a_result(status))
         # The executor no longer knows the run: its claim, Job or container is gone. Nothing will
         # bring it back, and `unknown` is not `finished`: the wait went on to the end of the stage
         # budget, then started over on each Temporal retry. On the dev tenant, on 2026-10-18, a
@@ -780,6 +776,25 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
         status=StageStatus.FAILED, summary=f"over {timeout_minutes:g} min", reason="timeout"
     )
     return await _abandon(payload["project_id"], run_id, ref, "timed_out", over_budget)
+
+
+#: What the timeline says of a run the platform failed before its agent started (#3233): the interpreter
+#: gives its attempt back and runs the stage again (`PLATFORM_ERROR_GIVES_THE_ATTEMPT_BACK`).
+PLATFORM_ERROR_SUMMARY = (
+    "platform error, retried: the platform did not answer the runner before its agent started"
+)
+
+
+def _ended_without_a_result(status: ExecStatus) -> StageResult:
+    """The result of a run whose pod ended without one: failed, with its state as the reason, or with
+    `PLATFORM_ERROR` where the runner's exit code says the platform never answered its start-up calls
+    (#3233), before any agent started."""
+    if status.state == "failed" and status.exit_code == Exit.PLATFORM_UNAVAILABLE:
+        said = f"{PLATFORM_ERROR_SUMMARY} ({status.message})" if status.message else PLATFORM_ERROR_SUMMARY
+        return StageResult(status=StageStatus.FAILED, summary=said[:4000], reason=PLATFORM_ERROR)
+    return StageResult(
+        status=StageStatus.FAILED, summary=status.message or f"run {status.state}", reason=status.state
+    )
 
 
 async def _lost_run(project_id: str, run_id: str, ref: ExecRef, status: ExecStatus) -> dict[str, Any]:

@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import quote
@@ -22,6 +22,12 @@ _PAGE_LIMIT = 200
 TOOL_ORIGIN_HEADER = header("Tool-Origin")
 SCRIPT_HEADER = header("Script")
 
+#: The pauses before each new try of a call the runner may repeat, when the API answers 5xx or cannot be
+#: reached (#3233): five tries over about a minute, the time a database restart or an API pod's rollout
+#: takes. A restart of the platform's database during a run's start-up answered 500 to its egress token,
+#: and the run failed, counted as one of its step's attempts, through no fault of the agent.
+RETRY_DELAYS: tuple[float, ...] = (3.0, 6.0, 12.0, 24.0)
+
 
 class InternalApiError(RuntimeError):
     """The internal API refused a call."""
@@ -30,6 +36,14 @@ class InternalApiError(RuntimeError):
         super().__init__(f"internal API: {status_code} — {detail}")
         self.status_code = status_code
         self.detail = detail
+
+
+def platform_unavailable(error: BaseException) -> bool:
+    """Whether `error` says the platform could not answer, rather than that it refused: a 5xx of the
+    internal API, or no answer at all (a refused connection, a timeout, a cut stream)."""
+    if isinstance(error, InternalApiError):
+        return error.status_code >= 500
+    return isinstance(error, httpx.TransportError)
 
 
 @dataclass(frozen=True)
@@ -87,7 +101,13 @@ class InternalClient:
     """Calls to the API's `/internal`, authenticated with the run token.
 
     `rewrite`, when given, sees every request before it leaves, whatever method made it: the runner of a
-    subscription run scrubs its person's token out of each URL and body there (ADR 0264 §6)."""
+    subscription run scrubs its person's token out of each URL and body there (ADR 0264 §6).
+
+    With `retry_delays` (the runner's client passes `RETRY_DELAYS`, #3233), a call that can be repeated
+    without a second effect (a read, a token minted again) is tried again after each of them while the API
+    answers 5xx or cannot be reached; the others, and every 4xx, fail at once. The journal's events are not:
+    a lost batch never holds the agent up (`EventJournal.flush`). Without them (the default, the tool
+    sidecar's), every call is tried once, and the sidecar's bridge answers a 503 its script tries again."""
 
     def __init__(
         self,
@@ -98,8 +118,10 @@ class InternalClient:
         timeout: float = 30.0,
         transport: httpx.AsyncBaseTransport | None = None,
         rewrite: Rewrite | None = None,
+        retry_delays: Sequence[float] = (),
     ) -> None:
         self.base_url = base_url.rstrip("/")
+        self.retry_delays = tuple(retry_delays)
         self.run_id = run_id
         headers = {"Authorization": f"Bearer {token}"}
         self._client = (
@@ -134,11 +156,27 @@ class InternalClient:
     def _url(self, suffix: str) -> str:
         return f"{self.base_url}/runs/{self.run_id}{suffix}"
 
-    async def _request(self, method: str, suffix: str, **kwargs: Any) -> Any:
-        response = await self._client.request(method, self._url(suffix), **kwargs)
+    async def _request(self, method: str, suffix: str, *, again: bool = False, **kwargs: Any) -> Any:
+        response = await self._send(method, suffix, again=again, **kwargs)
         if response.status_code >= 400:
             raise InternalApiError(response.status_code, response.text[:400])
         return response.json() if response.content else None
+
+    async def _send(self, method: str, suffix: str, *, again: bool, **kwargs: Any) -> httpx.Response:
+        """One call, tried again after each of `retry_delays` when `again` says it can be repeated and the
+        API answered 5xx or could not be reached. The last answer is returned, the last error raised."""
+        delays: list[float | None] = [*(self.retry_delays if again else ()), None]
+        for delay in delays:
+            try:
+                response = await self._client.request(method, self._url(suffix), **kwargs)
+            except httpx.TransportError:
+                if delay is None:
+                    raise
+            else:
+                if response.status_code < 500 or delay is None:
+                    return response
+            await asyncio.sleep(delay)
+        raise AssertionError("unreachable")  # pragma: no cover - the last delay is None
 
     async def _every_page(self, suffix: str) -> list[dict[str, Any]]:
         """A list route read to its end (ADR 0206): the runner needs the whole set, so it follows
@@ -149,7 +187,7 @@ class InternalClient:
             params: dict[str, Any] = {"limit": _PAGE_LIMIT}
             if cursor:
                 params["cursor"] = cursor
-            body = await self._request("GET", suffix, params=params)
+            body = await self._request("GET", suffix, again=True, params=params)
             if isinstance(body, list):
                 return [dict(item) for item in body]
             items.extend(body.get("items", []) if body else [])
@@ -159,7 +197,7 @@ class InternalClient:
                 return items
 
     async def fetch_input(self) -> StageInput:
-        return StageInput.model_validate(await self._request("GET", "/input"))
+        return StageInput.model_validate(await self._request("GET", "/input", again=True))
 
     async def post_events(self, events: list[dict[str, Any]]) -> int:
         """The ACP log in batches; the API deduplicates by `seq`, so a replay has no effect."""
@@ -213,7 +251,7 @@ class InternalClient:
 
     async def fetch_tools(self) -> list[dict[str, Any]]:
         """The catalogue tools THIS run may call, in MCP format."""
-        payload = await self._request("GET", "/tools")
+        payload = await self._request("GET", "/tools", again=True)
         tools = (payload or {}).get("tools", [])
         return [dict(t) for t in tools]
 
@@ -241,7 +279,7 @@ class InternalClient:
         return Relayed.of(response)
 
     async def fetch_context(self) -> ContextPack:
-        return ContextPack.model_validate(await self._request("GET", "/context"))
+        return ContextPack.model_validate(await self._request("GET", "/context", again=True))
 
     async def fetch_skills(self) -> list[dict[str, Any]]:
         """The files of the skills the `StageInput` names (ADR 0033); their digest is checked."""
@@ -253,7 +291,7 @@ class InternalClient:
 
     async def fetch_input_content(self, name: str) -> bytes:
         """The bytes of a declared input; the caller checks them against the listed digest."""
-        response = await self._client.get(self._url(f"/inputs/{name}"))
+        response = await self._send("GET", f"/inputs/{name}", again=True)
         if response.status_code >= 400:
             raise InternalApiError(response.status_code, response.text[:400])
         return response.content
@@ -306,11 +344,11 @@ class InternalClient:
         )
 
     async def fetch_ticket(self) -> dict[str, Any]:
-        return dict(await self._request("GET", "/ticket"))
+        return dict(await self._request("GET", "/ticket", again=True))
 
     async def fetch_git_token(self) -> str | None:
         """The run's git token (S22-07): its repository only, one hour; `None` without App or off GitHub."""
-        payload = await self._request("POST", "/git-token")
+        payload = await self._request("POST", "/git-token", again=True)
         token = (payload or {}).get("token")
         return str(token) if token else None
 
@@ -318,7 +356,7 @@ class InternalClient:
         """The run's git tokens for a scope of several repositories (ADR 0275 §8): `grants[]` of the same
         answer, one token per owner, opening that owner's repositories of the scope; empty when the API
         mints none (no App, off GitHub, an API from before the field)."""
-        payload = await self._request("POST", "/git-token")
+        payload = await self._request("POST", "/git-token", again=True)
         return [
             GitGrant(
                 owner=str(grant["owner"]),
@@ -332,16 +370,16 @@ class InternalClient:
     async def fetch_egress_token(self) -> str:
         """The run's egress token (ADR 0115): what the proxy variables carry, so that the agent,
         which inherits them, never holds the run token."""
-        payload = await self._request("POST", "/egress-token")
+        payload = await self._request("POST", "/egress-token", again=True)
         return str((payload or {})["token"])
 
     async def fetch_action(self, action: str) -> dict[str, Any]:
         """An action this run proposed, and what became of it; another run's is a 404 (ADR 0251 §2)."""
         from urllib.parse import quote
 
-        payload = await self._request("GET", f"/actions/{quote(action, safe='')}")
+        payload = await self._request("GET", f"/actions/{quote(action, safe='')}", again=True)
         return dict(payload or {})
 
     async def fetch_ci_logs(self, tail: int = 500) -> str:
-        payload = await self._request("GET", "/ci-logs", params={"tail": tail})
+        payload = await self._request("GET", "/ci-logs", again=True, params={"tail": tail})
         return str((payload or {}).get("logs", ""))
