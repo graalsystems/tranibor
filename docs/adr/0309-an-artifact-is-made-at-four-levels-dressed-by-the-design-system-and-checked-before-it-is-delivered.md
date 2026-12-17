@@ -1,0 +1,182 @@
+# 0309 — An artifact is made at four levels, dressed by the design system, and checked before it is delivered
+
+- **Status**: proposed, 2026-12-17 (product owner's request of the same day: "artifacts in the defined style, but
+  complex ones", then "both": deliverables a person reads and filters, and tools a person enters data into;
+  story S97-01; accepted when the owner merges it)
+- **Concerns**: a new artifact type `report` (a contract change, S97-05), the page kit served by the content host
+  (`content/libs/`, `content/look.py`, the page's `font-src`), a render check run in a sandbox, a new task of the
+  house assistant that makes an artifact in a run, the Ask artifact tools' descriptions, the conversation evals;
+  amends [ADR 0301](0301-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md) §1 (a chart
+  grammar), §2 (for a report only), §5 (`font-src`) and §12 (a page opened by the platform, in a sandbox), and
+  [ADR 0293](0293-ask-writes-files-the-core-renders-from-markdown.md) §8 (charts in an export); builds on
+  [ADR 0010](0010-gates-are-mechanisms.md), [ADR 0049](0049-an-artifact-is-typed-stored-and-traced.md),
+  [ADR 0202](0202-procurement-is-a-plugin-whose-code-half-is-a-job-image.md) (a job image FROM the runner's),
+  [ADR 0239](0239-research-is-a-background-job-of-the-discussion.md) (a task of the discussion is a run),
+  [ADR 0295](0295-an-artifact-belongs-to-a-work-item-or-to-a-person-keeps-its-source-and-is-shared-by-grant.md)
+  and [ADR 0299](0299-the-console-s-look-comes-from-the-graal-design-system.md)
+
+## Context
+
+What the code holds on 2026-12-17 (0.32.9):
+
+- **Storage, versions, sharing and provenance are sound** (ADR 0295), and a page runs behind walls measured in three
+  engines (ADR 0301). What is weak is what an artifact can be, and how good it is.
+- **The most useful page does not run.** A page written after a file was read never runs, whatever the setting
+  (`tainted`); one written from a connector, a knowledge base, the web or a run does not run by default
+  (`not_sourced`). A dashboard of a spreadsheet a person dropped is exactly the first case.
+- **The model types the data.** `write_artifact` takes one text of at most 100,000 characters; a chart's figures are
+  copied by the model into it, and nothing computes them. Ask runs no code (ADR 0295 §13); the only task of the house
+  assistant is `research`.
+- **The style is a suggestion.** A page receives 16 colours as `--theme-*` variables (S95-19) and the tool's
+  description asks the model to use them; no font reaches a page (`font-src data:`). An export is text, lists and
+  tables in the organisation's accent, or in a template the enterprise layer holds (one `.pptx`, one `.docx`); it has
+  no chart and no image, and the console's preview of a deck does not draw charts.
+- **Nothing looks at the result.** The console listens to nothing a page says (ADR 0301 §9), and no step opens a
+  revision before a person does: a page that throws, overflows or draws an empty chart is delivered as it is.
+- **The console's look already comes from one source** (ADR 0299): the graal design system, whose
+  `@graalsystems/outputs` builds a standalone stylesheet for places without Tailwind: its `--g-*` variables, a small
+  base and the `.g-*` classes (`.g-card`, `.g-stat`, `.g-table`, `.g-badge`, `.g-timeline`…), 24 KB.
+
+What others do (read on 2026-12-17):
+
+- **Onyx** (`main` of 2026-12-16, after 5.2) removed Craft's live applications, a development server per author
+  relayed to readers: they stopped with their author's sandbox, had no versions, and ran generated script with the
+  reader's session until a fix isolated them. Its chat now runs Python in a per-person microVM and publishes
+  versioned files. What it does well: a layout lint, a render to images and a review loop for decks; a visual guide
+  the model loads by module instead of carrying it in every turn. What it does not: its published HTML is shown
+  without script, so a chart does not draw; its style is guidance; its deck skill is marked proprietary.
+
+**Measured on 2026-12-17** (a console that frames the shell that frames the page, with the headers of
+`content/headers.py` word for word, Playwright 1.58.2, Chromium, Firefox and WebKit):
+
+| What the page does | Today's headers | `font-src` also names `<content origin>/libs/` |
+| :-- | :-- | :-- |
+| Loads React 19.3.1 and `htm` 3 bundled as one script from `/libs/` (219 KB, 70 KB compressed, no `eval`), renders a component with state and an effect | runs, three engines | runs |
+| Carries the design system's standalone stylesheet inline, and reads `--g-*` | applies (`.g-card` radius and hairline, `--g-primary`) | applies |
+| Loads Geist from `/libs/` | **refused**, three engines | loads |
+| Carries Geist as a `data:` URL | loads | loads |
+| A stylesheet linked from `/libs/` | refused by `style-src 'unsafe-inline'` (not tried: the policy names no source) | refused |
+
+`@graalsystems/react`'s components are Tailwind classes on Radix: a page cannot use them without the design system's
+compiled Tailwind, which it does not publish as a file.
+
+## Decision
+
+1. **Four levels, one concept.** An artifact stays what ADR 0049 and ADR 0295 say. What changes is what it can be,
+   chosen by what the person needs:
+
+   | Level | For | Written by the model as | Script of the model runs |
+   | :-- | :-- | :-- | :-- |
+   | **Report** (the default for anything with figures) | a dashboard, a note, a deck, a table to filter and sort | data: blocks and datasets (point 2) | none |
+   | **Page** (ADR 0301) | a visual the report's blocks do not have | HTML, or React through the kit (point 4) | yes, behind ADR 0301's walls |
+   | **Artifact with data** | a small tool people enter data into: a tracker, an inventory, a shared form | a page and a declared schema | yes, with a bridge to its own records only (point 7) |
+   | **Application** | several related tables, writes to another system, readers outside the organisation, uptime | a repository | not an artifact (point 8) |
+
+   The Markdown layouts (`document`, `slides`, `sheet`) and the `diagram` stay: they are the quick path for text.
+
+2. **A report is data the platform draws.** A new artifact type `report` (S97-05, a contract change): one JSON
+   document, `{layout, title, datasets, blocks}`. `layout` is `document` or `slides` (a section is a slide).
+   `datasets` are named tables (columns with a type and a unit, rows), inline up to a bound or, from a run, files of
+   the same run. `blocks` come from a closed catalogue, versioned with the type: heading, text (Markdown), a row of
+   figures, chart (bar, line, area, stacked, doughnut, scatter; every chart can be shown as its table), table (sorted,
+   filtered and paged by the reader), callout, timeline, columns, divider. A block **names** a dataset and its
+   columns, and a figure is an aggregate the renderer computes (sum, mean, count, minimum, maximum, grouped by a
+   column): the model never types a number a dataset holds. A catalogue that lacks a block is answered by a page,
+   and its lack is counted (point 6).
+   One revision gives every format: the page (point 3), a `pptx` with native, editable charts, a `docx`, an `xlsx`
+   (one sheet per dataset, values and never a formula, as ADR 0293 §3 says) and its Markdown. Their look comes from the theme
+   (point 4), dressed by the enterprise template when there is one.
+
+3. **A report runs whatever it was made from** (amends ADR 0301 §2, for this type only). Its page is the platform's,
+   as a diagram's is: a script served from `/libs/`, and the report's JSON in an inert element. The page's policy has
+   no `'unsafe-inline'` in `script-src`: nothing the model wrote executes, so finding 5 of ADR 0301 (a script that
+   sends out what it sees) has no script to come from. The renderer writes text as text, draws no image and no
+   address from the data, and opens no link a reader did not click (a click is held by the shell's `frame-src`).
+   So `artifacts.pages` does not apply to a report, and a report built from a dropped file or a restricted base runs
+   for those who may read it (ADR 0295 §8 still decides who that is). **This point waits for a security review of
+   the built renderer before its story (S97-06) is done**, as S95-15 did.
+
+4. **One kit dresses everything the platform shows, from the design system** (amends ADR 0301 §5).
+   - **Style**: the content host writes the design system's standalone stylesheet and the organisation's theme, as
+     `--g-*` variables, after the doctype of every page, report and diagram, as `look.py` writes colours today; a
+     page cannot link a stylesheet, so it is written, never linked. `--theme-*` stays as an alias of the roles it
+     named: a page written once is opened for years.
+   - **Fonts**: served from `<content origin>/libs/`, Geist and the theme's own; the page's `font-src` becomes
+     `data: <content origin>/libs/`. A font holds no script and reaches nothing.
+   - **Behaviour**: a kit script in the closed list of `/libs/`: React and `htm` (JSX without a compiler), the chart
+     library with the theme applied, and the report's renderer. A page uses `.g-*` classes and the kit; it does not
+     use `@graalsystems/react` until the design system publishes a stylesheet for its components.
+   - **Versioned**: `/libs/kit-<version>.js`. A version, once served, is served as long as a revision names it; the
+     tool tells the model the current one, and a page names the version it was written for. A class or a variable of
+     the kit is added, never renamed.
+   - **Office**: the theme's colours and fonts become the export's theme; the enterprise template, when there is
+     one, wins.
+
+5. **Python makes, it never serves.** A new task of the house assistant, `make` (ADR 0239's pattern: a run in the
+   person's space, started by their gesture or a confirmed proposal), takes the discussion's files and the person's
+   request, and writes a report and its datasets, a page, Office files, or a repository (point 8). It runs in a job
+   image built FROM the release's runner image (ADR 0202's pattern) with pandas, openpyxl, python-pptx,
+   python-docx, LibreOffice, Poppler and the headless browser of point 6, under a run's isolation, egress and cost
+   cap. The script it ran is kept beside what it made, as the artifact's **recipe**: running the recipe again on the
+   same inputs, by hand or on a schedule, makes the next version (S97-11). No artifact is a Python process a reader
+   reaches: no served notebook or dashboard server (a process per artifact, a session channel ADR 0301 closes, no
+   version, and the question of whose rights it reads with), and no Python in the reader's browser (Pyodide asks for
+   `wasm-unsafe-eval` and a runtime download, for little that the kit cannot do).
+
+6. **Quality is a mechanism, not a prompt** (ADR 0010). Four nets, from the cheapest:
+   - **By construction**: a report is checked against its schema when it is written, and the refusal says what to
+     correct; most of its quality is the renderer's, tested once. A page is parsed, bounded, refused when it names an
+     address outside `/libs/` or a kit version that does not exist, and warned when it writes a colour instead of a
+     variable.
+   - **The render check** (amends ADR 0301 §12): every revision of a page or a report, and every Office export a
+     model asked for, is opened before it is delivered by a headless browser (LibreOffice then Poppler for Office)
+     in a sandbox with no network, a run's pod, never the API's process. It opens it in light and dark mode, at a
+     desktop and a phone width, and records script errors, policy refusals, overflow, a chart with no mark, text
+     under the contrast budget, overlapping shapes on a slide, and three images. The findings are recorded on the
+     revision (`checks`), shown to the person, and handed back to the model, which writes again at most twice. A
+     revision that fails is delivered with its findings, never hidden.
+   - **The figures**: a report's text that states a number no dataset yields is a finding, as the gate
+     `numbers_measured` refuses one in a run.
+   - **Measured, not promised**: a corpus of real requests (S97-02), each with its inputs and its checks, scored on
+     every change of model, prompt, tool or kit: renders without finding, figures right, the kit used, a rubric. A
+     story of this stream that claims better artifacts states its score before and after. A person's report of a bad
+     artifact proposes a case for the corpus.
+
+7. **An artifact with data has a bridge to its own records, and to nothing else** (decided in principle; its own
+   record before any code, S97-09). An artifact declares a schema of records; its readers with a new role, `editor`,
+   add and change them through the console, which relays a page's request to the API (amending ADR 0301 §9): only
+   that artifact's records, validated against its schema, as the reader, rate-limited and audited. The page still
+   reaches no network, no API route and no connector. A page that reads a connector as its reader is not decided here.
+
+8. **An application is software.** Past point 7 (several related tables, a write to another system, readers outside
+   the organisation, an uptime someone answers for), the person gets a repository started from the design system's
+   starter and delivered by a software-delivery workflow onto a platform that runs applications (S97-10). Tranibor
+   keeps its output as an artifact that links to it; it does not host it.
+
+## Consequences
+
+- The page's policy gains one source in `font-src`, and the content host writes the kit's stylesheet into what it
+  serves, never into what is kept: a revision's bytes and digest do not change (S95-19's rule).
+- `content/libs/` grows by the kit (about 220 KB for React and `htm`, more with the renderer); the console's bundle
+  budget is unchanged, as for Chart.js (ADR 0301 §7).
+- The job image of point 5 is large (LibreOffice and a browser) and runs only for `make` and the render check.
+- The render check costs a sandbox per checked revision. Its time is bounded, and a deployment without the
+  `agent_sandbox` executor runs it as a Job.
+- The definitions of `write_artifact` grow; the kit's guide is a resource the model reads when it needs it, by
+  module, not text carried in every turn (the ceiling of S95-19 is measured again in S97-03).
+- `@graalsystems/react` in pages waits for the design system: a request to that repository, not a story here.
+
+## Alternatives discarded
+
+- **React only, no HTML.** React is code the model writes, as HTML is: it guarantees neither the style nor the
+  result. The report is what guarantees them; the page stays as its escape hatch.
+- **The report as a page the model writes from a template.** Its figures would still be typed, its script still the
+  model's, and it would still not run from a file.
+- **A live application per artifact** (Craft 5.2, a Streamlit or Dash server). See point 5; its authors removed it.
+- **Linking the stylesheet from `/libs/`.** It needs a source in `style-src`; writing it costs 24 KB per page and
+  changes no policy.
+- **Fonts as `data:` URLs in each page.** It works today (measured), but every page carries every weight again.
+- **Shipping `@graalsystems/react` now.** It needs the design system's Tailwind build, which is not a file a page can
+  receive.
+- **A screenshot or a PDF as the export of a page.** Point 6 opens a page in a sandbox to check it, and keeps its
+  images as evidence; a page's export stays its HTML (ADR 0301 §12).
