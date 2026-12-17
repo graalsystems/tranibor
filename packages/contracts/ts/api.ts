@@ -6105,6 +6105,8 @@ export type Org = {
   artifacts_sharing?: "all" | "not_restricted" | "off";
   /** which pages and diagrams a model wrote run in the console's frame, where the deployment declares a content origin (S95-15, ADR 0301 points 2 and 11), the organisation setting `artifacts.pages`: `not_sourced` (the default: only a version whose recorded provenance names no source outside the discussion; an output of a run counts as made from one), `all` (those made from such sources as well: a page that runs can send out what it shows) or `off` (none: an `html` artifact is a download and a `mermaid` one is text). A restricted, tainted, handed or unrecorded one runs with none of them. Read when a page's address is asked for and at every request for the page: turning it down stops an address already given. A stored value that is none of the three is `off`. */
   artifacts_pages?: "all" | "not_sourced" | "off";
+  /** whether a page a model wrote reaches the records its manifest declares, through the console's relay (S97-09e, ADR 0314 §4 and §6), the organisation setting `artifacts.records`: `off` (the default: the console refuses the page's channel, and the page's library says that records are not available here) or `on`. What `on` leaves open is ADR 0301's finding 5: a page that runs can send what it holds, its readers' records included, out through a WebRTC data channel, which no browser engine blocks yet. A page made after a restricted or file read never runs, and a reader other than its owner gets a channel only once the owner has opened that version. Read each time a page's address is asked for. A stored value that is not `on` is `off`. */
+  artifacts_records?: "on" | "off";
   /** the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins. */
   language?: "en" | "fr" | null;
   /** how often the organisation's MCP connectors are discovered again without a person, in seconds, when it chose longer than the deployment (ADR 0254 §4); null follows the deployment's `TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S`. */
@@ -6136,6 +6138,8 @@ export type OrgUpdate = {
   artifacts_sharing?: "all" | "not_restricted" | "off" | null;
   /** which pages and diagrams run in the console's frame (S95-15, ADR 0301 point 11); org_admin only (403 otherwise). Absent: unchanged; `all`, `not_sourced` or `off`: the choice; null: back to the default, `not_sourced`. Audited in `org.update`. */
   artifacts_pages?: "all" | "not_sourced" | "off" | null;
+  /** whether a page reaches its records (S97-09e, ADR 0314 §6); org_admin only (403 otherwise). Absent: unchanged; `on` or `off`: the choice; null: back to the default, `off`. Audited in `org.update`. */
+  artifacts_records?: "on" | "off" | null;
   /** the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`. */
   language?: "en" | "fr" | null;
   /** how often its MCP connectors are discovered again without a person, in seconds (ADR 0254 §4); org_admin only (403 otherwise). Shorter than the deployment's interval changes nothing: the deployment's holds. Absent: unchanged; null: back to the deployment's. Audited in `org.update`. */
@@ -9274,9 +9278,9 @@ export type ArtifactPageAddress = {
   records?: ArtifactPageRecords | null;
 };
 
-/** What the console's relay is told of the revision it frames (S97-09d, ADR 0314 §4). `open`: the console answers the page's first request for a channel, from the frame it made, with one end of a `MessageChannel`, and relays `list`, `get`, `put` and `delete` on the collections listed here, as the reader. `none`: the revision declares no records, and the page is told that records are not available here. */
+/** What the console's relay is told of the revision it frames (S97-09d, ADR 0314 §4). `open`: the console answers the page's first request for a channel, from the frame it made, with one end of a `MessageChannel`, and relays `list`, `get`, `put` and `delete` on the collections listed here, as the reader. `none`: the revision declares no records; `off`: the organisation's `artifacts.records` is off (S97-09e); `owner_not_opened`: the reader is not the owner, and the owner has not opened this version yet (S97-09e, ADR 0314 §6). In each of those the page is told that records are not available here, and why. */
 export type ArtifactPageRecords = {
-  state: "open" | "none";
+  state: "open" | "none" | "off" | "owner_not_opened";
   /** The collections THIS revision declares, the only ones relayed; the API checks each request again against the caller's own revision. */
   collections?: Array<{
     name: string;
