@@ -611,6 +611,8 @@ async def test_the_internal_api_serves_the_agent_with_its_run_token(
     client: AsyncClient, project: dict[str, Any]
 ) -> None:
     from tranibor_api.config import get_settings
+    from tranibor_api.db.models import HumanRequest
+    from tranibor_api.db.session import session_scope
     from tranibor_api.security import mint_run_token
     from tranibor_api.temporal import get_temporal
 
@@ -669,6 +671,24 @@ async def test_the_internal_api_serves_the_agent_with_its_run_token(
     )
     assert question.status_code == 202 and question.json()["request_id"]
     assert any(name == "question_asked" for _, name, _ in get_temporal().signals)
+    # LEARNING-49: the option the agent picks travels with its reason, and never one without the other.
+    recommended = await client.post(
+        f"/api/v1/internal/runs/{run_id}/question",
+        json={"text": "in euros?", "options": ["yes", "no"], "recommended": "yes", "reason": "the ledger is"},
+        headers=headers,
+    )
+    assert recommended.status_code == 202, recommended.text
+    async with session_scope(orgs="*") as session:
+        asked = await session.get(HumanRequest, recommended.json()["request_id"])
+        assert asked is not None
+        assert asked.payload["recommended"] == "yes" and asked.payload["reason"] == "the ledger is"
+    for wrong in ({"recommended": "yes"}, {"recommended": "maybe", "reason": "x"}, {"reason": "alone"}):
+        refused = await client.post(
+            f"/api/v1/internal/runs/{run_id}/question",
+            json={"text": "in euros?", "options": ["yes", "no"], **wrong},
+            headers=headers,
+        )
+        assert refused.status_code == 422, wrong
 
     anonymous = await client.get(f"/api/v1/internal/runs/{run_id}/ticket")
     assert anonymous.status_code == 401

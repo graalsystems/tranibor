@@ -507,6 +507,8 @@ export const en = {
     "It is in {state}; nothing is expected from you for now.",
   "decision.answer": "Answer",
   "decision.answerLabel": "Answer",
+  "decision.recommended": "Recommended",
+  "decision.recommendedWhy": "Why:",
   "decision.answerPlaceholder": "Your answer…",
   "decision.approve": "Approve",
   "decision.sendBackReason": "Reason for sending back",

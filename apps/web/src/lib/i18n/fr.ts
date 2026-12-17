@@ -476,6 +476,8 @@ export const fr: Messages = {
     "Il est dans l'état {state} ; rien n'est attendu de vous pour l'instant.", // lang: fr-ok
   "decision.answer": "Répondre", // lang: fr-ok
   "decision.answerLabel": "Réponse", // lang: fr-ok
+  "decision.recommended": "Recommandée", // lang: fr-ok
+  "decision.recommendedWhy": "Pourquoi :", // lang: fr-ok
   "decision.answerPlaceholder": "Votre réponse…", // lang: fr-ok
   "decision.approve": "Approuver", // lang: fr-ok
   "decision.sendBackReason": "Motif du renvoi", // lang: fr-ok
