@@ -60,6 +60,8 @@ ALLOWED_SOURCES = frozenset(
         "test_network_policy_api",
         "test_org_slug_aliases",
         "test_outbound_proxy",
+        # S97-09b: the records tests reuse the sharing tests' people and fixtures.
+        "test_person_artifacts_sharing",
         "test_plugin_installer",
         "test_plugin_servers",
         "test_plugin_sources",
