@@ -238,6 +238,8 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         "services/make_jobs.py": frozenset(
             {"ArtifactRefusedError", "checked_revision", "revision_before", "write_revision"}
         ),
+        # S97-10: the link to an application a person keeps, written once its proposal is confirmed
+        "services/conversation_applications.py": frozenset({"write_revision"}),
         "services/conversations.py": frozenset({"erase_of_conversation"}),
         # S95-16: the search's own door, and no other read of a head
         "services/global_search.py": frozenset({"search_heads"}),
