@@ -3357,7 +3357,7 @@ paths:
         - { name: work_item, in: query, schema: { type: string, minLength: 1, maxLength: 128 }, description: "only the lines of this work item (its id)" }
         - { name: assistant, in: query, schema: { type: string, minLength: 1, maxLength: 64 }, description: "only the lines of this assistant installation (its id; ADR 0141 §1): its conversations' turns and its tasks" }
       responses:
-        "200": { description: "Cost report as CSV. Columns, by position: the grouping key, cout_usd, cout_eur, tokens_in, tokens_out, tokens_caches (the cache reads), runs, then tokens_cache_write (S4-13, appended last so a consumer that reads by position keeps working). The total line leaves the runs cell empty.", content: { text/csv: { schema: { type: string } } } }
+        "200": { description: "Cost report as CSV. Columns, by position: the grouping key, cost_usd, cost_eur, tokens_in, tokens_out, tokens_cached (the cache reads), runs, then tokens_cache_write (S4-13, appended last so a consumer that reads by position keeps working), imported_usd (ADR 0216), then cost_<currency> when the organisation declared a display currency (ADR 0214). The total line leaves the runs cell empty; a daily_budget_usd line follows it when a budget is set. The file is named costs-<project or organisation>-<grouping>-<yyyymmdd>.csv. Up to 0.32.9 the header named cost_usd, cost_eur, tokens_cached and daily_budget_usd in French (#1601).", content: { text/csv: { schema: { type: string } } } }
   /projects/{id}/metrics/cross-backend:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -3450,7 +3450,7 @@ paths:
         - { name: work_item, in: query, schema: { type: string, minLength: 1, maxLength: 128 }, description: "only the lines of this work item (its id)" }
         - { name: assistant, in: query, schema: { type: string, minLength: 1, maxLength: 64 }, description: "only the lines of this assistant installation (its id; ADR 0141 §1): its conversations' turns and its tasks" }
       responses:
-        "200": { description: "Cost report as CSV. Columns, by position: the grouping key, cout_usd, cout_eur, tokens_in, tokens_out, tokens_caches (the cache reads), runs, then tokens_cache_write (S4-13, appended last so a consumer that reads by position keeps working). The total line leaves the runs cell empty.", content: { text/csv: { schema: { type: string } } } }
+        "200": { description: "Cost report as CSV. Columns, by position: the grouping key, cost_usd, cost_eur, tokens_in, tokens_out, tokens_cached (the cache reads), runs, then tokens_cache_write (S4-13, appended last so a consumer that reads by position keeps working), imported_usd (ADR 0216), then cost_<currency> when the organisation declared a display currency (ADR 0214). The total line leaves the runs cell empty; a daily_budget_usd line follows it when a budget is set. The file is named costs-<project or organisation>-<grouping>-<yyyymmdd>.csv. Up to 0.32.9 the header named cost_usd, cost_eur, tokens_cached and daily_budget_usd in French (#1601).", content: { text/csv: { schema: { type: string } } } }
   /orgs/{org}/egress:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     get:

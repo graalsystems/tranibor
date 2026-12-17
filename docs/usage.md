@@ -4847,7 +4847,7 @@ installation's id) narrows it to that assistant's conversation turns and tasks, 
 names each installation by its slug, `—` for what no assistant spent. The report's `total` carries
 `tokens_in`, `tokens_out`, `tokens_cached` (cache reads) and `tokens_cache_write` next to the money; the CSV
 export carries the write count as its eighth column, then `imported_usd` (what an imported demonstration
-history put in the line, already inside `cout_usd`; ADR 0216), then the declared currency's column when
+history put in the line, already inside `cost_usd`; ADR 0216), then the declared currency's column when
 there is one.
 
 ```bash

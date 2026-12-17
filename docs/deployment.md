@@ -3365,6 +3365,25 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
+## Upgrading past 0.32.9: the cost export's CSV names its columns in English
+
+(#1601.) The spend report's CSV export (`GET /projects/{id}/costs.csv`, `GET /orgs/{org}/costs.csv`, the
+**Export CSV** button of the spend pages) wrote four French names. They are now English, at the same
+position:
+
+| Up to 0.32.9 | After |
+| --- | --- |
+| `cout_usd` | `cost_usd` |
+| `cout_eur` | `cost_eur` |
+| `tokens_caches` | `tokens_cached` |
+| `budget_quotidien_usd` (the budget line) | `daily_budget_usd` |
+| file `couts-<org>-<grouping>-<date>.csv` | file `costs-<org>-<grouping>-<date>.csv` |
+
+A spreadsheet, a script or an invoice template that reads the export **by column name** or looks for the
+budget line by its label must read the new names; one that reads by position is unaffected. The other
+columns (`tokens_in`, `tokens_out`, `runs`, `tokens_cache_write`, `imported_usd`, `cost_<currency>`) do not
+change.
+
 ## Upgrading past 0.32.9: `docker compose up` pulls the runner of its own release
 
 (#2086.) The default `TRANIBOR_RUNNER_VERSION` of `compose.yaml` and `.env.example` is now the repository's version,
@@ -5935,7 +5954,8 @@ Names that are recorded, persisted or wired, so they were not renamed here.
   an edition's SAML protocol calls. It is not an alias (it has no English name yet) and no window
   covers it: its name and keywords stay French until choregos-ee and the core rename it together
   (#1411).
-- The CSV header `budget_quotidien_usd` of the cost export.
+- The CSV header `budget_quotidien_usd` of the cost export, kept until 0.32.9 and renamed
+  `daily_budget_usd` after it with the rest of the header (#1601).
 
 #### Kept on purpose (S45-17)
 

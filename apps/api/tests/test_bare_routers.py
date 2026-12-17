@@ -342,16 +342,16 @@ async def test_the_csv_carries_the_total_the_budget_and_the_bom_for_excel(
     await _spends(client, project)
     response = await client.get(f"/api/v1/projects/{project['id']}/costs.csv", params={"group_by": "kind"})
     assert response.status_code == 200 and response.headers["content-type"].startswith("text/csv")
-    assert 'filename="couts-billing-api-kind-' in response.headers["content-disposition"]
+    assert 'filename="costs-billing-api-kind-' in response.headers["content-disposition"]
     text = response.text
     assert text.startswith("\ufeff"), "the BOM, so that Excel reads the accents"
     header = text.lstrip("\ufeff").splitlines()[0]
     assert (
         header
-        == "kind;cout_usd;cout_eur;tokens_in;tokens_out;tokens_caches;runs;tokens_cache_write;imported_usd"
+        == "kind;cost_usd;cost_eur;tokens_in;tokens_out;tokens_cached;runs;tokens_cache_write;imported_usd"
     )
     assert any(line.startswith("total;") for line in text.splitlines())
-    assert any(line.startswith("budget_quotidien_usd;") for line in text.splitlines())
+    assert any(line.startswith("daily_budget_usd;") for line in text.splitlines())
 
 
 async def test_the_costs_of_an_organisation_read_per_project(

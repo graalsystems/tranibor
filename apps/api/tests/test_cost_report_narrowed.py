@@ -269,7 +269,7 @@ async def test_the_csv_names_runs_too(
 ) -> None:
     response = await client.get(_url("org", project, csv=True), params={"group_by": "run"})
     lines = response.text.lstrip("﻿").splitlines()
-    assert lines[0].startswith("run;cout_usd;"), lines[0]
+    assert lines[0].startswith("run;cost_usd;"), lines[0]
     assert "A-1 · implement #2;4.000000;2.000000;400;40;10;1;0;0.000000" in lines, lines
 
 
@@ -327,7 +327,7 @@ async def test_the_csv_follows_the_assistant_filter_and_grouping(
         response = await client.get(_url(scope, project, csv=True), params=params)
         assert response.status_code == 200, response.text
         lines = response.text.lstrip("﻿").splitlines()
-        assert lines[0].startswith("assistant;cout_usd;"), lines[0]
+        assert lines[0].startswith("assistant;cost_usd;"), lines[0]
         assert "support;128.000000;64.000000;12800;1280;5000;1;0;0.000000" in lines, lines
         assert not any(line.startswith(("investor;", "—;")) for line in lines), lines
         assert "total;128.000000;64.000000;12800;1280;5000;;0;0.000000" in lines, lines
