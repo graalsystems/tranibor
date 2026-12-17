@@ -15,7 +15,7 @@ import { useMessages } from "@/lib/i18n";
 
 /**
  * The frame of the pages a person reaches signed out (`/login`, `/auth/owner`, `/pair`): no console shell, the
- * same layout as the sign-in of the graal data console. A soft colour wash with a grain on the whole window
+ * same layout as the sign-in of a companion data console. A soft colour wash with a grain on the whole window
  * (`.aurora`, `.grain`), a narrow centred column with the deployment's brand (its logo and name, from the
  * served theme) and the product's line, then the page's own card (`SignInCard`); a footer bar at the bottom
  * with the theme's own footer sentence, the version when the API says it, and the attribution line, which a

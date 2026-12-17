@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 /**
- * The sign-in asks for the organisation, then goes to its identity provider: the flow of the graal data
+ * The sign-in asks for the organisation, then goes to its identity provider: the flow of a companion data
  * console's sign-in. An address typed in the same field still routes by its domain (ADR 0108); an empty field
  * is the instance's provider. The organisation typed is remembered, and the session opens on it once signed in
  * when the person is one of its members.

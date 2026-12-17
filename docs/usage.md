@@ -1566,6 +1566,12 @@ Agents get their platform tools over MCP on localhost — `report_finding`, `ask
 `request_scope_change` — and, if the deployment declares one, the **tool catalogue**: third
 party APIs and MCP servers the platform calls *for* them.
 
+A question that offers options names the one the agent would pick (`recommended`, word for word
+one of the options) and why (`reason`), in `ask_human` as in the `questions` of its result. The
+console lists the options one per line, marks the recommended one and shows its reason under it;
+the person still picks and sends the answer. `ask_human` refuses a choice without them. A result
+that lacks them is asked again while the run has repairs left, then kept as it is.
+
 What a project has to say, in its own configuration:
 
 ```yaml
