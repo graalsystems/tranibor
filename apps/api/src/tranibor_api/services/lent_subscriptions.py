@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final, cast
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core.account_check import merged_windows, state_now
 from tranibor_core.lent_choice import ON_STOP, ORGANISATION, PROJECTS, SERVES, LentChoice, OnStop, Serves
@@ -45,6 +45,7 @@ from tranibor_core.subscription_usage import WINDOWS, windows_of
 from ..audit import record
 from ..config import get_settings
 from ..db.models import CostLedger, LentAccount, Organization, PolicyDef, Project, Run
+from ..db.session import name_the_user
 from ..errors import ApiError, conflict, not_found, unprocessable
 from ..rbac import Permission, Principal
 from ..secret_store import (
@@ -485,12 +486,10 @@ async def withdraw_on_leaving(
     with `reason`, by `by` (None: the system). Whether the deployment serves lending or not, as `withdraw`.
     Returns the providers withdrawn."""
     store = get_secret_store()
-    chosen = await _accounts(session, org_id, user_id)
+    await _forget_choices(session, org_id, user_id)
     withdrawn: list[str] = []
     for provider in PROVIDERS:
         removed = await store.delete(session, org_id, lent_subscription_name(user_id, provider))
-        if (row := chosen.get(provider)) is not None:
-            await session.delete(row)
         if not removed:
             continue
         withdrawn.append(provider)
@@ -505,6 +504,23 @@ async def withdraw_on_leaving(
             reason=reason,
         )
     return withdrawn
+
+
+async def _forget_choices(session: AsyncSession, org_id: str, user_id: str) -> None:
+    """Delete what `user_id` chose in this organisation. `lent_accounts` is under an owner-only policy (the
+    person or the platform scope): an administrator's transaction sees no row of another person's, so for the
+    length of the delete it names the leaver, then names again whom it named before (#3174)."""
+    before = None
+    if not get_settings().is_sqlite:
+        before = (await session.execute(text("SELECT current_setting('app.current_user', true)"))).scalar()
+    await name_the_user(session, user_id)
+    try:
+        for row in (await _accounts(session, org_id, user_id)).values():
+            await session.delete(row)
+        # Flushed while the leaver is named: after, the DELETE would match no row under the policy.
+        await session.flush()
+    finally:
+        await name_the_user(session, before or None)
 
 
 async def lent_choices(session: AsyncSession, org_id: str, user_id: str | None) -> dict[str, LentChoice]:
