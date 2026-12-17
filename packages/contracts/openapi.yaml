@@ -1087,6 +1087,16 @@ paths:
     post:
       tags: [connectors]
       operationId: discoverConnectorOperations
+      parameters:
+        - name: remove_unlisted
+          in: query
+          required: false
+          description: >-
+            On a connector discovered as a person (no identity of its own), the listing is that person's view and
+            deletes nothing (ADR 0288). `true` says it is the server's whole list: what it does not show is
+            deleted, as for a connector with its own identity, and audited as asked. 422 on a connector that
+            declares `lists_per_person` (ADR 0285).
+          schema: { type: boolean, default: false }
       description: >-
         Ask the MCP server for its tools and derive the diff — a new tool starts closed (forbidden), a drifting schema
         closes the operation again, a removed tool disappears (ADR 0034). A connector that goes through the

@@ -5316,6 +5316,14 @@ stories:
     size: M
     depends_on: [S63-144]
     notes: "Three readers of a discussion (`search_code`, `list_code`, `read_code`) through the project's `scm` connector; the MCP door does not announce them."
+  - id: S63-146
+    title: "contract(api), fix(api): a discovery made as a person removes what the server stopped listing when asked to"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-132]
+    notes: "Amends ADR 0288 (§4). `remove_unlisted` on `discoverConnectorOperations`; refused on a connector that declares `lists_per_person`."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64
