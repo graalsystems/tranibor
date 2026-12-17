@@ -163,7 +163,7 @@ calls to an in-cluster Firecrawl. A deployment that wants their traffic through 
 `python -m tranibor_api.relay` (the API image, its own Deployment, one per organisation), and points them at it:
 
 - environment: `TRANIBOR_RELAY_ORG` (the organisation's slug), `TRANIBOR_RELAY_API_URL` (e.g.
-  `http://tranibor-api:8000/api/v1`: the Service, not a public hostname of the API, where the route the
+  `http://tranibor-api:8001/api/v1`, the run's API port, which the chart sets for you: the Service, not a public hostname of the API, where the route the
   relay reads may be refused, see [the run's API and the run door](deployment.md#the-runs-api-and-the-run-door)),
   `TRANIBOR_RELAY_API_TOKEN` (printed by
   `python -m tranibor_api.relay mint --org <slug> --days N`, run where `TRANIBOR_RUN_TOKEN_PRIVATE_KEY` is set;
