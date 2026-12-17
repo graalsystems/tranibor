@@ -360,16 +360,24 @@ async def deliver(
 ) -> None:
     """The `conversation` delivery of a make, from its `made` output; raises `NotYetError` while it waits for
     its render checks, `LookupError("not_configured")` when its discussion is gone or is not the person's.
-    Replayed, it writes nothing twice: where it stands is kept in the work item (`make_delivery`)."""
+    Replayed, it writes nothing twice: where it stands is kept in the work item (`make_delivery`, by version
+    of `made`)."""
     task = (item.documents or {}).get("task") or {}
     conversation_id = task.get("conversation_id") if isinstance(task, dict) else None
     record = await session.get(AgentSessionRecord, str(conversation_id)) if conversation_id else None
     if record is None or not _conversation_of(record, user, row):
         raise LookupError("not_configured")
-    state = dict((item.documents or {}).get(DELIVERY) or {})
+    # Where the delivery of THIS `made` stands: a step run again writes its next version, delivered apart.
+    key = f"{made.name}@{made.version}"
+
+    def kept(state: dict[str, Any]) -> None:
+        stands = dict((item.documents or {}).get(DELIVERY) or {})
+        item.documents = {**(item.documents or {}), DELIVERY: {**stands, key: state}}
+
+    state = dict(((item.documents or {}).get(DELIVERY) or {}).get(key) or {})
     if not state.get("written"):
         state = await _write(session, record, user, item, made)
-        item.documents = {**(item.documents or {}), DELIVERY: state}
+        kept(state)
         await session.flush()
         if state["revisions"]:
             raise NotYetError  # committed first, so that a check's pod finds its revision
@@ -382,7 +390,7 @@ async def deliver(
         for revision in revisions:
             await render_checks.launch(session, revision, user.id)
         state["launched"] = utcnow().isoformat()
-        item.documents = {**(item.documents or {}), DELIVERY: state}
+        kept(state)
         await session.flush()
     running = [r for r in revisions if (r.checks or {}).get("status") == render_checks.RUNNING]
     if running:

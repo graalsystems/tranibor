@@ -138,7 +138,9 @@ async def _handed(item_id: str) -> dict[str, bytes]:
         }
 
 
-async def _job(item_id: str, files: dict[str, tuple[str, bytes]], *, error: str | None = None) -> str:
+async def _job(
+    item_id: str, files: dict[str, tuple[str, bytes]], *, error: str | None = None, attempt: int = 1
+) -> str:
     """What the job step leaves, as the runner records it: a run in the `make` image, each file of `out/`
     stored under its name, and the `made` document the command wrote."""
     from tranibor_api.db.models import Project, Run, WorkItem
@@ -153,7 +155,7 @@ async def _job(item_id: str, files: dict[str, tuple[str, bytes]], *, error: str 
         project = await session.get(Project, item.project_id)
         assert project is not None
         run = Run(
-            id=f"run-make-{item_id[-12:]}",
+            id=f"run-make-{attempt}-{item_id[-12:]}",
             work_item_id=item.id,
             project_id=item.project_id,
             stage_role="make",
@@ -453,6 +455,23 @@ async def test_what_a_make_made_is_checked_before_the_discussion_is_told_and_kee
     )
     assert handed.digest == artifact_digest(WORKBOOK)
     assert page.digest == artifact_digest(PAGE), "the recipe is outside the revision's digest"
+
+
+async def test_a_step_run_again_is_delivered_on_its_own(
+    client: AsyncClient, org: str, plugins: Path, upstream: Upstream, checker: FakeRenderChecker
+) -> None:
+    await _house(client)
+    conversation = await _conversation(client)
+    item = await _started(client, conversation)
+    await _job(item.id, {}, error="NameError: name 'pd' is not defined")
+    assert await _deliver() == 1
+    await _job(item.id, {"totals.html": ("html", PAGE)}, attempt=2)
+    await _deliver()
+    assert await _deliver() == 1, "the second `made` is written, checked and told, apart from the first"
+    assert set(await _revisions(conversation)) == {"totals.html"}
+    ended = [m for m in await _messages(conversation) if str(m["content"]).startswith("The make task ended")]
+    assert len(ended) == 2 and "It made nothing" in ended[0]["content"]
+    assert "totals.html" in ended[1]["content"]
 
 
 async def test_an_office_file_a_make_wrote_is_handed_to_the_check_as_it_is(
