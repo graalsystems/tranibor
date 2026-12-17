@@ -68,7 +68,6 @@ WEBHOOK_SOURCES = (
     "azure-devops",
     "servicenow",
     "gitlab",
-    "argocd",
     "tekton",
     "alertmanager",
     "jenkins",

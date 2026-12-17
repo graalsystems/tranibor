@@ -467,7 +467,7 @@
         "production": {
           "type": "boolean",
           "default": false,
-          "description": "A production state: it can only be reached by a governed action with an `approval` (ADR 0302) or `via: release_train` (before #175: the name's `deployed_prod` prefix)."
+          "description": "A production state: it can only be reached by a governed action with an `approval` (ADR 0302; before #175: the name's `deployed_prod` prefix)."
         }
       }
     },
@@ -475,7 +475,8 @@
       "type": "object",
       "required": [
         "from",
-        "to"
+        "to",
+        "by"
       ],
       "additionalProperties": false,
       "properties": {
@@ -491,28 +492,6 @@
         },
         "by": {
           "$ref": "#/$defs/identifier"
-        },
-        "via": {
-          "const": "release_train"
-        },
-        "train": {
-          "type": "object",
-          "required": [
-            "env"
-          ],
-          "additionalProperties": false,
-          "properties": {
-            "env": {
-              "type": "string"
-            },
-            "approval": {
-              "$ref": "#/$defs/identifier"
-            },
-            "auto_sync": {
-              "type": "boolean",
-              "default": false
-            }
-          }
         },
         "gates": {
           "type": "array",
@@ -665,30 +644,7 @@
           "$ref": "#/$defs/spawn",
           "description": "a fan-out (ADR 0057): one child work item per element of a list, the transition passes once every child is settled"
         }
-      },
-      "oneOf": [
-        {
-          "required": [
-            "by"
-          ],
-          "not": {
-            "required": [
-              "via"
-            ]
-          }
-        },
-        {
-          "required": [
-            "via",
-            "train"
-          ],
-          "not": {
-            "required": [
-              "by"
-            ]
-          }
-        }
-      ]
+      }
     },
     "publication": {
       "type": "object",

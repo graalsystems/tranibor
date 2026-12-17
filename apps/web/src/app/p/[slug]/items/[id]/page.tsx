@@ -377,6 +377,8 @@ export default function WorkItemPage({
             body={data.body_snapshot}
             fields={data.fields}
             titles={fieldTitles(workflow.data?.json?.metadata?.inputs)}
+            slug={slug}
+            self={data.tracker_key}
           />
         </div>
         <Card
@@ -491,6 +493,7 @@ export default function WorkItemPage({
             slug={slug}
             itemId={id}
             decisionAnchor={data.pending_request ? "decision" : undefined}
+            responsible={data.responsible}
             onDecided={() => {
               void queryClient.invalidateQueries({ queryKey: ["journey", id] });
               void queryClient.invalidateQueries({ queryKey: ["item", id] });

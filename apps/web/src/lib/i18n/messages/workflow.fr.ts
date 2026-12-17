@@ -37,6 +37,8 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.actor.agentPlaybook": "agent (playbook), rôle {role}", // lang: fr-ok
   "workflow.actor.humanWithin": "membres de @{group}, sous {hours} h", // lang: fr-ok
   "workflow.actor.human": "membres de @{group}", // lang: fr-ok
+  "workflow.actor.humanUserFirst": "{user}, puis les membres de @{group}", // lang: fr-ok
+  "workflow.actor.responsible": "le responsable du dossier", // lang: fr-ok
   "workflow.actor.jobOn": "traitement {role} sur {image}", // lang: fr-ok
   "workflow.actor.job": "traitement {role}", // lang: fr-ok
   "workflow.actor.system": "la plateforme", // lang: fr-ok
@@ -547,8 +549,7 @@ export const workflow: Record<keyof typeof english, string> = {
     "La personne qui l'a proposée, ou qui possède l'agent qui l'a fait, ne peut pas décider.", // lang: fr-ok
   "workflow.action.agentReadsReason": "L'agent qui a proposé cet appel lit votre raison, et peut proposer à nouveau.", // lang: fr-ok
   "workflow.action.approveWithChanges": "Approuver avec des modifications", // lang: fr-ok
-  "workflow.action.changedArguments": "Les arguments de l'appel, tels qu'ils seront exécutés (JSON)", // lang: fr-ok
-  "workflow.action.notAnObject": "Écrivez un objet JSON.", // lang: fr-ok
+  "workflow.action.changedArguments": "Les arguments de l'appel, tels qu'ils partiront", // lang: fr-ok
   "workflow.action.secondPerson": "Votre approbation compte une fois : une autre personne doit confirmer l'appel modifié avant qu'il ne s'exécute.", // lang: fr-ok
   "workflow.action.approveChanged": "Approuver l'appel modifié", // lang: fr-ok
   "workflow.action.cancelChanges": "Garder l'appel tel que proposé", // lang: fr-ok
@@ -590,8 +591,7 @@ export const workflow: Record<keyof typeof english, string> = {
     "L'action échoue, et ce qu'elle avait fait avant est annulé.", // lang: fr-ok
   "workflow.settle.note": "Ce que vous avez vérifié, et où (obligatoire)", // lang: fr-ok
   "workflow.settle.result":
-    "Ce que l'écriture a renvoyé, tel que vous l'y avez lu (facultatif, un objet JSON) : les effets suivants peuvent le citer", // lang: fr-ok
-  "workflow.settle.notJson": "Pas un objet JSON.", // lang: fr-ok
+    "Ce que l'écriture a renvoyé, tel que vous l'avez lu (facultatif) : les effets suivants peuvent le citer", // lang: fr-ok
   "workflow.settle.record": "Consigner mon constat", // lang: fr-ok
   "workflow.settle.stepUp":
     "Demande une connexion récente (dans les {minutes} dernières minutes), comme pour approuver.", // lang: fr-ok
@@ -670,7 +670,6 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.stepPanel.goToDecision": "Aller à la décision", // lang: fr-ok
   "workflow.stepPanel.decideHere": "Décider ici", // lang: fr-ok
   "workflow.stepPanel.by": " par {who}", // lang: fr-ok
-  "workflow.stepPanel.openTrains": "Ouvrir les trains de livraison →", // lang: fr-ok
   "workflow.stepPanel.openAction": "Ouvrir l'action gouvernée →", // lang: fr-ok
   "workflow.map.kindAgent": "agent", // lang: fr-ok
   "workflow.map.kindHuman": "humain", // lang: fr-ok

@@ -84,9 +84,9 @@ def test_what_the_platform_does_is_required_by_the_effect_not_by_the_name() -> N
     assert "opens the pull request" in reasons["scm"]
 
 
-def test_a_workflow_that_takes_a_train_still_requires_a_cd() -> None:
-    reasons = {
-        e.capability: " ".join(e.reasons)
-        for e in requirements([parse_workflow(train_template("default-simple"), strict=False)[0]])
+def test_a_stored_workflow_that_took_a_train_requires_no_cd() -> None:
+    """Its work goes to a person at that step (ADR 0302): no connector would change that."""
+    stored, _ = parse_workflow(train_template("default-simple"), strict=False)
+    assert [t for t in stored.transitions if t.via] and "cd" not in {
+        e.capability for e in requirements([stored])
     }
-    assert "deployed_prod is production" in reasons["cd"]

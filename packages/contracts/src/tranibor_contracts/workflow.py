@@ -385,6 +385,8 @@ class GateSpec(Strict):
 
 
 class TrainSpec(Strict):
+    """Where a stored `via: release_train` transition deployed (see `Transition.via`): read, never written."""
+
     env: str
     approval: Identifier | None = None
     auto_sync: bool = False
@@ -567,6 +569,9 @@ class Transition(Strict):
     from_: str = Field(alias="from")
     to: Identifier
     by: Identifier | None = None
+    #: The release train left the contract (ADR 0302, S58-30c): `workflow.schema.json` has neither field, and
+    #: no version that carries one is published. They are read here because a version already stored is never
+    #: rewritten, and a running work item's Temporal history carries its definition (`recorded.py`).
     via: Literal["release_train"] | None = None
     train: TrainSpec | None = None
     gates: list[GateSpec] = Field(default_factory=list)
@@ -636,7 +641,7 @@ class Transition(Strict):
             if self.train is None:
                 raise ValueError("a `via: release_train` transition needs `train: { env: … }`")
         elif self.by is None:
-            raise ValueError("a transition needs `by: <actor>` or `via: release_train`")
+            raise ValueError("a transition needs `by: <actor>`")
         return self
 
     @property

@@ -3,10 +3,10 @@
 The README is the first page a visitor reads, and GitHub reads its community files (code of
 conduct, issue forms) to say whether a project takes contributions. Until 2026-12-17 the README sent
 readers to the repository's About panel for the website, whose address (GitHub Pages, switched off by
-ADR 0229) answered 404, and the repository had neither a code of conduct nor issue forms. These
-tests turn red if a page points back at the switched-off address, if the README stops linking the
-published documentation or the comparison, or if the community files go or name another contact
-than the publishing identity's.
+ADR 0229) answered 404, it named no first contribution, and the repository had neither a code of
+conduct nor issue forms. These tests turn red if the README points back at the switched-off address,
+stops linking the published documentation, the comparison, the good first issues or the plugins
+repository, or if the community files go or name another contact than the publishing identity's.
 """
 
 from __future__ import annotations
@@ -31,17 +31,17 @@ def test_the_readme_links_the_published_documentation_not_the_switched_off_pages
     assert "About panel" not in README, "the About panel's link is a setting, outside the repository"
 
 
-def test_the_readme_opens_on_what_tranibor_is_for_then_links_what_a_visitor_looks_for() -> None:
-    top = README.split("\n## ", 1)[0]
-    for link in (
-        "(#quick-start)",
-        "(docs/positioning.md)",
-        f"({IDENTITY['plugin_repository']})",
-        "(LICENSE)",
+def test_the_readme_links_what_a_visitor_looks_for() -> None:
+    for target in (
+        "#-quick-start",
+        "docs/positioning.md",
+        IDENTITY["plugin_repository"],
+        "LICENSE",
+        "label%3A%22good+first+issue%22",
     ):
-        assert link in top, f"the top of the README lost {link}"
-    assert "\n## Why Tranibor\n" in README
-    assert "\n## Quick start\n" in README, "the top links #quick-start"
+        assert target in README, f"the README lost its link to {target}"
+    assert "\n## 🚀 Quick start\n" in README, "the top links #-quick-start"
+    assert "Why Tranibor" in README
 
 
 def test_the_code_of_conduct_is_there_and_names_the_publishing_identitys_contact() -> None:

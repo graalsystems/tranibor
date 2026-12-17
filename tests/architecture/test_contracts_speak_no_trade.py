@@ -26,11 +26,10 @@ Vendor names (`github`, `gitlab`, `tekton`) are left out: the ADR classes them (
 linked account names, not a trade. So are `diff` (an output type, a diff of any text), `review` and
 `release` (an agent's release), which the inventory keeps.
 
-A node of the REST contract marked `x-plugin: <plugin>` is a plugin's (ADR 0181 point 5): the release
-train's operations and components, `getRunDiff`, `getProjectDora` and `DoraReport`, and the fields
-`has_release_train` and `trains_pending`, which the core serves for the `software-delivery` plugin until
-round D moves their code. They are outside the core's frozen REST set, so the guard reads neither the
-node nor the key that holds it; `test_plugin_operations.py` says which nodes carry the mark.
+A node of the REST contract marked `x-plugin: <plugin>` is a plugin's (ADR 0181 point 5): `getRunDiff`,
+`getProjectDora` and `DoraReport`, for the `software-delivery` plugin. They are outside the core's frozen
+REST set, so the guard reads neither the node nor the key that holds it;
+`test_plugin_operations.py` says which nodes carry the mark.
 
 The allowlist is a ratchet, checked both ways and counted: a file may hold a term exactly as many times as
 `ALLOWED` says. A count that grows is refused: name the concept neutrally, or, when it is the plugin's,
@@ -146,7 +145,7 @@ ALLOWED: dict[str, dict[str, int]] = {
         "repository": 7,
     },
     "packages/contracts/schemas/template.schema.json": {"repo": 1},
-    "packages/contracts/schemas/workflow.schema.json": {"pull_request": 1, "release_train": 1, "train": 2},
+    "packages/contracts/schemas/workflow.schema.json": {"pull_request": 1},
     "packages/contracts/src/tranibor_contracts/__init__.py": {"pull_request": 2},
     "packages/contracts/src/tranibor_contracts/workflow.py": {
         "pr": 9,

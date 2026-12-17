@@ -167,7 +167,9 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // serves, the organisation's switch for it and their English and French messages. No new dependency.
 // 2026-12-16 (S56-06): 4240 -> 4280 kB. 4262 measured on the merge with main: a project's triggers and start rules in
 // forms instead of JSON (two forms, the try by hand, their English and French messages). No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4280);
+// 2026-12-16 (S56-07): 4280 -> 4310 kB. 4283 measured: an approval condition, a memory profile, a stated result, an
+// approver's changes and a candidate's checks in fields instead of JSON, with their messages. No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4310);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

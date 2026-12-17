@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.32.8
+  version: 0.32.10
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -23,7 +23,6 @@ tags:
   - { name: models }
   - { name: work-items }
   - { name: runs }
-  - { name: trains, x-plugin: software-delivery }
   - { name: findings }
   - { name: memory }
   - { name: costs }
@@ -2138,7 +2137,7 @@ paths:
       description: >-
         One entry per event of a verified delivery that reached this project (S42-06f): what it was,
         and what the platform did with it (created or started a work item, signalled its workflow,
-        boarded a train, updated its labels) or why it did nothing. A delivery that names no project,
+        updated its labels) or why it did nothing. A delivery that names no project,
         fails its signature or repeats one already seen is not listed. Never a payload, a header, a
         comment or an email: a summary built from typed fields.
       parameters:
@@ -2916,77 +2915,6 @@ paths:
       operationId: getRunDiff
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/DiffSummary" } } } }
-  /projects/{id}/releases:
-    x-plugin: software-delivery
-    parameters: [{ $ref: "#/components/parameters/Id" }]
-    get:
-      tags: [trains]
-      operationId: listReleases
-      parameters:
-        - { name: env, in: query, schema: { type: string } }
-        - { $ref: "#/components/parameters/Cursor" }
-        - { $ref: "#/components/parameters/Limit" }
-      responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ReleasePage" } } } }
-  /releases/{id}:
-    x-plugin: software-delivery
-    parameters: [{ $ref: "#/components/parameters/Id" }]
-    get:
-      tags: [trains]
-      operationId: getRelease
-      responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Release" } } } }
-        "404": { $ref: "#/components/responses/NotFound" }
-  /projects/{id}/trains/{env}:
-    x-plugin: software-delivery
-    parameters: [{ $ref: "#/components/parameters/Id" }, { $ref: "#/components/parameters/Env" }]
-    get:
-      tags: [trains]
-      operationId: getTrainStatus
-      responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/TrainStatus" } } } }
-  /projects/{id}/trains/{env}/depart:
-    x-plugin: software-delivery
-    parameters: [{ $ref: "#/components/parameters/Id" }, { $ref: "#/components/parameters/Env" }]
-    post:
-      tags: [trains]
-      operationId: departTrain
-      responses: { "202": { description: Departure requested }, "409": { $ref: "#/components/responses/Conflict" } }
-  /projects/{id}/trains/{env}/freeze:
-    x-plugin: software-delivery
-    parameters: [{ $ref: "#/components/parameters/Id" }, { $ref: "#/components/parameters/Env" }]
-    post:
-      tags: [trains]
-      operationId: freezeTrain
-      requestBody:
-        required: true
-        content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string, minLength: 3 } } } } }
-      responses: { "202": { description: Freeze requested } }
-  /projects/{id}/trains/{env}/unfreeze:
-    x-plugin: software-delivery
-    parameters: [{ $ref: "#/components/parameters/Id" }, { $ref: "#/components/parameters/Env" }]
-    post:
-      tags: [trains]
-      operationId: unfreezeTrain
-      responses: { "202": { description: Unfreeze requested } }
-  /releases/{id}/approve:
-    x-plugin: software-delivery
-    parameters: [{ $ref: "#/components/parameters/Id" }]
-    post:
-      tags: [trains]
-      operationId: approveRelease
-      requestBody:
-        content: { application/json: { schema: { type: object, properties: { note: { type: string } } } } }
-      responses: { "202": { description: Approval passed on }, "403": { $ref: "#/components/responses/Forbidden" } }
-  /releases/{id}/abort:
-    x-plugin: software-delivery
-    parameters: [{ $ref: "#/components/parameters/Id" }]
-    post:
-      tags: [trains]
-      operationId: abortRelease
-      requestBody:
-        content: { application/json: { schema: { type: object, properties: { reason: { type: string } } } } }
-      responses: { "202": { description: Abort passed on } }
   /projects/{id}/notice-options:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -5436,6 +5364,20 @@ paths:
       description: "The caller withdraws the subscription they lent for this provider, at once (ADR 0297 §3): no later run starts on it. A person's session only; no fresh authentication, since withdrawing reveals nothing. It works where the deployment no longer serves lending too: what is sealed stays its owner's to take back. 404 when nothing is lent and for an organisation the caller is not a member of."
       responses:
         "204": { description: Withdrawn }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/lent-subscriptions/{provider}/check:
+    parameters:
+      - { name: provider, in: path, required: true, schema: { type: string, pattern: "^[a-z][a-z0-9-]{0,62}$" }, description: "the provider whose subscription is checked; today `anthropic`" }
+      - { name: org, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 63 }, description: "the slug of an organisation the caller is a member of" }
+    post:
+      tags: [session]
+      operationId: checkMyLentSubscription
+      description: "The caller asks whether the subscription they lent still answers (ADR 0306): the vendor's own CLI is given one short prompt, on its smallest model, in a runner of the platform. It answers at once, with `check.state: running`; the list says how it ended, and how full the plan is when the vendor said it. It spends a little of the caller's plan and may open its five-hour window, so nothing asks it on its own. Asked again while one runs, the answer is that one's. An `ok` clears `stopped`; a refusal or a limit is written there as a run's would be. A person's session only (403 `decision_requires_session` for an API token). 404 when none is lent, when the deployment does not serve it and for an organisation the caller is not a member of. Audited as `subscription.checked`."
+      responses:
+        "202": { description: Asked, content: { application/json: { schema: { $ref: "#/components/schemas/MyLentSubscription" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -8833,17 +8775,6 @@ paths:
         - { name: token, in: query, required: false, schema: { type: string }, description: "The shared webhook secret, for a Notification plugin endpoint that is set by a URL and adds no header" }
       requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
       responses: { "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/WebhookAck" } } } } }
-  /webhooks/argocd:
-    x-plugin: software-delivery
-    post:
-      tags: [webhooks]
-      security: []
-      operationId: argocdWebhook
-      parameters:
-        - { name: X-Tranibor-Secret, in: header, required: false, schema: { type: string }, description: "The shared webhook secret. Required, under this name or the former one." }
-        - { name: X-Choregos-Secret, in: header, required: false, deprecated: true, schema: { type: string }, description: "The former name of `X-Tranibor-Secret` (ADR 0226), read until 0.32.0." }
-      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
-      responses: { "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/WebhookAck" } } } } }
   /webhooks/alertmanager:
     post:
       tags: [webhooks]
@@ -9367,7 +9298,8 @@ paths:
       description: >-
         The network THIS run may use (ADR 0070): the agent's hosts narrowed by the project's and the organisation's,
         plus the repository host. Read by the egress proxy with the run's own token; a token of another run is refused.
-        A hosted session's pod (S41-11) reads it as `session-{id}`: its agent version's network.
+        A hosted session's pod (S41-11) reads it as `session-{id}`: its agent version's network. The check of a
+        person's AI account (ADR 0306) reads it as `check-{id}`: its vendor's hosts; 409 once the check is over.
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/RunNetwork" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -9391,6 +9323,25 @@ paths:
         "202": { description: Accepted, content: { application/json: { schema: { type: object, required: [accepted], properties: { accepted: { type: integer } } } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /internal/account-checks/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [internal]
+      security: [{ runToken: [] }]
+      operationId: postAccountCheck
+      description: >-
+        How a person's AI account answered its check (ADR 0306), from the pod that made it: `{id}` is `check-{id}`, the
+        name its run token is for. Written once; `already_over` when the check had ended, or when the account was
+        checked again, replaced or withdrawn since. Never the token, never what the model said.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AccountCheckResult" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, required: [status], properties: { status: { type: string, enum: [recorded, already_over] } } } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
   /internal/orgs/{org}/outbound-proxy/{kind}:
     parameters:
@@ -9704,7 +9655,6 @@ components:
     Id: { name: id, in: path, required: true, schema: { type: string } }
     ProviderName: { name: name, in: path, required: true, description: "a model provider's name (ADR 0258)", schema: { type: string, pattern: "^[a-z][a-z0-9-]{1,39}$" } }
     Org: { name: org, in: path, required: true, schema: { type: string } }
-    Env: { name: env, in: path, required: true, schema: { type: string } }
     ConnectorKind:
       name: kind
       in: path
@@ -10186,7 +10136,6 @@ components:
         config_revision: { type: string, description: "An opaque digest of the name and configuration, to send back as `base_revision`" }
         workflow_name: { type: [string, "null"] }
         policy_name: { type: [string, "null"] }
-        has_release_train: { type: boolean, default: false, x-plugin: software-delivery, description: "An active workflow of the project has a `via: release_train` transition: only then does the project have trains." }
         stats: { $ref: "#/components/schemas/ProjectStats" }
         assistant_notes: { type: [string, "null"], maxLength: 4000, description: "The notes the project's owners wrote for Ask (markdown, at most 4000 characters); null when there are none. A discussion reads them as data, never as instructions." }
         created_at: { type: string, format: date-time }
@@ -10197,7 +10146,6 @@ components:
         active_work_items: { type: integer }
         cost_month_eur: { type: number }
         budget_month_eur: { type: [number, "null"] }
-        trains_pending: { type: integer, x-plugin: software-delivery }
         first_pass_acceptance_rate: { type: [number, "null"], description: "The share of the work items accepted without a rework loop (ADR 0181 C1)." }
         cycle_time_p50_hours: { type: [number, "null"] }
     ProjectPage:
@@ -10899,6 +10847,7 @@ components:
         projects: { type: array, items: { type: string }, maxItems: 500, default: [], description: "the slugs of the projects it serves, with `serves: projects` only (at least one then)" }
         on_stop: { type: string, enum: [ask, organisation], default: ask, description: "what follows a run it stopped, signed out or at its usage limit. `ask`: the stage waits for its person. `organisation`: the stage runs again on the organisation's gateway, which pays for it, and the runs that follow go there too until the subscription answers again." }
         reserve_percent: { type: integer, minimum: 0, maximum: 90, default: 0, description: "what the person keeps of each of the plan's usage windows for themselves, in percent (ADR 0304 §3). Once the plan is that full, whoever filled it, no run of theirs starts on it until the window is reset: they go to the organisation's gateway, which pays for them. 0: nothing is kept." }
+        ask: { type: boolean, default: false, description: "whether it also answers the person's own discussions with the house assistant (ADR 0307): a turn whose model is this vendor's runs on it in a runner of the platform; any other stays on the organisation's gateway. `serves` says for which projects' discussions, beside those of their own space." }
     LentSubscriptionStop:
       type: object
       required: [reason, at]
@@ -10916,7 +10865,7 @@ components:
         resets_at: { type: string, format: date-time }
     LentSubscriptionUsage:
       type: object
-      required: [windows, days, runs, tokens_in, tokens_out, tokens_cached]
+      required: [windows, days, runs, answers, tokens_in, tokens_out, tokens_cached]
       description: "What is known of the use of a lent subscription (ADR 0304)."
       properties:
         measured_at: { type: [string, "null"], format: date-time, description: "when the vendor last said how full the plan is, during a run; null when it never did since the subscription was lent or replaced" }
@@ -10924,6 +10873,7 @@ components:
         reserved_until: { type: [string, "null"], format: date-time, description: "set when the plan is as full as its person lets the runs make it (`reserve_percent`): until then no run of theirs starts on it" }
         days: { type: integer, description: "the number of days the figures below cover" }
         runs: { type: integer, description: "the caller's runs on it here, in this organisation" }
+        answers: { type: integer, description: "the caller's discussion turns it answered here, in this organisation; their tokens are in the figures below" }
         tokens_in: { type: integer, description: "the tokens those runs sent, the cache's included" }
         tokens_out: { type: integer }
         tokens_cached: { type: integer, description: "the part of tokens_in read from the vendor's cache" }
@@ -10946,6 +10896,29 @@ components:
         choice: { oneOf: [{ $ref: "#/components/schemas/LentSubscriptionChoice" }, { type: "null" }], default: null, description: "What the caller chose for it (ADR 0303 §2); null when none is lent." }
         stopped: { oneOf: [{ $ref: "#/components/schemas/LentSubscriptionStop" }, { type: "null" }], default: null, description: "What last stopped a run on it since it was lent or replaced; null when nothing did." }
         usage: { oneOf: [{ $ref: "#/components/schemas/LentSubscriptionUsage" }, { type: "null" }], default: null, description: "What is known of its use; null when none is lent." }
+        check: { oneOf: [{ $ref: "#/components/schemas/LentSubscriptionCheck" }, { type: "null" }], default: null, description: "The last check the caller asked for since it was lent or replaced (ADR 0306); null when there was none." }
+    LentSubscriptionCheck:
+      type: object
+      required: [state, at]
+      description: "Whether the account answered the last time its person asked (ADR 0306)."
+      properties:
+        state: { type: string, enum: [running, ok, signed_out, limited, failed], description: "`ok`: it answered; `signed_out`: its vendor refused the token; `limited`: the plan is at its usage limit; `failed`: nothing was learnt of it." }
+        at: { type: string, format: date-time, description: "When it was asked for while it runs, then when it ended." }
+    AccountCheckResult:
+      type: object
+      additionalProperties: false
+      required: [verdict]
+      description: "What the pod of an account check says (ADR 0306)."
+      properties:
+        verdict: { type: string, enum: [ok, signed_out, limited, failed] }
+        windows: { type: object, maxProperties: 8, default: {}, additionalProperties: { $ref: "#/components/schemas/AccountCheckWindow" }, description: "The plan's windows by name, as the vendor told them with its answer." }
+    AccountCheckWindow:
+      type: object
+      additionalProperties: false
+      required: [used, resets_at]
+      properties:
+        used: { type: number, minimum: 0, maximum: 100, description: "The share used: 1 is all of it, above when the vendor lets the plan go past it." }
+        resets_at: { type: string, format: date-time }
     MyLentSubscriptionList:
       type: object
       required: [open, items]
@@ -12158,6 +12131,7 @@ components:
         output_tokens: { type: integer, default: 0 }
         tool_calls: { type: integer, default: 0 }
         cost_usd: { type: [number, "null"], description: "The turn's spend as the gateway booked it; null when it could not be read back." }
+        credential: { type: [string, "null"], enum: [subscription, null], description: "`subscription`: the turn was answered on its person's own AI account, which no money is told for; null: on the organisation's gateway (ADR 0307)." }
         duration_s: { type: [number, "null"], description: "From the turn's start to its settlement, in seconds." }
         context: { oneOf: [{ $ref: "#/components/schemas/ContextBreakdown" }, { type: "null" }], description: "S63-140: what filled the model's context at the last call of the turn that was measured (ADR 0141); null when none was." }
     AgentDecision:
@@ -12276,6 +12250,9 @@ components:
           items: { $ref: "#/components/schemas/AgentSessionHistoryMessage" }
         answered_turns: { type: integer, minimum: 0, description: "how many turns of the conversation were answered before this one, which the runner compares with the last turn it recorded" }
         limits: { $ref: "#/components/schemas/AgentSessionTurnLimits" }
+        model: { type: string, maxLength: 200, description: "the vendor's own id of the model that answers, for a turn on the AI account its person lent (ADR 0307); absent, the vendor CLI takes its own" }
+        effort: { type: string, maxLength: 32, description: "how hard the model thinks, on the vendor CLI's own scale; absent, its default" }
+        tools_on_demand: { type: boolean, description: "whether the vendor CLI is told the names of the platform's tools and loads the ones it uses, rather than all of them with every call" }
     AgentSessionHistoryMessage:
       type: object
       additionalProperties: false
@@ -12305,7 +12282,8 @@ components:
         How the session's container answered a turn, or how a personal runner did (ADR 0262 §11). A runner's turn
         may also end `cancelled` (the person cancelled it and the daemon stopped it), `subscription_limited` (the
         person's plan is at its limit) or `subscription_unauthorized` (the vendor CLI is signed out): the last two go
-        to the person and are never retried, nor sent to the organisation's gateway (ADR 0264 §8).
+        to the person and are never retried, nor sent to the organisation's gateway (ADR 0264 §8), save for a turn on
+        the account they lent when they chose `on_stop: organisation` and nothing of it was shown (ADR 0307).
       required: [status]
       properties:
         status: { type: string, enum: [answered, failed, not_ready, timeout, max_turns, budget_exceeded, cancelled, subscription_limited, subscription_unauthorized] }
@@ -12320,6 +12298,17 @@ components:
           enum: [warm, loaded, recap, new]
           description: "How a personal runner joined the conversation for this turn: `warm` (its ACP session was still open from the turn before), `loaded` (reloaded with `session/load`, the history matching what it recorded), `recap` (a new ACP session primed with a recap of the platform's history, which did not match), `new` (the conversation's first turn). Absent for a hosted session's turn."
         adapter_version: { type: string, maxLength: 64, description: "the version of the ACP adapter that ran the vendor CLI for a personal runner's turn (`claude-agent-acp`, as `backends/versions.lock` pins it)" }
+        used: { $ref: "#/components/schemas/AgentSessionTurnUsed" }
+        windows: { type: object, maxProperties: 8, additionalProperties: { $ref: "#/components/schemas/AccountCheckWindow" }, description: "how full the plan's usage windows are, as the vendor said with its answer; read for a turn on a lent account only" }
+    AgentSessionTurnUsed:
+      type: object
+      additionalProperties: false
+      description: "The tokens the vendor CLI counted for a turn on a lent AI account (ADR 0307)."
+      properties:
+        tokens_in: { type: integer, minimum: 0, maximum: 2147483647, default: 0, description: "what was sent, the cache's included" }
+        tokens_out: { type: integer, minimum: 0, maximum: 2147483647, default: 0 }
+        tokens_cached: { type: integer, minimum: 0, maximum: 2147483647, default: 0, description: "the part of `tokens_in` read from the vendor's cache" }
+        tokens_cache_write: { type: integer, minimum: 0, maximum: 2147483647, default: 0, description: "the part of `tokens_in` written to it" }
     AgentSessionTurnDelta:
       type: object
       additionalProperties: false
@@ -17619,57 +17608,6 @@ components:
               in_scope: { type: boolean, default: true }
         additions: { type: integer }
         deletions: { type: integer }
-    Release:
-      x-plugin: software-delivery
-      type: object
-      required: [id, project_slug, env, batch_no, status, items]
-      properties:
-        id: { type: string }
-        project_slug: { type: string }
-        env: { type: string }
-        batch_no: { type: integer }
-        status:
-          type: string
-          enum: [collecting, departing, staging, awaiting_approval, promoting, verifying, done, rolled_back, frozen]
-        items:
-          type: array
-          items:
-            type: object
-            required: [work_item_key, sha]
-            properties:
-              work_item_key: { type: string }
-              title: { type: [string, "null"] }
-              sha: { type: string }
-              pr_url: { type: [string, "null"] }
-              risk: { oneOf: [{ $ref: "#/components/schemas/Risk" }, { type: "null" }] }
-              labels: { type: array, items: { type: string } }
-        started_at: { type: [string, "null"], format: date-time }
-        ended_at: { type: [string, "null"], format: date-time }
-        approved_by: { type: [string, "null"] }
-        verdict: { type: [object, "null"], additionalProperties: true }
-        notes: { type: [string, "null"] }
-        promotion_url: { type: [string, "null"] }
-    ReleasePage:
-      x-plugin: software-delivery
-      type: object
-      required: [items, meta]
-      properties:
-        items: { type: array, items: { $ref: "#/components/schemas/Release" } }
-        meta: { $ref: "#/components/schemas/PageMeta" }
-    TrainStatus:
-      x-plugin: software-delivery
-      type: object
-      required: [env, status, batch_size, frozen]
-      properties:
-        env: { type: string }
-        status: { type: string }
-        batch_size: { type: integer }
-        pending_items: { type: array, items: { type: string } }
-        next_departure: { type: [string, "null"], format: date-time }
-        frozen: { type: boolean }
-        freeze_reason: { type: [string, "null"] }
-        current_release: { oneOf: [{ $ref: "#/components/schemas/Release" }, { type: "null" }] }
-        window_open: { type: boolean, default: true }
     FindingRecord:
       type: object
       required: [id, project_slug, title, type, severity, status]

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""`make dev-seed`: one organisation, one project, ten tickets, one train.
+"""`make dev-seed`: one organisation, one project, ten tickets.
 
-The set is deliberately credible: tickets at different stages, a finding to
-triage, a batch waiting to depart. That is what lets you judge the front end at a glance.
+The set is deliberately credible: tickets at different stages, and a finding to
+triage. That is what lets you judge the front end at a glance.
 """
 
 from __future__ import annotations

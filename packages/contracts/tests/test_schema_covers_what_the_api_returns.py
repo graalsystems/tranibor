@@ -1,9 +1,8 @@
-"""Two properties the API returns that the JSON Schemas it cites did not declare.
+"""A property the API returns that the JSON Schema it cites did not declare.
 
 Found by fuzzing the API against `openapi.yaml` (docs/security-testing.md): `POST /orgs/{org}/projects`
-returned a configuration with `dod`, and `GET /projects/{id}/policy` one with
-`express_lane.approval.timeout_hours`. Both schemas close their objects (`additionalProperties: false`),
-so the responses did not validate.
+returned a configuration with `dod`. The schema closes its objects (`additionalProperties: false`), so
+the response did not validate.
 """
 
 from __future__ import annotations
@@ -13,7 +12,6 @@ from typing import Any
 
 import jsonschema
 from tranibor_contracts import ProjectConfig, load_schema
-from tranibor_contracts.delivery import ExpressLane, TrainApproval
 
 
 def test_a_project_configuration_with_dod_facts_validates() -> None:
@@ -21,15 +19,6 @@ def test_a_project_configuration_with_dod_facts_validates() -> None:
     dump = config.model_dump(mode="json", exclude_none=True)
     assert dump["dod"] == {"facts": {"ok": "true"}}
     jsonschema.validate(dump["dod"], load_schema("project.schema.json")["properties"]["dod"])
-
-
-def test_an_express_lane_approval_with_its_timeout_validates() -> None:
-    lane = ExpressLane(approval=TrainApproval(group="captains", required=True, timeout_hours=6))
-    dump = lane.model_dump(mode="json", exclude_none=True)
-    assert dump["approval"]["timeout_hours"] == 6
-    schema = load_schema("policy.schema.json")
-    express = schema["$defs"]["trainEnv"]["properties"]["express_lane"]
-    jsonschema.validate(dump, express)
 
 
 def _openapi() -> dict[str, Any]:

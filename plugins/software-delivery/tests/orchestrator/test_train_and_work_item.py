@@ -5,6 +5,9 @@ The review of 2026-10-07 measured it: the train never told the ticket it had del
 ticket waited for a `cd.*` that nothing sent, and the tests carried it by hand; and the
 approval that a workflow requires of the departure (`train.approval`) never reached the train.
 Here, a REAL `ReleaseTrain` sends the batch off; nobody writes a CD event.
+
+Since S58-30c (ADR 0302) nothing boards a train: these are the work items and the trains that were on
+their way when the platform was upgraded (`boarded_before_removal`).
 """
 
 from __future__ import annotations
@@ -25,7 +28,10 @@ from tranibor_testkit.delivery.train_and_work_item import (
 )
 from tranibor_testkit.orchestrator import Fixture, project_notices, recording_history
 
-pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("train_templates")]
+pytestmark = [
+    pytest.mark.asyncio,
+    pytest.mark.usefixtures("train_templates", "train_policy", "boarded_before_removal"),
+]
 
 CAPTAINS = {"required": True, "group": "release-captains"}
 HISTORIES = pathlib.Path(__file__).resolve().parents[4] / "tests" / "replay" / "histories"
@@ -148,10 +154,9 @@ async def test_the_ticket_advances_when_its_train_has_delivered_without_a_hand_c
     with temporal_env.auto_time_skipping_disabled():
         async with worker_factory():
             ticket, boarding = await run_work_item_to_train(setup, temporal_env)
-            assert boarding["approval"] == CAPTAINS, "the captain that `default-simple` names"
 
             train = await start_prod_train(temporal_env, setup)
-            await train.signal("merged", boarding)
+            await train.signal("merged", {**boarding, "approval": CAPTAINS})
             await train.signal("depart_now", {"by": "augustin"})
             await wait_until_state(train, "status_query", lambda s: s["status"] == "awaiting_approval")
             await train.signal("approve", {"by": "marie"})
@@ -205,7 +210,7 @@ async def test_a_rollback_hands_the_ticket_to_a_human_without_waiting_for_the_de
         async with worker_factory():
             ticket, boarding = await run_work_item_to_train(setup, temporal_env)
             train = await start_prod_train(temporal_env, setup)
-            await train.signal("merged", boarding)
+            await train.signal("merged", {**boarding, "approval": CAPTAINS})
             await train.signal("depart_now", {"by": "augustin"})
             await wait_until_state(train, "status_query", lambda s: s["status"] == "awaiting_approval")
             await train.signal("approve", {"by": "marie"})
@@ -277,7 +282,7 @@ async def _requested_groups() -> list[str | None]:
 async def test_a_hotfix_ticket_boarded_by_the_interpreter_takes_the_express_lane(
     setup: Fixture, temporal_env: Any, worker_factory: Any
 ) -> None:
-    """`signal_train` boarded with `labels: []`: a hotfix coming from the interpreter waited for the cron."""
+    """A boarding that carries the express lane's label leaves without waiting for the cron."""
     from tranibor_api.db.models import WorkItem
     from tranibor_api.db.session import session_scope
     from tranibor_api.services import record_labels
@@ -561,7 +566,7 @@ async def test_the_train_delivers_and_notifies_the_ticket_without_a_notifier(
         async with worker_factory():
             ticket, boarding = await run_work_item_to_train(setup, temporal_env)
             train = await start_prod_train(temporal_env, setup)
-            await train.signal("merged", boarding)
+            await train.signal("merged", {**boarding, "approval": CAPTAINS})
             await train.signal("depart_now", {"by": "augustin"})
             await wait_until_state(train, "status_query", lambda s: s["status"] == "awaiting_approval")
             await train.signal("approve", {"by": "marie"})

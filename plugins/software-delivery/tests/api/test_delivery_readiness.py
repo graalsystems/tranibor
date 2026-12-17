@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import pytest
 from httpx import AsyncClient
 
 
@@ -152,33 +151,21 @@ async def test_a_workflow_that_ends_at_its_merge_asks_for_no_deployment(
     assert "repository" in items and "gitops-provider" not in items and "connector-cd" not in items
 
 
-@pytest.mark.usefixtures("train_templates")
-async def test_configuring_cd_and_notify_moves_the_items(client: AsyncClient, admin: str) -> None:
+async def test_configuring_notify_moves_the_item(client: AsyncClient, admin: str) -> None:
     project = await _project(client, None)
     await _activate(project["id"])
     pid = project["id"]
     base = f"/api/v1/projects/{pid}"
-    await client.put(f"{base}/connectors/cd", json={"type": "demo", "config": {}})
     await client.put(f"{base}/connectors/notify", json={"type": "slack", "config": {}})
     body = await _readiness(client, pid)
-    assert "connector-cd" in _by_state(body, "check"), "a demo stand-in is to check, not done"
-    assert "connector-cd" not in _by_state(body, "todo")
-    assert "notifications" in _by_state(body, "todo"), "a connector but no channel"
+    assert "notifications" in _by_state(body, "check"), "a connector but no channel"
 
-    tested = await client.post(f"{base}/connectors/cd/test")
-    assert tested.status_code == 200
     config = (await client.get(base)).json()["config"]
     patched = await client.patch(base, json={"config": {**config, "notify": {"slack_channel": "#tranibor"}}})
     assert patched.status_code == 200, patched.text
     body = await _readiness(client, pid)
-    assert "notifications" not in _by_state(body, "todo")
-    members = await client.post(
-        "/api/v1/orgs/northwind/members",
-        json={"email": "rc@northwind.dev", "role": "approver", "project_slug": "dev"},
-    )
-    assert members.status_code == 201, members.text
-    body = await _readiness(client, pid)
-    assert "people-release-captain" in _by_state(body, "done")
+    (item,) = [i for i in body["items"] if i["id"] == "notifications"]
+    assert "no Slack channel" not in item["detail"], item
 
 
 async def test_a_github_owner_without_an_installation_is_to_do(

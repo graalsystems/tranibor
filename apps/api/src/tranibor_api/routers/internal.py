@@ -34,6 +34,8 @@ from tranibor_contracts.enums import RunCredential
 from tranibor_contracts.permissions import CapabilityDecision, CapabilityRequest
 from tranibor_contracts.wire import ACCESS_KEYS, both_headers, former_header, header, read_header
 from tranibor_core import PolicyEngine, matches_any, telemetry, utcnow
+from tranibor_core.account_check import parse_check_run_id
+from tranibor_core.hosted import parse_turn_run_id
 from tranibor_core.permissions import Decision
 from tranibor_core.run_closure import run_is_closed
 from tranibor_core.run_journal import platform_written
@@ -83,11 +85,14 @@ from ..schemas.knowledge import (
     KnowledgeSearchRequest,
     KnowledgeSearchResult,
 )
+from ..schemas.lent_subscriptions import AccountCheckResult
 from ..schemas.memory import RunMemoryHit, RunMemorySearch
 from ..schemas.network import EgressToken, NetworkDecisionBatch, RunNetwork
 from ..services import (
     effective_policy,
+    lent_checks,
     lent_subscriptions,
+    lent_turns,
     new_human_request,
     persist_event,
     store_outputs,
@@ -272,7 +277,13 @@ async def post_context_breakdown(
 async def get_run_network(id: str, session: Db, claims: OpenNetworkAuth) -> RunNetwork:
     """The network THIS run may use (ADR 0070): the egress proxy reads it with the run's own token.
     A hosted session's pod (S41-11) speaks as `session-{id}` and gets its agent version's network.
+    The check of a person's AI account speaks as `check-{id}` and gets its vendor's hosts (ADR 0306); so does
+    a discussion's turn on that account, as `turn-{conversation}-{n}` (ADR 0307).
     A closed run has none (ADR 0143): the proxy is refused, and refuses."""
+    if parse_check_run_id(id) is not None:
+        return await lent_checks.network(session, id)
+    if (turn := parse_turn_run_id(id)) is not None:
+        return await lent_turns.network(session, *turn)
     if id.startswith(SESSION_RUN_PREFIX):
         return await session_network(session, await _session_of(session, id))
     run, _, _ = await _run_and_item(session, id)
@@ -290,12 +301,29 @@ async def post_network_decisions(
     """What the proxy or the runner let through or refused: cumulative totals, replay-safe. It is
     a journal: a closed run's decisions are accepted too (ADR 0143). A session's decisions are not
     stored yet (a `network_decisions` row belongs to a run): the batch is acknowledged, so its proxy
-    does not retry it."""
+    does not retry it. So is an account check's and a discussion's turn's, which are no run (ADR 0306,
+    ADR 0307)."""
+    if parse_check_run_id(id) is not None or parse_turn_run_id(id) is not None:
+        return {"accepted": len(body.decisions)}
     if id.startswith(SESSION_RUN_PREFIX):
         await _session_of(session, id)
         return {"accepted": len(body.decisions)}
     run, _, project = await _run_and_item(session, id)
     return {"accepted": await record_decisions(session, run, project, body)}
+
+
+@router.post("/account-checks/{id}", operation_id="postAccountCheck")
+async def post_account_check(
+    id: str, body: AccountCheckResult, session: Db, claims: RunAuth
+) -> dict[str, str]:
+    """How a person's AI account answered its check (ADR 0306), from the pod that made it, with its own
+    token. Written once: a second answer, or one that comes after the check was over, changes nothing."""
+    check_id = parse_check_run_id(id)
+    if check_id is None:
+        raise not_found("Account check", id)
+    told = [{"windows": body.model_dump(mode="json")["windows"]}] if body.windows else []
+    kept = await lent_checks.settle(session, check_id, body.verdict, told)
+    return {"status": "recorded" if kept else "already_over"}
 
 
 @router.post("/runs/{id}/egress-token", response_model=EgressToken, operation_id="postRunEgressToken")

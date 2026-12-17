@@ -453,6 +453,32 @@ class TurnObserver:
     def proposed(self, action_id: str, summary: str, phrase: Phrase | None = None) -> None:
         self._proposed.append((action_id, summary, phrase))
 
+    # ── a turn whose calls come one request at a time (ADR 0307 §4) ──
+
+    def stored(self) -> dict[str, Any]:
+        """What the next call of the same turn needs to go on numbering and counting, as JSON."""
+        return {
+            "steps": self._steps,
+            "numbers": [[kind, key, n] for (kind, key), n in self._numbers.items()],
+            "uncounted": sorted([kind, key] for kind, key in self._uncounted),
+            "offered": [
+                [kind, key, source.model_dump(mode="json")] for (kind, key), source in self._offered.items()
+            ],
+            "covered": {what: sorted(keys) for what, keys in self._covered.items()},
+        }
+
+    def restore(self, stored: Any) -> TurnObserver:
+        """Goes on from what `stored` wrote; a turn's first call has nothing to go on from."""
+        if isinstance(stored, Mapping):
+            self._steps = int(stored["steps"])
+            self._numbers = {(kind, key): int(n) for kind, key, n in stored["numbers"]}
+            self._uncounted = {(kind, key) for kind, key in stored["uncounted"]}
+            self._offered = {
+                (kind, key): AgentSource.model_validate(source) for kind, key, source in stored["offered"]
+            }
+            self._covered = {what: set(keys) for what, keys in stored["covered"].items()}
+        return self
+
     # ── a call ──
 
     async def around(self, name: str, arguments: dict[str, Any], call: Callable[[], Awaitable[str]]) -> str:

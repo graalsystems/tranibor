@@ -3,11 +3,13 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Button, Code, ErrorNote, Textarea } from "@/components/ui";
+import { ObjectFields, ObjectView } from "@/components/object-fields";
+import { Button, ErrorNote, Textarea } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
 import { shortDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import type { Translate } from "@/lib/next-step";
+import { objectOf, type Row } from "@/lib/object-fields";
 import type { Action } from "@/lib/types";
 
 type Outcome = "made" | "not_made";
@@ -25,22 +27,6 @@ interface Settlement {
 export function settlementOf(action: Action): Settlement | null {
   const record = (action as { settlement?: Settlement | null }).settlement;
   return record ?? null;
-}
-
-/** The stated result, read from the text a person typed: an object, or nothing; anything else is refused here. */
-export function parseResult(
-  text: string,
-): { ok: true; value: Record<string, unknown> | null } | { ok: false } {
-  if (!text.trim()) return { ok: true, value: null };
-  try {
-    const value: unknown = JSON.parse(text);
-    if (typeof value === "object" && value !== null && !Array.isArray(value)) {
-      return { ok: true, value: value as Record<string, unknown> };
-    }
-  } catch {
-    // falls through to the refusal
-  }
-  return { ok: false };
 }
 
 /** The API's refusal, as it words it, with the code of a 409 when it carries one. */
@@ -71,15 +57,16 @@ export function SettleInDoubt({
   const client = useQueryClient();
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [note, setNote] = useState("");
-  const [resultText, setResultText] = useState("");
+  const [result, setResult] = useState<Row[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
   const [occupe, setOccupe] = useState(false);
   if (action.status !== "in_doubt" || settlementOf(action)) return null;
-  const parsed = parseResult(resultText);
+  const read = objectOf(result);
+  const stated = "value" in read ? read.value : null;
   const ready =
     outcome !== null &&
     note.trim().length > 0 &&
-    (outcome === "not_made" || parsed.ok) &&
+    (outcome === "not_made" || stated !== null) &&
     !occupe;
   async function settle() {
     if (outcome === null) return;
@@ -87,8 +74,8 @@ export function SettleInDoubt({
     setOccupe(true);
     try {
       const body =
-        outcome === "made" && parsed.ok && parsed.value
-          ? { outcome, note: note.trim(), result: parsed.value }
+        outcome === "made" && stated && Object.keys(stated).length > 0
+          ? { outcome, note: note.trim(), result: stated }
           : { outcome, note: note.trim() };
       await api.settleAction(projet, action.id, body);
       await client.invalidateQueries({
@@ -150,23 +137,7 @@ export function SettleInDoubt({
         />
       </label>
       {outcome === "made" && (
-        <label className="block space-y-1">
-          <span className="text-xs text-ink-muted">
-            {t("workflow.settle.result")}
-          </span>
-          <Textarea
-            className="w-full font-mono text-xs"
-            rows={2}
-            value={resultText}
-            onChange={(event) => setResultText(event.target.value)}
-            aria-invalid={!parsed.ok}
-          />
-          {!parsed.ok && (
-            <span className="text-xs text-danger-text">
-              {t("workflow.settle.notJson")}
-            </span>
-          )}
-        </label>
+        <ObjectFields label={t("workflow.settle.result")} rows={result} onChange={setResult} />
       )}
       <div className="flex flex-wrap items-center gap-2">
         <Button tone="primary" onClick={() => void settle()} disabled={!ready}>
@@ -203,10 +174,10 @@ export function Settled({ action }: { action: Action }) {
       </p>
       <p className="text-ink-muted">{record.note}</p>
       {record.result && Object.keys(record.result).length > 0 && (
-        <p className="text-xs">
-          {t("workflow.settle.resultStated")}{" "}
-          <Code>{JSON.stringify(record.result)}</Code>
-        </p>
+        <div>
+          <p className="text-xs">{t("workflow.settle.resultStated")}</p>
+          <ObjectView value={record.result} />
+        </div>
       )}
     </div>
   );

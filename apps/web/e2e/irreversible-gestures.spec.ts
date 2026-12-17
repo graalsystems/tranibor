@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
  * A gesture that cannot be undone is confirmed in the page, before it leaves (S23-07). The second pass
  * of 8 Oct: revoking a token, stopping a ticket, rerunning a paid step, changing a role (one's
  * own included) or loosening an operation's policy left at the first click or at the first
- * change of a list; the trains went through `confirm()` and `prompt()`.
+ * change of a list.
  */
 function sansDialogueNatif(page: Page) {
   const dialogues: string[] = [];
@@ -30,7 +30,8 @@ test("revoking a token is confirmed; Escape cancels and gives back the focus", a
   await expect(revoke).toBeFocused();
 });
 
-test("stopping a ticket and rerunning a step are confirmed", async ({ page }) => {
+test("stopping a ticket and rerunning a step are confirmed, in the page", async ({ page }) => {
+  const dialogues = sansDialogueNatif(page);
   await page.goto("/p/billing-api/items/w1");
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(page.getByTestId("confirmation")).toContainText("it does not resume");
@@ -41,26 +42,6 @@ test("stopping a ticket and rerunning a step are confirmed", async ({ page }) =>
   await expect(page.getByTestId("confirmation")).toContainText("billed like this one");
   await page.getByTestId("confirmation").getByRole("button", { name: "Replay the stage" }).click();
   await expect(page.getByRole("status")).toContainText("Replay asked");
-});
-
-test("a train is approved and abandoned in the page, abandoning requires a reason", async ({ page }) => {
-  const dialogues = sansDialogueNatif(page);
-  await page.goto("/p/billing-api/trains");
-  await page.getByRole("button", { name: "Abort" }).click();
-  const confirmation = page.getByTestId("confirmation");
-  await expect(confirmation).toContainText("Abort batch R-43?");
-  const abandon = confirmation.getByRole("button", { name: "Abort R-43" });
-  await expect(abandon).toBeDisabled();
-  await confirmation.getByLabel(/Why/).fill("the refund migration is not reversible");
-  await expect(abandon).toBeEnabled();
-  await confirmation.getByRole("button", { name: "Cancel" }).click();
-
-  // Approving is a gesture on the ticked batches of the history's table (OR-1204A-project-trains).
-  await page.getByRole("row", { name: /R-43/ }).getByRole("checkbox").check();
-  await page.getByRole("button", { name: "Approve", exact: true }).click();
-  await expect(confirmation).toContainText("R-43 (prod");
-  await confirmation.getByRole("button", { name: "Approve", exact: true }).click();
-  await expect(confirmation).toHaveCount(0);
   expect(dialogues).toEqual([]);
 });
 

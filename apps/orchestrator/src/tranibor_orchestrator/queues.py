@@ -45,6 +45,10 @@ ACTIVITIES_BY_QUEUE: dict[str, tuple[str, ...]] = {
         # A hosted session's pod (S41-11): started and stopped by the executor, as a run's.
         "start_session_pod",
         "stop_session_pod",
+        # A person's AI account asked whether it answers (ADR 0306): its pod is the executor's, as a run's.
+        "check_account",
+        # A turn of a discussion on its person's AI account (ADR 0307): as the check's.
+        "serve_lent_turn",
     ),
     "tracker": (
         "mirror_state",

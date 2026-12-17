@@ -2,13 +2,11 @@
 (ADR 0181 point 5, round C2).
 
 ADR 0168 freezes the REST contract on 1.0, and leaves to its REST guard the list of the operations that
-are frozen. ADR 0181 classes the release train's operations (the `trains` tag), `getRunDiff` and
-`getProjectDora` as the `software-delivery` plugin's: they follow the plugin's versioning, as the plugin
-server protocol does. `openapi.yaml` says so on each node, `x-plugin: software-delivery` on the path,
-the component or the property, and `frozen_operations()` is the set a REST guard compares from one
-release to the next.
-
-The train's code stays in the core until round D (S83-05): only its contract changes owner here.
+are frozen. ADR 0181 classes `getRunDiff` and `getProjectDora` as the `software-delivery` plugin's:
+they follow the plugin's versioning, as the plugin server protocol does. `openapi.yaml` says so on
+each node, `x-plugin: software-delivery` on the path, the component or the property, and
+`frozen_operations()` is the set a REST guard compares from one release to the next. The release
+train's operations left with it (ADR 0302).
 """
 
 from __future__ import annotations
@@ -23,28 +21,17 @@ OPENAPI = ROOT / "packages/contracts/openapi.yaml"
 PLUGIN = "software-delivery"
 METHODS = {"get", "put", "post", "patch", "delete", "head", "options"}
 
-#: ADR 0181's inventory, REST, class (b) "the plugin's operations": the `trains` tag, `getRunDiff`
-#: and `getProjectDora`; and, of its "connector routes, outside the frozen set", the webhooks of the `ci`
-#: and `cd` connector types, whose code is the plugin's since round D (S83-05i).
+#: ADR 0181's inventory, REST, class (b) "the plugin's operations": `getRunDiff` and `getProjectDora`;
+#: and, of its "connector routes, outside the frozen set", the webhooks of the `ci` connector
+#: types, whose code is the plugin's since round D (S83-05i).
 PLUGIN_OPERATIONS = {
-    "listReleases",
-    "getRelease",
-    "getTrainStatus",
-    "departTrain",
-    "freezeTrain",
-    "unfreezeTrain",
-    "approveRelease",
-    "abortRelease",
     "getRunDiff",
     "getProjectDora",
     "tektonWebhook",
     "jenkinsWebhook",
-    "argocdWebhook",
 }
-PLUGIN_COMPONENTS = {"Release", "ReleasePage", "TrainStatus", "DoraMetric", "DoraReport", "DiffSummary"}
+PLUGIN_COMPONENTS = {"DoraMetric", "DoraReport", "DiffSummary"}
 PLUGIN_PROPERTIES = {
-    ("Project", "has_release_train"),
-    ("ProjectStats", "trains_pending"),
     # The organisation ceiling's diff bounds (S83-13).
     ("PolicyCeiling", "delivery"),
     # The git tokens of a scope of several repositories, one per owner (ADR 0275 §8).
@@ -92,8 +79,7 @@ def test_the_plugin_s_operations_are_marked_and_out_of_the_frozen_set() -> None:
     frozen = frozen_operations(document)
     assert not frozen & PLUGIN_OPERATIONS
     assert len(frozen) + len(PLUGIN_OPERATIONS) == len(operations(document))
-    trains = next(tag for tag in document["tags"] if tag["name"] == "trains")
-    assert trains.get("x-plugin") == PLUGIN
+    assert "trains" not in {tag["name"] for tag in document["tags"]}
 
 
 def test_the_plugin_s_components_and_fields_are_marked() -> None:

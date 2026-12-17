@@ -9763,6 +9763,13 @@
     "server_default": null
    },
    {
+    "name": "ask",
+    "type": "Boolean()",
+    "nullable": false,
+    "default": "False",
+    "server_default": "<sqlalchemy.sql.elements.False_ object>"
+   },
+   {
     "name": "stopped_reason",
     "type": "String(length=40)",
     "nullable": true,
@@ -9786,6 +9793,27 @@
    {
     "name": "plan_usage",
     "type": "Json()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "check_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "check_state",
+    "type": "String(length=16)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "checked_at",
+    "type": "DateTime(timezone=True)",
     "nullable": true,
     "default": null,
     "server_default": null
@@ -9837,6 +9865,13 @@
    ]
   ],
   "indexes": [
+   [
+    "ix_lent_accounts_check_id",
+    [
+     "lent_accounts.check_id"
+    ],
+    true
+   ],
    [
     "ix_lent_accounts_org_id",
     [

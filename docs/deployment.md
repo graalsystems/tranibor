@@ -113,7 +113,7 @@ agent pod is scheduled beside it. The `cluster-proof` CI job runs both, on kind 
 
 ```bash
 helm upgrade --install tranibor oci://ghcr.io/graalsystems/charts/tranibor \
-  --version 0.32.8 --namespace tranibor --create-namespace \
+  --version 0.32.10 --namespace tranibor --create-namespace \
   -f my-values.yaml
 ```
 
@@ -1832,6 +1832,15 @@ need personal runners. The staging and prod presets leave it off, and `global.ex
   window of the plan is reset (an hour when the vendor did not name it), until it is replaced after a refusal.
 - **A person may keep a part of their plan** (`reserve_percent`, ADR 0304 §3): once a window of it is that full, their
   next runs go to the organisation's gateway until the window is reset, and the organisation pays for them.
+- **A person may ask whether their account answers** ([ADR 0306](adr/0306-a-person-asks-whether-the-account-they-lent-answers.md)).
+  **Check**, and the connection of a token, start one pod on the executor of the person's own space, for a few seconds:
+  the vendor's CLI answers one short prompt there. It is no run and costs the organisation nothing but the pod. It takes
+  the runner's image of the same release; a warm sandbox of an earlier one fails the check.
+- **A person may have Ask answer them on their account** ([ADR 0307](adr/0307-ask-answers-a-person-on-the-ai-account-they-lent.md)), off until
+  they tick it. Each answer takes one pod of the project's executor for its duration, ten minutes at most, so size the
+  warm pool (`agent_sandbox`) for the people who will: without a warm one, an answer waits for a pod to start, and fails
+  after 60 seconds without one. The pod must be let out to the vendor's hosts, as a run's. The platform masks these
+  turns itself, as the project's policy says; they spend no budget.
 - **The run's pod reaches the vendor itself.** The model calls do not cross the gateway: the provider's hosts
   (`api.anthropic.com` among them) are added to that run's allowed hosts, and the cluster's own egress
   (network policies, an egress proxy) must let the runners' namespace reach them.
@@ -2692,7 +2701,7 @@ and Ecphoria the chart already carried, the two pieces a bare cluster lacked:
 | The egress proxy and NetworkPolicies | **On**, with the egress gate; the object store and Keycloak are walled like the PostgreSQL (the store admits only the API, the backup and its bucket Job; a runner reaches neither) |
 
 ```bash
-helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.32.8 \
+helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.32.10 \
   -n tranibor --create-namespace \
   -f values/all-in-one.yaml -f my-site.yaml     # all-in-one.yaml is in charts/tranibor/values/ of the chart
 ```
@@ -3226,7 +3235,7 @@ being killed by its liveness probe (#2139) can return to the defaults.
 
 ```bash
 curl -s https://<api-host>/edition
-{"edition":"community","features":[],"version":"0.32.8","publisher":null,"edition_version":null}
+{"edition":"community","features":[],"version":"0.32.10","publisher":null,"edition_version":null}
 ```
 
 `version` is the core's. `publisher` and `edition_version` are announced by the edition's plugin:
@@ -3341,6 +3350,66 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
+## Upgrading past 0.32.10: the release train is gone
+
+([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md), S58-30c.) No database
+migration runs. If no project of yours ever took a release train, only the list at the end may concern you.
+
+**Before you upgrade**
+
+- Move every workflow off its train ([how](#upgrading-past-0325-the-release-train-is-deprecated)). To find them, list
+  the projects whose `has_release_train` is true (`GET /orgs/{org}/projects`) while the API still says it.
+- Let the departures under way finish (`tranibor trains status <project>`), so that nothing below has to.
+
+**What happens to a train that is still open**
+
+- Each time a worker starts, it ends the trains that still run. One that collects, soaks in staging or waits for its
+  approval **stops, and nothing reaches the environment**. One that already deploys **finishes**: promotion,
+  verification or rollback. It tells its work items, then ends.
+- A train that hands over to a fresh run of itself at that very moment, or that an old worker boards during a rolling
+  upgrade, is ended by the next worker that starts. Restart the workers once when the upgrade is over.
+- A release whose train no longer exists stays in the database as it was left, `collecting` or `departing`. Nothing
+  waits for it, the DORA figures count ended deployments only, and you need not repair it.
+
+**What happens to a work item pinned to a workflow that takes a train**
+
+- It keeps its version, and its page, its history and its journey still read. Nothing rewrites a stored workflow.
+- When it **reaches** the train's step, it goes to the workflow's question state with a request that says why. In a
+  workflow with no such state it holds where it is, paused.
+- When it was **waiting** for its train, it waits two more hours at most, the time of a last departure, then goes to a
+  person the same way.
+- **Migrate it** to a version that deploys without a train, move it on, or stop it. Answering the request without
+  migrating brings it back to the same step, and to you. A paused work item is migrated first, then resumed.
+
+**What is refused, ignored or missing from now on**
+
+| What | Now | What to do |
+| :-- | :-- | :-- |
+| The operations `listReleases`, `getRelease`, `getTrainStatus`, `departTrain`, `freezeTrain`, `unfreezeTrain`, `approveRelease`, `abortRelease` | 404 | Nothing replaces them: the deployment is an action of the work item. |
+| `has_release_train`, `trains_pending` in a project and its statistics | Gone from the answers | A client generated from the contract is generated again. |
+| `tranibor trains`, and the console's **Trains** page and column | Gone | The approval is in the inbox, under **Approvals** and on the work item. |
+| `POST /webhooks/argocd` | 404 | Remove the notification webhook from Argo CD: only the train read it. |
+| `delivery.release_train` in a policy | A policy that carries it loads, and the section is ignored: saving one refuses nothing and logs `policy.not_enforced` with the code `policy.release_train_ignored` | Remove it when you next edit the policy. |
+| `via` and `train` in the JSON schema of a workflow | Gone: an editor that reads the schema underlines them | Write [the action](usage.md#deploy-with-argo-cd). |
+| A `cd` connector | No workflow asks for one. It stays for the provisioning steps `gitops.write_project_manifests` and `argocd.wait_synced` | Keep it if your project templates provision with it, else delete it. |
+| An Atlantis apply on the pull request of an infrastructure change | The train played it at its departure, nobody does now | Apply it from the pull request, or give the workflow an action that does. |
+| The roles **Developer** and **Release captain** | The same permissions: those of the second were the train's. The rank still tells them apart where a rule asks for an `approver` | Nothing. |
+| The readiness item `people-release-captain` | Gone; `notifications` no longer blocks a project | Nothing. |
+| The series `tranibor_releases_total`, `tranibor_train_frozen`, `tranibor_train_status` and their `choregos_*` twins, the alert `ChoregosTrainFrozen`, its runbook and the dashboard `trains.json` | Gone; the lead time panel is on the platform's dashboard | Remove them from your own dashboards, rules and silences. |
+| An extension that calls `declare_carrier` or `declare_project_figure` | The functions are gone | Drop the call. |
+
+## Upgrading past 0.32.8: red tests no longer fail a step that cannot write
+
+After each step the runner runs the project's test, lint and typecheck commands, and red tests fail the step.
+Two cases change (S59-24, S59-25):
+
+- an agent with `workspace: none` no longer runs them. They ran in an empty folder and failed there;
+- an agent with `workspace: read` still runs them and reports the result, but red tests no longer fail its
+  step: its verdict and the transition's guarantees decide.
+
+If a workflow counted on a reviewer's step failing when the tests are red, add `evidence_present` to that
+transition. Nothing changes for an agent that writes.
+
 ## Upgrading past 0.32.7: a workflow that takes a release train is no longer published
 
 ([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md), S58-30b.) 0.32.6 and 0.32.7 warn;
@@ -3348,12 +3417,13 @@ the next version refuses.
 
 - Publishing, restoring or importing a workflow with `via: release_train` is refused
   (`workflow.release_train_retired`), and the message says what to write instead.
-- **A version already published keeps running.** Its work items, its train and its trains page do not change. The code
-  that carries them goes in a later version: leave the train before it.
+- **A version already published keeps its work items**, until the train itself is gone
+  ([above](#upgrading-past-03210-the-release-train-is-gone)): leave the train before that.
 - On the workflow's map, the transition's panel offers **Take it off the release train**, then **Deploy with Argo CD**.
   What the train did and where it goes is told [below](#upgrading-past-0325-the-release-train-is-deprecated).
 
-To find what is left, list the projects whose `has_release_train` is true (`GET /orgs/{org}/projects`).
+To find what is left before you upgrade, list the projects whose `has_release_train` is true
+(`GET /orgs/{org}/projects`).
 
 ## Upgrading past 0.32.7: the MCP door no longer announces `mcp:admin` by itself
 
@@ -3465,8 +3535,8 @@ again. What the platform cannot reach is yours to bound:
 ## Upgrading past 0.32.5: the release train is deprecated
 
 ([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md).) Nothing breaks: a project that
-uses a release train keeps its workflow, its policy, its `cd` connector and its trains page. The train will be removed
-in a later release. What changes:
+uses a release train keeps its workflow, its policy, its `cd` connector and its trains page. A later release
+[removes the train](#upgrading-past-03210-the-release-train-is-gone). What changes:
 
 - **No shipped workflow takes a train.** `default-simple`, `full-auto`, `dev-fix`, `refactoring`,
   `dependency-upgrade` and `dev-simple` end at the merge. `advanced`, `dev-feature`, `hotfix`,

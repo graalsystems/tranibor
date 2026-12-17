@@ -57,7 +57,7 @@ stopped on budget is **never retried on its own**: a retry would mint a fresh ke
 ## Change a project's policy
 
 1. Open the project's **Settings › Guardrails**.
-2. Open **Policy**. Its summary line says the current budget and release trains.
+2. Open **Policy**. Its summary line says the current budget.
 3. Edit the YAML, then press **Save the policy**. The server validates it; an error names the field.
 
 Here is a policy for `billing-api`:
@@ -90,7 +90,7 @@ sandbox:
   network:
     allow_domains: [github.com, pypi.org, files.pythonhosted.org]
     deny_by_default: true
-delivery:            # the software-delivery plugin's section: diff bounds, merge rule, release trains
+delivery:            # the software-delivery plugin's section: diff bounds, merge rule
   scope:
     max_diff_files: 60
     max_diff_lines: 3000

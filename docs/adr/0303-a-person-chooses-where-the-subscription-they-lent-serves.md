@@ -164,3 +164,9 @@ Named in the row of S89-93 in `docs/plan/status/S89.md`.
 [ADR 0304](0304-a-subscription-run-s-tokens-and-its-plan-s-windows-come-from-the-vendor-s-cli.md) §4 replaces, in §4, "The account is then left alone for an hour after a limit, because the vendor
 gives the reset time in words only": the reset is also given as a number. The hour stays for a limit whose window is
 not known. The same record counts these runs' tokens, and lets a person keep a part of their plan.
+
+## Amendment, 2026-12-16: the account may answer its person's discussions (S89-97)
+
+[ADR 0307](0307-ask-answers-a-person-on-the-ai-account-they-lent.md) adds `ask` to the choice of (2). A discussion's turn on the account is
+masked by the platform, so a project that masks is served under either state of (3); `on_stop` of (4) decides whether the
+gateway answers the message instead.

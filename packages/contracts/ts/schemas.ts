@@ -720,7 +720,7 @@ export type Event = {
   id: string;
   /** /tranibor/orchestrator, /tranibor/api, /tranibor/runner/<run_id>… */
   source: string;
-  /** An open list (ADR 0181): the core's types, tranibor.workitem.created, tranibor.workitem.state_changed, tranibor.workitem.closed, tranibor.workitem.human_requested, tranibor.workitem.human_decided, tranibor.workitem.workflow_failed, tranibor.workitem.migrated, tranibor.workitem.migration_refused, tranibor.workitem.status_comment_missed, tranibor.workitem.responsible_changed, tranibor.workitem.output_published, tranibor.workitem.output_not_published, tranibor.run.queued, tranibor.run.started, tranibor.run.progress, tranibor.run.finished, tranibor.finding.reported, tranibor.finding.created, tranibor.finding.duplicate, tranibor.finding.dismissed, tranibor.cost.recorded, tranibor.cost.alert, tranibor.project.provisioning.step, tranibor.project.provisioning.completed, tranibor.project.provisioning.failed, tranibor.security.injection_suspected, tranibor.security.content_checked, tranibor.tool.called, tranibor.network.denied, tranibor.action.proposed, tranibor.action.decided, tranibor.action.effect_done, tranibor.action.effect_compensated, tranibor.action.succeeded, tranibor.action.failed, tranibor.action.settled, and the types an installed extension declares (the release train's `tranibor.release.*` are the software-delivery plugin's since round D). A type under the former `choregos.` prefix is accepted and read as its `tranibor.` twin until 0.32.0 (ADR 0226). The platform refuses any other. */
+  /** An open list (ADR 0181): the core's types, tranibor.workitem.created, tranibor.workitem.state_changed, tranibor.workitem.closed, tranibor.workitem.human_requested, tranibor.workitem.human_decided, tranibor.workitem.workflow_failed, tranibor.workitem.migrated, tranibor.workitem.migration_refused, tranibor.workitem.status_comment_missed, tranibor.workitem.responsible_changed, tranibor.workitem.output_published, tranibor.workitem.output_not_published, tranibor.run.queued, tranibor.run.started, tranibor.run.progress, tranibor.run.finished, tranibor.finding.reported, tranibor.finding.created, tranibor.finding.duplicate, tranibor.finding.dismissed, tranibor.cost.recorded, tranibor.cost.alert, tranibor.project.provisioning.step, tranibor.project.provisioning.completed, tranibor.project.provisioning.failed, tranibor.security.injection_suspected, tranibor.security.content_checked, tranibor.tool.called, tranibor.network.denied, tranibor.action.proposed, tranibor.action.decided, tranibor.action.effect_done, tranibor.action.effect_compensated, tranibor.action.succeeded, tranibor.action.failed, tranibor.action.settled, and the types an installed extension declares (the software-delivery plugin's `tranibor.release.*`, which the release train wrote before ADR 0302, are read and written no more). A type under the former `choregos.` prefix is accepted and read as its `tranibor.` twin until 0.32.0 (ADR 0226). The platform refuses any other. */
   type: string;
   subject?: string | null;
   time: string;
@@ -1624,46 +1624,7 @@ export type PolicyApprovalRule = {
   timeout_hours?: number;
 };
 
-export type PolicyTrainEnv = {
-  mode?: "auto_sync" | "train";
-  /** Cron (5 fields), in the project's time zone. */
-  schedule?: string;
-  timezone?: string;
-  /** Allowed windows, e.g. 'Mon-Thu 09:00-18:00'. */
-  windows?: Array<string>;
-  batch_min?: number;
-  batch_max?: number;
-  soak_minutes?: number;
-  approval?: {
-    group?: string;
-    required?: boolean;
-    timeout_hours?: number;
-  };
-  canary?: {
-    steps?: Array<number>;
-    analysis?: string;
-    step_minutes?: Array<number>;
-  };
-  express_lane?: {
-    label?: string;
-    soak_minutes?: number;
-    skip_schedule?: boolean;
-    approval?: {
-      group?: string;
-      required?: boolean;
-      timeout_hours?: number;
-    };
-  };
-  freeze?: boolean;
-  auto_rollback?: boolean;
-  freeze_on_rollback?: boolean;
-  terraform?: {
-    via?: "atlantis" | "none";
-    apply_requires_approval?: boolean;
-  };
-};
-
-/** A project's policy: budgets, approvals, attempts, scope, sandbox, findings, release train. */
+/** A project's policy: budgets, approvals, attempts, scope, sandbox, findings. */
 export type Policy = {
   /** `tranibor/v1`; the former `choregos/v1` is read until 0.32.0 (ADR 0226) */
   apiVersion: "tranibor/v1" | "choregos/v1";
@@ -1842,7 +1803,7 @@ export type Policy = {
     /** Whether a backend may reuse queries (train, rank, re-index). */
     allow_query_reuse?: boolean;
   };
-  /** The software-delivery plugin's section (ADR 0181 C2): the bounds on a diff, the approval of a merge and the release trains (configuration per environment, docs/plan/05 §5.2). */
+  /** The software-delivery plugin's section (ADR 0181 C2): the bounds on a diff and the approval of a merge. */
   delivery?: {
     scope?: {
       max_diff_files?: number;
@@ -1850,9 +1811,6 @@ export type Policy = {
     };
     approvals?: {
       merge?: PolicyApprovalRule | null;
-    };
-    release_train?: {
-      [key: string]: PolicyTrainEnv;
     };
   };
 };
@@ -2783,11 +2741,58 @@ export type WorkflowState = {
   kind?: "work" | "wait" | "terminal";
   /** How a terminal state ends the work item: `success` (the default), `declined` (a request turned down) or `cancelled` (dropped). Only a terminal state may declare another value; the console shows only a success green. */
   outcome?: "success" | "declined" | "cancelled";
-  /** A production state: it can only be reached by a governed action with an `approval` (ADR 0302) or `via: release_train` (before #175: the name's `deployed_prod` prefix). */
+  /** A production state: it can only be reached by a governed action with an `approval` (ADR 0302; before #175: the name's `deployed_prod` prefix). */
   production?: boolean;
 };
 
-export type WorkflowTransition = unknown | unknown;
+export type WorkflowTransition = {
+  id?: WorkflowIdentifier;
+  /** a state identifier, or *agent (any state an agent drives) */
+  from: string;
+  to: WorkflowIdentifier;
+  by: WorkflowIdentifier;
+  gates?: Array<WorkflowGateRef>;
+  outputs?: Array<string>;
+  inputs?: Array<string>;
+  /** Choose this transition only when the outputs of the work item's last stage match (S48-01, ADR 0106): every key is an output name, every condition must hold. Among the transitions leaving a state, the first in declaration order whose `when` holds is taken; a transition without `when` is the default. A missing output never matches. */
+  when?: {
+    [key: string]: WorkflowOutputCondition;
+  };
+  /** The type of each declared output (ADR 0049); an output not listed is inline markdown or JSON. */
+  output_types?: {
+    [key: string]: "markdown" | "json" | "mermaid" | "sarif" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue";
+  };
+  /** Which outputs the platform shares with an audience once this step is accepted (S95-12, ADR 0295 section 14): output name to its audience. An agent's or a job's step names its own outputs, shared when its result is accepted; a person's step names outputs the workflow produced before it, shared once the person approved. Absent, nothing is shared. */
+  publish?: {
+    [key: string]: WorkflowPublication;
+  };
+  on_fail?: WorkflowRetry;
+  on_reject?: WorkflowIdentifier;
+  on_changes_requested?: WorkflowRetry;
+  review?: {
+    agents?: Array<WorkflowIdentifier>;
+    humans?: {
+      group: string;
+      required: "always" | "by_policy" | "never";
+    };
+  };
+  timeout_hours?: number;
+  /** a governed action the system transition proposes (ADR 0035), on a date */
+  action?: WorkflowTransitionAction;
+  /** a task a person does: a form whose values become fields, an attestation */
+  task?: WorkflowTask;
+  /** The outcome this transition repairs (ADR 0181 C1): it is taken from its state when the work item meets that outcome (`ci_failed`, `changes_requested`, or any outcome an event names), and never on the normal path. */
+  repairs?: string;
+  /** What the platform does when it takes a system transition, a step effect by name (ADR 0181): the core's open_pr (open the work item's pull request) and merge_pr (merge it), or one an installed extension declares; the platform refuses any other (before #175: the `pr_` or `merged` prefix of the target state). */
+  does?: string;
+  /** How the pull request is opened, on a transition that opens it (`does: open_pr`, S51-11) */
+  pull_request?: {
+    /** open the pull request as a draft (a GitLab draft merge request); a pull request already open on the branch keeps its state */
+    draft?: boolean;
+  };
+  /** a fan-out (ADR 0057): one child work item per element of a list, the transition passes once every child is settled */
+  spawn?: WorkflowSpawn;
+};
 
 /** The audience of a published output: the workflow's project, a group of the organisation, the organisation. Never a person, never anyone outside the organisation. */
 export type WorkflowPublication = {

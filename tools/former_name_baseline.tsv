@@ -203,7 +203,7 @@
 4	apps/api/tests/test_egress_rules.py
 4	apps/api/tests/test_egress_token.py
 1	apps/api/tests/test_embed_frame.py
-8	apps/api/tests/test_emitted_metrics.py
+10	apps/api/tests/test_emitted_metrics.py
 2	apps/api/tests/test_english_contract_names.py
 12	apps/api/tests/test_enterprise_extension.py
 1	apps/api/tests/test_entra_connector.py
@@ -459,8 +459,7 @@
 3	charts/tranibor/dashboards/platform.json
 2	charts/tranibor/dashboards/runners.json
 8	charts/tranibor/dashboards/traces.json
-2	charts/tranibor/dashboards/trains.json
-40	charts/tranibor/templates/_helpers.tpl
+39	charts/tranibor/templates/_helpers.tpl
 4	charts/tranibor/templates/_values.tpl
 3	charts/tranibor/templates/buildkitd.yaml
 1	charts/tranibor/templates/custom-hosts.yaml
@@ -530,7 +529,7 @@
 2	docs/TRADEMARK.md
 7	docs/cli.md
 2	docs/code-agents.md
-468	docs/deployment.md
+470	docs/deployment.md
 17	docs/development.md
 1	docs/getting-started.md
 7	docs/hosted-agents.md
@@ -564,7 +563,6 @@
 2	docs/runbooks/stuck-run.md
 3	docs/runbooks/temporal-backup.md
 3	docs/runbooks/temporal-upgrade.md
-1	docs/runbooks/train-frozen.md
 10	docs/security.md
 3	docs/site/cli/reference.md
 1	docs/site/get-started.md
@@ -721,7 +719,7 @@
 1	packages/cli/tests/test_unreachable_api.py
 1	packages/cli/tests/test_validate_offline.py
 1	packages/cli/tests/test_workflows.py
-40	packages/contracts/openapi.yaml
+39	packages/contracts/openapi.yaml
 8	packages/contracts/outpost-door.yaml
 3	packages/contracts/schemas/assistant.schema.json
 2	packages/contracts/schemas/context-pack.schema.json
@@ -934,16 +932,12 @@
 1	plugins/software-delivery/src/tranibor_software_delivery/names.py
 2	plugins/software-delivery/src/tranibor_software_delivery/provisioning.py
 1	plugins/software-delivery/src/tranibor_software_delivery/train/activities.py
-1	plugins/software-delivery/src/tranibor_software_delivery/train/metrics.py
 2	plugins/software-delivery/src/tranibor_software_delivery/webhooks.py
-10	plugins/software-delivery/tests/api/test_delivery_routers.py
+7	plugins/software-delivery/tests/api/test_delivery_routers.py
 4	plugins/software-delivery/tests/api/test_jenkins_webhook.py
 1	plugins/software-delivery/tests/api/test_journey_train_step.py
 1	plugins/software-delivery/tests/api/test_onboarding_flow.py
-1	plugins/software-delivery/tests/api/test_release_decisions.py
-2	plugins/software-delivery/tests/api/test_train_metrics.py
 1	plugins/software-delivery/tests/api/test_webhook_bad_bodies.py
-1	plugins/software-delivery/tests/api/test_work_item_labels.py
 2	plugins/software-delivery/tests/orchestrator/test_adr_number_free.py
 2	plugins/software-delivery/tests/orchestrator/test_adr_number_taken_during_the_ci.py
 4	plugins/software-delivery/tests/orchestrator/test_already_fixed_ticket.py

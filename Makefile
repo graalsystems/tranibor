@@ -342,7 +342,7 @@ dev-down:  ## Destroy the dev cluster
 	dev/scripts/dev-down.sh
 
 .PHONY: dev-seed
-dev-seed:  ## Org, demo project, tickets, train
+dev-seed:  ## Org, demo project, tickets
 	$(UV) run python dev/scripts/seed.py
 
 .PHONY: compose-up

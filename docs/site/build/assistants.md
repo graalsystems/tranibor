@@ -326,7 +326,9 @@ model gateway; with no gateway, promotion is refused rather than let through (yo
 [upgrade notes](../host/upgrades.md#upgrading-to-026) say how to opt out).
 
 A thumb down from a person is proposed to the agent's managers as a pseudonymised candidate case. It
-never enters a suite on its own.
+never enters a suite on its own. A manager reads what was asked, what was answered and why it was not right,
+then writes what the next answers must respect (phrases to avoid, tools to call or not, a length; the other
+assertions as JSON) and presses **Add to the suite**, or **Dismiss**.
 
 ## What `tranibor plugin validate` refuses
 

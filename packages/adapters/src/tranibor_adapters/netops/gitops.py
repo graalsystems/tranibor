@@ -4,14 +4,13 @@
 A Cilium policy or an nginx configuration is never applied by the platform: it is written on a
 branch of the GitOps repository and offered as a pull request, through the forge
 (`github.changes.GitHubChanges`: the platform holds the forge's credentials; the agent never does).
-What runs in production is what the release train carries after the merge (ADR 0006), and what
-Argo CD syncs from the repository (ADR 0009).
+What runs in production is what was merged (ADR 0006) and what Argo CD syncs from the repository
+(ADR 0009).
 
 The branch says which work item the change belongs to. When the action comes from a work item of
 the GitOps repository itself, the branch is `choregos/<number>-netops-…`: the forge's webhook maps
-the merged pull request back to that work item (`github_events._work_item_from_branch`), and the
-webhook boards the train the work item's workflow takes. Otherwise the branch is `netops/<key>`
-and the pull request is merged by the repository's own process.
+the merged pull request back to that work item (`github_events._work_item_from_branch`). Otherwise the
+branch is `netops/<key>` and the pull request is merged by the repository's own process.
 """
 
 from __future__ import annotations
@@ -66,7 +65,7 @@ async def propose_change(
         f"{rationale}\n\n"
         f"Proposed by a governed action of Tranibor (key `{action_key}`)"
         + (f" for {work_item_key}" if work_item_key else "")
-        + ". Merge it through the repository's review; production follows the release train."
+        + ". Merge it through the repository's review; production follows the merge."
     )
     pr = await target.forge.open_pr(target.repo, branch, target.base, title, body, False)
     return {

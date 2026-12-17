@@ -18,8 +18,8 @@ spec:
   syncPolicy:
     automated: { prune: true, selfHeal: false }
     syncOptions: [CreateNamespace=true, ServerSideApply=true]
-  # In production, automatic sync is disabled: it is the platform's release train that
-  # promotes, after a release captain's approval (dogfooding).
+  # In production, automatic sync is disabled: a person syncs, or a workflow's
+  # `gitops.sync` once its plan is approved (ADR 0302).
   syncWindows:
     - kind: allow
       schedule: "0 9-17 * * 1-4"

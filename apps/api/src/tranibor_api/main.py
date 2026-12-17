@@ -808,7 +808,7 @@ def create_app() -> FastAPI:
         """Ready = the database AND Temporal answer. Otherwise 503: the pod takes no traffic.
 
         Temporal was not checked: a pod whose Temporal was unreachable stayed in the service and
-        answered 500 on every decision, every train, every webhook.
+        answered 500 on every decision and every webhook.
         """
         from sqlalchemy import text
 

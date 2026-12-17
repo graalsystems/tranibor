@@ -19,7 +19,7 @@ reopens a ticket when a finding comes back (label `recidive`), and that work mus
   finds it running and starts nothing more.
 
 A new work item linked to the old one (`recurrence_of`) would need a second work item under the same
-tracker key: the key is unique per project, and every webhook, signal and train finds its work item —
+tracker key: the key is unique per project, and every webhook and signal finds its work item —
 and its interpreter — by it.
 """
 

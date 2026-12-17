@@ -6,7 +6,6 @@ import Link from "next/link";
 import { use } from "react";
 import { api } from "@/lib/api";
 import { intlLocale, percent, usd } from "@/lib/format";
-import { hasReleaseTrain } from "@/lib/release-train";
 import { CrossBackendCard } from "@/components/cross-backend-card";
 import { CostGraph } from "@/components/cost-graph";
 import { TokensAndCostPanel } from "@/components/spend/tokens-panel";
@@ -23,7 +22,7 @@ import {
   Stat,
   StateBadge,
 } from "@/components/ui";
-import { Activity, GitMerge, Timer, TrainFront, Wallet } from "lucide-react";
+import { Activity, GitMerge, Timer, Wallet } from "lucide-react";
 import { acceptanceRate } from "@/lib/neutral-names";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 
@@ -123,9 +122,7 @@ export default function ProjectOverview({
           )}
         </Card>
       )}
-      <div
-        className={`grid grid-cols-2 border border-line ${hasReleaseTrain(project.data) ? "md:grid-cols-4" : "md:grid-cols-3"}`}
-      >
+      <div className="grid grid-cols-2 border border-line md:grid-cols-3">
         <div className="p-6">
           <Stat
             value={actifs}
@@ -155,16 +152,6 @@ export default function ProjectOverview({
             hue={5}
           />
         </div>
-        {hasReleaseTrain(project.data) && (
-          <div className="border-t border-l border-line p-6 md:border-t-0">
-            <Stat
-              value={stats?.trains_pending ?? 0}
-              label={t("project.home.trains")}
-              icon={TrainFront}
-              hue={3}
-            />
-          </div>
-        )}
       </div>
 
       <Card

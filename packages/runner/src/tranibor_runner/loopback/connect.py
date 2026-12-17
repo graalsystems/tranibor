@@ -20,16 +20,24 @@ import asyncio
 import base64
 import contextlib
 from collections.abc import Mapping
+from typing import Protocol
 from urllib.parse import unquote, urlsplit
 
-from tranibor_contracts import StageInput
+from tranibor_contracts import Permissions
 from tranibor_core.egress import host_matches, normalize_host
 
 from . import Record
 
 
+class HasPermissions(Protocol):
+    """What the proxy reads of a step's input; an account check, which has no input, gives only this."""
+
+    @property
+    def permissions(self) -> Permissions: ...
+
+
 class ConnectProxy:
-    def __init__(self, stage_input: StageInput, record: Record, *, upstream: str = "") -> None:
+    def __init__(self, stage_input: HasPermissions, record: Record, *, upstream: str = "") -> None:
         """`upstream`: the pod's egress proxy (`http://user:password@host:port`), or empty."""
         self.stage_input = stage_input
         self.record = record

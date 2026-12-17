@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { Suspense } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ActionPage from "@/app/p/[slug]/actions/[id]/page";
-import { DecisionDAction, parsedArguments } from "@/components/actions/decision";
+import { DecisionDAction } from "@/components/actions/decision";
 import { api } from "@/lib/api";
 import type { Action } from "@/lib/types";
 
@@ -134,19 +134,21 @@ describe("the decision box (ADR 0251 §5)", () => {
     expect(screen.getByTestId("agent-reads-reason")).toHaveTextContent("The agent that proposed this call reads your reason");
   });
 
-  it("approves with changed arguments, written as JSON, and says a second person confirms", async () => {
+  it("approves with changed arguments, one a row, and says a second person confirms", async () => {
     vi.mocked(api.decideAction).mockResolvedValue(proposed);
     mount(proposed);
     fireEvent.click(screen.getByRole("button", { name: "Approve with changes" }));
     const box = screen.getByTestId("approve-with-changes");
     expect(box).toHaveTextContent("another approver must confirm the changed call");
-    const field = screen.getByRole("textbox", { name: "The call's arguments, as they will run (JSON)" });
-    expect(JSON.parse((field as HTMLTextAreaElement).value)).toEqual({ amount: 9000, to: "ACME" });
+    expect(within(box).getByRole("group", { name: "The call's arguments, as they will run" })).toBeInTheDocument();
+    expect(within(box).getByRole("textbox", { name: "Value of to" })).toHaveValue("ACME");
+    const field = within(box).getByRole("textbox", { name: "Value of amount" });
+    expect(field).toHaveValue("9000");
     const approve = screen.getByRole("button", { name: "Approve the changed call" });
     expect(approve).toBeDisabled(); // unchanged: the API refuses it
-    fireEvent.change(field, { target: { value: "[1]" } });
+    fireEvent.change(field, { target: { value: "a lot" } });
     expect(approve).toBeDisabled();
-    fireEvent.change(field, { target: { value: '{"amount": 900, "to": "ACME"}' } });
+    fireEvent.change(field, { target: { value: "900" } });
     fireEvent.click(approve);
     await waitFor(() =>
       expect(api.decideAction).toHaveBeenCalledWith("billing", "a1", {
@@ -168,11 +170,6 @@ describe("the decision box (ADR 0251 §5)", () => {
     expect(screen.queryByTestId("agent-reads-reason")).toBeNull();
   });
 
-  it("reads only a JSON object", () => {
-    expect(parsedArguments('{"a": 1}')).toEqual({ a: 1 });
-    expect(parsedArguments("[1]")).toBeNull();
-    expect(parsedArguments("{")).toBeNull();
-  });
 });
 
 describe("the plan of a deployment (ADR 0302)", () => {

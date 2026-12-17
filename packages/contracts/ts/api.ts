@@ -434,8 +434,6 @@ export type Project = {
   config_revision?: string;
   workflow_name?: string | null;
   policy_name?: string | null;
-  /** An active workflow of the project has a `via: release_train` transition: only then does the project have trains. */
-  has_release_train?: boolean;
   stats?: ProjectStats;
   /** The notes the project's owners wrote for Ask (markdown, at most 4000 characters); null when there are none. A discussion reads them as data, never as instructions. */
   assistant_notes?: string | null;
@@ -447,7 +445,6 @@ export type ProjectStats = {
   active_work_items?: number;
   cost_month_eur?: number;
   budget_month_eur?: number | null;
-  trains_pending?: number;
   /** The share of the work items accepted without a rework loop (ADR 0181 C1). */
   first_pass_acceptance_rate?: number | null;
   cycle_time_p50_hours?: number | null;
@@ -1245,6 +1242,8 @@ export type LentSubscriptionChoice = {
   on_stop?: "ask" | "organisation";
   /** what the person keeps of each of the plan's usage windows for themselves, in percent (ADR 0304 §3). Once the plan is that full, whoever filled it, no run of theirs starts on it until the window is reset: they go to the organisation's gateway, which pays for them. 0: nothing is kept. */
   reserve_percent?: number;
+  /** whether it also answers the person's own discussions with the house assistant (ADR 0307): a turn whose model is this vendor's runs on it in a runner of the platform; any other stays on the organisation's gateway. `serves` says for which projects' discussions, beside those of their own space. */
+  ask?: boolean;
 };
 
 /** The last run a lent subscription stopped since it was lent or replaced. */
@@ -1272,6 +1271,8 @@ export type LentSubscriptionUsage = {
   days: number;
   /** the caller's runs on it here, in this organisation */
   runs: number;
+  /** the caller's discussion turns it answered here, in this organisation; their tokens are in the figures below */
+  answers: number;
   /** the tokens those runs sent, the cache's included */
   tokens_in: number;
   tokens_out: number;
@@ -1301,6 +1302,31 @@ export type MyLentSubscription = {
   stopped?: LentSubscriptionStop | null;
   /** What is known of its use; null when none is lent. */
   usage?: LentSubscriptionUsage | null;
+  /** The last check the caller asked for since it was lent or replaced (ADR 0306); null when there was none. */
+  check?: LentSubscriptionCheck | null;
+};
+
+/** Whether the account answered the last time its person asked (ADR 0306). */
+export type LentSubscriptionCheck = {
+  /** `ok`: it answered; `signed_out`: its vendor refused the token; `limited`: the plan is at its usage limit; `failed`: nothing was learnt of it. */
+  state: "running" | "ok" | "signed_out" | "limited" | "failed";
+  /** When it was asked for while it runs, then when it ended. */
+  at: string;
+};
+
+/** What the pod of an account check says (ADR 0306). */
+export type AccountCheckResult = {
+  verdict: "ok" | "signed_out" | "limited" | "failed";
+  /** The plan's windows by name, as the vendor told them with its answer. */
+  windows?: {
+    [key: string]: AccountCheckWindow;
+  };
+};
+
+export type AccountCheckWindow = {
+  /** The share used: 1 is all of it, above when the vendor lets the plan go past it. */
+  used: number;
+  resets_at: string;
 };
 
 export type MyLentSubscriptionList = {
@@ -2598,6 +2624,8 @@ export type AgentTurnUsage = {
   tool_calls?: number;
   /** The turn's spend as the gateway booked it; null when it could not be read back. */
   cost_usd?: number | null;
+  /** `subscription`: the turn was answered on its person's own AI account, which no money is told for; null: on the organisation's gateway (ADR 0307). */
+  credential?: "subscription" | null;
   /** From the turn's start to its settlement, in seconds. */
   duration_s?: number | null;
   /** S63-140: what filled the model's context at the last call of the turn that was measured (ADR 0141); null when none was. */
@@ -2709,6 +2737,12 @@ export type AgentSessionTurn = {
   /** how many turns of the conversation were answered before this one, which the runner compares with the last turn it recorded */
   answered_turns?: number;
   limits?: AgentSessionTurnLimits;
+  /** the vendor's own id of the model that answers, for a turn on the AI account its person lent (ADR 0307); absent, the vendor CLI takes its own */
+  model?: string;
+  /** how hard the model thinks, on the vendor CLI's own scale; absent, its default */
+  effort?: string;
+  /** whether the vendor CLI is told the names of the platform's tools and loads the ones it uses, rather than all of them with every call */
+  tools_on_demand?: boolean;
 };
 
 /** One message of a conversation's history, as a runner-placed turn carries it (ADR 0262 §11): what was said, without the system message and the tool traffic. */
@@ -2734,7 +2768,7 @@ export type AgentSessionPodEvent = {
   };
 };
 
-/** How the session's container answered a turn, or how a personal runner did (ADR 0262 §11). A runner's turn may also end `cancelled` (the person cancelled it and the daemon stopped it), `subscription_limited` (the person's plan is at its limit) or `subscription_unauthorized` (the vendor CLI is signed out): the last two go to the person and are never retried, nor sent to the organisation's gateway (ADR 0264 §8). */
+/** How the session's container answered a turn, or how a personal runner did (ADR 0262 §11). A runner's turn may also end `cancelled` (the person cancelled it and the daemon stopped it), `subscription_limited` (the person's plan is at its limit) or `subscription_unauthorized` (the vendor CLI is signed out): the last two go to the person and are never retried, nor sent to the organisation's gateway (ADR 0264 §8), save for a turn on the account they lent when they chose `on_stop: organisation` and nothing of it was shown (ADR 0307). */
 export type AgentSessionTurnResult = {
   status: "answered" | "failed" | "not_ready" | "timeout" | "max_turns" | "budget_exceeded" | "cancelled" | "subscription_limited" | "subscription_unauthorized";
   text?: string;
@@ -2747,6 +2781,22 @@ export type AgentSessionTurnResult = {
   continuity?: "warm" | "loaded" | "recap" | "new";
   /** the version of the ACP adapter that ran the vendor CLI for a personal runner's turn (`claude-agent-acp`, as `backends/versions.lock` pins it) */
   adapter_version?: string;
+  used?: AgentSessionTurnUsed;
+  /** how full the plan's usage windows are, as the vendor said with its answer; read for a turn on a lent account only */
+  windows?: {
+    [key: string]: AccountCheckWindow;
+  };
+};
+
+/** The tokens the vendor CLI counted for a turn on a lent AI account (ADR 0307). */
+export type AgentSessionTurnUsed = {
+  /** what was sent, the cache's included */
+  tokens_in?: number;
+  tokens_out?: number;
+  /** the part of `tokens_in` read from the vendor's cache */
+  tokens_cached?: number;
+  /** the part of `tokens_in` written to it */
+  tokens_cache_write?: number;
 };
 
 /** A piece of a runner-placed turn's answer, numbered from 1 for the turn (ADR 0262 §11). */
@@ -8013,47 +8063,6 @@ export type DiffSummary = {
   deletions: number;
 };
 
-export type Release = {
-  id: string;
-  project_slug: string;
-  env: string;
-  batch_no: number;
-  status: "collecting" | "departing" | "staging" | "awaiting_approval" | "promoting" | "verifying" | "done" | "rolled_back" | "frozen";
-  items: Array<{
-    work_item_key: string;
-    title?: string | null;
-    sha: string;
-    pr_url?: string | null;
-    risk?: Risk | null;
-    labels?: Array<string>;
-  }>;
-  started_at?: string | null;
-  ended_at?: string | null;
-  approved_by?: string | null;
-  verdict?: {
-    [key: string]: unknown;
-  } | null;
-  notes?: string | null;
-  promotion_url?: string | null;
-};
-
-export type ReleasePage = {
-  items: Array<Release>;
-  meta: PageMeta;
-};
-
-export type TrainStatus = {
-  env: string;
-  status: string;
-  batch_size: number;
-  pending_items?: Array<string>;
-  next_departure?: string | null;
-  frozen: boolean;
-  freeze_reason?: string | null;
-  current_release?: Release | null;
-  window_open?: boolean;
-};
-
 export type FindingRecord = {
   id: string;
   project_slug: string;
@@ -9470,9 +9479,6 @@ export type TraniborEvent = S.Event;
 export type HumanDecision = S.HumanDecision;
 
 export interface Operations {
-  abortRelease: { method: "POST"; path: "/releases/{id}/abort"; body: {
-  reason?: string;
-}; response: void };
   acceptAgentFeedbackCandidate: { method: "POST"; path: "/orgs/{org}/agents/{slug}/feedback-candidates/{candidate_id}/accept"; body: ConversationCandidateAccept; response: ConversationCandidate };
   acceptWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/accept"; body: never; response: WorkItem };
   acknowledgeBudgetAlert: { method: "POST"; path: "/orgs/{org}/budget-alerts/{alert_id}/acknowledge"; body: never; response: BudgetAlert };
@@ -9490,13 +9496,7 @@ export interface Operations {
   approveOrgEgressRequest: { method: "POST"; path: "/orgs/{org}/egress/requests/{rule_id}/approve"; body: EgressDecision; response: EgressRule };
   approveOutpostInstance: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/instances/{instance_id}/approve"; body: OutpostInstanceApprove; response: OutpostInstance };
   approvePluginInstall: { method: "POST"; path: "/orgs/{org}/plugin-approvals/{approval_id}/approve"; body: never; response: PluginApproval };
-  approveRelease: { method: "POST"; path: "/releases/{id}/approve"; body: {
-  note?: string;
-}; response: void };
   approveSkillVersion: { method: "POST"; path: "/orgs/{org}/skills/{slug}/versions/{version}/approve"; body: SkillApproval; response: SkillVersion };
-  argocdWebhook: { method: "POST"; path: "/webhooks/argocd"; body: {
-  [key: string]: unknown;
-}; response: WebhookAck };
   attachAgentCredential: { method: "POST"; path: "/orgs/{org}/agents/{slug}/credentials"; body: AgentCredentialCreate; response: AgentCredential };
   attachWorkItemFiles: { method: "POST"; path: "/work-items/{id}/files"; body: void; response: Array<Artifact> };
   authCallback: { method: "GET"; path: "/auth/callback"; body: never; response: void };
@@ -9527,6 +9527,7 @@ export interface Operations {
   cancelRun: { method: "POST"; path: "/runs/{id}/cancel"; body: StopRequest; response: Run };
   changeAgentLifecycle: { method: "POST"; path: "/orgs/{org}/agents/{slug}/lifecycle"; body: AgentLifecycleChange; response: AgentLifecycleResult };
   changeAgentScope: { method: "POST"; path: "/orgs/{org}/agents/{slug}/scope"; body: AgentScopeChange; response: Agent };
+  checkMyLentSubscription: { method: "POST"; path: "/me/lent-subscriptions/{provider}/check"; body: never; response: MyLentSubscription };
   checkOrgEgress: { method: "POST"; path: "/orgs/{org}/egress/check"; body: EgressCheck; response: EgressCheckResult };
   checkPluginUpdates: { method: "POST"; path: "/orgs/{org}/plugins/check-updates"; body: never; response: PluginList };
   checkSkillUpdate: { method: "GET"; path: "/orgs/{org}/skills/{slug}/update"; body: never; response: SkillUpdate };
@@ -9612,7 +9613,6 @@ export interface Operations {
   deleteProject: { method: "DELETE"; path: "/projects/{id}"; body: never; response: void };
   deleteTeamsDelivery: { method: "DELETE"; path: "/orgs/{org}/assistants/{slug}/delivery/teams"; body: never; response: void };
   deleteTrackerIdentity: { method: "DELETE"; path: "/orgs/{org}/members/{user_id}/tracker-identities/{tracker}"; body: never; response: void };
-  departTrain: { method: "POST"; path: "/projects/{id}/trains/{env}/depart"; body: never; response: void };
   describeBuiltinAgent: { method: "GET"; path: "/projects/{id}/builtin-agent"; body: never; response: BuiltinAgent };
   detachAgentCredential: { method: "DELETE"; path: "/orgs/{org}/agents/{slug}/credentials/{credential_id}"; body: never; response: void };
   disableOrgConnector: { method: "DELETE"; path: "/projects/{id}/org-connectors/{connector}/enablement"; body: never; response: void };
@@ -9674,9 +9674,6 @@ export interface Operations {
   followMyConversationTurn: { method: "GET"; path: "/me/conversations/{conversation_id}/events"; body: never; response: void };
   forgetPlatformGitHubApp: { method: "DELETE"; path: "/platform/github-app"; body: never; response: void };
   forkAgent: { method: "POST"; path: "/orgs/{org}/agents/{slug}/fork"; body: AgentFork; response: Agent };
-  freezeTrain: { method: "POST"; path: "/projects/{id}/trains/{env}/freeze"; body: {
-  reason: string;
-}; response: void };
   getAction: { method: "GET"; path: "/projects/{id}/actions/{action_id}"; body: never; response: Action };
   getAgent: { method: "GET"; path: "/orgs/{org}/agents/{slug}"; body: never; response: Agent };
   getAgentAccess: { method: "GET"; path: "/orgs/{org}/agents/{slug}/access"; body: never; response: AgentAccess };
@@ -9772,7 +9769,6 @@ export interface Operations {
 } };
   getProvisionStatus: { method: "GET"; path: "/projects/{id}/provision"; body: never; response: ProvisionStatus };
   getRelayOutboundProxy: { method: "GET"; path: "/internal/orgs/{org}/outbound-proxy/{kind}"; body: never; response: RelayOutboundProxy };
-  getRelease: { method: "GET"; path: "/releases/{id}"; body: never; response: Release };
   getRelinkPlan: { method: "GET"; path: "/platform/identity/relink"; body: never; response: RelinkPlan };
   getRoutingCalibration: { method: "GET"; path: "/projects/{id}/workflow-routing/calibration"; body: never; response: RoutingCalibration };
   getRun: { method: "GET"; path: "/runs/{id}"; body: never; response: Run };
@@ -9837,7 +9833,6 @@ export interface Operations {
   getStepCalibration: { method: "GET"; path: "/projects/{id}/workflows/{name}/steps/{step}/calibration"; body: never; response: StepCalibration };
   getTeamsDelivery: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/delivery/teams"; body: never; response: TeamsDelivery };
   getTemplate: { method: "GET"; path: "/templates/{name}"; body: never; response: TemplateDetail };
-  getTrainStatus: { method: "GET"; path: "/projects/{id}/trains/{env}"; body: never; response: TrainStatus };
   getUserAvatar: { method: "GET"; path: "/users/{user_id}/avatar"; body: never; response: void };
   getVapidPublicKey: { method: "GET"; path: "/push/vapid-public-key"; body: never; response: VapidPublicKey };
   getWorkItem: { method: "GET"; path: "/work-items/{id}"; body: never; response: WorkItem };
@@ -9977,7 +9972,6 @@ export interface Operations {
   listProjectRuns: { method: "GET"; path: "/projects/{id}/runs"; body: never; response: ProjectRunPage };
   listProjects: { method: "GET"; path: "/orgs/{org}/projects"; body: never; response: ProjectPage };
   listReceivedEvents: { method: "GET"; path: "/projects/{id}/received-events"; body: never; response: ReceivedEventPage };
-  listReleases: { method: "GET"; path: "/projects/{id}/releases"; body: never; response: ReleasePage };
   listRemoteCredentials: { method: "GET"; path: "/orgs/{org}/remote-credentials"; body: never; response: RemoteCredentialPage };
   listRunAgents: { method: "GET"; path: "/runs/{id}/agents"; body: never; response: RunAgentList };
   listRuns: { method: "GET"; path: "/work-items/{id}/runs"; body: never; response: RunPage };
@@ -10014,6 +10008,9 @@ export interface Operations {
   [key: string]: unknown;
 }; response: WebhookAck };
   pollDeviceToken: { method: "POST"; path: "/auth/device/token"; body: DeviceTokenRequest; response: DeviceToken };
+  postAccountCheck: { method: "POST"; path: "/internal/account-checks/{id}"; body: AccountCheckResult; response: {
+  status: "recorded" | "already_over";
+} };
   postAgentSessionSocketFrames: { method: "POST"; path: "/internal/agent-sessions/{id}/socket/out"; body: AgentSessionSocketOut; response: AgentSessionSocketRecorded };
   postAgentSessionTurnDeltas: { method: "POST"; path: "/internal/agent-sessions/{id}/turns/{turn_id}/deltas"; body: AgentSessionTurnDeltas; response: AgentSessionTurnDeltasRecorded };
   postAgentSessionTurnResult: { method: "POST"; path: "/internal/agent-sessions/{id}/turns/{turn_id}"; body: AgentSessionTurnResult; response: {
@@ -10205,7 +10202,6 @@ export interface Operations {
   [key: string]: unknown;
 }; response: TriggerAck };
   tryPermissionCall: { method: "POST"; path: "/orgs/{org}/permissions/try"; body: TryRequest; response: TryAnswer };
-  unfreezeTrain: { method: "POST"; path: "/projects/{id}/trains/{env}/unfreeze"; body: never; response: void };
   uninstallAssistant: { method: "DELETE"; path: "/orgs/{org}/assistants/{slug}"; body: never; response: void };
   uninstallPlugin: { method: "DELETE"; path: "/orgs/{org}/plugins/{name}"; body: never; response: PluginUninstallResult };
   unkeepArtifact: { method: "DELETE"; path: "/artifacts/{id}/keep"; body: never; response: ArtifactHead };

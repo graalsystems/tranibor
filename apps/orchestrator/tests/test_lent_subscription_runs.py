@@ -31,7 +31,7 @@ from tranibor_testkit.workflows import use_workflow
 
 from .conftest import Fixture, recording_history, refine_result, stage_result
 from .kits.cross_backend import implemented_by, set_cross_backend, stage_plan
-from .kits.lent_subscription import ADA_TOKEN, choose, lend, lending, org_id, serve
+from .kits.lent_subscription import ADA_TOKEN, choose, lend, lending, org_id, serve, withdraw
 from .kits.work_owner import holds, switch_project_subscriptions
 from .test_placement import (
     GATEWAY_ONLY,
@@ -78,15 +78,6 @@ def hosted(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.undo()
     get_settings.cache_clear()
     api_settings.cache_clear()
-
-
-async def _withdraw(setup: Fixture, user_id: str) -> None:
-    from tranibor_api.db.session import session_scope
-    from tranibor_api.secret_store import get_secret_store, lent_subscription_name
-
-    async with session_scope() as session:
-        name = lent_subscription_name(user_id, "anthropic")
-        assert await get_secret_store().delete(session, await org_id(setup), name)
 
 
 async def test_a_lent_run_starts_on_the_platform_s_executor_on_its_work_owner_s_token(
@@ -533,7 +524,7 @@ async def test_a_subscription_gone_since_the_placement_refuses_the_start_never_t
     gateway = setup.adapters.gateway
     keys_before = dict(gateway.keys)
     if gone == "withdrawn":
-        await _withdraw(setup, ids["ada"])
+        await withdraw(setup, ids["ada"])
     else:
         serve(monkeypatch, False)
 

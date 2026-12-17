@@ -36,7 +36,7 @@ For a project owner. Procedure `connector.notify.email`, version 1, reviewed 202
 
 ## Test it
 
-Trigger a notification, for example a release train departure, and look in the recipients' inbox. The
+Trigger a notification, for example a question an agent asks, and look in the recipients' inbox. The
 subject starts with `[Tranibor]`.
 
 ## When it fails

@@ -159,10 +159,60 @@ describe("the organisation's approval condition (ADR 0250)", () => {
     expect(shown).toHaveTextContent('"minimum": 5000');
   });
 
-  it("an allowed tool's condition is written as JSON, sent as is, and cleared", async () => {
+  it("an allowed tool's condition is written as rules over the arguments it declares", async () => {
+    const panel = show([op("pay", { policy: "allowed", input_schema: { properties: { amount: {}, to: {} } } })]);
+    openSettings(panel, "pay");
+    const editor = within(panel).getByTestId("condition-editor-ledger-pay");
+    expect(editor.textContent).not.toContain("{");
+    const set = within(editor).getByRole("button", { name: "Set" });
+    expect(set).toBeDisabled();
+    const argument = within(editor).getByLabelText("Argument of rule 1");
+    fireEvent.change(argument, { target: { value: "amuont" } });
+    expect(editor).toHaveTextContent("This operation has no such argument. It takes: amount, to.");
+    fireEvent.change(argument, { target: { value: "amount" } });
+    fireEvent.change(within(editor).getByLabelText("Value of rule 1"), { target: { value: "a lot" } });
+    expect(editor).toHaveTextContent("Write a number.");
+    fireEvent.change(within(editor).getByLabelText("Value of rule 1"), { target: { value: "1000" } });
+    expect(set).toBeEnabled();
+    fireEvent.click(within(editor).getByRole("button", { name: "Add a rule" }));
+    expect(set).toBeDisabled();
+    fireEvent.change(within(editor).getByLabelText("Argument of rule 2"), { target: { value: "to" } });
+    fireEvent.change(within(editor).getByLabelText("Test of rule 2"), { target: { value: "not_one_of" } });
+    const list = within(editor).getByLabelText("Value of rule 2");
+    fireEvent.change(list, { target: { value: "ACME" } });
+    fireEvent.keyDown(list, { key: "Enter" });
+    fireEvent.change(within(editor).getByLabelText("How many rules must hold"), { target: { value: "all" } });
+    fireEvent.click(set);
+    await waitFor(() =>
+      expect(api.updateConnectorOperation).toHaveBeenCalledWith("acme", "ledger", "pay", {
+        approval_when: {
+          allOf: [
+            { properties: { amount: { minimum: 1000 } } },
+            { not: { properties: { to: { const: "ACME" } }, required: ["to"] } },
+          ],
+        },
+      }),
+    );
+  });
+
+  it("a condition the rules cannot say is edited as it is stored, and goes back to them once they can", () => {
+    const condition = { properties: { amount: { minimum: 5000, maximum: 9000 } } };
+    const panel = show([op("pay", { policy: "allowed", approval_when: condition })]);
+    openSettings(panel, "pay");
+    const editor = within(panel).getByTestId("condition-editor-ledger-pay");
+    const field = within(editor).getByRole("textbox", { name: /Approval condition of pay/ });
+    expect(JSON.parse((field as HTMLTextAreaElement).value)).toEqual(condition);
+    expect(within(editor).queryByRole("button", { name: "Back to the rules" })).toBeNull();
+    fireEvent.change(field, { target: { value: '{"properties": {"amount": {"minimum": 5000}}}' } });
+    fireEvent.click(within(editor).getByRole("button", { name: "Back to the rules" }));
+    expect(within(editor).getByLabelText("Value of rule 1")).toHaveValue("5000");
+  });
+
+  it("an allowed tool's condition may still be written as a JSON Schema, sent as is", async () => {
     const panel = show([op("pay", { policy: "allowed" })]);
     openSettings(panel, "pay");
     const editor = within(panel).getByTestId("condition-editor-ledger-pay");
+    fireEvent.click(within(editor).getByRole("button", { name: "Write it as a JSON Schema" }));
     expect(editor).toHaveTextContent("A property the call omits satisfies `properties`");
     const set = within(editor).getByRole("button", { name: "Set" });
     const field = within(editor).getByRole("textbox", { name: /Approval condition of pay/ });

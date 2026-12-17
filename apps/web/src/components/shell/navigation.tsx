@@ -37,7 +37,6 @@ import {
   Settings,
   Route,
   SquareKanban,
-  TrainFront,
   TriangleAlert,
   Users,
   UsersRound,
@@ -55,7 +54,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useAdminSections } from "@/lib/admin-sections";
 import { api } from "@/lib/api";
 import { canManageOutposts } from "@/lib/memberships";
-import { hasReleaseTrain } from "@/lib/release-train";
 import { cn } from "@/lib/cn";
 import type { Hue } from "@/lib/workflow-hue";
 import type { BreadcrumbStep } from "@/components/ui";
@@ -262,11 +260,6 @@ export interface NavGroup {
   entries: NavEntry[];
 }
 
-/** What a project shows: a section can depend on what its workflows declare (S30-07 sets `trains`). */
-export interface ProjectFeatures {
-  trains?: boolean;
-}
-
 export function orgGroups(t: Translate = english): NavGroup[] {
   return GROUPS.map((group) => ({
     title: t(group.key),
@@ -290,7 +283,6 @@ export function orgGroups(t: Translate = english): NavGroup[] {
  */
 export function projectGroups(
   slug: string,
-  features: ProjectFeatures = {},
   t: Translate = english,
 ): NavGroup[] {
   const base = `/p/${encodeURIComponent(slug)}`;
@@ -311,7 +303,6 @@ export function projectGroups(
               pathname === `${base}${s}` || pathname.startsWith(`${base}${s}/`),
           ),
   });
-  const trains = features.trains ?? true;
   return [
     {
       title: t("shell.nav.groupWork"),
@@ -334,9 +325,6 @@ export function projectGroups(
           icon: Activity,
           active: () => false,
         },
-        ...(trains
-          ? [section("/trains", t("shell.nav.trains"), TrainFront)]
-          : []),
         section("/findings", t("shell.nav.findings"), TriangleAlert),
       ],
     },
@@ -562,7 +550,7 @@ export function projectTrail(
   const base = `/p/${encodeURIComponent(slug)}`;
   // A ticket and a run write their own trail; the page that files a new ticket does not.
   if (/\/(items|runs)\/(?!new$)/.test(pathname.slice(base.length))) return null;
-  const section = sectionOf(pathname, projectGroups(slug, {}, t));
+  const section = sectionOf(pathname, projectGroups(slug, t));
   if (!section || section.href === base) return [];
   const reste = pathname.slice(section.href.length).split("/").filter(Boolean);
   if (reste.length === 0) return [{ label: section.label }];
@@ -619,7 +607,7 @@ export function projectSection(
   pathname: string,
   t: Translate = english,
 ): { entry: NavEntry; hue?: Hue } | undefined {
-  for (const group of projectGroups(slug, {}, t)) {
+  for (const group of projectGroups(slug, t)) {
     const entry = group.entries.find((e) => e.active(pathname));
     if (entry) return { entry, hue: group.hue };
   }
@@ -629,7 +617,6 @@ export function projectSection(
 /** The groups of the current scope; the queries are those the pages read too (one request each). */
 export function useNavGroups(
   pathname: string,
-  features?: ProjectFeatures,
 ): { scope: Scope; groups: NavGroup[] } {
   const scope = scopeOf(pathname);
   const { org, me } = useSession();
@@ -638,23 +625,9 @@ export function useNavGroups(
     retry: false,
     enabled: scope.kind === "admin",
   });
-  // Trains only exist when a workflow of the project declares a release train (S30-07): same query as
-  // the project pages, so one request. Until it is read the section stays, so the sidebar does not jump.
-  const project = useQuery({
-    queryKey: ["project", scope.kind === "project" ? scope.slug : ""],
-    queryFn: () => api.project(scope.kind === "project" ? scope.slug : ""),
-    enabled: scope.kind === "project",
-  });
   const groups =
     scope.kind === "project"
-      ? projectGroups(
-          scope.slug,
-          {
-            trains: project.data === undefined || hasReleaseTrain(project.data),
-            ...features,
-          },
-          t,
-        )
+      ? projectGroups(scope.slug, t)
       : scope.kind === "admin"
         ? adminGroups(
             sections.data ?? [],
@@ -793,7 +766,6 @@ export function NavigationList({
   aDecider,
   variante,
   rail = false,
-  features,
 }: {
   pathname: string;
   /** What waits for a person, counted on the "inbox" entry (S23-02). */
@@ -801,12 +773,10 @@ export function NavigationList({
   variante: "barre" | "panneau";
   /** The bar is folded: the icons carry their label as a tooltip. */
   rail?: boolean;
-  /** What the current project shows (S30-07 hides the trains of a project without one). */
-  features?: ProjectFeatures;
 }) {
   const id = useId();
   const barre = variante === "barre";
-  const { scope, groups } = useNavGroups(pathname, features);
+  const { scope, groups } = useNavGroups(pathname);
   return (
     <>
       <ScopeHeader scope={scope} compact={barre} rail={rail} />

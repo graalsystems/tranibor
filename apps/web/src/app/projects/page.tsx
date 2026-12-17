@@ -12,7 +12,6 @@ import {
 } from "@/components/data-table";
 import { api } from "@/lib/api";
 import { onEach, type BulkOutcome } from "@/lib/bulk";
-import { hasReleaseTrain } from "@/lib/release-train";
 import { useSession } from "@/lib/session";
 import { eur, percent, relative, shortDate } from "@/lib/format";
 import { Empty, ErrorNote, Stat, StateBadge } from "@/components/ui";
@@ -46,8 +45,6 @@ export default function ProjectsPage() {
     0,
   );
   const cost = projects.reduce((n, p) => n + (p.stats?.cost_month_eur ?? 0), 0);
-  // Trains exist only where a workflow declares them (S30-07): their column too.
-  const trains = projects.some(hasReleaseTrain);
 
   async function settle(result: BulkOutcome) {
     setOutcome(result);
@@ -154,26 +151,6 @@ export default function ProjectsPage() {
       ),
       sortValue: (project) => acceptanceRate(project.stats),
     },
-    ...(trains
-      ? [
-          {
-            key: "trains",
-            header: t("shell.home.trainsInFlight"),
-            align: "right",
-            cell: (project) => (
-              <span className="font-mono">
-                {hasReleaseTrain(project)
-                  ? (project.stats?.trains_pending ?? 0)
-                  : "—"}
-              </span>
-            ),
-            sortValue: (project) =>
-              hasReleaseTrain(project)
-                ? (project.stats?.trains_pending ?? 0)
-                : null,
-          } satisfies DataColumn<ProjectDto>,
-        ]
-      : []),
     {
       key: "updated",
       header: t("shell.home.updated"),

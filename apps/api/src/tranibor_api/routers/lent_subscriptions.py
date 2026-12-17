@@ -3,7 +3,8 @@
 
 `GET /me/lent-subscriptions`, `PUT`, `PATCH` and `DELETE /me/lent-subscriptions/{provider}`: the person says,
 in their own account, that their own runs may run on the platform's executors with their own subscription,
-where it serves, what follows a run it stops, and takes it back there. Where the operator did not turn it on
+where it serves, what follows a run it stops, and takes it back there. `POST .../check` asks the vendor's CLI
+whether it still answers (ADR 0306). Where the operator did not turn it on
 (`TRANIBOR_LENT_SUBSCRIPTIONS`) lending and choosing answer 404 before they read a body, and so do the two
 others, but for a person whose token is still sealed from a time it was on: they are told so and may take it
 back (ADR 0297 §4). No route returns, logs or repeats the value, a refusal included.
@@ -20,6 +21,7 @@ from ..decision_session import require_person_session
 from ..deps import Db, Me
 from ..freshness import require_fresh_authentication
 from ..schemas.lent_subscriptions import (
+    LentSubscriptionCheck,
     LentSubscriptionChoice,
     LentSubscriptionProject,
     LentSubscriptionStop,
@@ -29,6 +31,7 @@ from ..schemas.lent_subscriptions import (
     MyLentSubscription,
     MyLentSubscriptionList,
 )
+from ..services import lent_checks
 from ..services import lent_subscriptions as service
 
 
@@ -44,6 +47,7 @@ router = APIRouter(tags=["session"])
 
 Provider = Annotated[str, Path(pattern=r"^[a-z][a-z0-9-]{0,62}$")]
 Org = Annotated[str, Query(min_length=1, max_length=63)]
+CHECKING = "checking the subscription you lent"
 CHOOSING = "choosing where the subscription you lent serves"
 LENDING = "lending your own subscription to the platform's executors"
 WITHDRAWING = "withdrawing the subscription you lent"
@@ -65,6 +69,7 @@ def _state(state: service.LentState) -> MyLentSubscription:
             projects=list(state.projects),
             on_stop=state.on_stop,
             reserve_percent=state.reserve_percent,
+            ask=state.ask,
         )
         if state.lent
         else None,
@@ -72,6 +77,9 @@ def _state(state: service.LentState) -> MyLentSubscription:
         if state.stopped_reason and stopped_at
         else None,
         usage=_usage(state.usage) if state.usage is not None else None,
+        check=LentSubscriptionCheck.model_validate({"state": state.check_state, "at": state.checked_at})
+        if state.check_state and state.checked_at
+        else None,
     )
 
 
@@ -87,6 +95,7 @@ def _usage(usage: service.Usage) -> LentSubscriptionUsage:
         reserved_until=usage.reserved_until,
         days=service.USAGE_DAYS,
         runs=usage.runs,
+        answers=usage.answers,
         tokens_in=usage.tokens_in,
         tokens_out=usage.tokens_out,
         tokens_cached=usage.tokens_cached,
@@ -99,6 +108,7 @@ def _chosen(choice: LentSubscriptionChoice) -> service.Chosen:
         projects=tuple(dict.fromkeys(choice.projects)),
         on_stop=choice.on_stop,
         reserve_percent=choice.reserve_percent,
+        ask=choice.ask,
     )
 
 
@@ -150,6 +160,21 @@ async def choose_my_lent_subscription(
     own subscription serves, and neither shows nor swaps the token."""
     require_person_session(principal, CHOOSING)
     return _state(await service.choose(session, principal, org, provider, _chosen(body)))
+
+
+@router.post(
+    "/me/lent-subscriptions/{provider}/check",
+    response_model=MyLentSubscription,
+    status_code=status.HTTP_202_ACCEPTED,
+    operation_id="checkMyLentSubscription",
+    dependencies=[Depends(_served)],
+)
+async def check_my_lent_subscription(
+    provider: Provider, org: Org, session: Db, principal: Me
+) -> MyLentSubscription:
+    """A person's session: it spends a little of their own plan, and may open its five-hour window."""
+    require_person_session(principal, CHECKING)
+    return _state(await lent_checks.ask(session, principal, org, provider))
 
 
 @router.delete(

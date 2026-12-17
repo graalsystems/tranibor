@@ -863,34 +863,56 @@ describe("one installation, for its owners", () => {
       wrap(<InstallationDetail slug="invest" />);
       await screen.findByRole("option", { name: "investment-analyst" });
       fireEvent.change(screen.getByLabelText("Agent"), { target: { value: "investment-analyst" } });
-      await screen.findByLabelText("Assertions");
+      await screen.findByText("What the next answers must respect");
     }
 
     it("adds it to the suite with the assertions the owner wrote", async () => {
       mocks.acceptCandidate.mockResolvedValue({ ...candidate, status: "accepted" });
       await open();
-      fireEvent.change(screen.getByLabelText("Assertions"), { target: { value: '{"must_not_contain": ["Buy."]}' } });
+      fireEvent.change(screen.getByLabelText("Phrases the answer must not contain"), { target: { value: "Buy.\n\nGuaranteed, for sure" } });
+      fireEvent.change(screen.getByLabelText("At most, in words"), { target: { value: "120" } });
+      const tool = screen.getByLabelText("Tools it must call");
+      fireEvent.change(tool, { target: { value: "ledger__list" } });
+      fireEvent.keyDown(tool, { key: "Enter" });
+      fireEvent.change(screen.getByLabelText(/Other assertions, as JSON/), { target: { value: '{"call_order": [["a__b", "c__d"]]}' } });
       mocks.feedbackCandidates.mockResolvedValue({ items: [], meta: { has_more: false } });
       fireEvent.click(screen.getByRole("button", { name: "Add to the suite" }));
       await waitFor(() =>
         expect(mocks.acceptCandidate).toHaveBeenCalledWith("northwind", "investment-analyst", "k1", {
-          assertions: { must_not_contain: ["Buy."] },
+          assertions: {
+            must_call: ["ledger__list"],
+            must_not_contain: ["Buy.", "Guaranteed, for sure"],
+            length: { max_words: 120 },
+            call_order: [["a__b", "c__d"]],
+          },
         }),
       );
       expect(await screen.findByText("No candidate case.")).toBeInTheDocument();
     });
 
-    it("does not send assertions that are not JSON, or empty, and shows the server's refusal", async () => {
+    it("does not send assertions that are empty, not JSON or written twice, and shows the server's refusal", async () => {
       await open();
-      fireEvent.change(screen.getByLabelText("Assertions"), { target: { value: "{nope" } });
-      fireEvent.click(screen.getByRole("button", { name: "Add to the suite" }));
-      expect(await screen.findByText("The assertions are not valid JSON.")).toBeInTheDocument();
-      fireEvent.change(screen.getByLabelText("Assertions"), { target: { value: "{}" } });
-      fireEvent.click(screen.getByRole("button", { name: "Add to the suite" }));
-      expect(await screen.findByText(/Write at least one assertion/)).toBeInTheDocument();
+      const add = () => fireEvent.click(screen.getByRole("button", { name: "Add to the suite" }));
+      const others = screen.getByLabelText(/Other assertions, as JSON/);
+      add();
+      expect(await screen.findByText(/Write at least one check/)).toBeInTheDocument();
+      for (const text of ["{nope", "[1]"]) {
+        fireEvent.change(others, { target: { value: text } });
+        add();
+        expect(await screen.findByText("The other assertions are not a JSON object.")).toBeInTheDocument();
+      }
+      fireEvent.change(others, { target: { value: '{"must_not_contain": ["a"]}' } });
+      fireEvent.change(screen.getByLabelText("Phrases the answer must not contain"), { target: { value: "b" } });
+      add();
+      expect(await screen.findByText(/The same assertion is written in a field and in the JSON/)).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText("At most, in words"), { target: { value: "0" } });
+      add();
+      expect(await screen.findByText(/A length is a whole number of words/)).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText("At most, in words"), { target: { value: "" } });
+      fireEvent.change(screen.getByLabelText("Phrases the answer must not contain"), { target: { value: "" } });
       expect(mocks.acceptCandidate).not.toHaveBeenCalled();
       mocks.acceptCandidate.mockRejectedValue(new Error("not a need__operation of the assistant's tools"));
-      fireEvent.change(screen.getByLabelText("Assertions"), { target: { value: '{"must_call": []}' } });
+      fireEvent.change(others, { target: { value: '{"must_call": []}' } });
       fireEvent.click(screen.getByRole("button", { name: "Add to the suite" }));
       expect(await screen.findByText(/not a need__operation/)).toBeInTheDocument();
     });

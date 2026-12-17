@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The webhooks of the `ci` and `cd` connector types and the provisioning steps that use the `cd` connector
+"""The webhooks of the `ci` connector types and the provisioning steps that use the `cd` connector
 are the `software-delivery` plugin's (ADR 0181, round D, S83-05i).
 
-`tektonWebhook`, `jenkinsWebhook` and `argocdWebhook` left the core's `routers/webhooks.py` for
+`tektonWebhook` and `jenkinsWebhook` left the core's `routers/webhooks.py` for
 `tranibor_software_delivery.webhooks`, served through `extensions.declare_router` under the same paths and
 operation ids; `gitops.write_project_manifests` and `argocd.wait_synced` left the core's provisioning for
 `tranibor_software_delivery.provisioning`, run through the worker seam's `provisioning_steps`.
@@ -19,7 +19,7 @@ from tranibor_adapters import AdapterSet
 from tranibor_contracts import ProjectConfig
 from tranibor_core import load_preset
 
-WEBHOOKS = {"tektonWebhook", "jenkinsWebhook", "argocdWebhook"}
+WEBHOOKS = {"tektonWebhook", "jenkinsWebhook"}
 STEPS = {"gitops.write_project_manifests", "argocd.wait_synced"}
 
 
@@ -36,7 +36,7 @@ def test_the_api_serves_the_webhooks_through_the_extension_and_no_core_router_ho
     assert router in declared_routers() and _operation_ids(router) == WEBHOOKS
     assert not _operation_ids(core.router) & WEBHOOKS
     paths = create_app().openapi()["paths"]
-    for name in ("tekton", "jenkins", "argocd"):
+    for name in ("tekton", "jenkins"):
         assert f"/api/v1/webhooks/{name}" in paths
 
 

@@ -14,6 +14,7 @@ import {
   type LentInOrganisation,
 } from "@/lib/lent-subscriptions-query";
 import type { LentSubscriptionChoice, MyLentSubscription } from "@/lib/types";
+import { AiAccountCheck } from "./ai-account-check";
 import { AiAccountUsage } from "./ai-account-usage";
 import { AiAccountChoice, complete, firstChoice, sameChoice } from "./ai-account-choice";
 
@@ -75,9 +76,14 @@ function Subscription({
     }
   }
 
+  const check = () => api.checkMyLentSubscription(state.provider, org);
+  /** Connected, it is checked once, so that a token that does not work is known now and not at the first run. */
   const lend = () =>
     send(
-      () => api.lendMySubscription(state.provider, org, token, choice),
+      async () => {
+        await api.lendMySubscription(state.provider, org, token, choice);
+        await check().catch(() => undefined); // it is connected all the same, and Check is there
+      },
       () => {
         setValue("");
         setSealed(true);
@@ -127,9 +133,18 @@ function Subscription({
           reserve={state.choice?.reserve_percent ?? 0}
         />
       )}
+      {open && state.lent && (
+        <AiAccountCheck
+          subscription={subscription}
+          check={state.check ?? null}
+          busy={busy}
+          onCheck={() => void send(check, () => undefined)}
+        />
+      )}
       {open && (
         <AiAccountChoice
           org={org}
+          subscription={subscription}
           choice={choice}
           inProjects={inProjects}
           projects={projects}
@@ -199,7 +214,7 @@ function Subscription({
 
 /**
  * My AI accounts (ADR 0303): where I say that the runs I am responsible for may run on the platform's own
- * runners with my own model subscription, which of them, and take it back. There only where the deployment serves it, or
+ * runners with my own model subscription, which of them, whether Ask answers me on it, and take it back. There only where the deployment serves it, or
  * where I still have one sealed from a time it did, which I can then only withdraw: a 404 of the route, or no
  * answer yet, shows nothing, and no error.
  */

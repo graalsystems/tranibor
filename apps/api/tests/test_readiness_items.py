@@ -235,37 +235,26 @@ def test_an_unknown_human_group_is_to_check() -> None:
     assert group.fix.by == "external", "an identity provider's group is not ours to create"
 
 
-def test_a_release_train_without_a_captain_is_to_do() -> None:
-    assert states(item_people(facts(has_owner=True, has_release_train=True))) == {
-        "people-owner": "done",
-        "people-release-captain": "todo",
-    }
-    assert "people-release-captain" not in states(item_people(facts(has_owner=True))), "no train, no captain"
-    assert item_people(facts())[0].state == "todo", "nobody owns the project"
+def test_nobody_owning_the_project_is_to_do() -> None:
+    assert item_people(facts())[0].state == "todo"
+    assert states(item_people(facts(has_owner=True))) == {"people-owner": "done"}
 
 
-def test_a_train_without_notify_is_to_do() -> None:
-    (item,) = item_notifications(facts(has_release_train=True))
-    assert item.state == "todo" and item.section == "notifications"
-
-
-def test_announcements_without_a_train_are_only_to_check() -> None:
+def test_announcements_without_a_notify_connector_are_only_to_check() -> None:
     assert item_notifications(facts(announces=True))[0].state == "check"
     assert item_notifications(facts())[0].state == "not_needed"
 
 
-def test_a_notify_connector_without_a_channel_is_to_do_then_done_with_one() -> None:
+def test_a_notify_connector_without_a_channel_is_to_check_then_done_with_one() -> None:
     slack = connector("notify", "slack", "ok")
-    assert item_notifications(facts(has_release_train=True, connectors={"notify": slack}))[0].state == "todo"
+    assert item_notifications(facts(announces=True, connectors={"notify": slack}))[0].state == "check"
     with_channel = ProjectConfig.model_validate(
         {"slug": "dev", "org": "northwind", "notify": {"slack_channel": "#choregos"}}
     )
-    got = item_notifications(facts(has_release_train=True, connectors={"notify": slack}, config=with_channel))
+    got = item_notifications(facts(announces=True, connectors={"notify": slack}, config=with_channel))
     assert got[0].state == "done"
     untested = connector("notify", "slack", "unknown")
-    got = item_notifications(
-        facts(has_release_train=True, connectors={"notify": untested}, config=with_channel)
-    )
+    got = item_notifications(facts(announces=True, connectors={"notify": untested}, config=with_channel))
     assert got[0].state == "check"
 
 

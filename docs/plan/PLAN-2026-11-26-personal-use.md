@@ -1493,3 +1493,42 @@ Where: `apps/orchestrator/src/tranibor_orchestrator/activities/stage_placement.p
 The test that fails without it: `apps/orchestrator/tests/test_lent_subscription_cli.py`.
 
 ADR 0305.
+
+### S89-96 · contract(api), feat(core,runner,api,orchestrator,web): a person checks that the AI account they lent answers
+
+Phase C, wave 20, size M. Depends on: S89-94.
+
+Acceptance:
+
+- POST /me/lent-subscriptions/{provider}/check, in a person's session, starts one check of the caller's own account (202, check.state running); asked again while one runs it starts nothing; 404 when none is lent or the deployment does not serve it, 403 for an API token
+- The check is one fixed prompt to the vendor's pinned CLI in a runner of the platform, on its smallest model, with no tool, behind the pod's egress proxy; a warm sandbox given a check makes it and runs no stage
+- Its pod's token opens its network (the vendor's hosts, less what is denied), the proxy's report and POST /internal/account-checks/{id}, and no route of a run; an answer counts once, while the check is the account's
+- ok clears the account's last stop, signed_out and limited are written as a run's stop, failed changes nothing but the check; the plan's windows are kept as a run's; a check with no answer after six minutes has failed
+- My AI accounts has Check, says what it costs, waits for the end and says how it ended; a token just connected is checked once; nothing else asks; the page says that Ask does not use the account
+- Invariants: the token in no payload, row, log, answer or dump; the platform never calls the vendor itself; what the model said is kept nowhere; AccountCheck has a replayed history
+
+Where: `packages/core/src/tranibor_core/account_check.py`, `apps/api/src/tranibor_api/services/lent_checks.py`, `apps/api/src/tranibor_api/{routers,schemas,services}/lent_subscriptions.py`, `apps/api/src/tranibor_api/routers/internal.py`, `apps/orchestrator/src/tranibor_orchestrator/{activities,workflows}/account_check.py`, `packages/runner/src/tranibor_runner/{check_subscription,cli}.py`, `packages/contracts/openapi.yaml`, `apps/web/src/components/accounts/{ai-account-check,my-lent-subscription}.tsx`.
+
+The test that fails without it: `packages/core/tests/test_account_check.py`, `apps/api/tests/test_lent_account_checks.py`, `apps/orchestrator/tests/test_account_check.py`, `packages/runner/tests/test_check_subscription.py`, `apps/web/tests/my-lent-subscription.test.tsx`, `apps/web/e2e/my-ai-accounts.spec.ts`.
+
+ADR 0306, the product owner's request of 2026-12-16. Ask on the person's own account is a later story.
+
+### S89-97 · contract(api), feat(core,runner,api,orchestrator,web): Ask answers a person on the AI account they lent
+
+Phase C, wave 20, size L. Depends on: S89-96.
+
+Acceptance:
+
+- LentSubscriptionChoice.ask, false by default, is the person's, with the paste or by PATCH; a turn of their own discussion is then answered by the vendor's pinned CLI in a runner of the platform, in their own space, and in a project where the organisation's switch and serves let the account serve
+- Each turn decides for itself: another vendor's model, an image, an account at rest or at its reserve, a denied vendor host, a hosted agent or a JSON answer, content.pii block: the gateway answers as before, and nothing is kept on the conversation
+- What the CLI is handed (instructions, history, message, memory, each tool's answer) is masked by the platform with the gateway's detectors where the project's policy masks; the instructions are the ones the gateway's loop sends
+- The tools' schemas are loaded on demand, built-in tools are off, and each call is shown in the thread as the platform loop's is
+- The turn books its tokens on a subscription line at cost 0, the plan's windows go on the account, the answer's details say whose account answered and the account's page counts the answers
+- lent_account_limited, lent_account_signed_out and lent_account_failed each have a message in both languages; with on_stop organisation the gateway answers the same message when nothing of the turn was shown and no tool was called, never otherwise
+- Invariants: the token in no payload, row, log, answer or dump; another person's discussion never uses the account; a pod keeps nothing between two turns; LentTurn has a replayed history
+
+Where: `packages/core/src/tranibor_core/{lent_turn,lent_choice,text_guard}.py`, `apps/api/src/tranibor_api/services/{lent_turns,runner_turns,conversations,lent_subscriptions}.py`, `apps/api/src/tranibor_api/routers/{agent_session_pods,internal}.py`, `apps/orchestrator/src/tranibor_orchestrator/activities/lent_account.py`, `apps/orchestrator/src/tranibor_orchestrator/workflows/lent_turn.py`, `packages/runner/src/tranibor_runner/{serve_turn,vendor_tunnel,cli}.py`, `packages/contracts/openapi.yaml`, `apps/web/src/components/accounts/ai-account-choice.tsx`, `apps/web/src/components/ask/answer-details.tsx`.
+
+The test that fails without it: `packages/core/tests/test_text_guard.py`, `apps/api/tests/test_ask_on_a_lent_account.py`, `apps/orchestrator/tests/test_lent_turn.py`, `packages/runner/tests/test_serve_turn_on_the_platform.py`, `apps/web/tests/my-lent-subscription.test.tsx` and `ask-thread.test.tsx`, `apps/web/e2e/my-ai-accounts.spec.ts`.
+
+ADR 0307, the product owner's decision of 2026-12-16. Its row cannot claim an answer on a real cluster with a real token, nor that the vendor's terms allow it: they are read, not proven.

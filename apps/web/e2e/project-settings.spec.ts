@@ -61,7 +61,7 @@ test("the readiness panel lists what is left, and declaring a destination and a 
   const panel = page.getByTestId("readiness-panel");
   await expect(panel).toBeVisible();
   await expect(panel.getByTestId("readiness-summary")).toContainText("ready");
-  await expect(panel.getByTestId("readiness-item-notifications")).toHaveAttribute("data-state", "todo");
+  await expect(panel.getByTestId("readiness-item-notifications")).toHaveAttribute("data-state", "check");
   await expect(panel.getByTestId("readiness-item-repository-checks")).toHaveAttribute("data-state", "check");
   await expect(panel.getByTestId("readiness-item-connector-cd")).toHaveAttribute("data-state", "check");
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/after-readiness-before-fix.png`, fullPage: true });

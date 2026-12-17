@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * An HR project born from the `joiners-leavers` template, for the demo mode (S30-08): no repository,
- * no CI, no release train — an onboarding asks for its inputs when the ticket is filed, and the badge
+ * no CI — an onboarding asks for its inputs when the ticket is filed, and the badge
  * is a task whose form and attestation travel with the decision.
  *
  * `joiners-leavers.json` is what the API returns for the template's onboarding workflow: the YAML
@@ -47,9 +47,7 @@ export const peopleOps: ProjectDto = {
   config: { slug: SLUG, org: "northwind" },
   workflow_name: "onboarding",
   policy_name: "solo",
-  // No workflow of the template takes a release train: no trains tab, no trains counter (S30-07).
-  has_release_train: false,
-  stats: { active_work_items: 1, cost_month_eur: 3.1, trains_pending: 0 },
+  stats: { active_work_items: 1, cost_month_eur: 3.1 },
   created_at: iso(60 * 24 * 9),
   updated_at: iso(50),
 };

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The `tranibor` CLI: projects, work items, runs, trains, findings, workflows, dev."""
+"""The `tranibor` CLI: projects, work items, runs, findings, workflows, dev."""
 
 from __future__ import annotations
 
@@ -49,7 +49,6 @@ app = typer.Typer(
 projects_app = typer.Typer(help="Projects")
 items_app = typer.Typer(help="Work items")
 runs_app = typer.Typer(help="Runs")
-trains_app = typer.Typer(help="Release trains")
 findings_app = typer.Typer(help="Findings")
 workflow_app = typer.Typer(help="Workflows")
 dev_app = typer.Typer(help="Development environment")
@@ -73,7 +72,6 @@ app.add_typer(projects_app, name="projects")
 app.add_typer(items_app, name="items")
 register_my_work(items_app)
 app.add_typer(runs_app, name="runs")
-app.add_typer(trains_app, name="trains")
 app.add_typer(findings_app, name="findings")
 app.add_typer(workflow_app, name="workflow")
 app.add_typer(dev_app, name="dev")
@@ -594,7 +592,7 @@ def projects_list(org: Annotated[str | None, typer.Option()] = None) -> None:
     api = client()
     organization = _organisation(api.profile, org)
     page = api.get(f"/orgs/{organization}/projects")
-    table = Table("slug", "name", "status", "active work items", "cost this month", "trains")
+    table = Table("slug", "name", "status", "active work items", "cost this month")
     pricing = money.Pricing(api, organization)
     for project in page["items"]:
         stats = project.get("stats", {})
@@ -604,7 +602,6 @@ def projects_list(org: Annotated[str | None, typer.Option()] = None) -> None:
             project["status"],
             str(stats.get("active_work_items", 0)),
             pricing.text(money.amount(stats, eur="cost_month_eur")),
-            str(stats.get("trains_pending", 0)),
         )
     console.print(table)
 
@@ -885,50 +882,6 @@ def runs_diff(run_id: str) -> None:
             "✓" if file.get("in_scope", True) else "[red]out of scope[/red]",
         )
     console.print(table)
-
-
-# ───────────────────────────── trains ─────────────────────────────
-
-
-@trains_app.command("status")
-def trains_status(project: str, env: Annotated[str, typer.Option()] = "prod") -> None:
-    status = client().get(f"/projects/{project}/trains/{env}")
-    console.print(f"[bold]{project} → {env}[/bold] : {status['status']}")
-    console.print(
-        f"batch: {status['batch_size']} work item(s) · frozen: {'yes' if status['frozen'] else 'no'}"
-    )
-    for key in status.get("pending_items", []):
-        console.print(f"  · {key}")
-    if status.get("freeze_reason"):
-        console.print(f"[yellow]freeze reason: {status['freeze_reason']}[/yellow]")
-
-
-@trains_app.command("depart")
-def trains_depart(project: str, env: Annotated[str, typer.Option()] = "prod") -> None:
-    client().post(f"/projects/{project}/trains/{env}/depart")
-    console.print("[green]✓[/green] departure requested")
-
-
-@trains_app.command("freeze")
-def trains_freeze(
-    project: str,
-    reason: Annotated[str, typer.Option(prompt=True)],
-    env: Annotated[str, typer.Option()] = "prod",
-) -> None:
-    client().post(f"/projects/{project}/trains/{env}/freeze", json={"reason": reason})
-    console.print("[green]✓[/green] train frozen")
-
-
-@trains_app.command("unfreeze")
-def trains_unfreeze(project: str, env: Annotated[str, typer.Option()] = "prod") -> None:
-    client().post(f"/projects/{project}/trains/{env}/unfreeze")
-    console.print("[green]✓[/green] train unfrozen")
-
-
-@trains_app.command("approve")
-def trains_approve(release_id: str, note: Annotated[str | None, typer.Option()] = None) -> None:
-    client().post(f"/releases/{release_id}/approve", json={"note": note})
-    console.print("[green]✓[/green] release approved")
 
 
 # ───────────────────────────── findings ─────────────────────────────

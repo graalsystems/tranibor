@@ -563,8 +563,7 @@ async def dispatch(
                 work_item=item.id,
                 event_type=str(event.type),
             )
-        # What an extension does with the event once its work item has it (`extensions.declare_inbound_hook`:
-        # the `software-delivery` plugin boards a merged work item on its train, ADR 0181 round D).
+        # What an extension does with the event once its work item has it (`extensions.declare_inbound_hook`).
         hooked = await run_inbound_hooks(session, project, item, event)
         received_events.record(
             session, project, event, hooked or _outcome(event, created, should_start, label_list), item
@@ -585,7 +584,7 @@ async def change_set_member(
     only once EVERY member is merged, so one merged member of two delivers nothing and the console shows
     the change set `partially_merged`. A change set of several is merged once: when the platform merged
     its members itself (ADR 0275 §7, each recorded as it landed), every member's merge event finds the set
-    merged, and only the first one delivered reaches the work item and boards its train. Without a member —
+    merged, and only the first one delivered reaches the work item. Without a member —
     any event of a work item that opened no pull request, every event that is not a forge's — the work
     item is `None` and the event unchanged: the `<repo>#<n>` of its branch decides, as before."""
     from tranibor_adapters.forge_events import PR_CLOSED, PR_MERGED

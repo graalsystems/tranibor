@@ -632,14 +632,15 @@ function ActionAttempt({
     <div className="space-y-3">
       <Facts attempt={attempt} />
       {attempt.summary && <p className="text-sm text-ink">{attempt.summary}</p>}
-      <Link
-        href={train ? `/p/${slug}/trains` : `/p/${slug}/actions/${attempt.id}`}
-        className="inline-block text-sm"
-      >
-        {train
-          ? t("workflow.stepPanel.openTrains")
-          : t("workflow.stepPanel.openAction")}
-      </Link>
+      {/* A train's departure is read from the journey alone: the release train was removed (ADR 0302). */}
+      {!train && (
+        <Link
+          href={`/p/${slug}/actions/${attempt.id}`}
+          className="inline-block text-sm"
+        >
+          {t("workflow.stepPanel.openAction")}
+        </Link>
+      )}
     </div>
   );
 }

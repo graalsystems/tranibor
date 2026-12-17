@@ -9088,6 +9088,37 @@ stories:
       - "My AI accounts shows a bar per window with its reset, when it was said, the caller's runs and tokens over seven days, until when the reserve holds, and that the plan's type is not given to this kind of token; nothing known is said, never shown as empty"
       - "Invariants: the token in no line; the vendor never called by the platform; nothing of one person's plan shown to anyone else, the run's stored journal included, nor written by another's run; what a CLI or a run writes that is not a bounded number is dropped"
     notes: "PLAN-2026-11-26-personal-use, phase C. ADR 0304, the product owner's request of 2026-12-15. Its row cannot claim a run on a real cluster with a real token; the CLI's messages were seen once on a real answer, the window field is one the vendor calls internal. Conversation turns at a person's runner still book no token."
+  - id: S89-96
+    title: "contract(api), feat(core,runner,api,orchestrator,web): a person checks that the AI account they lent answers"
+    stream: S89
+    sprint: 20
+    priority: 11
+    size: M
+    depends_on: [S89-94]
+    acceptance:
+      - "POST /me/lent-subscriptions/{provider}/check, in a person's session, starts one check of the caller's own account (202, check.state running); asked again while one runs it starts nothing; 404 when none is lent or the deployment does not serve it, 403 for an API token"
+      - "The check is one fixed prompt to the vendor's pinned CLI in a runner of the platform, on its smallest model, with no tool, behind the pod's egress proxy; a warm sandbox given a check makes it and runs no stage"
+      - "Its pod's token opens its network (the vendor's hosts, less what is denied), the proxy's report and POST /internal/account-checks/{id}, and no route of a run; an answer counts once, while the check is the account's"
+      - "ok clears the account's last stop, signed_out and limited are written as a run's stop, failed changes nothing but the check; the plan's windows are kept as a run's; a check with no answer after six minutes has failed"
+      - "My AI accounts has Check, says what it costs, waits for the end and says how it ended; a token just connected is checked once; nothing else asks; the page says that Ask does not use the account"
+      - "Invariants: the token in no payload, row, log, answer or dump; the platform never calls the vendor itself; what the model said is kept nowhere; AccountCheck has a replayed history"
+    notes: "PLAN-2026-11-26-personal-use, phase C. ADR 0306, the product owner's request of 2026-12-16. Ask on the person's own account is a later story."
+  - id: S89-97
+    title: "contract(api), feat(core,runner,api,orchestrator,web): Ask answers a person on the AI account they lent"
+    stream: S89
+    sprint: 20
+    priority: 12
+    size: L
+    depends_on: [S89-96]
+    acceptance:
+      - "LentSubscriptionChoice.ask, false by default, is the person's, with the paste or by PATCH; a turn of their own discussion is then answered by the vendor's pinned CLI in a runner of the platform, in their own space, and in a project where the organisation's switch and serves let the account serve"
+      - "Each turn decides for itself: another vendor's model, an image, an account at rest or at its reserve, a denied vendor host, a hosted agent or a JSON answer, content.pii block: the gateway answers as before, and nothing is kept on the conversation"
+      - "What the CLI is handed (instructions, history, message, memory, each tool's answer) is masked by the platform with the gateway's detectors where the project's policy masks; the instructions are the ones the gateway's loop sends"
+      - "The tools' schemas are loaded on demand, built-in tools are off, and each call is shown in the thread as the platform loop's is"
+      - "The turn books its tokens on a subscription line at cost 0, the plan's windows go on the account, the answer's details say whose account answered and the account's page counts the answers"
+      - "lent_account_limited, lent_account_signed_out and lent_account_failed each have a message in both languages; with on_stop organisation the gateway answers the same message when nothing of the turn was shown and no tool was called, never otherwise"
+      - "Invariants: the token in no payload, row, log, answer or dump; another person's discussion never uses the account; a pod keeps nothing between two turns; LentTurn has a replayed history"
+    notes: "PLAN-2026-11-26-personal-use, phase C. ADR 0307, the product owner's decision of 2026-12-16. Its row cannot claim an answer on a real cluster with a real token, nor that the vendor's terms allow it: they are read, not proven."
   - id: S92-00
     title: "docs(plan): a desk where a small team works with agents, stream S92 and its backlog stories"
     stream: S92
@@ -9633,3 +9664,218 @@ stories:
       - "A replay refused because the budget is spent says so with a code, and the console asks for the amount in the same confirmation"
       - "The amount is sent with the replay, from the work item's page and from a run's page"
       - "Any other refusal shows the server's sentence and asks for no money"
+
+  - id: S56-07
+    title: "feat(web): an approval condition, a profile, a result and a call's arguments are written in fields, not in JSON"
+    stream: S56
+    sprint: 3
+    priority: 1
+    size: M
+    depends_on: [S90-21, S56-06]
+    acceptance:
+      - "An approval condition is written as rules and said in words; every shape but 'is given' asks a person for a call that omits the argument, proven on the API's evaluator"
+      - "A condition the form would not write itself, to the last keyword, is shown and edited as it is stored"
+      - "A memory profile, the result stated for an action in doubt and the arguments an approver changes are rows of names and values; an object read and written back is unchanged"
+      - "What a suite checks on a feedback candidate is written in fields; the assertions without a field stay possible as JSON"
+
+  - id: S96-01
+    title: "docs(adr): 0308 a work item may wait for others, and the board says what to do next"
+    stream: S96
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "ADR 0308 is proposed and indexed (tests/docs/test_adr_index.py)"
+      - "Stream S96 and its stories are in the backlog and have a status row"
+  - id: S96-02
+    title: "contract(api), feat(api): a work item holds the work items it waits for"
+    stream: S96
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S96-01]
+    acceptance:
+      - "A work item is created or patched with blocked_by (keys or ids of its project); another project's work item or a cycle answers 422"
+      - "The internal tracker's link(a, b, blocks) records the dependency"
+      - "WorkItemDto gives each blocker's key, title and closed state, and blocked while one is open"
+    notes: "ADR 0308 §1."
+  - id: S96-03
+    title: "feat(api, orchestrator): a blocked work item does not start, and starts once unblocked when asked to"
+    stream: S96
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S96-02]
+    acceptance:
+      - "mark_agent_ready, resume and start: true on a work item with an open blocker answer 409 naming the blockers; force passes and is audited"
+      - "A start asked while blocked is remembered: the last blocker closing as done starts or resumes the work item, and its timeline says so"
+      - "A blocker ending abandoned starts nothing and tells the work item's responsible person"
+    notes: "ADR 0308 §2."
+  - id: S96-04
+    title: "feat(web): a card says where its ticket stands, and a column reads in the project's order"
+    stream: S96
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S96-02]
+    acceptance:
+      - "A card names its open blockers as links, or says Ready to start with a Start button"
+      - "A paused card shows the pause's reason, who paused and when, and a Resume button"
+      - "A column sorts by the key's number, ascending, paused cards after moving ones; no cost before a first run"
+    notes: "ADR 0308 §3-4."
+  - id: S96-05
+    title: "feat(web, api): the board opens on what to do next for the person reading it"
+    stream: S96
+    sprint: 1
+    priority: 2
+    size: M
+    depends_on: [S96-02]
+    acceptance:
+      - "One band above the workflows lists the requests waiting for the reader in every workflow of the project, the tickets ready to start and the failed ones, each a link"
+      - "An empty band says there is nothing to do"
+    notes: "ADR 0308 §5."
+  - id: S96-06
+    title: "fix(api, orchestrator): changing a workflow under an open ticket keeps it moving"
+    stream: S96
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S96-01]
+    acceptance:
+      - "migrate is accepted while a person is asked: the request is closed as superseded"
+      - "After migrate or reroute, a state whose way out is a human task asks it at once"
+      - "A migrate received during a pause is written on the ticket until it applies"
+      - "stop on a work item that never started closes it as abandoned, and a stopped work item shows its terminal state"
+    notes: "ADR 0308 §6."
+  - id: S96-07
+    title: "feat(orchestrator, web): a task's form starts from the work item's fields of the same name"
+    stream: S96
+    sprint: 1
+    priority: 2
+    size: S
+    depends_on: [S96-01]
+    acceptance:
+      - "A field the work item holds fills the task form's field of the same name, and the person may change it"
+    notes: "ADR 0308 §7."
+
+  - id: S99-01
+    title: "docs(adr): 0312 a step says which tests it could not run, its sandbox starts the services they need, and a deployment check signs in with a sealed account"
+    stream: S99
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "ADR 0312 is proposed and indexed (tests/docs/test_adr_index.py)"
+      - "Stream S99 and its stories are in the backlog and have a status row"
+  - id: S99-02
+    title: "feat(runner, web): a step says how many tests it could not run, and the map shows it as partial"
+    stream: S99
+    sprint: 1
+    priority: 1
+    size: S
+    depends_on: [S99-01]
+    acceptance:
+      - "The runner reads skipped and deselected tests from pytest, unittest, jest, go and JUnit outputs; the step's evidence carries tests_skipped and tests_not_run, measured, absent when none"
+      - "The journey map says '◐ N run, M not runnable here' instead of '✓ N tests pass'; an approving verdict says how many were not run"
+    notes: "ADR 0312 §1; issue #3246."
+  - id: S99-03
+    title: "contract(schemas), feat(orchestrator, adapters): a project declares the services its steps need, and the step's pod starts them"
+    stream: S99
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S99-01]
+    acceptance:
+      - "ProjectConfig.sandbox.services takes a catalogue name and a major version (postgres:13 to postgres:18); another name is refused"
+      - "A service the deployment offers (TRANIBOR_SANDBOX_SERVICE_IMAGES) is a native sidecar of the k8s_job pod: image from the deployment's registry with the declared tag, non-root, no privilege, all capabilities dropped, read-only root, requests equal limits, loopback only, a startup probe; the rendered pod passes the platform's admission rules"
+      - "The runner's environment carries TEST_DATABASE_URL and the libpq variables; a run with services goes to the custom image executor, and agent_sandbox alone refuses it saying why"
+    notes: "ADR 0312 §2; issue #3246. The sidecar on a real cluster is not proven by unit tests."
+  - id: S99-04
+    title: "feat(software-delivery, api): a project's deployment check signs in with a sealed verification account"
+    stream: S99
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S99-01]
+    acceptance:
+      - "A project declares a verification connector (base_url, auth, roles) and types its secret through the existing write-only routes; it is sealed and never returned"
+      - "verification_fetch is offered only to a run of that project whose role is in the connector's roles; another run gets 404"
+      - "The API sends the request with the account, only under base_url, and every call writes verification.credential.used in the audit log"
+      - "The secret never appears in the tool's answer, the run's events or the audit log, even when the application echoes it"
+      - "The connector's setup procedure (connector.verification.http) says how a project adds one"
+    notes: "ADR 0312 §3."
+  - id: S99-05
+    title: "feat(orchestrator): a test step's verdict waits for the change request's CI when the sandbox could not run the whole suite"
+    stream: S99
+    sprint: 2
+    priority: 2
+    size: M
+    depends_on: [S99-02]
+    acceptance:
+      - "A step whose evidence has tests_not_run waits for the change request's CI before its verdict counts, and says so on the map"
+    notes: "Issue #3246's third proposal; not decided by ADR 0312."
+  - id: S100-01
+    title: "docs(adr): 0311 the MCP door can set up a project and drive its work items"
+    stream: S100
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "ADR 0311 is proposed and indexed (tests/docs/test_adr_index.py)"
+      - "Stream S100 and its stories are in the backlog and have a status row"
+  - id: S100-02
+    title: "feat(api): the MCP door creates a project and describes its settings"
+    stream: S100
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S100-01]
+    acceptance:
+      - "create_project creates a draft project through create_project_as, its creator owner, its repositories declared, the internal tracker, and an optional default workflow"
+      - "create_project is announced only with mcp:write to a person who holds project:create in an organisation, on the root door; anyone else gets -32602"
+      - "A refusal of the service (an existing slug, a reserved one) reaches the model in the route's words and leaves nothing"
+      - "describe_project gives the repositories, the tracker, the default workflow, the routing, the active workflows and what the caller may do, with console links"
+      - "The route's audit rows carry canal: mcp"
+    notes: "ADR 0311 points 1-4."
+  - id: S100-03
+    title: "feat(api): the MCP door validates, saves and routes a project's workflows"
+    stream: S100
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S100-02]
+    acceptance:
+      - "validate_workflow returns the project validation's errors and warnings with their paths and writes nothing"
+      - "save_workflow validates first: with an error it saves nothing and returns the errors; else it publishes through putNamedWorkflow with activate, create_only and base_version"
+      - "A stale base_version answers the route's 409"
+      - "set_workflow_routing sets the default and the rules through putWorkflowRouting; an inactive workflow is refused in the route's words"
+      - "save_workflow and set_workflow_routing need workflow:write; a contributor does not see them"
+    notes: "ADR 0311 points 1, 2 and 5."
+  - id: S100-04
+    title: "feat(api): the MCP door starts, pauses, resumes, stops, replays and moves a work item, and edits its fields"
+    stream: S100
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S100-02]
+    acceptance:
+      - "control_work_item runs postWorkItemAction's mark_agent_ready, pause, resume, stop, rerun_stage, reroute and migrate; a 409 reaches the model word for word"
+      - "update_work_item runs updateWorkItem; an invalid field is refused by the work item's workflow"
+      - "A viewer does not see either tool; a work item they cannot read answers not found"
+      - "When the work item waits for a decision, the answer gives the console link and the buttons to press"
+      - "With S96-02 and S96-03 on main: blocked_by on update_work_item and force on control_work_item"
+    notes: "ADR 0311 points 1, 6 and 7; top_up_usd is not carried (point 6)."
+  - id: S100-05
+    title: "feat(api): Ask reads a project's settings, checks a workflow, and proposes the setup writes"
+    stream: S100
+    sprint: 2
+    priority: 2
+    size: M
+    depends_on: [S100-03, S100-04]
+    acceptance:
+      - "describe_project and validate_workflow are among Ask's platform readers, with their step labels"
+      - "save_workflow, set_workflow_routing, control_work_item and update_work_item are proposals the person confirms (ADR 0158)"
+    notes: "ADR 0311, 'Consequences'."

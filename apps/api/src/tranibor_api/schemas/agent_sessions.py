@@ -8,9 +8,11 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 from tranibor_contracts import Effort
+from tranibor_core.subscription_usage import MAX_COUNT
 
 from .base import Dto, PageMeta, absent
 from .conversation_actions import Phrase
+from .lent_subscriptions import AccountCheckWindow
 from .tickets import ContextBreakdownDto
 
 SLUG = r"^[a-z0-9][a-z0-9-]{0,62}$"
@@ -77,6 +79,9 @@ class AgentTurnUsage(Dto):
     tool_calls: int = 0
     #: The turn's spend as the gateway booked it; null when it could not be read back.
     cost_usd: float | None = None
+    #: `subscription`: the turn was answered on its person's own AI account, theirs to pay for: no money is
+    #: told. Null: the organisation's gateway.
+    credential: Literal["subscription"] | None = None
     #: From the turn's start to its settlement, in seconds.
     duration_s: float | None = None
     #: What filled the context at the turn's last measured call (ADR 0141): read from the journal's
@@ -603,6 +608,21 @@ class AgentSessionTurn(Dto):
     history: list[AgentSessionHistoryMessage] | None = Field(default=None, max_length=200, exclude_if=absent)
     answered_turns: int | None = Field(default=None, ge=0, exclude_if=absent)
     limits: AgentSessionTurnLimits | None = Field(default=None, exclude_if=absent)
+    #: The vendor's own id of the model that answers, and how hard it thinks, for a turn on its person's lent
+    #: account (ADR 0307); absent, the vendor's CLI takes its own.
+    model: str | None = Field(default=None, max_length=200, exclude_if=absent)
+    effort: str | None = Field(default=None, max_length=32, exclude_if=absent)
+    #: Whether the CLI is told the names of the platform's tools and loads the ones it uses.
+    tools_on_demand: bool | None = Field(default=None, exclude_if=absent)
+
+
+class AgentSessionTurnUsed(Dto):
+    """The tokens the vendor's CLI counted for a turn (ADR 0304): `tokens_in` holds the cache's."""
+
+    tokens_in: int = Field(default=0, ge=0, le=MAX_COUNT)
+    tokens_out: int = Field(default=0, ge=0, le=MAX_COUNT)
+    tokens_cached: int = Field(default=0, ge=0, le=MAX_COUNT)
+    tokens_cache_write: int = Field(default=0, ge=0, le=MAX_COUNT)
 
 
 class AgentSessionPodEvent(Dto):
@@ -640,6 +660,10 @@ class AgentSessionTurnResult(Dto):
     continuity: Literal["warm", "loaded", "recap", "new"] | None = None
     #: The version of the ACP adapter that ran the vendor CLI for a personal runner's turn.
     adapter_version: str | None = Field(default=None, max_length=64)
+    #: What a turn on its person's lent account used, and how full the plan is when the vendor said it (ADR
+    #: 0307 §5). Read for such a turn only: a person's own machine is not asked.
+    used: AgentSessionTurnUsed = Field(default_factory=AgentSessionTurnUsed)
+    windows: dict[str, AccountCheckWindow] = Field(default_factory=dict, max_length=8)
 
 
 class AgentSessionTurnDelta(Dto):

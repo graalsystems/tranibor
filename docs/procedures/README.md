@@ -11,7 +11,7 @@ One procedure per connector type, knowledge source kind, MCP-door client and ext
 | Procedure | For | Applies to | Reviewed |
 | :-- | :-- | :-- | :-- |
 | [The demo badge readers (demonstration only)](connector.access_control.demo.md) | anyone | `access_control/demo` | 2026-10-16 |
-| [Promote through Argo CD](connector.cd.argocd.md) | the person who operates the platform | `cd/argocd` | 2026-12-14 |
+| [Read Argo CD while a project is provisioned](connector.cd.argocd.md) | the person who operates the platform | `cd/argocd` | 2026-12-16 |
 | [The demo deployment (demonstration only)](connector.cd.demo.md) | anyone | `cd/demo` | 2026-10-16 |
 | [Let Slack deliver mentions and messages to their members](connector.chat.slack.md) | an organisation administrator | `chat/slack` | 2026-12-05 |
 | [Tell members in Microsoft Teams what waits for them](connector.chat.teams.md) | an organisation administrator | `chat/teams` | 2026-12-15 |

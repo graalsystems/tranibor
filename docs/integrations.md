@@ -789,7 +789,7 @@ costs.
 
 A project can send its notifications by e-mail: add a `notify` connector of type **E-mail (SMTP)**
 (host, port, TLS mode, sending address, and the password as a write-only secret). Every notification
-the orchestrator sends, the release train's included, then goes to the project's e-mail addresses
+the orchestrator sends then goes to the project's e-mail addresses
 (Project settings, Notifications). When the project sets none, the connector's `to` list is used. A
 failed send is logged and never fails the work that notifies.
 

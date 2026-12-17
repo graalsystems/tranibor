@@ -9,6 +9,7 @@ from ..activities.interpretation import (
     record_migration,
     record_workflow_failure,
 )
+from .account_check import AccountCheck
 from .action import ActionWorkflow
 from .agent_build import HostedImageBuild
 from .agent_session import AgentSessionPod
@@ -17,6 +18,7 @@ from .findings import FindingsTriage
 from .interpreter import WorkflowInterpreter
 from .knowledge import KnowledgeSync
 from .knowledge_distill import KnowledgeDistill
+from .lent_turn import LentTurn
 from .memory import MemoryIngestion
 from .provisioning import ProjectProvisioning
 from .reconciliation import TrackerReconciliation
@@ -37,6 +39,8 @@ ALL_WORKFLOWS = [
     HostedImageBuild,
     AgentSessionPod,
     RunCancellation,
+    AccountCheck,
+    LentTurn,
 ]
 
 WORKFLOW_ACTIVITIES = [
@@ -49,6 +53,7 @@ WORKFLOW_ACTIVITIES = [
 __all__ = [
     "ALL_WORKFLOWS",
     "WORKFLOW_ACTIVITIES",
+    "AccountCheck",
     "ActionWorkflow",
     "AgentSessionPod",
     "AgentTrial",
@@ -57,6 +62,7 @@ __all__ = [
     "HostedImageBuild",
     "KnowledgeDistill",
     "KnowledgeSync",
+    "LentTurn",
     "MemoryIngestion",
     "ProjectProvisioning",
     "RunCancellation",

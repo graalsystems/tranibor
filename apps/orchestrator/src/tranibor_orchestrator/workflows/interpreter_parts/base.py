@@ -54,6 +54,8 @@ class InterpreterBase:
     ceilings: dict[str, Any]
     suspension: dict[str, Any] | None
     awaited: dict[str, Any] | None
+    train_visits: int
+    train_waits: int
     resumptions: int
     resume_lookup_pending: bool
     resume_lookups: int

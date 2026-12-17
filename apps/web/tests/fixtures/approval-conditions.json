@@ -1,0 +1,604 @@
+{
+ "comment": "Each condition the console's form writes: the schema stored for it, calls that ask a person and calls that do not. Read by tests/approval-condition-lib.test.ts and by tests/web/test_approval_condition_shapes.py, which plays them on the API's evaluator (project: billing).",
+ "cases": [
+  {
+   "name": "at least",
+   "condition": {
+    "mode": "any",
+    "rules": [
+     {
+      "argument": "amount",
+      "test": "at_least",
+      "values": [
+       "1000"
+      ]
+     }
+    ]
+   },
+   "schema": {
+    "properties": {
+     "amount": {
+      "minimum": 1000
+     }
+    }
+   },
+   "asks": [
+    {
+     "amount": 1000
+    },
+    {
+     "amount": 1500
+    },
+    {
+     "amount": "50"
+    },
+    {}
+   ],
+   "free": [
+    {
+     "amount": 999.9
+    }
+   ]
+  },
+  {
+   "name": "above",
+   "condition": {
+    "mode": "any",
+    "rules": [
+     {
+      "argument": "amount",
+      "test": "above",
+      "values": [
+       "1000"
+      ]
+     }
+    ]
+   },
+   "schema": {
+    "properties": {
+     "amount": {
+      "exclusiveMinimum": 1000
+     }
+    }
+   },
+   "asks": [
+    {
+     "amount": 1000.01
+    },
+    {
+     "amount": "50"
+    },
+    {}
+   ],
+   "free": [
+    {
+     "amount": 1000
+    }
+   ]
+  },
+  {
+   "name": "at most",
+   "condition": {
+    "mode": "any",
+    "rules": [
+     {
+      "argument": "amount",
+      "test": "at_most",
+      "values": [
+       "-5"
+      ]
+     }
+    ]
+   },
+   "schema": {
+    "properties": {
+     "amount": {
+      "maximum": -5
+     }
+    }
+   },
+   "asks": [
+    {
+     "amount": -5
+    },
+    {
+     "amount": null
+    },
+    {}
+   ],
+   "free": [
+    {
+     "amount": 0
+    }
+   ]
+  },
+  {
+   "name": "below",
+   "condition": {
+    "mode": "any",
+    "rules": [
+     {
+      "argument": "amount",
+      "test": "below",
+      "values": [
+       "0.5"
+      ]
+     }
+    ]
+   },
+   "schema": {
+    "properties": {
+     "amount": {
+      "exclusiveMaximum": 0.5
+     }
+    }
+   },
+   "asks": [
+    {
+     "amount": 0.4
+    },
+    {}
+   ],
+   "free": [
+    {
+     "amount": 0.5
+    }
+   ]
+  },
+  {
+   "name": "one value",
+   "condition": {
+    "mode": "any",
+    "rules": [
+     {
+      "argument": "env",
+      "test": "one_of",
+      "values": [
+       "prod"
+      ]
+     }
+    ]
+   },
+   "schema": {
+    "properties": {
+     "env": {
+      "const": "prod"
+     }
+    }
+   },
+   "asks": [
+    {
+     "env": "prod"
+    },
+    {}
+   ],
+   "free": [
+    {
+     "env": "staging"
+    }
+   ]
+  },
+  {
+   "name": "several values",
+   "condition": {
+    "mode": "any",
+    "rules": [
+     {
+      "argument": "env",
+      "test": "one_of",
+      "values": [
+       "prod",
+       "5",
+       "true"
+      ]
+     }
+    ]
+   },
+   "schema": {
+    "properties": {
+     "env": {
+      "enum": [
+       "prod",
+       "5",
+       5,
+       "true",
+       true
+      ]
+     }
+    }
+   },
+   "asks": [
+    {
+     "env": "prod"
+    },
+    {
+     "env": 5
+    },
+    {
+     "env": "5"
+    },
+    {
+     "env": true
+    },
+    {}
+   ],
+   "free": [
+    {
+     "env": "staging"
+    },
+    {
+     "env": false
+    }
+   ]
+  },
+  {
+   "name": "anything but",
+   "condition": {
+    "mode": "any",
+    "rules": [
+     {
+      "argument": "env",
+      "test": "not_one_of",
+      "values": [
+       "staging",
+       "dev"
+      ]
+     }
+    ]
+   },
+   "schema": {
+    "not": {
+     "properties": {
+      "env": {
+       "enum": [
+        "staging",
+        "dev"
+       ]
+      }
+     },
+     "required": [
+      "env"
+     ]
+    }
+   },
+   "asks": [
+    {
+     "env": "prod"
+    },
+    {
+     "env": [
+      "staging"
+     ]
+    },
+    {}
+   ],
+   "free": [
+    {
+     "env": "staging"
+    },
+    {
+     "env": "dev"
+    }
+   ]
+  },
+  {
+   "name": "ends with",
+   "condition": {
+    "mode": "any",
+    "rules": [
+     {
+      "argument": "application",
+      "test": "ends",
+      "values": [
+       "-prod"
+      ]
+     }
+    ]
+   },
+   "schema": {
+    "properties": {
+     "application": {
+      "pattern": "-prod$"
+     }
+    }
+   },
+   "asks": [
+    {
+     "application": "billing-prod"
+    },
+    {
+     "application": 7
+    },
+    {}
+   ],
+   "free": [
+    {
+     "application": "prod-billing"
+    }
+   ]
+  },
+  {
+   "name": "starts with, every special character literal",
+   "condition": {
+    "mode": "any",
+    "rules": [
+     {
+      "argument": "path",
+      "test": "starts",
+      "values": [
+       "a.b*(c)[d]{e}|^$\\+?"
+      ]
+     }
+    ]
+   },
+   "schema": {
+    "properties": {
+     "path": {
+      "pattern": "^a\\.b\\*\\(c\\)\\[d\\]\\{e\\}\\|\\^\\$\\\\\\+\\?"
+     }
+    }
+   },
+   "asks": [
+    {
+     "path": "a.b*(c)[d]{e}|^$\\+?/x"
+    },
+    {}
+   ],
+   "free": [
+    {
+     "path": "axb*(c)[d]{e}|^$\\+?"
+    }
+   ]
+  },
+  {
+   "name": "contains a dollar",
+   "condition": {
+    "mode": "any",
+    "rules": [
+     {
+      "argument": "text",
+      "test": "contains",
+      "values": [
+       "5$"
+      ]
+     }
+    ]
+   },
+   "schema": {
+    "properties": {
+     "text": {
+      "pattern": "5\\$"
+     }
+    }
+   },
+   "asks": [
+    {
+     "text": "pay 5$ now"
+    }
+   ],
+   "free": [
+    {
+     "text": "pay 5"
+    }
+   ]
+  },
+  {
+   "name": "the project's own name",
+   "condition": {
+    "mode": "any",
+    "rules": [
+     {
+      "argument": "namespace",
+      "test": "not_one_of",
+      "values": [
+       "{project}"
+      ]
+     }
+    ]
+   },
+   "schema": {
+    "not": {
+     "properties": {
+      "namespace": {
+       "const": "{project}"
+      }
+     },
+     "required": [
+      "namespace"
+     ]
+    }
+   },
+   "asks": [
+    {
+     "namespace": "other"
+    },
+    {}
+   ],
+   "free": [
+    {
+     "namespace": "billing"
+    }
+   ]
+  },
+  {
+   "name": "the project's name in a pattern",
+   "condition": {
+    "mode": "any",
+    "rules": [
+     {
+      "argument": "namespace",
+      "test": "starts",
+      "values": [
+       "{project}."
+      ]
+     }
+    ]
+   },
+   "schema": {
+    "properties": {
+     "namespace": {
+      "pattern": "^{project}\\."
+     }
+    }
+   },
+   "asks": [
+    {
+     "namespace": "billing.eu"
+    }
+   ],
+   "free": [
+    {
+     "namespace": "billingxeu"
+    }
+   ]
+  },
+  {
+   "name": "given",
+   "condition": {
+    "mode": "any",
+    "rules": [
+     {
+      "argument": "cc",
+      "test": "given",
+      "values": []
+     }
+    ]
+   },
+   "schema": {
+    "required": [
+     "cc"
+    ]
+   },
+   "asks": [
+    {
+     "cc": null
+    }
+   ],
+   "free": [
+    {}
+   ]
+  },
+  {
+   "name": "any of two",
+   "condition": {
+    "mode": "any",
+    "rules": [
+     {
+      "argument": "amount",
+      "test": "at_least",
+      "values": [
+       "1000"
+      ]
+     },
+     {
+      "argument": "to",
+      "test": "not_one_of",
+      "values": [
+       "ACME"
+      ]
+     }
+    ]
+   },
+   "schema": {
+    "anyOf": [
+     {
+      "properties": {
+       "amount": {
+        "minimum": 1000
+       }
+      }
+     },
+     {
+      "not": {
+       "properties": {
+        "to": {
+         "const": "ACME"
+        }
+       },
+       "required": [
+        "to"
+       ]
+      }
+     }
+    ]
+   },
+   "asks": [
+    {
+     "amount": 5,
+     "to": "X"
+    },
+    {
+     "amount": 5000,
+     "to": "ACME"
+    },
+    {}
+   ],
+   "free": [
+    {
+     "amount": 5,
+     "to": "ACME"
+    }
+   ]
+  },
+  {
+   "name": "all of two",
+   "condition": {
+    "mode": "all",
+    "rules": [
+     {
+      "argument": "amount",
+      "test": "at_least",
+      "values": [
+       "1000"
+      ]
+     },
+     {
+      "argument": "env",
+      "test": "one_of",
+      "values": [
+       "prod"
+      ]
+     }
+    ]
+   },
+   "schema": {
+    "allOf": [
+     {
+      "properties": {
+       "amount": {
+        "minimum": 1000
+       }
+      }
+     },
+     {
+      "properties": {
+       "env": {
+        "const": "prod"
+       }
+      }
+     }
+    ]
+   },
+   "asks": [
+    {
+     "amount": 5000,
+     "env": "prod"
+    },
+    {
+     "env": "prod"
+    },
+    {}
+   ],
+   "free": [
+    {
+     "amount": 5000,
+     "env": "dev"
+    },
+    {
+     "amount": 5,
+     "env": "prod"
+    }
+   ]
+  }
+ ]
+}

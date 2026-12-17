@@ -113,13 +113,6 @@ def parse_workflow_report(source: str) -> tuple[str, bool]:
     return parsed.metadata.name, report.valid
 
 
-def test_the_api_emits_none_of_the_plugins_series() -> None:
-    """The release train's series are the plugin's (S83-05f): the core knows them by name only."""
-    from tranibor_api.metrics import PLUGIN_SERIES, emitted_names
-
-    assert PLUGIN_SERIES and not set(PLUGIN_SERIES) & emitted_names()
-
-
 def test_the_core_has_no_scm_ci_or_cd_connector_and_says_whose_they_are() -> None:
     """The `scm`, `ci` and `cd` connector types and slots are the plugin's (S83-05i, S83-05j): the core
     registers none, its adapter set has none, and reading one names the plugin."""
@@ -144,7 +137,7 @@ def test_the_api_serves_none_of_the_pipelines_and_deployments_webhooks() -> None
 
     paths = set(create_app().openapi()["paths"])
     assert "/api/v1/webhooks/github" in paths
-    assert not {"/api/v1/webhooks/tekton", "/api/v1/webhooks/jenkins", "/api/v1/webhooks/argocd"} & paths
+    assert not {"/api/v1/webhooks/tekton", "/api/v1/webhooks/jenkins"} & paths
 
 
 async def test_a_provisioning_step_of_the_plugin_is_skipped_saying_so() -> None:

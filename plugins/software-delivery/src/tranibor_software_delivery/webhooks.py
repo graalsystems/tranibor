@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The webhooks of the `ci` and `cd` connector types (ADR 0181, round D): a Tekton pipeline run, a Jenkins
-build, an Argo CD application. They were the core's (`routers/webhooks.py`) until round D, and are served
-through `extensions.declare_router` under the same paths and operation ids (`tektonWebhook`,
-`jenkinsWebhook`, `argocdWebhook`), which `openapi.yaml` marks `x-plugin: software-delivery`.
+"""The webhooks of the `ci` connector types (ADR 0181, round D): a Tekton pipeline run, a Jenkins build.
+They were the core's (`routers/webhooks.py`) until round D, and are served through
+`extensions.declare_router` under the same paths and operation ids (`tektonWebhook`, `jenkinsWebhook`), which
+`openapi.yaml` marks `x-plugin: software-delivery`. Argo CD's went with the release train, its only listener
+(ADR 0302): a workflow that deploys reads the applications itself (`gitops_sync.py`).
 
 What they share with the core's webhooks (the deduplication, the routing to a work item, the project an
 event names) is the core's public `tranibor_api.routers.webhooks` helpers: a delivery is deduplicated and
@@ -13,7 +14,7 @@ import the API's routers.
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Header, Request, status
 from tranibor_api.config import get_settings
@@ -21,8 +22,6 @@ from tranibor_api.deps import PlatformDb
 from tranibor_api.errors import unauthorized
 from tranibor_api.schemas import WebhookAck
 from tranibor_api.security import body_digest, verify_shared_secret
-from tranibor_api.services import received_events
-from tranibor_api.temporal import get_temporal, train_id
 from tranibor_contracts import InboundEvent
 from tranibor_contracts.wire import read_header, read_label
 
@@ -122,66 +121,3 @@ async def jenkins_webhook(
         return WebhookAck(accepted=True, duplicate=True)
     delivered = await dispatch(session, events)
     return WebhookAck(accepted=True, events=delivered)
-
-
-# ───────────────────────────── Argo CD ─────────────────────────────
-
-
-@router.post(
-    "/argocd", response_model=WebhookAck, status_code=status.HTTP_202_ACCEPTED, operation_id="argocdWebhook"
-)
-async def argocd_webhook(
-    request: Request,
-    session: PlatformDb,
-) -> WebhookAck:
-    from tranibor_api.routers.webhooks import already_seen, json_body, project_for
-
-    body = await request.body()
-    settings = get_settings()
-    if not verify_shared_secret(settings.generic_webhook_secret, read_header(request.headers, "Secret")):
-        raise unauthorized("invalid shared secret")
-    payload = json_body(body)
-    app = payload.get("app", payload.get("application", ""))
-    health = str(payload.get("health", payload.get("status", ""))).lower()
-    kind = _argocd_kind(health, payload.get("rollout"))
-    delivery = payload.get("delivery_id", body_digest(body))
-    if await already_seen(session, "argocd", delivery, str(kind or f"argocd.{health or 'unknown'}"), body):
-        return WebhookAck(accepted=True, duplicate=True)
-    if kind is None:
-        # A transient health (`progressing`, `suspended`, `missing`, `unknown`...) is neither a
-        # delivery nor an alert: reporting it as `cd.app.degraded` rolled back a healthy start,
-        # since the train listens to the CD (S22-18, #349).
-        return WebhookAck(accepted=True, events=0)
-    event = InboundEvent(
-        type=kind,
-        source="argocd",
-        delivery_id=delivery,
-        project_slug=payload.get("project"),
-        payload={
-            "app": app,
-            "revision": payload.get("revision"),
-            "env": payload.get("env"),
-            "health": health,
-        },
-    )
-    project = await project_for(session, event.project_slug)
-    if project is not None and event.payload.get("env"):
-        await get_temporal().signal(
-            train_id(project.slug, str(event.payload["env"])), "deploy_event", event.model_dump(mode="json")
-        )
-        received_events.record(session, project, event, "signalled")
-    return WebhookAck(accepted=True, events=1)
-
-
-def _argocd_kind(health: str, rollout: Any) -> DeliveryEvent | None:
-    """What an Argo CD notification announces: delivered, degraded, rollout finished or aborted, or
-    nothing, for a transient health. Only `degraded` is an alert (#349)."""
-    if rollout == "aborted":
-        return DeliveryEvent.ROLLOUT_ABORTED
-    if rollout == "completed":
-        return DeliveryEvent.ROLLOUT_COMPLETED
-    if health in {"healthy", "synced"}:
-        return DeliveryEvent.CD_SYNCED
-    if health == "degraded":
-        return DeliveryEvent.CD_DEGRADED
-    return None

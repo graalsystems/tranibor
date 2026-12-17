@@ -3,12 +3,13 @@
 
 from __future__ import annotations
 
+import copy
 from typing import Any
 
 import pytest
 from tranibor_testkit.orchestrator import Fixture, project_notices
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("train_policy")]
 from tranibor_software_delivery.train import activities as train_activities  # noqa: E402
 
 INFRA_PR = "https://github.com/northwind/billing-api-infra/pull/7"
@@ -43,9 +44,8 @@ async def _enable_atlantis(project_id: str) -> None:
     async with session_scope() as session:
         row = await active_policy(session, project_id)
         assert row is not None
-        model = policy_model(row)
-        assert model.delivery.release_train.get("prod") is not None, "the test preset has a prod train"
-        doc = model.model_dump(mode="json", exclude_none=True)
+        assert policy_model(row).delivery.release_train.get("prod") is not None, "the stored trains are read"
+        doc = copy.deepcopy(row.json_doc)
         doc["delivery"]["release_train"]["prod"]["terraform"] = {
             "via": "atlantis",
             "apply_requires_approval": True,
@@ -107,12 +107,12 @@ async def test_without_an_infra_pr_the_train_comments_nothing(setup: Fixture) ->
 async def test_without_atlantis_configured_nothing_happens(setup: Fixture) -> None:
     """`terraform.via: none`: commenting on a PR would be a surprise."""
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services import active_policy, policy_model
+    from tranibor_api.services import active_policy
 
     async with session_scope() as session:
         row = await active_policy(session, setup.project_id)
         assert row is not None
-        doc = policy_model(row).model_dump(mode="json", exclude_none=True)
+        doc = copy.deepcopy(row.json_doc)
         doc["delivery"]["release_train"]["prod"]["terraform"] = {"via": "none"}
         row.json_doc = doc
 
@@ -144,34 +144,3 @@ async def test_an_unreadable_pr_url_is_refused(setup: Fixture) -> None:
 
     assert outcome["ok"] is False
     assert "unreadable" in outcome["reason"]
-
-
-async def test_the_infra_pr_declared_by_the_agent_follows_the_ticket(setup: Fixture) -> None:
-    """`artifacts.reports["infra_pr"]` is the channel: no new contract for this."""
-    from tranibor_api.db.models import Run
-    from tranibor_api.db.session import session_scope
-    from tranibor_orchestrator.activities import stage as stage_activities
-    from tranibor_testkit.orchestrator import stage_result
-
-    async with session_scope() as session:
-        run = Run(
-            id="run-infra",
-            work_item_id=setup.work_item_id,
-            project_id=setup.project_id,
-            stage_role="implement",
-            attempt=1,
-            status="running",
-        )
-        session.add(run)
-
-    result = stage_result("infra and code", artifacts={"reports": {"infra_pr": INFRA_PR}})
-    await stage_activities.record_run_outcome(
-        {"run_id": "run-infra", "result": result.model_dump(mode="json", by_alias=True)}
-    )
-
-    from tranibor_api.db.models import WorkItem
-
-    async with session_scope() as session:
-        item = await session.get(WorkItem, setup.work_item_id)
-        assert item is not None
-        assert item.documents["infra_pr_url"] == INFRA_PR

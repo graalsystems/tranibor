@@ -30,7 +30,7 @@ const tick = (slug: string) => fireEvent.click(within(screen.getByTestId(`projec
 
 beforeEach(() => {
   vi.mocked(api.allProjects).mockReset().mockResolvedValue([
-    project("billing", { workflow_name: "software", stats: { active_work_items: 3, cost_month_eur: 12 }, has_release_train: true }),
+    project("billing", { workflow_name: "software", stats: { active_work_items: 3, cost_month_eur: 12 } }),
     project("people", { workflow_name: "joiners-leavers", stats: { active_work_items: 9 } }),
     project("old", { status: "suspended" }),
   ]);
@@ -44,8 +44,8 @@ describe("the projects list (ADR 0265)", () => {
     await screen.findByTestId("project-billing");
     expect(screen.getByRole("link", { name: "New project" })).toHaveAttribute("href", "/projects/new");
     expect(within(screen.getByTestId("project-people")).getByRole("link")).toHaveAttribute("href", "/p/people");
-    // Trains in flight is a column because one project has a train; the others say "—".
-    expect(within(screen.getByTestId("project-people")).getAllByRole("cell").map((c) => c.textContent)).toContain("—");
+    // The release train was removed (ADR 0302): no column counts one.
+    expect(screen.getAllByRole("columnheader").map((c) => c.textContent).join(" ")).not.toMatch(/train/i);
     fireEvent.click(screen.getByRole("button", { name: "Active tickets" }));
     fireEvent.click(screen.getByRole("button", { name: "Active tickets" }));
     const rows = within(screen.getByTestId("projects")).getAllByRole("row").slice(1);

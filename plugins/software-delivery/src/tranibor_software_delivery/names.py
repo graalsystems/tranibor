@@ -3,8 +3,8 @@
 agents repository, and the name of this extension's `tranibor.plugins` entry point; and the values of the
 contracts' open lists that are software delivery's, which the core's enumerations held until ADR 0181
 closed the windows C2, D-train and D (2026-11-23): the inbound event types, finding types, memory kinds and
-connector kinds of software delivery, the release train's event types and its statuses. The strings never
-change: they are stored (`received_events`, the findings, the memories, the connectors, the `events` and
+connector kinds of software delivery, the former release train's event types and its statuses. The strings
+never change: they are stored (`received_events`, the findings, the memories, the connectors, the `events` and
 `releases` rows) and carried by recorded histories."""
 
 from __future__ import annotations
@@ -16,7 +16,8 @@ NAME = "software-delivery"
 
 class DeliveryEvent(StrEnum):
     """The inbound event types of a source control, a pipeline and a deployment (`scm.*`, `ci.*`, `cd.*`),
-    under the names the core's `InboundEventType` gave them until round C2's window closed."""
+    under the names the core's `InboundEventType` gave them until round C2's window closed. A draining
+    release train alone still sends `cd.*` to its work items; the stored rows keep them."""
 
     PR_OPENED = "scm.pr.opened"
     PR_SYNCHRONIZED = "scm.pr.synchronized"
@@ -87,7 +88,7 @@ class ReleaseStatus(StrEnum):
 
 
 class ReleaseEvent(StrEnum):
-    """The release train's event types, declared in the contracts' `EVENT_TYPES` (round D):
+    """The former release train's event types, declared in the contracts' `EVENT_TYPES` (round D):
     `tranibor.release.*` since 0.30.0 (ADR 0226, R9c). An `events` row or a subscriber's filter under the
     former `choregos.release.*` reads as its twin (`EVENT_TYPES.check`, `wire.event_type`) until 0.32.0."""
 
@@ -101,6 +102,7 @@ class ReleaseEvent(StrEnum):
     FROZEN = "tranibor.release.frozen"
 
 
-#: The deployment events that interrupt a train (`cd.*`, the plugin's inbound event types since round C2).
+#: The deployment events that interrupt a draining train (`cd.*`, the plugin's inbound event types since
+#: round C2).
 CD_DEGRADED = DeliveryEvent.CD_DEGRADED.value
 CD_ROLLOUT_ABORTED = DeliveryEvent.ROLLOUT_ABORTED.value

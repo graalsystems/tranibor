@@ -383,11 +383,6 @@ async def record_run_outcome(payload: dict[str, Any]) -> dict[str, Any]:
         # What the step pushed in each member of a scope of several repositories (ADR 0275 §5), for the
         # change set to open one pull request per member; a scope of one records nothing more.
         documents = with_pushed_members(documents, result)
-        # An infrastructure PR declared by the agent (`artifacts.reports["infra_pr"]`) follows the
-        # work item to the train, which triggers its Atlantis `apply` after approval.
-        infra_pr = result.artifacts.reports.get("infra_pr")
-        if infra_pr:
-            documents["infra_pr_url"] = infra_pr
         if result.status == StageStatus.DONE:
             documents.pop("human_answer", None)  # the answer served the step that asked for it
             documents.pop("human_answer_by", None)

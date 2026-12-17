@@ -101,7 +101,7 @@ from .enums import (
     StateKind,
     StateOutcome,
 )
-from .events import ChoregosEvent, Control, DeployResult, HumanDecision, InboundEvent, TraniborEvent
+from .events import ChoregosEvent, Control, HumanDecision, InboundEvent, TraniborEvent
 from .open_lists import (
     CONNECTOR_KINDS,
     EVENT_TYPES,
@@ -508,7 +508,6 @@ __all__ = [
     "DemoStateEntry",
     "DemoTokens",
     "DemoWorkItem",
-    "DeployResult",
     "Diagnostics",
     "DodConfig",
     "Effort",
