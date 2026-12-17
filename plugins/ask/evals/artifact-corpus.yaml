@@ -46,7 +46,7 @@ cases:
           name,grade,day_rate_eur,daily_cost_eur,days_billed
           Ada Lund,Junior,520,360,58
           Bram Okoro,Junior,540,370,61
-          Chloe Varga,Junior,500,350,44
+          Chloe Lindqvist,Junior,500,350,44
           Dmitri Sato,Confirmed,680,450,60
           Elif Moreau,Confirmed,700,470,63
           Femi Ito,Confirmed,650,455,52
@@ -82,7 +82,7 @@ cases:
             name,grade,day_rate_eur,daily_cost_eur,days_billed
             Ada Lund,Junior,520,360,58
             Bram Okoro,Junior,540,370,61
-            Chloe Varga,Junior,500,350,44
+            Chloe Lindqvist,Junior,500,350,44
             Dmitri Sato,Confirmed,680,450,60
             Elif Moreau,Confirmed,700,470,63
             Femi Ito,Confirmed,650,455,52
@@ -142,7 +142,7 @@ cases:
           name,grade,day_rate_eur,daily_cost_eur,days_billed
           Ada Lund,Junior,520,360,58
           Bram Okoro,Junior,540,370,61
-          Chloe Varga,Junior,500,350,44
+          Chloe Lindqvist,Junior,500,350,44
           Dmitri Sato,Confirmed,680,450,60
           Elif Moreau,Confirmed,700,470,63
           Femi Ito,Confirmed,650,455,52
