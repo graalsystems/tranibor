@@ -1,0 +1,203 @@
+/**
+ * The page kit (S97-03, ADR 0309 §4): what dresses a page, a report and a diagram the content host serves, made out
+ * of the console's own dependencies and copied beside the API's page libraries
+ * (`apps/api/src/tranibor_api/content/libs/`, listed in its `manifest.json`).
+ *
+ * - `kit-<KIT_VERSION>.js`: React, `react-dom/client` and `htm` bundled by esbuild into one script, which a page
+ *   loads from `/libs/` and reads as `Kit` (`Kit.React`, `Kit.createRoot`, `Kit.html`, `Kit.version`). Pages name
+ *   it by its file and are kept for years: a version once served is never rewritten nor removed. When React, `htm`
+ *   or esbuild change, the bytes change, so KIT_VERSION goes up and the former file stays.
+ * - Geist and Geist Mono (the latin files of `@fontsource-variable/*`, as `@graalsystems/fonts` ships them), which
+ *   the content host's style names in `@font-face` rules pointing at `/libs/`.
+ * - The design system's standalone stylesheet (`@graalsystems/outputs`), which the content host writes in every page
+ *   after its doctype (a page's policy cannot link one). It is listed under `stylesheets`, not served.
+ *
+ * Nothing is copied by hand: bump the packages, run `pnpm page:kit`, commit. The drift test
+ * (`tests/page-kit-drift.test.ts`) fails when the committed files differ from what this makes.
+ */
+import { build } from "esbuild";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join, resolve } from "node:path";
+
+/** The kit's own version: what a page names (`/libs/kit-<version>.js`) and the assistant is told. */
+export const KIT_VERSION = "1.0.0";
+export const KIT = "kit";
+const WEB = resolve(import.meta.dirname, "..");
+export const LIBS = resolve(WEB, "../api/src/tranibor_api/content/libs");
+export const MANIFEST = join(LIBS, "manifest.json");
+
+/** The directory of an installed package, resolved from `from` (another package's directory) or from the console. */
+function packageDir(name: string, from: string = WEB): string {
+  // Node's own search path, read without the package's `exports`, which need not expose `package.json`.
+  for (const modules of createRequire(join(realpathSync(from), "package.json")).resolve.paths(name) ?? []) {
+    if (existsSync(join(modules, name, "package.json"))) return realpathSync(join(modules, name));
+  }
+  throw new Error(`${name} is not installed where ${from} would find it: run pnpm install`);
+}
+const versionOf = (directory: string): string => JSON.parse(readFileSync(join(directory, "package.json"), "utf-8")).version;
+
+export interface Entry {
+  name: string;
+  version: string;
+  file: string;
+  sha256: string;
+  licence: string;
+}
+export interface Manifest {
+  libraries: Entry[];
+  stylesheets: Entry[];
+}
+/** What this script makes: the files by name, and the entries of the manifest they need. */
+export interface Planned {
+  files: Map<string, Buffer>;
+  libraries: Entry[];
+  stylesheets: Entry[];
+}
+
+const sha256 = (bytes: Buffer): string => createHash("sha256").update(bytes).digest("hex");
+const licenceFile = (file: string): string => file.replace(/\.(m?js|woff2|css)$/, ".LICENSE.txt");
+
+/** The kit's entry point. `Kit` is frozen: a page cannot replace a part another script of it relies on. */
+const ENTRY = `
+import * as React from "react";
+import { createRoot } from "react-dom/client";
+import htm from "htm";
+const html = htm.bind(React.createElement);
+globalThis.Kit = Object.freeze({ version: ${JSON.stringify(KIT_VERSION)}, React, createRoot, html });
+`;
+
+async function kit(): Promise<{ script: Buffer; licence: Buffer; versions: Record<string, string> }> {
+  const versions = {
+    react: versionOf(packageDir("react")),
+    "react-dom": versionOf(packageDir("react-dom")),
+    scheduler: versionOf(packageDir("scheduler", packageDir("react-dom"))),
+    htm: versionOf(packageDir("htm")),
+    esbuild: versionOf(packageDir("esbuild")),
+  };
+  const made = await build({
+    stdin: { contents: ENTRY, resolveDir: WEB, sourcefile: "kit-entry.js", loader: "js" },
+    absWorkingDir: WEB,
+    bundle: true,
+    minify: true,
+    format: "iife",
+    target: "es2020",
+    platform: "browser",
+    charset: "utf8",
+    // The licences are in the file beside it, whole; a path of the machine that built it is in neither.
+    legalComments: "none",
+    define: { "process.env.NODE_ENV": '"production"' },
+    write: false,
+    logLevel: "silent",
+  });
+  const said = Object.entries(versions)
+    .map(([name, version]) => `${name} ${version}`)
+    .join(", ");
+  const banner = `/*! Tranibor page kit ${KIT_VERSION} (${said}). Licences: ${licenceFile(`${KIT}-${KIT_VERSION}.js`)} */\n`;
+  const script = Buffer.concat([Buffer.from(banner), Buffer.from(made.outputFiles[0]!.contents)]);
+  const parts = [
+    `The Tranibor page kit ${KIT_VERSION} bundles, minified and otherwise unchanged:`,
+    `- react ${versions.react}, react-dom ${versions["react-dom"]} and scheduler ${versions.scheduler}, under the MIT licence below;`,
+    `- htm ${versions.htm}, under the Apache License 2.0 below.`,
+    "",
+    "=".repeat(80),
+    `react, react-dom, scheduler`,
+    "=".repeat(80),
+    readFileSync(join(packageDir("react"), "LICENSE"), "utf-8").trim(),
+    "",
+    "=".repeat(80),
+    "htm",
+    "=".repeat(80),
+    readFileSync(join(packageDir("htm"), "LICENSE"), "utf-8").trim(),
+    "",
+  ];
+  return { script, licence: Buffer.from(parts.join("\n")), versions };
+}
+
+/** Geist and Geist Mono: the variable latin files, as `@graalsystems/fonts` ships them. */
+const FONTS = [
+  { name: "@fontsource-variable/geist", source: "geist-latin-wght-normal.woff2", stem: "geist-latin-wght" },
+  { name: "@fontsource-variable/geist-mono", source: "geist-mono-latin-wght-normal.woff2", stem: "geist-mono-latin-wght" },
+] as const;
+
+export async function plannedKit(): Promise<Planned> {
+  const files = new Map<string, Buffer>();
+  const libraries: Entry[] = [];
+  const stylesheets: Entry[] = [];
+
+  const made = await kit();
+  const script = `${KIT}-${KIT_VERSION}.js`;
+  files.set(script, made.script);
+  files.set(licenceFile(script), made.licence);
+  libraries.push({ name: KIT, version: KIT_VERSION, file: script, sha256: sha256(made.script), licence: "MIT AND Apache-2.0" });
+
+  const fonts = packageDir("@graalsystems/fonts");
+  for (const font of FONTS) {
+    const directory = packageDir(font.name, fonts);
+    const version = versionOf(directory);
+    const bytes = readFileSync(join(directory, "files", font.source));
+    const shipped = readFileSync(join(fonts, "files", font.source));
+    if (!bytes.equals(shipped)) throw new Error(`${font.source}: @graalsystems/fonts no longer ships ${font.name}'s file`);
+    const file = `${font.stem}-${version}.woff2`;
+    files.set(file, bytes);
+    files.set(licenceFile(file), readFileSync(join(directory, "LICENSE")));
+    libraries.push({ name: font.name, version, file, sha256: sha256(bytes), licence: "OFL-1.1" });
+  }
+
+  const outputs = packageDir("@graalsystems/outputs");
+  const version = versionOf(outputs);
+  const css = readFileSync(join(outputs, "dist/standalone.css"));
+  const file = `standalone-${version}.css`;
+  files.set(file, css);
+  files.set(licenceFile(file), readFileSync(join(outputs, "LICENSE")));
+  stylesheets.push({ name: "@graalsystems/outputs", version, file, sha256: sha256(css), licence: "Apache-2.0" });
+  return { files, libraries, stylesheets };
+}
+
+/** `current` with the planned entries in: a kit version is put before the former ones, which stay; a font or a
+ * stylesheet replaces the former version of its name (no page names one: the content host's style does). */
+export function merged(current: Manifest, planned: Planned): { manifest: Manifest; removed: string[] } {
+  const removed: string[] = [];
+  const replaced = (entries: Entry[], made: Entry[]): Entry[] => {
+    const names = new Set(made.map((entry) => entry.name));
+    const files = new Set(made.map((entry) => entry.file));
+    const kept: Entry[] = [];
+    for (const entry of entries) {
+      if (files.has(entry.file)) continue;
+      if (names.has(entry.name) && entry.name !== KIT) {
+        removed.push(entry.file, licenceFile(entry.file));
+        continue;
+      }
+      kept.push(entry);
+    }
+    const kits = made.filter((entry) => entry.name === KIT);
+    const others = made.filter((entry) => entry.name !== KIT);
+    const firstKit = kept.findIndex((entry) => entry.name === KIT);
+    if (firstKit === -1) kept.push(...kits);
+    else kept.splice(firstKit, 0, ...kits);
+    return [...kept, ...others];
+  };
+  return {
+    manifest: { libraries: replaced(current.libraries, planned.libraries), stylesheets: replaced(current.stylesheets ?? [], planned.stylesheets) },
+    removed,
+  };
+}
+
+export const manifestText = (manifest: Manifest): string => `${JSON.stringify(manifest, null, 2)}\n`;
+export const readManifest = (): Manifest => JSON.parse(readFileSync(MANIFEST, "utf-8")) as Manifest;
+
+if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
+  const planned = await plannedKit();
+  const committed = join(LIBS, `${KIT}-${KIT_VERSION}.js`);
+  const kitFile = planned.files.get(`${KIT}-${KIT_VERSION}.js`)!;
+  if (existsSync(committed) && !readFileSync(committed).equals(kitFile)) {
+    console.error(`${KIT}-${KIT_VERSION}.js is already served with other bytes: raise KIT_VERSION in scripts/page-kit.mts`);
+    process.exit(1);
+  }
+  const { manifest, removed } = merged(readManifest(), planned);
+  for (const file of removed) rmSync(join(LIBS, file), { force: true });
+  for (const [file, bytes] of planned.files) writeFileSync(join(LIBS, file), bytes);
+  writeFileSync(MANIFEST, manifestText(manifest));
+  console.log(`wrote ${planned.files.size} files and the manifest in ${LIBS}`);
+}

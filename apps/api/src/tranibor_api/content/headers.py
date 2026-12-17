@@ -97,7 +97,9 @@ def page_headers(content_origin: str, console_origin: str) -> dict[str, str]:
     """Point 5: the frame's walls, repeated by the response so that they do not depend on the element.
 
     `frame-ancestors` names the console beside the shell: a browser checks every ancestor of the frame, not
-    its parent alone, so a page that named the shell only was refused by the three engines (S95-15)."""
+    its parent alone, so a page that named the shell only was refused by the three engines (S95-15).
+    `font-src` names `/libs/` beside `data:`: Geist, which the style of `look.py` names, is served there
+    (S97-03)."""
     origin = _source(content_origin)
     return _answer(
         (
@@ -107,7 +109,8 @@ def page_headers(content_origin: str, console_origin: str) -> dict[str, str]:
             "style-src 'unsafe-inline'",
             "img-src data: blob:",
             "media-src data: blob:",
-            "font-src data:",
+            # The kit's fonts (ADR 0309 §4): a font holds no script and reaches nothing.
+            f"font-src data: {origin}/libs/",
             "connect-src 'none'",
             "form-action 'none'",
             "base-uri 'none'",
@@ -137,8 +140,9 @@ def refusal_headers(content_origin: str, console_origin: str, *, frame_only: boo
 
 
 def library_headers() -> dict[str, str]:
-    """Point 7: a page's origin is opaque, so its browser asks for the script across origins. The name of a
-    library's file holds its version, so its bytes never change."""
+    """Point 7: a page's origin is opaque, so its browser asks for the script or the font across origins (a
+    font is always fetched in CORS mode). The name of a library's file holds its version, so its bytes never
+    change."""
     return {
         "Access-Control-Allow-Origin": "*",
         "Cache-Control": "public, max-age=31536000, immutable",

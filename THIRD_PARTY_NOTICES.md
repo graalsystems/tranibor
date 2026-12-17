@@ -51,10 +51,12 @@ provenance sit next to it under `packages/core/src/tranibor_core/skill_catalogue
 
 ## Libraries of the pages an assistant writes
 
-The API serves these scripts to the pages shown in the console's frame
-([ADR 0301](docs/adr/0301-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md)). Each is
-the unmodified file of its npm package, with its licence's text beside it in
-`apps/api/src/tranibor_api/content/libs/`.
+The API serves these scripts and fonts to the pages shown in the console's frame, and writes the
+stylesheet in them
+([ADR 0301](docs/adr/0301-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md),
+[ADR 0309](docs/adr/0309-an-artifact-is-made-at-four-levels-dressed-by-the-design-system-and-checked-before-it-is-delivered.md)).
+Each is the unmodified file of its npm package, but the page kit, a bundle of unmodified packages;
+the text of each licence is beside it in `apps/api/src/tranibor_api/content/libs/`.
 
 ### chart.js 4.6.3
 
@@ -69,6 +71,34 @@ the unmodified file of its npm package, with its licence's text beside it in
 - sha256: `b600fd4cc8927eb4f8f0b2883bfcd864d3575a983d07a44e243c949bdd3ea27f`
 - Licence: MIT, Copyright (c) Knut Sveidqvist
 - Carries DOMPurify (Apache-2.0 at our choice, Copyright (c) Cure53), Chevrotain (Apache-2.0), D3 and its modules (ISC, Copyright Mike Bostock), and under MIT: dagre-d3-es, Day.js, es-toolkit, khroma, Langium, Lodash, marked, Pele, Rough.js, sanitize-url, Stylis, ts-dedent, venn.js and Iconify's utilities.
+
+### kit 1.0.0
+
+- Source: the bundle `apps/web/scripts/page-kit.mts` makes with esbuild of `react`, `react-dom/client` and `htm`, kept as `kit-1.0.0.js`
+- sha256: `57f056867e2f50a22a22efdac6dc0f372d4c96140e0ce52fc1cc5684b270053d`
+- Licence: MIT AND Apache-2.0, Copyright (c) Meta Platforms, Inc. and affiliates (React, ReactDOM, scheduler); Copyright 2018 Google Inc. (htm)
+- React, ReactDOM and scheduler are under MIT, htm under Apache-2.0; both texts are in its licence file.
+
+### @fontsource-variable/geist 5.3.0
+
+- Source: `files/geist-latin-wght-normal.woff2` of the npm package, kept as `geist-latin-wght-5.3.0.woff2`
+- sha256: `19f9c92546aa300c312235e3125af1b81394d8db9a4bc4a425cd5b641d2d54e1`
+- Licence: OFL-1.1, Copyright 2024 The Geist Project Authors
+- Geist, the variable latin file, as `@graalsystems/fonts` ships it.
+
+### @fontsource-variable/geist-mono 5.3.0
+
+- Source: `files/geist-mono-latin-wght-normal.woff2` of the npm package, kept as `geist-mono-latin-wght-5.3.0.woff2`
+- sha256: `684ad5b531f81d43c1e8c7038262d5db7cdc1f68006e04d6c7769efa8d33c8cc`
+- Licence: OFL-1.1, Copyright 2024 The Geist Project Authors
+- Geist Mono, the variable latin file, as `@graalsystems/fonts` ships it.
+
+### @graalsystems/outputs 0.1.0
+
+- Source: `dist/standalone.css` of the npm package, kept as `standalone-0.1.0.css`
+- sha256: `cb7f8a1c45078e22058b737e722cb15b55ca8ef180820cd6d4ee4753e0ac0577`
+- Licence: Apache-2.0, Copyright 2026 GRAAL.SYSTEMS SAS
+- The design system's standalone stylesheet: written in the pages the content host serves, not served itself.
 
 ## Providers' marks in the console
 

@@ -74,13 +74,23 @@ def _colours() -> str:
     """The variables a page receives, the prefix said once and the charts' as a range."""
     charts = [role for role in look.ROLES if role.startswith("chart-")]
     others = [role for role in look.ROLES if role not in charts]
-    return f"{look.PREFIX}{{{','.join(others)},{charts[0]} to {charts[-1]}}}"
+    return f"{look.KIT_PREFIX}{{{','.join(others)},{charts[0]} to {charts[-1]}}}"
+
+
+def _first_scripts() -> dict[str, libraries.Library]:
+    """The script of each library a page is told of: the first file of its name (a font is not named)."""
+    scripts = [library for library in libraries.load().values() if library.is_script]
+    return {library.name: library for library in reversed(scripts)}
 
 
 def _libraries() -> str:
     """The addresses a page may load, as the manifest lists them: the first file of each library."""
-    first = {library.name: library for library in reversed(list(libraries.load().values()))}
-    return ", ".join(sorted(f"/libs/{library.file}" for library in first.values()))
+    return ", ".join(sorted(f"/libs/{library.file}" for library in _first_scripts().values()))
+
+
+def _kit() -> str:
+    """The current kit's address: the one a page written now names (ADR 0309 §4)."""
+    return f"/libs/{_first_scripts()[libraries.KIT].file}"
 
 
 WRITE_TOOL: Final = LoopTool(
@@ -93,9 +103,11 @@ WRITE_TOOL: Final = LoopTool(
     "only tables are kept, one sheet per table, named by the heading above it. No images, charts, "
     "templates or formulas in these three. page: one HTML file with its CSS, script and data inside (a "
     "dashboard, a chart, a small tool): no network, storage, form or link out, and the only scripts it "
-    f"loads are {_libraries()}. Unless asked for other colours, use the organisation's, "
-    "CSS variables that follow the reader's light or dark mode, each with a fallback "
-    f"(`var(--theme-background,#fff)`): {_colours()}; a canvas reads them with getComputedStyle. "
+    f"loads are {_libraries()}; {_kit()} sets `Kit={{React,createRoot,html}}`, React with htm "
+    "(html`<${App}/>`). Unless asked otherwise, use the design system (Geist; classes g-card, g-stat, "
+    "g-table, g-badge--success, g-btn--primary, g-grid--3) and the organisation's colours, CSS variables "
+    "that follow the reader's light or dark mode, each with a fallback (`var(--g-background,#fff)`): "
+    f"{_colours()}; a canvas reads them with getComputedStyle. "
     "diagram: Mermaid source alone. No `[1]` source "
     "numbers: name the sources in words. The same name again replaces the content; to change part of it, "
     "use edit_artifact.",
