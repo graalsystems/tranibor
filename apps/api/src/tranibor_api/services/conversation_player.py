@@ -24,11 +24,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core.conversation_evals import SuiteResult, loop_tools, play_suite, tools_named
 from tranibor_core.conversation_judge import judge_with
-from tranibor_core.prompt_loop import Complete
+from tranibor_core.prompt_loop import Complete, LoopTool
 
 from ..config import Settings, get_settings
 from ..db.models import Agent, AgentVersion, AssistantInstallation
 from ..schemas import AgentSpec
+from . import conversation_documents
 from .gateway import org_brings_its_gateway
 
 TIMEOUT_SECONDS = 120.0
@@ -82,6 +83,14 @@ def gateway_complete(
     return complete
 
 
+def suite_tools(suite: dict[str, Any]) -> list[LoopTool]:
+    """The tools a suite's cases name, offered to the model: `write_artifact` and `edit_artifact` with the
+    definition the chat gives them (S97-02), so that a case measures the artifact Ask would write; every
+    other tool answers from the case's `tool_results`."""
+    names = sorted({tool for case in suite.get("cases") or [] for _, tool in tools_named(case)})
+    return loop_tools(names, conversation_documents.TOOLS)
+
+
 async def _spec_of(session: AsyncSession, agent: Agent, version: int) -> AgentSpec:
     row = (
         await session.execute(
@@ -113,11 +122,10 @@ async def default_player(
     transport = _OVERRIDES.get("transport")
     complete = gateway_complete(settings.gateway_url, settings.gateway_master_key, transport=transport)
     model = player_model_of(spec, settings)
-    names = sorted({tool for case in suite.get("cases") or [] for _, tool in tools_named(case)})
     return await play_suite(
         suite,
         instructions=spec.instructions,
-        tools=loop_tools(names),
+        tools=suite_tools(suite),
         complete_for=lambda case: complete,
         judge=judge_with(complete, judge_model_of(settings)),
         model=model,
