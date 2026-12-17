@@ -84,9 +84,9 @@ describe("a blocked card", () => {
 
   it("says it starts when they close once a start was asked", () => {
     show([ticket(20, { ...notStarted, blocked: true, blocked_by: [blocker(12, false)], start_when_unblocked: true })]);
-    expect(within(card(20)).getByTestId("card-blocked").textContent).toBe(
-      "Blocked by PROJ-12 It starts when they close.",
-    );
+    expect(within(card(20)).getByTestId("card-blocked").textContent).toBe("Blocked by PROJ-12It starts when they close.");
+    // On a line of its own.
+    expect(within(card(20)).getByTestId("card-starts-when-unblocked").textContent).toBe("It starts when they close.");
   });
 
   it("says nothing of blockers when every one is closed", () => {

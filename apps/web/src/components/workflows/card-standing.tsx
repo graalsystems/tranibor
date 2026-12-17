@@ -77,8 +77,7 @@ export function CardStanding({
             )),
           })}
           {item.start_when_unblocked && (
-            <span data-testid="card-starts-when-unblocked">
-              {" "}
+            <span className="block" data-testid="card-starts-when-unblocked">
               {t(
                 item.paused
                   ? "workflow.board.resumesWhenUnblocked"
