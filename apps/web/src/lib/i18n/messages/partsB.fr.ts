@@ -458,6 +458,26 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.podLogs.line": "{n} ligne", // lang: fr-ok
   "partsB.podLogs.lines": "{n} lignes", // lang: fr-ok
   "partsB.podLogs.masked": "secrets masqués", // lang: fr-ok
+  "partsB.objectFields.kind.text": "Texte", // lang: fr-ok
+  "partsB.objectFields.kind.number": "Nombre", // lang: fr-ok
+  "partsB.objectFields.kind.boolean": "Oui ou non", // lang: fr-ok
+  "partsB.objectFields.kind.list": "Liste", // lang: fr-ok
+  "partsB.objectFields.kind.json": "Imbriqué (JSON)", // lang: fr-ok
+  "partsB.objectFields.problem.name": "Donnez-lui un nom.", // lang: fr-ok
+  "partsB.objectFields.problem.twice": "Ce nom est déjà pris plus haut.", // lang: fr-ok
+  "partsB.objectFields.problem.number": "Écrivez un nombre.", // lang: fr-ok
+  "partsB.objectFields.problem.json": "Ce n'est pas du JSON valide.", // lang: fr-ok
+  "partsB.objectFields.name": "nom", // lang: fr-ok
+  "partsB.objectFields.nameOf": "Nom de la ligne {n}", // lang: fr-ok
+  "partsB.objectFields.kindOf": "Type de {name}", // lang: fr-ok
+  "partsB.objectFields.valueOf": "Valeur de {name}", // lang: fr-ok
+  "partsB.objectFields.removeNamed": "Retirer {name}", // lang: fr-ok
+  "partsB.objectFields.remove": "Retirer", // lang: fr-ok
+  "partsB.objectFields.add": "Ajouter une ligne", // lang: fr-ok
+  "partsB.objectFields.onePerLine": "un par ligne", // lang: fr-ok
+  "partsB.objectFields.yes": "Oui", // lang: fr-ok
+  "partsB.objectFields.no": "Non", // lang: fr-ok
+  "partsB.objectFields.empty": "Rien dedans.", // lang: fr-ok
   "partsB.projectOperations.title":
     "Opérations des connecteurs de l'organisation", // lang: fr-ok
   "partsB.projectOperations.addCondition": "ajouter une condition d'approbation", // lang: fr-ok

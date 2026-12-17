@@ -11,6 +11,9 @@ test("a person connects their Claude subscription and says where it serves", asy
   await card.getByLabel("Token of your Claude subscription").fill("sk-ant-oat01-" + "x".repeat(40)); // gitleaks:allow
   await card.getByRole("button", { name: "Connect" }).click();
   await expect(card.getByText(/^Connected since/)).toBeVisible();
+  await expect(card.getByText(/^Checking: Claude is asked for one word/)).toBeVisible();
+  await expect(card.getByText(/^It works: Claude answered on/)).toBeVisible();
+  await expect(card.getByRole("button", { name: "Check" })).toBeEnabled();
   await expect(card.getByText(/^Not used in Checkout web/)).toBeVisible();
 
   await expect(card.getByRole("meter", { name: "Week, all models" })).toHaveAttribute("aria-valuenow", "62");

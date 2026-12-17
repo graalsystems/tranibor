@@ -413,6 +413,14 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.aiAccounts.projects": "Projets", // lang: fr-ok
   "shell.aiAccounts.masked":
     "Non utilisé dans {projects} : les secrets ou les données personnelles y sont masqués par la passerelle de l'organisation, que votre compte n'emprunte pas.", // lang: fr-ok
+  "shell.aiAccounts.ask": "Ask ne s'en sert pas : ses réponses viennent des modèles de votre organisation.", // lang: fr-ok
+  "shell.aiAccounts.check.do": "Vérifier", // lang: fr-ok
+  "shell.aiAccounts.check.help":
+    "Envoie un court message à {subscription} : cela use une très petite part de votre forfait et peut ouvrir votre plage de cinq heures.", // lang: fr-ok
+  "shell.aiAccounts.check.running": "Vérification : un mot est demandé à {subscription}. Cela peut prendre une minute.", // lang: fr-ok
+  "shell.aiAccounts.check.ok": "Il fonctionne : {subscription} a répondu le {when}.", // lang: fr-ok
+  "shell.aiAccounts.check.failed":
+    "La vérification n'a pas abouti et ne dit rien de votre jeton. Réessayez.", // lang: fr-ok
   "shell.aiAccounts.usage.title":
     "Remplissage de votre forfait", // lang: fr-ok
   "shell.aiAccounts.usage.window.five_hour":
@@ -428,7 +436,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.aiAccounts.usage.measured":
     "Indiqué par {subscription} le {when}, votre propre usage ailleurs compris.", // lang: fr-ok
   "shell.aiAccounts.usage.unknown":
-    "Pas encore connu : {subscription} l'indique pendant une exécution.", // lang: fr-ok
+    "Pas encore connu : {subscription} l'indique en répondant à une vérification ou à une exécution.", // lang: fr-ok
   "shell.aiAccounts.usage.reserved":
     "Votre réserve est atteinte : vos prochaines exécutions passent par le modèle de l'organisation jusqu'au {when}.", // lang: fr-ok
   "shell.aiAccounts.usage.spent":

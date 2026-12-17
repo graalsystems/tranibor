@@ -139,3 +139,20 @@ code; ours must stay data, checked when it is written (ADR 0101).
   arguments are asked for.
 - **A relaxing form** (`allowed_when` on an operation under `approval`). It would let a level remove a
   person another level asked for; the examples asked for are all written as "free, except when".
+
+## Amendment, 2026-12-16: the console writes a condition as rules, and says it in words
+
+`approval_when` stays a JSON Schema, with its limits and its evaluation; nothing of the contract changes. The
+console no longer asks a person to write one. A form writes rules, "amount is at least 1000", joined by *any* or
+*all*, and each rule is one fixed shape of schema. Every shape but *is given* matches a call that omits the
+argument (§2: in doubt, a person), and the form says so.
+
+The console puts a condition in words only when the form would write that very schema, to the last keyword;
+any other is shown and edited as written. So a condition that looks like a rule and is looser, such as
+`{properties: {amount: {minimum: 1000}}, required: [amount]}`, which frees a call without an amount, is never
+presented as the safe one. This is not the condition language rejected above: nothing new is parsed, stored
+or evaluated.
+
+`apps/web/tests/fixtures/approval-conditions.json` holds each shape with calls that ask a person and calls that
+do not. The console's tests hold the form to it, and `tests/web/test_approval_condition_shapes.py` plays it on
+the evaluator the broker runs.

@@ -15,6 +15,7 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "agents.rules.level.agent",
   "agents.rules.level.ceiling",
   "project.guardrails.permissions",
+  "admin.connectors.condition.argument",
   "project.triggers.form.body",
   "project.triggers.form.when",
   "project.triggers.rules.type",

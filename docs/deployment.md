@@ -113,7 +113,7 @@ agent pod is scheduled beside it. The `cluster-proof` CI job runs both, on kind 
 
 ```bash
 helm upgrade --install tranibor oci://ghcr.io/graalsystems/charts/tranibor \
-  --version 0.32.8 --namespace tranibor --create-namespace \
+  --version 0.32.9 --namespace tranibor --create-namespace \
   -f my-values.yaml
 ```
 
@@ -1849,6 +1849,10 @@ need personal runners. The staging and prod presets leave it off, and `global.ex
   window of the plan is reset (an hour when the vendor did not name it), until it is replaced after a refusal.
 - **A person may keep a part of their plan** (`reserve_percent`, ADR 0304 §3): once a window of it is that full, their
   next runs go to the organisation's gateway until the window is reset, and the organisation pays for them.
+- **A person may ask whether their account answers** ([ADR 0306](adr/0306-a-person-asks-whether-the-account-they-lent-answers.md)).
+  **Check**, and the connection of a token, start one pod on the executor of the person's own space, for a few seconds:
+  the vendor's CLI answers one short prompt there. It is no run and costs the organisation nothing but the pod. It takes
+  the runner's image of the same release; a warm sandbox of an earlier one fails the check.
 - **The run's pod reaches the vendor itself.** The model calls do not cross the gateway: the provider's hosts
   (`api.anthropic.com` among them) are added to that run's allowed hosts, and the cluster's own egress
   (network policies, an egress proxy) must let the runners' namespace reach them.
@@ -2709,7 +2713,7 @@ and Ecphoria the chart already carried, the two pieces a bare cluster lacked:
 | The egress proxy and NetworkPolicies | **On**, with the egress gate; the object store and Keycloak are walled like the PostgreSQL (the store admits only the API, the backup and its bucket Job; a runner reaches neither) |
 
 ```bash
-helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.32.8 \
+helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.32.9 \
   -n tranibor --create-namespace \
   -f values/all-in-one.yaml -f my-site.yaml     # all-in-one.yaml is in charts/tranibor/values/ of the chart
 ```
@@ -3246,7 +3250,7 @@ being killed by its liveness probe (#2139) can return to the defaults.
 
 ```bash
 curl -s https://<api-host>/edition
-{"edition":"community","features":[],"version":"0.32.8","publisher":null,"edition_version":null}
+{"edition":"community","features":[],"version":"0.32.9","publisher":null,"edition_version":null}
 ```
 
 `version` is the core's. `publisher` and `edition_version` are announced by the edition's plugin:
@@ -3361,12 +3365,24 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
-## Upgrading past 0.32.8: `docker compose up` pulls the runner of its own release
+## Upgrading past 0.32.9: `docker compose up` pulls the runner of its own release
 
 (#2086.) The default `TRANIBOR_RUNNER_VERSION` of `compose.yaml` and `.env.example` is now the repository's version,
 written by `tools/bump_version.py` with every other version (it stood at `0.29.3`). The first run after the upgrade
 pulls that runner image and the `procurement` job image of the same release. A `TRANIBOR_RUNNER_VERSION` pinned in
 your `.env` still wins: remove it to follow the release.
+
+## Upgrading past 0.32.8: red tests no longer fail a step that cannot write
+
+After each step the runner runs the project's test, lint and typecheck commands, and red tests fail the step.
+Two cases change (S59-24, S59-25):
+
+- an agent with `workspace: none` no longer runs them. They ran in an empty folder and failed there;
+- an agent with `workspace: read` still runs them and reports the result, but red tests no longer fail its
+  step: its verdict and the transition's guarantees decide.
+
+If a workflow counted on a reviewer's step failing when the tests are red, add `evidence_present` to that
+transition. Nothing changes for an agent that writes.
 
 ## Upgrading past 0.32.7: a workflow that takes a release train is no longer published
 

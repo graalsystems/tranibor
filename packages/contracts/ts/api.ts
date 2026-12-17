@@ -1301,6 +1301,31 @@ export type MyLentSubscription = {
   stopped?: LentSubscriptionStop | null;
   /** What is known of its use; null when none is lent. */
   usage?: LentSubscriptionUsage | null;
+  /** The last check the caller asked for since it was lent or replaced (ADR 0306); null when there was none. */
+  check?: LentSubscriptionCheck | null;
+};
+
+/** Whether the account answered the last time its person asked (ADR 0306). */
+export type LentSubscriptionCheck = {
+  /** `ok`: it answered; `signed_out`: its vendor refused the token; `limited`: the plan is at its usage limit; `failed`: nothing was learnt of it. */
+  state: "running" | "ok" | "signed_out" | "limited" | "failed";
+  /** When it was asked for while it runs, then when it ended. */
+  at: string;
+};
+
+/** What the pod of an account check says (ADR 0306). */
+export type AccountCheckResult = {
+  verdict: "ok" | "signed_out" | "limited" | "failed";
+  /** The plan's windows by name, as the vendor told them with its answer. */
+  windows?: {
+    [key: string]: AccountCheckWindow;
+  };
+};
+
+export type AccountCheckWindow = {
+  /** The share used: 1 is all of it, above when the vendor lets the plan go past it. */
+  used: number;
+  resets_at: string;
 };
 
 export type MyLentSubscriptionList = {
@@ -9527,6 +9552,7 @@ export interface Operations {
   cancelRun: { method: "POST"; path: "/runs/{id}/cancel"; body: StopRequest; response: Run };
   changeAgentLifecycle: { method: "POST"; path: "/orgs/{org}/agents/{slug}/lifecycle"; body: AgentLifecycleChange; response: AgentLifecycleResult };
   changeAgentScope: { method: "POST"; path: "/orgs/{org}/agents/{slug}/scope"; body: AgentScopeChange; response: Agent };
+  checkMyLentSubscription: { method: "POST"; path: "/me/lent-subscriptions/{provider}/check"; body: never; response: MyLentSubscription };
   checkOrgEgress: { method: "POST"; path: "/orgs/{org}/egress/check"; body: EgressCheck; response: EgressCheckResult };
   checkPluginUpdates: { method: "POST"; path: "/orgs/{org}/plugins/check-updates"; body: never; response: PluginList };
   checkSkillUpdate: { method: "GET"; path: "/orgs/{org}/skills/{slug}/update"; body: never; response: SkillUpdate };
@@ -10014,6 +10040,9 @@ export interface Operations {
   [key: string]: unknown;
 }; response: WebhookAck };
   pollDeviceToken: { method: "POST"; path: "/auth/device/token"; body: DeviceTokenRequest; response: DeviceToken };
+  postAccountCheck: { method: "POST"; path: "/internal/account-checks/{id}"; body: AccountCheckResult; response: {
+  status: "recorded" | "already_over";
+} };
   postAgentSessionSocketFrames: { method: "POST"; path: "/internal/agent-sessions/{id}/socket/out"; body: AgentSessionSocketOut; response: AgentSessionSocketRecorded };
   postAgentSessionTurnDeltas: { method: "POST"; path: "/internal/agent-sessions/{id}/turns/{turn_id}/deltas"; body: AgentSessionTurnDeltas; response: AgentSessionTurnDeltasRecorded };
   postAgentSessionTurnResult: { method: "POST"; path: "/internal/agent-sessions/{id}/turns/{turn_id}"; body: AgentSessionTurnResult; response: {

@@ -1320,6 +1320,33 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.condition.reads": "Elle lit : {names}.", // lang: fr-ok
   "admin.connectors.condition.editOf": "Condition d'approbation de {name} (schéma JSON sur ses arguments)", // lang: fr-ok
   "admin.connectors.condition.help": "Un appel dont les arguments la satisfont demande une personne. Une propriété que l'appel omet satisfait `properties` : écrivez ce qui est libre sous la forme {\"not\": …} avec `required`, pour qu'un doute demande une personne.", // lang: fr-ok
+  "admin.connectors.condition.rulesOf": "Quand un appel de {name} demande l'accord d'une personne", // lang: fr-ok
+  "admin.connectors.condition.argument": "argument", // lang: fr-ok
+  "admin.connectors.condition.argumentOf": "Argument de la règle {n}", // lang: fr-ok
+  "admin.connectors.condition.testOf": "Test de la règle {n}", // lang: fr-ok
+  "admin.connectors.condition.valueOf": "Valeur de la règle {n}", // lang: fr-ok
+  "admin.connectors.condition.removeRule": "Retirer la règle {n}", // lang: fr-ok
+  "admin.connectors.condition.addRule": "Ajouter une règle", // lang: fr-ok
+  "admin.connectors.condition.mode": "Combien de règles doivent être vraies", // lang: fr-ok
+  "admin.connectors.condition.any": "Dès qu'une de ces règles est vraie", // lang: fr-ok
+  "admin.connectors.condition.all": "Seulement quand toutes ces règles sont vraies", // lang: fr-ok
+  "admin.connectors.condition.omitted":
+    "Une règle est vraie aussi quand l'appel ne donne pas l'argument, sauf « est fourni » : dans le doute, une personne décide.", // lang: fr-ok
+  "admin.connectors.condition.asStored": "Telle qu’elle est enregistrée (JSON Schema)", // lang: fr-ok
+  "admin.connectors.condition.asSchema": "L'écrire en JSON Schema", // lang: fr-ok
+  "admin.connectors.condition.asRules": "Revenir aux règles", // lang: fr-ok
+  "admin.connectors.condition.test.at_least": "vaut au moins", // lang: fr-ok
+  "admin.connectors.condition.test.above": "dépasse", // lang: fr-ok
+  "admin.connectors.condition.test.at_most": "vaut au plus", // lang: fr-ok
+  "admin.connectors.condition.test.below": "est inférieur à", // lang: fr-ok
+  "admin.connectors.condition.test.one_of": "est parmi", // lang: fr-ok
+  "admin.connectors.condition.test.not_one_of": "est autre chose que", // lang: fr-ok
+  "admin.connectors.condition.test.starts": "commence par", // lang: fr-ok
+  "admin.connectors.condition.test.ends": "finit par", // lang: fr-ok
+  "admin.connectors.condition.test.contains": "contient", // lang: fr-ok
+  "admin.connectors.condition.test.given": "est fourni", // lang: fr-ok
+  "admin.connectors.condition.problem.unknown": "Cette opération n'a pas cet argument. Elle prend : {names}.", // lang: fr-ok
+  "admin.connectors.condition.problem.number": "Écrivez un nombre.", // lang: fr-ok
   "admin.connectors.condition.clear": "Retirer la condition", // lang: fr-ok
   "admin.connectors.condition.onlyAllowed": "Une condition ne s'écrit que sur une opération autorisée : en approbation ou interdite, chaque appel attend déjà ou est refusé.", // lang: fr-ok
   "admin.connectors.condition.level.plugin": "serveur du plugin", // lang: fr-ok

@@ -347,9 +347,11 @@ person: it never frees a call that is `approval` or `forbidden`, and writing one
 free as `{"not": ...}` with `required` to fail toward a person. The tool the run is announced says that some of
 its calls ask a person and is never `readOnlyHint`. A chat session has no one to ask: a matching call is refused
 `403` with `approval_required`. In the console, an operation with the organisation's condition is marked
-*conditional approval* in *Connectors → Installed*; its settings show the condition as written, with the
-arguments it reads, and, on an `allowed` operation, an editor that writes or clears it as JSON (with the rule
-above about an omitted property). A project's *Guardrails* show the organisation's and the project's condition
+*conditional approval* in *Connectors → Installed*; its settings say the condition in words ("amount is at least
+1000"), with the stored schema folded below, and, on an `allowed` operation, a form writes or clears it: one
+row per rule (an argument, a test, a value), any or all of which must hold. Every test but *is given* also holds
+for a call that leaves the argument out. A condition the form does not write itself, to the last keyword, is
+shown and edited as the JSON Schema it is, which *Write it as a JSON Schema* also opens (S56-07). A project's *Guardrails* show the organisation's and the project's condition
 per operation, and write the project's on an operation the project leaves `allowed`: the rule is put again with
 its policy and its constraint, and cleared on a rule that holds nothing else, the rule goes. The API refuses
 what it cannot read and says why. The access view (`/access`) shows each level's condition beside the tool;
@@ -2156,6 +2158,10 @@ and a project without one gives no repository whatever the agent says.
 | `write` | today's run: the repository cloned, the work item's scope (`**` when it has none) |
 | absent | `write`; the field is left out of the stored spec, so a version published before it keeps its digest |
 
+The project's test, lint and typecheck commands do not run after a `none` step: there is nothing to check.
+After a `read` step they run and are reported, but red tests do not fail the step, which could not have
+broken them: put `evidence_present` on its transition to refuse them.
+
 An analysis agent that only reads the ticket declares `none`; a reviewer that reads the code,
 `read`. A remote (`a2a`) agent gets no workspace and refuses the field (`422`); a hosted agent says it
 in `runtime.workspace` (see [Hosted agents](hosted-agents.md)), and a top-level `workspace` that
@@ -3884,8 +3890,8 @@ curl -X POST $API/projects/acme:hr/actions/<id>/decision -d '{"decision": "appro
   In the console, the action's page (`/p/<project>/actions/<id>`) says first why a person decides it (the
   level whose approval condition matched and the argument, from `approval.reason`), then the rule (how many
   approvals, from which role, and how many stand for the call as it now is). Under a rule of two approvals or
-  more, the decision box of an agent's call offers *Approve with changes*: the call's arguments as JSON,
-  prefilled with what the agent proposed; the button stays closed until they are a JSON object that differs.
+  more, the decision box of an agent's call offers *Approve with changes*: the call's arguments, one
+  row each, prefilled with what the agent proposed (S56-07); the button stays closed until one differs.
   Under a rule of one approval it says to reject with a message instead, and above the reason field it says that
   the agent reads it. The decisions list each changed argument as proposed and as it will run, and whether the
   changed call still waits for another approver or who confirmed it; a rejected action shows its reason and who
@@ -4232,7 +4238,7 @@ accounts** connects your own Claude subscription to your own runs ([ADR 0303](ad
 
 1. On your machine, run `claude setup-token` and sign in: it prints a token that lasts a year.
 2. Paste it and press **Connect**. It is sealed, never shown again, and used for nobody else's runs. **Withdraw** takes
-   it back; **Replace** puts a new one in its place.
+   it back; **Replace** puts a new one in its place. The page then checks once that it works, which can take a minute.
 3. Say what it is for: **My personal space only**, **My personal space and the projects I choose**, or **All my runs**. A
    run is yours in your personal space, and in a project when you took charge of its work item. The last two need an
    organisation administrator to have allowed it, in **Administration**, **Personal AI accounts**. A project that masks
@@ -4244,7 +4250,10 @@ accounts** connects your own Claude subscription to your own runs ([ADR 0303](ad
    **Continue on the organisation's model**, which spends the organisation's budget. The page shows the last stop.
 
 Under the account's name the page shows how full your plan is: one bar for each window Claude names (five hours, a week,
-a week of one model family), when it is reset, and when Claude last said so, which is during a run. Below it are your
+a week of one model family), when it is reset, and when Claude last said so, which is when it answers a run or a check. **Check** asks it for one
+word, on its smallest model ([ADR 0306](adr/0306-a-person-asks-whether-the-account-they-lent-answers.md)): the page then
+says that your token works, that Claude refused it, or that your plan is at its limit. It uses a very small part of your
+plan and may open your five-hour window, so nothing does it for you. Below it are your
 runs on the account over the last seven days and their tokens. Claude does not tell the type of your plan (Pro, Max,
 Ultra) to this kind of token. Nobody else sees this page.
 
@@ -4253,7 +4262,8 @@ for you even if the project's default is another, provided the project allows it
 A step that names another backend, or a project that allows others only, stays on the organisation's model.
 
 The choice applies to the runs that start from then on. A run that used your subscription shows `platform` and
-`subscription` beside its credential; one that did not says why in its `placement.decided` line.
+`subscription` beside its credential; one that did not says why in its `placement.decided` line. Ask does not use your
+subscription: its answers come from your organisation's models.
 
 ### Linked accounts
 

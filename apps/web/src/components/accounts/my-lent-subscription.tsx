@@ -14,6 +14,7 @@ import {
   type LentInOrganisation,
 } from "@/lib/lent-subscriptions-query";
 import type { LentSubscriptionChoice, MyLentSubscription } from "@/lib/types";
+import { AiAccountCheck } from "./ai-account-check";
 import { AiAccountUsage } from "./ai-account-usage";
 import { AiAccountChoice, complete, firstChoice, sameChoice } from "./ai-account-choice";
 
@@ -75,9 +76,14 @@ function Subscription({
     }
   }
 
+  const check = () => api.checkMyLentSubscription(state.provider, org);
+  /** Connected, it is checked once, so that a token that does not work is known now and not at the first run. */
   const lend = () =>
     send(
-      () => api.lendMySubscription(state.provider, org, token, choice),
+      async () => {
+        await api.lendMySubscription(state.provider, org, token, choice);
+        await check().catch(() => undefined); // it is connected all the same, and Check is there
+      },
       () => {
         setValue("");
         setSealed(true);
@@ -125,6 +131,14 @@ function Subscription({
           subscription={subscription}
           usage={state.usage}
           reserve={state.choice?.reserve_percent ?? 0}
+        />
+      )}
+      {open && state.lent && (
+        <AiAccountCheck
+          subscription={subscription}
+          check={state.check ?? null}
+          busy={busy}
+          onCheck={() => void send(check, () => undefined)}
         />
       )}
       {open && (
@@ -215,7 +229,8 @@ export function MyLentSubscriptionCard({
   if (answered.length === 0) return null;
   return (
     <Card title={t("shell.lentSubscription.title")} id="lent-subscription" className={className}>
-      <p className="mb-3 text-xs text-ink-muted">{t("shell.lentSubscription.intro")}</p>
+      <p className="mb-2 text-xs text-ink-muted">{t("shell.lentSubscription.intro")}</p>
+      <p className="mb-3 text-xs text-ink-muted">{t("shell.aiAccounts.ask")}</p>
       <ul className="space-y-3">
         {answered.flatMap(({ org, open, items, inProjects, projects }) =>
           items.map((state) => (

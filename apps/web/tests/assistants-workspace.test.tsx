@@ -154,7 +154,7 @@ describe("one assistant, for me", () => {
     await waitFor(() => expect(click).toHaveBeenCalled());
   });
 
-  it("adds a fact of my own, and a fact about a subject under its key; refuses a profile that is not JSON", async () => {
+  it("adds a fact of my own, and a fact about a subject under its key", async () => {
     mocks.memoryAction.mockResolvedValue({});
     wrap(<AssistantWorkspace org="northwind" slug="invest" />);
     await screen.findByText("Prefers Reuters");

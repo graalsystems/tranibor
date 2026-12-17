@@ -1386,6 +1386,12 @@ export const api = {
       `/me/lent-subscriptions/${encodeURIComponent(provider)}?org=${encodeURIComponent(org)}`,
       { method: "PATCH", body: JSON.stringify(choice) },
     ),
+  /** Asks whether it still answers (ADR 0306). It spends a little of my plan: only a gesture of mine asks. */
+  checkMyLentSubscription: (provider: string, org: string) =>
+    request<MyLentSubscription>(
+      `/me/lent-subscriptions/${encodeURIComponent(provider)}/check?org=${encodeURIComponent(org)}`,
+      { method: "POST" },
+    ),
   withdrawMySubscription: (provider: string, org: string) =>
     request<void>(
       `/me/lent-subscriptions/${encodeURIComponent(provider)}?org=${encodeURIComponent(org)}`,

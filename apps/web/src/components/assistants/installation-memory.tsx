@@ -3,7 +3,8 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { AddToMemory, Decide } from "@/components/assistants/memory-add";
+import { AddToMemory, Decide, profileInForce } from "@/components/assistants/memory-add";
+import { ObjectView } from "@/components/object-fields";
 import { Badge, Card, Empty, ErrorNote, ReadState } from "@/components/ui";
 import { isProposed } from "@/lib/assistants";
 import { assistantsApi, type MemoryFactView } from "@/lib/assistants-api";
@@ -40,6 +41,7 @@ function InstallationSpace({ org, slug, space }: Ref & { space: string }) {
     (s) => s.facts ?? [],
   );
   const profiles = (data?.subjects ?? []).flatMap((s) => s.profiles ?? []);
+  const current = profileInForce(profiles);
   return (
     <Card
       padding="sm"
@@ -97,13 +99,16 @@ function InstallationSpace({ org, slug, space }: Ref & { space: string }) {
                     />
                   )}
                 </div>
-                <pre className="overflow-x-auto rounded bg-surface-muted p-2 text-xs">
-                  {JSON.stringify(p.document, null, 2)}
-                </pre>
+                <ObjectView value={p.document} />
               </li>
             ))}
           </ul>
-          <AddToMemory kind={data.kind} onAdd={(body) => send(body)} />
+          <AddToMemory
+            key={current?.version}
+            kind={data.kind}
+            profile={current?.document}
+            onAdd={(body) => send(body)}
+          />
         </div>
       )}
     </Card>

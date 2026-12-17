@@ -11,10 +11,12 @@ from typing import Annotated
 
 import typer
 from tranibor_core import telemetry
+from tranibor_core.account_check import CHECK_COMMAND, parse_check_run_id
 from tranibor_core.production import FakesInProductionError, refuse_fakes_in_this_environment
 
 from .assignment import AssignmentServer
 from .backends import backend_version, known_backends
+from .check_subscription import check_subscription
 from .config import RunnerSettings, get_settings, reset_settings_cache
 from .exits import Exit
 from .runner import Runner, RunOutcome
@@ -156,6 +158,10 @@ async def _serve_then_run(port: int, workspace: Path | None) -> tuple[RunOutcome
         settings.run_token = assignment.run_token
         if workspace is not None:
             settings.workspace = workspace
+        if parse_check_run_id(settings.run_id) is not None:
+            # A person's AI account to ask, not a stage (ADR 0306): an assignment names no command, its id
+            # says it.
+            return RunOutcome(await check_subscription(settings)), settings
         # The collector's address, if any, came with the assignment's environment.
         telemetry.configure_tracing("choregos-runner")
         return await Runner(settings).run(), settings
@@ -220,6 +226,24 @@ def serve_turn(
     if api_url:
         settings.api_url = api_url
     code = asyncio.run(serve(settings))
+    typer.echo(json.dumps({"run_id": settings.run_id, "exit": int(code), "explanation": code.explanation}))
+    raise typer.Exit(int(code))
+
+
+@app.command(CHECK_COMMAND)
+def check_subscription_command(
+    run_id: Annotated[str, typer.Option("--run-id", envvar="TRANIBOR_RUN_ID")] = "",
+    api_url: Annotated[str, typer.Option("--api-url", envvar="TRANIBOR_API_URL")] = "",
+) -> None:
+    """Ask a person's lent subscription whether it answers (ADR 0306). The check's token and the vendor's
+    come from the environment, never from arguments."""
+    reset_settings_cache()
+    settings = get_settings()
+    if run_id:
+        settings.run_id = run_id
+    if api_url:
+        settings.api_url = api_url
+    code = asyncio.run(check_subscription(settings))
     typer.echo(json.dumps({"run_id": settings.run_id, "exit": int(code), "explanation": code.explanation}))
     raise typer.Exit(int(code))
 

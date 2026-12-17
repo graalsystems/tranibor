@@ -456,7 +456,7 @@ async def test_the_knowledge_migrations_go_down_and_up_again_over_data(
 
 
 #: The revision that folds the stored text of the knowledge search (#3084), and the one before it.
-FOLDING, BEFORE_FOLDING = "5e1a9c3f7b20", "2c9e5a7f1b34"
+FOLDING, BEFORE_FOLDING = "5e1a9c3f7b20", "3b8e5d1fa27c"
 #: Which spellings of a French chunk's words its two text-search vectors match, in that order.
 SPELLINGS = tuple(
     f"SELECT count(*) FROM knowledge_chunks WHERE id = 'k1' AND {column} @@ to_tsquery({config}, '{word}')"

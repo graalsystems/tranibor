@@ -36,6 +36,7 @@ let account: MyLentSubscription = {
   choice: null,
   stopped: null,
   usage: null,
+  check: null,
 };
 
 export function lentSubscriptionsApi(method: string, bare: string, body: unknown): unknown {
@@ -49,18 +50,27 @@ export function lentSubscriptionsApi(method: string, bare: string, body: unknown
         { slug: "billing-api", name: "Billing API", refused: null },
       ],
     };
-    return structuredClone(list);
+    const answer = structuredClone(list);
+    // The demo's check ends between two reads, as the platform's does while the card waits.
+    if (account.check?.state === "running") {
+      account = { ...account, check: { state: "ok", at: new Date().toISOString() } };
+    }
+    return answer;
+  }
+  if (method === "POST" && bare === "/me/lent-subscriptions/anthropic/check") {
+    account = { ...account, check: { state: "running", at: new Date().toISOString() } };
+    return structuredClone(account);
   }
   if (bare !== "/me/lent-subscriptions/anthropic") return undefined;
   if (method === "PUT") {
     const choice = (body as LentSubscriptionValue).choice ?? account.choice ?? FIRST;
     const at = new Date().toISOString();
-    account = { ...account, lent: true, updated_at: at, choice, stopped: null, usage: usage(choice.reserve_percent ?? 0) };
+    account = { ...account, lent: true, updated_at: at, choice, stopped: null, check: null, usage: usage(choice.reserve_percent ?? 0) };
   } else if (method === "PATCH") {
     const choice = body as LentSubscriptionChoice;
     account = { ...account, choice, usage: usage(choice.reserve_percent ?? 0) };
   } else if (method === "DELETE") {
-    account = { ...account, lent: false, updated_at: null, choice: null, stopped: null, usage: null };
+    account = { ...account, lent: false, updated_at: null, choice: null, stopped: null, usage: null, check: null };
     return null;
   }
   return structuredClone(account);

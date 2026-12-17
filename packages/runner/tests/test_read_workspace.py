@@ -65,3 +65,35 @@ async def test_a_read_run_changes_nothing_of_the_repository_and_pushes_nothing(
     assert outcome.result is not None
     assert commits_of(outcome.result.artifacts) == [], "nothing committed, so nothing pushed"
     assert outcome.result.evidence.value("diff_files") == 0
+
+
+async def _with_red_tests(stage_input: StageInput, runner_settings: Any) -> Any:
+    stage_input.delivery.commands.test = "echo '3 passed, 1 failed'; exit 1"
+    agent_script(
+        {"turns": [{"messages": ["looked"], "result": valid_result("the deployment is healthy")}]},
+        stage_input,
+        runner_settings.workspace,
+    )
+    client = FakeInternalClient(stage_input)
+    outcome = await Runner(runner_settings, client).execute(stage_input, client)  # type: ignore[arg-type]
+    return outcome.result
+
+
+async def test_red_tests_do_not_fail_a_step_that_only_reads(
+    stage_input: StageInput, runner_settings: Any
+) -> None:
+    """S59-25: it could not change the tree they ran on. An agent that checks a deployment sent a healthy
+    one to its failure transition. The evidence keeps the measure, for the guarantees to judge."""
+    stage_input.allowed_paths = list(READ_ONLY)
+    stage_input.permissions.write_paths = list(READ_ONLY)
+    result = await _with_red_tests(stage_input, runner_settings)
+    assert (result.status, result.reason) == ("done", None), result.summary
+    assert result.evidence.value("tests_passed") is False
+    assert "facts.tests_passed" in result.evidence.measured
+
+
+async def test_red_tests_still_fail_a_step_that_may_write(
+    stage_input: StageInput, runner_settings: Any
+) -> None:
+    result = await _with_red_tests(stage_input, runner_settings)
+    assert (result.status, result.reason) == ("failed", "tests")

@@ -219,8 +219,12 @@ def complete_result(
     artifacts: Artifacts,
     diagnostics: Diagnostics,
     scope_blocked: list[str] | None = None,
+    read_only: bool = False,
 ) -> StageResult:
     """Complete the agent's result with what the runner observed.
+
+    Red tests fail the step, except a `read_only` one (ADR 0119): it could not change the tree they ran
+    on. The evidence still says they are red, and the transition's guarantees judge it.
 
     Measured evidence overrides declared evidence: this is the mechanism that prevents
     an agent from claiming the tests pass when they fail.
@@ -250,7 +254,11 @@ def complete_result(
             f"{completed.summary} — {len(scope_blocked)} out-of-scope file(s) "
             f"that could not be reverted: {', '.join(scope_blocked[:5])}"
         )
-    elif completed.status is StageStatus.DONE and completed.evidence.value("tests_passed") is False:
+    elif (
+        completed.status is StageStatus.DONE
+        and completed.evidence.value("tests_passed") is False
+        and not read_only
+    ):
         completed.status = StageStatus.FAILED
         completed.reason = "tests"
         completed.summary = f"{completed.summary} — the repository's tests fail"

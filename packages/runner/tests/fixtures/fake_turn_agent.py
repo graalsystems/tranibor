@@ -8,7 +8,8 @@ per prompt: `say` (chunks), `permissions` (tool names it asks about), `mcp` (too
 server it was given), `stderr`, `error` (a JSON-RPC error for the prompt), `end`,
 `tools` (how many tool_call updates it reports, under `title`), `gap` (seconds slept after each chunk),
 `fs_write` (a path it asks the runner to write), `block` (it waits for `session/cancel` before it ends the
-prompt, with `end` as its stop reason). `{TOKEN}` in any string of a script is the token it holds.
+prompt, with `end` as its stop reason), `sdk_messages` (the CLI's own messages, relayed as the adapter does
+for a session that asked for them). `{TOKEN}` in any string of a script is the token it holds.
 `FAKE_TURN_REPLAY_TOOLS` is how many tool calls a `session/load` replays before the replayed text.
 """
 
@@ -184,6 +185,9 @@ def main() -> None:  # noqa: C901 - one flat dispatcher over the ACP methods
             for line in plan.get("stderr", []):
                 sys.stderr.write(line + "\n")
                 sys.stderr.flush()
+            for relayed in plan.get("sdk_messages", []):
+                told = {"sessionId": session, "message": relayed}
+                send({"jsonrpc": "2.0", "method": "_claude/sdkMessage", "params": told})
             pieces = plan.get("say", [])
             for number, piece in enumerate(pieces):
                 if number == len(pieces) - 1:

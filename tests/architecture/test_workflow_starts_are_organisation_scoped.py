@@ -32,6 +32,7 @@ STARTS = {
     "start_memory_ingestion",
     "start_hosted_build",
     "start_session_pod",
+    "start_account_check",
     "start_run_cancellation",
     "start_workflow",
     "start_child_workflow",
