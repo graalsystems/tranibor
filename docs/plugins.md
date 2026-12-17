@@ -109,6 +109,11 @@ contents:
   - `paths` (`mcp`, `health`; defaults `/mcp` and `/healthz`) name where the server answers;
   - `platform_arguments` (`action_key`, `work_item_key`) are arguments the platform fills, never the
     agent;
+  - an operation's `timeout_s` (an integer from 1 to 300, 30 when left out) is how long the platform waits
+    for one of its calls before it cuts it (#2501): declare it on a tool that is slow on purpose, such as a
+    verification that measures again. Only that operation's calls wait longer; listing the tools and every
+    other operation keep 30 s, and the console shows the value beside the operation. A tool script's call
+    is still bounded by its bridge (60 s);
   - operation names are unique;
   - an egress `from_fields` entry is a field of `config_schema`;
   - a server that `implements: [tracker]` declares every tool of the

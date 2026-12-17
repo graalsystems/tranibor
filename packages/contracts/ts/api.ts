@@ -726,6 +726,8 @@ export type ConnectorOperation = {
   hinted_effects?: Array<OperationEffect>;
   /** a person set `access` and `effects`: a discovery never overwrites them (ADR 0253 §2) */
   access_set_by_person?: boolean;
+  /** the seconds one call of this operation may take before the platform cuts it, as its plugin server declares it (`timeout_s` of plugin-server.schema.json, #2501); null: the platform's 30 s. Read only: an organisation does not change it */
+  timeout_s?: number | null;
   /** the sha256 of the tool's whole definition in force: its input schema, description, title and four MCP hints (ADR 0254 §1). Null until the first discovery after an upgrade, which learns it without closing anything */
   definition_digest?: string | null;
   /** the definition in force: `inputSchema`, `description`, `title`, `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) */

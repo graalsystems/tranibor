@@ -1336,6 +1336,8 @@ export type PluginServerOperation = {
   output_schema?: {
     [key: string]: unknown;
   };
+  /** the seconds the platform waits for one call of this operation before it cuts it (#2501): for a tool that is slow on purpose, such as a verification that measures again. Bounded to 300; left out, 30. Only this operation's calls wait longer: listing the tools and every other operation keep 30 */
+  timeout_s?: number;
   /** arguments the PLATFORM fills, never the agent: `action_key` (an idempotency key stable for one governed action and call), `work_item_key` (the work item the action belongs to) */
   platform_arguments?: Array<"action_key" | "work_item_key">;
 };

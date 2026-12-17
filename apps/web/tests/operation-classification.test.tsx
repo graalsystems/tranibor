@@ -240,3 +240,11 @@ describe("the organisation's approval condition (ADR 0250)", () => {
     expect(within(panel).getByTestId("operation-refund")).toHaveTextContent("A condition is written on an allowed operation only");
   });
 });
+
+describe("a plugin server's declared timeout (#2501)", () => {
+  it("the row says how long a call of the operation may take, and only when it declares it", () => {
+    const panel = show([op("verify_finding", { access: "read", timeout_s: 120 }), op("list_findings", { access: "read" })]);
+    expect(within(panel).getByTestId("timeout-verify_finding")).toHaveTextContent("waits up to 120 s");
+    expect(within(panel).queryByTestId("timeout-list_findings")).toBeNull();
+  });
+});

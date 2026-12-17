@@ -1288,6 +1288,8 @@ export const admin = {
   "admin.connectors.classification.differs": "differs from the suggestion",
   "admin.connectors.classification.toReadStepUp": "Turning a write into a read opens it to sessions and conversations: it asks you to sign in again.",
   "admin.connectors.condition.badge": "conditional approval",
+  "admin.connectors.timeout.badge": "waits up to {seconds} s",
+  "admin.connectors.timeout.title": "What its plugin server declares one call may take; any other tool is cut at 30 s.",
   "admin.connectors.condition.asksWhen": "The {level}'s approval condition: a call whose arguments match it asks a person first.",
   "admin.connectors.condition.reads": "It reads: {names}.",
   "admin.connectors.condition.editOf": "Approval condition of {name} (JSON Schema over its arguments)",

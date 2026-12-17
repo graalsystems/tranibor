@@ -1316,6 +1316,8 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.classification.differs": "diffère de la suggestion", // lang: fr-ok
   "admin.connectors.classification.toReadStepUp": "Faire d'une écriture une lecture l'ouvre aux sessions et aux conversations : il vous est demandé de vous reconnecter.", // lang: fr-ok
   "admin.connectors.condition.badge": "approbation conditionnelle", // lang: fr-ok
+  "admin.connectors.timeout.badge": "attend jusqu'à {seconds} s", // lang: fr-ok
+  "admin.connectors.timeout.title": "Ce que son serveur de plugin déclare pour un appel ; tout autre outil est coupé à 30 s.", // lang: fr-ok
   "admin.connectors.condition.asksWhen": "Condition d'approbation ({level}) : un appel dont les arguments la satisfont demande d'abord une personne.", // lang: fr-ok
   "admin.connectors.condition.reads": "Elle lit : {names}.", // lang: fr-ok
   "admin.connectors.condition.editOf": "Condition d'approbation de {name} (schéma JSON sur ses arguments)", // lang: fr-ok
