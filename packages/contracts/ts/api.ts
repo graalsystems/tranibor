@@ -9270,6 +9270,22 @@ export type ArtifactPageAddress = {
   /** On the deployment's content origin. */
   url: string;
   expires_at: string;
+  /** A person's page only (S97-09d, ADR 0314 §4): whether the console answers the page's one request for a channel to its records, and what it relays. Absent for a work item's output, which never reaches records. */
+  records?: ArtifactPageRecords | null;
+};
+
+/** What the console's relay is told of the revision it frames (S97-09d, ADR 0314 §4). `open`: the console answers the page's first request for a channel, from the frame it made, with one end of a `MessageChannel`, and relays `list`, `get`, `put` and `delete` on the collections listed here, as the reader. `none`: the revision declares no records, and the page is told that records are not available here. */
+export type ArtifactPageRecords = {
+  state: "open" | "none";
+  /** The collections THIS revision declares, the only ones relayed; the API checks each request again against the caller's own revision. */
+  collections?: Array<{
+    name: string;
+    scope: "shared" | "private";
+  }>;
+  /** The reader's role on the artifact's records (ADR 0314 §3). */
+  role: "owner" | "editor" | "viewer";
+  /** Whether the reader writes the shared records: what the page reads as `can('write')`. */
+  writes_shared: boolean;
 };
 
 /** The body of a page that does not run (S95-15, ADR 0301): `code` says why, for a console that names the reason. */
