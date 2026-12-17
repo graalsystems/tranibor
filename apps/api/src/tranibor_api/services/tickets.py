@@ -14,7 +14,7 @@ from pydantic import ValidationError
 from sqlalchemy import func, literal, select, text, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.errors import AdapterError
-from tranibor_contracts import CHANGE_REQUEST, EventType, StateOutcome, Workflow, wire
+from tranibor_contracts import CHANGE_REQUEST, EventType, HumanRequestKind, StateOutcome, Workflow, wire
 from tranibor_contracts.open_lists import STORED
 from tranibor_core.domain import PARENT, NewItem
 from tranibor_core.restricted import RESTRICTED_TITLE, WITHHELD, mark
@@ -197,16 +197,40 @@ async def tool_connectors_of(session: AsyncSession, run: Run, project: Project) 
     return sorted(seen.values(), key=lambda c: c.name)
 
 
-def human_request_dto(row: HumanRequest, assignee: StepAssignee | None = None) -> HumanRequestDto:
+#: The key of a task's payload that holds what its form starts from (ADR 0308 §7).
+TASK_DEFAULTS = "defaults"
+
+
+def task_defaults(row: HumanRequest, fields: dict[str, Any] | None) -> dict[str, Any]:
+    """What an open task's form starts from (ADR 0308 §7): the work item's fields that bear the name of one of
+    its form's properties. A task's values are written to the fields of the same name when it is done, so this
+    is the value the form would write back: a proof an executor already wrote on the work item is in the form,
+    and the person reads it and approves instead of typing it again. Empty for any other request, a decided
+    one, a form without properties, or a field without a value."""
+    if row.kind != HumanRequestKind.TASK.value or row.decided_at is not None or not fields:
+        return {}
+    form = (row.payload or {}).get("form")
+    properties = form.get("properties") if isinstance(form, dict) else None
+    if not isinstance(properties, dict):
+        return {}
+    return {name: fields[name] for name in properties if fields.get(name) is not None}
+
+
+def human_request_dto(
+    row: HumanRequest, assignee: StepAssignee | None = None, *, fields: dict[str, Any] | None = None
+) -> HumanRequestDto:
     """The request as the API shows it; `assignee` is who the workflow addresses it to, replaced by an
-    administrator's reassignment when the row carries one (ADR 0153)."""
+    administrator's reassignment when the row carries one (ADR 0153). Given the work item's `fields`, an
+    open task's payload carries what its form starts from (`defaults`, `task_defaults`), read now: a field
+    written after the task was asked is in it too. The stored payload is not changed."""
     who = assignee_of_row(row) or assignee
+    defaults = task_defaults(row, fields)
     return HumanRequestDto(
         id=row.id,
         work_item_id=row.work_item_id,
         transition_id=row.transition_id,
         kind=row.kind,
-        payload=row.payload,
+        payload={**row.payload, TASK_DEFAULTS: defaults} if defaults else row.payload,
         requested_at=row.requested_at,
         due_at=row.due_at,
         decided_by=row.decided_by,
@@ -443,6 +467,7 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
                     project.slug,
                     holder=responsible.email if responsible and responsible.state == "accepted" else None,
                 ),
+                fields=item.fields,
             )
             if pending
             else None

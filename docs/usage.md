@@ -4215,7 +4215,13 @@ fields of the item, and a sentence the person attests.
 ```
 
 The item page shows the form; **done** stays closed until every required field is filled and the
-sentence is attested. `POST /work-items/{id}/decisions` with `{"kind": "complete", "values": {...},
+sentence is attested. The form starts from the item's fields of the same name
+([ADR 0308](adr/0308-a-work-item-may-wait-for-others-and-the-board-says-what-to-do-next.md) §7): a proof an
+executor already wrote on the item (`fields.proof`, for a form property `proof`) is in the form, and the person
+reads it, changes it if they must, and approves. The API serves them with the open task, as
+`pending_request.payload.defaults` (only the form's properties that hold a value, read when the request is
+served); the stored request does not change, and the values sent with `complete` are what the person
+approved. `POST /work-items/{id}/decisions` with `{"kind": "complete", "values": {...},
 "attested": true}` accepts only what the form describes, refuses a missing or malformed field (`422`,
 with its path) and a missing attestation, and writes the values into the item's **fields** — checked
 again by `metadata.inputs`, which keeps the last word. The next action reads them:

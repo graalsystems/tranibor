@@ -798,7 +798,7 @@ async def reassign_human_request(
     )
     # The new assignee is told in person, beside the audit row; a failure of the notice never fails the act.
     await personal_notices.tell_the_step(session, item=item, row=row, assignee=after)
-    return human_request_dto(row)
+    return human_request_dto(row, fields=item.fields)
 
 
 async def _migration_target(
