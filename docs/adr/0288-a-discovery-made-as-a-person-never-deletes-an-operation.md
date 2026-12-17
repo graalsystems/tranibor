@@ -39,7 +39,7 @@ follow-up finding; §4 answers it for a server that lists the same tools for eve
 
 ## 4. Addendum (2026-12-17, S63-146): the administrator may say the listing is the server's whole list
 
-Found in production: insights360 retired 25 French tool names on 2026-12-14. Its connector answers a person only,
+Found in production: a server retired 25 tool names on 2026-12-14. Its connector answers a person only,
 so every *Discover* kept the 25 operations: Ask kept naming them in its index (ADR 0296) and a call to one fails.
 Nothing removed them short of the workarounds above.
 
