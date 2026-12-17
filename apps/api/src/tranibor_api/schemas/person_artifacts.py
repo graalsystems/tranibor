@@ -147,6 +147,9 @@ class SharedArtifactDetail(SharedArtifactDto):
 
 
 SubjectType = Literal["user", "group", "project", "org"]
+#: A grant's role (ADR 0295 §7, amended by ADR 0314 §3): a viewer reads; an editor also writes the shared
+#: records.
+GrantRole = Literal["viewer", "editor"]
 Sharing = Literal["all", "not_restricted", "off"]
 
 
@@ -159,7 +162,7 @@ class ArtifactGrantDto(Dto):
     subject: str
     #: The name a person reads for it.
     display: str
-    role: Literal["viewer"] = "viewer"
+    role: GrantRole = "viewer"
     created_by: str | None = None
     created_at: datetime
 
@@ -183,6 +186,8 @@ class ArtifactGrantCreate(Dto):
     #: The version a first share publishes; the latest when absent. Required with `confirm_restricted`.
     version: int | None = Field(default=None, ge=1)
     confirm_restricted: bool = False
+    #: The grant's role (S97-09c): a new grant is a viewer without one, and a grant that exists keeps its own.
+    role: GrantRole | None = None
 
     @field_validator("subject")
     @classmethod

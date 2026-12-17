@@ -5,9 +5,11 @@ The owner's three gestures on who reads an artifact, each on a head `person_arti
 over, each asking `artifact_access.owns` again, each leaving one audit row that names the head and never a
 content:
 
-- **share** adds one grant to a person, a group, a project or the organisation (`viewer`, the only role).
-  The first share publishes: `published_version` becomes the latest version (or the one asked for), and
-  the artifact is kept (§6). A share asked again changes nothing, and tells nobody twice.
+- **share** adds one grant to a person, a group, a project or the organisation, as a `viewer` or an `editor`
+  (S97-09c, ADR 0314 §3: an editor also writes the shared records of an artifact with data). The first share
+  publishes: `published_version` becomes the latest version (or the one asked for), and the artifact is
+  kept (§6). A share asked again changes nothing, and tells nobody twice; asked again with another role, it
+  changes the grant's role and leaves its own audit row.
 - **unshare** removes one grant; the reader is answered 404 at their next request. Removing the last one
   clears `published_version`: nothing is published to nobody, and the next share publishes again.
 - **publish** moves `published_version` while someone reads it. A version written after sharing is its
@@ -70,7 +72,7 @@ from ..db.models import (
     User,
     WorkItem,
 )
-from ..db.models.artifact_sharing import SUBJECT_TYPES, VIEWER
+from ..db.models.artifact_sharing import ROLES, SUBJECT_TYPES, VIEWER
 from ..db.session import in_platform_scope
 from ..errors import ApiError, conflict, not_found, unprocessable
 from ..extensions import GestureRequest, check_gesture
@@ -480,7 +482,7 @@ async def _tell(
     )
 
 
-async def share(
+async def share(  # noqa: PLR0913 - one share is these facts, keyword-only
     session: AsyncSession,
     head: ArtifactHead,
     principal: Principal,
@@ -490,8 +492,13 @@ async def share(
     version: int | None = None,
     confirm_restricted: bool = False,
     by: ByWorkflow | None = None,
+    role: str | None = None,
 ) -> tuple[ArtifactGrant, bool]:
     """The owner shares the artifact with one subject; the grant, and whether this call made it.
+
+    `role` is the grant's (`viewer` or `editor`, S97-09c); a new grant without one is a viewer, and a share
+    asked again without one leaves the grant's role as it is. Asked again with another role, it changes it:
+    `artifact.share` again, with `role` and the role it replaces (`role_was`), and nobody is told.
 
     The first share publishes `version`, or the latest, and keeps the artifact. A later one adds a reader of
     the version already published (409 `already_published` for another `version`: publishing is its own
@@ -504,6 +511,7 @@ async def share(
     of this subject (`output_publications`)."""
     _the_owners(principal, head)
     _confirms_a_named_version(version, confirm_restricted)
+    _a_role(role)
     await person_artifacts.lock_head(session, head)
     item = await source_now(session, head, principal)
     organisation = await session.get(Organization, head.org_id)
@@ -535,6 +543,8 @@ async def share(
         await output_publications.shared_again(session, head, (kind, named))
     for grant in held:
         if (grant.subject_type, grant.subject) == (kind, named):
+            if role is not None and grant.role != role:
+                await _change_role(session, head, principal, grant, role, revision, by)
             return grant, False
     if len(held) >= MAX_GRANTS:
         raise conflict(
@@ -548,7 +558,7 @@ async def share(
         owner_user_id=head.owner_user_id,
         subject_type=kind,
         subject=named,
-        role=VIEWER,
+        role=role or VIEWER,
         created_by=f"workflow:{by.workflow}" if by is not None else principal.email or principal.user_id,
     )
     try:
@@ -574,6 +584,7 @@ async def share(
         grant=grant.id,
         subject_type=kind,
         subject=named,
+        role=grant.role,
         version=revision.version,
         published=first,
         restricted=bool(revision.restricted),
@@ -584,6 +595,46 @@ async def share(
     if kind == "user":
         await _tell(session, organisation, head, grant)
     return grant, True
+
+
+def _a_role(role: str | None) -> None:
+    """A grant's role is one of `ROLES`, or not said (422 otherwise): the route's schema says so first."""
+    if role is not None and role not in ROLES:
+        raise unprocessable(f"a grant's role is one of {', '.join(ROLES)}")
+
+
+async def _change_role(
+    session: AsyncSession,
+    head: ArtifactHead,
+    principal: Principal,
+    grant: ArtifactGrant,
+    role: str,
+    revision: ArtifactRecord,
+    by: ByWorkflow | None,
+) -> None:
+    """The owner makes a subject an editor, or a viewer again (S97-09c): the grant's role changes, and the
+    change leaves an `artifact.share` row naming the role it replaces. What the subject reads does not change;
+    which records they write does, at their next request."""
+    was = grant.role
+    grant.role = role
+    await session.flush()
+    await audit(
+        session,
+        None if by is not None else principal,
+        "artifact.share",
+        org_id=head.org_id,
+        target_type="artifact",
+        target_id=head.id,
+        name=head.name,
+        grant=grant.id,
+        subject_type=grant.subject_type,
+        subject=grant.subject,
+        role=role,
+        role_was=was,
+        version=revision.version,
+        published=False,
+        **(by.said(head.owner_user_id) if by is not None else {}),
+    )
 
 
 async def unshare(session: AsyncSession, head: ArtifactHead, principal: Principal, grant_id: str) -> None:

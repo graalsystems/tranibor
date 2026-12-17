@@ -227,6 +227,7 @@ async def _grants_dto(session: Db, principal: Me, artifact_id: str) -> ArtifactG
                 subject_type=item.grant.subject_type,
                 subject=item.grant.subject,
                 display=item.display,
+                role=item.grant.role,
                 created_by=item.grant.created_by,
                 created_at=item.grant.created_at,
             )
@@ -252,7 +253,8 @@ async def share_artifact(
 ) -> ArtifactGrants:
     """The owner shares the artifact with a person, a group, a project or the organisation (ADR 0295 §7).
     The first share publishes a version and keeps the artifact. 201 for a new grant, 200 for one that
-    existed: asked again, nothing changes and nobody is told twice."""
+    existed: asked again, nothing changes and nobody is told twice. `role` makes the subject a viewer or an
+    editor (S97-09c); asked again with another role, the grant's role changes."""
     head = await person_artifacts.owned_head(session, principal, id)
     _, made = await artifact_grants.share(
         session,
@@ -262,6 +264,7 @@ async def share_artifact(
         subject=body.subject,
         version=body.version,
         confirm_restricted=body.confirm_restricted,
+        role=body.role,
     )
     response.status_code = status.HTTP_201_CREATED if made else status.HTTP_200_OK
     return await _grants_dto(session, principal, id)
@@ -291,6 +294,7 @@ async def share_work_item_artifact(
             subject=body.subject,
             version=body.version,
             confirm_restricted=body.confirm_restricted,
+            role=body.role,
         ),
     )
     response.status_code = status.HTTP_201_CREATED if made else status.HTTP_200_OK

@@ -249,16 +249,24 @@ def published_layout(head: ArtifactHead) -> str | None:
 @dataclass(frozen=True, slots=True)
 class Opened:
     """A head a door handed to a caller, and what the caller is to it. A reader is handed `published`, the
-    one revision they read (without its inline content), and the owner's name when they have one."""
+    one revision they read (without its inline content), the owner's name when they have one, and whether a
+    grant of role `editor` names them (`editor`, S97-09c)."""
 
     head: ArtifactHead
     access: Access
     published: ArtifactRecord | None = None
     owner_name: str | None = None
+    editor: bool = False
 
     @property
     def is_owner(self) -> bool:
         return self.access is Access.OWNER
+
+    @property
+    def writes_shared(self) -> bool:
+        """Whether the caller writes the artifact's shared records (`artifact_access.edits`): the owner is an
+        editor."""
+        return self.is_owner or self.editor
 
     @property
     def title(self) -> str:
@@ -936,7 +944,8 @@ async def _asked(session: AsyncSession, principal: Principal, head_id: str) -> O
         return None
     if access is Access.OWNER:
         return Opened(head, access) if await _still_a_member(session, principal, head) else None
-    return Opened(head, access, shared.published if shared else None)
+    editor = artifact_access.edits(principal, head, shared)
+    return Opened(head, access, shared.published if shared else None, editor=editor)
 
 
 async def readable_head(session: AsyncSession, principal: Principal, head_id: str) -> Opened:
@@ -953,7 +962,8 @@ async def readable_head(session: AsyncSession, principal: Principal, head_id: st
         return opened
     await _note_the_read(session, principal, opened.head)
     names = await _names(session, [opened.head])
-    return Opened(opened.head, opened.access, opened.published, names.get(opened.head.owner_user_id))
+    owner = names.get(opened.head.owner_user_id)
+    return Opened(opened.head, opened.access, opened.published, owner, editor=opened.editor)
 
 
 async def reads_now(session: AsyncSession, principal: Principal, head_id: str) -> bool:

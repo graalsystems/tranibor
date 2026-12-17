@@ -153,9 +153,9 @@ class _Asked:
 
 
 def rights_of(opened: person_artifacts.Opened) -> Rights:
-    """What the caller is to the records: the owner is an editor; a reader is a viewer (S97-09b: the grants
-    have one role until S97-09c gives them `editor`)."""
-    return Rights(owner=opened.is_owner, writes_shared=opened.is_owner)
+    """What the caller is to the records: the owner is an editor; a reader is an editor when a grant of role
+    `editor` names them (S97-09c, `artifact_access.edits`), a viewer otherwise."""
+    return Rights(owner=opened.is_owner, writes_shared=opened.writes_shared)
 
 
 # -- the manifest of the caller's revision ------------------------------------------------------------------

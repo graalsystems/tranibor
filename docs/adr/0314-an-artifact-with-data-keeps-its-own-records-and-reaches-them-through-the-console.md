@@ -82,6 +82,16 @@ arrives after the code.
    writes **its own** private ones (a reader's scratch harms nobody); an **editor** also writes the shared ones; the
    owner is an editor. The page is told which (`can('write')`), and the API refuses a write the role does not allow
    whatever the page does.
+
+   As built (S97-09c): `artifact_grants.role` takes `editor` beside `viewer` (`ArtifactGrant.role`,
+   `ArtifactGrantCreate.role` in the contract). `artifact_access.edits(principal, head, shared)` is the owner, or
+   a reader `readable` lets read whom a grant of role `editor` names, in person, through a group, a project or
+   the organisation; the door hands it over as `Opened.editor`, and `artifact_records.rights_of` reads it. A
+   share without a role makes a viewer and leaves the role of a grant that exists as it is; a share with the
+   other role changes it, audited as `artifact.share` with `role` and `role_was`. On PostgreSQL the table's
+   policy refuses a shared write to a session no `editor` grant names (S97-09b). A record listing answers the
+   caller's `role` (`owner`, `editor` or `viewer`) and `writes_shared`, which the relay of (d) will hand to the
+   page as `can('write')`.
 4. **One channel, opened by the console, for the page it framed** (amends ADR 0301 §9). The page loads the kit's
    `records` library from `/libs/` (versioned as the kit is, ADR 0309 §4) and asks for a channel. The console answers
    a request only when its source is the page of the frame it made (`event.source` is that frame's window, reached

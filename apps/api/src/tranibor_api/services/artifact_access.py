@@ -28,6 +28,9 @@ organisation is a subject (`org`, named by its id).
 
 `owns` is the other question (S95-04, §6): who keeps an artifact, erases it, shares it and publishes it. Its
 owner, and a grant never widens it: a reader reads, and decides nothing.
+
+`edits` is the third (S97-09c, ADR 0314 §3, which amends §7): who writes an artifact's SHARED records. Its
+owner, and a reader one of whose grants holds the role `editor`. It widens nothing else.
 """
 
 from __future__ import annotations
@@ -39,6 +42,7 @@ from enum import StrEnum
 from tranibor_core.artifact_sharing import ArtifactSharing
 
 from ..db.models import ArtifactGrant, ArtifactHead, ArtifactRecord
+from ..db.models.artifact_sharing import EDITOR
 from ..knowledge.access import subjects_of
 from ..rbac import Principal
 from . import artifact_policy
@@ -132,3 +136,17 @@ def owns(principal: Principal, head: ArtifactHead) -> bool:
     """Whether the artifact is `principal`'s own: the only person who keeps it, erases it, shares it and
     publishes it."""
     return bool(principal.user_id) and head.owner_user_id == principal.user_id
+
+
+def edits(principal: Principal, head: ArtifactHead, shared: Shared | None = None) -> bool:
+    """Whether `principal` writes the shared records of `head` (ADR 0314 §3): its owner, or a reader whom a
+    grant of role `editor` names. Whoever `readable` does not let read writes nothing, whatever its grants."""
+    if owns(principal, head):
+        return True
+    if shared is None or readable(principal, head, shared) is not Access.READER:
+        return False
+    held = subjects(principal, shared.org, head.org_id)
+    return any(
+        grant.head_id == head.id and grant.role == EDITOR and (grant.subject_type, grant.subject) in held
+        for grant in shared.grants
+    )
