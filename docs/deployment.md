@@ -3350,6 +3350,36 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
+## Upgrading past 0.32.10: the run's API has a port of its own
+
+([ADR 0315](adr/0315-the-run-s-api-has-a-listener-of-its-own.md), #1061.) No database migration runs. The API now
+listens on a second port, `global.internalApiPort` (default `8001`), which serves `/api/v1/internal/*` (the run's API)
+and nothing else. The public port (8000) refuses that prefix with the 404 of an unknown route, and the runners'
+NetworkPolicy opens the second port and not the first. The reason: under the default `trustedProxyCidrs` a runner pod
+was a trusted proxy, and could spend a provider's webhook budget (see [Rate limits](#rate-limits-on-sign-in-and-webhooks)).
+
+**What the chart does for you**
+
+- `global.internalApiUrl`, when empty, becomes `http://tranibor-api:8001`: the workers, the API, the egress proxy,
+  LiteLLM's callback and the outbound relay call it. The run door's route (`tranibor-api.runDoor.hostnames`) goes to
+  the internal port. The Service `tranibor-api` (and the former name of it, which stays) carries both ports.
+- A NetworkPolicy `tranibor-api-ingress` admits the entrance (`gateway`) and the monitoring to the public port, the
+  platform's own pods to both, and runner pods to the internal port alone. `tranibor-allow-ingress` no longer selects
+  the API's pods.
+
+**What you may have to do**
+
+| If | Then |
+| :-- | :-- |
+| you wrote `global.internalApiUrl` with the Service's port (`http://tranibor-api.<ns>.svc:8000`) | change it to `:8001`, or empty it. An address that names the public port is refused there: a run's first call ends it |
+| runs in flight when you upgrade (a suspended sandbox can wait days) | they were told `:8000`. Set `--set tranibor-api.internalListener.alsoOnPublicPort=true` for the upgrade: the public port serves the run's API again (the API logs `internal_api.on_public_port`) and the runners' policy stays open to it. **Turn it off once those runs have ended**: while it is on, a runner can again reach the public port |
+| runners run in namespaces of their own (`k8s_job`, `tekton`) | list them in `networkPolicies.runnerNamespaces`: each is admitted to the internal port, and nothing else of the API |
+| your own NetworkPolicies, mesh policies or Cilium rules select the API's port | the API has a second container port, `internal`; admit the runners to it and not to `http` |
+| you want the single listener of before | `--set global.internalApiPort=0`: nothing is rendered for the second port and every address stays as it was |
+
+The compose installs (`docker compose up`, the personal bundle) keep one listener: their runs call the public port,
+and there is no network policy to tell their addresses apart. Do not set `TRANIBOR_INTERNAL_PORT` there.
+
 ## Upgrading past 0.32.10: the release train is gone
 
 ([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md), S58-30c.) No database
@@ -4664,20 +4694,24 @@ The chart trusts the private ranges because every in-cluster hop (the gateway, t
 server) has a private address. The cost is that any other client inside a trusted range that can reach
 the API can write `X-Forwarded-For` entries the API will believe:
 
-- **Runner pods, on any cluster with a private pod network, cloud or on-prem.** They run agent code,
-  their pod address is inside the default ranges, and `tranibor-runner-egress` lets them call the API
-  directly. Agent code can send webhook requests that carry a provider's address (GitHub's, say) and
-  spend that provider's budget on every replica the Service reaches. The provider's real deliveries then get `429` until the minute
-  passes, and GitHub does not redeliver on its own. An invalid signature does not help: the limiter
-  counts before the route checks it.
-- **On-prem clients** with private addresses, in the same way.
+- **Runner pods, before the upgrade past 0.32.10, or with `global.internalApiPort: 0` or `internalListener.alsoOnPublicPort: true`.**
+  They run agent code, their pod address is inside the default ranges, and `tranibor-runner-egress` let them call the
+  API's one port directly. Agent code could send webhook requests that carry a provider's address (GitHub's, say) and
+  spend that provider's budget on every replica the Service reaches. The provider's real deliveries then got `429`
+  until the minute passed, and GitHub does not redeliver on its own. An invalid signature did not help: the limiter
+  counts before the route checks it. Now the runners reach the API's internal port only, and that port refuses every
+  other path before the limiter counts it. This holds where the cluster enforces NetworkPolicies; where it does not,
+  the public port is reachable from a runner and this case is open as before.
+- **On-prem clients** with private addresses that reach the public port directly, in the same way.
 
 **Narrow the list** to the networks of the ingress controller (or gateway) pods and the console pods
 where the pod network allows it, i.e. where those pods draw from an IP pool that runners do not use (a
 dedicated node pool's pod range, a CNI IP pool per namespace). With every hop's address known, list
 only those (`--set-json 'tranibor-api.trustedProxyCidrs=["10.42.0.0/16"]'`). On a flat pod network,
-where every pod shares one pod CIDR, the default leaves the runner case open. #1061 tracks trusting
-proxies by identity rather than by range.
+where every pod shares one pod CIDR, narrowing is rarely possible, and does not need to be for the runners: since
+the run's API has a port of its own ([ADR 0315](adr/0315-the-run-s-api-has-a-listener-of-its-own.md)) runner pods are
+admitted to that port alone, which serves `/api/v1/internal` and nothing that is rate-limited, so they never reach the
+public port whose `X-Forwarded-For` the limiter believes (#1061).
 
 **Widen the list** when a load balancer, CDN or WAF in front of the API has public proxy addresses: add
 every address it connects from or writes into `X-Forwarded-For` to `tranibor-api.trustedProxyCidrs`

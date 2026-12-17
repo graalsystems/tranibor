@@ -46,7 +46,7 @@ def _litellm_env(docs: list[dict[str, Any]]) -> dict[str, Any]:
 
 def test_the_callback_is_told_where_the_apis_internal_routes_are() -> None:
     env = _litellm_env(_docs("global.gateway.embedded=true"))
-    assert env["TRANIBOR_CONTEXT_API_URL"] == "http://tranibor-api:8000/api/v1/internal"
+    assert env["TRANIBOR_CONTEXT_API_URL"] == "http://tranibor-api:8001/api/v1/internal"
     # The callback signs each run's id with the gateway's master key.
     assert "LITELLM_MASTER_KEY" in env
 
@@ -61,7 +61,7 @@ def test_the_gateways_pods_reach_the_api_pods_and_nothing_else() -> None:
     assert policy["spec"]["podSelector"] == {"matchLabels": {"app.kubernetes.io/name": "choregos-litellm"}}
     (rule,) = policy["spec"]["egress"]
     (peer,) = rule["to"]
-    assert rule["ports"] == [{"protocol": "TCP", "port": 8000}]
+    assert rule["ports"] == [{"protocol": "TCP", "port": 8001}]
     assert list(peer) == ["podSelector"] and names_selected(peer["podSelector"]) == both_names("api")
 
 
