@@ -4492,6 +4492,12 @@ item's responsible person (the person who asked, when nobody holds it) receives 
 `dependency_abandoned`, "A work item will not start by itself". A `PATCH` that leaves no open blocker drops a
 remembered start too: start it by hand. The event behind these lines is `tranibor.workitem.start_when_unblocked`.
 
+A paused work item's answer carries `pause` (ADR 0308 §3): `reason`, `by` (the e-mail of the person who paused
+it), `by_name` and `at`, read from the latest `workitem.pause` of the audit log; it is left out while the work
+item is not paused, in a redacted entry, and when the audit log no longer holds the pause. The board shows it on
+the card, beside the blockers still open and a **Start** button on a work item ready to start; a column reads
+in the project's order, by the key's number.
+
 ### Work items opened by another system (HTTP triggers)
 
 With `tracker: internal`, any system that can send JSON — a monitoring tool, a form, a CRM, a

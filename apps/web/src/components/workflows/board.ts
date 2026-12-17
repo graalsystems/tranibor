@@ -28,9 +28,7 @@ export function columnsFromGraph(graph: WorkflowGraph | undefined, items: WorkIt
     terminal: Boolean(node.terminal),
   }));
   const byState = new Map<string, WorkItemDto[]>();
-  // Paused tickets come last in their column: what moves is read first.
-  for (const item of [...items].sort((a, b) => Number(a.paused ?? false) - Number(b.paused ?? false)))
-    byState.set(item.state, [...(byState.get(item.state) ?? []), item]);
+  for (const item of inProjectOrder(items)) byState.set(item.state, [...(byState.get(item.state) ?? []), item]);
   const columns: Column[] = declared.map((entry) => ({ ...entry, items: byState.get(entry.state) ?? [] }));
   for (const [state, stateItems] of byState) {
     if (!columns.some((column) => column.state === state)) {
@@ -38,6 +36,36 @@ export function columnsFromGraph(graph: WorkflowGraph | undefined, items: WorkIt
     }
   }
   return columns;
+}
+
+/** The number a tracker key ends with (`PROJ-12` → 12); `null` for a key without one. */
+export function keyNumber(key: string | null | undefined): number | null {
+  const match = /(\d+)\s*$/.exec(key ?? "");
+  return match ? Number(match[1]) : null;
+}
+
+/**
+ * A column in the project's order (ADR 0308 §4): the moving tickets first, then the paused ones (what moves
+ * is read first); within each, by the key's number, ascending, then by creation. The API lists the newest
+ * first, so a project filed in order read upside down: its last work item sat above its first one. A key
+ * without a number comes after the numbered ones, by its text.
+ */
+export function inProjectOrder(items: readonly WorkItemDto[]): WorkItemDto[] {
+  return [...items].sort(
+    (a, b) =>
+      Number(a.paused ?? false) - Number(b.paused ?? false) ||
+      byKeyNumber(a, b) ||
+      (Date.parse(a.created_at ?? "") || 0) - (Date.parse(b.created_at ?? "") || 0),
+  );
+}
+
+function byKeyNumber(a: WorkItemDto, b: WorkItemDto): number {
+  const left = keyNumber(a.tracker_key);
+  const right = keyNumber(b.tracker_key);
+  if (left === null && right === null) return (a.tracker_key ?? "").localeCompare(b.tracker_key ?? "");
+  if (left === null) return 1;
+  if (right === null) return -1;
+  return left - right;
 }
 
 /**
@@ -80,6 +108,24 @@ export function isNotStarted(item: WorkItemDto): boolean {
   return (
     item.temporal_wf_id === null && !item.paused && !item.closed_at && !item.imported && !item.redacted
   );
+}
+
+/** The work items it still waits for (ADR 0308 §1): its blockers not closed yet, in the project's order. */
+export function openBlockers(item: WorkItemDto): NonNullable<WorkItemDto["blocked_by"]> {
+  return (item.blocked_by ?? []).filter((blocker) => !blocker.closed);
+}
+
+/** Never started and waiting for nothing (ADR 0308 §3): the card offers to start it. */
+export function isReadyToStart(item: WorkItemDto): boolean {
+  return isNotStarted(item) && openBlockers(item).length === 0;
+}
+
+/**
+ * Whether the card shows what the ticket cost (ADR 0308 §3): not before a first run — every card showed
+ * "0.00 US$", one that never ran included. A run in flight, or a cost the ledger booked, shows it.
+ */
+export function showsCost(item: WorkItemDto): boolean {
+  return (item.totals?.runs ?? 0) > 0 || (item.totals?.cost_usd ?? 0) > 0 || Boolean(item.current_run);
 }
 
 /** The workflows a board shows: all of them, the default first, or the one `?workflow=` names. */

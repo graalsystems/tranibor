@@ -27,8 +27,11 @@ import {
   type Column,
   foldedItems,
   isNotStarted,
+  isReadyToStart,
+  showsCost,
   waitsForAPerson,
 } from "@/components/workflows/board";
+import { CardStanding } from "@/components/workflows/card-standing";
 import type { LiveCard, LiveView } from "@/lib/live-flow";
 import { formatElapsed } from "@/lib/activity";
 import { cn } from "@/lib/cn";
@@ -375,10 +378,13 @@ function BoardCard({
               {t("workflow.board.restricted")}
             </Badge>
           ) : (
-            <CostChip
-              costUsd={item.totals?.cost_usd}
-              tokensIn={item.totals?.tokens_in}
-            />
+            // No cost before a first run (ADR 0308 §3): "0.00 US$" on a ticket that never ran said nothing.
+            showsCost(item) && (
+              <CostChip
+                costUsd={item.totals?.cost_usd}
+                tokensIn={item.totals?.tokens_in}
+              />
+            )
           )}
         </div>
         <p className="mt-1 flex flex-wrap items-center gap-2 font-mono text-xs text-ink-muted">
@@ -389,12 +395,14 @@ function BoardCard({
               {t("next.paused.title")}
             </Badge>
           )}
-          {isNotStarted(item) && (
+          {/* A ticket ready to start says so below, with its button; a blocked one is still "Not started". */}
+          {isNotStarted(item) && !isReadyToStart(item) && (
             <Badge tone="neutral" title={t("workflow.board.notStartedTitle")}>
               {t("next.notStarted.title")}
             </Badge>
           )}
         </p>
+        <CardStanding slug={slug} item={item} onDone={onDecided} />
         {running && live ? (
           // What is running now: the stage (and the agent when it is not the stage's own name), for how
           // long, and what it cost so far (ADR 0187 §4).

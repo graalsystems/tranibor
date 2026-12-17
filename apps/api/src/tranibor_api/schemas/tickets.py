@@ -217,6 +217,17 @@ class WorkItemBlocker(Dto):
     closed: bool
 
 
+class WorkItemPause(Dto):
+    """Why and by whom a paused work item was paused (ADR 0308 §3): the latest pause its audit log holds."""
+
+    #: The reason given with the pause; `None` when none was given.
+    reason: str | None = None
+    #: The person's e-mail and display name; `None` when the pause was not a person's or they are not seen.
+    by: str | None = None
+    by_name: str | None = None
+    at: datetime
+
+
 class WorkItemDto(Dto):
     id: str
     fields: dict[str, Any] = Field(default_factory=dict)
@@ -242,6 +253,8 @@ class WorkItemDto(Dto):
     #: The mark the workflow left when dying. It stays after Temporal has forgotten.
     failure: WorkflowFailure | None = None
     paused: bool = False
+    #: Why, by whom and when it was paused (ADR 0308 §3); left out of the answer while it is not paused.
+    pause: WorkItemPause | None = Field(default=None, exclude_if=absent)
     current_run: RunSummary | None = None
     pending_request: HumanRequestDto | None = None
     #: Where its work can be seen, by relation: `change_request` for the change it proposes (ADR 0181 C1).

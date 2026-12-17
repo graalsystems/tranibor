@@ -23,6 +23,7 @@ from tranibor_core.temporal_connection import organisation_scope
 
 from ..audit import record
 from ..db.models import (
+    AuditLog,
     ChangeRequest,
     Connector,
     CostLedger,
@@ -56,7 +57,7 @@ from ..schemas import (
     WorkItemCreate,
     WorkItemDto,
 )
-from ..schemas.tickets import ChangeSetMemberDto, LinkDto, WorkItemBlocker
+from ..schemas.tickets import ChangeSetMemberDto, LinkDto, WorkItemBlocker, WorkItemPause
 from ..secret_store import SecretStoreUnavailable, resolved_configuration
 from ..temporal import get_temporal, interpreter_id
 from .change_requests import change_set_state, change_sets
@@ -281,6 +282,7 @@ async def work_item_dtos(
     holders = await _responsible_people(session, items)
     proposed = await change_sets(session, ids)
     waits = await blockers_of(session, items)
+    pauses = await _pauses(session, items)
     dtos = []
     for item in items:
         row = definitions[item.id]
@@ -299,9 +301,38 @@ async def work_item_dtos(
                 responsible=_responsible(item, holders),
                 change_set=proposed.get(item.id, []),
                 blocked_by=waits.get(item.id, []),
+                pause=pauses.get(item.id),
             )
         )
     return dtos
+
+
+async def _pauses(session: AsyncSession, items: Sequence[WorkItem]) -> dict[str, WorkItemPause]:
+    """Why, by whom and when each paused work item of a page was paused (ADR 0308 §3): the latest
+    `workitem.pause` of its audit log, in one query for the page, none when none is paused. A pause the
+    log no longer holds (pruned, ADR 0221) gives nothing: the card says "Paused" as before."""
+    paused = [item.id for item in items if item.paused]
+    if not paused:
+        return {}
+    rows = await session.execute(
+        select(AuditLog.target_id, AuditLog.payload, AuditLog.ts, User.email, User.display_name)
+        .outerjoin(User, User.id == AuditLog.actor_id)
+        .where(
+            AuditLog.action == "workitem.pause",
+            AuditLog.target_type == "work_item",
+            AuditLog.target_id.in_(paused),
+        )
+        .order_by(AuditLog.ts.desc(), AuditLog.id.desc())
+    )
+    pauses: dict[str, WorkItemPause] = {}
+    for target_id, payload, at, email, name in rows:
+        if target_id in pauses:
+            continue
+        reason = (payload or {}).get("reason")
+        pauses[str(target_id)] = WorkItemPause(
+            reason=str(reason) if reason else None, by=email, by_name=name or None, at=at
+        )
+    return pauses
 
 
 async def _responsible_people(session: AsyncSession, items: Sequence[WorkItem]) -> dict[str, tuple[str, str]]:
@@ -347,6 +378,7 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
     responsible: ResponsibleDto | None,
     change_set: Sequence[ChangeRequest] = (),
     blocked_by: Sequence[WorkItemBlocker] = (),
+    pause: WorkItemPause | None = None,
 ) -> WorkItemDto:
     state = workflow.states.get(item.state)
     totals = totals_from(item.totals)
@@ -371,6 +403,7 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
         workflow_status=None,
         failure=WorkflowFailure(**item.failure) if item.failure else None,
         paused=item.paused,
+        pause=pause if item.paused else None,
         current_run=run_summary(current) if current else None,
         pending_request=(
             human_request_dto(

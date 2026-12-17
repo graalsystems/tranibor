@@ -7487,6 +7487,8 @@ export type WorkItem = {
   workflow_status?: string | null;
   failure?: WorkflowFailure | null;
   paused?: boolean;
+  /** Why, by whom and when it was paused (ADR 0308 §3): the latest pause its audit log holds. Left out while it is not paused, in a redacted entry, and when the log no longer holds the pause. */
+  pause?: WorkItemPause | null;
   current_run?: RunSummary | null;
   pending_request?: HumanRequest | null;
   /** Where the work item's work can be seen, by relation: `change_request` for the change it proposes (ADR 0181 C1). */
@@ -7523,6 +7525,17 @@ export type WorkItem = {
   blocked?: boolean;
   /** A start or a resume was asked while it was blocked (ADR 0308 §2): the platform makes it, as the person who asked, once the last of `blocked_by` closes as done; one ending otherwise drops it. */
   start_when_unblocked?: boolean;
+};
+
+/** Why, by whom and when a work item was paused (ADR 0308 §3). */
+export type WorkItemPause = {
+  /** The reason given with the pause; null when none was given. */
+  reason?: string | null;
+  /** The e-mail of the person who paused it; null when it was not a person or they are not seen. */
+  by?: string | null;
+  /** Their display name, when known. */
+  by_name?: string | null;
+  at: string;
 };
 
 /** A work item another one waits for (ADR 0308 §1). */
