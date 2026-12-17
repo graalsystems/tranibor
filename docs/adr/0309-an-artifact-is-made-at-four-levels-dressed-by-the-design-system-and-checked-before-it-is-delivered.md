@@ -307,6 +307,45 @@ Point 5's task is built with these choices and limits.
   console's control for the gesture (the route is there, no button calls it yet). A real job's run in a cluster
   and a live model writing a script that runs.
 
+## As built (S97-10): an application
+
+Point 8 is built with these choices and limits.
+
+- **A proposal, not a new kind.** The platform offers the house assistant `propose_application(project, workflow,
+  name, criteria, because, requirements)` (`conversation_applications`); a suite names it as the chat does
+  (`tranibor_core.applications.APPLICATION_TOOL`). Calling it starts nothing: it stores a `ConversationAction` of
+  kind `launch` with the reserved need `tranibor` and the operation `start_application` (ADR 0168), whose summary
+  the platform writes, never the model: "An application rather than an artifact, because it needs X and Y: what the
+  person said." `criteria` is a closed list of point 8's four reasons (`CRITERIA`); a proposal that names none, or
+  another, is refused. The card shows the reason first, the project, the starter, the repository and the
+  requirements; the person confirms it with their session (`POST /me/conversations/{id}/actions/{action}/confirm`).
+- **When it is offered.** Only where the installation names a starter (`application_starter`, the one key of Ask's
+  `config_schema`: a plugin setting, no contract change), the organisation lets a person start work
+  (`start_workflows: person`), and the person holds `item:control` on a project with an active, requestable
+  workflow that delivers code (an agent of it `needs: [scm]`) and asks for no field at its start. A discussion opened
+  with a restricted token is offered no platform tool, this one included. Otherwise Ask says in words that an
+  application is warranted. Ask's instructions also say when NOT to propose one: one table, a checklist, a board of
+  steps, a tool to enter hours, a dashboard, a report or a deck stay artifacts (ADR 0314's level).
+- **Confirming reads it all again** from the confirming person's request: the project, their `item:control` (403),
+  the switch, the workflow, the starter (each 409 when it moved), and nothing is started on a refusal. Then, in
+  order: the repository is started from the starter through a `RepositoryStarter` keyed by the action (ADR 0008; a
+  forge that refuses is a 502 and nothing else is written); a work item of that workflow is filed in the project
+  (`canal: assistant`), its body naming the reason, the repository, the starter and the requirements, and
+  `documents.application` holding them; the person's link artifact is written; the discussion follows the work item.
+- **The link holds no code.** A Markdown artifact of the person (`application-<name>`, layout `document`, from the
+  discussion): links to the repository, the starter and the work item, the reason and the requirements as plain
+  prose (no code span). Tranibor keeps nothing of the application but where it lives.
+- **The starter is not provided.** No template repository of the design system exists; the platform names none and
+  creates none. `docs/deployment.md` ("Ask's applications: the starter") says what one must hold. The repository
+  starter has only its fake (`FakeRepositoryStarter`, ADR 0005), which answers a sibling of the starter under the
+  same owner; outside fakes the work item and the link say the repository is to be started from the starter by a
+  person, and no forge is written to.
+- **Not covered.** A forge's implementation of the repository starter (no adapter has a create-from-template
+  call); adding the new repository to the project's repositories, so that the work item can target it
+  (`fields.repository`, ADR 0124); the platform that runs applications; a live model measured on the corpus's two
+  cases (c17, an application; c18, a checklist that is not one); a card of its own in the console, which shows the
+  generic preview lines.
+
 ## Notes
 
 ### 2026-12-17, S97-05: how a report says a derived value without typing it

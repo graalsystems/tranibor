@@ -24,6 +24,14 @@ passage and makes the next version. A PowerPoint, Word or Excel file is an expor
 renderer). Two other layouts run in the console: a page (one HTML file) and a diagram (Mermaid), in a frame that
 reaches nothing (ADR 0301). The instructions say when to use them and what they cannot do.
 
+Applications: when what the person asks for is software (ADR 0309 §8: several related tables, a write to another
+system, readers outside the organisation, an uptime someone answers for), the platform offers `propose_application`
+instead of a document, once the installation names a starter in its one setting, `application_starter` (a template
+repository started from the design system; what it holds: `docs/deployment.md`, "Ask's applications: the starter").
+The card says why; confirmed, a work item of a workflow that delivers code is filed in a project the person chose,
+and the person keeps a link to the repository, not its code. The instructions say when not to: one table, a
+checklist, a tool to enter hours, a dashboard, a report.
+
 ## The archive
 
 The core ships this plugin as `plugins/offline/ask-<version>.tar.gz`, pinned in `plugins/offline/plugins.lock`.
