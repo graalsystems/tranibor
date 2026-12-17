@@ -222,6 +222,13 @@ CHANGE_SET_MERGE = "change-set-merge"
 #: only where the transition declares it: the history of a workflow that does not is the one it was.
 PUBLISH_OUTPUTS = "publish-outputs"
 
+#: The spec and the plan reach a step's prompt only when its transition declares them in `inputs`
+#: (`spec_markdown`, `plan_markdown`; #909, ADR 0077 §4), as `GET /internal/runs/{id}/ticket` serves them.
+#: Asked once, when the interpreter starts, and carried across a `continue_as_new`: a work item whose
+#: interpreter started before this marker keeps embedding them in every step's prompt to its end, so a
+#: workflow already running does not lose a document its steps never had to declare.
+PROMPT_DOCUMENTS_DECLARED = "prompt-documents-declared"
+
 
 def _attempts_ceiling(context: dict[str, Any], actor: Any) -> int | None:
     """The policy's ceiling on this transition's attempts (`attempts.by_role`, S27-08); `None`
@@ -366,6 +373,8 @@ class WorkflowInterpreter(
         self.children_settled: int = 0
         #: The run whose ledger records wait for the transition selected next (ADR 0121 §6).
         self.ledger_run: str | None = None
+        #: Whether a step's prompt holds the spec and the plan only when it declares them (#909).
+        self.prompt_documents_declared: bool = False
 
     # ───────────────────────── signals and queries ─────────────────────────
 
@@ -481,6 +490,11 @@ class WorkflowInterpreter(
         self.project_id = params.project_id
         self.work_item_id = params.work_item_id
         self.cost_usd = params.cost_usd
+        self.prompt_documents_declared = (
+            params.prompt_documents_declared
+            if params.prompt_documents_declared is not None
+            else workflow.patched(PROMPT_DOCUMENTS_DECLARED)
+        )
 
         context = await execute_on_its_queue(
             load_context,
@@ -560,6 +574,7 @@ class WorkflowInterpreter(
                         "parked": list(self.resume_point) if self.resume_point else None,
                         "suspended": self.suspension,
                         "last_outputs": self.last_outputs,
+                        "prompt_documents_declared": self.prompt_documents_declared,
                         **({"awaited": self.awaited} if self.awaited else {}),
                     }
                 )

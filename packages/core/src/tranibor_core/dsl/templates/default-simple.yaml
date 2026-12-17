@@ -39,6 +39,7 @@ transitions:
     from: refining
     to: awaiting_spec_approval
     by: refiner
+    inputs: [spec_markdown]
     on_fail: { to: refining, max_attempts: 2, escalate_to: needs_human }
   - id: t-implement
     from: ready

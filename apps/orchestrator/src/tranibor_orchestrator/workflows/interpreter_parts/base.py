@@ -62,6 +62,7 @@ class InterpreterBase:
     work_item_id: str
     children_settled: int
     ledger_run: str | None
+    prompt_documents_declared: bool
 
     if TYPE_CHECKING:
 

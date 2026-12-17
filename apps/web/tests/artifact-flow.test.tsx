@@ -16,7 +16,9 @@ describe("the artifacts table under the map (S39-13)", () => {
     const row = screen.getByTestId("artifact-row-test_report");
     expect(row).toHaveTextContent("t-test");
     expect(row).toHaveTextContent("t-implement");
-    expect(screen.getByTestId("artifact-row-spec_markdown")).toHaveTextContent("context of every agent step");
+    // The spec reaches a step through its declared inputs (#909); only the allowed paths reach every step.
+    expect(screen.getByTestId("artifact-row-spec_markdown")).not.toHaveTextContent("context of every agent step");
+    expect(screen.getByTestId("artifact-row-allowed_paths")).toHaveTextContent("context of every agent step");
     expect(screen.getByTestId("artifact-row-spec_markdown")).toHaveTextContent("in the pull request");
     expect(screen.getByTestId("artifact-row-human_feedback")).toHaveTextContent("on rejection");
   });

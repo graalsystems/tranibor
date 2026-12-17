@@ -48,3 +48,7 @@ class StagePlan:
     #: The step's last run was offered to its work owner's runner under `preferred` and withdrawn unclaimed at
     #: `prefer_wait_minutes` (#2664): this one is placed on the platform. Set by the interpreter only.
     runner_unclaimed: bool = False
+    #: The spec and the plan reach the prompt only when `inputs` names them (#909, ADR 0077 §4). Set by the
+    #: interpreter for a work item whose interpreter started after `prompt-documents-declared`; false, every
+    #: step's prompt embeds them as before.
+    documents_declared: bool = False

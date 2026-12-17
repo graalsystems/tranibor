@@ -46,6 +46,7 @@ transitions:
     from: researched
     to: awaiting_acceptance
     by: critic
+    inputs: [spec_markdown]
     outputs: [review_markdown, verdict]
     gates: [{ name: outputs_in, params: { values: { verdict: [approve] } } }, { name: diff_size_max, params: { files: 0 } }]
     on_changes_requested: { to: framed, max_attempts: 2, escalate_to: needs_human }

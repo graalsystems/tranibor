@@ -50,7 +50,7 @@ transitions:
     from: researched
     to: drafted
     by: architect
-    inputs: [research_markdown, review_markdown, human_feedback]
+    inputs: [spec_markdown, research_markdown, review_markdown, human_feedback]
     outputs: [adr_path, adr_markdown]
     gates: [{ name: scope_respected, params: { paths: ["docs/adr/**"] } }, { name: markdown_sections, params: { paths: ["docs/adr/**"], sections: [Context and Problem Statement, Considered Options, Decision Outcome], patterns: ['Chosen option: "'] } }]
     on_fail: { to: researched, max_attempts: 3, escalate_to: needs_human }
@@ -58,6 +58,7 @@ transitions:
     from: drafted
     to: awaiting_decision
     by: critic
+    inputs: [spec_markdown]
     outputs: [review_markdown, verdict]
     gates: [{ name: outputs_in, params: { values: { verdict: [approve] } } }]
     on_changes_requested: { to: researched, max_attempts: 2, escalate_to: needs_human }
@@ -70,7 +71,7 @@ transitions:
     from: decided
     to: accepted
     by: architect
-    inputs: [adr_path]
+    inputs: [spec_markdown, adr_path]
     gates: [{ name: scope_respected, params: { paths: ["docs/adr/**"] } }, { name: markdown_sections, params: { paths: ["docs/adr/**"], patterns: ['status: "?accepted'] } }]
     on_fail: { to: decided, max_attempts: 2, escalate_to: needs_human }
   - id: t-open-pr

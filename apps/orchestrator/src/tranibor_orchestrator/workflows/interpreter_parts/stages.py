@@ -56,6 +56,11 @@ from .helpers import DEFAULT_RETRY, NO_RETRY, POLL_RETRY, InterpreterInput
 class StagesMixin(InterpreterBase):
     """The stage of an agent or a job: prepare, start, await, decide."""
 
+    def _prompt_documents_rule(self) -> dict[str, Any]:
+        """The spec and the plan reach the prompt only when the step declares them (#909); absent, both are
+        embedded as before, for a work item whose interpreter started before `prompt-documents-declared`."""
+        return {"documents_declared": True} if self.prompt_documents_declared else {}
+
     async def _run_stage(
         self, params: InterpreterInput, engine: WorkflowEngine, transition: Any, context: dict[str, Any]
     ) -> Any:
@@ -88,6 +93,7 @@ class StagesMixin(InterpreterBase):
                 "output_types": dict(transition.output_types),
             }
             stage |= engine.run_request(transition)
+            stage |= self._prompt_documents_rule()
             stage |= self._placed_on_the_platform(key)
             prepare = execute_on_its_queue(
                 stage_activities.prepare_stage,

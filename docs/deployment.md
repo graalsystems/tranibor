@@ -3365,6 +3365,32 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
+## Upgrading past 0.32.9: a step's prompt holds the spec and the plan it declares
+
+(#909, ADR 0077 §4.) An agent step's prompt embedded the work item's `spec_markdown` and `plan_markdown` whatever
+its transition declared, while `get_ticket` already served them only to a step that declares them. Now the prompt
+holds each one only when the transition names it in `inputs`:
+
+```yaml
+  - id: t-implement
+    from: planned
+    to: implemented
+    by: developer
+    inputs: [spec_markdown, plan_markdown, test_report]
+```
+
+- **Work items already running** keep both in every step's prompt to their end: the rule is decided when a work
+  item's interpreter starts (`workflow.patched` id `prompt-documents-declared`). A work item whose interpreter is
+  started again from the database (a restart after its workflow failed) follows the rule from then on.
+- **The shipped templates** (the core's, `templates/`) declare them on every agent step that runs once they exist.
+  **A copy a project stored** before the upgrade is not rewritten, and neither is a workflow an organisation wrote:
+  add `spec_markdown` and `plan_markdown` to the `inputs` of each agent step that should read them, and publish
+  the new version. The workflow page's documents list shows which steps read each one.
+- **Catalogue agents.** The context block every catalogue agent's instructions start with no longer repeats the
+  spec and the plan in its `Input:` sections (it shows them under their own headings), so every internal agent's
+  digest moves once: an installed agent is offered the update in the agent catalogue. Until it is updated, a step
+  that declares the spec shows it twice in its prompt; nothing else changes.
+
 ## Upgrading past 0.32.9: the cost export's CSV names its columns in English
 
 (#1601.) The spend report's CSV export (`GET /projects/{id}/costs.csv`, `GET /orgs/{org}/costs.csv`, the

@@ -886,8 +886,10 @@ own offer; when someone accepted the item or another door offered it, the change
 (`apps/api/tests/test_tracker_assignee_responsible.py`).
 
 A step reads an earlier step's artefact only through its declared inputs: `GET
-/internal/runs/{id}/inputs/{name}` answers 404 for any other name, and leaves no read receipt. Not yet
-partitioned: `GET /internal/runs/{id}/ticket` still gives every step the spec and the plan (#890). A
+/internal/runs/{id}/inputs/{name}` answers 404 for any other name, and leaves no read receipt. The spec and the
+plan follow the same rule: `GET /internal/runs/{id}/ticket` serves them only to a step that declares them (#890),
+and the prompt the orchestrator renders holds them only then (#909); a work item whose interpreter started before
+0.32.10 keeps them in every step's prompt to its end (`prompt-documents-declared`). A
 step still runs with the platform's identity; acting on behalf of the initiator (token exchange,
 ADR 0077 §3) is not implemented (#756).
 

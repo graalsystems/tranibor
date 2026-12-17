@@ -15,8 +15,9 @@ from tranibor_contracts import ATTACHMENTS_INPUT, Workflow
 from tranibor_contracts.workflow import HumanActor
 
 #: The documents the platform hands every agent stage, whatever the transition declares
-#: (`activities/stage.py`, `agent_catalogue/_context.md`).
-CONTEXT_DOCUMENTS: tuple[str, ...] = ("spec_markdown", "plan_markdown", "allowed_paths")
+#: (`activities/stage.py`, `agent_catalogue/_context.md`). The spec and the plan left it with #909: a step
+#: reads them when its `inputs` declare them, like any earlier step's output (ADR 0077 §4).
+CONTEXT_DOCUMENTS: tuple[str, ...] = ("allowed_paths",)
 
 #: What the pull request body carries, in order: `(document name, section title)`. A `None` title is
 #: the bare text that heads the body. The `software-delivery` plugin's `source_control.py` iterates this
