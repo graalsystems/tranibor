@@ -68,6 +68,22 @@ const fromRows = (rows: Row[]): Record<string, string> =>
 const blank = (value: string): string | undefined =>
   value.trim() === "" ? undefined : value.trim();
 
+/**
+ * The Git LFS files the runner fetches for a step (#3254): path patterns separated by commas, `*` for
+ * every one; none, and the LFS files stay pointers. Duplicates are dropped.
+ */
+export function lfsPatterns(value: string): string[] | undefined {
+  const patterns = [
+    ...new Set(
+      value
+        .split(",")
+        .map((p) => p.trim())
+        .filter(Boolean),
+    ),
+  ];
+  return patterns.length > 0 ? patterns : undefined;
+}
+
 /** The software-delivery section of the configuration (ADR 0181 C2): the repositories and the GitOps. */
 type Delivery = NonNullable<ProjectConfigValue["delivery"]>;
 type NamedRepository = NonNullable<Delivery["repositories"]>[number];
@@ -273,6 +289,7 @@ function GeneralForm({
   const [depth, setDepth] = useState(
     primaryRepo?.clone_depth ? String(primaryRepo.clone_depth) : "",
   );
+  const [lfs, setLfs] = useState((primaryRepo?.lfs_fetch ?? []).join(", "));
   const [testCommand, setTestCommand] = useState(
     primaryRepo?.test_command ?? "",
   );
@@ -317,6 +334,7 @@ function GeneralForm({
         language: (blank(language) as Language | undefined) ?? undefined,
         branch_prefix: blank(prefix),
         clone_depth: depth.trim() ? Number.parseInt(depth, 10) : undefined,
+        lfs_fetch: lfsPatterns(lfs),
       },
     };
     setOthers(others.map((r, i) => (i === index ? former : r)));
@@ -329,6 +347,7 @@ function GeneralForm({
     setLanguage(row.rest.language ?? "");
     setPrefix(row.rest.branch_prefix ?? "");
     setDepth(row.rest.clone_depth ? String(row.rest.clone_depth) : "");
+    setLfs((row.rest.lfs_fetch ?? []).join(", "));
   }
 
   function addEnv() {
@@ -358,6 +377,7 @@ function GeneralForm({
                 clone_depth: depth.trim()
                   ? Number.parseInt(depth, 10)
                   : undefined,
+                lfs_fetch: lfsPatterns(lfs),
                 test_command: blank(testCommand),
                 lint_command: blank(lintCommand),
                 typecheck_command: blank(typecheckCommand),
@@ -530,6 +550,20 @@ function GeneralForm({
                 value={depth}
                 disabled={!hasRepo}
                 onChange={(e) => setDepth(e.target.value)}
+              />
+            )}
+          </Field>
+          <Field
+            label={t("project.general.lfsFetch")}
+            hint={t("project.general.lfsFetchHint")}
+          >
+            {(p) => (
+              <Input
+                {...p}
+                value={lfs}
+                placeholder="assets/**, *.onnx"
+                disabled={!hasRepo}
+                onChange={(e) => setLfs(e.target.value)}
               />
             )}
           </Field>

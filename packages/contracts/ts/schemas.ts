@@ -1946,6 +1946,8 @@ export type Project = {
       default_branch: string;
       language?: "python" | "node" | "go" | "java" | "dotnet" | "rust" | "other";
       clone_depth?: number;
+      /** The Git LFS objects the runner downloads into the workspace (#3254): path patterns as `git lfs fetch --include` reads them, `*` for every one. Absent: none; the LFS files stay pointers, and the agent's task lists them. Fetched with the run's git token when the runner's image has `git-lfs`; their content is never committed by the runner. */
+      lfs_fetch?: Array<string>;
       branch_prefix?: string;
       test_command?: string;
       lint_command?: string;
@@ -1959,6 +1961,8 @@ export type Project = {
       default_branch?: string;
       language?: "python" | "node" | "go" | "java" | "dotnet" | "rust" | "other";
       clone_depth?: number;
+      /** The Git LFS objects the runner downloads into the workspace (#3254): path patterns as `git lfs fetch --include` reads them, `*` for every one. Absent: none; the LFS files stay pointers, and the agent's task lists them. Fetched with the run's git token when the runner's image has `git-lfs`; their content is never committed by the runner. */
+      lfs_fetch?: Array<string>;
       branch_prefix?: string;
       test_command?: string;
       lint_command?: string;
@@ -2305,6 +2309,8 @@ export type StageInput = {
       base_branch: string;
       work_branch: string;
       clone_depth?: number;
+      /** The Git LFS objects the runner downloads into the workspace (#3254): path patterns as `git lfs fetch --include` reads them, `*` for every one. Absent: none; the LFS files stay pointers, and the agent's task lists them. Fetched with the run's git token when the runner's image has `git-lfs`; their content is never committed by the runner. */
+      lfs_fetch?: Array<string>;
     } | null;
     /** The work item's scope when it holds several repositories (ADR 0275), and only then: a scope of one is `repo` alone and this field is not written. Each member is cloned into `<root>/<path>/` with its own git directory; `repo` is the lead member (the project's primary when it is a member, else the first the work item may change), never a `read` one, and it is not null. Names and URLs are each unique and each `path` is its member's `name`; JSON Schema cannot say all of this (uniqueness, the lead's membership, `path` equal to `name`): the `StageDelivery` model checks it. */
     repositories?: Array<{
@@ -2312,6 +2318,8 @@ export type StageInput = {
       base_branch: string;
       work_branch: string;
       clone_depth?: number;
+      /** The Git LFS objects the runner downloads into the workspace (#3254): path patterns as `git lfs fetch --include` reads them, `*` for every one. Absent: none; the LFS files stay pointers, and the agent's task lists them. Fetched with the run's git token when the runner's image has `git-lfs`; their content is never committed by the runner. */
+      lfs_fetch?: Array<string>;
       /** The repository's name in its project (ADR 0124). */
       name: string;
       /** `write`: cloned, changed and pushed. `read`: cloned for the agent to read, never pushed (ADR 0275 §4). */

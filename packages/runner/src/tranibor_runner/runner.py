@@ -64,7 +64,7 @@ from tranibor_core.subscription_usage import PLAN_USAGE_EVENT
 from tranibor_core.workspace import is_read_only_scope
 from tranibor_core.write_roots import write_root_fault
 
-from . import compression, confine, run_dir, safe_files, tool_scripts
+from . import compression, confine, lfs, run_dir, safe_files, tool_scripts
 from .acp import AcpClient, AgentDidNotStartError, AgentExitedError, AgentProtocolError, AgentUnreachableError
 from .acp.client import PromptOutcome, WriteGuard, started_session
 from .acp.guard import TurnGuard
@@ -1781,6 +1781,9 @@ class Runner:
             # Deliverables (S31-05) are artifacts, never commits; the task says which files to write.
             workspace.exclude([f"{folder}/" for folder in run_dir.excluded("outputs")])
             safe_files.write_text(workspace.path, task, outputs_markdown(stage_input), append=True)
+            # The Git LFS files whose content is not here (#3254): read as the file, a pointer misleads.
+            if notice := lfs.task_markdown(workspace.lfs):
+                safe_files.write_text(workspace.path, task, notice, append=True)
         except safe_files.LinkRefusedError as exc:
             return await self._refuse_tree_write(journal, "context", exc)
         if not stage_input.transition.inputs:
@@ -2050,6 +2053,8 @@ class Runner:
             await journal.flush()
             return RunOutcome(Exit.CLONE_FAILED, detail=str(exc))
         self.check_members = [member.spec.path for member in workspace.members if member.writable]
+        if workspace.lfs.found:
+            await journal.record(lfs.EVENT, workspace.lfs.journaled())
         return with_read_only_denied(stage_input)
 
     def _member_tokens(self, stage_input: StageInput) -> dict[str, str | None]:

@@ -1009,6 +1009,9 @@ export const project: Record<keyof typeof english, string> = {
   "project.general.branchPrefixHint": "Par défaut tranibor/", // lang: fr-ok
   "project.general.cloneDepth": "Profondeur de clonage", // lang: fr-ok
   "project.general.cloneDepthHint": "Par défaut 50", // lang: fr-ok
+  "project.general.lfsFetch": "Fichiers Git LFS à récupérer", // lang: fr-ok
+  "project.general.lfsFetchHint":
+    "Motifs de chemins, séparés par des virgules ; * pour tous. Aucun : l'agent voit les pointeurs, et sait que leur contenu n'est pas là. Exige git-lfs dans l'image du runner", // lang: fr-ok
   "project.general.nameInProject": "Nom dans le projet", // lang: fr-ok
   "project.general.nameInProjectHint":
     "Ce que nomme le champ dépôt d'un dossier ; par défaut {name}", // lang: fr-ok

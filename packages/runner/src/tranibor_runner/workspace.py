@@ -26,7 +26,7 @@ from tranibor_contracts.delivery import Repository, ScopeMember, StageDelivery, 
 from tranibor_contracts.env import with_legacy
 from tranibor_core.domain import REPOSITORY_FIELD, TRACKER_FIELD
 
-from . import run_dir, safe_files
+from . import lfs, run_dir, safe_files
 from .config import agent_base_environment
 from .launcher import NOT_STARTED, Launcher, LauncherError
 
@@ -420,6 +420,8 @@ class Workspace:
         self.members: list[Member] = []
         #: The lead member's name (the stage input's `delivery.repo`), with `members` only.
         self.lead: str | None = None
+        #: The Git LFS pointers left in the tree and the LFS files fetched (#3254), once prepared.
+        self.lfs = lfs.LfsState()
 
     async def git(self, *args: str, timeout: float = 300.0) -> CommandResult:
         """A git command of the RUNNER's, hardened so the repository's own configuration cannot make
@@ -517,6 +519,7 @@ class Workspace:
             except WorkspaceError as exc:
                 raise WorkspaceError(f"`{spec.name}`: {exc}") from exc
             members.append(Member(spec, own))
+            self.lfs.merge(own.lfs, f"{spec.path}/")
         self.members = members
         lead = section.repo.url if section.repo is not None else None
         self.lead = next(m.name for m in members if m.spec.url == lead)
@@ -556,6 +559,8 @@ class Workspace:
         checkout = await self._check_out(repo.work_branch, target)
         if not checkout.ok:
             raise WorkspaceError(f"cannot check out {repo.work_branch}: {checkout.output}")
+        # Before the agent's copy of the repository is made, so that it holds the fetched files' bit too.
+        self.lfs = await lfs.fetch(self, repo, token)
         self._exclude_runner_files()
         await asyncio.to_thread(self._seed_agent_repository)
 

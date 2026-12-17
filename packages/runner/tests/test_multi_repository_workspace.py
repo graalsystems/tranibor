@@ -477,6 +477,8 @@ SINGLE_REPOSITORY_GIT = [
     "branch -f main FETCH_HEAD",
     "ls-remote --heads origin <branch>",
     "checkout -B <branch> main",
+    # The Git LFS files of the tree, read from its attributes (#3254); nothing fetched unless asked.
+    "ls-files -z -- :(attr:filter=lfs)",
     "rev-parse --verify --quiet origin/main^{commit}",
     "rev-parse --verify HEAD^{commit}",
     "diff --name-only <sha> HEAD",
@@ -536,7 +538,7 @@ async def test_a_scope_of_one_keeps_the_root_layout_byte_for_byte(
     branch = stage_input.delivery.repo.work_branch
     seen = [_normalised(command, tmp_path, runner_settings, branch) for command in ran]
     assert [command for command in seen if command != SWEEP] == SINGLE_REPOSITORY_GIT
-    assert seen.count(SWEEP) == 26, "every command but `config --unset core.worktree` is swept for drivers"
+    assert seen.count(SWEEP) == 27, "every command but `config --unset core.worktree` is swept for drivers"
     assert client.git_token_calls == 1 and client.git_grants_calls == 0
     assert [set(push) for push in _pushes(client)] == [{"ok", "output"}]
     root = Path(runner_settings.workspace)
