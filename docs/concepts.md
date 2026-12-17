@@ -515,7 +515,9 @@ previous release and is dropped.
 
 ## Which model a stage uses
 
-A stage asks for `profile:<tier>`, `profile:by_size` or a model name. The resolver looks in this order:
+A stage asks for `profile:<tier>`, `profile:by_size` or a model name: its registry agent's version's
+model when it names one, else the workflow step's; a version's `profile:by_size` names none and yields to
+the step's ([ADR 0127](adr/0127-an-agent-is-a-closed-set.md), amended 2026-12-17). The resolver looks in this order:
 the **project's** profiles, the **organisation's tier** (`/admin/models`), the **platform** aliases
 (`platform/<tier>`); then it checks the result against the gateway's list, the backend, the eval
 matrix and, last, the **organisation's model catalogue** for the stage's role (a disabled model, or a

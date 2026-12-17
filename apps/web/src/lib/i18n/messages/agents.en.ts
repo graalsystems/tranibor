@@ -441,7 +441,8 @@ export const agents = {
   "agents.composition.noReasoning": "no reasoning",
   "agents.composition.turnLimit": "{size}: turn limit × {factor}",
   "agents.composition.requested": "Requested ",
-  "agents.composition.bySize": " — the model follows the work item's size",
+  "agents.composition.bySize":
+    " — the model a workflow step names, else the one the work item's size picks",
   "agents.composition.notLoaded":
     "Which model it resolves to in this organisation is not loaded.",
   "agents.composition.carriedBy": "Carried by the {backend} coding agent.",

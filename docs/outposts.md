@@ -463,8 +463,8 @@ before anything is reserved, and it reads the policy's `sandbox.personal_runner`
   teammate's. Where the deployment does not serve it, nothing of this is read or said.
 - **The personal posture** defaults to `required` and `[subscription]` where the policy holds the schema's
   defaults (`never`, `[gateway]`); every other deployment's default is `never`.
-- **A subscription run's model** is the provider's own id (`platform/standard` is `claude-sonnet-5-5`,
-  `tranibor_core.models.SUBSCRIPTION_MODELS`), resolved without asking the gateway; the organisation's model
+- **A subscription run's model** is the provider's own id (`platform/standard` and the Claude family alias
+  `platform/claude-sonnet` are `claude-sonnet-5-5`, `tranibor_core.models.SUBSCRIPTION_MODELS`), resolved without asking the gateway; the organisation's model
   catalogue still applies.
 - **The record.** The run's row carries `executed_at` (`platform` or `outpost:<id>`), `credential`
   (`subscription` on the platform too, for a lent one),

@@ -288,6 +288,29 @@ async def test_a_model_her_provider_does_not_serve_stays_on_the_gateway(
     assert (run.executed_at, run.credential) == ("platform", "gateway")
 
 
+async def test_a_step_that_names_a_claude_family_alias_keeps_her_subscription(
+    setup: Fixture, lending: None
+) -> None:
+    """#3208: a step naming `profile:claude-sonnet`, a project profile on the platform's alias
+    `platform/claude-sonnet`, runs on her subscription as on `platform/standard`, under the provider's own id;
+    it was refused `lent_model_not_served` and sent to the gateway."""
+    from tranibor_api.db.models import Project
+    from tranibor_api.db.session import session_scope
+
+    ids = await _scene(setup, ada_runner=None)
+    await lend(setup, ids["ada"], ADA_TOKEN)
+    await choose(setup, ids["ada"], serves="all")
+    alias = {"litellm_model": "platform/claude-sonnet"}
+    known = setup.adapters.gateway.models
+    known.append(known[0].model_copy(update={"model_name": alias["litellm_model"], **alias}))
+    async with session_scope() as session:
+        project = await session.get(Project, setup.project_id)
+        assert project is not None
+        project.config = {**(project.config or {}), "models": {"profiles": {"claude-sonnet": alias}}}
+    run = await _prepared(setup, model_request="profile:claude-sonnet")
+    assert (run.executed_at, run.credential, run.model) == ("platform", "subscription", "claude-sonnet-5-5")
+
+
 @pytest.mark.parametrize("wrote", ["claude-code", "codex"])
 async def test_a_review_the_policy_wants_from_another_backend_is_not_her_subscription_s(
     setup: Fixture, lending: None, wrote: str

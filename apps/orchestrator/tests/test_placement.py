@@ -568,6 +568,10 @@ def test_the_subscription_map() -> None:
     assert subscription_model_id("platform/strong", anthropic) == "claude-opus-5-5"
     assert subscription_model_id("platform/standard", anthropic) == "claude-sonnet-5-5"
     assert subscription_model_id("platform/cheap", anthropic) == "claude-haiku-5-5"
+    # The platform's aliases of one Claude family, which a step may name through a profile (#3208).
+    assert subscription_model_id("platform/claude-opus", anthropic) == "claude-opus-5-5"
+    assert subscription_model_id("platform/claude-sonnet", anthropic) == "claude-sonnet-5-5"
+    assert subscription_model_id("platform/claude-haiku", anthropic) == "claude-haiku-5-5"
     assert subscription_model_id("anthropic/claude-opus-5", anthropic) == "claude-opus-5"
     assert subscription_model_id("platform/embed", anthropic) is None
     assert subscription_model_id("openai/gpt-5", anthropic) is None

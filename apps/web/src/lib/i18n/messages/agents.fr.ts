@@ -450,7 +450,8 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.composition.noReasoning": "sans raisonnement", // lang: fr-ok
   "agents.composition.turnLimit": "{size} : limite de tours × {factor}", // lang: fr-ok
   "agents.composition.requested": "Demandé ", // lang: fr-ok
-  "agents.composition.bySize": " — le modèle suit la taille de la tâche", // lang: fr-ok
+  "agents.composition.bySize":
+    " — le modèle que nomme l'étape du workflow, sinon celui de la taille de la tâche", // lang: fr-ok
   "agents.composition.notLoaded":
     "Le modèle auquel il correspond dans cette organisation n'est pas chargé.", // lang: fr-ok
   "agents.composition.carriedBy": "Porté par l'agent de code {backend}.", // lang: fr-ok
