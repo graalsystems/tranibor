@@ -154,6 +154,9 @@ class BridgedTemporal:
     async def start_run_cancellation(self, workflow_id: str, payload: dict[str, Any]) -> str:
         return await self._start("RunCancellation", workflow_id, payload)
 
+    async def start_account_check(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        return await self._start("AccountCheck", workflow_id, payload)
+
     async def describe(self, workflow_id: str) -> Any:
         return None
 
