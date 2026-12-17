@@ -4414,6 +4414,27 @@ A work item may name a responsible person beside its initiator ([ADR 0247](adr/0
 
 Every other door leaves the item unheld, and `initiated_by` is untouched.
 
+### A work item that waits for others
+
+A work item may wait for other work items of its project ([ADR 0308](adr/0308-a-work-item-may-wait-for-others-and-the-board-says-what-to-do-next.md)
+§1), named by key (`BILLING-API-12`) or by id:
+
+- at birth, `blocked_by` on `POST /projects/{id}/work-items` or on the MCP door's `create_work_item`;
+- later, `PATCH /work-items/{id}` with `{"blocked_by": [...]}`, which replaces the list (`[]` clears it) and is
+  audited as `workitem.blocked_by`; `fields` and `blocked_by` may be sent together or alone;
+- from a workflow, the internal tracker's `link(a, b, "blocks")`, which records that `b` waits for `a`. An
+  external tracker (GitHub, Jira, GitLab…) keeps its own links: they are not imported.
+
+A reference that names no work item of the project (an unknown one, or another project's: dependencies stay
+within a project), the work item itself, or a work item that already waits for it, directly or through others,
+is refused with `422`, and nothing is created or changed. The message names the chain, for example
+`BILLING-API-1 cannot wait for BILLING-API-3: BILLING-API-3 already waits for BILLING-API-1 (BILLING-API-3 →
+BILLING-API-2 → BILLING-API-1)`. A work item waits for at most 50 others.
+
+A work item's answer lists what it waits for in `blocked_by`, in the project's order (by the key's number):
+each blocker's `id`, `tracker_key`, `title` and `closed` (it ended, however it ended). `blocked` is true while
+one of them is still open. A redacted list entry keeps both.
+
 ### Work items opened by another system (HTTP triggers)
 
 With `tracker: internal`, any system that can send JSON — a monitoring tool, a form, a CRM, a
