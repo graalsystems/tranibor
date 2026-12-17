@@ -26,3 +26,22 @@ def test_a_suite_names_the_document_tools_the_chat_offers_and_plays_them_with_th
     suite = {"cases": [{"name": "c", "turns": ["a deck"], "assert": {"must_write": [{"layout": "slides"}]}}]}
     offered = {tool.name: tool for tool in suite_tools(suite)}
     assert offered == dict(conversation_documents.TOOLS)
+
+
+def test_a_suite_names_the_proposal_of_an_application_as_the_chat_does_and_plays_its_definition() -> None:
+    """S97-10: a case asserting that Ask proposes an application names the chat's tool, and is played with the
+    chat's definition of it (its criteria and when not to use it), over one project of the case's."""
+    from tranibor_api.services.conversation_applications import PROPOSE_APPLICATION
+    from tranibor_core.applications import APPLICATION_TOOL
+
+    assert APPLICATION_TOOL == PROPOSE_APPLICATION
+    suite = {"cases": [{"name": "c", "turns": ["a portal"], "assert": {"must_call": [PROPOSE_APPLICATION]}}]}
+    (offered,) = suite_tools(suite)
+    assert offered.name == PROPOSE_APPLICATION
+    assert "A checklist, one table" in offered.description and "project `apps`" in offered.description
+    assert offered.parameters["properties"]["criteria"]["items"]["enum"] == [
+        "related_tables",
+        "writes_elsewhere",
+        "outside_readers",
+        "uptime",
+    ]

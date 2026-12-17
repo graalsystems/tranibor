@@ -83,12 +83,20 @@ def gateway_complete(
     return complete
 
 
+#: Where a played case may deliver an application: the chat lists the person's projects, a case has none.
+EVAL_CATALOGUE = "- project `apps`, workflow `dev-feature` (a feature, delivered as a pull request)"
+
+
 def suite_tools(suite: dict[str, Any]) -> list[LoopTool]:
     """The tools a suite's cases name, offered to the model: `write_artifact` and `edit_artifact` with the
-    definition the chat gives them (S97-02), so that a case measures the artifact Ask would write; every
-    other tool answers from the case's `tool_results`."""
+    definition the chat gives them (S97-02), so that a case measures the artifact Ask would write, and
+    `propose_application` with its own (S97-10) over one project of the case's; every other tool answers from
+    the case's `tool_results`."""
+    from .conversation_applications import PROPOSE_APPLICATION, application_tool
+
     names = sorted({tool for case in suite.get("cases") or [] for _, tool in tools_named(case)})
-    return loop_tools(names, conversation_documents.TOOLS)
+    definitions = {**conversation_documents.TOOLS, PROPOSE_APPLICATION: application_tool(EVAL_CATALOGUE)}
+    return loop_tools(names, definitions)
 
 
 async def _spec_of(session: AsyncSession, agent: Agent, version: int) -> AgentSpec:

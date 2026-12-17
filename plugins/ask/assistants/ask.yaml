@@ -19,6 +19,18 @@ metadata:
     fr:
       description: Posez vos questions sur votre travail. Ask lit ce que vous avez le droit de lire, dit d'où vient la réponse et ce qu'il n'a pas pu lire, et propose les changements que vous confirmez. Il ne change jamais rien de lui-même.  # lang: fr-ok (the French text of the description)
 agent: ask
+# One setting, optional (ADR 0309 §8, S97-10): the organisation's starter, a template repository started from the
+# design system, from which Ask's proposal of an application starts a repository. Without it Ask proposes no
+# application and says in words that one is warranted. What the starter holds: `docs/deployment.md`, "Ask's
+# applications: the starter".
+config_schema:
+  type: object
+  properties:
+    application_starter:
+      type: string
+      maxLength: 300
+      pattern: "^https://[A-Za-z0-9.:-]+/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+      description: The address of the starter, a template repository (https://<forge>/<owner>/<repository>).
 knowledge:
   # Every base the person may read at this turn, minus the ones an administrator hid from Ask (ADR 0238 §1).
   - reach: person
