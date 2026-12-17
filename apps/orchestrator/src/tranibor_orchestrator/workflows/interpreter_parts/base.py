@@ -63,6 +63,7 @@ class InterpreterBase:
     children_settled: int
     ledger_run: str | None
     prompt_documents_declared: bool
+    human_choice: Any
 
     if TYPE_CHECKING:
 

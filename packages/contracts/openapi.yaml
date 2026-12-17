@@ -17442,7 +17442,13 @@ components:
       required: [kind]
       properties:
         request_id: { type: [string, "null"] }
-        kind: { type: string, enum: [approve, reject, answer, scope_change, complete] }
+        transition_id:
+          type: [string, "null"]
+          description: >-
+            `approve` or `complete`: the transition taken, one of the request's `payload.choices` (ADR 0307) when
+            its state offers several; a `complete` is checked against that choice's form and attestation. Null
+            or absent: the request's own transition, the first offered, as before. 422 for a transition the
+            request does not offer.
         answer: { type: [string, "null"] }
         reason: { type: [string, "null"] }
         granted_paths: { type: array, items: { type: string } }
@@ -17456,7 +17462,15 @@ components:
         work_item_id: { type: string }
         transition_id: { type: [string, "null"] }
         kind: { type: string, enum: [approval, question, scope_change, task, capability] }
-        payload: { type: object, additionalProperties: true }
+        payload:
+          type: object
+          additionalProperties: true
+          description: >-
+            What the request asks. A task: `summary`, `instructions`, `form`, `attest`; an approval: `summary`,
+            `gives_up`. When the waiting state has several human transitions, `choices` lists every one the
+            person may take (ADR 0307), in the workflow's order, the request's own first: `transition_id`, `to`,
+            `kind` (`task` or `approval`) and that transition's own `title`, `instructions`, `form` and
+            `attest` (a task) or `summary` and `gives_up` (an approval). The decision names the one taken.
         requested_at: { type: string, format: date-time }
         due_at: { type: [string, "null"], format: date-time }
         decided_by: { type: [string, "null"] }

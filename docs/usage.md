@@ -4163,6 +4163,14 @@ as it was shown, and the timeline tells it: that is the proof. A task that canno
 back with its reason (`reject`). The validator wants a `human` actor, an object form, and every
 form property declared in `metadata.inputs`.
 
+**Several ways out of one wait.** A wait state may declare several human transitions — award, or
+close without an award (ADR 0307). The request offers every one its actor carries whose `when` holds,
+in the order the workflow declares them, each with its own form and attestation (`payload.choices`): the item page
+lets the person pick one, and the decision names it (`"transition_id": "t-no-award-buyer"`). A
+decision that names none takes the first, as before; a send-back (`reject`) follows the first's
+`on_reject`. A work item that was already waiting when the platform was upgraded to 0.32.10 keeps
+its single request.
+
 **A tool under approval becomes an action.** A run sees an `approval` operation like any tool,
 its description saying it needs a human approval. Calling it reaches **nothing**: it proposes a
 governed action in the agent's name (`agent:<slug>`, origin `tool`), returns its id and the

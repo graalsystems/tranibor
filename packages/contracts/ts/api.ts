@@ -7835,7 +7835,8 @@ export type JourneyStep = {
 
 export type DecisionRequest = {
   request_id?: string | null;
-  kind: "approve" | "reject" | "answer" | "scope_change" | "complete";
+  /** `approve` or `complete`: the transition taken, one of the request's `payload.choices` (ADR 0307) when its state offers several; a `complete` is checked against that choice's form and attestation. Null or absent: the request's own transition, the first offered, as before. 422 for a transition the request does not offer. */
+  transition_id?: string | null;
   answer?: string | null;
   reason?: string | null;
   granted_paths?: Array<string>;
@@ -7852,6 +7853,7 @@ export type HumanRequest = {
   work_item_id?: string;
   transition_id?: string | null;
   kind: "approval" | "question" | "scope_change" | "task" | "capability";
+  /** What the request asks. A task: `summary`, `instructions`, `form`, `attest`; an approval: `summary`, `gives_up`. When the waiting state has several human transitions, `choices` lists every one the person may take (ADR 0307), in the workflow's order, the request's own first: `transition_id`, `to`, `kind` (`task` or `approval`) and that transition's own `title`, `instructions`, `form` and `attest` (a task) or `summary` and `gives_up` (an approval). The decision names the one taken. */
   payload?: {
     [key: string]: unknown;
   };

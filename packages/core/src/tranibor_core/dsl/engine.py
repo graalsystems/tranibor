@@ -249,6 +249,21 @@ class WorkflowEngine:
         actor = self.wf.actor_of(transition)
         return actor if isinstance(actor, HumanActor) else None
 
+    def human_choices(
+        self, state: str, transition: Transition, outputs: Mapping[str, Any] | None = None
+    ) -> list[Transition]:
+        """Every transition a person may take out of `state` (#2110, ADR 0307): the transitions declared from
+        it that the same human actor as `transition` carries and whose `when` holds on `outputs`, in their
+        declared order. One addressed to another actor is that actor's to decide, never offered here.
+        `transition`, the one `select_transition` chose, is among them; a state with one such transition
+        offers that one alone."""
+        found = [
+            t
+            for t in self.wf.transitions_from(state)
+            if t.by == transition.by and self.human_of(t) is not None and when_holds(t.when, outputs)
+        ]
+        return found if transition in found else [transition, *found]
+
     # ───────────────────────── what follows a stage ─────────────────────────
 
     def max_attempts(self, transition: Transition) -> int:

@@ -229,6 +229,12 @@ PUBLISH_OUTPUTS = "publish-outputs"
 #: workflow already running does not lose a document its steps never had to declare.
 PROMPT_DOCUMENTS_DECLARED = "prompt-documents-declared"
 
+#: Every human transition out of a waiting state is offered (#2110, ADR 0307): the request carries the
+#: choices, each with its own form, and the decision names the transition it takes. Before this marker the
+#: interpreter asked for the first human transition only, and the others could never be taken. Asked only
+#: for a state with more than one human transition: no other history gains the marker.
+HUMAN_CHOICES = "human-transitions-offered"
+
 
 def _attempts_ceiling(context: dict[str, Any], actor: Any) -> int | None:
     """The policy's ceiling on this transition's attempts (`attempts.by_role`, S27-08); `None`
@@ -375,6 +381,8 @@ class WorkflowInterpreter(
         self.ledger_run: str | None = None
         #: Whether a step's prompt holds the spec and the plan only when it declares them (#909).
         self.prompt_documents_declared: bool = False
+        #: The human transition a person took among those offered (#2110); `None` when only one was.
+        self.human_choice: Any = None
 
     # ───────────────────────── signals and queries ─────────────────────────
 
@@ -549,6 +557,8 @@ class WorkflowInterpreter(
                 decision = await self._run_decision(params, engine, transition, context)
             elif kind == "human":
                 decision = await self._wait_human(params, engine, transition)
+                # The person may have taken another human transition of the state (#2110).
+                transition = self.human_choice or transition
             elif kind == "train":
                 decision = await self._run_train(params, engine, transition)
             else:
