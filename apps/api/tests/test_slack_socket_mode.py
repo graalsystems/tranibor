@@ -71,15 +71,19 @@ class Wire:
 
 def connector_of(wires: list[Wire]) -> Any:
     """`connect` serving the given wires one after the other; once they are used, the connection is refused
-    by the network, so a loop that reconnects waits in its backoff."""
+    by the network, so a loop that reconnects waits in its backoff. `connect.exhausted` is set when the loop
+    asks for one more: every wire was read to its end, and what it delivered was handled."""
     queue = list(wires)
+    exhausted = asyncio.Event()
 
     @asynccontextmanager
     async def connect(address: str) -> AsyncIterator[Wire]:
         if not queue:
+            exhausted.set()
             raise OSError("no more connections in this test")
         yield queue.pop(0)
 
+    connect.exhausted = exhausted  # type: ignore[attr-defined]
     return connect
 
 
@@ -131,21 +135,25 @@ async def _sink() -> Any:
     return Sink(org_id, "northwind", "slack-main", "slack")
 
 
-async def _run(sink: Any, wires: list[Wire], *, loop_for: int = 30) -> None:
+async def _run(sink: Any, wires: list[Wire], *, within_s: float = 30.0) -> None:
+    """Serves the wires, and stops the loop once it has asked for a connection past the last one. A fixed
+    300 ms stopped it before the second wire was read on a loaded runner (#3223)."""
+    connect = connector_of(wires)
     task = asyncio.create_task(
         slack_socket.serve(
             app_token=APP_TOKEN,
             connector="slack-main",
             instance=INSTANCE,
             sink=sink,
-            connect=connector_of(wires),
+            connect=connect,
             opener=opener,
             sleep=_no_wait,
         )
     )
-    for _ in range(loop_for):
-        await asyncio.sleep(0.01)
-    task.cancel()
+    try:
+        await asyncio.wait_for(connect.exhausted.wait(), within_s)
+    finally:
+        task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
 
