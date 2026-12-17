@@ -214,7 +214,7 @@ async def test_a_cluster_from_1_29_runs_the_hosted_step(setup: Fixture, version:
 async def test_a_mirror_moves_the_pull_and_keeps_the_digest(
     setup: Fixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A cluster that admits only its own registry (Diametral's Kyverno) pulls the image through its
+    """A cluster whose admission takes only its own registry pulls the image through its
     mirror: the pod names the mirror, the same repository path and digest; the step input keeps the
     declared image, the one publication checked."""
     from tranibor_orchestrator.config import reset_settings_cache
