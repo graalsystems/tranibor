@@ -6,16 +6,18 @@ import {
   buttonClasses,
   Code,
   ErrorNote,
-  Heading,
+  Field,
   Input,
-  Lead,
 } from "@/components/ui";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { useHostOrg } from "@/components/served-theme";
+import { SignInCard } from "@/components/sign-in-frame";
 import { api, ApiError, IS_MOCK } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
 import { nextPath } from "@/lib/owner-sign-in";
+import { organisationSignIn } from "@/lib/sign-in";
+import { rememberOrg, rememberedOrg } from "@/lib/remembered-org";
 import {
   ceremonyFailure,
   getAssertion,
@@ -25,9 +27,11 @@ import type { AuthMethods } from "@/lib/types";
 
 /**
  * The sign-in page. The front end had none: a visitor who was not signed in saw a raw
- * error on every page. Here: a button to the IdP (the API does the redirect,
- * PKCE and `state` included), and, when the deployment allows it, the development
- * sign-in by e-mail, never in production, the API refuses it by itself.
+ * error on every page. Here, as on the graal data console's sign-in (the same flow for a company that runs
+ * both): the organisation's identifier, then its identity provider (`organisationSignIn`; the API does the
+ * redirect, PKCE and `state` included); a button to the instance's identity provider; and, when the
+ * deployment allows it, the development sign-in by e-mail, never in production, the API refuses it by itself.
+ * The page is drawn without the console's shell, in the sign-in frame (`SignInFrame`, `app/console-shell.tsx`).
  *
  * A personal installation (ADR 0242 §4) has no identity provider: the page asks `/auth/methods` first, and on
  * the computer's own address (the loopback door) it shows the owner's way in, `tranibor local open`, instead;
@@ -59,8 +63,16 @@ function Connexion() {
   // A sign-in link per organisation (`/login?org=acme`) goes to that organisation's own provider.
   // On a host an organisation owns (`agentic.client.com`), the sign-in implies that organisation (ADR 0175).
   const hostOrg = useHostOrg();
-  const org = hostOrg ?? params.get("org") ?? undefined;
-  const [workEmail, setWorkEmail] = useState("");
+  const linkOrg = hostOrg ?? params.get("org") ?? undefined;
+  // The field starts on the organisation the page already knows: the host's, the link's, else the one this
+  // browser remembers. Read after hydration (`useSyncExternalStore`): the server knows no browser storage.
+  const remembered = useSyncExternalStore(
+    noSubscription,
+    rememberedOrg,
+    () => null,
+  );
+  const [typed, setTyped] = useState<string | null>(null);
+  const organization = typed ?? linkOrg ?? remembered ?? "";
   const methods = useAuthMethods(params.get("reauth") === "passkey");
   if (methods?.posture === "personal") {
     return (
@@ -72,54 +84,69 @@ function Connexion() {
   }
 
   return (
-    <div className="mx-auto max-w-md space-y-8 py-12">
-      <div className="space-y-3">
-        <Heading as="h1" size="xl">
-          {t("shell.login.title")}
-        </Heading>
-        <Lead>{t("shell.login.lead")}</Lead>
-      </div>
+    <SignInCard
+      title={t("shell.login.title")}
+      subtitle={t("shell.login.subtitle")}
+    >
       {IS_MOCK ? (
         <p className="text-sm text-ink-muted">{t("shell.login.demo")}</p>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-3">
           <form
-            className="space-y-2 text-sm"
+            className="space-y-4 text-sm"
             onSubmit={(event) => {
               event.preventDefault();
-              // The address's domain picks the organisation's own provider, if it has one (ADR 0108).
-              window.location.assign(
-                api.loginUrl(next, undefined, false, {
-                  org,
-                  loginHint: workEmail.trim(),
-                }),
-              );
+              const way = organisationSignIn(next, organization, linkOrg);
+              // The organisation the person named is the one to open once signed in, when they belong to it.
+              if (way.remember) rememberOrg(way.remember);
+              window.location.assign(way.url);
             }}
           >
-            <Input
-              aria-label={t("shell.login.workEmail")}
-              type="email"
-              autoComplete="username"
-              value={workEmail}
-              onChange={(event) => setWorkEmail(event.target.value)}
-              placeholder={t("shell.login.workEmailPlaceholder")}
-              className="w-full"
-            />
-            <button type="submit" className={buttonClasses("primary", "md")}>
+            <Field
+              label={t("shell.login.organization")}
+              hint={t("shell.login.organizationHint")}
+            >
+              {(field) => (
+                <Input
+                  {...field}
+                  name="organization"
+                  autoComplete="organization"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  // On a host an organisation owns, the sign-in is that organisation's (ADR 0175).
+                  readOnly={hostOrg !== null}
+                  value={organization}
+                  onChange={(event) => setTyped(event.target.value)}
+                  placeholder={t("shell.login.organizationPlaceholder")}
+                  className="h-9 w-full"
+                />
+              )}
+            </Field>
+            <button
+              type="submit"
+              className={buttonClasses("primary", "lg", "w-full")}
+            >
               {t("shell.login.continue")}
             </button>
           </form>
           <a
-            href={api.loginUrl(next, undefined, false, { org })}
-            className={buttonClasses("secondary", "sm")}
+            href={api.loginUrl(next, undefined, false, { org: linkOrg })}
+            className={buttonClasses(
+              "ghost",
+              "sm",
+              "w-full text-ink-muted hover:text-ink",
+            )}
           >
             {t("shell.login.withIdp")}
           </a>
+          <p className="border-t border-line pt-3 text-xs text-ink-muted">
+            {t("shell.login.sso")}
+          </p>
         </div>
       )}
       {devLogin && !IS_MOCK && (
         <form
-          className="space-y-2 border-t border-line pt-6 text-sm"
+          className="space-y-2 border-t border-line pt-4 text-sm"
           onSubmit={(event) => {
             event.preventDefault();
             if (email) window.location.assign(api.loginUrl(next, email));
@@ -138,8 +165,13 @@ function Connexion() {
           </button>
         </form>
       )}
-    </div>
+    </SignInCard>
   );
+}
+
+/** Browser storage sends no event this page needs: the remembered organisation is read once. */
+function noSubscription(): () => void {
+  return () => undefined;
 }
 
 /**
@@ -177,17 +209,14 @@ function PersonalSignIn({
   const passkey =
     methods.door === "relay" && methods.methods.includes("passkey");
   return (
-    <div className="mx-auto max-w-md space-y-8 py-12">
-      <div className="space-y-3">
-        <Heading as="h1" size="xl">
-          {passkey && reauth ? "Confirm it is you" : "Sign in"}
-        </Heading>
-        <Lead>
-          {passkey && reauth
-            ? "What you were doing asks for a recent sign-in: confirm with your passkey, then carry on."
-            : "This installation is yours alone: there is no password to type."}
-        </Lead>
-      </div>
+    <SignInCard
+      title={passkey && reauth ? "Confirm it is you" : "Sign in"}
+      subtitle={
+        passkey && reauth
+          ? "What you were doing asks for a recent sign-in: confirm with your passkey, then carry on."
+          : "This installation is yours alone: there is no password to type."
+      }
+    >
       {passkey && <PasskeySignIn reauth={reauth} />}
       {owner ? (
         <div className="space-y-2 text-sm">
@@ -224,7 +253,7 @@ function PersonalSignIn({
           <Code>tranibor local init</Code> on its computer.
         </p>
       )}
-    </div>
+    </SignInCard>
   );
 }
 
