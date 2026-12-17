@@ -50,6 +50,7 @@ and `2025-03-26`.
 | `get_work_item` | a work item's state, recent timeline and pending decision, its runs (workflow, state, stage, waiting since) and its artefacts and handed files (name, kind, size), with its link | `mcp:read` |
 | `whats_waiting` | what waits for **you** in this organisation: the steps you may answer, the actions you may approve, the proposals of your conversations; longest wait first, each with what, since when and its link | `mcp:read` |
 | `project_overview` | one project at a glance: work items by state, waiting decisions, stale items (no event for 14 days) and this month's spend against the project's budget | `mcp:read` |
+| `describe_project` | how a project is set up: repositories, tracker, workflows and the default, routing, your role and what it lets you do | `mcp:read` |
 | `list_my_artifacts` | the artifacts **you** hold (the documents, slides and sheets an assistant wrote for you) and those shared with you: id, title, layout, type, version, whether it is restricted and, for a shared one, who holds it; `scope` keeps `mine` or `shared`, `next_cursor` continues a list. Not announced to a token bound to a project | `mcp:read` |
 | `read_my_artifact` | by its `id`, an artifact of yours, or the published version of one shared with you, as its Markdown source; at most 12000 characters with a marker where it is cut. Not announced to a token bound to a project | `mcp:read` |
 | `read_artifact` | one artefact's content: text as it is, a PDF, Word, Excel or PowerPoint file converted to text; at most 12000 characters with a marker where it is cut; `name@3` for an older revision; pictures and videos hold no text | `mcp:read` |
@@ -62,6 +63,7 @@ and `2025-03-26`.
 | `knowledge_search` | your organisation's knowledge, **with your rights**: numbered passages with their base, title, heading path and link at the source; an index that did not answer is named | `mcp:read` |
 | `knowledge_read` | one document of a knowledge base you may read, or one section of it; a document you may not see answers like one that does not exist | `mcp:read` |
 | `create_work_item` | opens a work item in a project, which may wait for others of the project (`blocked_by`, ADR 0308) | `mcp:write` and the right to control work items |
+| `create_project` | creates a draft project you own, with its repositories and the internal tracker; a refusal is the API's own sentence. Not announced to a token bound to a project | `mcp:write` and the right to create projects (an organisation administrator) |
 | `draft_decision` | deposits a draft of the decision of a request waiting for you; it decides nothing, you take or discard it in the console | `mcp:write` and the right to decide work items |
 | `admin_*` | administration for an organisation's administrator (plugins, instances, connectors' non-secret configuration, policy ceiling, member roles; reads of members and audit): see *Administering from a client* | `mcp:admin` and `org_admin` of the organisation |
 
@@ -108,7 +110,7 @@ The clients that run on your machine (Claude Code, Claude Desktop, Cursor, VS Co
 a token you mint, with an MCP scope:
 
 - `mcp:read`: reads only;
-- `mcp:write`: reads, and opens work items;
+- `mcp:write`: reads, opens work items and, with the rights, sets up a project;
 - `mcp:admin`: adds the administration tools, for an organisation's administrator only;
 - optionally bound to **one project**: the token then sees nothing else.
 

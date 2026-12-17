@@ -29,6 +29,7 @@ and `2025-03-26`.
 | `get_work_item` | A work item's state, recent timeline and pending decision, its runs (workflow, state, stage, waiting since), its artefacts and handed files (name, kind, size), with its link | `mcp:read` |
 | `whats_waiting` | What waits for **you** in this organisation: the steps you may answer, the actions you may approve, the proposals of your conversations; longest wait first, each with what, since when and its link | `mcp:read` |
 | `project_overview` | One project at a glance: work items by state, waiting decisions, stale items (no event for 14 days) and this month's spend against the project's budget | `mcp:read` |
+| `describe_project` | How a project is set up ([ADR 0311](adr/0311-the-mcp-door-can-set-up-a-project-and-drive-its-work-items.md)): repositories, tracker, active workflows and their versions, the default, the routing, your role and what it lets you do, with the settings link | `mcp:read` |
 | `list_my_artifacts` | The artifacts **you** hold and those shared with you ([ADR 0295](adr/0295-an-artifact-belongs-to-a-work-item-or-to-a-person-keeps-its-source-and-is-shared-by-grant.md)): id, title, layout, type, version (your latest; the published one of a shared artifact), whether it is restricted, who holds a shared one; of your own, the organisation (`org`), `kept` and `published_version`. `scope` keeps `mine` or `shared`; `limit` (50 at most) and `next_cursor` page each list. On `/mcp` only, for a token not bound to a project; an external agent has it only when its version names it in full (see below) | `mcp:read` |
 | `read_my_artifact` | By its `id`, an artifact of yours (`version`; the latest by default) or the published version of one shared with you, as its Markdown source (`format`: `md` only), at most 12000 characters. Same conditions as `list_my_artifacts` | `mcp:read` |
 | `read_artifact` | One artefact's content: text as it is, a PDF, Word, Excel or PowerPoint file converted to text; at most 12000 characters with a marker where it is cut; `name@3` for an older revision; pictures and videos hold no text | `mcp:read` |
@@ -37,6 +38,7 @@ and `2025-03-26`.
 | `list_pending_decisions` | What waits for a person, with the link where it is decided | `mcp:read` |
 | `get_pending_decision` | What waits for **your** decision: the list, or one request's full context (question, form, work item, existing draft, link) | `mcp:read` |
 | `create_work_item` | Opens a work item in a project (in its tracker first when external, ADR 0059), waiting for others of the project when `blocked_by` names them (ADR 0308) | `mcp:write` and the right to control work items |
+| `create_project` | Creates a draft project you own, with its repositories and the internal tracker (ADR 0311, see below); on `/mcp` only; an external agent has it only when its version names it in full | `mcp:write` and `project:create` in the organisation (its administrator) |
 | `draft_decision` | Deposits a draft of the decision of a request waiting for you; it decides nothing (see below) | `mcp:write` and the right to decide work items |
 | `admin_*` (16 tools) | Administration for an organisation's administrator: reads of plugins, connectors, members, policy ceiling and audit; plugin install/upgrade/uninstall, server instances, a connector's non-secret configuration, the policy ceiling and a member's role (see below, ADR 0271) | `mcp:admin` and `org_admin` of the organisation |
 | `docs_search` | Searches this platform's user documentation: ranked pages with title, slug, public URL and a snippet | `mcp:read` |
@@ -222,12 +224,27 @@ an install or upgrade that needs one answers `pending_approval` with the console
 does not apply through the door. **Never through a model**, each refused with the console link: a secret's value,
 approving a request, removing the ceiling, granting or changing `org_admin`, inviting someone new.
 
+## Setting up a project from a client (ADR 0311)
+
+A person sets up and drives a project from their client with an `mcp:write` token, never a full-access one.
+Each write runs the REST route's own function as you: the same rights, validation, refusals and audit rows,
+which carry `canal: mcp`; the `mcp.call` row counts it in the day's writes. A refusal is the route's sentence,
+`<status> <title>: <detail>`, and leaves nothing behind.
+
+| Tool | What it calls | Needs |
+| :-- | :-- | :-- |
+| `describe_project` | the project's repositories, tracker, workflows, routing and your rights | `mcp:read` |
+| `create_project` | `createProject`: `name`, `slug` (else made from the name), `repositories` and `primary`, `template`, `default_workflow`, `organisation` (else the only one you may create in) | `mcp:write`, `project:create` |
+
+**What stays in the console**: deciding a human step or a governed action (`draft_decision` prepares it), an
+external tracker, connectors and secrets, members and roles, the policy, and deleting a project.
+
 ## A token for each client
 
 The door takes a bearer token that **you** mint, with an MCP scope:
 
 - `mcp:read` — reads only;
-- `mcp:write` — reads, and opens work items;
+- `mcp:write` — reads, opens work items and, with the rights, sets up a project (ADR 0311);
 - `mcp:admin` — adds the administration tools for an organisation's administrator (see below);
 - optionally bound to **one project**: the token then sees nothing else.
 
