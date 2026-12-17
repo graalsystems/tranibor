@@ -166,8 +166,17 @@ def render_human_request(kind: str, payload: dict[str, object], public_url: str,
             "### Tranibor — question",
             str(payload.get("question", "")),
         ]
+        recommended = payload.get("recommended")
         if isinstance(options, list) and options:
-            lines += ["", *[f"- {option}" for option in options]]
+            lines += [
+                "",
+                *[
+                    f"- {option}" + (" **(recommended)**" if option == recommended else "")
+                    for option in options
+                ],
+            ]
+        if recommended and payload.get("reason"):
+            lines += ["", f"Why: {payload['reason']}"]
         lines += [
             "",
             f"Answer in the console: {public_url}",

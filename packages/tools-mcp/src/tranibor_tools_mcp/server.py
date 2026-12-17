@@ -221,7 +221,8 @@ class McpServer:
         self.context.questions_asked += 1
         return text_result(
             "question sent. Finish cleanly now: write `.tranibor/result.json` "
-            'with `"status": "needs_human"` and your question in `questions`.'
+            'with `"status": "needs_human"` and your question in `questions`; with options, name the one '
+            "you would pick in `recommended` (word for word) and say why in `reason`."
         )
 
     async def _tool_validate_nginx_config(self, arguments: dict[str, Any]) -> dict[str, Any]:

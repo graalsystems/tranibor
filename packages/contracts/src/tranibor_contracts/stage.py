@@ -496,8 +496,28 @@ class Finding(Strict):
 
 
 class Question(Strict):
+    """What a step asks a person. With options, the agent says which one it would pick and why: a
+    choice laid out without a recommendation left the person to redo the agent's analysis, and an
+    option marked "(default)" in its label said which one without saying why."""
+
     text: str = Field(min_length=1)
     options: list[str] = Field(default_factory=list)
+    #: The option the agent would pick, word for word one of `options`.
+    recommended: str | None = Field(default=None, min_length=1)
+    #: Why that option: what it rests on, what it costs, what the others would cost.
+    reason: str | None = Field(default=None, min_length=1)
+
+    @model_validator(mode="after")
+    def _recommendation_is_an_option_and_justified(self) -> Question:
+        if self.recommended is None:
+            if self.reason is not None:
+                raise ValueError("a question's reason justifies a recommended option: name it")
+            return self
+        if self.recommended not in self.options:
+            raise ValueError("a question's recommended option must be one of its options, word for word")
+        if self.reason is None:
+            raise ValueError("a recommended option needs its reason")
+        return self
 
 
 class ScopeChangeRequest(Strict):
