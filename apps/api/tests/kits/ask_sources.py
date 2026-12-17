@@ -78,6 +78,18 @@ async def _ask_turn(client: AsyncClient, upstream: Upstream, *calls: tuple[str, 
     return opened.json()["id"], turn.json()
 
 
+async def _again(
+    client: AsyncClient, upstream: Upstream, conversation: str, *calls: tuple[str, dict[str, Any]]
+) -> None:
+    """Another turn in `conversation`: the person asks for a change, the model makes `calls`, then answers."""
+    script = upstream.model
+    for tool, arguments in calls:
+        script = script.call(tool, arguments)
+    script.say("Done again.")
+    said = await client.post(f"{ME}/conversations/{conversation}/messages", json={"input": "Change it"})
+    assert said.status_code == 200, said.text
+
+
 def _sent_tools(upstream: Upstream) -> set[str]:
     return _offered(upstream, 0)
 

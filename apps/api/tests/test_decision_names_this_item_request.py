@@ -20,6 +20,8 @@ from .test_human_task import _waiting_work_item
 EXPECTED_RUN_WRITES: set[tuple[str, str]] = {
     # Whether a person's AI account answered their own check (ADR 0306): it answers no request.
     ("POST", "/account-checks/{id}"),
+    # What a revision showed in its render check (ADR 0309 §6): it answers no request either.
+    ("POST", "/render-checks/{id}"),
     ("POST", "/runs/{id}/context-breakdown"),
     ("POST", "/runs/{id}/egress-token"),
     ("POST", "/runs/{id}/events"),
