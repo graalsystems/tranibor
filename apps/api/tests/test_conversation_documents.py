@@ -697,6 +697,117 @@ async def test_a_diagram_is_bounded_and_the_same_text_in_another_layout_is_anoth
     assert [(v["version"], v["type"]) for v in versions] == [(2, "mermaid"), (1, "markdown")]
 
 
+# ───────────────────────── a page declares its records (S97-09a) ─────────────────────────
+
+
+def _with_records(manifest: dict[str, Any], marker: str = "ZEBRAQUOKKA") -> str:
+    """A page that declares its records (ADR 0314 §1): one inert script element of the manifest's type."""
+    return (
+        "<!doctype html><title>Steps</title>"
+        f'<script type="application/tranibor-records+json">{json.dumps(manifest)}</script>'
+        f"<p>{marker}</p>"
+    )
+
+
+STEPS = {
+    "collections": [
+        {
+            "name": "steps",
+            "scope": "shared",
+            "schema": {
+                "type": "object",
+                "properties": {"label": {"type": "string", "maxLength": 200}, "due": {"type": "string"}},
+                "required": ["label"],
+            },
+        }
+    ]
+}
+
+
+async def test_a_page_whose_records_manifest_is_refused_is_not_written_and_the_model_is_told_where(
+    client: AsyncClient, org: str, plugins: Path, upstream: Upstream
+) -> None:
+    """A manifest outside the closed subset never becomes a version: `write_artifact` and `edit_artifact`
+    answer the sentence that says what is wrong and where, and a manifest that changes makes the next version,
+    its digest over the manifest (ADR 0049 §5)."""
+    wrong = json.loads(json.dumps(STEPS))
+    wrong["collections"][0]["schema"]["properties"]["due"] = {"type": "string", "format": "date-time"}
+    await _house(client)
+    conversation, _ = await _ask_turn(
+        client,
+        upstream,
+        ("write_artifact", {"name": "Steps", "layout": "page", "content": _with_records(wrong)}),
+        ("write_artifact", {"name": "Steps", "layout": "page", "content": _with_records(STEPS)}),
+        # an edit that breaks the manifest: the collection loses its scope
+        ("edit_artifact", {"name": "Steps", "old": '"scope": "shared", ', "new": ""}),
+        # an edit of the manifest that it accepts: a second collection's name
+        ("edit_artifact", {"name": "Steps", "old": '"name": "steps"', "new": '"name": "tasks"'}),
+    )
+    refused, wrote, broken, edited = _told(upstream)
+    assert _refused(refused, "not created:"), refused
+    assert (
+        'the page\'s records are refused: the records manifest, collection "steps", property `due`: the only '
+        '`format` is "date"'
+    ) in refused
+    assert wrote.startswith("Wrote `Steps`, version 1."), wrote
+    assert _refused(broken, "not edited:"), broken
+    assert 'collection "steps": `scope` is "shared"' in broken and "Nothing changed." in broken
+    assert edited.startswith("Edited `Steps`, now version 2."), edited
+    (artifact,) = (await _answer(client, conversation))["artifacts"]
+    assert await _versions(client, artifact["id"]) == [2, 1]
+    first = (await client.get(f"{API}/artifacts/{artifact['id']}/versions/1")).json()
+    second = (await client.get(f"{API}/artifacts/{artifact['id']}/versions/2")).json()
+    assert first["digest"] != second["digest"], "the digest covers the manifest"
+    assert '"name": "tasks"' in await _text(client, artifact["id"], 2)
+
+
+async def test_write_revision_refuses_a_page_whose_manifest_it_cannot_read(
+    client: AsyncClient, org: str, store: FakeObjectStore
+) -> None:
+    """The door every person's revision goes through (a discussion's write and a ticket's copy alike): code
+    `records`, nothing written. A page with no manifest, and any other type, are not read for one."""
+    from sqlalchemy import func, select
+    from tranibor_api.db.models import ArtifactHead, Organization, User
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import person_artifacts
+
+    async with session_scope(orgs="*") as session:
+        organisation = Organization(slug="records-org", name="Records")
+        person = User(oidc_sub="dev|keeper@records.test", email="keeper@records.test")
+        session.add_all([organisation, person])
+        await session.flush()
+        written = {
+            "org_id": organisation.id,
+            "owner_user_id": person.id,
+            "origin": "conv-records",
+            "type_": "html",
+        }
+        two = _with_records(STEPS) + _with_records(STEPS)
+        with pytest.raises(person_artifacts.ArtifactRefusedError) as refused:
+            await person_artifacts.write_revision(session, store, name="twice", data=two.encode(), **written)
+        assert refused.value.code == "records"
+        assert "the page holds 2 `<script" in str(refused.value)
+        heads = await session.execute(
+            select(func.count()).select_from(ArtifactHead).where(ArtifactHead.owner_user_id == person.id)
+        )
+        assert heads.scalar_one() == 0 and store.objects == {}
+        _, page = await person_artifacts.write_revision(
+            session, store, name="steps", data=_with_records(STEPS).encode(), **written
+        )
+        assert page.version == 1
+        _, plain = await person_artifacts.write_revision(
+            session, store, name="plain", data=HTML.encode(), **written
+        )
+        assert plain.version == 1
+        # A markdown text that quotes the element is a text, not a page: nothing is read from it.
+        quoted = "```html\n" + _with_records({"collections": []}) + "\n```"
+        markdown = {**written, "type_": "markdown"}
+        _, note = await person_artifacts.write_revision(
+            session, store, name="note", content=quoted, **markdown
+        )
+        assert note.version == 1
+
+
 def test_the_tool_names_the_libraries_a_page_may_load_and_no_other() -> None:
     from tranibor_api.content import libraries
     from tranibor_api.services.conversation_documents import WRITE_TOOL

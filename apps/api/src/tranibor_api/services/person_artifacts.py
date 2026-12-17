@@ -79,6 +79,7 @@ from tranibor_contracts import (
     inline_bytes,
 )
 from tranibor_core import utcnow
+from tranibor_core.artifact_records import ManifestError, manifest_in_page
 from tranibor_core.artifact_sharing import artifact_sharing_of
 from tranibor_core.domain import aware
 
@@ -155,8 +156,9 @@ COPIED_FROM_ITEM = "work-item:"
 
 
 class ArtifactRefusedError(ValueError):
-    """A write that is not recorded, and why: `code` is `name`, `type`, `layout`, `content`, `too_large` or
-    `too_many`, the message is a sentence for whoever asked (a tool's answer, a route's 4xx)."""
+    """A write that is not recorded, and why: `code` is `name`, `type`, `layout`, `content`, `too_large`,
+    `too_many` or `records` (a page's manifest of records that is refused, S97-09a), the message is a sentence
+    for whoever asked (a tool's answer, a route's 4xx)."""
 
     def __init__(self, code: str, message: str) -> None:
         super().__init__(message)
@@ -329,6 +331,13 @@ def _checked_bytes(name: str, type_: str, layout: str | None, content: Any, data
         raise ArtifactRefusedError(
             "too_large", f"a {what} is at most {most // 1048576} MiB: this one is {len(raw)} bytes"
         )
+    if type_ == "html":
+        # A page may declare its records (S97-09a, ADR 0314 §1): a manifest the platform cannot read is
+        # refused here, with what is wrong and where, and never becomes a version.
+        try:
+            manifest_in_page(raw.decode("utf-8", errors="replace"))
+        except ManifestError as error:
+            raise ArtifactRefusedError("records", f"the page's records are refused: {error}") from error
     return raw
 
 

@@ -54,6 +54,25 @@ arrives after the code.
    else is a record: no file, no nested object, no free JSON. A revision that changes the manifest is a new
    revision as any other; records that no longer match their collection's schema are kept and shown to the owner
    as not matching, never dropped.
+   As built (S97-09a): the manifest travels **in the page's HTML**, as the JSON content of one
+   `<script type="application/tranibor-records+json">` element. A browser runs no script of a type it does not
+   know, so the element is inert data the page itself can read; the revision's bytes stay the HTML as written,
+   so the digest every read recomputes covers the manifest with no rule of its own, a copy of the revision (ADR
+   0295 §14) carries it, and changing it is editing the page. A separate field of the revision was discarded:
+   it would sit outside the bytes the digest is computed over (ADR 0049 §5), or change what a digest is, and
+   every door that writes or copies a revision would carry it beside the bytes. The contract is
+   `packages/contracts/schemas/artifact-records.schema.json` (`{"collections": [{"name", "scope", "schema"}]}`);
+   a collection's name is what its routes name (lower-case letters, digits, `-` and `_`), a date is
+   `{"type": "string", "format": "date"}` and a closed enum `{"enum": [...]}` of strings (100 values at most),
+   and `additionalProperties`, when written, is `false`: a record is always closed. The platform reads it with
+   `tranibor_core.artifact_records` (`manifest_in_page`, `read_manifest`), which also checks what the schema
+   cannot say (`required` names declared properties, `minimum` is not above `maximum`, no collection is named
+   twice). Every person's revision of type `html` is read for one when it is written
+   (`person_artifacts.write_revision`, so a discussion's write and a ticket's copy alike): a page that holds two
+   such elements, one never closed, one that is not JSON, or one outside the subset is refused (`records`),
+   with a sentence that names the collection and the property ("the records manifest, collection "steps",
+   property \`due\`: the only \`format\` is "date", ..."), and never becomes a version. A page without the
+   element declares no records.
 2. **Records are the artifact's, not the revision's.** A new table `artifact_records` (`head_id`, `collection`,
    `scope`, `owner_user_id` for a private record, `record_id`, `data`, `version`, `updated_by`, `updated_at`) holds
    them under the head's row-level security. They are not part of a revision's bytes or digest: a new revision of
