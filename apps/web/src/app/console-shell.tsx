@@ -16,7 +16,7 @@ import { isSignInPage } from "@/lib/api";
  * The console's chrome around a page: the sidebar, the top bar and the status bar (S24-03).
  *
  * The pages a person reaches signed out (`isSignInPage`: `/login`, `/auth/owner`, `/pair`) have none of it:
- * a standalone page (`SignInFrame`), the same flow and look as the sign-in of the graal data console, so that
+ * a standalone page (`SignInFrame`), the same flow and look as the sign-in of a companion data console, so that
  * a company running both sees one way in. The choice is made on the path, in the client, so that it also holds
  * when the router moves between a sign-in page and the console without a full load.
  */
