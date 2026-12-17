@@ -19395,6 +19395,13 @@
     "type": "Boolean()"
    },
    {
+    "default": null,
+    "name": "pending_migration",
+    "nullable": true,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
     "default": "False",
     "name": "start_held",
     "nullable": false,
