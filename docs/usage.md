@@ -806,6 +806,21 @@ them. A service the deployment does not offer is not started: the step runs with
 how many tests it could not run ("◐ 43 run, 66 not runnable here" on the map, `tests_not_run` in the evidence).
 The project's CI stays the gate for what the sandbox cannot run.
 
+### A deployment check that signs in to the application
+
+The step that checks the application once it is deployed reads what anybody can read. A page or an API behind
+the application's sign-in it reports "not observed". A project gives that step a **verification account**
+([ADR 0312](adr/0312-a-step-says-which-tests-it-could-not-run-its-sandbox-starts-the-services-they-need-and-a-deployment-check-signs-in-with-a-sealed-account.md) §3):
+a connector of the kind `verification`, type `http`, that names the application (`base_url`), how to sign in
+(`auth`: `bearer`, `basic` with a `username`, or `header` with a `header`) and the steps that may use it
+(`roles`, `verify_prod` when blank), with the test account's secret typed once and sealed.
+
+The step never holds the secret. It gets one more tool, `verification_fetch` (GET or HEAD, an address under
+`base_url`), and the platform signs in for it, audits each use as `verification.credential.used` and hands back
+the answer with the secret replaced by `[REDACTED]`. No other step of the project, and no other project, is
+offered the tool. The setup, step by step, is the connector's procedure: [Let the deployment check sign in to
+your application](procedures/connector.verification.http.md), also shown beside the form in the console.
+
 ### A project with several repositories
 
 A team whose work spans several repositories (a platform team's `infra`, `diamctl`, `fondation`,
