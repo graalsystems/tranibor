@@ -25,6 +25,7 @@ platform's, and the script's own output, when it failed, is quoted as data."""
 from __future__ import annotations
 
 import hashlib
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Final
 
@@ -174,6 +175,40 @@ def recipe_of(row: ArtifactRecord) -> Recipe | None:
     return Recipe.model_validate(row.recipe) if row.recipe else None
 
 
+#: Where a make's work item keeps, beside what it handed, that it runs a recipe again (S97-11).
+AGAIN: Final = "again"
+#: Who ran a recipe again: its owner's gesture, or its schedule.
+BY_HAND: Final = "by_hand"
+ON_SCHEDULE: Final = "on_schedule"
+
+
+@dataclass(frozen=True, slots=True)
+class Again:
+    """A make that runs an artifact's recipe again (S97-11, ADR 0309 §5): the artifact, the file of `out/` it
+    is, and who asked. Its delivery writes that file alone, as the artifact's next version."""
+
+    artifact: str
+    output: str
+    by: str
+    window: str | None = None
+
+    def said(self) -> str:
+        return "on its owner's schedule" if self.by == ON_SCHEDULE else "by its owner's hand"
+
+    def kept(self) -> dict[str, Any]:
+        return {"artifact": self.artifact, "output": self.output, "by": self.by, "window": self.window}
+
+
+def again_of(item: WorkItem) -> Again | None:
+    """The recipe this make's work item runs again, or `None` for a make the discussion asked for."""
+    kept = ((item.documents or {}).get(HANDED) or {}).get(AGAIN)
+    if not isinstance(kept, dict) or not kept.get("output") or not kept.get("artifact"):
+        return None
+    by = ON_SCHEDULE if kept.get("by") == ON_SCHEDULE else BY_HAND
+    window = str(kept["window"]) if kept.get("window") else None
+    return Again(artifact=str(kept["artifact"]), output=str(kept["output"]), by=by, window=window)
+
+
 # -- the delivery ------------------------------------------------------------------------------------------
 
 
@@ -215,6 +250,7 @@ async def _write(
 
     document = made.content if isinstance(made.content, dict) else {}
     kept = (item.documents or {}).get(HANDED) or {}
+    again = again_of(item)
     by_name = {str(i.get("name")): i for i in kept.get("inputs") or [] if isinstance(i, dict)}
     inputs = [
         RecipeInput(
@@ -235,10 +271,18 @@ async def _write(
     restricted = taken.restricted or bool(item.restricted_knowledge)
     store = object_store()
     revisions: dict[str, str] = {}
+    unchanged: list[str] = []
     skipped: list[str] = []
     listed = [f for f in document.get("files") or [] if isinstance(f, dict)]
+    if again is not None and again.output not in {str(f.get("name") or "") for f in listed}:
+        skipped.append(f"{again.output}: the script did not make it this time")
     for claimed in listed[:MAX_MADE]:
         name = str(claimed.get("name") or "")
+        if again is not None and name != again.output:
+            # A recipe run again makes the next version of ITS artifact (S97-11), never of another the same
+            # script also wrote: that one is made again from its own artifact.
+            skipped.append(f"{name}: made too, but only `{again.output}` was made again")
+            continue
         out = await latest(session, item.id, name) if name else None
         # The job's word names a file; the work item's own record of it, with the digest the job gave, is
         # what is delivered (`store_file` keeps an earlier run's row for the same bytes).
@@ -262,13 +306,16 @@ async def _write(
                 type_=out.type,
                 data=data,
                 layout="page" if out.type == "html" else None,
-                title=name,
+                # Made again, the artifact keeps the title its owner sees; a first make names it by its file.
+                title=None if again is not None else name,
                 provenance=provenance,
                 restricted=restricted,
             )
         except (person_artifacts.ArtifactRefusedError, ApiError) as refused:
             skipped.append(f"{name}: {refused}"[:300])
             continue
+        if revision.recipe is not None and revision.recipe.get("run_id") != made.run_id:
+            unchanged.append(revision.id)  # the same content as the latest version: no new version
         if revision.recipe is None:
             revision.recipe = Recipe(
                 question=question or "-",
@@ -281,10 +328,12 @@ async def _write(
                 run_id=made.run_id,
                 output=name,
             ).model_dump(mode="json")
-        await render_checks.mark(session, revision, attempt=await _attempt(session, revision))
+        # A recipe run again is a request of its own: its check may be proposed again twice, as a make's.
+        attempt = 0 if again is not None else await _attempt(session, revision)
+        await render_checks.mark(session, revision, attempt=attempt)
         revisions[name] = revision.id
     await session.flush()
-    return {"written": True, "revisions": revisions, "skipped": skipped}
+    return {"written": True, "revisions": revisions, "unchanged": unchanged, "skipped": skipped}
 
 
 def told(check: RenderCheck | None) -> str:
@@ -317,17 +366,36 @@ def _defanged(line: str) -> str:
     return line.replace("<<<", "<<").replace(">>>", ">>")
 
 
+def _readers(found: person_artifacts.Checked) -> str:
+    """What the owner is told of a version their readers do not read yet (ADR 0295 §9): nothing is published
+    by a make, run again or not; the readers keep the version the owner published until they publish again."""
+    published, version = found.published_version, found.revision.version
+    if published is None or published == version:
+        return ""
+    return f" Its readers still read version {published} until you publish this one."
+
+
 def _tell(
     record: AgentSessionRecord,
     item: WorkItem,
     made: dict[str, Any],
-    revisions: list[ArtifactRecord],
+    found: list[person_artifacts.Checked],
     skipped: list[str],
+    unchanged: list[str],
 ) -> None:
     """Appends the notice of the make's end to its discussion; no model call. The script's output, written
-    from the person's files, is quoted as data in a message that opens with `QUOTED_PREFIX`."""
+    from the person's files, is quoted as data in a message that opens with `QUOTED_PREFIX`. A recipe run
+    again (S97-11) says so, which version it made or that the content did not change, and, for an artifact
+    others read, that they still read the version published."""
+    revisions = [f.revision for f in found]
+    again = again_of(item)
     messages: list[dict[str, Any]] = []
     frame = [f"The make task ended ({item.tracker_key})."]
+    if again is not None:
+        frame = [
+            f"The make task ended ({item.tracker_key}): it ran again the recipe of `{again.output}`, "
+            f"{again.said()}, with the same script and the discussion's files as they are now."
+        ]
     error = str(made.get("error") or "").strip()
     if error and not revisions:
         quoted = [UNTRUSTED_OPEN, *(_defanged(line) for line in error.splitlines()[-40:]), UNTRUSTED_CLOSE]
@@ -339,6 +407,23 @@ def _tell(
             "you may propose the make again with a corrected script."
         ]
         notice = "The make ended without a file: its script failed."
+    elif again is not None:
+        for one in found:
+            check = RenderCheck.model_validate(one.revision.checks) if one.revision.checks else None
+            same = " (the same content as before: no new version)" if one.revision.id in unchanged else ""
+            frame.append(f"- `{one.revision.name}`, version {one.revision.version}{same}: {told(check)}")
+        notice = (
+            " ".join(
+                f"{one.revision.name} was made again: "
+                + (
+                    f"its content did not change (version {one.revision.version})."
+                    if one.revision.id in unchanged
+                    else f"version {one.revision.version}.{_readers(one)}"
+                )
+                for one in found
+            )
+            or f"{again.output} was not made again."
+        )
     else:
         for revision in revisions:
             check = RenderCheck.model_validate(revision.checks) if revision.checks else None
@@ -381,11 +466,12 @@ async def deliver(
         await session.flush()
         if state["revisions"]:
             raise NotYetError  # committed first, so that a check's pod finds its revision
-    revisions = [
-        found.revision
+    checked = [
+        found
         for revision_id in (state.get("revisions") or {}).values()
         if (found := await person_artifacts.checked_revision(session, str(revision_id))) is not None
     ]
+    revisions = [found.revision for found in checked]
     if revisions and not state.get("launched"):
         for revision in revisions:
             await render_checks.launch(session, revision, user.id)
@@ -401,16 +487,28 @@ async def deliver(
             await render_checks.settle(session, revision.id, render_checks.not_checked(SILENT))
             await session.refresh(revision, attribute_names=["checks"])
     made_document = made.content if isinstance(made.content, dict) else {}
-    _tell(record, item, made_document, revisions, list(state.get("skipped") or []))
+    _tell(
+        record,
+        item,
+        made_document,
+        checked,
+        list(state.get("skipped") or []),
+        [str(r) for r in state.get("unchanged") or []],
+    )
 
 
 __all__ = [
     "ACCEPTED",
+    "AGAIN",
+    "BY_HAND",
     "DELIVERY",
     "HANDED",
+    "ON_SCHEDULE",
     "TASK",
     "WAIT_CHECKS",
+    "Again",
     "NotYetError",
+    "again_of",
     "check_proposal",
     "deliver",
     "inputs_of",

@@ -17,7 +17,7 @@ job's status: a script that fails is a make that reports it, not a job that cras
 What it made comes back as revisions of the person's artifacts in the discussion (ADR 0295), each opened by
 the render check (S97-04) before the discussion is told, and each keeping beside it the **recipe** that made
 it (`Recipe`): the script, the request, the inputs by name and digest, and the job image that ran. Running the
-recipe again on the same inputs makes the next version (S97-11); nothing here reruns it."""
+recipe again on the same inputs makes the next version (S97-11, the API's `services/make_again.py`)."""
 
 from __future__ import annotations
 
@@ -73,7 +73,7 @@ class RecipeInput(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    #: The discussion's file (ADR 0237), when it still exists; a rerun reads the work item's copy.
+    #: The discussion's file (ADR 0237) it was. A rerun reads the discussion's newest file of the same name.
     file_id: str | None = None
     #: Its name in `inputs/`, which is the name of the file handed to the make's work item (ADR 0201 §4).
     name: str = Field(min_length=1, max_length=128)
@@ -87,8 +87,8 @@ class Recipe(BaseModel):
     """What made a revision (ADR 0309 §5): kept beside it, outside its digest, so that the same script can run
     again on the same inputs in the same image and make its next version (S97-11).
 
-    The inputs are named by the work item that holds their bytes and by their digests: a rerun reads them
-    there, and refuses an input whose digest is no longer the one recorded."""
+    The inputs are named by their discussion's file and name, and by their digests: a rerun reads the same
+    documents as they are now (the newest file of each name), refused when one is gone or unreadable."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 

@@ -257,7 +257,7 @@ def _user_principal(user: User) -> Principal:
     return Principal(user_id=user.id, email=user.email, display_name=user.display_name or "")
 
 
-async def _over_budget(
+async def over_budget(
     session: AsyncSession, row: AssistantInstallation, document: dict[str, Any], user_id: str
 ) -> str | None:
     """The subscriber's month, then the installation's (ADR 0137 point 1)."""
@@ -481,7 +481,7 @@ async def run_now(  # noqa: PLR0913 - one click: who, what, with which inputs, k
     status, _ = await assistants.refresh(session, row)
     if status != assistants.READY:
         raise conflict(f"`{slug}` is {status}: its tasks cannot run until its readiness is complete")
-    refused = await _over_budget(session, row, document, principal.user_id)
+    refused = await over_budget(session, row, document, principal.user_id)
     if refused:
         raise conflict(refused)
     user = await session.get(User, principal.user_id)
@@ -741,7 +741,7 @@ async def gate(session: AsyncSession, sub: Subscription, now: datetime) -> Gate 
             "the task requires a person's confirmation (`confirm: proposal`): it is not started by a trigger"
         )
     if refusal is None and document is not None and declared is not None:
-        refusal = await _over_budget(session, row, document, user.id)
+        refusal = await over_budget(session, row, document, user.id)
     return Gate(organisation, row, user, declared, delegation, refusal)
 
 
@@ -815,17 +815,21 @@ async def run_due(session: AsyncSession, now: datetime | None = None) -> dict[st
 
 
 async def task_loop(interval_s: float = INTERVAL_S) -> None:
-    """Background task of the API: the scheduler pass, then the delivery pass, each minute. A failed pass
-    does not stop the API."""
+    """Background task of the API: the scheduler pass (the task subscriptions, then the artifacts made again
+    on their owners' schedules, S97-11), then the delivery pass, each minute. A failed pass does not stop
+    the API."""
     import asyncio
 
     from ..db.session import session_scope
+    from . import make_again
     from .task_delivery import deliver_pending
 
     while True:
         try:
             async with session_scope(orgs="*") as session:
                 await run_due(session)
+            async with session_scope(orgs="*") as session:
+                await make_again.run_due(session)
             async with session_scope(orgs="*") as session:
                 await deliver_pending(session)
             async with session_scope(orgs="*") as session:

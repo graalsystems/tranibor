@@ -147,6 +147,8 @@ INTERNAL: dict[str, dict[str, str]] = {
         "checked_revision": "the revision the platform's write or a render check's run token names; no "
         "person reads through it",
         "revision_before": "the revision before the one it is handed, of the same head: what its check said",
+        # S97-11: the recipe a make kept, of the head the owner's door returned, to run it again
+        "made_revision": "the newest revision a make wrote of the head a door returned to its owner",
     },
     "services/artifact_grants.py": {
         "restricted_sources": "labels of the revision it is handed",
@@ -236,8 +238,10 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         # S97-08: what a make made, written as the person's revisions, read again by the ids it wrote, and the
         # revision before one, whose check counts the make proposed again
         "services/make_jobs.py": frozenset(
-            {"ArtifactRefusedError", "checked_revision", "revision_before", "write_revision"}
+            {"ArtifactRefusedError", "Checked", "checked_revision", "revision_before", "write_revision"}
         ),
+        # S97-11: a recipe run again, by its owner or on their schedule, from the head the owner's door hands
+        "services/make_again.py": frozenset({"made_revision", "owned_head"}),
         "services/conversations.py": frozenset({"erase_of_conversation"}),
         # S95-16: the search's own door, and no other read of a head
         "services/global_search.py": frozenset({"search_heads"}),

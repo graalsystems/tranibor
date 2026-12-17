@@ -46,7 +46,7 @@ from .agents import (
     HostedBuildRecord,
     ProjectAgent,
 )
-from .artifact_sharing import ArtifactGrant, ArtifactRead, OutputPublication
+from .artifact_sharing import ArtifactGrant, ArtifactRead, ArtifactSchedule, OutputPublication
 from .assistant_launches import AssistantLaunchBinding
 from .assistant_reads import AssistantRead
 from .assistants import (
@@ -258,6 +258,7 @@ __all__ = [
     "ArtifactHead",
     "ArtifactRead",
     "ArtifactRecord",
+    "ArtifactSchedule",
     "AssistantInstallation",
     "AssistantKnowledgeBinding",
     "AssistantLaunchBinding",
