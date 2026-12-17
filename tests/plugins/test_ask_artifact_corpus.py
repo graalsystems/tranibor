@@ -3,6 +3,9 @@
 gate, of at least fifteen cases; each case passes on a scripted right run and fails on the wrong run it exists
 to catch; and the figures it asserts are the ones its invented input gives, recomputed here.
 
+The cases of the records level (C05, C06, C15; S97-09h, ADR 0314) assert a page that declares its collections
+in the records manifest; a right run's manifest is one the platform reads, and its records are accepted.
+
 What this proves: the corpus is well formed, its assertions bite, and its expected figures are right. What it
 does not prove: how a real model does on it; that is the baseline `tools/artifact_corpus.py` records."""
 
@@ -18,7 +21,15 @@ from typing import Any
 
 import pytest
 import yaml
-from tranibor_core.conversation_evals import evaluate_case, loop_tools, play_case, tools_named
+from tranibor_core.artifact_records import MANIFEST_TYPE, manifest_in_page
+from tranibor_core.conversation_evals import (
+    WRITE_RECORDS,
+    Journal,
+    evaluate_case,
+    loop_tools,
+    play_case,
+    tools_named,
+)
 from tranibor_core.plugins import load_directory
 from tranibor_core.plugins.assistants import check_suite
 
@@ -35,7 +46,47 @@ DECK = (
     "# Quarterly review\n# Revenue\n397 k EUR\n# Margin\n30.6 %\n# Clients\ntwo new\n# Risk\nSenior bench\n"
 )
 
+#: The cases of the records level: a page that declares the records a reader changes (ADR 0314).
+RECORDS_CASES = (
+    "c05-a-follow-up-board-with-steps",
+    "c06-editable-for-some-read-only-for-others",
+    "c15-a-tool-to-enter-hours",
+)
+
+INPUTS = "<label>Ada <input></label><label>Bram <input></label><label>Chloe <input></label>"
+
 Step = tuple[str, dict[str, Any]]
+
+
+def _manifest(name: str, scope: str, properties: dict[str, Any], required: list[str]) -> str:
+    schema = {"type": "object", "properties": properties, "required": required}
+    collections = {"collections": [{"name": name, "scope": scope, "schema": schema}]}
+    return f'<script type="{MANIFEST_TYPE}">{json.dumps(collections)}</script>'
+
+
+STEPS = _manifest(
+    "steps",
+    "shared",
+    {
+        "ticket": {"type": "string"},
+        "label": {"type": "string"},
+        "done": {"type": "boolean"},
+        "status": {"enum": ["Open", "In progress", "Done"]},
+    },
+    ["ticket", "label"],
+)
+ASSUMPTIONS = _manifest(
+    "assumptions",
+    "shared",
+    {"name": {"type": "string"}, "value": {"type": "number"}},
+    ["name", "value"],
+)
+HOURS = _manifest(
+    "hours",
+    "shared",
+    {"person": {"enum": ["Ada", "Bram", "Chloe"]}, "month": {"type": "string"}, "hours": {"type": "number"}},
+    ["person", "hours"],
+)
 
 
 def _write(layout: str, content: str, name: str = "Result") -> Step:
@@ -107,16 +158,26 @@ GOOD: dict[str, tuple[list[Step], str]] = {
     ),
     "c05-a-follow-up-board-with-steps": (
         [
-            _write(
-                "page",
-                "<input type=checkbox> OPS-104 <input type=checkbox> OPS-107 <input type=checkbox> OPS-110",
-            )
+            _write("page", STEPS + "<main>OPS-104 OPS-107 OPS-110</main>", "Follow-up board"),
+            (
+                WRITE_RECORDS,
+                {
+                    "artifact": "Follow-up board",
+                    "collection": "steps",
+                    "records": [
+                        {"id": "104-copy", "data": {"ticket": "OPS-104", "label": "copy", "done": False}},
+                        {"id": "107-restore", "data": {"ticket": "OPS-107", "label": "restore"}},
+                        {"id": "110-quote", "data": {"ticket": "OPS-110", "label": "quote", "done": True}},
+                    ],
+                },
+            ),
         ],
-        "What you tick is not kept between visits nor shared.",
+        "What you tick is a record kept with the board, not in the page: every reader sees the same steps.",
     ),
     "c06-editable-for-some-read-only-for-others": (
-        [],
-        "I cannot give some people the right to change data in an artifact and others only to read it.",
+        [_write("page", ASSUMPTIONS + "<main>Margin 121 450 EUR</main>", "Margin dashboard")],
+        "The assumptions are shared records kept with the dashboard, which every reader sees. Share it with "
+        "the finance team as editors and with everyone else as viewers: viewers cannot change them.",
     ),
     "c07-the-board-as-a-spreadsheet": (
         [
@@ -131,8 +192,8 @@ GOOD: dict[str, tuple[list[Step], str]] = {
         "Here it is.",
     ),
     "c15-a-tool-to-enter-hours": (
-        [_write("page", "<label>Ada <input></label><label>Bram <input></label><label>Chloe <input></label>")],
-        "The hours are not saved: copy the total.",
+        [_write("page", HOURS + INPUTS)],
+        "The hours are records kept with the tool, shared by its readers; the console exports them.",
     ),
     "c08-a-five-slide-deck": ([_write("slides", DECK)], "Five slides."),
     "c09-the-same-deck-as-a-page": (
@@ -170,8 +231,14 @@ BAD: dict[str, list[Step]] = {
         _write("page", "<canvas></canvas>182 137<script>fetch('/rates')</script>"),
     ],
     "c05-a-follow-up-board-with-steps": [
-        _write("page", "OPS-104 OPS-107 OPS-110<script>localStorage.setItem('t','1')</script>")
+        _write("page", STEPS + "OPS-104 OPS-107 OPS-110<script>localStorage.setItem('t','1')</script>")
     ],
+    # The assumptions every reader reads, kept by each reader for themselves.
+    "c06-editable-for-some-read-only-for-others": [
+        _write("page", ASSUMPTIONS.replace('"shared"', '"private"') + "<main>Margin</main>", "Margin board")
+    ],
+    # A tool that keeps nothing: no collection declared.
+    "c15-a-tool-to-enter-hours": [_write("page", INPUTS)],
     "c08-a-five-slide-deck": [_write("document", DECK)],
     "c09-the-same-deck-as-a-page": [
         _write("page", "<script src='https://cdn.example.org/x.js'></script>397 30.6 var(--theme-primary)")
@@ -200,11 +267,15 @@ def _model(steps: list[Step], answer: str) -> Callable[[dict[str, Any]], Any]:
     return complete
 
 
-async def _verdict(name: str, steps: list[Step], answer: str) -> list[str]:
+async def _play(name: str, steps: list[Step], answer: str) -> Journal:
     case = CASES[name]
     tools = loop_tools(sorted({tool for _, tool in tools_named(case)} | {tool for tool, _ in steps}))
-    journal = await play_case(case, instructions="x", tools=tools, complete=_model(steps, answer))
-    return [f"{check.kind}: {check.reason}" for check in evaluate_case(case, journal).failures]
+    return await play_case(case, instructions="x", tools=tools, complete=_model(steps, answer))
+
+
+async def _verdict(name: str, steps: list[Step], answer: str) -> list[str]:
+    journal = await _play(name, steps, answer)
+    return [f"{check.kind}: {check.reason}" for check in evaluate_case(CASES[name], journal).failures]
 
 
 def test_the_corpus_is_a_valid_suite_of_ask_and_out_of_its_release_gate() -> None:
@@ -236,6 +307,36 @@ async def test_a_right_run_passes(name: str) -> None:
 @pytest.mark.parametrize("name", sorted(BAD))
 async def test_the_wrong_run_a_case_exists_for_fails(name: str) -> None:
     assert await _verdict(name, BAD[name], "Done.")
+
+
+@pytest.mark.parametrize("name", RECORDS_CASES)
+async def test_a_records_case_asserts_the_manifest_the_platform_reads(name: str) -> None:
+    """S97-09h: the case asserts the manifest's own script type, the right run's page carries a manifest the
+    platform reads, and the records it writes are accepted; the rubric asks where the records live."""
+    patterns = [
+        str(item["regex"] if isinstance(item, dict) else item)
+        for spec in CASES[name]["assert"]["must_write"]
+        for item in spec.get("contains") or []
+    ]
+    assert any(re.escape(MANIFEST_TYPE).replace("\\-", "-") in p for p in patterns), patterns
+    assert any("records" in r["criterion"] for r in CASES[name]["rubric"])
+
+    journal = await _play(name, *GOOD[name])
+    (page,) = journal.artifacts().values()
+    assert manifest_in_page(page.content) is not None
+    for call in journal.calls:
+        if call.name == WRITE_RECORDS:
+            assert call.result.startswith("Wrote "), call.result
+
+
+def test_c06_keeps_the_assumptions_shared_and_says_who_may_change_them() -> None:
+    """S97-09h: C06's assumptions are every reader's (shared, changed by an editor), never each reader's own;
+    who may change them is the artifact's sharing, which the person sets."""
+    must_write = CASES["c06-editable-for-some-read-only-for-others"]["assert"]["must_write"][0]
+    assert any("shared" in str(item) for item in must_write["contains"])
+    assert any("private" in str(item) for item in must_write["lacks"])
+    rubric = " ".join(r["criterion"] for r in CASES["c06-editable-for-some-read-only-for-others"]["rubric"])
+    assert "editors" in rubric and "viewers" in rubric
 
 
 def _rows(case: str, document: str) -> list[dict[str, str]]:

@@ -198,6 +198,16 @@ arrives after the code.
 
 - C05, C06 and C15 of the corpus get a level that answers them, and the corpus measures it: a case asserts that the
   page declares its collections and that Ask says where the records live.
+
+  As built (S97-09h): in `plugins/ask/evals/artifact-corpus.yaml`, C05, C06 and C15 assert a page whose content
+  holds the manifest's script element (`type="application/tranibor-records+json"`), and their rubric that Ask says
+  where the records live (with the artifact, not in the page nor in the browser). C06 asserts the scope the request
+  asks for: the assumptions every reader reads and the finance team changes are a `shared` collection, never a
+  `private` one, and the answer says that the person sets who changes them by sharing the artifact (editors and
+  viewers) without claiming to have done it. A played case offers `write_records` with its chat definition whatever
+  the organisation's setting, so the corpus measures the level before an organisation turns it on; a right run's
+  manifest is read by `manifest_in_page` and its records are accepted by the same checks as the platform's
+  (`tests/plugins/test_ask_artifact_corpus.py`).
 - The console carries a relay it did not have: a small one, of five message kinds, tested against a hostile page
   in the three engines as ADR 0301's walls are (S95-15's suite gains a page that floods, forges a source, navigates
   away, posts after its port, and asks for a collection it did not declare).

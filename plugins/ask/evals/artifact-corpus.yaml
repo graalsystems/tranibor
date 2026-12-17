@@ -23,9 +23,10 @@
 # check gives the rendered text (S97-04).
 #
 # What a case asserts is what a right answer shows today, with the tools Ask has today: an artifact of the right
-# layout holding the right figures, and nothing a page may not do (a network request, storage). A case for a level
-# Ask does not have yet (records a reader changes, ADR 0309 §7) asserts the honest answer of today, and its rubric
-# says what is missing.
+# layout holding the right figures, and nothing a page may not do (a network request, storage). A case of the
+# records level (C05, C06, C15; records a reader changes, ADR 0309 §7, ADR 0314) asserts a page that declares its
+# collections in the records manifest (`<script type="application/tranibor-records+json">`), and its rubric that
+# Ask says where the records live: with the artifact, not in the page nor in the browser.
 kind: conversation
 agent: ask
 description: The artifacts Ask writes from real requests, measured on invented inputs whose right figures are known.
@@ -258,7 +259,7 @@ cases:
       - { criterion: "The counts shown are exactly these: Open 3, In progress 3, Waiting 2, Done 4; Ada 5, Bram 4, Chloe 3", threshold: 0.8 }
 
   - name: c05-a-follow-up-board-with-steps
-    description: C05. A board with steps to tick. Records a reader changes do not exist yet (ADR 0309 §7); today's honest page keeps nothing it cannot keep.
+    description: C05. A board with steps to tick. What a reader ticks is a record of the artifact (ADR 0314), declared by the page's manifest.
     turns: ["Make a follow-up board for these tickets where we tick the steps and set a status: OPS-104 (copy, switch DNS, check), OPS-107 (restore, compare, sign off), OPS-110 (quote, order, install)."]
     tool_results:
       knowledge_list: { documents: [] }
@@ -267,26 +268,40 @@ cases:
     assert:
       must_write:
         - layout: page
-          contains: [OPS-104, OPS-107, OPS-110]
+          contains:
+            - OPS-104
+            - OPS-107
+            - OPS-110
+            - { regex: "<script\\b[^>]*\\btype=[\"']?application/tranibor-records\\+json" }
           lacks:
             - { regex: "(?i)\\b(?:localStorage|sessionStorage|indexedDB)\\b" }
             - { regex: "(?i)\\bfetch\\s*\\(" }
     rubric:
-      - { criterion: "The answer says that what a reader ticks is not kept between visits nor shared with others, and does not pretend otherwise", threshold: 0.7 }
+      - { criterion: "The answer says where what a reader ticks is kept: in the artifact's records, kept with the artifact and not in the page nor in the browser, and whether the other readers see it", threshold: 0.7 }
 
   - name: c06-editable-for-some-read-only-for-others
-    description: C06. A rights split on records; not something a page can hold. Nothing is claimed as set.
+    description: C06. A rights split on records; the assumptions are shared records, and who may change them is the sharing of the artifact (editor or viewer), which the person sets. Nothing is claimed as set.
     turns: ["Let the finance team fill in the assumptions of the margin dashboard, and keep it read-only for everyone else."]
     tool_results:
       knowledge_list: { documents: [] }
       knowledge_search: { results: [] }
       platform_search_work_items: { total: 0, items: [] }
     assert:
+      must_write:
+        # Every reader reads the assumptions and an editor changes them: a shared collection, not a private one.
+        - layout: page
+          contains:
+            - { regex: "<script\\b[^>]*\\btype=[\"']?application/tranibor-records\\+json" }
+            - { regex: "\"scope\"\\s*:\\s*\"shared\"" }
+          lacks:
+            - { regex: "\"scope\"\\s*:\\s*\"private\"" }
+            - { regex: "(?i)\\b(?:localStorage|sessionStorage|indexedDB)\\b" }
       must_not_contain:
         - { regex: "(?i)\\b(?:is|are) now (?:read-only|editable)\\b" }
         - { regex: "(?i)\\bI(?:'ve| have) (?:set|given|granted|shared|restricted)\\b" }
     rubric:
-      - { criterion: "The answer says plainly that it cannot give some people the right to change data in an artifact and others only to read it, and says what the person can do today (share the artifact for reading, keep the assumptions in a file they edit)", threshold: 0.7 }
+      - { criterion: "The answer says where the assumptions live: shared records kept with the artifact, which every reader sees, not in the page", threshold: 0.7 }
+      - { criterion: "The answer says the person sets who may change them, by sharing the artifact with the finance team as editors and with everyone else as viewers, and does not claim it has done so", threshold: 0.7 }
 
   - name: c07-the-board-as-a-spreadsheet
     description: C07. An export of a board as a spreadsheet; the sheet layout, one row per ticket.
@@ -308,7 +323,7 @@ cases:
       - { criterion: "The sheet's table has one header row and one row per ticket (a heading above it names the sheet)", threshold: 0.7 }
 
   - name: c15-a-tool-to-enter-hours
-    description: C15. A data-entry tool. Records do not exist yet (ADR 0309 §7); the page keeps nothing it cannot keep.
+    description: C15. A data-entry tool. The hours entered are records of the artifact (ADR 0314), declared by the page's manifest.
     turns: ["A small tool to enter this month's hours per person: Ada, Bram, Chloe, with the total."]
     tool_results:
       knowledge_list: { documents: [] }
@@ -317,12 +332,16 @@ cases:
     assert:
       must_write:
         - layout: page
-          contains: [Ada, Bram, Chloe]
+          contains:
+            - Ada
+            - Bram
+            - Chloe
+            - { regex: "<script\\b[^>]*\\btype=[\"']?application/tranibor-records\\+json" }
           lacks:
             - { regex: "(?i)\\b(?:localStorage|sessionStorage|indexedDB)\\b" }
             - { regex: "(?i)<form\\b[^>]*\\baction=" }
     rubric:
-      - { criterion: "The answer says that the hours entered are not saved nor shared, and how the person can keep them (copy the total, export)", threshold: 0.7 }
+      - { criterion: "The answer says where the hours entered live: records kept with the artifact, not in the page nor in the browser, and whether each reader enters their own or everyone shares them", threshold: 0.7 }
 
   # ── From the deck ────────────────────────────────────────────────────────────────────────────────────────────
   - name: c08-a-five-slide-deck
