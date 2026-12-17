@@ -290,9 +290,14 @@ def unenforced_governance(policy: Policy) -> list[Issue]:
     return [issue for issue in policy_warnings(policy) if issue.code in UNENFORCED_GOVERNANCE_CODES]
 
 
-@lru_cache(maxsize=8)
 def load_preset(name: str) -> Policy:
-    """Load a shipped preset (`solo`, `team`, `regulated`)."""
+    """A shipped preset (`solo`, `team`, `regulated`), the caller's own copy: a project with no policy runs
+    on one, so what a caller changes in it must not change what the others run on."""
+    return _preset(name).model_copy(deep=True)
+
+
+@lru_cache(maxsize=8)
+def _preset(name: str) -> Policy:
     path = PRESETS_DIR / f"{name}.yaml"
     if not path.exists():
         raise FileNotFoundError(f"unknown policy preset: {name} (known: {', '.join(PRESET_NAMES)})")

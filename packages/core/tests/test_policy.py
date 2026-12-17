@@ -207,6 +207,14 @@ def test_train_config() -> None:
     assert e.train("unknown") is None
 
 
+def test_what_a_caller_changes_in_a_preset_changes_no_other_caller_s() -> None:
+    mine = load_preset("solo")
+    mine.sandbox.llm_security_analyzer = False
+    mine.sandbox.network.allow_domains.append("made-up.example")
+    assert load_preset("solo").sandbox.llm_security_analyzer is True
+    assert "made-up.example" not in load_preset("solo").sandbox.network.allow_domains
+
+
 def test_engine_for_accepts_preset_yaml_and_object() -> None:
     assert engine_for("preset:team").policy.metadata.name == "team"
     assert engine_for(preset_yaml("solo")).policy.metadata.name == "solo"
