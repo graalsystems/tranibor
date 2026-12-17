@@ -4,7 +4,8 @@
 - **`apply_listing`** is the one place a listing changes the operations: a new tool is born closed, a tool
   whose definition drifted closes and its new definition is held for a person, a tool no longer listed goes,
   unless the listing was made as a person (ADR 0288) and the person did not ask for it to go
-  (`remove_unlisted`, ADR 0288 §4). The route `POST …/connectors/{name}/discover` and the schedule both call it.
+  (`remove_unlisted`, ADR 0288 §4). The route `POST …/connectors/{name}/discover` and the schedule both
+  call it.
 - **`tell_the_drift`** audits each drift `org.connector.drift` with the parts that changed, and writes an
   inbox item of kind `tool_drifted` to the responsible person (ADR 0252) and to each administrator of the
   organisation, on every agent one of whose versions grants the operation (ADR 0254 §5).
