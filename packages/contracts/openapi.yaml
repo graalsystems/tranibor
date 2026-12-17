@@ -15877,12 +15877,13 @@ components:
         items: { type: array, items: { $ref: "#/components/schemas/ConversationFile" } }
     ConversationJobCreate:
       type: object
-      description: "The Research switch (S63-77, ADR 0239)."
+      description: "The Research switch (S63-77, ADR 0239), or a make (S97-08, ADR 0309 §5): a make runs `script`, required for it, on the discussion's files."
       required: [question]
       properties:
-        task: { type: string, enum: [research], default: research }
+        task: { type: string, enum: [research, make], default: research }
         question: { type: string, minLength: 1, maxLength: 2000 }
         check_plan: { type: boolean, default: false }
+        script: { type: string, maxLength: 60000 }
     ConversationJobCounts:
       type: object
       required: [steps, sources_read, searches]

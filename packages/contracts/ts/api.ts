@@ -6376,11 +6376,12 @@ export type ConversationFileList = {
   items: Array<ConversationFile>;
 };
 
-/** The Research switch (S63-77, ADR 0239). */
+/** The Research switch (S63-77, ADR 0239), or a make (S97-08, ADR 0309 §5): a make runs `script`, required for it, on the discussion's files. */
 export type ConversationJobCreate = {
-  task?: "research";
+  task?: "research" | "make";
   question: string;
   check_plan?: boolean;
+  script?: string;
 };
 
 export type ConversationJobCounts = {
