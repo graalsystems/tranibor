@@ -127,6 +127,14 @@ async def _delete_artifacts(
     return int(done.rowcount or 0)  # type: ignore[attr-defined]
 
 
+async def erase_work_item_artifacts(
+    session: AsyncSession, item_ids: list[str], principal: Principal | None = None, *, why: str
+) -> int:
+    """The outputs of these work items and every copy people made of them, bytes first, all or nothing: what
+    a project's erasure calls before its rows go (ADR 0313). How many of the work items' own rows went."""
+    return await _delete_artifacts(session, item_ids, principal, why=why)
+
+
 # -- by user -----------------------------------------------------------------------------------------------
 
 

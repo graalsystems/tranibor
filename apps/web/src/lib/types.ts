@@ -217,6 +217,7 @@ export type {
   ContextBreakdown,
   RunContext,
   Effort,
+  ProjectErasure,
 } from "@tranibor/contracts/api";
 
 import type { Operations } from "@tranibor/contracts/api";

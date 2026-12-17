@@ -13,7 +13,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/projects", useRouter: (
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme", me: null }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
-  return { ...real, api: { ...real.api, allProjects: vi.fn(), suspendProject: vi.fn(), deleteProject: vi.fn() } };
+  return { ...real, api: { ...real.api, allProjects: vi.fn(), suspendProject: vi.fn(), deleteProject: vi.fn(), eraseProject: vi.fn() } };
 });
 
 const project = (slug: string, over: Partial<ProjectDto> = {}): ProjectDto =>
@@ -36,6 +36,7 @@ beforeEach(() => {
   ]);
   vi.mocked(api.suspendProject).mockReset();
   vi.mocked(api.deleteProject).mockReset();
+  vi.mocked(api.eraseProject).mockReset();
 });
 
 describe("the projects list (ADR 0265)", () => {
@@ -90,6 +91,30 @@ describe("the projects list (ADR 0265)", () => {
     const outcome = await screen.findByTestId("projects-bulk-outcome");
     expect(outcome).toHaveTextContent("Done for 1.");
     expect(outcome).toHaveTextContent("old: not a project admin");
+  });
+});
+
+describe("deleting for good (ADR 0313)", () => {
+  it("is offered for archived projects only, and waits for the word typed out", async () => {
+    vi.mocked(api.allProjects).mockResolvedValue([project("billing"), project("probe", { status: "archived" })]);
+    vi.mocked(api.eraseProject).mockResolvedValue({ slug: "probe" } as never);
+    page();
+    await screen.findByTestId("project-billing");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Show archived (1)" }));
+    tick("billing");
+    tick("probe");
+    expect(screen.getByRole("button", { name: "Delete for good" })).toBeDisabled();
+    tick("billing");
+    fireEvent.click(screen.getByRole("button", { name: "Delete for good" }));
+    expect(await screen.findByText(/Delete 1 archived project\(s\) for good: probe\?/)).toBeInTheDocument();
+    const field = screen.getByLabelText(/^Type delete to confirm/);
+    const confirm = () => screen.getAllByRole("button", { name: "Delete for good" }).at(-1)!;
+    fireEvent.change(field, { target: { value: "probe" } });
+    expect(confirm()).toBeDisabled();
+    fireEvent.change(field, { target: { value: "delete" } });
+    fireEvent.click(confirm());
+    await waitFor(() => expect(api.eraseProject).toHaveBeenCalledWith("probe", "probe"));
+    expect(api.eraseProject).toHaveBeenCalledTimes(1);
   });
 });
 

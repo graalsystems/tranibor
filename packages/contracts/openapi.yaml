@@ -601,6 +601,32 @@ paths:
       tags: [projects]
       operationId: suspendProject
       responses: { "200": { description: Suspended, content: { application/json: { schema: { $ref: "#/components/schemas/Project" } } } } }
+  /projects/{id}/erase:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [projects]
+      operationId: eraseProject
+      description: |
+        Erases an archived project for good (ADR 0313). `deleteProject` archives; this removes. Only the
+        organisation administrator (`project:delete`), signed in less than 15 minutes ago (401
+        `step_up_required` otherwise), with `confirm` repeating the project's slug (422 otherwise). A project that
+        is not archived answers 409, a personal space 422. What runs is cancelled, the files of the work items'
+        outputs and every copy people made of them are deleted before any row (502 if the object store refuses,
+        and nothing is erased), then the project's rows go with it. Its cost lines are kept as the organisation's
+        own. Grants, sealed secrets, budget alerts, reach lists and lent accounts that named it are cleared, and
+        the event rules that started its work are disabled. The slug is never given to a project again
+        (`createProject` answers 409). What provisioning created outside the platform is not touched: the answer
+        lists it. Audited as `project.erase`, with the counts.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ProjectEraseRequest" } } }
+      responses:
+        "200": { description: Erased, content: { application/json: { schema: { $ref: "#/components/schemas/ProjectErasure" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /projects/{id}/demo-history:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     post:
@@ -19012,6 +19038,26 @@ components:
         findings: { type: integer }
         pending: { type: integer, description: "Requests that wait for a person (`pending`)." }
         actions: { type: integer, description: "Governed actions its transitions proposed (`actions`), pending or done." }
+    ProjectEraseRequest:
+      type: object
+      required: [confirm]
+      properties:
+        confirm: { type: string, description: "The project's slug, repeated." }
+    ProjectErasure:
+      type: object
+      description: What erasing a project removed, in numbers, and what it left outside the platform (ADR 0313).
+      required: [slug, work_items, runs, artifacts, cost_lines_kept, secrets, knowledge_grants, artifact_shares, event_rules_disabled, left_in_place]
+      properties:
+        slug: { type: string }
+        work_items: { type: integer }
+        runs: { type: integer }
+        artifacts: { type: integer, description: "The work items' own outputs whose files went; the copies people made went too." }
+        cost_lines_kept: { type: integer, description: "Cost lines kept as the organisation's own." }
+        secrets: { type: integer, description: "Sealed values named `project/<slug>/…`." }
+        knowledge_grants: { type: integer }
+        artifact_shares: { type: integer }
+        event_rules_disabled: { type: integer }
+        left_in_place: { type: array, items: { type: string }, description: "What provisioning created outside the platform and nothing erased." }
     DemoHistoryRemoval:
       type: object
       description: What removing a project's imported demonstration history deleted (ADR 0216); all zero when nothing was imported.

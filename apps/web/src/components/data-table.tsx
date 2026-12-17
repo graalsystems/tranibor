@@ -57,7 +57,13 @@ export interface BulkAction<T> {
   /** The label of that button: the verb, or the verb said of these rows. Defaults to `label` when it is text. */
   confirmLabel?: string | ((rows: T[]) => string);
   /** A reason the confirmation asks for (stopping work, ADR 0142 §3), handed to `run`. */
-  reason?: { label: string; required?: boolean; maxLength?: number };
+  reason?: {
+    label: string;
+    required?: boolean;
+    maxLength?: number;
+    /** What the field accepts (a word typed out to confirm): the gesture waits for it. */
+    accepts?: (text: string) => boolean;
+  };
 }
 
 export interface DataTableProps<T> {

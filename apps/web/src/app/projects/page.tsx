@@ -77,6 +77,25 @@ export default function ProjectsPage() {
         settle(await onEach(rows, (p) => p.slug, (p) => api.deleteProject(p.slug))),
       disabled: (rows) => rows.some((p) => p.status === "archived"),
     },
+    {
+      // ADR 0313: archived projects only, a word typed out; each answer is the project's own (`onEach`).
+      key: "erase",
+      label: t("project.danger.erase"),
+      tone: "danger",
+      confirm: (rows) =>
+        t("shell.home.eraseQuestion", { n: rows.length, names: names(rows) }),
+      reason: {
+        label: t("shell.home.eraseType", { word: t("shell.home.eraseWord") }),
+        required: true,
+        accepts: (typed) =>
+          typed.trim().toLowerCase() === t("shell.home.eraseWord"),
+      },
+      run: async (rows) =>
+        settle(
+          await onEach(rows, (p) => p.slug, (p) => api.eraseProject(p.slug, p.slug)),
+        ),
+      disabled: (rows) => rows.some((p) => p.status !== "archived"),
+    },
   ];
 
   const columns: DataColumn<ProjectDto>[] = [

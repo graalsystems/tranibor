@@ -337,6 +337,10 @@ export const shell: Record<keyof typeof english, string> = {
     "Suspendre {n} projet(s) : {names} ? Les exécutions en cours se terminent ; aucune nouvelle ne démarre, et rien n'est supprimé.", // lang: fr-ok
   "shell.home.archiveQuestion":
     "Archiver {n} projet(s) : {names} ? Leur travail s'arrête et ils quittent les listes de projets. Ce n'est pas annulable depuis la console.", // lang: fr-ok
+  "shell.home.eraseQuestion":
+    "Supprimer définitivement {n} projet(s) archivé(s) : {names} ? Leurs dossiers, exécutions, livrables, réglages et secrets disparaissent ; leurs dépenses restent dans celles de l'organisation. C'est irréversible.", // lang: fr-ok
+  "shell.home.eraseType": "Tapez {word} pour confirmer", // lang: fr-ok
+  "shell.home.eraseWord": "supprimer", // lang: fr-ok
   "shell.inboxPage.project": "Projet", // lang: fr-ok
   "shell.inboxPage.allProjects": "Tous les projets", // lang: fr-ok
   "shell.activityPage.title": "Activité", // lang: fr-ok

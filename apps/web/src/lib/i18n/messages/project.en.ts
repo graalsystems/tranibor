@@ -492,7 +492,7 @@ export const project = {
   "project.danger.title": "Danger zone",
   "project.danger.lead":
     "Gestures that stop the project's work. Each one asks for a confirmation first.",
-  "project.danger.card": "Suspend and archive",
+  "project.danger.card": "Suspend, archive, delete",
   "project.danger.suspend": "Suspend",
   "project.danger.suspendExplained":
     "— no new run starts and nothing is deleted; the project stays readable.",
@@ -507,6 +507,14 @@ export const project = {
   "project.danger.archiveConfirm": "Archive the project",
   "project.danger.archiveQuestion":
     "Archive {slug}? Its work stops and it leaves the project lists.",
+  "project.danger.erase": "Delete for good",
+  "project.danger.eraseExplained":
+    "— an archived project only: its work items, runs, files and settings are deleted; its spend stays in the organisation's; its identifier is never given again. Nothing brings it back.",
+  "project.danger.eraseConfirm": "Delete the project for good",
+  "project.danger.eraseQuestion":
+    "Delete {slug} for good? Its work items, runs, outputs and every copy people made of them, its settings and secrets go. This cannot be undone.",
+  "project.danger.eraseType": "Type {slug} to confirm",
+  "project.danger.erasedLeft": "Erased. Left outside the platform, for whoever runs it: {left}",
   "project.people.title": "People",
   "project.people.lead":
     "The people and the identity-provider groups the workflows ask for. They are managed in Members; nothing is duplicated here.",
