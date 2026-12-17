@@ -20,6 +20,7 @@ export const RECORD_REFUSALS = [
   "too_many_records",
   "too_many_writes",
   "stale_version",
+  "records_off",
 ] as const;
 export type RecordRefusal = (typeof RECORD_REFUSALS)[number];
 

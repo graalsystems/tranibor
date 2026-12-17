@@ -810,16 +810,58 @@ async def test_write_revision_refuses_a_page_whose_manifest_it_cannot_read(
 
 def test_the_tool_names_the_libraries_a_page_may_load_and_no_other() -> None:
     from tranibor_api.content import libraries
-    from tranibor_api.services.conversation_documents import WRITE_TOOL
+    from tranibor_api.services.conversation_documents import WRITE_TOOL, WRITE_TOOL_WITH_RECORDS
 
-    named = set(re.findall(r"/libs/[a-z0-9._-]+?\.js", WRITE_TOOL.description))
     scripts = [library for library in libraries.load().values() if library.is_script]
-    # The records library is served and not told of yet: a page needs a manifest the model is not taught
-    # to write before S97-09h (ADR 0314).
-    told = [library for library in scripts if library.name != libraries.RECORDS]
-    assert named == {f"/libs/{library.file}" for library in told}
-    assert not any(library.file in WRITE_TOOL.description for library in scripts if library not in told)
-    assert "woff2" not in WRITE_TOOL.description, "a font is the stylesheet's, not the model's"
+    firsts = {library.name: library for library in reversed(scripts)}
+    for tool, records in ((WRITE_TOOL, False), (WRITE_TOOL_WITH_RECORDS, True)):
+        named = set(re.findall(r"/libs/[a-z0-9._-]+?\.js", tool.description))
+        # Where records are off, a page that loads the records library reaches nothing: it is not told of.
+        told = [library for library in firsts.values() if records or library.name != libraries.RECORDS]
+        assert named == {f"/libs/{library.file}" for library in told}, records
+        assert not any(library.file in tool.description for library in scripts if library not in told)
+        assert "woff2" not in tool.description, "a font is the stylesheet's, not the model's"
+
+
+def test_where_records_are_on_write_artifact_teaches_the_manifest_and_the_library_and_otherwise_nothing() -> (
+    None
+):
+    """S97-09j (ADR 0314 §1, §4 and §6): the page library, its calls, and the manifest with its closed subset,
+    in `write_artifact`'s description where the organisation turned records on; not a word of records where
+    it did not, so that a page written there never declares any."""
+    from tranibor_api.content import libraries
+    from tranibor_api.services import conversation_documents
+    from tranibor_core.artifact_records import MANIFEST_TYPE, read_manifest
+
+    told = conversation_documents.WRITE_TOOL_WITH_RECORDS.description
+    (first, *_) = [file for file, library in libraries.load().items() if library.name == libraries.RECORDS]
+    assert f"load /libs/{first}:" in told
+    for call in (
+        "await Records.ready",
+        "Records.available()",
+        "can('write',c)",
+        "list(c)",
+        "get(c,id)",
+        "put(c,id,data,version)",
+        "delete(c,id,version)",
+    ):
+        assert call in told, call
+    example = re.search(rf'<script type="{re.escape(MANIFEST_TYPE)}">(.+?)</script>', told)
+    assert example is not None, "the manifest's element, as a page writes it"
+    assert read_manifest(json.loads(example.group(1))).collections[0].name == "steps", "a manifest it reads"
+    for word in ("shared", "private", "50 properties", '"format":"date"', "required", "maxLength", "minimum"):
+        assert word in told, word
+    assert "with the artifact" in told
+
+    off = conversation_documents.WRITE_TOOL.description
+    assert "record" not in off.lower() and MANIFEST_TYPE not in off, "nothing of records where they are off"
+    assert conversation_documents.TOOLS[conversation_documents.WRITE_ARTIFACT] is (
+        conversation_documents.WRITE_TOOL_WITH_RECORDS
+    )
+    assert conversation_documents.TOOLS_WITHOUT_RECORDS == {
+        "write_artifact": conversation_documents.WRITE_TOOL,
+        "edit_artifact": conversation_documents.EDIT_TOOL,
+    }
 
 
 def test_the_tool_names_the_current_kit_and_the_classes_of_the_stylesheet() -> None:
@@ -851,17 +893,30 @@ def test_the_two_definitions_stay_short() -> None:
     `tranibor_ask_tool_definition_tokens` measures a connector's (`characters / 4` of the definition as the
     model reads it), and held under a ceiling. Raising it is a decision: say the new figure in the PR (380
     until S95-15 added the page and the diagram, 470 until S95-19 named the organisation's colours, 560 until
-    two stories raised it apart: S97-03 named the page kit and the design system's classes, 555 measured before
-    it and 607 after, ceiling 610; S97-09f added `write_records`, 262 of them, which teaches the records manifest
-    and is offered only where `artifacts.records` is on, ceiling 820 without the kit; 870 when S97-09j joined
-    the two, 869 measured)."""
-    from tranibor_api.services.conversation_documents import TOOLS
+    two stories raised it apart: S97-03 named the page kit and the design system's classes, 555 measured
+    before it and 607 after, ceiling 610; S97-09f added `write_records`, 262 of them, which taught the records
+    manifest, ceiling 820 without the kit; 870 when S97-09j joined the two, 869 measured; 960 when S97-09j
+    moved the manifest into `write_artifact` and named the page library and its calls there, 958 measured).
 
-    characters = sum(
-        len(json.dumps({"name": tool.name, "description": tool.description, "parameters": tool.parameters}))
-        for tool in TOOLS.values()
-    )
-    assert characters // 4 <= 870, characters // 4
+    Measured where the organisation turned records on, the largest offer (`TOOLS`). Where they are off
+    (`TOOLS_WITHOUT_RECORDS`, every organisation's default) the offer is S97-03's and stays under its 610."""
+    from tranibor_api.services.conversation_documents import TOOLS, TOOLS_WITHOUT_RECORDS
+
+    def size(offer: dict[str, Any]) -> int:
+        return (
+            sum(
+                len(
+                    json.dumps(
+                        {"name": tool.name, "description": tool.description, "parameters": tool.parameters}
+                    )
+                )
+                for tool in offer.values()
+            )
+            // 4
+        )
+
+    assert size(TOOLS) <= 960, size(TOOLS)
+    assert size(TOOLS_WITHOUT_RECORDS) <= 610, size(TOOLS_WITHOUT_RECORDS)
 
 
 async def test_the_tools_write_a_shared_artifact_and_publish_nothing(

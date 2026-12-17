@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // @vitest-environment node
-import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ArtifactRecordRefused } from "@tranibor/contracts/api";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
+import type { RecordRefusal } from "@/lib/artifact-records";
 
 /**
  * The console's client of an artifact's records (S97-09b, ADR 0314 §5): each route's path, verb and body, the version a
@@ -24,6 +26,12 @@ describe("the client of an artifact's records", () => {
     expect(listed.role).toBe("viewer");
     const [url, init] = fetched.mock.calls[0]!;
     expect([init?.method ?? "GET", url]).toEqual(["GET", "/api/v1/artifacts/h%201/records/steps?cursor=c2&limit=20"]);
+  });
+
+  it("names every code of the contract's refusal, `records_off` among them (S97-09j)", async () => {
+    expectTypeOf<RecordRefusal>().toEqualTypeOf<NonNullable<ArtifactRecordRefused["code"]>>();
+    const { RECORD_REFUSALS } = await import("@/lib/artifact-records");
+    expect(RECORD_REFUSALS).toContain("records_off");
   });
 
   it("reads one record, and writes it at the version it read", async () => {

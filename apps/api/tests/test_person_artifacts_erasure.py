@@ -35,6 +35,7 @@ from tranibor_core import utcnow
 
 from .conftest import without_postgres
 from .kits import conversations
+from .kits.artifact_records import records_turned
 from .kits.assistant_data import (
     Refusing,
     _conversation,
@@ -323,6 +324,7 @@ async def _records_erased_with_their_reader(client: AsyncClient, enter: Enter, s
     from tranibor_api.services import artifact_records
 
     artifact_records.WRITES._windows.clear()
+    await records_turned()
     installation = await _assistant(client)
     colleague = await enter(COLLEAGUE, org_role="contributor")
     me, them = await _user_id(ADMIN), await _user_id(COLLEAGUE)

@@ -36,6 +36,7 @@ from .kits.artifact_pages import (
     ask_item,
     pages_run,
 )
+from .kits.artifact_records import records_turned as records_run
 from .kits.artifacts import _work_item
 from .kits.person_artifacts import _write
 from .test_artifact_pages import _of
@@ -63,20 +64,6 @@ def board(*collections: dict[str, Any]) -> bytes:
         "<!doctype html><title>Board</title>"
         f'<script type="application/tranibor-records+json">{manifest}</script><p>MARMOTFALCON</p>'
     ).encode()
-
-
-async def records_run(value: object = "on") -> None:
-    """The organisation's `artifacts.records`, as stored; `None` removes it (the default, `off`)."""
-    from sqlalchemy import select
-    from tranibor_api.db.models import Organization
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs="*") as session:
-        organisation = (
-            await session.execute(select(Organization).where(Organization.slug == "northwind"))
-        ).scalar_one()
-        settings = {k: v for k, v in (organisation.settings or {}).items() if k != "artifacts.records"}
-        organisation.settings = settings if value is None else {**settings, "artifacts.records": value}
 
 
 async def openings() -> list[tuple[str, int]]:

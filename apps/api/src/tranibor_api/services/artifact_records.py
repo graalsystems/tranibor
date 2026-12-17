@@ -29,6 +29,11 @@ private collection counts each reader's own), `MAX_RECORD_BYTES` a record, as ca
 `WRITES_PER_MINUTE` writes and deletes per reader and artifact, on each replica and in memory as the
 platform's other limits are (`rate_limit.py`).
 
+**Written only where records are on** (S97-09j). `put_record` and `delete_record` refuse with 403
+`records_off` while the organisation's `artifacts.records` is not `on`, whoever calls them: the console's
+relay, a person's own client, `write_records`. Reading and the export do not ask, so that what was kept stays
+readable, and can be taken away, once the setting is turned off.
+
 **Audited.** `artifact.record.write` and `artifact.record.delete`: who (the audit row's actor), which head,
 collection, scope and record, and its version; never the data.
 
@@ -106,6 +111,7 @@ RECORD_TOO_LARGE: Final = "record_too_large"
 TOO_MANY_RECORDS: Final = "too_many_records"
 TOO_MANY_WRITES: Final = "too_many_writes"
 STALE_VERSION: Final = "stale_version"
+RECORDS_OFF: Final = "records_off"
 
 #: A manifest by the digest of the revision it was read from: a revision never changes (ADR 0049 §6), so
 # neither : does what it declares. Bounded; the least recently read goes first.
@@ -422,6 +428,22 @@ def _admitted(principal: Principal, head_id: str) -> None:
         )
 
 
+async def _records_on(session: AsyncSession, asked: _Asked) -> None:
+    """A write while the organisation's `artifacts.records` is off is refused (403 `records_off`, S97-09j):
+    the channel is closed then, and a person's own client, which reaches these routes without a page, is
+    refused the same. Reading and the export stay open, so that what was kept can still be read and taken
+    away once the setting is off."""
+    organisation = await session.get(Organization, asked.opened.head.org_id)
+    if not records_enabled_of(organisation.settings if organisation is not None else None):
+        raise ApiError(
+            http.HTTP_403_FORBIDDEN,
+            "Records are off",
+            "this organisation has not turned an artifact's records on, so they are read and exported but "
+            "not written: its administrator turns them on in the console's artifact settings",
+            extra={"code": RECORDS_OFF},
+        )
+
+
 def _may_write(asked: _Asked, scope: str) -> None:
     if not asked.rights.writes(scope):
         raise ApiError(
@@ -502,13 +524,14 @@ async def put_record(
     """Writes one record of a collection the caller's revision declares: creates it when `version` is none (or
     0), or replaces the one at `version`. The record, and whether this call created it.
 
-    Refused, in this order: 404 (the artifact, then the collection), 422 `record_id`, 403 `read_only`, 429
-    `too_many_writes`, 422 `record_invalid`, 413 `record_too_large`, 409 `stale_version`, 409
-    `too_many_records`."""
+    Refused, in this order: 404 (the artifact, then the collection), 422 `record_id`, 403 `records_off`
+    (the organisation's `artifacts.records` is not `on`), 403 `read_only`, 429 `too_many_writes`, 422
+    `record_invalid`, 413 `record_too_large`, 409 `stale_version`, 409 `too_many_records`."""
     _checked_id(record_id)
     asked = await _asked(session, store, principal, head_id, collection, declared_only=True)
     declared = asked.declared
     assert declared is not None  # declared_only
+    await _records_on(session, asked)
     _may_write(asked, declared.scope)
     _admitted(principal, head_id)
     _checked_data(declared, data)
@@ -596,9 +619,11 @@ async def delete_record(
     version: int,
 ) -> None:
     """Deletes one record the caller reads and may write, at the `version` they read (409 `stale_version`
-    otherwise). The owner also deletes from a collection the manifest no longer declares."""
+    otherwise). The owner also deletes from a collection the manifest no longer declares. Refused with 403
+    `records_off` while the organisation's `artifacts.records` is not `on`, as a write is."""
     _checked_id(record_id)
     asked = await _asked(session, store, principal, head_id, collection, declared_only=False)
+    await _records_on(session, asked)
     row = await _one(session, asked, principal, collection, record_id)
     if row is None:
         raise not_found("Record", record_id)

@@ -7,7 +7,9 @@ Through `/artifacts/{id}/records/{collection}[/{record}]`: the owner and a reade
 each reads and writes only their own private ones; a reader writes no shared record; everyone else is answered
 404, as for an artifact that does not exist. Each write is checked against the manifest of the caller's
 revision, names the version it read, stays within the limits, and leaves an audit row that holds no data. A
-record goes with its head, and a private one with its reader's membership.
+record goes with its head, and a private one with its reader's membership. Records are written only where
+the organisation turned `artifacts.records` on, and read and exported whatever it says (S97-09j): `_board`
+turns it on, as its administrator does.
 
 The whole module runs a second time on PostgreSQL under row-level security
 (`TRANIBOR_TEST_SUITE_ON_POSTGRES=1`); `test_artifact_records_postgres.py` proves the policies on their own.
@@ -25,6 +27,7 @@ from sqlalchemy import select
 from tranibor_adapters.fakes import FakeObjectStore
 
 from . import test_person_artifacts_sharing as sharing
+from .kits.artifact_records import records_turned
 from .kits.person_artifacts import _rows, _write
 from .test_person_artifacts_sharing import (
     OTHER,
@@ -80,7 +83,9 @@ def fresh_windows() -> Iterator[None]:
 
 
 async def _board(store: FakeObjectStore, *collections: dict[str, Any], marker: str = "Board") -> str:
-    """The owner's page `board`, written as the assistant's tools write it; its head's id."""
+    """The owner's page `board`, written as the assistant's tools write it, in an organisation that turned
+    records on; its head's id."""
+    await records_turned()
     head, _ = await _write(
         store,
         OWNER,
@@ -446,6 +451,51 @@ async def test_a_membership_that_ends_takes_its_private_records_and_its_name_off
     (kept,) = [row for row in rows if row.record_id == "s1"]
     assert kept.updated_by.startswith("former-reader:") and reader_id not in kept.updated_by
     assert (await other.get(_records(head, "notes", "n1"))).json()["data"] == {"text": "the other's"}
+
+
+async def test_records_are_written_only_where_the_organisation_turned_them_on_and_read_whatever_it_says(
+    client: AsyncClient, admin: str, enter: Enter, store: FakeObjectStore
+) -> None:
+    """S97-09j (ADR 0314 §6, defence in depth): with `artifacts.records` off, the console hands a page no
+    channel (S97-09e), and the routes refuse a write and a delete themselves, to the owner and to a reader,
+    with 403 `records_off` and a sentence, whoever's client asks: nothing changes and nothing is audited.
+    Listing a collection, reading a record and exporting stay open, so that the owner reads and takes away
+    what was kept. Removed (the default) is off; on again, the records are written."""
+    owner, reader, head = await _scene(client, enter, store)
+    assert (await _put(owner, head, "steps", "s1", {"label": "kept"})).status_code == 201
+    assert (await _put(reader, head, "notes", "n1", {"text": "the reader's"})).status_code == 201
+    audited = len(await _audited("artifact.record.write", "artifact.record.delete"))
+
+    for value in ("off", None):
+        await records_turned(value)
+        for person, collection, record in (
+            (owner, "steps", "s1"),
+            (owner, "steps", "s2"),
+            (reader, "notes", "n1"),
+        ):
+            for refused in (
+                await _put(person, head, collection, record, {"label": "x", "text": "x"}, version=1),
+                await _put(person, head, collection, "new", {"label": "x", "text": "x"}),
+                await person.delete(_records(head, collection, record), params={"version": 1}),
+            ):
+                assert refused.status_code == 403, refused.text
+                body = refused.json()
+                assert body["code"] == "records_off", body
+                assert body["detail"].startswith("this organisation has not turned an artifact's records on")
+        assert await _ids(owner, head, "steps") == ["s1"]
+        assert (await owner.get(_records(head, "steps", "s1"))).json()["data"] == {"label": "kept"}
+        assert (await reader.get(_records(head, "notes", "n1"))).json()["data"] == {"text": "the reader's"}
+        exported = await owner.get(f"{API}/artifacts/{head}/record-exports/steps", params={"format": "csv"})
+        assert exported.status_code == 200 and "kept" in exported.text, exported.text
+    assert len(await _audited("artifact.record.write", "artifact.record.delete")) == audited
+    # Someone who does not read the artifact is still answered 404 first: the setting says nothing of it.
+    assert (
+        await _put(await enter(STRANGER), head, "steps", "s1", {"label": "x"}, version=1)
+    ).status_code == 404
+
+    await records_turned("on")
+    assert (await _put(owner, head, "steps", "s1", {"label": "changed"}, version=1)).status_code == 200
+    assert (await reader.delete(_records(head, "notes", "n1"), params={"version": 1})).status_code == 204
 
 
 async def test_the_records_go_with_their_head(

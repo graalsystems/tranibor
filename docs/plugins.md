@@ -672,7 +672,9 @@ A case need not script the document tools: when `tool_results` does not name the
 platform does (`Wrote …`, `Edited …`, or `not created:` / `not edited:` / `not written:` with the reason) and
 keeps the artifacts in the journal; `write_records` (S97-09f, ADR 0314 §7) is checked against the manifest of the
 page the case wrote, its collection and each record's schema, and changes no artifact. The model is offered the
-chat's own definition of the three tools. `tranibor plugin validate` holds
+chat's own definition of the three tools, as in an organisation that turned `artifacts.records` on (a case states
+no organisation): there `write_artifact` also teaches the records manifest and the page library. `tranibor plugin
+validate` holds
 the file to the schema and refuses a suite for another agent than the assistant's, a duplicate case name, and a
 tool (in an assertion, a condition or `tool_results`) that is not a `<need>__<operation>` of the assistant's
 tools, a tool its launches give it, one the platform offers to every conversation, or `write_artifact`,

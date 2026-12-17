@@ -26,3 +26,25 @@ def test_a_suite_names_the_document_tools_the_chat_offers_and_plays_them_with_th
     suite = {"cases": [{"name": "c", "turns": ["a deck"], "assert": {"must_write": [{"layout": "slides"}]}}]}
     offered = {tool.name: tool for tool in suite_tools(suite)}
     assert offered == dict(conversation_documents.TOOLS)
+
+
+def test_a_played_suite_is_an_organisation_that_turned_records_on_so_c05_c06_and_c15_get_the_library() -> (
+    None
+):
+    """S97-09j: a case cannot state an organisation's settings (the suite's contract has no field for it), so
+    the players play every case as an organisation with `artifacts.records` on: `write_records` and the
+    `write_artifact` that teaches the manifest and the page library, the definitions the chat offers there.
+    The records cases of Ask's corpus (C05, C06, C15) are played so; a case of an organisation with records
+    off would need that field first."""
+    from pathlib import Path
+
+    import yaml
+
+    corpus = Path(__file__).parents[3] / "plugins/ask/evals/artifact-corpus.yaml"
+    suite = yaml.safe_load(corpus.read_text(encoding="utf-8"))
+    for prefix in ("c05-", "c06-", "c15-"):
+        (case,) = [case for case in suite["cases"] if case["name"].startswith(prefix)]
+        offered = {tool.name: tool for tool in suite_tools({"cases": [case]})}
+        assert offered["write_artifact"] is conversation_documents.WRITE_TOOL_WITH_RECORDS, prefix
+        assert offered["write_records"] is conversation_documents.RECORDS_TOOL, prefix
+        assert "/libs/records-" in offered["write_artifact"].description

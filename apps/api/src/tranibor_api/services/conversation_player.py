@@ -84,9 +84,13 @@ def gateway_complete(
 
 
 def suite_tools(suite: dict[str, Any]) -> list[LoopTool]:
-    """The tools a suite's cases name, offered to the model: `write_artifact` and `edit_artifact` with the
-    definition the chat gives them (S97-02), so that a case measures the artifact Ask would write; every
-    other tool answers from the case's `tool_results`."""
+    """The tools a suite's cases name, offered to the model: `write_artifact`, `edit_artifact` and
+    `write_records` with the definition the chat gives them (S97-02), so that a case measures the artifact Ask
+    would write; every other tool answers from the case's `tool_results`.
+
+    A case states no organisation, so it is played as one that turned `artifacts.records` on (S97-09j): the
+    chat's definitions there (`conversation_documents.TOOLS`), where `write_artifact` teaches the records
+    manifest and the page library, which the records cases of the corpus (C05, C06, C15) measure."""
     names = sorted({tool for case in suite.get("cases") or [] for _, tool in tools_named(case)})
     return loop_tools(names, conversation_documents.TOOLS)
 

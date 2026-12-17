@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Ask writes the records of a person's page with `write_records` (S97-09f, ADR 0314 §7).
 
-The tool is offered only where the organisation turned `artifacts.records` on (`records_enabled`, which (e)
-connects to the setting; here it is turned on by hand). It writes as the person through
+The tool is offered only where the organisation turned `artifacts.records` on (`records_enabled`, which reads
+the setting of (e) since S97-09j; here it is turned on as an administrator turns it on, in the
+organisation's settings). It writes as the person through
 `artifact_records.put_record`, so the routes' rules hold whatever the model asks: the collection's schema,
 the person's role (a viewer writes no shared record), the version. A call writes all its records or none; a
 change sets only the properties given. Its answer holds no record it was not given: a record enters the
@@ -29,6 +30,7 @@ from sqlalchemy import select
 from tranibor_adapters.fakes import FakeObjectStore
 
 from .agent_scopes_kit import as_user
+from .kits.artifact_records import records_turned
 from .kits.ask_sources import _ask_turn, _told
 from .kits.conversations import ME, _record
 from .kits.discussion_offers import ADMIN, MEMBER, _house, _offered, plugins  # noqa: F401
@@ -85,11 +87,9 @@ def store() -> Iterator[FakeObjectStore]:
 
 
 @pytest.fixture
-def records_on(monkeypatch: pytest.MonkeyPatch) -> None:
-    """`artifacts.records` turned on: what (e)'s setting will answer."""
-    from tranibor_api.services import conversation_documents
-
-    monkeypatch.setattr(conversation_documents, "records_enabled", lambda organisation: True)
+async def records_on(org: str) -> None:
+    """`artifacts.records` turned on in the organisation's settings, as its administrator turns it on."""
+    await records_turned(slug=org)
 
 
 async def _again(
@@ -149,31 +149,74 @@ async def _call(conversation: str, arguments: dict[str, Any], **context: Any) ->
 
 
 async def test_write_records_is_offered_only_where_the_organisation_turned_records_on(
-    client: AsyncClient, org: str, plugins: Path, upstream: Upstream, monkeypatch: pytest.MonkeyPatch
+    client: AsyncClient, org: str, plugins: Path, upstream: Upstream
 ) -> None:
+    """S97-09j: the organisation's own setting decides, read through `records_enabled_of`; nothing is
+    stubbed. Off (the default): neither offered nor answered, and `write_artifact` says nothing of records.
+    On: offered, `write_artifact` teaches the manifest and the page library, and a call writes. Off again:
+    refused."""
     from tranibor_api.db.models import Organization
     from tranibor_api.db.session import session_scope
     from tranibor_api.services import conversation_documents
 
+    def write_artifact_told(position: int) -> str:
+        (_, sent) = upstream.model.requests[position]
+        (tool,) = [t["function"] for t in sent["tools"] if t["function"]["name"] == "write_artifact"]
+        return str(tool["description"])
+
     await _house(client)
     conversation, _ = await _ask_turn(client, upstream, ("write_artifact", PAGE))
     assert {"write_artifact", "edit_artifact"} <= _offered(upstream, 0)
-    assert "write_records" not in _offered(upstream, 0), "the setting is off until (e) turns it on"
+    assert "write_records" not in _offered(upstream, 0), "the setting is off by default"
+    assert "Records." not in write_artifact_told(0) and "tranibor-records" not in write_artifact_told(0)
     # Called all the same (a model that names a tool it was not given): refused, and nothing written.
     told = await _call(conversation, LOADED)
     assert told == "not written: this organisation has not turned an artifact's records on."
-    assert await _records(client, await _artifact(client, conversation), "steps") == {}
+    artifact = await _artifact(client, conversation)
+    assert await _records(client, artifact, "steps") == {}
     async with session_scope(orgs="*") as session:
         organisation = (await session.execute(select(Organization))).scalars().first()
         assert conversation_documents.records_enabled(organisation) is False
         assert conversation_documents.records_enabled(None) is False
 
-    monkeypatch.setattr(conversation_documents, "records_enabled", lambda organisation: True)
+    await records_turned("on", slug=org)
+    async with session_scope(orgs="*") as session:
+        organisation = (await session.execute(select(Organization))).scalars().first()
+        assert conversation_documents.records_enabled(organisation) is True
     await _again(client, upstream, conversation)
     assert "write_records" in _offered(upstream, -1)
-    (_, sent) = upstream.model.requests[-1]
-    (tool,) = [t["function"] for t in sent["tools"] if t["function"]["name"] == "write_records"]
-    assert "application/tranibor-records+json" in tool["description"], "the tool teaches the manifest"
+    assert "application/tranibor-records+json" in write_artifact_told(-1), "the manifest is taught"
+    assert "/libs/records-" in write_artifact_told(-1) and "can('write',c)" in write_artifact_told(-1)
+    told = await _call(conversation, LOADED)
+    assert told.startswith("Wrote 2 records of `steps` in `Board`"), told
+    assert set(await _records(client, artifact, "steps")) == {"s1", "s2"}
+
+    await records_turned("off", slug=org)
+    await _again(client, upstream, conversation)
+    assert "write_records" not in _offered(upstream, -1)
+    assert "Records." not in write_artifact_told(-1)
+    told = await _call(conversation, {**LOADED, "records": [{"id": "s3", "data": {"label": "Check"}}]})
+    assert told == "not written: this organisation has not turned an artifact's records on."
+    assert set(await _records(client, artifact, "steps")) == {"s1", "s2"}, "what was kept is still read"
+
+
+async def test_a_write_is_refused_by_the_records_themselves_while_the_setting_is_off(
+    client: AsyncClient, org: str, plugins: Path, upstream: Upstream, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """S97-09j, defence in depth: were the tool's own check bypassed (here `records_enabled` is made to say
+    yes while the organisation's setting is off), `artifact_records.put_record` refuses all the same, with
+    `records_off`'s sentence, and nothing is written."""
+    from tranibor_api.services import conversation_documents
+
+    await _house(client)
+    conversation, _ = await _ask_turn(client, upstream, ("write_artifact", PAGE))
+    monkeypatch.setattr(conversation_documents, "records_enabled", lambda organisation: True)
+    told = await _call(conversation, LOADED)
+    assert told.startswith(
+        "not written: record `s1`: this organisation has not turned an artifact's records on, so they"
+    ), told
+    assert told.endswith("Nothing was written."), told
+    assert await _records(client, await _artifact(client, conversation), "steps") == {}
 
 
 # ───────────────────────── written as the person ─────────────────────────

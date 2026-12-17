@@ -34,7 +34,9 @@ discussion only when it is asked to `read` (what the person asked to see), as th
 taints the discussion as a file of the person's does (ADR 0238 §5): the web is withdrawn from it and a page
 it writes afterwards does not run. After a restricted read (ADR 0114) it writes no shared record, which every
 reader of the artifact reads. Offered only where the organisation turned `artifacts.records` on
-(`records_enabled`).
+(`records_enabled`, which reads the setting); `put_record` refuses a write there all the same (`records_off`,
+S97-09j). Where records are on, `write_artifact` teaches the manifest and the page library
+(`WRITE_TOOL_WITH_RECORDS`); where they are off it says nothing of records (`WRITE_TOOL`).
 """
 
 from __future__ import annotations
@@ -49,6 +51,7 @@ from typing import Any, Final
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.storage import ObjectStoreError
 from tranibor_core.artifact_records import COLLECTION_NAME, MANIFEST_TYPE
+from tranibor_core.artifact_records_setting import records_enabled_of
 from tranibor_core.prompt_loop import LoopTool
 
 from ..audit import record as audit
@@ -110,14 +113,11 @@ def _first_scripts() -> dict[str, libraries.Library]:
     return {library.name: library for library in reversed(scripts)}
 
 
-#: Served, and not told of here yet: the records library needs a manifest the model is taught to write, which
-#: the story of the corpus's cases does (S97-09h, ADR 0314); a page that loads it without one reaches nothing.
-_NOT_TOLD: Final = frozenset({libraries.RECORDS})
-
-
-def _libraries() -> str:
-    """The addresses a page may load, as the manifest lists them: the first file of each library."""
-    told = (library for library in _first_scripts().values() if library.name not in _NOT_TOLD)
+def _libraries(records: bool) -> str:
+    """The addresses a page may load, as the manifest lists them: the first file of each library. The records
+    library only where the organisation turned records on (S97-09j): elsewhere a page that loads it reaches
+    nothing, so the model is not told of it."""
+    told = (library for library in _first_scripts().values() if records or library.name != libraries.RECORDS)
     return ", ".join(sorted(f"/libs/{library.file}" for library in told))
 
 
@@ -126,35 +126,66 @@ def _kit() -> str:
     return f"/libs/{_first_scripts()[libraries.KIT].file}"
 
 
-WRITE_TOOL: Final = LoopTool(
-    WRITE_ARTIFACT,
-    "Write a document the person keeps: previewed beside the discussion, downloaded as PowerPoint, Word, "
-    "Excel or Markdown. Use it when they ask for a deck, a document, a spreadsheet, a page or a diagram, "
-    "not for an answer they only read. `content` is the whole text, in Markdown except for a page or a "
-    "diagram. slides: each `#` heading is a slide (the "
-    "first is the cover), a few short bullets or one table each, a `>` quote is speaker notes. sheet: "
-    "only tables are kept, one sheet per table, named by the heading above it. No images, charts, "
-    "templates or formulas in these three. page: one HTML file with its CSS, script and data inside (a "
-    "dashboard, a chart, a small tool): no network, storage, form or link out, and the only scripts it "
-    f"loads are {_libraries()}; {_kit()} sets `Kit={{React,createRoot,html}}`, React with htm "
-    "(html`<${App}/>`). Unless asked otherwise, use the design system (Geist; classes g-card, g-stat, "
-    "g-table, g-badge--success, g-btn--primary, g-grid--3) and the organisation's colours, CSS variables "
-    "that follow the reader's light or dark mode, each with a fallback (`var(--g-background,#fff)`): "
-    f"{_colours()}; a canvas reads them with getComputedStyle. "
-    "diagram: Mermaid source alone. No `[1]` source "
-    "numbers: name the sources in words. The same name again replaces the content; to change part of it, "
-    "use edit_artifact.",
-    {
-        "type": "object",
-        "properties": {
-            "name": {**_NAME_PROPERTY, "description": "Its title, in the person's language."},
-            "layout": {"type": "string", "enum": list(person_artifacts.LAYOUTS)},
-            "content": {"type": "string", "minLength": 1, "maxLength": MAX_MARKDOWN},
+def _records_library() -> str:
+    """The current records library's address: the one a page with records names (ADR 0314 §4)."""
+    return f"/libs/{_first_scripts()[libraries.RECORDS].file}"
+
+
+def _records() -> str:
+    """How a page keeps what its readers enter (ADR 0314 §1 and §4), said where records are on: the manifest
+    with its closed subset, and the page library's calls. As few words as the model needs."""
+    return (
+        "A page's records, what its readers enter (ticks, hours), live with the artifact, never in the HTML "
+        f'or the browser: declare them, <script type="{MANIFEST_TYPE}">{{"collections":[{{"name":"steps",'
+        '"scope":"shared","schema":{"type":"object","properties":{"done":{"type":"boolean"}}}}]}</script> '
+        "(shared: every "
+        "reader's, private: each reader's own; up to 50 properties: string, number, integer, boolean, enum, "
+        'date {"type":"string","format":"date"}; required, maxLength, minimum, maximum), and load '
+        f"{_records_library()}: await Records.ready; Records.available(), can('write',c), list(c) "
+        "({records:[{id,data,version}]}), get(c,id), put(c,id,data,version) (no version: create), "
+        "delete(c,id,version). "
+    )
+
+
+def _write_tool(records: bool) -> LoopTool:
+    """`write_artifact`, as offered where the organisation's records are on, or off (S97-09j): off, it says
+    nothing of records."""
+    return LoopTool(
+        WRITE_ARTIFACT,
+        "Write a document the person keeps: previewed beside the discussion, downloaded as PowerPoint, Word, "
+        "Excel or Markdown. Use it when they ask for a deck, a document, a spreadsheet, a page or a diagram, "
+        "not for an answer they only read. `content` is the whole text, in Markdown except for a page or a "
+        "diagram. slides: each `#` heading is a slide (the "
+        "first is the cover), a few short bullets or one table each, a `>` quote is speaker notes. sheet: "
+        "only tables are kept, one sheet per table, named by the heading above it. No images, charts, "
+        "templates or formulas in these three. page: one HTML file with its CSS, script and data inside (a "
+        "dashboard, a chart, a small tool): no network, storage, form or link out, and the only scripts it "
+        f"loads are {_libraries(records)}; {_kit()} sets `Kit={{React,createRoot,html}}`, React with htm "
+        "(html`<${App}/>`). Unless asked otherwise, use the design system (Geist; classes g-card, g-stat, "
+        "g-table, g-badge--success, g-btn--primary, g-grid--3) and the organisation's colours, CSS variables "
+        "that follow the reader's light or dark mode, each with a fallback (`var(--g-background,#fff)`): "
+        f"{_colours()}; a canvas reads them with getComputedStyle. "
+        f"{_records() if records else ''}"
+        "diagram: Mermaid source alone. No `[1]` source "
+        "numbers: name the sources in words. The same name again replaces the content; to change part of it, "
+        "use edit_artifact.",
+        {
+            "type": "object",
+            "properties": {
+                "name": {**_NAME_PROPERTY, "description": "Its title, in the person's language."},
+                "layout": {"type": "string", "enum": list(person_artifacts.LAYOUTS)},
+                "content": {"type": "string", "minLength": 1, "maxLength": MAX_MARKDOWN},
+            },
+            "required": ["name", "layout", "content"],
+            "additionalProperties": False,
         },
-        "required": ["name", "layout", "content"],
-        "additionalProperties": False,
-    },
-)
+    )
+
+
+#: `write_artifact` where records are off: the platform's default (ADR 0314 §6).
+WRITE_TOOL: Final = _write_tool(records=False)
+#: `write_artifact` where the organisation turned records on: it also teaches the manifest and the library.
+WRITE_TOOL_WITH_RECORDS: Final = _write_tool(records=True)
 EDIT_TOOL: Final = LoopTool(
     EDIT_ARTIFACT,
     "Change an artifact of this discussion: `old`, one passage copied exactly from its current text, "
@@ -172,12 +203,8 @@ EDIT_TOOL: Final = LoopTool(
 )
 RECORDS_TOOL: Final = LoopTool(
     WRITE_RECORDS,
-    "Add or change records of a page. A page declares them in "
-    f'<script type="{MANIFEST_TYPE}">{{"collections":[{{"name":"steps","scope":"shared","schema":'
-    '{"type":"object","properties":{"done":{"type":"boolean"}}}}]}</script>; shared records are every '
-    "reader's, private ones each reader's own; a property is a string, number, integer, boolean, enum or "
-    'date ({"type":"string","format":"date"}). Records live with the artifact, not in its HTML. `records`: '
-    "ids and properties to set (null removes one). `read` only when the person asks to see them.",
+    "Add or change records of a page that declares them (see write_artifact). `records`: ids and properties "
+    "to set (null removes one). `read` only when the person asks to see them.",
     {
         "type": "object",
         "properties": {
@@ -197,18 +224,23 @@ RECORDS_TOOL: Final = LoopTool(
         "required": ["artifact", "collection"],
     },
 )
-TOOLS: Final = {WRITE_ARTIFACT: WRITE_TOOL, EDIT_ARTIFACT: EDIT_TOOL, WRITE_RECORDS: RECORDS_TOOL}
+#: The document tools where the organisation turned records on: the largest offer, the one the definitions'
+#: size is held to, and the one a played suite gets (`conversation_player.suite_tools`).
+TOOLS: Final = {
+    WRITE_ARTIFACT: WRITE_TOOL_WITH_RECORDS,
+    EDIT_ARTIFACT: EDIT_TOOL,
+    WRITE_RECORDS: RECORDS_TOOL,
+}
+#: The document tools where records are off: `write_artifact` says nothing of records, and `write_records`
+#: is not there.
+TOOLS_WITHOUT_RECORDS: Final = {WRITE_ARTIFACT: WRITE_TOOL, EDIT_ARTIFACT: EDIT_TOOL}
 
 
 def records_enabled(organisation: Organization | None) -> bool:
     """Whether the organisation turned the setting `artifacts.records` on (ADR 0314 §6): the only question
-    `write_records` asks before it is offered, and again when it is called.
-
-    The setting is S97-09(e)'s, which is not merged yet: until it is, the answer is no, and the tool is
-    offered nowhere. (e) makes this read the setting it adds (its reader of `Organization.settings`, as
-    `tranibor_core.artifact_sharing.artifact_sharing_of` reads `artifacts.sharing`)."""
-    del organisation  # read by (e)
-    return False
+    `write_records` asks before it is offered, and again when it is called; `put_record` asks it a third time
+    (S97-09j). Its one reader is `tranibor_core.artifact_records_setting.records_enabled_of`."""
+    return records_enabled_of(organisation.settings if organisation is not None else None)
 
 
 async def offered(session: AsyncSession, record: AgentSessionRecord) -> dict[str, LoopTool]:
@@ -221,7 +253,7 @@ async def offered(session: AsyncSession, record: AgentSessionRecord) -> dict[str
         return {}
     if records_enabled(await session.get(Organization, record.org_id)):
         return dict(TOOLS)
-    return {name: tool for name, tool in TOOLS.items() if name != WRITE_RECORDS}
+    return dict(TOOLS_WITHOUT_RECORDS)
 
 
 def named(asked: object) -> tuple[str, str]:

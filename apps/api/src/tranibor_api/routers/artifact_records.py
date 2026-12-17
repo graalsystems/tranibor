@@ -4,10 +4,12 @@ and `GET|PUT|DELETE /artifacts/{id}/records/{collection}/{record}`.
 
 Behind the reader's rights on the artifact (ADR 0295 §8): whoever may not read it is answered 404, as for an
 artifact that does not exist. Checked against the manifest of the caller's revision of the page, with a
-version on each record. Everything is decided by `services.artifact_records`; these routes only translate.
-Only the console calls them for now: a page reaches them through the console's relay (S97-09d), never by
-itself. `GET /artifacts/{id}/record-exports/{collection}` is the console's export of a collection (S97-09g,
-ADR 0314 §8): a CSV or an xlsx of values, built from the records and never from the page.
+version on each record. A record is written or deleted only where the organisation turned `artifacts.records`
+on (403 `records_off` otherwise, S97-09j); it is read and exported whatever the setting. Everything is
+decided by `services.artifact_records`; these routes only translate. Only the console calls them for now: a
+page reaches them through the console's relay (S97-09d), never by itself.
+`GET /artifacts/{id}/record-exports/{collection}` is the console's export of a collection (S97-09g, ADR 0314
+§8): a CSV or an xlsx of values, built from the records and never from the page.
 """
 
 from __future__ import annotations
