@@ -9758,3 +9758,61 @@ stories:
     acceptance:
       - "A field the work item holds fills the task form's field of the same name, and the person may change it"
     notes: "ADR 0308 §7."
+
+  - id: S99-01
+    title: "docs(adr): 0312 a step says which tests it could not run, its sandbox starts the services they need, and a deployment check signs in with a sealed account"
+    stream: S99
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "ADR 0312 is proposed and indexed (tests/docs/test_adr_index.py)"
+      - "Stream S99 and its stories are in the backlog and have a status row"
+  - id: S99-02
+    title: "feat(runner, web): a step says how many tests it could not run, and the map shows it as partial"
+    stream: S99
+    sprint: 1
+    priority: 1
+    size: S
+    depends_on: [S99-01]
+    acceptance:
+      - "The runner reads skipped and deselected tests from pytest, unittest, jest, go and JUnit outputs; the step's evidence carries tests_skipped and tests_not_run, measured, absent when none"
+      - "The journey map says '◐ N run, M not runnable here' instead of '✓ N tests pass'; an approving verdict says how many were not run"
+    notes: "ADR 0312 §1; issue #3246."
+  - id: S99-03
+    title: "contract(schemas), feat(orchestrator, adapters): a project declares the services its steps need, and the step's pod starts them"
+    stream: S99
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S99-01]
+    acceptance:
+      - "ProjectConfig.sandbox.services takes a catalogue name and a major version (postgres:13 to postgres:18); another name is refused"
+      - "A service the deployment offers (TRANIBOR_SANDBOX_SERVICE_IMAGES) is a native sidecar of the k8s_job pod: image from the deployment's registry with the declared tag, non-root, no privilege, all capabilities dropped, read-only root, requests equal limits, loopback only, a startup probe; the rendered pod passes the platform's admission rules"
+      - "The runner's environment carries TEST_DATABASE_URL and the libpq variables; a run with services goes to the custom image executor, and agent_sandbox alone refuses it saying why"
+    notes: "ADR 0312 §2; issue #3246. The sidecar on a real cluster is not proven by unit tests."
+  - id: S99-04
+    title: "feat(software-delivery, api): a project's deployment check signs in with a sealed verification account"
+    stream: S99
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S99-01]
+    acceptance:
+      - "A project declares a verification connector (base_url, auth, roles) and types its secret through the existing write-only routes; it is sealed and never returned"
+      - "verification_fetch is offered only to a run of that project whose role is in the connector's roles; another run gets 404"
+      - "The API sends the request with the account, only under base_url, and every call writes verification.credential.used in the audit log"
+      - "The secret never appears in the tool's answer, the run's events or the audit log, even when the application echoes it"
+      - "The connector's setup procedure (connector.verification.http) says how a project adds one"
+    notes: "ADR 0312 §3."
+  - id: S99-05
+    title: "feat(orchestrator): a test step's verdict waits for the change request's CI when the sandbox could not run the whole suite"
+    stream: S99
+    sprint: 2
+    priority: 2
+    size: M
+    depends_on: [S99-02]
+    acceptance:
+      - "A step whose evidence has tests_not_run waits for the change request's CI before its verdict counts, and says so on the map"
+    notes: "Issue #3246's third proposal; not decided by ADR 0312."
