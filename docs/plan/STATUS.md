@@ -121,5 +121,6 @@ that follows from it. Rule since that day: nothing is ✅ without a test that fa
 | [S93](status/S93.md) | Knowledge at scale: an external index and per-document permissions (ADR 0291) |
 | [S94](status/S94.md) | Notices through open providers, routed by each project (ADR 0294) |
 | [S95](status/S95.md) | Artifacts a person holds, keeps and shares (ADR 0295) |
+| [S96](status/S96.md) | A work item may wait for others, and the board says what to do next (ADR 0308) |
 | [owner review](status/owner-review.md) | The owner review of 2026-11-03 |
 | [—](status/outside-backlog.md) | Rows that are not backlog stories, named by their pull request |

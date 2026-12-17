@@ -9677,3 +9677,84 @@ stories:
       - "A condition the form would not write itself, to the last keyword, is shown and edited as it is stored"
       - "A memory profile, the result stated for an action in doubt and the arguments an approver changes are rows of names and values; an object read and written back is unchanged"
       - "What a suite checks on a feedback candidate is written in fields; the assertions without a field stay possible as JSON"
+
+  - id: S96-01
+    title: "docs(adr): 0308 a work item may wait for others, and the board says what to do next"
+    stream: S96
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "ADR 0308 is proposed and indexed (tests/docs/test_adr_index.py)"
+      - "Stream S96 and its stories are in the backlog and have a status row"
+  - id: S96-02
+    title: "contract(api), feat(api): a work item holds the work items it waits for"
+    stream: S96
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S96-01]
+    acceptance:
+      - "A work item is created or patched with blocked_by (keys or ids of its project); another project's work item or a cycle answers 422"
+      - "The internal tracker's link(a, b, blocks) records the dependency"
+      - "WorkItemDto gives each blocker's key, title and closed state, and blocked while one is open"
+    notes: "ADR 0308 §1."
+  - id: S96-03
+    title: "feat(api, orchestrator): a blocked work item does not start, and starts once unblocked when asked to"
+    stream: S96
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S96-02]
+    acceptance:
+      - "mark_agent_ready, resume and start: true on a work item with an open blocker answer 409 naming the blockers; force passes and is audited"
+      - "A start asked while blocked is remembered: the last blocker closing as done starts or resumes the work item, and its timeline says so"
+      - "A blocker ending abandoned starts nothing and tells the work item's responsible person"
+    notes: "ADR 0308 §2."
+  - id: S96-04
+    title: "feat(web): a card says where its ticket stands, and a column reads in the project's order"
+    stream: S96
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S96-02]
+    acceptance:
+      - "A card names its open blockers as links, or says Ready to start with a Start button"
+      - "A paused card shows the pause's reason, who paused and when, and a Resume button"
+      - "A column sorts by the key's number, ascending, paused cards after moving ones; no cost before a first run"
+    notes: "ADR 0308 §3-4."
+  - id: S96-05
+    title: "feat(web, api): the board opens on what to do next for the person reading it"
+    stream: S96
+    sprint: 1
+    priority: 2
+    size: M
+    depends_on: [S96-02]
+    acceptance:
+      - "One band above the workflows lists the requests waiting for the reader in every workflow of the project, the tickets ready to start and the failed ones, each a link"
+      - "An empty band says there is nothing to do"
+    notes: "ADR 0308 §5."
+  - id: S96-06
+    title: "fix(api, orchestrator): changing a workflow under an open ticket keeps it moving"
+    stream: S96
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S96-01]
+    acceptance:
+      - "migrate is accepted while a person is asked: the request is closed as superseded"
+      - "After migrate or reroute, a state whose way out is a human task asks it at once"
+      - "A migrate received during a pause is written on the ticket until it applies"
+      - "stop on a work item that never started closes it as abandoned, and a stopped work item shows its terminal state"
+    notes: "ADR 0308 §6."
+  - id: S96-07
+    title: "feat(orchestrator, web): a task's form starts from the work item's fields of the same name"
+    stream: S96
+    sprint: 1
+    priority: 2
+    size: S
+    depends_on: [S96-01]
+    acceptance:
+      - "A field the work item holds fills the task form's field of the same name, and the person may change it"
+    notes: "ADR 0308 §7."
