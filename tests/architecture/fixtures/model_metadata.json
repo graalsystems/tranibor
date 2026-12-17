@@ -2780,6 +2780,183 @@
    ]
   ]
  },
+ "artifact_records": {
+  "checks": [
+   [
+    "ck_artifact_records_shared_or_owned",
+    "(scope = 'shared' AND owner_user_id IS NULL) OR (scope = 'private' AND owner_user_id IS NOT NULL)"
+   ]
+  ],
+  "columns": [
+   {
+    "default": null,
+    "name": "org_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "head_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "collection",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=64)"
+   },
+   {
+    "default": null,
+    "name": "scope",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=16)"
+   },
+   {
+    "default": null,
+    "name": "owner_user_id",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "record_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=64)"
+   },
+   {
+    "default": null,
+    "name": "data",
+    "nullable": false,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
+    "default": "1",
+    "name": "version",
+    "nullable": false,
+    "server_default": null,
+    "type": "Integer()"
+   },
+   {
+    "default": null,
+    "name": "updated_by",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=64)"
+   },
+   {
+    "default": "<function uuid7>",
+    "name": "id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "created_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "updated_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   }
+  ],
+  "foreign_keys": [
+   [
+    [
+     "head_id"
+    ],
+    [
+     "artifact_heads.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_artifact_records_head_id_artifact_heads"
+   ],
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_artifact_records_org_id_organizations"
+   ],
+   [
+    [
+     "owner_user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_artifact_records_owner_user_id_users"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_artifact_records_collection",
+    [
+     "artifact_records.head_id",
+     "artifact_records.collection",
+     "artifact_records.created_at"
+    ],
+    false
+   ],
+   [
+    "ix_artifact_records_org_id",
+    [
+     "artifact_records.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_artifact_records_owner_user_id",
+    [
+     "artifact_records.owner_user_id"
+    ],
+    false
+   ],
+   [
+    "uq_artifact_records_private",
+    [
+     "artifact_records.head_id",
+     "artifact_records.collection",
+     "artifact_records.owner_user_id",
+     "artifact_records.record_id"
+    ],
+    true
+   ],
+   [
+    "uq_artifact_records_shared",
+    [
+     "artifact_records.head_id",
+     "artifact_records.collection",
+     "artifact_records.record_id"
+    ],
+    true
+   ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": []
+ },
  "artifacts": {
   "checks": [
    [

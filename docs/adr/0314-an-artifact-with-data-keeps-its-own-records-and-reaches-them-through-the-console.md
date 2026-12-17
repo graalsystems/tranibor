@@ -97,6 +97,28 @@ arrives after the code.
    audited (`artifact.record.write`, `artifact.record.delete`: who, which head, collection and record, never the
    data). There is no stream of changes: a reader sees another's change when the page lists again or is opened
    again, and a stale write tells the page to list again (see "Not decided here").
+
+   As built (S97-09b): the table also carries `org_id`, under the organisation's isolation, and `updated_by` is a
+   user id with no foreign key, so that `former-reader:<random>` can replace it. A shared record is unique by
+   head, collection and id, a private one by head, collection, reader and id. On PostgreSQL, restrictive
+   policies per command keep a record to whoever selects its head, and among them a private record to its
+   reader alone (the owner included); a shared record is written only by the head's owner or a session an
+   `editor` grant names, a private one only by its reader. The routes are `listArtifactRecords` (paginated, oldest
+   first), `getArtifactRecord`, `putArtifactRecord` (`{"data", "version"}`: no version creates the record and
+   answers 201, a version must be the current one) and `deleteArtifactRecord` (`?version=`, required). Each
+   record answers `matches`: whether it still fits its collection's schema. The manifest a request is checked
+   against is the caller's revision's: the published one for a reader, the latest for the owner. A collection
+   the manifest no longer declares is answered to the owner alone, who may delete from it and nobody writes to
+   it; to anybody else it is 404 `unknown_collection`. The refusals are an `ArtifactRecordRefused` problem whose
+   `code` says which: `read_only` (403), `record_invalid` (422, the sentence of
+   `tranibor_core.artifact_records.record_problem`), `record_too_large` (413, counted as canonical JSON),
+   `too_many_records` (409; a private collection counts each reader's own), `too_many_writes` (429, with
+   `retry_after`), `stale_version` (409, with `current_version`), `record_id`, `manifest_unreadable`. A write
+   holds its collection for the count (a transaction lock on PostgreSQL). The rate limit is in memory, per
+   replica, as the platform's others are. The functions the relay, the assistant's tool and the setting build
+   on are `services/artifact_records.py`'s `list_records`, `get_record`, `put_record`, `delete_record`,
+   `rights_of` and `manifest_of`; `forget_member` is what a membership that ends calls
+   (`artifact_grants.forget_member`).
 6. **It runs only where the organisation turned it on, and never after a restricted read.** A new organisation
    setting `artifacts.records`, `off` by default, says whether a page may open a channel at all; its description
    says plainly what finding 5 leaves open. It is turned on for an organisation that serves people's work only once

@@ -29,6 +29,10 @@ no array, no free JSON, no other keyword. Records are always closed: `additional
 is `false`. `read_manifest` checks what the schema cannot say as well: that `required` names declared
 properties, that `minimum` is not above `maximum`, and that no collection is named twice.
 
+**A record against its collection** (S97-09b, ADR 0314 §2 and §5): `record_problem` says why a value is not a
+record of a collection, naming the property and never repeating the value; the routes refuse a write with it,
+and answer a record kept from an earlier schema as not matching (`matches: false`), never dropped.
+
 **What a refusal says.** `ManifestError`: a sentence that says what is wrong and where (the collection by
 its name, or its position when it has none, and the property), for the model that wrote the page and for
 whoever reads a refused write.
@@ -37,9 +41,11 @@ whoever reads a refused write.
 from __future__ import annotations
 
 import json
+import math
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from html.parser import HTMLParser
 from typing import Any, Final, Literal
 
@@ -381,3 +387,64 @@ def _choices(at: str, value: Any) -> tuple[str, ...]:
             raise ManifestError(at, f'`enum` lists "{choice}" twice')
         choices.append(choice)
     return tuple(choices)
+
+
+# -- a record against its collection (S97-09b) --------------------------------------------------------------
+
+_DATE: Final = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def record_problem(collection: Collection, data: Any) -> str | None:
+    """Why `data` is not a record of `collection`, as a sentence that names the property; `None` when it is.
+
+    A record is an object of the declared properties and no other, each of its kind and within its bounds,
+    with every `required` one present. `null` is no value: a property without one is left out. The sentence
+    never repeats a value, which may be what a reader typed."""
+    if not isinstance(data, Mapping):
+        return f'a record of "{collection.name}" is a JSON object of its properties'
+    for key in data:
+        if collection.field(str(key)) is None:
+            return f'`{key}` is not a property of "{collection.name}"'
+    for field in collection.fields:
+        if field.name not in data:
+            if field.required:
+                return f"`{field.name}` is required"
+            continue
+        problem = _value_problem(field, data[field.name])
+        if problem is not None:
+            return f"`{field.name}` {problem}"
+    return None
+
+
+def _value_problem(field: Field, value: Any) -> str | None:
+    if field.kind in ("string", "date", "enum"):
+        if not isinstance(value, str):
+            return "is a text"
+        if field.kind == "date":
+            return None if _a_date(value) else "is a date, written YYYY-MM-DD"
+        if field.kind == "enum":
+            return None if value in field.choices else f"is one of {', '.join(field.choices)}"
+        if field.max_length is not None and len(value) > field.max_length:
+            return f"is at most {field.max_length} characters"
+        return None
+    if field.kind == "boolean":
+        return None if isinstance(value, bool) else "is true or false"
+    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+        return "is a number"
+    if field.kind == "integer" and not (isinstance(value, int) or value.is_integer()):
+        return "is a whole number"
+    if field.minimum is not None and value < field.minimum:
+        return f"is at least {field.minimum}"
+    if field.maximum is not None and value > field.maximum:
+        return f"is at most {field.maximum}"
+    return None
+
+
+def _a_date(value: str) -> bool:
+    if not _DATE.fullmatch(value):
+        return False
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True

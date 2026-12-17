@@ -46,6 +46,7 @@ from .agents import (
     HostedBuildRecord,
     ProjectAgent,
 )
+from .artifact_records import ArtifactDataRecord
 from .artifact_sharing import ArtifactGrant, ArtifactRead, OutputPublication
 from .assistant_launches import AssistantLaunchBinding
 from .assistant_reads import AssistantRead
@@ -254,6 +255,7 @@ __all__ = [
     "AgentWatch",
     "Any",
     "ApiToken",
+    "ArtifactDataRecord",
     "ArtifactGrant",
     "ArtifactHead",
     "ArtifactRead",

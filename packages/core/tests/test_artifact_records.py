@@ -27,6 +27,7 @@ from tranibor_core.artifact_records import (
     ManifestError,
     manifest_in_page,
     read_manifest,
+    record_problem,
 )
 
 SCHEMA = Draft202012Validator(contracts.load_schema("artifact-records.schema.json"))
@@ -326,3 +327,48 @@ def test_an_enum_without_a_type_and_a_string_without_bounds_are_read() -> None:
     votes = manifest.collection("votes")
     assert votes is not None
     assert votes.fields == (Field("choice", "enum", choices=("yes", "no")), Field("note", "string"))
+
+
+# ───────────────────────── a record against its collection (S97-09b) ─────────────────────────
+
+
+def _example(name: str) -> Collection:
+    collection = read_manifest(EXAMPLE).collection(name)
+    assert collection is not None
+    return collection
+
+
+@pytest.mark.parametrize(
+    ("collection", "data", "said"),
+    [
+        ("steps", ["Order the chairs"], 'a record of "steps" is a JSON object of its properties'),
+        ("steps", {"label": "Chairs", "colour": "red"}, '`colour` is not a property of "steps"'),
+        ("steps", {"done": True}, "`label` is required"),
+        ("steps", {"label": "x" * 201}, "`label` is at most 200 characters"),
+        ("steps", {"label": 7}, "`label` is a text"),
+        ("steps", {"label": "Chairs", "done": "yes"}, "`done` is true or false"),
+        ("steps", {"label": "Chairs", "due": "17/12/2026"}, "`due` is a date, written YYYY-MM-DD"),
+        ("steps", {"label": "Chairs", "due": "2026-02-30"}, "`due` is a date, written YYYY-MM-DD"),
+        ("steps", {"label": "Chairs", "state": "lost"}, "`state` is one of todo, doing, done"),
+        ("hours", {"day": "2026-12-17"}, "`spent` is required"),
+        ("hours", {"day": "2026-12-17", "spent": True}, "`spent` is a number"),
+        ("hours", {"day": "2026-12-17", "spent": float("nan")}, "`spent` is a number"),
+        ("hours", {"day": "2026-12-17", "spent": 25}, "`spent` is at most 24"),
+        ("hours", {"day": "2026-12-17", "spent": -1}, "`spent` is at least 0"),
+        ("hours", {"day": "2026-12-17", "spent": 2, "breaks": 1.5}, "`breaks` is a whole number"),
+    ],
+)
+def test_a_record_outside_its_collection_is_told_which_property(
+    collection: str, data: Any, said: str
+) -> None:
+    assert record_problem(_example(collection), data) == said
+
+
+def test_a_record_inside_its_collection_has_no_problem_and_the_sentence_never_repeats_a_value() -> None:
+    assert record_problem(_example("steps"), {"label": "Chairs", "done": False, "due": "2026-12-17"}) is None
+    assert record_problem(_example("steps"), {"label": "Chairs", "state": "doing"}) is None
+    assert record_problem(_example("hours"), {"day": "2026-12-17", "spent": 7.5, "breaks": 2.0}) is None
+    typed = "Ms Example's private phone number"
+    problem = record_problem(_example("steps"), {"label": typed, "due": typed})
+    assert problem is not None
+    assert typed not in problem

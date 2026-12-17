@@ -79,6 +79,7 @@ from ..tenant_host import org_base_url
 from . import (
     artifact_access,
     artifact_policy,
+    artifact_records,
     output_publications,
     person_artifacts,
     personal_notices,
@@ -793,7 +794,9 @@ async def forget_member(
       (`person_artifacts.owned_head`): they could not unshare them, and no administrator can. So what they
       shared stops being shared: its grants go and it publishes nothing (`owner_removed`).
     - A person who is no longer a member at any level is named by no grant (`member_removed`): added back
-      later, they do not find what was shared with whoever they were.
+      later, they do not find what was shared with whoever they were. Their private records of the
+      organisation's artifacts go, and the shared records they wrote last are pseudonymised (S97-09b, ADR 0314
+      §9, `artifact_records.forget_member`).
 
     The artifacts themselves stay, kept, until their owner's data is erased (S95-08); a copy of a work item's
     output for thirty days from here (`person_artifacts.purge_left_copies`), in case they come back. `by` is
@@ -834,4 +837,6 @@ async def forget_member(
             )
             gone += await _forget(session, by, list(grants.scalars()), reason=reason)
         await person_artifacts.owner_left(session, copies, utcnow())
+        if not levels:  # ADR 0314 §9: their private records go, and the shared ones they wrote name nobody
+            await artifact_records.forget_member(session, org_id, user_id)
     return gone

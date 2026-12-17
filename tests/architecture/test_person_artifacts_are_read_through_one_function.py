@@ -58,6 +58,8 @@ NAMES_THE_MODEL: dict[str, frozenset[str]] = {
     # S95-06: sharing takes the head a door of `person_artifacts` returned; it selects none (see GESTURES)
     "services/artifact_grants.py": frozenset({MODEL, "ArtifactGrant"}),
     "services/person_artifacts.py": MODELS,
+    # S97-09b: an artifact's records point at their head (a foreign key); the model names no head model
+    "db/models/artifact_records.py": frozenset({MODEL}),
 }
 #: Where `head_id` may be named: `None` for a whole module, else the functions that may.
 NAMES_THE_COLUMN: dict[str, frozenset[str] | None] = {
@@ -73,6 +75,23 @@ NAMES_THE_COLUMN: dict[str, frozenset[str] | None] = {
     ),
     # recording a revision numbers it after the head's latest: a write, called by `person_artifacts` only
     "services/artifacts.py": frozenset({"_latest_held", "_record", "record_for_head"}),
+    # S97-09b: an artifact's records, which belong to a head
+    "db/models/artifact_records.py": None,
+    # S97-09b: the records of the head a door of `person_artifacts` returned (`readable_head`), never of a
+    # head looked up here
+    "services/artifact_records.py": frozenset(
+        {
+            "_admitted",
+            "_asked",
+            "_counted",
+            "_hold_collection",
+            "_visible",
+            "delete_record",
+            "get_record",
+            "list_records",
+            "put_record",
+        }
+    ),
 }
 #: Functions that select revisions without naming a work item, and why none of them serves a content.
 ANY_REVISION: dict[str, frozenset[str]] = {
@@ -216,6 +235,8 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         "services/assistant_erasure.py": frozenset(
             {"BY_SUBJECT", "count_of_subject", "erase_of_person", "erase_of_subject"}
         ),
+        # S97-09b: an artifact's records sit behind the reader's door; the owner's manifest is the latest one
+        "services/artifact_records.py": frozenset({"Opened", "latest_of", "readable_head"}),
         "services/assistant_retention.py": frozenset(
             {"BytesNotErasedError", "purge_kept", "purge_left_copies", "purge_orphans"}
         ),
