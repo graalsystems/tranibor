@@ -812,15 +812,36 @@ def test_the_tool_names_the_libraries_a_page_may_load_and_no_other() -> None:
     from tranibor_api.content import libraries
     from tranibor_api.services.conversation_documents import WRITE_TOOL
 
-    named = set(re.findall(r"/libs/\S+?\.js", WRITE_TOOL.description))
-    assert named == {f"/libs/{file}" for file in libraries.load()}
+    named = set(re.findall(r"/libs/[a-z0-9._-]+?\.js", WRITE_TOOL.description))
+    scripts = [library for library in libraries.load().values() if library.is_script]
+    # The records library is served and not told of yet: a page needs a manifest the model is not taught
+    # to write before S97-09h (ADR 0314).
+    told = [library for library in scripts if library.name != libraries.RECORDS]
+    assert named == {f"/libs/{library.file}" for library in told}
+    assert not any(library.file in WRITE_TOOL.description for library in scripts if library not in told)
+    assert "woff2" not in WRITE_TOOL.description, "a font is the stylesheet's, not the model's"
+
+
+def test_the_tool_names_the_current_kit_and_the_classes_of_the_stylesheet() -> None:
+    """S97-03 (ADR 0309 §4): a page written now names the kit listed first, and the classes the tool names are
+    the design system's."""
+    from tranibor_api.content import libraries
+    from tranibor_api.services.conversation_documents import WRITE_TOOL
+
+    (kit, *_) = [file for file, library in libraries.load().items() if library.name == libraries.KIT]
+    assert f"/libs/{kit} sets `Kit={{React,createRoot,html}}`" in WRITE_TOOL.description
+    (sheet,) = libraries.stylesheets().values()
+    classes = set(re.findall(r"(?<!-)\bg-[a-z0-9-]*[a-z0-9]", WRITE_TOOL.description))
+    assert {"g-card", "g-table", "g-btn--primary"} <= classes
+    for name in classes:
+        assert f".{name}" in sheet.content.decode(), name
 
 
 def test_the_tool_names_every_colour_a_page_receives_and_no_other() -> None:
     from tranibor_api.content import look
     from tranibor_api.services.conversation_documents import WRITE_TOOL
 
-    said = re.search(r"--theme-\{(.+?),chart-1 to chart-5\}", WRITE_TOOL.description)
+    said = re.search(r"--g-\{(.+?),chart-1 to chart-5\}", WRITE_TOOL.description)
     assert said is not None
     assert tuple(said.group(1).split(",")) + tuple(f"chart-{n}" for n in range(1, 6)) == look.ROLES
 
@@ -828,17 +849,19 @@ def test_the_tool_names_every_colour_a_page_receives_and_no_other() -> None:
 def test_the_two_definitions_stay_short() -> None:
     """The definitions join the prefix of every Ask turn (ADR 0295 §5): their size is measured the way
     `tranibor_ask_tool_definition_tokens` measures a connector's (`characters / 4` of the definition as the
-    model reads it), and held under a ceiling. Raising it is a decision: say the new figure in the PR
-    (380 until S95-15 added the page and the diagram, 470 until S95-19 named the organisation's colours, 560
-    until S97-09f added `write_records`, 262 of them, which teaches the records manifest and is offered only
-    where `artifacts.records` is on)."""
+    model reads it), and held under a ceiling. Raising it is a decision: say the new figure in the PR (380
+    until S95-15 added the page and the diagram, 470 until S95-19 named the organisation's colours, 560 until
+    two stories raised it apart: S97-03 named the page kit and the design system's classes, 555 measured before
+    it and 607 after, ceiling 610; S97-09f added `write_records`, 262 of them, which teaches the records manifest
+    and is offered only where `artifacts.records` is on, ceiling 820 without the kit; 870 when S97-09j joined
+    the two, 869 measured)."""
     from tranibor_api.services.conversation_documents import TOOLS
 
     characters = sum(
         len(json.dumps({"name": tool.name, "description": tool.description, "parameters": tool.parameters}))
         for tool in TOOLS.values()
     )
-    assert characters // 4 <= 820, characters // 4
+    assert characters // 4 <= 870, characters // 4
 
 
 async def test_the_tools_write_a_shared_artifact_and_publish_nothing(

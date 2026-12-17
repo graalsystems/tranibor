@@ -440,6 +440,9 @@ export const fr: Messages = {
   "pages.refused.altered": "Son contenu stocké n’est pas celui qui a été écrit : elle ne s’exécute pas.", // lang: fr-ok
   "pages.refused.closed": "La page ne s’est pas ouverte, ou a été fermée : son adresse dure cinq minutes et prend fin avec votre accès. Voici sa source.", // lang: fr-ok
   "pages.refused.failed": "Elle n’a pas pu être ouverte : {reason}. Voici sa source.", // lang: fr-ok
+  "pages.records.closed.flood": "La page a envoyé trop de messages à la fois : la console a fermé son canal vers les enregistrements. Relancez-la pour le rouvrir.", // lang: fr-ok
+  "pages.records.closed.refused": "La page envoyait sans cesse des messages que la console refuse : elle a fermé son canal vers les enregistrements. Relancez-la pour le rouvrir.", // lang: fr-ok
+  "pages.records.ownerNotOpened": "Le propriétaire n’a pas encore ouvert cette version : ses enregistrements s’ouvriront quand il l’aura fait.", // lang: fr-ok
   "next.dead.title": "Arrêté par une erreur", // lang: fr-ok
   "next.dead.detail": "Il ne bougera plus tant qu'il n'est pas relancé.", // lang: fr-ok
   "next.dead.detailIn":

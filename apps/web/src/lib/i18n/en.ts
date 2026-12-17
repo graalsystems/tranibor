@@ -473,6 +473,9 @@ export const en = {
   "pages.refused.altered": "Its stored content is not what was written, so it does not run.",
   "pages.refused.closed": "The page did not open, or was closed: its address lasts five minutes and ends when you lose access. This is its source.",
   "pages.refused.failed": "It could not be opened: {reason}. This is its source.",
+  "pages.records.closed.flood": "The page sent too many messages at once: the console closed its channel to the records. Run it again to reopen it.",
+  "pages.records.closed.refused": "The page kept sending messages the console refuses: it closed its channel to the records. Run it again to reopen it.",
+  "pages.records.ownerNotOpened": "The owner has not opened this version yet: its records open once they do.",
   "next.dead.title": "Stopped by an error",
   "next.dead.detail": "It will not move again until it is restarted.",
   "next.dead.detailIn":

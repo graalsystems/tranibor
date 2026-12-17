@@ -101,6 +101,32 @@ arrives after the code.
    console checks the shape, relays it to the API **as the reader** with the reader's session, and answers on the
    port. The page still reaches no network, no API route and no connector: the console is the only party that
    talks to the API, and only these routes.
+
+   As built (S97-09d): **four** messages, as the owner accepted it (`subscribe` is not one: see "Not decided
+   here"). The page's side is `/libs/records-1.0.0.js` (sha256 `ea460a31ff8f774b…`, pinned in
+   `test_content_host.py`'s `SERVED_RECORDS`), the platform's own source `apps/web/scripts/page-libs/records.js`
+   bundled by `pnpm page:kit` as the kit is, with the same drift test; it sets a frozen `Records`: `ready` (a
+   promise of the console's answer), `list(collection, {cursor, limit})`, `get`, `put(collection, id, data,
+   version)` (no version creates), `delete(collection, id, version)`, `can('write'[, collection])`,
+   `collections()`, and every refusal is a `RecordsError` whose `code` is the API's or the relay's. Where no
+   channel is given it says so in a sentence ("Records are not available here: ..."), on `ready`, on each call
+   (`unavailable`) and once in the console of the browser; a page that no console answers within four seconds is
+   told the same. The console's side is `apps/web/src/lib/records-relay.ts`, used by the one frame
+   (`page-frame.tsx`): the request is `{tranibor: "records", ask: "channel"}` posted to `window.top`; the console
+   answers when `event.source` is `frame.contentWindow[0]` (the shell holds one frame) and that window was never
+   answered (a `WeakSet` of windows, so a re-render offers nothing more), then removes its listener. The answer
+   names the reader's `role`, `writes_shared` and the collections, and goes to that window with `"*"`, since an
+   opaque origin cannot be named. What the console relays it learns from the API when it asks for the page's
+   address: `ArtifactPageAddress.records` (`state` `open` or `none`, the collections the revision in the frame
+   declares, `role`, `writes_shared`), absent for a work item's output, which never reaches records. On the port,
+   each message is checked before the API is asked: a plain object of JSON values, one of the four kinds with the
+   keys of its kind, a declared collection, a record id the API accepts, no transferred port, at most 20 KiB as
+   JSON; a refusal is answered on the port (`undeclared_collection`, `unknown_kind`, `too_large`, `malformed`,
+   `ports`), and ten close the channel. A message waits 25 ms before it is relayed and one is relayed at a time;
+   more than eight waiting, or 120 in a minute, close the channel and drop what waited, so a burst reaches
+   nothing, and the console says so above the frame. Stopping the page, or a new run, closes the console's end.
+   The library is served and not yet named in `write_artifact`'s description: the model is taught the manifest
+   with the corpus's cases (h).
 5. **The routes.** `GET`, `PUT` and `DELETE` on `/artifacts/{head}/records/{collection}[/{record}]`, behind the reader's rights on the head (ADR 0295 §8) and point 3, validated against the
    revision's manifest, with a version on each record so that two writers do not overwrite each other silently (a
    stale write is refused and the page told). Writes are rate-limited per reader and artifact (60 a minute) and
@@ -137,6 +163,19 @@ arrives after the code.
    library says that records are not available here. A revision written after a restricted or file read (ADR 0301
    §2) never runs, as today; and a page with records runs only once its **owner** has opened that revision once,
    so that no new code reaches existing records without the person who owns them seeing it first.
+
+   As built (S97-09e): the setting is the key `artifacts.records` of `Organization.settings`, `on` or `off`,
+   absent meaning `off` and any value but `on` read as `off`; `tranibor_core.artifact_records_setting.records_enabled_of`
+   is its one reader. `PATCH /orgs/{org}` (`artifacts_records`, its administrator only, audited in `org.update`)
+   writes it, `GET /orgs` shows it, and the card "Records of pages" on `/admin/artifacts` says what finding 5
+   leaves open. The page's address answers `records.state`: `none` (no manifest), `off`, `owner_not_opened` or
+   `open`, and the console hands over a port only for `open`; the library then says why records are not available
+   here. The owner's opening is a row of `artifact_page_openings` (migration `20261217_2000`: one per revision,
+   unique, under the organisation's isolation; inserted only by the head's owner, selected by whoever reads the
+   head, never changed or removed but by the platform), written when the owner is given the address of a revision
+   that declares records, whatever the setting; a reader's address of that revision is `owner_not_opened` until
+   the row exists, so each new published version waits for its owner again. A revision that does not run
+   (restricted, tainted, a file read) is refused before any of this: no address, no `records`, no opening.
 7. **The model writes records as the person.** The house assistant gains `write_records`: a collection of one of the
    person's artifacts and records to add or change, validated as point 5 validates, with the person's role, offered
    only where `artifacts.records` is on; it is how "load the tickets" works. It cannot read records it was not

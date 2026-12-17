@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The records an artifact with data keeps (S97-09b, ADR 0314 §2): beside its head, not in a revision."""
+"""The records an artifact with data keeps (S97-09b, ADR 0314 §2): beside its head, not in a revision; and the
+first opening of each revision by its owner (S97-09e, ADR 0314 §6)."""
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, Integer, String, text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, String, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..base import Base, Json, PkMixin, TimestampMixin
@@ -71,3 +73,20 @@ class ArtifactDataRecord(Base, PkMixin, TimestampMixin):
     data: Mapped[dict[str, Any]] = mapped_column(Json)
     version: Mapped[int] = mapped_column(Integer, default=1)
     updated_by: Mapped[str] = mapped_column(String(64))
+
+
+class ArtifactPageOpening(Base, PkMixin):
+    """The first time the owner of a person's artifact opened one revision of its page (S97-09e, ADR 0314 §6):
+    until then no other reader's page gets a channel to the artifact's records, so that no code reaches
+    existing records before the person who owns them has seen it run. One row per revision, never changed;
+    it goes with the revision and the head.
+
+    On PostgreSQL (`20261217_2000_artifact_page_openings`): read by a session that reads the head, written by
+    its owner alone."""
+
+    __tablename__ = "artifact_page_openings"
+
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
+    head_id: Mapped[str] = mapped_column(ForeignKey("artifact_heads.id", ondelete="CASCADE"), index=True)
+    revision_id: Mapped[str] = mapped_column(ForeignKey("artifacts.id", ondelete="CASCADE"), unique=True)
+    opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

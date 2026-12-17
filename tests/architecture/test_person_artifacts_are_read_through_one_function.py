@@ -78,13 +78,14 @@ NAMES_THE_COLUMN: dict[str, frozenset[str] | None] = {
     # S97-09b: an artifact's records, which belong to a head
     "db/models/artifact_records.py": None,
     # S97-09b: the records of the head a door of `person_artifacts` returned (`readable_head`), never of a
-    # head looked up here
+    # head looked up here; S97-09e: the owner's opening of a revision of the head the door handed over
     "services/artifact_records.py": frozenset(
         {
             "_admitted",
             "_asked",
             "_counted",
             "_hold_collection",
+            "_note_the_owners_opening",
             "_visible",
             "delete_record",
             # S97-09g: the console's export, through the same door as a listing

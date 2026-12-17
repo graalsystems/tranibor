@@ -20032,5 +20032,107 @@
     ]
    ]
   ]
+ },
+ "artifact_page_openings": {
+  "checks": [],
+  "columns": [
+   {
+    "default": null,
+    "name": "org_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "head_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "revision_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "opened_at",
+    "nullable": false,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function uuid7>",
+    "name": "id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   }
+  ],
+  "foreign_keys": [
+   [
+    [
+     "head_id"
+    ],
+    [
+     "artifact_heads.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_artifact_page_openings_head_id_artifact_heads"
+   ],
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_artifact_page_openings_org_id_organizations"
+   ],
+   [
+    [
+     "revision_id"
+    ],
+    [
+     "artifacts.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_artifact_page_openings_revision_id_artifacts"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_artifact_page_openings_head_id",
+    [
+     "artifact_page_openings.head_id"
+    ],
+    false
+   ],
+   [
+    "ix_artifact_page_openings_org_id",
+    [
+     "artifact_page_openings.org_id"
+    ],
+    false
+   ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": [
+   [
+    "uq_artifact_page_openings_revision_id",
+    [
+     "revision_id"
+    ]
+   ]
+  ]
  }
 }
