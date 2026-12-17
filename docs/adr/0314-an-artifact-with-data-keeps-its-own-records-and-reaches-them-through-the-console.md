@@ -204,6 +204,27 @@ arrives after the code.
    That description is 262 of the 820 tokens the document tools may take (560 before it). A conversation suite
    names it (`conversation_evals.ARTIFACT_TOOLS`, the tool pattern of `conversation-evals.schema.json`), and a
    case that does not script it is played against the manifest of the page the case wrote.
+
+   As built (S97-09 join, the pull request that joins (d) and (e) with (f), (g) and (h)): the setting decides in
+   three places, all through `records_enabled_of`. `conversation_documents.records_enabled` reads it, so
+   `write_records` is offered and answered where the organisation turned records on and nowhere else. The records
+   themselves refuse a write where it is off: `artifact_records.put_record` and `delete_record`, after the door and
+   the collection, answer 403 `records_off` ("this organisation has not turned an artifact's records on, so they
+   are read and exported but not written: ..."), whoever asks, the console's relay, a person's own client or
+   `write_records`; until then (e) closed the page's channel and nothing else, so a person's own client still
+   wrote. Listing a collection, reading a record and the export (`exportArtifactRecords`) do not ask: an owner who
+   turns records off still reads what was kept and takes it away. The erasures (`forget_member`, `forget_reader`,
+   a head's) do not go through `delete_record` and do not ask either. `write_artifact` has two definitions:
+   where records are off it says nothing of them, and where they are on it also names `/libs/records-1.0.0.js`
+   and its calls (`await Records.ready`, `available()`, `can('write', c)`, `list`, `get`, `put`, `delete`) and the
+   manifest's element with its closed subset in one sentence; `write_records` now only points to it. There is no
+   guide the model reads as a resource (ADR 0309 §4's kit guide is not built), so the sentence is in the
+   description: the definitions measure 958 tokens where records are on (ceiling 960, from 870 for the join of
+   S97-03's 607 and (f)'s 262, itself from 820 and 610 on the two stacks) and 607 where they are off (under
+   S97-03's 610). A case of a suite states no organisation, so the players play every case as an organisation
+   with records on (`conversation_player.suite_tools`, `conversation_documents.TOOLS`): C05, C06 and C15 get the
+   library and the manifest as the chat would give them there; a case of an organisation with records off would
+   need a field the suite's contract does not have.
 8. **Files in, exports out.** A page may read a file the reader picks (an `<input type="file">` read in the page; the
    browser test proves it in each engine before the story ships), and only to turn it into records through the
    channel: nothing else leaves. A page cannot download (ADR 0301 §5); the console offers the export instead, from the
