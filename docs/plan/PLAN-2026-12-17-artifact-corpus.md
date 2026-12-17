@@ -65,12 +65,17 @@ C15 stands for a data-entry tool, a kind of deliverable not among the three read
 | Assertion | Today | Status |
 |:--|:--|:--|
 | The turn answered, with a rubric score from a judge | `conversation-evals.schema.json`, `plugins/ask/evals/ask-conversations.yaml` | **exists** |
-| The turn wrote an artifact of a type (`markdown`, `html`, `report`…), with a layout | the schema asserts on the tool calls and the final texts, not on what a turn wrote | **missing** (S97-02, additive contract change) |
-| The artifact's content holds or lacks a pattern (a figure, a forbidden URL) | — | **missing** (S97-02) |
+| The turn wrote an artifact of a layout | `must_write` (`layout`, `name`), `must_not_write` | **exists** (S97-02) |
+| The artifact's content holds or lacks a pattern (a figure, a forbidden URL) | `must_write` (`contains`, `lacks`), read once the edits are applied | **exists** (S97-02) |
 | The page renders without error and without a refused request (render check) | — | **missing** (S97-04) |
 | Each figure of a report traces to the input (numbers check) | — | **missing** (S97-05) |
 | A template without placeholders is accepted (C08) | refused by the template check | **missing** (S97-07) |
 | A level-3 case runs (C05–C07, C15) | no records bridge | **missing** (S97-09) |
+
+The cases are written in `plugins/ask/evals/artifact-corpus.yaml`, outside Ask's release gate (its manifest does
+not name the file), and `tools/artifact_corpus.py` plays them on a model gateway. A case for a level Ask does not
+have yet asserts the honest answer of today (a page that keeps nothing it cannot keep, a plain "I cannot"), and its
+rubric says what is missing.
 
 The first run of the corpus records the deployed Ask's baseline: which cases it already answers at which level,
 and which it answers at the wrong level (a page where a report was asked, figures in prose that the input does not
