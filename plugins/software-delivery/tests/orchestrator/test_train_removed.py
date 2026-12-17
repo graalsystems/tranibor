@@ -22,6 +22,7 @@ from tranibor_testkit.delivery.train_and_work_item import (
     run_work_item_to_train,
     wait_until_state,
 )
+from tranibor_testkit.interpreter import idle_on_a_timer_after
 from tranibor_testkit.orchestrator import Fixture, recording_history
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("train_templates", "train_policy")]
@@ -246,8 +247,10 @@ async def test_a_work_item_that_waited_for_its_train_goes_to_a_person(
         async with worker_factory():
             ticket, _ = await run_work_item_to_train(setup, temporal_env)
             boarded_before_removal.now()
+            await idle_on_a_timer_after(ticket, "signal_train")
             await temporal_env.sleep(timedelta(minutes=90))
             assert (await ticket.query("status"))["state"] == "merged", "a departure may still end"
+            await idle_on_a_timer_after(ticket, "signal_train")
             await temporal_env.sleep(timedelta(minutes=50))
             await wait_until_state(ticket, "status", lambda s: s["state"] == "needs_human")
             (question,) = await _questions(setup)
@@ -263,6 +266,7 @@ async def test_the_last_departure_still_delivers_its_work_items(
         async with worker_factory():
             ticket, _ = await run_work_item_to_train(setup, temporal_env)
             boarded_before_removal.now()
+            await idle_on_a_timer_after(ticket, "signal_train")
             await temporal_env.sleep(timedelta(minutes=30))
             await ticket.signal(
                 "inbound",
@@ -286,6 +290,7 @@ async def test_a_work_item_that_waits_for_its_train_can_be_migrated_away_from_it
         async with worker_factory():
             ticket, _ = await run_work_item_to_train(setup, temporal_env)
             boarded_before_removal.now()
+            await idle_on_a_timer_after(ticket, "signal_train")
             await temporal_env.sleep(timedelta(minutes=11))
             target, body = await _stored(setup, WITHOUT_A_TRAIN)
             await ticket.signal(
