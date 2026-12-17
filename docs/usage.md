@@ -860,9 +860,10 @@ way to split work that is independent.
 §3-4, S58-09, S58-11). A stage input whose `delivery.repositories` lists
 several repositories is cloned member by member into `<workspace>/<path>/`, each its own git repository
 (the workspace's root is none), and the agent works at the root; `task.md` lists the directories. The
-project's checks run in each `write` member's directory (the stage's commands: the stage input carries no
-commands per member yet), a check passing only when it passes in every one; the project's `dod.facts` run
-at the root. Allowed and forbidden paths, the scope check and the diff are written from the root
+project's checks run in each `write` member's directory, a check passing only when it passes in every one;
+in each member, a command its own repository declares (`test_command`, `lint_command`, `typecheck_command`,
+carried as the member's `commands`, #2915) comes first, then the lead's (the stage's `commands`), then the
+language's convention found in its directory; the project's `dod.facts` run at the root. Allowed and forbidden paths, the scope check and the diff are written from the root
 (`api/src/x.py`). A `read` member's directory is a forbidden path: the agent's guard refuses a write there,
 the scope check reverts one that got through, and one left at publication fails the step (`reason: scope`);
 it is never committed nor pushed. Each `write` member with commits is committed and pushed on its own work
