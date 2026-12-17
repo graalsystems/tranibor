@@ -1,12 +1,12 @@
 """Changing a workflow under an open work item keeps it moving (S96-06, ADR 0308 §6).
 
-Seen on 2026-12-17 on a real project: a work item waiting for a person's task in `inbox` was re-routed
-while it was paused. The interpreter closed the request as superseded at once, and the migration waited for
-the resume in the main loop: the work item stood without a request and on its old workflow, and nothing
-said why until a person paused and resumed it. A migration sent during a pause now waits for the resume
-with the request still open; at the resume the request is closed as superseded and the task of the arrival
-state is asked at once. A stopped work item ends in its workflow's end state for a stop, not in the step it
-waited in."""
+Not paused, a re-route closes the request as superseded and asks the task of the arrival state without a
+gesture, on the shape of the production workflows of 2026-12-17 too (same state, same task id, another
+workflow). A work item re-routed while it was paused had its request closed at once, and the migration waited
+for the resume in the main loop: it stood without a request and on its old workflow, and nothing said why. A
+migration sent during a pause now waits for the resume with the request still open; at the resume the request
+is closed as superseded and the task of the arrival state is asked at once. A stopped work item ends in its
+workflow's end state for a stop, not in the step it waited in."""
 
 from __future__ import annotations
 
@@ -59,6 +59,52 @@ def _task_workflow(name: str, *, abandon: bool = False) -> dict[str, Any]:
     return document
 
 
+def _production_task_workflow(name: str, version: int) -> dict[str, Any]:
+    """The shape of the two workflows of 2026-12-17 (`learning-task` v1, re-routed to `learning-tache` v1):
+    the same states and the same task id on both sides, a responsible person named by a template, a way to
+    `blocked` and back."""
+    proof = {"type": "string", "title": "Proof", "maxLength": 4000}
+    return {
+        "apiVersion": "tranibor/v1",
+        "kind": "Workflow",
+        "metadata": {
+            "name": name,
+            "version": version,
+            "inputs": {"type": "object", "properties": {"proof": proof}},
+        },
+        "initial": "inbox",
+        "actors": {
+            "holder": {
+                "type": "human",
+                "user": "{{ work_item.responsible }}",
+                "group": "{project}-maintainers",
+                "sla_hours": 72,
+            }
+        },
+        "states": {
+            "inbox": {"display": "To do", "kind": "wait"},
+            "done": {"display": "Done", "terminal": True},
+            "blocked": {"display": "Blocked", "kind": "wait"},
+            "abandoned": {"display": "Abandoned", "terminal": True, "outcome": "cancelled"},
+        },
+        "transitions": [
+            {
+                "id": "t-do",
+                "from": "inbox",
+                "to": "done",
+                "by": "holder",
+                "task": {
+                    "title": f"Do the task ({name})",
+                    "attest": "Done",
+                    "form": {"type": "object", "properties": {"proof": proof}},
+                },
+                "on_reject": "blocked",
+            },
+            {"id": "t-resume", "from": "blocked", "to": "inbox", "by": "holder", "on_reject": "abandoned"},
+        ],
+    }
+
+
 async def _born_in(setup: Fixture, document: dict[str, Any]) -> str:
     from tranibor_api.db.models import WorkItem
     from tranibor_api.db.session import session_scope
@@ -96,13 +142,25 @@ def _migrate(definition_id: str, signal: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+@pytest.mark.parametrize(
+    ("departure", "arrival"),
+    [
+        (_task_workflow("first"), _task_workflow("second")),
+        (_production_task_workflow("learning-task", 1), _production_task_workflow("learning-tache", 1)),
+    ],
+    ids=["a task workflow", "the production shape of 2026-12-17"],
+)
 async def test_after_a_migration_the_task_of_the_arrival_state_is_asked_at_once(
-    setup: Fixture, temporal_env: Any, worker_factory: Any
+    setup: Fixture,
+    temporal_env: Any,
+    worker_factory: Any,
+    departure: dict[str, Any],
+    arrival: dict[str, Any],
 ) -> None:
     """Not paused: the request is closed as superseded, and the new workflow's task is asked without a
-    gesture."""
-    await _born_in(setup, _task_workflow("first"))
-    second, signal = await _define(setup, _task_workflow("second"))
+    gesture, also when the arrival state has the departure's name and its task the departure task's id."""
+    await _born_in(setup, departure)
+    second, signal = await _define(setup, arrival)
     async with worker_factory():
         handle = await _start(temporal_env, setup)
         asked = await _wait_for(handle, lambda s: s["pending_request"] is not None, "the task is asked")
@@ -120,14 +178,15 @@ async def test_after_a_migration_the_task_of_the_arrival_state_is_asked_at_once(
     assert first_request.decision["superseded"] == "the work item changed workflow"
     assert second_request.id == again["pending_request"]
     assert (second_request.kind, second_request.transition_id) == ("task", "t-do")
+    assert second_request.payload["summary"] == arrival["transitions"][0]["task"]["title"], "the arrival's"
 
 
 async def test_a_migration_during_a_pause_waits_for_the_resume_with_the_request_open(
     setup: Fixture, temporal_env: Any, worker_factory: Any
 ) -> None:
-    """The observed failure: paused, the request was closed at once and nothing asked the person anything
-    until a pause and a resume. Now the request stays open while the pause lasts; the resume plays the
-    migration, and the task of the arrival state is asked at once."""
+    """Paused, the request was closed at once and nothing asked the person anything until the resume. Now
+    the request stays open while the pause lasts; the resume plays the migration, and the task of the arrival
+    state is asked at once."""
     from temporalio.worker import Replayer
     from tranibor_api.db.models import WorkItem
     from tranibor_api.db.session import session_scope

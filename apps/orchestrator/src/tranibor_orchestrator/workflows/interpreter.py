@@ -190,8 +190,8 @@ HUMAN_WAIT_YIELDS_TO_MIGRATION = "human-wait-yields-to-migration"
 #: A migration sent while a person is asked AND the work item is paused waits for the resume, the request
 #: still open (ADR 0308 §6, S96-06); at the resume the request is closed as superseded, the loop migrates, and
 #: the step of the arrival state is asked at once. Before this marker the request was closed at once and the
-#: migration waited in the main loop for the resume: the work item stood without a request (2026-12-17,
-#: internal tracker).
+#: migration waited in the main loop for the resume: the work item stood without a request and on its old
+#: workflow until a person resumed it, and nothing said why.
 MIGRATION_WAITS_FOR_THE_RESUME = "migration-waits-for-the-resume"
 #: A run a person stopped (`POST /runs/{id}/cancel`, a work item's `stop`; ADR 0142 §2-3) takes its
 #: stage to a person: it is not retried and does not count as an attempt, and the work item waits with
