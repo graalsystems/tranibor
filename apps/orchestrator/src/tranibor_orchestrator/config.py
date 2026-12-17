@@ -9,7 +9,7 @@ from typing import Literal
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from tranibor_core.dns_policy import UPSTREAM, DnsPolicy
-from tranibor_core.images import check_image_map
+from tranibor_core.images import check_image_map, parse_version
 from tranibor_core.production import FAKES_VARIABLE, refuse_fakes_in_production
 from tranibor_core.publishing import PUBLISHING
 
@@ -65,6 +65,10 @@ class OrchestratorSettings(BaseSettings):
     #: The images an agent written in code may name (ADR 0063), as JSON in `TRANIBOR_AGENT_IMAGES`:
     #: same rules as `job_images`, and the same variable the API validates a version against.
     agent_images: dict[str, str] = {}
+    #: The oldest runner a job image may carry (`TRANIBOR_JOB_IMAGE_MIN_RUNNER_VERSION`, e.g. `0.23.0`),
+    #: read from the image's tag; empty (the default) checks nothing. A step on an older image stops
+    #: with `job_image_too_old` rather than crash on an input its runner cannot read (#1431).
+    job_image_min_runner_version: str = ""
     #: A reference without `@sha256:` stops the worker at start-up (`TRANIBOR_REQUIRE_IMAGE_DIGEST`).
     require_image_digest: bool = False
     executor_kind: str = "agent_sandbox"
@@ -137,6 +141,9 @@ class OrchestratorSettings(BaseSettings):
     def _images_named_by_the_operator(self) -> OrchestratorSettings:
         check_image_map("TRANIBOR_JOB_IMAGES", self.job_images, require_digest=self.require_image_digest)
         check_image_map("TRANIBOR_AGENT_IMAGES", self.agent_images, require_digest=self.require_image_digest)
+        floor = self.job_image_min_runner_version.strip()
+        if floor and parse_version(floor) is None:
+            raise ValueError("TRANIBOR_JOB_IMAGE_MIN_RUNNER_VERSION is not a version (`0.23.0`)")
         return self
 
     def refuse_fakes_in_production(self) -> None:

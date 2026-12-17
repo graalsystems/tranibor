@@ -934,6 +934,13 @@ leaves empty, so a runner that forbids a key it does not know is not sent one
 newer feature needs a newer runner; such a runner exits `11` (`INPUT_INVALID`, "is the runner older than the
 API?"), never `10` ("StageInput not found").
 
+To refuse an image that is too old before it runs, set `TRANIBOR_JOB_IMAGE_MIN_RUNNER_VERSION` on the
+orchestrator workers (e.g. `0.23.0`; empty, the default, checks nothing). The runner a job image carries is
+read from its tag (`name:0.22.0`, `name:0.22.0-quant@sha256:…`): tag each job image with the release it is
+built FROM. A step on an image whose tag is older stops without a retry as `job_image_too_old`, naming the
+image, its runner and the minimum, instead of crashing in its pod; an image whose tag is not a version
+(digest alone, `latest`) is not refused, since the platform makes no registry call to read a label.
+
 Each image is built **from** the runner image: the runner is the entrypoint, the agent is a
 subprocess. `requireDigest: false` is for a bench only. The `agent_sandbox` executor claims from one
 warm pool built from the runner image: use `k8s_job` for steps that name their own image.

@@ -99,3 +99,22 @@ async def test_a_job_starts_in_its_image_and_a_plain_job_in_the_runner_image(
         assert spec.gateway_key is None
         assert setup.adapters.gateway.keys == {}, "a job must never hold a gateway key"
         assert spec.run_token and spec.run_token != REDACTED, "the job calls the internal API"
+
+
+OLD = "registry.example/diamy-jobs:0.22.0@sha256:" + "b" * 64
+
+
+async def test_a_job_image_older_than_the_floor_stops_the_step_with_the_reason(
+    setup: Fixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tranibor_orchestrator.config import reset_settings_cache
+
+    monkeypatch.setenv("TRANIBOR_JOB_IMAGES", json.dumps({"quant": OLD, "fresh": QUANT}))
+    monkeypatch.setenv("TRANIBOR_JOB_IMAGE_MIN_RUNNER_VERSION", "0.23.0")
+    reset_settings_cache()
+    with pytest.raises(ApplicationError) as raised:
+        await stage_activities.prepare_stage(_plan(setup, image="quant"))
+    assert raised.value.type == "job_image_too_old" and raised.value.non_retryable
+    assert "0.22.0" in str(raised.value) and "0.23.0" in str(raised.value)
+    # An image whose tag says nothing is not refused: the platform cannot know.
+    await stage_activities.prepare_stage(_plan(setup, image="fresh"))
