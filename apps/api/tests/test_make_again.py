@@ -26,8 +26,7 @@ from tranibor_adapters.fakes.render_check import FakeRenderChecker
 from .agent_scopes_kit import as_user
 from .kits.conversations import ME
 from .kits.discussion_offers import ADMIN, MEMBER, _house, plugins  # noqa: F401
-from .test_agent_sessions import Upstream, upstream  # noqa: F401
-from .test_make_task import (
+from .kits.make_jobs import (
     PAGE,
     SCRIPT,
     _conversation,
@@ -42,6 +41,7 @@ from .test_make_task import (
     checker,  # noqa: F401
     store,  # noqa: F401
 )
+from .test_agent_sessions import Upstream, upstream  # noqa: F401
 
 API = "/api/v1"
 DAILY = "0 7 * * *"
