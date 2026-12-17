@@ -157,3 +157,153 @@ async def test_describe_project_says_how_it_is_set_up_and_what_the_reader_may_do
     assert viewer_view["your_role"] == "viewer"
     may = viewer_view["you_may"]
     assert not (may["write_workflows_and_routing"] or may["change_settings"] or may["manage_members"]), may
+
+
+# -- workflows (S100-03) ---------------------------------------------------------------------------------
+
+
+def _workflow(name: str) -> str:
+    from tranibor_core.dsl import template_yaml
+
+    return template_yaml("default-simple").replace("name: default-simple", f"name: {name}", 1)
+
+
+def _broken(name: str) -> str:
+    """A transition from a state the workflow does not have."""
+    broken = _workflow(name).replace("    from: inbox", "    from: nowhere", 1)
+    assert broken != _workflow(name)
+    return broken
+
+
+async def _versions(client: AsyncClient, project: dict[str, Any], name: str) -> list[int]:
+    await as_user(client, ADMIN)
+    listed = await client.get(f"/api/v1/projects/{project['id']}/workflows/{name}/versions")
+    return [row["version"] for row in listed.json()["items"]] if listed.status_code == 200 else []
+
+
+async def test_a_contributor_checks_a_workflow_but_is_not_offered_to_save_one(
+    app: Any, client: AsyncClient, project: dict[str, Any]
+) -> None:
+    await add_member(client, MEMBER, "contributor", project="billing-api")
+    token = await token_of(app, MEMBER, "mcp:write")
+    names = await _names(app, token)
+    assert "validate_workflow" in names
+    assert not names & {"save_workflow", "set_workflow_routing"}, "workflow:write is a project owner's"
+    called = await _call(app, token, "save_workflow", project="northwind:billing-api", yaml=_workflow("x"))
+    assert called["error"]["code"] == -32602
+
+
+async def test_validate_workflow_lists_the_errors_with_their_paths_and_saves_nothing(
+    app: Any, client: AsyncClient, project: dict[str, Any]
+) -> None:
+    token = await token_of(app, ADMIN, "mcp:read")
+    broken = _broken("human-tasks")
+    found = (await _call(app, token, "validate_workflow", project="northwind:billing-api", yaml=broken))[
+        "result"
+    ]
+    assert found["isError"] is False, found
+    assert found["structuredContent"]["valid"] is False
+    assert found["structuredContent"]["errors"], "the errors are returned"
+    assert "nothing was saved" in found["content"][0]["text"]
+    sound = (
+        await _call(
+            app, token, "validate_workflow", project="northwind:billing-api", yaml=_workflow("human-tasks")
+        )
+    )["result"]["structuredContent"]
+    assert sound["valid"] is True and sound["name"] == "human-tasks"
+    assert await _versions(client, project, "human-tasks") == []
+
+
+async def test_save_workflow_refuses_an_invalid_one_with_its_errors_and_saves_a_valid_one_through_the_route(
+    app: Any, client: AsyncClient, project: dict[str, Any]
+) -> None:
+    token = await token_of(app, ADMIN, "mcp:write")
+    broken = _broken("human-tasks")
+    refused = (await _call(app, token, "save_workflow", project="northwind:billing-api", yaml=broken))[
+        "result"
+    ]
+    assert refused["isError"] is True
+    assert refused["content"][0]["text"].startswith("Not saved: the workflow has errors")
+    assert "- error " in refused["content"][0]["text"], "the dry run's own list"
+    assert await _versions(client, project, "human-tasks") == []
+
+    saved = (
+        await _call(
+            app, token, "save_workflow", project="northwind:billing-api", yaml=_workflow("human-tasks")
+        )
+    )["result"]
+    assert saved["isError"] is False, saved
+    assert (
+        saved["structuredContent"]["name"] == "human-tasks" and saved["structuredContent"]["active"] is True
+    )
+    assert saved["structuredContent"]["console_url"].endswith("/p/billing-api/workflows/human-tasks")
+    assert len(await _versions(client, project, "human-tasks")) == 1
+    rows = [row for row in await audit_rows("workflow.put") if row.payload.get("name") == "human-tasks"]
+    assert [row.payload.get("canal") for row in rows] == ["mcp"]
+
+
+async def test_a_stale_base_version_is_refused_in_the_routes_words(
+    app: Any, client: AsyncClient, project: dict[str, Any]
+) -> None:
+    token = await token_of(app, ADMIN, "mcp:write")
+    first = (
+        await _call(
+            app, token, "save_workflow", project="northwind:billing-api", yaml=_workflow("human-tasks")
+        )
+    )["result"]["structuredContent"]
+    again = (
+        await _call(
+            app,
+            token,
+            "save_workflow",
+            project="northwind:billing-api",
+            yaml=_workflow("human-tasks"),
+            base_version=first["version"],
+        )
+    )["result"]["structuredContent"]
+    stale = (
+        await _call(
+            app,
+            token,
+            "save_workflow",
+            project="northwind:billing-api",
+            yaml=_workflow("human-tasks"),
+            base_version=first["version"],
+        )
+    )["result"]
+    assert stale["isError"] is True
+    assert stale["content"][0]["text"] == (
+        f"409 State conflict: `human-tasks` has changed: you were editing version {first['version']}, "
+        f"the active one is {again['version']}"
+    )
+
+
+async def test_set_workflow_routing_sends_human_tasks_to_their_workflow_through_the_route(
+    app: Any, client: AsyncClient, project: dict[str, Any]
+) -> None:
+    token = await token_of(app, ADMIN, "mcp:write")
+    described = (await _call(app, token, "describe_project", project="northwind:billing-api"))["result"]
+    default = described["structuredContent"]["default_workflow"]
+    rule = {"when": {"item_type": "human-task"}, "workflow": "human-tasks"}
+    inactive = (
+        await _call(
+            app, token, "set_workflow_routing", project="northwind:billing-api", default=default, rules=[rule]
+        )
+    )["result"]
+    assert inactive["isError"] is True and inactive["content"][0]["text"].startswith("422 "), inactive
+    await _call(app, token, "save_workflow", project="northwind:billing-api", yaml=_workflow("human-tasks"))
+    routed = (
+        await _call(
+            app, token, "set_workflow_routing", project="northwind:billing-api", default=default, rules=[rule]
+        )
+    )["result"]
+    assert routed["isError"] is False, routed
+    assert '{"item_type": "human-task"} → human-tasks' in routed["content"][0]["text"]
+
+    await as_user(client, ADMIN)
+    stored = (await client.get(f"/api/v1/projects/{project['id']}/workflow-routing")).json()
+    assert stored["default"] == default
+    assert stored["rules"] == [
+        {"when": {"labels_any": [], "labels_all": [], "item_type": "human-task"}, "workflow": "human-tasks"}
+    ]
+    assert [row.payload.get("canal") for row in await audit_rows("workflow.routing")] == ["mcp"]

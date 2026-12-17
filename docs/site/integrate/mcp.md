@@ -51,6 +51,7 @@ and `2025-03-26`.
 | `whats_waiting` | what waits for **you** in this organisation: the steps you may answer, the actions you may approve, the proposals of your conversations; longest wait first, each with what, since when and its link | `mcp:read` |
 | `project_overview` | one project at a glance: work items by state, waiting decisions, stale items (no event for 14 days) and this month's spend against the project's budget | `mcp:read` |
 | `describe_project` | how a project is set up: repositories, tracker, workflows and the default, routing, your role and what it lets you do | `mcp:read` |
+| `validate_workflow` | checks a workflow's YAML against a project as saving it would, and lists its errors and warnings with their paths; saves nothing | `mcp:read` |
 | `list_my_artifacts` | the artifacts **you** hold (the documents, slides and sheets an assistant wrote for you) and those shared with you: id, title, layout, type, version, whether it is restricted and, for a shared one, who holds it; `scope` keeps `mine` or `shared`, `next_cursor` continues a list. Not announced to a token bound to a project | `mcp:read` |
 | `read_my_artifact` | by its `id`, an artifact of yours, or the published version of one shared with you, as its Markdown source; at most 12000 characters with a marker where it is cut. Not announced to a token bound to a project | `mcp:read` |
 | `read_artifact` | one artefact's content: text as it is, a PDF, Word, Excel or PowerPoint file converted to text; at most 12000 characters with a marker where it is cut; `name@3` for an older revision; pictures and videos hold no text | `mcp:read` |
@@ -64,6 +65,8 @@ and `2025-03-26`.
 | `knowledge_read` | one document of a knowledge base you may read, or one section of it; a document you may not see answers like one that does not exist | `mcp:read` |
 | `create_work_item` | opens a work item in a project, which may wait for others of the project (`blocked_by`, ADR 0308) | `mcp:write` and the right to control work items |
 | `create_project` | creates a draft project you own, with its repositories and the internal tracker; a refusal is the API's own sentence. Not announced to a token bound to a project | `mcp:write` and the right to create projects (an organisation administrator) |
+| `save_workflow` | checks, then publishes a workflow's next version (`activate`, `create_only`, `base_version`); with an error it saves nothing and returns them | `mcp:write` and the right to write workflows (a project owner) |
+| `set_workflow_routing` | sets the default workflow and the rules (labels, item type) that choose where a new work item is born; the rules given replace the project's | `mcp:write` and the right to write workflows |
 | `draft_decision` | deposits a draft of the decision of a request waiting for you; it decides nothing, you take or discard it in the console | `mcp:write` and the right to decide work items |
 | `admin_*` | administration for an organisation's administrator (plugins, instances, connectors' non-secret configuration, policy ceiling, member roles; reads of members and audit): see *Administering from a client* | `mcp:admin` and `org_admin` of the organisation |
 

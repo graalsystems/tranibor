@@ -30,6 +30,7 @@ and `2025-03-26`.
 | `whats_waiting` | What waits for **you** in this organisation: the steps you may answer, the actions you may approve, the proposals of your conversations; longest wait first, each with what, since when and its link | `mcp:read` |
 | `project_overview` | One project at a glance: work items by state, waiting decisions, stale items (no event for 14 days) and this month's spend against the project's budget | `mcp:read` |
 | `describe_project` | How a project is set up ([ADR 0311](adr/0311-the-mcp-door-can-set-up-a-project-and-drive-its-work-items.md)): repositories, tracker, active workflows and their versions, the default, the routing, your role and what it lets you do, with the settings link | `mcp:read` |
+| `validate_workflow` | A workflow's YAML checked against a project as saving it would (DSL, job images, publications, groups and people, memory policy): `valid`, errors and warnings with their paths; saves nothing | `mcp:read` |
 | `list_my_artifacts` | The artifacts **you** hold and those shared with you ([ADR 0295](adr/0295-an-artifact-belongs-to-a-work-item-or-to-a-person-keeps-its-source-and-is-shared-by-grant.md)): id, title, layout, type, version (your latest; the published one of a shared artifact), whether it is restricted, who holds a shared one; of your own, the organisation (`org`), `kept` and `published_version`. `scope` keeps `mine` or `shared`; `limit` (50 at most) and `next_cursor` page each list. On `/mcp` only, for a token not bound to a project; an external agent has it only when its version names it in full (see below) | `mcp:read` |
 | `read_my_artifact` | By its `id`, an artifact of yours (`version`; the latest by default) or the published version of one shared with you, as its Markdown source (`format`: `md` only), at most 12000 characters. Same conditions as `list_my_artifacts` | `mcp:read` |
 | `read_artifact` | One artefact's content: text as it is, a PDF, Word, Excel or PowerPoint file converted to text; at most 12000 characters with a marker where it is cut; `name@3` for an older revision; pictures and videos hold no text | `mcp:read` |
@@ -39,6 +40,8 @@ and `2025-03-26`.
 | `get_pending_decision` | What waits for **your** decision: the list, or one request's full context (question, form, work item, existing draft, link) | `mcp:read` |
 | `create_work_item` | Opens a work item in a project (in its tracker first when external, ADR 0059), waiting for others of the project when `blocked_by` names them (ADR 0308) | `mcp:write` and the right to control work items |
 | `create_project` | Creates a draft project you own, with its repositories and the internal tracker (ADR 0311, see below); on `/mcp` only; an external agent has it only when its version names it in full | `mcp:write` and `project:create` in the organisation (its administrator) |
+| `save_workflow` | Checks a workflow as `validate_workflow` does, then publishes it (`putNamedWorkflow`): `activate`, `create_only`, `base_version` (a version published since answers 409); with an error, nothing is saved and the errors are returned | `mcp:write` and the right to write workflows |
+| `set_workflow_routing` | The default workflow and the rules that choose a new work item's workflow (`putWorkflowRouting`); the rules given replace the project's | `mcp:write` and the right to write workflows |
 | `draft_decision` | Deposits a draft of the decision of a request waiting for you; it decides nothing (see below) | `mcp:write` and the right to decide work items |
 | `admin_*` (16 tools) | Administration for an organisation's administrator: reads of plugins, connectors, members, policy ceiling and audit; plugin install/upgrade/uninstall, server instances, a connector's non-secret configuration, the policy ceiling and a member's role (see below, ADR 0271) | `mcp:admin` and `org_admin` of the organisation |
 | `docs_search` | Searches this platform's user documentation: ranked pages with title, slug, public URL and a snippet | `mcp:read` |
@@ -235,9 +238,17 @@ which carry `canal: mcp`; the `mcp.call` row counts it in the day's writes. A re
 | :-- | :-- | :-- |
 | `describe_project` | the project's repositories, tracker, workflows, routing and your rights | `mcp:read` |
 | `create_project` | `createProject`: `name`, `slug` (else made from the name), `repositories` and `primary`, `template`, `default_workflow`, `organisation` (else the only one you may create in) | `mcp:write`, `project:create` |
+| `validate_workflow` | `validateProjectWorkflow`; writes nothing | `mcp:read` |
+| `save_workflow` | `validateProjectWorkflow`, then `putNamedWorkflow` when it is valid | `mcp:write`, `workflow:write` |
+| `set_workflow_routing` | `putWorkflowRouting` | `mcp:write`, `workflow:write` |
 
 **What stays in the console**: deciding a human step or a governed action (`draft_decision` prepares it), an
 external tracker, connectors and secrets, members and roles, the policy, and deleting a project.
+
+A workflow goes in twice: `validate_workflow` first, then `save_workflow`, which checks it again and saves
+nothing while an error remains. Pass the `base_version` you read so that a version someone published meanwhile
+is not overwritten. `set_workflow_routing` replaces the rules: read them with `describe_project` first. A rule
+`{"when": {"item_type": "human-task"}, "workflow": "human-tasks"}` sends the human tasks to their own workflow.
 
 ## A token for each client
 
