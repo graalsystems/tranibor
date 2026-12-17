@@ -14,6 +14,7 @@ from tranibor_core import telemetry
 from tranibor_core.account_check import CHECK_COMMAND, parse_check_run_id
 from tranibor_core.hosted import parse_turn_run_id
 from tranibor_core.production import FakesInProductionError, refuse_fakes_in_this_environment
+from tranibor_core.render_check import CHECK_COMMAND as RENDER_CHECK_COMMAND
 
 from .assignment import AssignmentServer
 from .backends import backend_version, known_backends
@@ -250,6 +251,26 @@ def check_subscription_command(
     if api_url:
         settings.api_url = api_url
     code = asyncio.run(check_subscription(settings))
+    typer.echo(json.dumps({"run_id": settings.run_id, "exit": int(code), "explanation": code.explanation}))
+    raise typer.Exit(int(code))
+
+
+@app.command(RENDER_CHECK_COMMAND)
+def render_check_command(
+    run_id: Annotated[str, typer.Option("--run-id", envvar="TRANIBOR_RUN_ID")] = "",
+    api_url: Annotated[str, typer.Option("--api-url", envvar="TRANIBOR_API_URL")] = "",
+) -> None:
+    """Open a revision before it is delivered, in this pod with no network, and say what it showed (ADR 0309
+    §6). The check's token comes from the environment, never from arguments."""
+    from .render_check import render_check
+
+    reset_settings_cache()
+    settings = get_settings()
+    if run_id:
+        settings.run_id = run_id
+    if api_url:
+        settings.api_url = api_url
+    code = asyncio.run(render_check(settings))
     typer.echo(json.dumps({"run_id": settings.run_id, "exit": int(code), "explanation": code.explanation}))
     raise typer.Exit(int(code))
 

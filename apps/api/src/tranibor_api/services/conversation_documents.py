@@ -280,6 +280,18 @@ async def _seen(session: AsyncSession, record: AgentSessionRecord, row: Artifact
     return f"{_SEEN} It does not run for them, only its source is shown: {artifact_pages.REFUSALS[why][1]}."
 
 
+async def _checked(session: AsyncSession, record: AgentSessionRecord, row: ArtifactRecord) -> str:
+    """What the render check showed, told to the model after its write (ADR 0309 §6, S97-04): the revision was
+    opened in a sandbox before it is delivered, and its findings ask for at most two rewrites. Empty for a
+    revision no check opens (a diagram)."""
+    from tranibor_core.render_check import for_the_model
+
+    from .render_checks import check_revision
+
+    check = await check_revision(session, record, row)
+    return "" if check is None else f" {for_the_model(check)}"
+
+
 async def _write(
     session: AsyncSession, record: AgentSessionRecord, person: Principal, arguments: dict[str, Any]
 ) -> str:
@@ -312,7 +324,8 @@ async def _write(
         )
     except (DocumentError, person_artifacts.ArtifactRefusedError, ObjectStoreError) as refusal:
         return f"{NOT_CREATED} {refusal}. Tell the person, or correct the content and try again."
-    return f"Wrote `{shown}`, version {row.version}. {await _seen(session, record, row)}"
+    seen = await _seen(session, record, row)
+    return f"Wrote `{shown}`, version {row.version}. {seen}{await _checked(session, record, row)}"
 
 
 async def _edit(
@@ -372,7 +385,8 @@ async def _edit(
         )
     except (DocumentError, person_artifacts.ArtifactRefusedError, ObjectStoreError) as refusal:
         return f"{NOT_EDITED} {refusal}. Nothing changed."
-    return f"Edited `{shown}`, now version {row.version}. {await _seen(session, record, row)}"
+    seen = await _seen(session, record, row)
+    return f"Edited `{shown}`, now version {row.version}. {seen}{await _checked(session, record, row)}"
 
 
 async def call(

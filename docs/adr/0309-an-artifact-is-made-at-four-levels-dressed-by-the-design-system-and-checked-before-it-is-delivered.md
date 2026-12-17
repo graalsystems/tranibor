@@ -203,3 +203,46 @@ is in [the corpus plan](../plan/PLAN-2026-12-17-artifact-corpus.md)):
   receive.
 - **A screenshot or a PDF as the export of a page.** Point 6 opens a page in a sandbox to check it, and keeps its
   images as evidence; a page's export stays its HTML (ADR 0301 §12).
+
+## As built (S97-04): the render check
+
+Point 6's render check is built as written, with these choices and limits.
+
+- **Where it runs.** In a pod of the platform that is no run, as the account check's (ADR 0306): the API marks the
+  revision's `checks` as `running`, commits, and starts the `RenderCheck` workflow, whose activity `check_render`
+  (executor queue) starts one pod with the project's executor and runtime class, a run token for `render-{id}`
+  alone, no gateway key, no subscription, 2 CPU and 3 GiB, and removes it once the check has an answer or after
+  `WAIT` (3 minutes). The pod's network is empty (`GET /internal/runs/render-{id}/network`: nothing allowed). Its
+  image is the job image named `render-check` in `TRANIBOR_JOB_IMAGES`, built FROM the release's runner
+  (`packages/render-check/Dockerfile`, ADR 0202's pattern: its own environment in `/opt/render-check`, the
+  runner's unchanged byte for byte, which the build proves). Without that image nothing is started and the
+  revision is `not_checked`. No release job publishes the image yet: an operator builds it.
+- **The checker.** `tranibor-render-check INPUT OUTPUT` (`packages/render-check`): files in, `findings.json` and its
+  images out. The runner's `render-check` command fetches the input
+  (`GET /internal/render-checks/render-{id}`), runs the checker with an environment cut to what it needs, and
+  posts its document once (`POST`, `already_over` after). A page is answered by the checker itself at
+  `https://content.render-check.invalid/p/page`, with the document the content host serves for each mode
+  (`artifact_pages.served`: the kit, the fonts and the theme) and the page's own headers; `/libs/` answers from
+  the platform's files; any other request is aborted and recorded as a policy refusal, and Chromium resolves no
+  name. Playwright 1.65.3 drives Chromium's headless shell; LibreOffice draws an Office file into a PDF and
+  Poppler's `pdftoppm` its first pages.
+- **The findings.** A script error (`pageerror`, console errors), a policy refusal, an overflow over 2 px with its
+  widest element, an empty chart (a Chart.js chart with no data point, a blank canvas, an SVG of at least 100 by
+  60 px with no mark), text under WCAG AA's budget from computed colours composited over the chain of
+  backgrounds, overlapping shapes on a slide from the deck's geometry (python-pptx; at least 5 % of the smaller
+  box and 0.05 inch each way, a shape over 80 % of the slide being a background), and a file that could not be
+  drawn (`render_failed`). The same finding in several renders is kept once, its mode or width null for
+  "everywhere"; at most 50. A colour given as `oklch()` or `color()` after the browser computed it, and text over
+  an image or a gradient, are not judged. A Word or Excel file is drawn and its drawing failures reported; its
+  layout is not otherwise judged.
+- **What is recorded.** `artifacts.checks` (`render-check.schema.json`): the status, the findings, `attempt`,
+  `turn`, `checked_at`, and three images by name, digest and size. The images' bytes stay in the pod: they are
+  evidence of a check, not something the console shows yet.
+- **The model.** `write_artifact` and `edit_artifact` wait for the check (at most `ANSWER`, 2 minutes, then
+  `not_checked`) and append what it showed to their answer. `attempt` counts the rewrites asked in the same
+  response (`turn`): after the second, the model is told the revision is delivered with its findings and not to
+  write it again for them. A revision that fails is always delivered; the console lists its findings in the
+  version's preview.
+- **Not covered.** The report (S97-05, S97-06): its page and exports are checked when they exist. A font that did
+  not load is not a finding.
+

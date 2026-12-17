@@ -26,6 +26,7 @@ from tranibor_contracts import (
     ContextPack,
     EventType,
     Finding,
+    RenderCheck,
     StageInput,
     StageResult,
     artifact_digest,
@@ -37,6 +38,7 @@ from tranibor_core import PolicyEngine, matches_any, telemetry, utcnow
 from tranibor_core.account_check import parse_check_run_id
 from tranibor_core.hosted import parse_turn_run_id
 from tranibor_core.permissions import Decision
+from tranibor_core.render_check import parse_render_run_id
 from tranibor_core.run_closure import run_is_closed
 from tranibor_core.run_journal import platform_written
 from tranibor_core.subscription_stop import disowned
@@ -95,6 +97,7 @@ from ..services import (
     lent_turns,
     new_human_request,
     persist_event,
+    render_checks,
     store_outputs,
     web_fetch,
     web_search,
@@ -282,6 +285,8 @@ async def get_run_network(id: str, session: Db, claims: OpenNetworkAuth) -> RunN
     A closed run has none (ADR 0143): the proxy is refused, and refuses."""
     if parse_check_run_id(id) is not None:
         return await lent_checks.network(session, id)
+    if parse_render_run_id(id) is not None:
+        return await render_checks.network(session, id)
     if (turn := parse_turn_run_id(id)) is not None:
         return await lent_turns.network(session, *turn)
     if id.startswith(SESSION_RUN_PREFIX):
@@ -303,7 +308,7 @@ async def post_network_decisions(
     stored yet (a `network_decisions` row belongs to a run): the batch is acknowledged, so its proxy
     does not retry it. So is an account check's and a discussion's turn's, which are no run (ADR 0306,
     ADR 0307)."""
-    if parse_check_run_id(id) is not None or parse_turn_run_id(id) is not None:
+    if any(parse(id) is not None for parse in (parse_check_run_id, parse_turn_run_id, parse_render_run_id)):
         return {"accepted": len(body.decisions)}
     if id.startswith(SESSION_RUN_PREFIX):
         await _session_of(session, id)
@@ -323,6 +328,24 @@ async def post_account_check(
         raise not_found("Account check", id)
     told = [{"windows": body.model_dump(mode="json")["windows"]}] if body.windows else []
     kept = await lent_checks.settle(session, check_id, body.verdict, told)
+    return {"status": "recorded" if kept else "already_over"}
+
+
+@router.get("/render-checks/{id}", operation_id="getRenderCheckInput")
+async def get_render_check_input(id: str, session: Db, claims: RunAuth) -> dict[str, Any]:
+    """What the pod of a render check opens (ADR 0309 §6), with its own token: the page as the content host
+    would serve it in each mode, or the Office file a download gives. 409 once the check has ended."""
+    return await render_checks.input_of(session, id)
+
+
+@router.post("/render-checks/{id}", operation_id="postRenderCheck")
+async def post_render_check(id: str, body: RenderCheck, session: Db, claims: RunAuth) -> dict[str, str]:
+    """What a revision showed in its render check (ADR 0309 §6), from the pod that opened it. Written once;
+    `already_over` when the check had ended."""
+    check_id = parse_render_run_id(id)
+    if check_id is None:
+        raise not_found("Render check", id)
+    kept = await render_checks.settle(session, check_id, body)
     return {"status": "recorded" if kept else "already_over"}
 
 

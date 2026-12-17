@@ -1,0 +1,26 @@
+[project]
+name = "tranibor-render-check"
+version = "0.32.10"
+description = "The render check: a revision opened in a sandbox before it is delivered, and what it showed (ADR 0309 §6)"
+requires-python = ">=3.12,<3.13"
+license = { text = "Apache-2.0" }
+# Nothing of the workspace: the program reads files and writes one JSON document. It runs only in its job
+# image, built FROM the release's runner (`Dockerfile`, ADR 0202's pattern); the API and the workers never
+# import it, and an architecture test holds that (`tests/architecture/test_no_page_in_the_api.py`).
+dependencies = [
+  # The same Playwright as the console's browser tests (`apps/web/package.json`), so one Chromium build serves both.
+  "playwright==1.65.3",
+  # The geometry of a slide's shapes, for overlaps; what the API's exporter writes with.
+  "python-pptx==1.0.2",
+]
+
+[project.scripts]
+# What the runner's `render-check` command starts in the job image, with a directory in and a directory out.
+tranibor-render-check = "tranibor_render_check.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tranibor_render_check"]

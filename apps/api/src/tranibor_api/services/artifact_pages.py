@@ -299,6 +299,13 @@ async def _theme_of(org_id: str) -> dict[str, Any]:
         return DEFAULT_THEME
 
 
+async def served(data: bytes, org_id: str, mode: Mode | None) -> bytes:
+    """A page's document as the content host serves it in `mode`: the organisation's colours after its
+    doctype. The render check opens exactly this (S97-04), so that what it judges is what a reader is
+    shown."""
+    return look.dressed(data, look.style(await _theme_of(org_id), mode))
+
+
 async def resolve(token: str) -> ContentPage | None:
     """The content host's resolver (`content.host.PageResolver`): what the address opens now, or `None`.
 
@@ -325,6 +332,6 @@ async def resolve(token: str) -> ContentPage | None:
         data = diagram_document(data.decode("utf-8", "replace"), library_of(libraries.load()))
 
     async def document(mode: Mode | None) -> bytes:
-        return look.dressed(data, look.style(await _theme_of(org_id), mode))
+        return await served(data, org_id, mode)
 
     return ContentPage(console_origin=console, document=document)

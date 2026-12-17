@@ -72,13 +72,15 @@ COPY tests/fixtures/repos tests/fixtures/repos
 # The shims of those two stay out as well (ADR 0176 R2). Nor is the SNI relay (ADR 0244 §1): a program its
 # operator runs elsewhere, which nothing of the core imports.
 # The procurement plugin's command (ADR 0202) runs in its own job image: not installed here either. Nor
-# is the test kit, which only the suites import.
+# is the test kit, which only the suites import. Nor is the render check (ADR 0309 §6, S97-04) or its
+# browser library: no page is ever opened in the API's process (`tests/architecture/test_no_page_in_the_api.py`).
 ARG SHIMS_OUT="--no-install-package choregos-agent-sdk --no-install-package choregos-outpost" # compat-ok
 RUN --mount=type=bind,from=build-ca,target=/mnt/build-ca --mount=type=bind,source=docker/build-ca.sh,target=/mnt/build-ca.sh \
     . /mnt/build-ca.sh && uv sync --frozen --no-dev --all-packages \
     --no-install-package tranibor-agent-sdk --no-install-package tranibor-outpost \
     --no-install-package tranibor-procurement --no-install-package tranibor-testkit \
-    --no-install-package tranibor-sni-relay $SHIMS_OUT
+    --no-install-package tranibor-sni-relay --no-install-package tranibor-render-check \
+    --no-install-package playwright $SHIMS_OUT
 
 # SkillSpector, the skill gate's second scanner (ADR 0095), in an environment of its own: its
 # dependencies (LangGraph, YARA…) are not the platform's, and the API runs it as a child process,

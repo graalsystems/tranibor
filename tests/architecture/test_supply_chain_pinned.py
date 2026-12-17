@@ -62,6 +62,9 @@ ARGUMENT_BASES: dict[str, str] = {
     "plugins/procurement/Dockerfile": (
         "the runner image of the same release, passed by digest by `release.yml` and by CI (ADR 0202)"
     ),
+    "packages/render-check/Dockerfile": (
+        "the runner image of the same release, passed by its builder (ADR 0202's pattern, ADR 0309 §6)"
+    ),
 }
 
 #: Exceptions to the rules, as (file, reference): reason. Empty, and meant to stay so: a release image of the
