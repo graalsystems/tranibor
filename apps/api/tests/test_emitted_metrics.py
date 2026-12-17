@@ -173,3 +173,22 @@ def test_an_extension_declares_its_series_and_none_that_is_taken() -> None:
             metric_series.declare_series("crm", ["choregos_itsm_tickets"], none)
     finally:
         metric_series.forget_series("itsm")
+
+
+async def test_metrics_answers_200_before_first_refresh(client: AsyncClient) -> None:
+    """First scrape after pod startup returns 200 even before the first refresh runs (#2384)."""
+    from prometheus_client.parser import text_string_to_metric_families
+    from tranibor_api.metrics import Snapshot, _Current
+
+    previous = _Current.snapshot
+    _Current.snapshot = Snapshot()
+    try:
+        response = await client.get("/metrics")
+    finally:
+        _Current.snapshot = previous
+
+    assert response.status_code == 200
+    families = {f.name: f for f in text_string_to_metric_families(response.text)}
+    assert "tranibor_run_start_seconds" in families
+    assert "tranibor_lead_time_seconds" in families
+    assert "tranibor_runs_active" in families
