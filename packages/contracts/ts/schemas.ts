@@ -2113,6 +2113,196 @@ export type RenderCheck = {
   images?: Array<RenderCheckImage>;
 };
 
+/** A name an expression or a block can say without quoting: lower case, digits and underscores. */
+export type ReportName = string;
+
+/** What a number counts: a currency (`EUR`), `days`, `kEUR`, `EUR/GBP`. One column holds one unit. */
+export type ReportUnit = string;
+
+/** How a figure is written: `percent` shows a ratio (0.306) as 30.6 %. */
+export type ReportFormat = "number" | "integer" | "percent";
+
+/** An expression of the report's grammar (see the report's description). */
+export type ReportExpression = string;
+
+export type ReportParameter = {
+  name: ReportName;
+  value: number;
+  unit?: ReportUnit;
+  /** How the person stated it, e.g. `1 GBP = 1.17 EUR`. */
+  label: string;
+};
+
+export type ReportColumn = {
+  name: ReportName;
+  /** What its cells hold; a date is `YYYY`, `YYYY-MM` or `YYYY-MM-DD`. A cell may also be null. */
+  type: "text" | "number" | "integer" | "date" | "boolean";
+  unit?: ReportUnit;
+  /** What a reader reads; the name otherwise. */
+  label?: string;
+};
+
+/** A column computed for every row from the columns before it (computed ones included, in order) and the parameters. */
+export type ReportComputed = {
+  name: ReportName;
+  type?: "text" | "number" | "integer" | "boolean";
+  unit?: ReportUnit;
+  label?: string;
+  expression: ReportExpression;
+};
+
+/** A named figure of a dataset: an expression over its aggregates and the parameters, computed over all its rows or over each group of a block. */
+export type ReportMeasure = {
+  name: ReportName;
+  label?: string;
+  unit?: ReportUnit;
+  format?: ReportFormat;
+  expression: ReportExpression;
+};
+
+/** Rows in a CSV file of the same run, read by the platform with the declared columns. */
+export type ReportFile = {
+  /** Relative, and no part starts with a dot. */
+  path: string;
+};
+
+/** A named table. Its rows are inline, in a file of the same run, or the rows of other datasets one after the other (`union`, the columns they share with the same type and unit). */
+export type ReportDataset = {
+  name: ReportName;
+  label?: string;
+  columns: Array<ReportColumn>;
+  /** One array per row, its cells in the order of `columns`. */
+  rows?: Array<Array<string | number | boolean | null>>;
+  file?: ReportFile;
+  union?: Array<ReportName>;
+  computed?: Array<ReportComputed>;
+  measures?: Array<ReportMeasure>;
+};
+
+/** What a block shows, computed by the platform from the block's dataset: an aggregate of a column, a measure, or a stated parameter. Never a number. */
+export type ReportValue = ReportAggregateValue | ReportMeasureValue | ReportParameterValue;
+
+export type ReportAggregateValue = {
+  /** `count` counts rows and names no column; `first` and `last` follow the rows' order. */
+  aggregate: "sum" | "mean" | "count" | "min" | "max" | "first" | "last";
+  column?: ReportName;
+};
+
+export type ReportMeasureValue = {
+  measure: ReportName;
+};
+
+export type ReportParameterValue = {
+  parameter: ReportName;
+};
+
+export type ReportFigure = {
+  label: string;
+  value: ReportValue;
+  unit?: ReportUnit;
+  format?: ReportFormat;
+  decimals?: number;
+};
+
+/** The order of the groups: as they first appear in the rows, by label, or by the first value. */
+export type ReportOrder = "rows" | "label" | "value_asc" | "value_desc";
+
+/** A block of the catalogue, version 1. */
+export type ReportBlock = ReportHeadingBlock | ReportTextBlock | ReportFiguresBlock | ReportChartBlock | ReportTableBlock | ReportCalloutBlock | ReportTimelineBlock | ReportColumnsBlock | ReportDividerBlock;
+
+/** A block inside a column: any block but `columns`. */
+export type ReportInnerBlock = ReportHeadingBlock | ReportTextBlock | ReportFiguresBlock | ReportChartBlock | ReportTableBlock | ReportCalloutBlock | ReportTimelineBlock | ReportDividerBlock;
+
+export type ReportHeadingBlock = {
+  type: "heading";
+  text: string;
+  /** 1 starts a slide in the `slides` layout. */
+  level?: 1 | 2 | 3;
+};
+
+export type ReportTextBlock = {
+  type: "text";
+  /** Written as text: no HTML, no image. */
+  markdown: string;
+};
+
+/** A row of figures (`.g-stat`), each computed over all the rows of the dataset. */
+export type ReportFiguresBlock = {
+  type: "figures";
+  dataset: ReportName;
+  items: Array<ReportFigure>;
+};
+
+/** A chart. Bar, line, area, stacked and doughnut show each series computed per group of `x`; a doughnut has one series. A scatter shows one point per row, at the numbers of `x` and `y`. Every chart can be shown as its table. */
+export type ReportChartBlock = {
+  type: "chart";
+  kind: "bar" | "line" | "area" | "stacked" | "doughnut" | "scatter";
+  dataset: ReportName;
+  title?: string;
+  x: ReportName;
+  y?: ReportName;
+  series?: Array<ReportFigure>;
+  order?: ReportOrder;
+  show_table?: boolean;
+};
+
+/** A table the reader sorts, filters and pages (`.g-table`): the dataset's rows in the named `columns`, or one row per group of `group_by` with its `values` (and a total row computed over all rows). */
+export type ReportTableBlock = {
+  type: "table";
+  dataset: ReportName;
+  title?: string;
+  columns?: Array<ReportName>;
+  /** The first order of the rows; the reader may change it. */
+  sort?: {
+    column: ReportName;
+    direction?: "asc" | "desc";
+  };
+  group_by?: ReportName;
+  values?: Array<ReportFigure>;
+  order?: ReportOrder;
+  totals?: boolean;
+  page_size?: number;
+};
+
+export type ReportCalloutBlock = {
+  type: "callout";
+  tone?: "info" | "success" | "warning" | "danger";
+  title?: string;
+  markdown: string;
+};
+
+/** One entry per row (`.g-timeline`), in date order. */
+export type ReportTimelineBlock = {
+  type: "timeline";
+  dataset: ReportName;
+  date: ReportName;
+  title: ReportName;
+  text?: ReportName;
+};
+
+/** Two to four columns side by side, each a list of blocks. */
+export type ReportColumnsBlock = {
+  type: "columns";
+  columns: Array<Array<ReportInnerBlock>>;
+};
+
+export type ReportDividerBlock = {
+  type: "divider";
+};
+
+/** An artifact of type report (ADR 0309 §2): data the platform draws, never a page the model writes. One JSON document: a layout, a title, the parameters a person stated, named datasets with typed columns and units, and blocks of a closed catalogue that name a dataset and its columns. A figure a block shows is computed from a dataset by the platform (an aggregate: sum, mean, count, min, max, first, last, optionally grouped by a column, or a measure over such aggregates); no block holds a number. A derived value is written as an expression of a tiny grammar, never as code: a computed column is an expression over the columns of one row (a converted amount, a margin, a scenario's rate), and a measure is an expression over aggregates of its dataset (a rate is `sum(margin) / sum(revenue)`, a difference is `sum(margin_b) - sum(margin)`). A constant an expression needs (an exchange rate, an uplift) is a parameter, stated once with its label and unit. The grammar: numbers, 'text' or "text" literals, names, + - * /, comparisons (== != < <= > >=), `in (literal, ...)`, and, or, not, parentheses, and the functions if(condition, then, else), abs(x), round(x, digits); a measure also has the aggregates sum(column), mean(column), min(column), max(column), first(column), last(column) and count(), takes a column only inside an aggregate, and types no number. The structure is checked here; that every dataset, column, measure and parameter a block or an expression names exists, that types and units agree, and that a measure types no number, is checked by `tranibor_core.report.check_report`, which refuses with a sentence that says which. */
+export type Report = {
+  /** The version of the report type and of its block catalogue; a new block or field is a new version. */
+  version: 1;
+  /** How it is drawn: one page, or slides, each starting at a heading of level 1. */
+  layout: "document" | "slides";
+  title: string;
+  /** The constants the person stated (an exchange rate, a scenario's uplift), each shown with its label wherever it is used. */
+  parameters?: Array<ReportParameter>;
+  datasets: Array<ReportDataset>;
+  blocks: Array<ReportBlock>;
+};
+
 /** Orchestrator → runner contract (docs/plan/01 §1.5). */
 export type StageInput = {
   /** `tranibor/StageInput/v1`; the former `choregos/StageInput/v1` is read until 0.32.0 (ADR 0226) */
@@ -3107,6 +3297,7 @@ export type ChoregosContract =
   | RelayPairingAnswer
   | RelayPairingRequest
   | RenderCheck
+  | Report
   | StageInput
   | StageResult
   | Template
