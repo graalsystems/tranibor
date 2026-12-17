@@ -3748,6 +3748,62 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/RelinkPlan" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
+  /platform/users:
+    get:
+      tags: [admin]
+      operationId: searchPlatformUsers
+      summary: Find accounts by address or name (ADR 0316)
+      description: Accounts whose address or name contains `q`, letter case aside, at most `limit`; retired (merged) accounts are left out. The platform administrator only.
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 200 } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PlatformUserSearch" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /platform/users/{user_id}:
+    parameters:
+      - { name: user_id, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [admin]
+      operationId: changePlatformUserEmail
+      summary: Change a person's e-mail address (ADR 0316)
+      description: >-
+        The address is trimmed and stored in lower case, and audited. Refused with 409 and `code: email_taken` while
+        another account holds it, letter case aside (merge the two accounts instead); 422 with `code: email_invalid`
+        or `machine_account`. The platform administrator only.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/PlatformUserEmail" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PlatformUser" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code`: `email_taken` (another account holds the address) or `already_merged`" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /platform/users/{user_id}/merge-into/{target_id}:
+    parameters:
+      - { name: user_id, in: path, required: true, schema: { type: string }, description: "The account that is retired." }
+      - { name: target_id, in: path, required: true, schema: { type: string }, description: "The account that receives what the first one owns." }
+    post:
+      tags: [admin]
+      operationId: mergePlatformUser
+      summary: Merge two accounts of one person (ADR 0316)
+      description: >-
+        Moves what the source owns to the target (memberships with the highest role kept, groups, personal space,
+        rules, notices, artifacts, runner, responsibilities), ends its credentials (tokens, sessions, passkeys,
+        connected accounts, lent subscriptions, delegations) instead of moving them, then retires the source: no
+        subject, an address in the reserved `merged.invalid` domain. With `dry_run=true`, reports and changes
+        nothing. Audited. Refused with 422 and `code: merge_into_self` or `machine_account`, 409 and
+        `code: already_merged`. The platform administrator only.
+      parameters:
+        - { name: dry_run, in: query, required: false, schema: { type: boolean, default: false } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/UserMergeReport" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code`: `already_merged`" }
+        "422": { description: "`code`: `merge_into_self` or `machine_account`" }
   /platform/gateway/keys:
     get:
       tags: [admin]
@@ -18489,6 +18545,37 @@ components:
         issuer: { type: [string, "null"], description: "The issuer of the account's subject; null when it was bound before issuers were recorded." }
         last_login_at: { type: [string, "null"], format: date-time }
         same_address_as: { type: array, items: { type: string }, description: "For an ambiguous account, the other accounts' addresses that are the same, letter case aside." }
+    PlatformUser:
+      type: object
+      required: [id, email]
+      properties:
+        id: { type: string }
+        email: { type: string }
+        display_name: { type: string }
+        bound: { type: boolean, description: Whether the account is bound to an identity provider's subject. }
+        last_login_at: { type: [string, "null"], format: date-time }
+    PlatformUserSearch:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/PlatformUser" } }
+        truncated: { type: boolean }
+    PlatformUserEmail:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, minLength: 3, maxLength: 320 }
+    UserMergeReport:
+      type: object
+      description: What a merge did, or with `dry_run` would do, per table.
+      required: [source, target, dry_run, moved, dropped, kept]
+      properties:
+        source: { type: string }
+        target: { type: string }
+        dry_run: { type: boolean }
+        moved: { type: object, additionalProperties: { type: integer }, description: Rows re-pointed to the target. }
+        dropped: { type: object, additionalProperties: { type: integer }, description: Credentials ended, or rows the target already held. }
+        kept: { type: object, additionalProperties: { type: integer }, description: Rows left on the retired source (a personal space, runner or memory the target already has). }
     RelinkPlan:
       type: object
       description: What a re-link window for `issuer` does to each account. A dry run, nothing is changed.

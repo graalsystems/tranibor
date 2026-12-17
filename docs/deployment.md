@@ -3051,10 +3051,14 @@ its user ids) needs no window: set the new issuer, and each account follows its 
    already on that issuer, **without a subject** (an invitation never used: linked by address at its first
    sign-in, window or not) and **not concerned** (development subjects, tenants' members, machine
    accounts). Resolve every ambiguous pair before the day: decide which account is the person's, and give
-   the other one an address nobody uses. There is no console gesture for it yet; in `psql`, as the
-   application role, in one transaction (row-level security needs the platform scope):
-   `BEGIN; SELECT set_config('app.current_orgs', '*', true); UPDATE users SET email =
-   'retired-<id>@invalid' WHERE id = '<id>'; COMMIT;`. Then plan again until `ambiguous` is empty. Check that the addresses listed to re-link are the ones the new provider
+   the other one an address nobody uses, or merge the two (ADR 0316): **Identity**, "People's accounts" in the
+   console, or `PATCH /api/v1/platform/users/{id}` (`{"email": "..."}`: stored in lower case, 409 `email_taken`
+   while another account holds it) and `POST /api/v1/platform/users/{id}/merge-into/{target}` (`?dry_run=true`
+   first: it reports, per table, what moves, what ends and what stays). A merge moves the source's memberships
+   (the highest role of the two is kept), groups, personal space, rules, notices, artifacts, runner and
+   responsibilities to the target, ends its tokens, sessions, passkeys, connected accounts, lent subscriptions
+   and delegations instead of moving them, and retires it (no subject, an address at `merged.invalid`). It is
+   audited (`user.merge`, `user.email.change`) and refused for machine accounts and for merging into oneself. Then plan again until `ambiguous` is empty. Check that the addresses listed to re-link are the ones the new provider
    will assert.
 3. Rehearse it on a non-production instance first, the same way. The proof to look for: `tranibor whoami`
    shows the same user id before and after a person's first sign-in through the new provider, and their

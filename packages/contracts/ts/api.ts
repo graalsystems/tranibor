@@ -8921,6 +8921,43 @@ export type RelinkAccount = {
   same_address_as?: Array<string>;
 };
 
+export type PlatformUser = {
+  id: string;
+  email: string;
+  display_name?: string;
+  /** Whether the account is bound to an identity provider's subject. */
+  bound?: boolean;
+  last_login_at?: string | null;
+};
+
+export type PlatformUserSearch = {
+  items: Array<PlatformUser>;
+  truncated?: boolean;
+};
+
+export type PlatformUserEmail = {
+  email: string;
+};
+
+/** What a merge did, or with `dry_run` would do, per table. */
+export type UserMergeReport = {
+  source: string;
+  target: string;
+  dry_run: boolean;
+  /** Rows re-pointed to the target. */
+  moved: {
+    [key: string]: number;
+  };
+  /** Credentials ended */
+  dropped: {
+    [key: string]: number;
+  };
+  /** Rows left on the retired source (a personal space */
+  kept: {
+    [key: string]: number;
+  };
+};
+
 /** What a re-link window for `issuer` does to each account. A dry run, nothing is changed. */
 export type RelinkPlan = {
   issuer: string;
@@ -9579,6 +9616,7 @@ export interface Operations {
   cancelRun: { method: "POST"; path: "/runs/{id}/cancel"; body: StopRequest; response: Run };
   changeAgentLifecycle: { method: "POST"; path: "/orgs/{org}/agents/{slug}/lifecycle"; body: AgentLifecycleChange; response: AgentLifecycleResult };
   changeAgentScope: { method: "POST"; path: "/orgs/{org}/agents/{slug}/scope"; body: AgentScopeChange; response: Agent };
+  changePlatformUserEmail: { method: "PATCH"; path: "/platform/users/{user_id}"; body: PlatformUserEmail; response: PlatformUser };
   checkMyLentSubscription: { method: "POST"; path: "/me/lent-subscriptions/{provider}/check"; body: never; response: MyLentSubscription };
   checkOrgEgress: { method: "POST"; path: "/orgs/{org}/egress/check"; body: EgressCheck; response: EgressCheckResult };
   checkPluginUpdates: { method: "POST"; path: "/orgs/{org}/plugins/check-updates"; body: never; response: PluginList };
@@ -10043,6 +10081,7 @@ export interface Operations {
   listWorkflowTemplates: { method: "GET"; path: "/workflows/templates"; body: never; response: Array<WorkflowTemplate> };
   listWorkflowVersions: { method: "GET"; path: "/projects/{id}/workflows/{name}/versions"; body: never; response: WorkflowDefPage };
   listWorkflows: { method: "GET"; path: "/projects/{id}/workflows"; body: never; response: WorkflowSummaryPage };
+  mergePlatformUser: { method: "POST"; path: "/platform/users/{user_id}/merge-into/{target_id}"; body: never; response: UserMergeReport };
   mintMyEmbedToken: { method: "POST"; path: "/me/assistants/{org}/{slug}/embed-token"; body: never; response: EmbedToken };
   mintNoticeSigningKey: { method: "POST"; path: "/projects/{id}/notice-destinations/{destination}/signing-key"; body: never; response: NoticeSigningKey };
   nextAgentSessionSocketFrames: { method: "GET"; path: "/internal/agent-sessions/{id}/socket/next"; body: never; response: AgentSessionSocketNext };
@@ -10186,6 +10225,7 @@ export interface Operations {
   searchKnowledgeBase: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/search"; body: KnowledgeSearchRequest; response: KnowledgeSearchResult };
   searchMemory: { method: "GET"; path: "/projects/{id}/memory/search"; body: never; response: Array<Memory> };
   searchOrganisation: { method: "GET"; path: "/orgs/{org}/search"; body: never; response: SearchResults };
+  searchPlatformUsers: { method: "GET"; path: "/platform/users"; body: never; response: PlatformUserSearch };
   searchRunKnowledge: { method: "POST"; path: "/internal/runs/{id}/knowledge/search"; body: KnowledgeSearchRequest; response: KnowledgeSearchResult };
   searchRunMemory: { method: "POST"; path: "/internal/runs/{id}/memory/search"; body: RunMemorySearch; response: Array<RunMemoryHit> };
   sendMyConversationMessage: { method: "POST"; path: "/me/conversations/{conversation_id}/messages"; body: ConversationMessageCreate; response: AgentResponse };
