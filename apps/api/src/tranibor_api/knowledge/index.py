@@ -370,7 +370,9 @@ async def _embedded_by_another_model(
 ) -> list[str]:
     """The bases among these that hold vectors another model computed (#2854): their chunks are ranked by
     words alone until the base is reindexed, and the search says so (`lexical_only`)."""
-    column = KnowledgeChunk.embedding if get_settings().is_sqlite else literal_column("embedding_vec")
+    # The vector is in `embedding_vec` where pgvector gave the chunks that column, else in `embedding` (JSON):
+    # SQLite, and a PostgreSQL without the extension.
+    column = literal_column("embedding_vec") if await has_vector_column(session) else KnowledgeChunk.embedding
     statement = (
         select(KnowledgeChunk.knowledge_base_id)
         .where(
