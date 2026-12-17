@@ -2,7 +2,7 @@
 "use client";
 
 import { ProjectPicker } from "@/components/pickers/directory";
-import { useAllProjects } from "@/lib/all-projects";
+import { useLiveProjects } from "@/lib/all-projects";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -190,7 +190,7 @@ export function ForkDialog({
   const [version, setVersion] = useState(String(agent.latest_version));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const projects = useAllProjects(org, open && scopes.includes("project"));
+  const projects = useLiveProjects(org, open && scopes.includes("project"));
   const chosen: MakeScope = scope || scopes[0] || "personal";
   const projectSlug = project || (projects.data ?? [])[0]?.slug || "";
   const proposed = forkSlug(agent.slug, chosen, projectSlug, me?.email);
@@ -338,7 +338,7 @@ export function ScopePanel({ org, agent }: { org: string; agent: Agent }) {
   const [project, setProject] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
-  const projects = useAllProjects(org, to === "project");
+  const projects = useLiveProjects(org, to === "project");
   const projectSlug = project || (projects.data ?? [])[0]?.slug || "";
   if (scope === "platform" || agent.can?.manage !== true) return null;
 

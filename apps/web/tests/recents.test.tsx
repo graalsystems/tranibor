@@ -14,7 +14,7 @@ vi.mock("@/lib/session", () => ({ useSession: () => session }));
 const projects = vi.hoisted(() => ({ items: [] as { slug: string; status: string }[] }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
-  return { ...real, api: { ...real.api, projects: vi.fn(async () => ({ items: projects.items, meta: {} })) } };
+  return { ...real, api: { ...real.api, allProjects: vi.fn(async () => projects.items) } };
 });
 
 /** Each render its own cache: a list read by one test never answers the next. */
@@ -136,8 +136,11 @@ describe("the sidebar list", () => {
     expect(links[0]).toHaveAttribute("href", "/agents/a7");
     expect(links[0]).toHaveAttribute("aria-current", "page");
     expect(links[0]!.querySelector("svg")).not.toBeNull();
+    projects.items = [{ slug: "x", status: "active" }];
     act(() => void recordRecent(scope, { kind: "project", href: "/p/x", name: "X" }));
-    expect(within(screen.getByRole("list", { name: "Recent" })).getAllByRole("link")[0]).toHaveTextContent("X");
+    return vi.waitFor(() =>
+      expect(within(screen.getByRole("list", { name: "Recent" })).getAllByRole("link")[0]).toHaveTextContent("X"),
+    );
   });
 
   it("leaves out a project archived since it was opened, and still shows five", async () => {
@@ -154,6 +157,17 @@ describe("the sidebar list", () => {
     );
     const links = within(screen.getByRole("list", { name: "Recent" })).getAllByRole("link");
     expect(links.map((l) => l.textContent)).toEqual(["Live", "Agent 5", "Agent 4", "Agent 3", "Agent 2"]);
+  });
+
+  it("leaves out a visited project the list no longer holds (deleted)", async () => {
+    recordRecent(scope, agent(1));
+    recordRecent(scope, { kind: "project", href: "/p/gone", name: "Gone" });
+    projects.items = [{ slug: "live", status: "active" }];
+    render(<RecentResources pathname="/ask" compact />);
+    await vi.waitFor(() =>
+      expect(within(screen.getByRole("list", { name: "Recent" })).queryByText("Gone")).toBeNull(),
+    );
+    expect(within(screen.getByRole("list", { name: "Recent" })).getByText("Agent 1")).toBeInTheDocument();
   });
 
   it("is hidden in the folded rail by its class", () => {

@@ -28,7 +28,7 @@ vi.mock("@/lib/assistants-api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/assistants-api")>();
   return { ...real, assistantsApi: { ...real.assistantsApi, ...mocks } };
 });
-const apiMocks = vi.hoisted(() => ({ activity: vi.fn(), projects: vi.fn(), knowledgeBases: vi.fn() }));
+const apiMocks = vi.hoisted(() => ({ activity: vi.fn(), projects: vi.fn(), allProjects: vi.fn(), knowledgeBases: vi.fn() }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
   return { ...real, api: { ...real.api, ...apiMocks } };
@@ -54,6 +54,8 @@ beforeEach(() => {
   mocks.myConversations.mockResolvedValue({ items: [], meta: { has_more: false } });
   apiMocks.activity.mockResolvedValue({ in_flight: [], finished: [] });
   apiMocks.projects.mockResolvedValue({ items: [], meta: { has_more: false } });
+  // Every page is the first page here: the same rows.
+  apiMocks.allProjects.mockImplementation(async () => (await apiMocks.projects()).items);
   apiMocks.knowledgeBases.mockResolvedValue([]);
   opening.openDiscussion.mockResolvedValue({ id: "c1" });
 });
@@ -153,6 +155,7 @@ describe("pick up where you left off", () => {
     mocks.myConversations.mockResolvedValue({ items: [talk("d1", "Quarterly plan", 2, { needs_ok: true, pinned: true })], meta: { has_more: false } });
     visit({ kind: "knowledge", href: "/knowledge/handbook", name: "Handbook", at: ago(3) });
     visit({ kind: "project", href: "/p/alpha", name: "Alpha", at: ago(1) });
+    apiMocks.projects.mockResolvedValue({ items: [{ id: "1", slug: "alpha", name: "Alpha", org: "northwind", status: "active" }], meta: { has_more: false } });
     wrap(<HomePage />);
     const list = await screen.findByTestId("pick-up-list");
     await waitFor(() => expect(within(list).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/p/alpha", "/ask/d1", "/knowledge/handbook"]));

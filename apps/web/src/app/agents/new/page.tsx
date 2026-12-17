@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useAllProjects } from "@/lib/all-projects";
+import { useLiveProjects } from "@/lib/all-projects";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -81,7 +81,7 @@ function NewAgent() {
   // `?scope=project&project=dev`: the project page's "New project agent" says where it starts.
   const wantedScope = search.get("scope");
   const wantedProject = search.get("project");
-  const projects = useAllProjects(org, !!me);
+  const projects = useLiveProjects(org, !!me);
   const allProjects = (projects.data ?? []).map((p) => p.slug);
   const configureUrl = `/agents/new?step=configure${wantedScope ? `&scope=${wantedScope}` : ""}${wantedProject ? `&project=${wantedProject}` : ""}`;
   const creatable = me ? creatableScopes(me.memberships ?? [], org) : null;

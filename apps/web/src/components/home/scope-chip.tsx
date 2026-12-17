@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Crosshair } from "lucide-react";
 import { Select } from "@/components/ui";
 import { api } from "@/lib/api";
+import { notArchived } from "@/lib/archived-projects";
 import { EVERYTHING, type Focus } from "@/lib/ask-focus";
 import { useMessages } from "@/lib/i18n";
 
@@ -39,7 +40,7 @@ export function ScopeChip({
     queryKey: ["projects", org],
     queryFn: () => api.projects(org),
   });
-  const items = projects.data?.items ?? [];
+  const items = (projects.data?.items ?? []).filter(notArchived);
   return (
     <label
       className="flex shrink-0 items-center gap-1 text-xs text-ink-muted"
