@@ -6,18 +6,19 @@ import Link from "next/link";
 import { useId } from "react";
 import { cn } from "@/lib/cn";
 import { useMessages } from "@/lib/i18n";
-import type { RecentKind } from "@/lib/recents";
+import { useWithoutArchivedProjects } from "@/lib/archived-projects";
+import { SHOWN_MAX, STORED_MAX, type RecentKind } from "@/lib/recents";
 import { useRecents } from "@/lib/use-recents";
 import { KIND_ICONS } from "./recent-icons";
 
 /**
  * The resources the person opened lately, under Ask (at most five): their kind's icon and their name, each a
- * link. Nothing when there are none, and nothing in the folded rail (no room for names). `compact` is the
+ * link; an archived project is left out. Nothing when there are none, and nothing in the folded rail (no room for names). `compact` is the
  * sidebar's density; the menu panel below 1280 px uses 44 px targets.
  */
 export function RecentResources({ pathname, compact }: { pathname: string; compact: boolean }) {
   const { t } = useMessages();
-  const items = useRecents();
+  const items = useWithoutArchivedProjects(useRecents(STORED_MAX)).slice(0, SHOWN_MAX);
   const titleId = useId();
   if (items.length === 0) return null;
   return (

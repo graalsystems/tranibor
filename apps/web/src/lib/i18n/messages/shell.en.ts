@@ -320,6 +320,7 @@ export const shell = {
   "shell.home.status": "Status",
   "shell.home.updated": "Updated",
   "shell.home.created": "Created",
+  "shell.home.showArchived": "Show archived ({n})",
   "shell.home.search": "Name, slug, workflow or policy",
   "shell.home.suspendQuestion":
     "Suspend {n} project(s): {names}? Runs in flight finish; no new one starts, and nothing is deleted.",

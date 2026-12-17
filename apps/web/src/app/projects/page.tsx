@@ -27,7 +27,8 @@ import type { ProjectDto } from "@/lib/types";
  * The projects of the organisation. Ask is the home (`/`); this list lives at `/projects`. Its figures
  * stay on top; the list is the console's table (rule A, ADR 0265): search, sortable columns, pages, a row
  * opening the project, ticks with Suspend and Archive (each confirmed, as in the project's danger zone),
- * and New project opening `/projects/new`.
+ * and New project opening `/projects/new`. An archived project is left out unless "Show archived" is ticked: the
+ * Archive confirmation promises it leaves the project lists, and the figures on top count what the table shows.
  */
 export default function ProjectsPage() {
   const { org } = useSession();
@@ -39,7 +40,11 @@ export default function ProjectsPage() {
     queryFn: () => api.allProjects(org),
   });
   const [outcome, setOutcome] = useState<BulkOutcome | null>(null);
-  const projects = data ?? [];
+  const [showArchived, setShowArchived] = useState(false);
+  const archived = (data ?? []).filter((p) => p.status === "archived").length;
+  const projects = (data ?? []).filter(
+    (p) => showArchived || p.status !== "archived",
+  );
   const actifs = projects.reduce(
     (n, p) => n + (p.stats?.active_work_items ?? 0),
     0,
@@ -241,6 +246,19 @@ export default function ProjectsPage() {
           testId="projects"
           rowTestId={(project) => `project-${project.slug}`}
           initialSort={{ key: "name", direction: "asc" }}
+          toolbar={
+            archived > 0 && (
+              <label className="flex items-center gap-2 text-sm text-ink-muted">
+                <input
+                  type="checkbox"
+                  checked={showArchived}
+                  onChange={(event) => setShowArchived(event.target.checked)}
+                  data-testid="projects-show-archived"
+                />
+                {t("shell.home.showArchived", { n: archived })}
+              </label>
+            )
+          }
           empty={
             <>
               <strong className="block">{t("shell.home.noProject")}</strong>

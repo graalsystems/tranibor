@@ -330,6 +330,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.home.status": "État", // lang: fr-ok
   "shell.home.updated": "Mis à jour", // lang: fr-ok
   "shell.home.created": "Créé", // lang: fr-ok
+  "shell.home.showArchived": "Afficher les archivés ({n})", // lang: fr-ok
   "shell.home.search": "Nom, identifiant, workflow ou politique", // lang: fr-ok
   "shell.home.suspendQuestion":
     "Suspendre {n} projet(s) : {names} ? Les exécutions en cours se terminent ; aucune nouvelle ne démarre, et rien n'est supprimé.", // lang: fr-ok

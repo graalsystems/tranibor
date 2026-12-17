@@ -203,6 +203,23 @@ describe("the three columns", () => {
     expect(within(talks).getByText("Quarterly plan")).toBeInTheDocument();
   });
 
+  it("leaves archived projects out of the Projects column and Pick up, even when opened lately", async () => {
+    apiMocks.projects.mockResolvedValue({
+      items: [
+        { id: "1", slug: "alpha", name: "Alpha", org: "northwind", status: "active" },
+        { id: "2", slug: "probe", name: "Probe", org: "northwind", status: "archived" },
+      ],
+      meta: { has_more: false },
+    });
+    visit({ kind: "project", href: "/p/alpha", name: "Alpha" });
+    visit({ kind: "project", href: "/p/probe", name: "Probe" });
+    wrap(<HomePage />);
+    const projects = (await screen.findByRole("heading", { level: 2, name: "Projects" })).closest("section")!;
+    await waitFor(() => expect(within(projects).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/projects", "/p/alpha"]));
+    await waitFor(() => expect(document.querySelectorAll('a[href="/p/probe"]')).toHaveLength(0));
+    expect(document.querySelectorAll('a[href="/p/alpha"]').length).toBeGreaterThan(1);
+  });
+
   it("says when a read failed", async () => {
     apiMocks.projects.mockRejectedValue(new Error("projects down"));
     wrap(<HomePage />);
