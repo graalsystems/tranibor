@@ -25,7 +25,7 @@ from ..audit import record
 from ..config import Settings, get_settings
 from ..db.models import Organization, OrgConnector
 from ..deps import Config, Db, Me
-from ..errors import conflict, forbidden, not_found, unprocessable, upstream
+from ..errors import ApiError, conflict, forbidden, not_found, unprocessable, upstream
 from ..rbac import Principal
 from ..schemas import (
     CatalogueMetaDto,
@@ -310,9 +310,16 @@ def _refuse(entry: catalogue.McpEntry) -> None:
 def _direct_config(
     entry: catalogue.McpEntry, body: McpCatalogueInstall
 ) -> tuple[dict[str, object], dict[str, str]]:
-    """The connector's configuration and secret references for a direct install."""
-    assert entry.remote is not None  # `installable` and `needs_oauth` mean a hosted remote
-    config: dict[str, object] = {"url": entry.remote.url}
+    """The connector's configuration and secret references for a direct install. The address is the entry's,
+    or the one its `required_settings` form (finding #953): the settings are kept beside it, and its host is
+    then checked like any connector's (the platform's network policy, the organisation's egress)."""
+    try:
+        url = catalogue.resolved_url(entry, body.settings, allow_http=get_settings().fakes)
+    except catalogue.SettingRefusedError as refused:
+        raise setting_refusal(refused) from refused
+    config: dict[str, object] = {"url": url}
+    if body.settings:
+        config["catalogue_settings"] = {name: value.strip() for name, value in body.settings.items()}
     secret_refs = dict(body.secret_refs)
     if body.user_consent is not None:
         if secret_refs or body.secret_values:
@@ -331,6 +338,17 @@ def _direct_config(
         if header and header.lower() != "authorization":
             config["auth_header"] = header
     return config, secret_refs
+
+
+def setting_refusal(refused: catalogue.SettingRefusedError) -> ApiError:
+    """A 422 whose `code` says whether a setting is missing (`mcp_setting_required`) or refused
+    (`mcp_setting_invalid`), and whose `errors` point at it."""
+    loc: list[str] = ["body", "settings", *([refused.name] if refused.name else [])]
+    return unprocessable(
+        str(refused),
+        errors=[{"code": refused.code, "loc": loc, "msg": str(refused)}],
+        extra={"code": refused.code, "setting": refused.name},
+    )
 
 
 def _refusal_for(entry: catalogue.McpEntry) -> str | None:
@@ -387,6 +405,15 @@ async def install_mcp_catalogue_entry(
         if body.secret_refs or body.secret_values or body.auth_header:
             raise unprocessable(
                 "through the gateway the server's credential is the gateway's: Tranibor stores none"
+            )
+        if body.settings:
+            raise setting_refusal(
+                catalogue.SettingRefusedError(
+                    catalogue.SETTING_INVALID,
+                    sorted(body.settings)[0],
+                    "through the gateway the server's address and settings are the gateway's: "
+                    "Tranibor stores none",
+                )
             )
         return await declare_org_connector(
             session,

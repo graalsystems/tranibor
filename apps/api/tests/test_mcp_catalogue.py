@@ -395,3 +395,75 @@ async def test_a_stranger_cannot_read_a_logo(client: AsyncClient, admin: str) ->
     await client.get("/api/v1/auth/logout")
     client.cookies.clear()
     assert (await client.get(f"{BASE}/github/icon")).status_code in {401, 403}
+
+
+#: An entry whose server each organisation runs itself (finding #953): its address is a setting.
+SELF_HOSTED: dict[str, Any] = {
+    "id": "our-crawler", "title": "Our crawler", "description": "A self-hosted crawler's MCP server.",
+    "publisher": "us", "official": False, "reference": False, "transport": "remote", "remote": None,
+    "auth": "none", "categories": ["search"],
+    "remote_template": {
+        "url": "{base_url}/mcp", "protocol": "streamable-http", "refused_domains": ["crawler-cloud.example"],
+    },
+    "required_settings": [{"name": "base_url", "title": "Your instance", "kind": "url"}],
+}  # fmt: skip
+
+
+@pytest.fixture
+def self_hosted(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> Any:
+    import tranibor_adapters
+    from tranibor_adapters.fakes.mcp import FakeMcpServer
+    from tranibor_api.config import reset_settings_cache
+
+    site = tmp_path / "site.yaml"
+    site.write_text(yaml.safe_dump({"entries": [SELF_HOSTED]}))
+    monkeypatch.setenv("TRANIBOR_MCP_CATALOGUE_EXTRA", str(site))
+    reset_settings_cache()
+    server = FakeMcpServer(tools=[dict(t) for t in TOOLS])
+    monkeypatch.setattr(tranibor_adapters, "FAKE_MCP", server)
+    return server
+
+
+async def test_a_self_hosted_entry_asks_its_settings_and_is_called_at_the_address_they_form(
+    client: AsyncClient, admin: str, self_hosted: Any
+) -> None:
+    listed = _by_id((await client.get(BASE)).json())["our-crawler"]
+    assert listed["install"] == "installable" and listed["remote"] is None
+    assert listed["remote_template"]["url"] == "{base_url}/mcp"
+    assert listed["required_settings"] == [
+        {"name": "base_url", "title": "Your instance", "description": None, "kind": "url"}
+    ]
+
+    url = f"{BASE}/our-crawler/install"
+    missing = await client.post(url, json={})
+    assert missing.status_code == 422, missing.text
+    assert missing.json()["code"] == "mcp_setting_required" and missing.json()["setting"] == "base_url"
+    assert missing.json()["errors"][0]["loc"] == ["body", "settings", "base_url"]
+
+    for refused in ("https://api.crawler-cloud.example", "crawl.acme.example", "https://u@x.example"):
+        answer = await client.post(url, json={"settings": {"base_url": refused}})
+        assert answer.status_code == 422 and answer.json()["code"] == "mcp_setting_invalid", refused
+    unknown = await client.post(url, json={"settings": {"base_url": "https://crawl.acme.example", "x": "y"}})
+    assert unknown.status_code == 422 and unknown.json()["setting"] == "x"
+    gateway = await client.post(
+        url, json={"route": "gateway", "settings": {"base_url": "https://crawl.acme.example"}}
+    )
+    assert gateway.status_code == 422 and gateway.json()["code"] == "mcp_setting_invalid", gateway.text
+    assert (await client.get("/api/v1/orgs/northwind/connectors")).json()["items"] == []
+
+    installed = await client.post(url, json={"settings": {"base_url": "https://crawl.acme.example/"}})
+    assert installed.status_code == 201, installed.text
+    assert installed.json()["config"] == {
+        "url": "https://crawl.acme.example/mcp",
+        "catalogue_settings": {"base_url": "https://crawl.acme.example/"},
+    }
+    assert (await client.post("/api/v1/orgs/northwind/connectors/our-crawler/discover")).status_code == 200
+    assert self_hosted.received, "the server is called at the address the setting formed"
+
+
+async def test_a_github_entry_refuses_a_setting_it_does_not_take(client: AsyncClient, admin: str) -> None:
+    answer = await client.post(
+        f"{BASE}/github/install",
+        json={"secret_refs": {"token": "env:CONNECTOR_X"}, "settings": {"base_url": "https://x.example"}},
+    )
+    assert answer.status_code == 422 and answer.json()["code"] == "mcp_setting_invalid", answer.text

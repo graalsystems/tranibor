@@ -431,6 +431,23 @@ born closed as for any MCP connector. An entry that is `needs_oauth` or `needs_h
 server that wants its key in another header than `Authorization` (`X-API-Key`) takes `auth_header` in
 the connector's configuration.
 
+**An entry may ask for the address of your own server** (finding #953): a server each organisation runs or
+rents itself has no fixed `remote` but a `remote_template` (`{base_url}/mcp`) and `required_settings`, each
+a `url` (the base address: https, a host, no credentials, query or fragment) or a `string` (one host label
+or path segment), with its title and description. The console's install panel asks each one and shows the
+address they form; the API takes them as `settings` (`{"settings": {"base_url": "https://crawl.acme.example"}}`),
+forms the address, keeps the values in the connector's `catalogue_settings` and checks the formed host
+like any connector's: the platform's network policy, then the organisation's egress allowlist
+(`409 egress_required`, or opened with `allow_egress`). A missing setting is a `422` whose `code` is
+`mcp_setting_required`; a malformed or unknown one, or an address on one of the entry's `refused_domains`
+(a vendor's cloud the platform refuses), is a `422` `mcp_setting_invalid`; both name it in `setting`.
+Through the MCP gateway the address is the gateway's, and settings are refused. A setting only ever goes
+into the address: the platform runs no catalogue server's process, so it has no environment variable or
+command-line argument to give one ([ADR 0065](adr/0065-catalogues-of-mcp-servers-and-skills.md), amendment
+of 2026-12-17). Firecrawl's MCP server stays out of the catalogue: it is a process the platform does not
+run, and it reaches Firecrawl's cloud unless that process is configured otherwise, which the platform
+cannot see ([ADR 0086](adr/0086-firecrawl-is-self-hosted-only.md)).
+
 The file is **generated, not typed**: `make catalogues` replays recorded answers of the official
 MCP Registry and of GitHub over the reviewed seed in `tools/catalogues/mcp/seed.yaml`, drops
 what the rules refuse (archived, deleted, tunnel or relay hosts, anonymous hosting, aggregators,

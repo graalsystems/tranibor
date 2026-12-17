@@ -232,6 +232,7 @@ export type {
   McpCatalogue,
   McpCatalogueEntry,
   McpCatalogueInstall,
+  McpCatalogueSetting,
   McpCatalogueUserConsent,
   McpOAuthClientRequest,
   McpRequest,

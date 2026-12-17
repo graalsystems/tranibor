@@ -13,6 +13,18 @@
     "entries": { "type": "array", "items": { "$ref": "#/$defs/entry" } }
   },
   "$defs": {
+    "setting": {
+      "description": "A value the organisation gives when it installs the entry, put in the server's address at its `{name}` placeholder: `url`, a base address (https, a host, no credentials, query or fragment), only at the very start of the template; `string`, one host label or path segment.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "title", "kind"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,39}$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "kind": { "enum": ["url", "string"] }
+      }
+    },
     "entry": {
       "type": "object",
       "additionalProperties": false,
@@ -22,6 +34,15 @@
       ],
       "if": { "properties": { "transport": { "const": "stdio" } } },
       "then": { "not": { "required": ["probed_at"] } },
+      "dependentRequired": {
+        "remote_template": ["required_settings"],
+        "required_settings": ["remote_template"]
+      },
+      "dependentSchemas": {
+        "remote_template": {
+          "properties": { "transport": { "const": "remote" }, "remote": { "type": "null" } }
+        }
+      },
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,62}$" },
         "title": { "type": "string", "minLength": 1, "maxLength": 80 },
@@ -48,6 +69,32 @@
             },
             { "type": "null" }
           ]
+        },
+        "remote_template": {
+          "description": "A hosted server whose address the organisation gives at install (finding #953): `{name}` placeholders, each a required setting. `remote` is null, so a release that does not know this field lists the entry as `needs_hosting`, never installable without its settings.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["url", "protocol"],
+          "properties": {
+            "url": {
+              "type": "string",
+              "maxLength": 500,
+              "pattern": "^(https://|\\{[a-z][a-z0-9_]{0,39}\\})([^{}\\s]|\\{[a-z][a-z0-9_]{0,39}\\})*$"
+            },
+            "protocol": { "enum": ["streamable-http", "sse"] },
+            "refused_domains": {
+              "description": "Domains the resolved address may never be on, nor under (a vendor's cloud, for a product the platform uses self-hosted only).",
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$" }
+            }
+          }
+        },
+        "required_settings": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": { "$ref": "#/$defs/setting" }
         },
         "auth": { "type": "string", "pattern": "^(none|bearer|oauth|header:[A-Za-z0-9-]+)$" },
         "egress_hosts": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },

@@ -10544,6 +10544,23 @@ components:
       properties:
         url: { type: string }
         protocol: { type: string, enum: [streamable-http, sse] }
+    McpCatalogueRemoteTemplate:
+      type: object
+      description: "The address of a server the organisation runs or rents itself (finding #953): `{name}` placeholders, each filled by one of the entry's `required_settings` at install."
+      required: [url, protocol]
+      properties:
+        url: { type: string, description: "https://… or {base_url}…, with `{name}` placeholders" }
+        protocol: { type: string, enum: [streamable-http, sse] }
+        refused_domains: { type: array, items: { type: string }, description: "domains the formed address may never be on, nor under (a vendor's cloud the platform refuses)" }
+    McpCatalogueSetting:
+      type: object
+      description: "A value an install asks for (finding #953), put in the server's address at its `{name}` placeholder."
+      required: [name, title, kind]
+      properties:
+        name: { type: string, pattern: "^[a-z][a-z0-9_]{0,39}$" }
+        title: { type: string }
+        description: { type: [string, "null"] }
+        kind: { type: string, enum: [url, string], description: "url: a base address (https, a host, no credentials, query or fragment); string: one host label or path segment" }
     McpCatalogueEntry:
       type: object
       required: [id, title, description, publisher, official, reference, transport, auth, install, categories, state, egress, can]
@@ -10562,6 +10579,8 @@ components:
         terms_url: { type: [string, "null"] }
         transport: { type: string, enum: [remote, stdio] }
         remote: { oneOf: [{ $ref: "#/components/schemas/McpCatalogueRemote" }, { type: "null" }] }
+        remote_template: { oneOf: [{ $ref: "#/components/schemas/McpCatalogueRemoteTemplate" }, { type: "null" }], description: "a server whose address the organisation gives at install; `remote` is then null" }
+        required_settings: { type: array, items: { $ref: "#/components/schemas/McpCatalogueSetting" }, description: "what an install of this entry must give in `settings`" }
         auth: { type: string, description: "none, bearer, oauth or header:<Name>" }
         egress_hosts: { type: array, items: { type: string } }
         categories: { type: array, items: { type: string } }
@@ -11049,6 +11068,7 @@ components:
         route: { type: [string, "null"], enum: [direct, gateway, null], description: "absent: gateway when the organisation's gateway is required, or when the entry cannot be installed directly and a gateway is available; else direct (ADR 0105)" }
         gateway_server: { type: [string, "null"], pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$", description: "the server's name at the gateway; defaults to the entry id" }
         user_consent: { anyOf: [{ $ref: "#/components/schemas/McpCatalogueUserConsent" }, { type: "null" }], description: "installs an `oauth` entry for each person's own consent (ADR 0135 point 6): the entry is then no longer `needs_oauth`; direct route only, no organisation credential" }
+        settings: { type: object, maxProperties: 8, additionalProperties: { type: string }, description: "the entry's `required_settings` by name (finding #953), direct route only; they form the server's address, whose host is then checked like any connector's. A missing one is a 422 `mcp_setting_required`, a malformed, unknown or refused one (a vendor's cloud) a 422 `mcp_setting_invalid`; both name it in `setting`" }
     SkillCatalogueInstall:
       type: object
       properties:

@@ -2239,7 +2239,30 @@ belong to the deployment:
 - `tranibor-api.mcpCatalogueExtra` is the name of a ConfigMap holding a `catalogue.yaml`
   (`entries: [...]`, the fields of the shipped catalogue) that lists **your own** MCP servers, merged
   after the shipped ones and shown as `site` entries. An id already in the shipped catalogue is
-  refused, not shadowed, and a malformed file makes the catalogue answer `422` naming the entry.
+  refused, not shadowed, and a malformed file makes the catalogue answer `422` naming the entry. An
+  entry for a server each organisation runs at its own address leaves `remote` null and declares what
+  its install asks (finding #953); the settings fill the template's placeholders, once each, a `url` one
+  first:
+
+  ```yaml
+  entries:
+    - id: our-crawler
+      title: Our crawler
+      description: The crawler each team runs for itself.
+      publisher: Platform team
+      official: false
+      reference: false
+      transport: remote
+      remote: null
+      remote_template:
+        url: "{base_url}/mcp"
+        protocol: streamable-http
+        refused_domains: [crawler-cloud.example]   # never the vendor's cloud
+      required_settings:
+        - { name: base_url, title: Your instance, kind: url }
+      auth: none
+      categories: [search]
+  ```
 - `tranibor-api.mcpCatalogue.feed` keeps the shipped list newer than the image
   ([ADR 0263](adr/0263-the-mcp-catalogue-may-follow-a-signed-feed-between-releases.md)). **Off by
   default**: the API then never downloads it. With `enabled: true`, each API replica downloads the

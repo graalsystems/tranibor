@@ -918,6 +918,24 @@ export type McpCatalogueRemote = {
   protocol: "streamable-http" | "sse";
 };
 
+/** The address of a server the organisation runs or rents itself (finding #953): `{name}` placeholders, each filled by one of the entry's `required_settings` at install. */
+export type McpCatalogueRemoteTemplate = {
+  /** https://… or {base_url}…, with `{name}` placeholders */
+  url: string;
+  protocol: "streamable-http" | "sse";
+  /** domains the formed address may never be on, nor under (a vendor's cloud the platform refuses) */
+  refused_domains?: Array<string>;
+};
+
+/** A value an install asks for (finding #953), put in the server's address at its `{name}` placeholder. */
+export type McpCatalogueSetting = {
+  name: string;
+  title: string;
+  description?: string | null;
+  /** url: a base address (https, a host, no credentials, query or fragment); string: one host label or path segment */
+  kind: "url" | "string";
+};
+
 export type McpCatalogueEntry = {
   id: string;
   title: string;
@@ -937,6 +955,10 @@ export type McpCatalogueEntry = {
   terms_url?: string | null;
   transport: "remote" | "stdio";
   remote?: McpCatalogueRemote | null;
+  /** a server whose address the organisation gives at install; `remote` is then null */
+  remote_template?: McpCatalogueRemoteTemplate | null;
+  /** what an install of this entry must give in `settings` */
+  required_settings?: Array<McpCatalogueSetting>;
   /** none, bearer, oauth or header:<Name> */
   auth: string;
   egress_hosts?: Array<string>;
@@ -1476,6 +1498,10 @@ export type McpCatalogueInstall = {
   gateway_server?: string | null;
   /** installs an `oauth` entry for each person's own consent (ADR 0135 point 6): the entry is then no longer `needs_oauth`; direct route only, no organisation credential */
   user_consent?: McpCatalogueUserConsent | null;
+  /** the entry's `required_settings` by name (finding #953), direct route only; they form the server's address, whose host is then checked like any connector's. A missing one is a 422 `mcp_setting_required`, a malformed, unknown or refused one (a vendor's cloud) a 422 `mcp_setting_invalid`; both name it in `setting` */
+  settings?: {
+    [key: string]: string;
+  };
 };
 
 export type SkillCatalogueInstall = {
