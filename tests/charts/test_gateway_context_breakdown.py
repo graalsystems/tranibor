@@ -46,7 +46,8 @@ def _litellm_env(docs: list[dict[str, Any]]) -> dict[str, Any]:
 
 def test_the_callback_is_told_where_the_apis_internal_routes_are() -> None:
     env = _litellm_env(_docs("global.gateway.embedded=true"))
-    assert env["TRANIBOR_CONTEXT_API_URL"] == "http://tranibor-api:8001/api/v1/internal"
+    internal = "http://tranibor-api:8001/api/v1/internal"  # a URL, not a key  # gitleaks:allow
+    assert env["TRANIBOR_CONTEXT_API_URL"] == internal
     # The callback signs each run's id with the gateway's master key.
     assert "LITELLM_MASTER_KEY" in env
 
