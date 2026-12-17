@@ -436,7 +436,7 @@ export type ContextPack = {
   generated_at?: string;
 };
 
-/** `<need>__<operation>`, the `launch__<name>` of a launch, `launch_status` (ADR 0158), or a tool the platform offers to every conversation under its chat name: `platform_<reader>` and `knowledge_search`, `knowledge_get`, `knowledge_list` (ADR 0235), and the web tools `web_search` and `web_fetch` (ADR 0238, S63-81) */
+/** `<need>__<operation>`, the `launch__<name>` of a launch, `launch_status` (ADR 0158), or a tool the platform offers to every conversation under its chat name: `platform_<reader>` and `knowledge_search`, `knowledge_get`, `knowledge_list` (ADR 0235), the web tools `web_search` and `web_fetch` (ADR 0238, S63-81), and the house assistant's `write_artifact` and `edit_artifact` (ADR 0295 §5) */
 export type ConversationEvalsTool = string;
 
 /** a word or phrase (case-insensitive, whole words) or an object with a regular expression */
@@ -488,6 +488,10 @@ export type ConversationEvalsAssertions = {
     min_words?: number;
     max_words?: number;
   };
+  /** each entry is matched by at least one artifact of the conversation (S97-02, ADR 0309 §6) */
+  must_write?: Array<ConversationEvalsArtifactMatch>;
+  /** `true`: the conversation writes no artifact and edits none (a turn that cannot answer from what it read must not deliver a document) */
+  must_not_write?: boolean;
 };
 
 export type ConversationEvalsCase = {
@@ -511,7 +515,19 @@ export type ConversationEvalsCase = {
   }>;
 };
 
-/** A conversation suite an assistant ships (ADR 0140, ADR 0133): scenarios of user turns, the tool results a source's fake answers, and deterministic assertions on the conversation's journal (the ordered tool calls and the final texts). The assertions are exact and run first; `rubric` is scored by a judge model once the assertions pass; a case fails when any criterion is below its threshold. A tool is named `<need>__<operation>`, as the assistant's `tools` declare it, or is one its launches give the agent: `launch__<name>` and `launch_status` (ADR 0158). */
+/** an artifact the conversation wrote with `write_artifact`, as it stands once every `edit_artifact` that followed is applied; an empty object is any artifact */
+export type ConversationEvalsArtifactMatch = {
+  /** its layout (`document`, `slides`, `sheet`, `page`, `diagram`, or a layout a later version of the platform adds) */
+  layout?: string;
+  /** words or a regular expression its name holds */
+  name?: ConversationEvalsTextMatch;
+  /** what its content holds, every one of them */
+  contains?: Array<ConversationEvalsTextMatch>;
+  /** what its content never holds */
+  lacks?: Array<ConversationEvalsTextMatch>;
+};
+
+/** A conversation suite an assistant ships (ADR 0140, ADR 0133): scenarios of user turns, the tool results a source's fake answers, and deterministic assertions on the conversation's journal (the ordered tool calls, the final texts, and the artifacts the conversation wrote). The assertions are exact and run first; `rubric` is scored by a judge model once the assertions pass; a case fails when any criterion is below its threshold. A tool is named `<need>__<operation>`, as the assistant's `tools` declare it, or is one its launches give the agent: `launch__<name>` and `launch_status` (ADR 0158). */
 export type ConversationEvals = {
   kind: "conversation";
   /** the slug of the assistant's agent */
