@@ -132,7 +132,8 @@ overrides and the tests that touch the real world.
 
 Questions, ideas and bug reports are welcome in the [issues](https://github.com/graalsystems/tranibor/issues).
 The simplest first contribution is often a plugin: an agent, its skills and its evals, in
-[tranibor-agents](https://github.com/graalsystems/tranibor-agents).
+[tranibor-agents](https://github.com/graalsystems/tranibor-agents). Everyone taking part follows the
+[code of conduct](CODE_OF_CONDUCT.md).
 
 Before a pull request, read [`AGENTS.md`](AGENTS.md) (it applies to humans too) and
 [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md). One story, one PR; contracts in
