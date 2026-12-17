@@ -41,11 +41,11 @@ from .kits.lent_subscriptions import (
     switch_lending,
     withdraw,
 )
+from .kits.runner_turns import _final, _journal, _principal
 from .kits.synthetic_installation import synthetic_installation  # noqa: F401
 from .test_agent_hosted_sessions import _policy
 from .test_agent_sessions import Upstream, _agent, _key_rows, _ledger, upstream  # noqa: F401
 from .test_conversation_launches import AUDIENCE, _bound, _conversation
-from .test_conversation_on_runner import _final, _journal, _principal
 from .test_conversation_runner_tokens import runner_http  # noqa: F401
 
 INTERNAL = "/api/v1/internal"
