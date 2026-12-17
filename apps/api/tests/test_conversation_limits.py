@@ -438,6 +438,48 @@ async def test_cancel_stops_a_slow_turn_and_books_its_spend(
     assert (await _say(client, conversation, "Again")).json()["output_text"] == "Back."
 
 
+async def test_a_turn_the_activity_says_can_stop_is_stopped_by_the_route_its_contract_names(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+) -> None:
+    """#1942: `ActivityEntry.can_stop` on a `turn` is answered by `POST /me/conversations/{id}/cancel`,
+    the entry's id being the conversation's; the contract says so, and that route stops it."""
+    import tranibor_contracts as contracts
+
+    openapi = contracts.load_openapi()
+    can_stop = openapi["components"]["schemas"]["ActivityEntry"]["properties"]["can_stop"]["description"]
+    assert "`POST /me/conversations/{id}/cancel`" in can_stop and "cancelMyConversationTurn" in can_stop
+    route = openapi["paths"]["/me/conversations/{conversation_id}/cancel"]["post"]
+    assert route["operationId"] == "cancelMyConversationTurn"
+
+    await _agent(client)
+    upstream.model.call("lookup", {"order": 42}).say("never read")
+    transport = _slow(upstream, after=1)
+    conversation = await _open("northwind", admin)
+    turn = asyncio.ensure_future(_say(client, conversation, "Where is order 42?"))
+    await asyncio.wait_for(transport.waiting.wait(), 10)
+    for _ in range(100):  # the activity reads a turn as running by its committed lease
+        if (await _record(conversation)).turn_lease_until is not None:
+            break
+        await asyncio.sleep(0.05)
+
+    activity = "/api/v1/orgs/northwind/activity"
+    listed = (await client.get(activity, params={"kind": "turn"})).json()
+    (entry,) = [e for e in listed["in_flight"] if e["kind"] == "turn"]
+    assert (entry["id"], entry["status"], entry["can_stop"]) == (conversation, "running", True)
+
+    cancelled = await client.post(f"{ME}/{entry['id']}/cancel")
+    assert cancelled.status_code == 200, cancelled.text
+    answer = await asyncio.wait_for(turn, 10)
+    assert answer.json()["status"] == "failed" and answer.json()["error"]["code"] == "cancelled"
+    after = (await client.get(activity, params={"kind": "turn"})).json()
+    assert [e["id"] for e in after["in_flight"]] == []
+    (ended,) = [e for e in after["finished"] if e["id"] == conversation]
+    assert (ended["status"], ended["can_stop"]) == ("cancelled", False)
+
+
 async def test_cancel_is_the_openers_alone(
     client: AsyncClient,
     admin: str,

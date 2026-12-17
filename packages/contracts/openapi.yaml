@@ -18166,7 +18166,7 @@ components:
       required: [kind, id, status, started_at, can_stop]
       properties:
         kind: { type: string, enum: [run, session, turn] }
-        id: { type: string }
+        id: { type: string, description: "a run's id; an agent session's id; for a turn, its conversation's id (one entry per conversation)" }
         status: { type: string, description: "a run's status; `open` or `closed` for a session; `running`, `completed`, `cancelled` or `failed` for a turn" }
         project_slug: { type: [string, "null"] }
         work_item_id: { type: [string, "null"] }
@@ -18185,7 +18185,15 @@ components:
         spend:
           oneOf: [{ $ref: "#/components/schemas/SpendSoFar" }, { type: "null" }]
           description: "null when the gateway cannot say (ADR 0141 §2), never zero for unknown"
-        can_stop: { type: boolean, description: "whether the reader may stop it" }
+        can_stop:
+          type: boolean
+          description: >-
+            Whether the reader may stop it, and then with which route, by `kind` (#1942): a `run` with
+            `POST /runs/{id}/cancel` (`cancelRun`, `item:control` on its project); a `session` with
+            `DELETE /orgs/{org}/agent-sessions/{id}` (`closeAgentSession`, its opener); a `turn` with
+            `POST /me/conversations/{id}/cancel` (`cancelMyConversationTurn`), `id` being the conversation's:
+            true only while the turn is `running` and only for the conversation's own person, never for an
+            auditor of its assistant.
         failure:
           oneOf: [{ $ref: "#/components/schemas/ActivityFailure" }, { type: "null" }]
           description: "why a run ended `failed`; null for any other status (S67-19)"

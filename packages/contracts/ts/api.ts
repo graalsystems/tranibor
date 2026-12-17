@@ -8496,6 +8496,7 @@ export type RunAgentList = {
 
 export type ActivityEntry = {
   kind: "run" | "session" | "turn";
+  /** a run's id; an agent session's id; for a turn, its conversation's id (one entry per conversation) */
   id: string;
   /** a run's status; `open` or `closed` for a session; `running`, `completed`, `cancelled` or `failed` for a turn */
   status: string;
@@ -8519,7 +8520,7 @@ export type ActivityEntry = {
   steps?: number;
   /** null when the gateway cannot say (ADR 0141 §2), never zero for unknown */
   spend?: SpendSoFar | null;
-  /** whether the reader may stop it */
+  /** Whether the reader may stop it, and then with which route, by `kind` (#1942): a `run` with `POST /runs/{id}/cancel` (`cancelRun`, `item:control` on its project); a `session` with `DELETE /orgs/{org}/agent-sessions/{id}` (`closeAgentSession`, its opener); a `turn` with `POST /me/conversations/{id}/cancel` (`cancelMyConversationTurn`), `id` being the conversation's: true only while the turn is `running` and only for the conversation's own person, never for an auditor of its assistant. */
   can_stop: boolean;
   /** why a run ended `failed`; null for any other status (S67-19) */
   failure?: ActivityFailure | null;
