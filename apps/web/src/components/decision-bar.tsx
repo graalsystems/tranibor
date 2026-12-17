@@ -45,14 +45,16 @@ export function DecisionBar({
     ? request.payload.options.map(String)
     : [];
   // The option the agent would pick, and why (LEARNING-49): marked among the others, its reason beside it.
+  // Never one without the other: an unexplained pick is not shown as a recommendation.
+  const reason =
+    typeof request?.payload?.reason === "string" && request.payload.reason.trim()
+      ? request.payload.reason
+      : null;
   const recommended =
+    reason &&
     typeof request?.payload?.recommended === "string" &&
     options.includes(request.payload.recommended)
       ? request.payload.recommended
-      : null;
-  const reason =
-    recommended && typeof request?.payload?.reason === "string"
-      ? request.payload.reason
       : null;
   const givesUp = kind === "approval" && request?.payload?.gives_up === true;
 

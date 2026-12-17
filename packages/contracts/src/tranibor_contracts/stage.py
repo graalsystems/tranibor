@@ -495,6 +495,10 @@ class Finding(Strict):
     out_of_scope_reason: str | None = None
 
 
+def _is_none(value: object) -> bool:
+    return value is None
+
+
 class Question(Strict):
     """What a step asks a person. With options, the agent says which one it would pick and why: a
     choice laid out without a recommendation left the person to redo the agent's analysis, and an
@@ -503,9 +507,11 @@ class Question(Strict):
     text: str = Field(min_length=1)
     options: list[str] = Field(default_factory=list)
     #: The option the agent would pick, word for word one of `options`.
-    recommended: str | None = Field(default=None, min_length=1)
+    #: Both are left out of a dump while unset, so a question without them is written as before and a
+    #: platform one version behind (its `Question` refuses unknown keys) still reads it.
+    recommended: str | None = Field(default=None, min_length=1, exclude_if=_is_none)
     #: Why that option: what it rests on, what it costs, what the others would cost.
-    reason: str | None = Field(default=None, min_length=1)
+    reason: str | None = Field(default=None, min_length=1, exclude_if=_is_none)
 
     @model_validator(mode="after")
     def _recommendation_is_an_option_and_justified(self) -> Question:
@@ -518,6 +524,27 @@ class Question(Strict):
         if self.reason is None:
             raise ValueError("a recommended option needs its reason")
         return self
+
+
+def unrecommended_questions(questions: list[Question]) -> list[int]:
+    """The questions, counted from 0, that offer a choice without saying which option the agent picks.
+
+    The contract leaves `recommended` optional, so a result stored before it was added still reads; the
+    runner and `validate_result` refuse a NEW result that offers two options or more without it."""
+    return [
+        index
+        for index, question in enumerate(questions)
+        if len(question.options) >= 2 and not question.recommended
+    ]
+
+
+def unrecommended_error(indexes: list[int]) -> str:
+    """What the agent reads when a question offers a choice without its recommendation."""
+    where = ", ".join(f"`questions.{index}`" for index in indexes)
+    return (
+        f"{where} offers options without saying which one you would pick: set `recommended` to one of its "
+        "`options`, word for word, and `reason` to why (what it rests on, what the others would cost)."
+    )
 
 
 class ScopeChangeRequest(Strict):

@@ -37,6 +37,16 @@ def test_a_justified_recommendation_among_the_options_passes_both() -> None:
     jsonschema.validate(_result(GOOD), SCHEMA)
 
 
+def test_a_question_without_a_recommendation_is_dumped_as_before() -> None:
+    """A platform one version behind refuses unknown keys: an unset field is not written."""
+    dumped = StageResult.model_validate(_result({"text": "Which?", "options": ["a", "b"]})).model_dump(
+        mode="json"
+    )
+    assert dumped["questions"] == [{"text": "Which?", "options": ["a", "b"]}]
+    kept = StageResult.model_validate(_result(GOOD)).model_dump(mode="json")
+    assert kept["questions"] == [GOOD]
+
+
 def test_a_question_without_a_recommendation_still_passes() -> None:
     plain = {"text": "Which?", "options": ["a", "b"]}
     assert StageResult.model_validate(_result(plain)).questions[0].recommended is None

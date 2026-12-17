@@ -10032,6 +10032,10 @@ export interface Operations {
   postRunQuestion: { method: "POST"; path: "/internal/runs/{id}/question"; body: {
   text: string;
   options?: Array<string>;
+  /** The option the agent would pick, word for word one of options; with reason. */
+  recommended?: string;
+  /** Why the recommended option. */
+  reason?: string;
 }; response: void };
   postRunResult: { method: "POST"; path: "/internal/runs/{id}/result"; body: StageResult; response: void };
   postScopeChange: { method: "POST"; path: "/internal/runs/{id}/scope-change"; body: {

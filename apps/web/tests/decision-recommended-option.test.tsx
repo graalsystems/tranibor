@@ -55,6 +55,14 @@ describe("the options of a question", () => {
     );
   });
 
+  it("a recommendation without its reason marks nothing", () => {
+    render(
+      <DecisionBar itemId="w1" kind="question" request={{ id: "hr-q", payload: { ...payload, reason: " " } }} />,
+    );
+    expect(screen.queryByText("Recommended")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("recommendation-reason")).not.toBeInTheDocument();
+  });
+
   it("a recommendation that is not one of the options marks nothing", () => {
     render(
       <DecisionBar
