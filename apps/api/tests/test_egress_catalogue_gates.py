@@ -11,7 +11,7 @@ from tranibor_adapters.fakes.a2a import FakeA2aAgent
 
 from .conftest_remote import remote_agent, set_sealing_key
 from .egress_support import ORG, add_member, as_person, rules_in_db
-from .test_mcp_catalogue import self_hosted  # noqa: F401  (an entry whose address is a setting)
+from .kits.mcp_self_hosted import self_hosted  # noqa: F401  (an entry whose address is a setting)
 from .test_remote_agents import _body
 from .test_skill_catalogue import fetcher  # noqa: F401  (the recorded repositories)
 

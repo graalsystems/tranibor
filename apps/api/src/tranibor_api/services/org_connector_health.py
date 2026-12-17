@@ -29,7 +29,12 @@ _TASKS: set[asyncio.Task[None]] = set()
 
 
 def check_after_commit(session: AsyncSession, instance: OrgConnector) -> None:
-    """Check `instance` in the background once this transaction has committed; never if it rolls back."""
+    """Check `instance` in the background once this transaction has committed; never if it rolls back.
+
+    A plugin's server connector is left alone: its status is its server's lifecycle (`unconfigured`,
+    `deployed`, then `ok` or `error` from the server's own check), which `plugin_servers` owns."""
+    if instance.plugin_server is not None:
+        return
     after_commit(session, partial(_spawn, instance.id))
 
 

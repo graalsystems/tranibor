@@ -490,6 +490,22 @@ def _not_tested(instance: OrgConnector, at: datetime, status: str | None, reason
     instance.last_check_at, instance.last_error = at, reason
 
 
+def _answered(instance: OrgConnector, at: datetime) -> int:
+    """A health check answers whether the server answers, nothing more: the tools it listed are the next
+    discovery's to add, so that a person's *Discover* still says what it found (#626)."""
+    instance.status, instance.last_check_at, instance.last_error = "ok", at, None
+    return 1
+
+
+async def _listed(
+    session: AsyncSession, organisation: Organization, instance: OrgConnector, tools: Any, told: Any
+) -> int:
+    """A discovery's listing: applied to the connector's operations and recorded, as the system's."""
+    listing = await apply_listing(session, organisation, instance, tools, told)
+    await record_listing(session, SYSTEM, organisation, instance, listing, scheduled=True)
+    return 1
+
+
 async def _discover_locked(
     connector_id: str, settings: Settings, now: datetime | None, check: bool = False
 ) -> int:
@@ -581,9 +597,11 @@ async def _discover_locked(
             instance.last_error = redact(str(failure))[:1000]
             log.warning("connector.discovery.unanswered", connector=instance.name)
             return 1
-        listing = await apply_listing(session, organisation, instance, tools, told)
-        await record_listing(session, SYSTEM, organisation, instance, listing, scheduled=True)
-        return 1
+        return (
+            _answered(instance, attempted)
+            if check
+            else await _listed(session, organisation, instance, tools, told)
+        )
 
 
 async def discovery_loop(settings: Settings, poll_s: float = POLL_S) -> None:

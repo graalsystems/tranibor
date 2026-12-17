@@ -17,6 +17,7 @@ from httpx import AsyncClient
 from tranibor_core import mcp_catalogue
 
 from .conftest import login
+from .kits.mcp_self_hosted import self_hosted  # noqa: F401  (an entry whose address is a setting)
 
 BASE = "/api/v1/orgs/northwind/mcp-catalogue"
 TOOLS: list[dict[str, Any]] = [
@@ -397,35 +398,10 @@ async def test_a_stranger_cannot_read_a_logo(client: AsyncClient, admin: str) ->
     assert (await client.get(f"{BASE}/github/icon")).status_code in {401, 403}
 
 
-#: An entry whose server each organisation runs itself (finding #953): its address is a setting.
-SELF_HOSTED: dict[str, Any] = {
-    "id": "our-crawler", "title": "Our crawler", "description": "A self-hosted crawler's MCP server.",
-    "publisher": "us", "official": False, "reference": False, "transport": "remote", "remote": None,
-    "auth": "none", "categories": ["search"],
-    "remote_template": {
-        "url": "{base_url}/mcp", "protocol": "streamable-http", "refused_domains": ["crawler-cloud.example"],
-    },
-    "required_settings": [{"name": "base_url", "title": "Your instance", "kind": "url"}],
-}  # fmt: skip
-
-
-@pytest.fixture
-def self_hosted(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> Any:
-    import tranibor_adapters
-    from tranibor_adapters.fakes.mcp import FakeMcpServer
-    from tranibor_api.config import reset_settings_cache
-
-    site = tmp_path / "site.yaml"
-    site.write_text(yaml.safe_dump({"entries": [SELF_HOSTED]}))
-    monkeypatch.setenv("TRANIBOR_MCP_CATALOGUE_EXTRA", str(site))
-    reset_settings_cache()
-    server = FakeMcpServer(tools=[dict(t) for t in TOOLS])
-    monkeypatch.setattr(tranibor_adapters, "FAKE_MCP", server)
-    return server
-
-
 async def test_a_self_hosted_entry_asks_its_settings_and_is_called_at_the_address_they_form(
-    client: AsyncClient, admin: str, self_hosted: Any
+    client: AsyncClient,
+    admin: str,
+    self_hosted: Any,  # noqa: F811
 ) -> None:
     listed = _by_id((await client.get(BASE)).json())["our-crawler"]
     assert listed["install"] == "installable" and listed["remote"] is None
