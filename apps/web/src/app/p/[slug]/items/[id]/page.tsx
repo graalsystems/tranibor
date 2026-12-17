@@ -377,6 +377,8 @@ export default function WorkItemPage({
             body={data.body_snapshot}
             fields={data.fields}
             titles={fieldTitles(workflow.data?.json?.metadata?.inputs)}
+            slug={slug}
+            self={data.tracker_key}
           />
         </div>
         <Card
