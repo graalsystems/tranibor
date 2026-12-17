@@ -34,9 +34,10 @@ unpublication, a sign-out, a restriction or the setting turned off closes the ad
 has already loaded stays in that browser. Nothing says which of them closed it: `None`, and the content host
 gives its one refusal.
 
-**What is served** (S95-19). The revision's own bytes, with the organisation's colours written after the
-doctype as CSS variables (`content/look.py`). They are read when the page is, so a change of colours reaches
-the pages already written; an organisation whose colours cannot be read has its pages in the platform's.
+**What is served** (S95-19, S97-03). The revision's own bytes, with the design system's kit written after the
+doctype (`content/look.py`): its stylesheet, its fonts from `/libs/`, and the organisation's colours as CSS
+variables. They are read when the page is, so a change of colours reaches the pages already written; an
+organisation whose colours cannot be read has its pages in the platform's.
 """
 
 from __future__ import annotations
