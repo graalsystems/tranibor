@@ -656,7 +656,7 @@ cases:
 A case may also assert on the artifacts the conversation wrote (S97-02): `must_write` lists artifacts, each
 matched by at least one written with `write_artifact` (an empty entry is any artifact), and read as it stands
 once every `edit_artifact` that followed is applied; `must_not_write: true` refuses any document call, a refused
-one included (a turn that could not read its input must not deliver a document). The judge sees the content
+one included, and a `write_records` too (a turn that could not read its input must not deliver a document). The judge sees the content
 written, so a rubric can score the artifact too:
 
 ```yaml
@@ -669,12 +669,15 @@ written, so a rubric can score the artifact too:
 ```
 
 A case need not script the document tools: when `tool_results` does not name them, the player answers as the
-platform does (`Wrote …`, `Edited …`, or `not created:` / `not edited:` with the reason) and keeps the artifacts
-in the journal; the model is offered the chat's own definition of both tools. `tranibor plugin validate` holds
+platform does (`Wrote …`, `Edited …`, or `not created:` / `not edited:` / `not written:` with the reason) and
+keeps the artifacts in the journal; `write_records` (S97-09f, ADR 0314 §7) is checked against the manifest of the
+page the case wrote, its collection and each record's schema, and changes no artifact. The model is offered the
+chat's own definition of the three tools. `tranibor plugin validate` holds
 the file to the schema and refuses a suite for another agent than the assistant's, a duplicate case name, and a
 tool (in an assertion, a condition or `tool_results`) that is not a `<need>__<operation>` of the assistant's
-tools, a tool its launches give it, one the platform offers to every conversation, or `write_artifact` and
-`edit_artifact` (offered to the house assistant only). `tranibor_core.conversation_evals` evaluates a journal
+tools, a tool its launches give it, one the platform offers to every conversation, or `write_artifact`,
+`edit_artifact` and `write_records` (offered to the house assistant only, the last where `artifacts.records` is
+on). `tranibor_core.conversation_evals` evaluates a journal
 (`evaluate_case`, `evaluate_suite`) and plays a case through the prompt loop on a scripted model
 (`play_case`, `play_suite`). A release to production of an agent version an assistant wraps carries the
 required check `conversation_suite`. A thumb down on an answer (`POST /orgs/{org}/agent-sessions/{id}/feedback`)

@@ -14,7 +14,7 @@ each turn. The assertions are exact, never a model's opinion:
 - `length`: a range of words for each final text;
 - `must_write`: artifacts the conversation wrote (`write_artifact`), as they stand once its `edit_artifact`
   calls are applied: a layout, words in the name, what the content holds and lacks (S97-02, ADR 0309 §6);
-  `must_not_write`: it wrote and edited none.
+  `must_not_write`: it wrote and edited none, and wrote no record (`write_records`, ADR 0314 §7).
 
 `evaluate_case` and `evaluate_suite` are pure. `play_case` plays a case through the prompt loop (ADR 0080)
 with a scripted model and the scripted tool results of the case, so that a suite is proved without a
@@ -29,6 +29,7 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from .artifact_records import ManifestError, manifest_in_page, record_problem
 from .prompt_loop import Complete, LoopRequest, LoopTool, run_loop
 
 #: How far after a figure its source may end, unless the assertion says otherwise.
@@ -37,11 +38,13 @@ DEFAULT_CITE_WINDOW = 120
 Judge = Callable[[Mapping[str, Any], "Journal"], Awaitable[list["Check"]]]
 #: A tool a scripted source has no answer for.
 NO_SCRIPTED_RESULT = "error: the source has no scripted result for this call"
-#: The house assistant's document tools (ADR 0295 §5): a suite names them as the chat does, and a case
-#: that does not script them gets the answers of `ScriptedSources`, which keep the artifacts in the journal.
+#: The house assistant's document tools (ADR 0295 §5), and the one that writes a page's records (ADR 0314 §7):
+#: a suite names them as the chat does, and a case that does not script them gets the answers of
+#: `ScriptedSources`, which keep the artifacts in the journal and check records against the page's manifest.
 WRITE_ARTIFACT = "write_artifact"
 EDIT_ARTIFACT = "edit_artifact"
-ARTIFACT_TOOLS = frozenset({WRITE_ARTIFACT, EDIT_ARTIFACT})
+WRITE_RECORDS = "write_records"
+ARTIFACT_TOOLS = frozenset({WRITE_ARTIFACT, EDIT_ARTIFACT, WRITE_RECORDS})
 
 
 @dataclass(frozen=True)
@@ -101,7 +104,37 @@ def _apply(held: dict[str, Artifact], tool: str, arguments: Mapping[str, Any]) -
             return "`old` is not a passage of its current text"
         held[name] = Artifact(name, current.layout, current.content.replace(old, new, 1), current.version + 1)
         return None
+    if tool == WRITE_RECORDS:
+        return _records_refusal(held, arguments)
     return "not a document tool"
+
+
+def _records_refusal(held: Mapping[str, Artifact], arguments: Mapping[str, Any]) -> str | None:
+    """Why a `write_records` call on the artifacts `held` is refused, as the platform's tool refuses it: the
+    artifact is a page of the conversation, its manifest declares the collection, and every record given fits
+    the collection's schema once its `null` properties are left out. It changes no artifact."""
+    name = str(arguments.get("artifact") or "")
+    artifact = held.get(name)
+    if artifact is None:
+        return f"this discussion has no artifact `{name}`"
+    try:
+        manifest = manifest_in_page(artifact.content) if artifact.layout == "page" else None
+    except ManifestError as error:
+        return f"its records manifest cannot be read: {error}"
+    collection = manifest.collection(str(arguments.get("collection") or "")) if manifest else None
+    if collection is None:
+        return f"`{name}` declares no collection `{arguments.get('collection')}`"
+    records = arguments.get("records") or []
+    if not isinstance(records, list) or (not records and arguments.get("read") is not True):
+        return "`records` is a list of objects with an `id` and their `data`"
+    for item in records:
+        data = item.get("data") if isinstance(item, Mapping) else None
+        if not isinstance(data, Mapping):
+            return "each record has an `id` and its `data` as an object"
+        problem = record_problem(collection, {key: value for key, value in data.items() if value is not None})
+        if problem is not None:
+            return f"record `{item.get('id')}`: {problem}"
+    return None
 
 
 @dataclass(frozen=True)
@@ -408,9 +441,12 @@ class ScriptedSources:
         call changes nothing (`Journal.artifacts` refuses it again), and `must_not_write` still counts it."""
         held = self.journal.artifacts()
         refusal = _apply(held, name, arguments)
-        verb = "created" if name == WRITE_ARTIFACT else "edited"
+        verb = {WRITE_ARTIFACT: "created", EDIT_ARTIFACT: "edited"}.get(name, "written")
         if refusal is not None:
             return f"not {verb}: {refusal}."
+        if name == WRITE_RECORDS:
+            count = len(arguments.get("records") or [])
+            return f"Wrote {count} records of `{arguments['collection']}` in `{arguments['artifact']}`."
         artifact = held[str(arguments["name"])]
         done = "Wrote" if name == WRITE_ARTIFACT else "Edited"
         return f"{done} `{artifact.name}`, version {artifact.version}."

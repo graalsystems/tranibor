@@ -826,17 +826,19 @@ def test_the_tool_names_every_colour_a_page_receives_and_no_other() -> None:
 
 
 def test_the_two_definitions_stay_short() -> None:
-    """Both definitions join the prefix of every Ask turn (ADR 0295 §5): their size is measured the way
+    """The definitions join the prefix of every Ask turn (ADR 0295 §5): their size is measured the way
     `tranibor_ask_tool_definition_tokens` measures a connector's (`characters / 4` of the definition as the
     model reads it), and held under a ceiling. Raising it is a decision: say the new figure in the PR
-    (380 until S95-15 added the page and the diagram, 470 until S95-19 named the organisation's colours)."""
+    (380 until S95-15 added the page and the diagram, 470 until S95-19 named the organisation's colours, 560
+    until S97-09f added `write_records`, 262 of them, which teaches the records manifest and is offered only
+    where `artifacts.records` is on)."""
     from tranibor_api.services.conversation_documents import TOOLS
 
     characters = sum(
         len(json.dumps({"name": tool.name, "description": tool.description, "parameters": tool.parameters}))
         for tool in TOOLS.values()
     )
-    assert characters // 4 <= 560, characters // 4
+    assert characters // 4 <= 820, characters // 4
 
 
 async def test_the_tools_write_a_shared_artifact_and_publish_nothing(

@@ -142,6 +142,29 @@ arrives after the code.
    only where `artifacts.records` is on; it is how "load the tickets" works. It cannot read records it was not
    given: a record enters a discussion only when the person asks for it, as a tool result, and taints it as a
    file read does (ADR 0238 §5).
+
+   As built (S97-09f): `write_records` sits beside `write_artifact` and `edit_artifact` in
+   `services/conversation_documents.py` (`TOOLS`, `TOOL_NAMES`), offered, dispatched and booked as they are. It
+   takes `artifact` (the name of one of the discussion's artifacts, or the id of any artifact the person reads,
+   which the door decides), `collection`, `records` (at most 50 a call, under the 60 writes a minute of §5, each an
+   `id` and its `data`) and `read`. It writes through `artifact_records.put_record` as the person (`person_of`),
+   so every check of the routes holds: the door, the role (a viewer's shared write is `read_only`), the schema,
+   the version, the limits, the audit. A record whose id exists is changed, not replaced: the properties given
+   replace those of its current version, `null` removes one, and it is written at that version, so the model
+   never reads a record to change it and a writer in between makes the write stale, not lost. One call writes all
+   its records or none (a savepoint), and a refusal names the record and the sentence. Its answer holds ids and
+   counts only, never a record it was not given. `read: true` answers the collection (100 records and 20,000
+   characters at most), introduced as data typed by readers, and taints the discussion with the reason of a file
+   of the person's (`conversation_web.FILE_REASON`): the web is withdrawn and a page written afterwards does not
+   run. That the person asked to see them is the description's instruction to the model, not a mechanism: the
+   taint is what bounds a read nobody asked for. After a restricted read (ADR 0114) it writes no shared record,
+   which every reader of the artifact reads; private ones it still writes. It is offered, and answered, only where
+   `conversation_documents.records_enabled(organisation)` says yes, which answers no until (e) makes it read
+   `artifacts.records`. Its description teaches the manifest (the script element, the two scopes, the kinds of a
+   property): it is offered only where records work, so a page written where they do not never declares any.
+   That description is 262 of the 820 tokens the document tools may take (560 before it). A conversation suite
+   names it (`conversation_evals.ARTIFACT_TOOLS`, the tool pattern of `conversation-evals.schema.json`), and a
+   case that does not script it is played against the manifest of the page the case wrote.
 8. **Files in, exports out.** A page may read a file the reader picks (an `<input type="file">` read in the page; the
    browser test proves it in each engine before the story ships), and only to turn it into records through the
    channel: nothing else leaves. A page cannot download (ADR 0301 §5); the console offers the export instead, from the
