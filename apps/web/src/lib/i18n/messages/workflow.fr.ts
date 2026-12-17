@@ -649,6 +649,7 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.stepPanel.due": "Échéance", // lang: fr-ok
   "workflow.stepPanel.tests": "tests", // lang: fr-ok
   "workflow.stepPanel.testsRun": "{run} exécutés, {failed} en échec", // lang: fr-ok
+  "workflow.stepPanel.testsNotRun": "{run} exécutés, {failed} en échec, {notRun} impossibles à exécuter ici", // lang: fr-ok
   "workflow.stepPanel.coverage": "couverture", // lang: fr-ok
   "workflow.stepPanel.evidence": "Preuves", // lang: fr-ok
   "workflow.stepPanel.verdict": "Verdict : {verdict}", // lang: fr-ok
@@ -786,6 +787,8 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.journeyMap.approvedTick": "✓ approuvé", // lang: fr-ok
   "workflow.journeyMap.testsFail": "✗ {failures} tests sur {run} échouent", // lang: fr-ok
   "workflow.journeyMap.testsPass": "✓ {run} tests réussis", // lang: fr-ok
+  "workflow.journeyMap.testsPartial": "◐ {run} exécutés, {notRun} impossibles à exécuter ici", // lang: fr-ok
+  "workflow.journeyMap.approvedPartial": "✓ approuvé, {notRun} tests non exécutés ici", // lang: fr-ok
   "workflow.journeyMap.due": "échéance {when}", // lang: fr-ok
   "workflow.journeyMap.statusBy": "{status} par {who}", // lang: fr-ok
   "workflow.journeyMap.approvedBy": "approuvé par {who}", // lang: fr-ok
