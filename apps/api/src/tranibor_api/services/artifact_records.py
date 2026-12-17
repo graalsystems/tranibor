@@ -34,7 +34,8 @@ collection, scope and record, and its version; never the data.
 
 **Erased** (ADR 0314 §9). A record goes with its head (a foreign key: every erasure of a head takes its
 records). When a person's membership of the organisation ends at every level, their private records there go
-with it and the `updated_by` of the shared records they wrote last is pseudonymised (`forget_member`).
+with it and the `updated_by` of the shared records they wrote last is pseudonymised (`forget_member`). The
+erasure by user does the same on the artifacts of the installation it is asked of (`forget_reader`, S97-09g).
 """
 
 from __future__ import annotations
@@ -291,6 +292,24 @@ async def get_record(
     return _kept(asked, row), asked.rights
 
 
+async def every_record(
+    session: AsyncSession,
+    store: ObjectStore,
+    principal: Principal,
+    head_id: str,
+    collection: str,
+) -> tuple[str, Collection | None, list[ArtifactDataRecord]]:
+    """Every record of the collection the caller reads, oldest first, for the console's export (S97-09g, ADR
+    0314 §8): the title the caller is shown, the collection the caller's manifest declares (`None` for one it
+    no longer declares, which only the owner is answered), and the rows. The same door and the same records as
+    `list_records`, unpaginated: a collection holds 5,000 records at most."""
+    asked = await _asked(session, store, principal, head_id, collection, declared_only=False)
+    found = await session.execute(
+        _visible(asked, principal, collection).order_by(ArtifactDataRecord.created_at, ArtifactDataRecord.id)
+    )
+    return asked.opened.title, asked.declared, list(found.scalars())
+
+
 # -- writing ------------------------------------------------------------------------------------------------
 
 
@@ -525,27 +544,39 @@ class Forgotten:
     pseudonymised: int = 0
 
 
-async def forget_member(session: AsyncSession, org_id: str, user_id: str) -> Forgotten:
-    """A person who is no longer a member of the organisation at any level: their private records there go,
-    and the shared records they wrote last name nobody (`former-reader:<random>`, one token for this erasure,
-    which nothing links back). Called at the platform scope, by `artifact_grants.forget_member`."""
+async def _forget(session: AsyncSession, user_id: str, *where: Any) -> Forgotten:
+    """The person's private records among those `where` selects go, and the shared ones they wrote last name
+    nobody (`former-reader:<random>`, one token for this erasure, which nothing links back)."""
     private = await session.execute(
         delete(ArtifactDataRecord)
-        .where(
-            ArtifactDataRecord.org_id == org_id,
-            ArtifactDataRecord.scope == PRIVATE,
-            ArtifactDataRecord.owner_user_id == user_id,
-        )
+        .where(*where, ArtifactDataRecord.scope == PRIVATE, ArtifactDataRecord.owner_user_id == user_id)
         .execution_options(synchronize_session=False)
     )
     token = f"{FORMER_READER}:{secrets.token_hex(8)}"
     shared = await session.execute(
         update(ArtifactDataRecord)
-        .where(ArtifactDataRecord.org_id == org_id, ArtifactDataRecord.updated_by == user_id)
+        .where(*where, ArtifactDataRecord.updated_by == user_id)
         .values(updated_by=token)
         .execution_options(synchronize_session=False)
     )
     return Forgotten(
         private=int(private.rowcount or 0),  # type: ignore[attr-defined]
         pseudonymised=int(shared.rowcount or 0),  # type: ignore[attr-defined]
+    )
+
+
+async def forget_member(session: AsyncSession, org_id: str, user_id: str) -> Forgotten:
+    """A person who is no longer a member of the organisation at any level: their private records there go,
+    and the shared records they wrote last name nobody. Called at the platform scope, by
+    `artifact_grants.forget_member`."""
+    return await _forget(session, user_id, ArtifactDataRecord.org_id == org_id)
+
+
+async def forget_reader(session: AsyncSession, org_id: str, user_id: str, heads: Any) -> Forgotten:
+    """The erasure by user's part (S97-09g, ADR 0314 §9, ADR 0133 §6): on the heads `heads` selects (their
+    ids: the installation's, which `person_artifacts.erase_of_person` says), the person's private records go
+    and the shared records they wrote last name nobody, as when their membership ends; their own heads took
+    their records with them. Called at the platform scope: these are other people's artifacts."""
+    return await _forget(
+        session, user_id, ArtifactDataRecord.org_id == org_id, ArtifactDataRecord.head_id.in_(heads)
     )

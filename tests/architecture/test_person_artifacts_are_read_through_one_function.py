@@ -87,6 +87,10 @@ NAMES_THE_COLUMN: dict[str, frozenset[str] | None] = {
             "_hold_collection",
             "_visible",
             "delete_record",
+            # S97-09g: the console's export, through the same door as a listing
+            "every_record",
+            # S97-09g: the erasure by user, on the heads `person_artifacts.erase_of_person` selects
+            "forget_reader",
             "get_record",
             "list_records",
             "put_record",

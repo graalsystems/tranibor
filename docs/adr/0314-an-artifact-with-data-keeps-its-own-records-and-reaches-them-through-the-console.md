@@ -169,9 +169,30 @@ arrives after the code.
    browser test proves it in each engine before the story ships), and only to turn it into records through the
    channel: nothing else leaves. A page cannot download (ADR 0301 §5); the console offers the export instead, from the
    records and not from the page: a collection as CSV or xlsx, values only (ADR 0293).
+
+   As built (S97-09g): `exportArtifactRecords`, `GET /artifacts/{id}/record-exports/{collection}?format=csv|xlsx`
+   (a segment of its own, so that no record id can be read as it), served by `services/artifact_record_exports.py`
+   from `artifact_records.every_record`: the door and the records of a listing, all of them, oldest first, the
+   shared ones and the caller's own private ones. The columns are `record id` (a name no property can take), the
+   properties the collection declares in its order, then any other a record still holds. Values only, as
+   `documents/xlsx.py` writes them: in the workbook (one sheet named after the collection) a text is a text cell
+   and one that starts with `=`, `+`, `-` or `@` carries the quote prefix, a number is a number, a boolean a
+   boolean, a date a date; a CSV (RFC 4180, UTF-8 with a byte order mark) writes a text a spreadsheet would read as
+   a formula (`=`, `+`, `-`, `@`, a tab or a carriage return first) after a `'`, and numbers as they are. Always an
+   attachment, named after the artifact and the collection. The console's client is
+   `artifactRecordsApi.exportUrl` and `exportFile` (`lib/artifact-records.ts`); no screen of the console shows an
+   artifact's records yet (the page does, through (d)'s relay), so no button calls it in this pull request.
 9. **Personal data.** Records are personal data the moment a reader types a name. A private record is erased with its
    reader's membership; `updated_by` of a shared record is pseudonymised then; an artifact's records go with its head
    (ADR 0295's erasure); and the export carries no reader's identity unless the collection holds it as data.
+
+   As built (S97-09g): the erasure by user (`person_artifacts.erase_of_person`) does on the artifacts of the
+   installation it is asked of what the end of a membership does in the organisation
+   (`artifact_records.forget_reader`, beside `forget_member`): the person's private records on other people's
+   artifacts go, and the shared records they wrote last there name `former-reader:<random>`; the receipt counts
+   both (`artifact_records`, `artifact_records_pseudonymised`). A head no discussion of the installation wrote is
+   not reached, as its grants are not (ADR 0295 §12). The export names nobody: who wrote a record, whose private
+   record it is, when and at which version are not columns.
 
 ## Consequences
 

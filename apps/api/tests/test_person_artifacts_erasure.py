@@ -217,6 +217,8 @@ async def _erased_with_their_owner(client: AsyncClient, enter: Enter, store: Ref
         "artifact_grants": 2,
         "artifact_grants_received": 2,
         "artifact_reads": 2,
+        "artifact_records": 0,
+        "artifact_records_pseudonymised": 0,
     }
 
     # Rows and bytes: theirs are gone, the colleague's are whole, and so is what no installation wrote.
@@ -279,6 +281,103 @@ async def test_the_erasure_by_user_erases_their_artifacts_under_row_level_securi
     client: AsyncClient, admin: str, upstream: Upstream, offline: Path, enter: Enter, store: Refusing
 ) -> None:
     await _erased_with_their_owner(client, enter, store)
+
+
+def _board_page() -> bytes:
+    """A page that declares a shared collection `steps` and a private one `notes` (ADR 0314 §1)."""
+    text = {"type": "string", "maxLength": 200}
+    manifest = {
+        "collections": [
+            {"name": "steps", "scope": "shared", "schema": {"type": "object", "properties": {"label": text}}},
+            {"name": "notes", "scope": "private", "schema": {"type": "object", "properties": {"text": text}}},
+        ]
+    }
+    return (
+        '<!doctype html><script type="application/tranibor-records+json">'
+        f"{json.dumps(manifest)}</script><main>"
+    ).encode()
+
+
+async def _records_rows(head: str) -> list[tuple[str, str, str | None, str]]:
+    """The head's records as (collection, id, whose private record, who wrote it last), as the platform sees
+    them."""
+    from tranibor_api.db.models import ArtifactDataRecord
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        found = await session.execute(
+            select(ArtifactDataRecord)
+            .where(ArtifactDataRecord.head_id == head)
+            .order_by(ArtifactDataRecord.id)
+        )
+        rows = found.scalars()
+        return sorted((r.collection, r.record_id, r.owner_user_id, r.updated_by) for r in rows)
+
+
+async def _records_erased_with_their_reader(client: AsyncClient, enter: Enter, store: Refusing) -> None:
+    """S97-09g (ADR 0314 §9): the administrator wrote records on the colleague's `board`, which a discussion
+    of the installation wrote, and on `other`, which a discussion of no installation wrote; both are shared
+    with them as an editor. Their erasure by user takes their private record on `board` and leaves their
+    name on none of its shared ones, as the end of their membership does; `other` is not the installation's,
+    and stays as it is. The colleague's own records are whole."""
+    from tranibor_api.services import artifact_records
+
+    artifact_records.WRITES._windows.clear()
+    installation = await _assistant(client)
+    colleague = await enter(COLLEAGUE, org_role="contributor")
+    me, them = await _user_id(ADMIN), await _user_id(COLLEAGUE)
+    theirs = await _open(installation, COLLEAGUE)
+    elsewhere = await conversations._open("northwind", COLLEAGUE)
+    board = await _discussion_artifact(
+        store, theirs, _board_page(), name="board", type_="html", layout="page"
+    )
+    other = await _discussion_artifact(
+        store, elsewhere, _board_page(), name="other", type_="html", layout="page"
+    )
+    for head in (board, other):
+        await _shared(colleague, head, "user", subject=me, role="editor")
+        for person, collection, record, data in (
+            (client, "steps", "mine", {"label": "Book the room"}),
+            (client, "notes", "mine", {"text": "Ask about the budget"}),
+            (colleague, "steps", "theirs", {"label": "Send the agenda"}),
+            (colleague, "notes", "theirs", {"text": "Bring the badge"}),
+        ):
+            put = await person.put(
+                f"{API}/artifacts/{head}/records/{collection}/{record}", json={"data": data}
+            )
+            assert put.status_code == 201, put.text
+
+    gone = await client.delete(ME)
+    assert gone.status_code == 200, gone.text
+    others = gone.json()["others"]
+    assert (others["artifact_records"], others["artifact_records_pseudonymised"]) == (1, 1)
+
+    (notes_theirs, steps_mine, steps_theirs) = await _records_rows(board)
+    assert steps_mine[:3] == ("steps", "mine", None) and steps_mine[3].startswith("former-reader:")
+    assert steps_theirs == ("steps", "theirs", None, them)
+    assert notes_theirs == ("notes", "theirs", them, them), "the colleague's private record is theirs"
+    assert await _records_rows(other) == [
+        ("notes", "mine", me, me),
+        ("notes", "theirs", them, them),
+        ("steps", "mine", None, me),
+        ("steps", "theirs", None, them),
+    ], "a head no discussion of the installation wrote is another erasure's"
+    listed = await colleague.get(f"{API}/artifacts/{board}/records/steps")
+    assert sorted(item["id"] for item in listed.json()["items"]) == ["mine", "theirs"], "shared records stay"
+
+
+async def test_the_erasure_by_user_takes_their_private_records_on_others_artifacts_and_their_name(
+    client: AsyncClient, admin: str, upstream: Upstream, offline: Path, enter: Enter, store: Refusing
+) -> None:
+    await _records_erased_with_their_reader(client, enter, store)
+
+
+@without_postgres
+@pytest.mark.usefixtures("on_postgres")
+async def test_the_erasure_by_user_takes_their_records_on_others_artifacts_under_row_level_security(
+    client: AsyncClient, admin: str, upstream: Upstream, offline: Path, enter: Enter, store: Refusing
+) -> None:
+    await _records_erased_with_their_reader(client, enter, store)
 
 
 async def _erased_after_they_left(client: AsyncClient, enter: Enter, store: Refusing) -> None:
