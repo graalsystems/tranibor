@@ -241,7 +241,7 @@ export type Artifact = {
   /** The output's name, as the transition declares it. */
   name: string;
   /** The declared type, or the type of the value or file. */
-  type: "markdown" | "json" | "mermaid" | "sarif" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue";
+  type: "markdown" | "json" | "mermaid" | "sarif" | "report" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue";
   /** How the platform handles it. */
   kind: "markdown" | "json" | "diagram" | "report" | "file" | "diff" | "value";
   /** The IANA media type the content is served with. */
@@ -2950,7 +2950,7 @@ export type WorkflowTransition = {
   };
   /** The type of each declared output (ADR 0049); an output not listed is inline markdown or JSON. */
   output_types?: {
-    [key: string]: "markdown" | "json" | "mermaid" | "sarif" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue";
+    [key: string]: "markdown" | "json" | "mermaid" | "sarif" | "report" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue";
   };
   /** Which outputs the platform shares with an audience once this step is accepted (S95-12, ADR 0295 section 14): output name to its audience. An agent's or a job's step names its own outputs, shared when its result is accepted; a person's step names outputs the workflow produced before it, shared once the person approved. Absent, nothing is shared. */
   publish?: {
@@ -3176,7 +3176,7 @@ export type Workflow = {
     /** The files a person may hand to a work item of this workflow (ADR 0201 §1). Absent: the workflow takes no file from a person. A step reads them through the reserved input `attachments`. */
     attachments?: {
       /** The artifact types a handed file may have (ADR 0201 §1, §3). */
-      accept: Array<"markdown" | "json" | "mermaid" | "sarif" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue">;
+      accept: Array<"markdown" | "json" | "mermaid" | "sarif" | "report" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue">;
       /** Handed files required before the work item starts (ADR 0201 §7). */
       min?: number;
       /** Distinct handed names at most (ADR 0201 §3). */

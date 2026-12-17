@@ -10,7 +10,7 @@
     "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$", "description": "The output's name, as the transition declares it." },
     "type": {
       "type": "string",
-      "enum": ["markdown", "json", "mermaid", "sarif", "text", "csv", "html", "pdf", "docx", "xlsx", "pptx", "png", "jpeg", "gif", "webp", "svg", "mp4", "webm", "file", "diff", "level", "metric", "keyvalue"],
+      "enum": ["markdown", "json", "mermaid", "sarif", "report", "text", "csv", "html", "pdf", "docx", "xlsx", "pptx", "png", "jpeg", "gif", "webp", "svg", "mp4", "webm", "file", "diff", "level", "metric", "keyvalue"],
       "description": "The declared type, or the type of the value or file."
     },
     "kind": { "type": "string", "enum": ["markdown", "json", "diagram", "report", "file", "diff", "value"], "description": "How the platform handles it." },
