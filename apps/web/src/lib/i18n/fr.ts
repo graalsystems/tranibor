@@ -648,6 +648,8 @@ export const fr: Messages = {
   "board.next.nothing": "Rien à faire ici : aucune demande ne vous attend, aucun dossier n'est prêt à démarrer, aucun n'a échoué.", // lang: fr-ok
   "board.next.requestsOne": "1 demande vous attend", // lang: fr-ok
   "board.next.requestsMany": "{count} demandes vous attendent", // lang: fr-ok
+  "board.next.requestsOneIn": "1 demande vous attend, dans {workflows}", // lang: fr-ok
+  "board.next.requestsManyIn": "{count} demandes vous attendent, dans {workflows}", // lang: fr-ok
   "board.next.requestsUnreadable": "Ce qui vous attend n'a pas pu être lu.", // lang: fr-ok
   "board.next.readyOne": "1 dossier est prêt à démarrer", // lang: fr-ok
   "board.next.readyMany": "{count} dossiers sont prêts à démarrer", // lang: fr-ok

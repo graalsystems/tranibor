@@ -4,7 +4,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { LEGENDE } from "@/components/ui";
-import type { NextToDo } from "@/components/workflows/board";
+import { type NextToDo, requestWorkflows } from "@/components/workflows/board";
 import { cn } from "@/lib/cn";
 import { useMessages } from "@/lib/i18n";
 
@@ -28,6 +28,8 @@ export function NextBand({
 }) {
   const { t } = useMessages();
   const href = (id: string) => `/p/${slug}/items/${id}`;
+  // Where the requests sit: the workflow counters below count their own workflow only.
+  const where = requestWorkflows(next.requests);
   const empty = next.requests.length + next.ready.length + next.failed.length === 0;
   return (
     <section
@@ -47,11 +49,7 @@ export function NextBand({
           {(next.requests.length > 0 || pendingError) && (
             <Group
               testId="board-next-requests"
-              title={
-                next.requests.length === 1
-                  ? t("board.next.requestsOne")
-                  : t("board.next.requestsMany", { count: next.requests.length })
-              }
+              title={requestsTitle(next.requests.length, where, t)}
               note={pendingError ? t("board.next.requestsUnreadable") : undefined}
               lines={next.requests.map((request) => (
                 <Link key={request.id} href={`${href(request.workItemId)}#decision`}>
@@ -94,6 +92,16 @@ export function NextBand({
       )}
     </section>
   );
+}
+
+/** "1 request waits for you, in review": where they sit, since each workflow's counter counts its own alone. */
+function requestsTitle(count: number, where: string[], t: ReturnType<typeof useMessages>["t"]): string {
+  const workflows = where.join(", ");
+  if (where.length === 0)
+    return count === 1 ? t("board.next.requestsOne") : t("board.next.requestsMany", { count });
+  return count === 1
+    ? t("board.next.requestsOneIn", { workflows })
+    : t("board.next.requestsManyIn", { count, workflows });
 }
 
 function Group({

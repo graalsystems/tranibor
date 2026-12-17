@@ -3,7 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import { Suspense } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import BoardPage from "@/app/p/[slug]/board/page";
-import { nextToDo } from "@/components/workflows/board";
+import { nextToDo, requestWorkflows } from "@/components/workflows/board";
 import { BAND_LINES } from "@/components/workflows/next-band";
 import { api } from "@/lib/api";
 import type { PendingItem, WorkItemDto } from "@/lib/types";
@@ -129,6 +129,11 @@ describe("what to do next, worked out (S96-05)", () => {
       request("r6", 35, "2026-12-17T08:00:00Z", { work_item_id: null }),
     ];
     expect(nextToDo([], pending, "fon", "acme").requests.map((r) => r.id)).toEqual(["r1", "r2"]);
+    // Each request knows its workflow when the board read its work item; the band names them once each.
+    const read = nextToDo([item(30, { workflow_name: "review" }), item(31, { workflow_name: "review" })], pending, "fon", "acme");
+    expect(read.requests.map((r) => r.workflow)).toEqual(["review", "review"]);
+    expect(requestWorkflows(read.requests)).toEqual(["review"]);
+    expect(requestWorkflows(nextToDo([], pending, "fon", "acme").requests)).toEqual([]);
     // A qualified slug names its organisation.
     expect(nextToDo([], pending, "globex:fon", "acme").requests.map((r) => r.id)).toEqual(["r4"]);
   });
@@ -160,7 +165,8 @@ describe("the board's band (S96-05)", () => {
     board();
     const band = await screen.findByTestId("board-next");
     const requests = within(band).getByTestId("board-next-requests");
-    expect(requests).toHaveTextContent("2 requests wait for you");
+    // Where they sit: the development workflow's own counter says 0 waiting, and the band says why (2026-12-17).
+    expect(within(requests).getByText("2 requests wait for you, in review")).toBeInTheDocument();
     expect(within(requests).getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
       ["FON-40 Give the proof of FON-40", "/p/fon/items/w40#decision"],
       ["FON-41 Give the proof of FON-41", "/p/fon/items/w41#decision"],

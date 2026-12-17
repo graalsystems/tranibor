@@ -679,6 +679,8 @@ export const en = {
   "board.next.nothing": "Nothing to do here: no request waits for you, no ticket is ready to start, none failed.",
   "board.next.requestsOne": "1 request waits for you",
   "board.next.requestsMany": "{count} requests wait for you",
+  "board.next.requestsOneIn": "1 request waits for you, in {workflows}",
+  "board.next.requestsManyIn": "{count} requests wait for you, in {workflows}",
   "board.next.requestsUnreadable": "What waits for you could not be read.",
   "board.next.readyOne": "1 ticket is ready to start",
   "board.next.readyMany": "{count} tickets are ready to start",

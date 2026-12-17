@@ -164,6 +164,8 @@ export interface NextRequest {
   key: string | null;
   what: string;
   since: string;
+  /** The workflow its work item is in, when the board read that work item. */
+  workflow: string | null;
 }
 
 /** What the board's band lists (ADR 0308 §5). */
@@ -190,6 +192,7 @@ export function nextToDo(
   slug: string,
   org: string | null,
 ): NextToDo {
+  const workflowOf = new Map(items.map((item) => [item.id, item.workflow_name ?? null]));
   const [owner, project] = slug.includes(":") ? (slug.split(":", 2) as [string, string]) : [org, slug];
   const requests = pending
     .filter(
@@ -205,6 +208,7 @@ export function nextToDo(
       key: entry.where.work_item_key ?? null,
       what: entry.what,
       since: entry.since,
+      workflow: workflowOf.get(entry.where.work_item_id as string) ?? null,
     }))
     .sort((a, b) => (Date.parse(a.since) || 0) - (Date.parse(b.since) || 0));
   return {
@@ -212,4 +216,13 @@ export function nextToDo(
     ready: inProjectOrder(items.filter(isReadyToStart)),
     failed: inProjectOrder(items.filter(hasFailed)),
   };
+}
+
+/**
+ * The workflows the reader's requests sit in, in the order they first appear, for the band's count line
+ * ("1 request waits for you (review)"): a workflow's own counter counts that workflow alone, and a request of
+ * another workflow read as a contradiction (2026-12-17). A request whose work item the board did not read adds none.
+ */
+export function requestWorkflows(requests: readonly NextRequest[]): string[] {
+  return [...new Set(requests.flatMap((request) => (request.workflow ? [request.workflow] : [])))];
 }

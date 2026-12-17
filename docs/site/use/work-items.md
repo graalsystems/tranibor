@@ -60,7 +60,8 @@ Work can also start on a schedule, from a webhook or from another system: see
 The board opens on **What to do next**, a band above the workflows, for the person reading it:
 
 - the requests that wait for you, in every workflow of the project (whichever workflow the board shows), the
-  oldest first, as the inbox lists them;
+  oldest first, as the inbox lists them; the count names the workflows they sit in ("1 request waits for
+  you, in review"), since each workflow's own *Waiting for a person* counts that workflow alone;
 - the tickets ready to start (never started, nothing open blocks them), in the project's order: the first is
   where to start;
 - the tickets that failed and are still open.
