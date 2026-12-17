@@ -1099,6 +1099,8 @@ def test_the_primary_is_named_after_its_url_and_a_branch_takes_its_repository_s_
         ("write_artifact", True),
         ("edit_artifact", True),
         ("delete_artifact", False),
+        ("write_records", True),
+        ("read_records", False),
     ],
 )
 def test_a_suite_names_a_need_operation_or_a_launch_tool(tool: str, valid: bool) -> None:

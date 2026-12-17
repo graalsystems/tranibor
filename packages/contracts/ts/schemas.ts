@@ -492,7 +492,7 @@ export type ContextPack = {
   generated_at?: string;
 };
 
-/** `<need>__<operation>`, the `launch__<name>` of a launch, `launch_status` (ADR 0158), or a tool the platform offers to every conversation under its chat name: `platform_<reader>` and `knowledge_search`, `knowledge_get`, `knowledge_list` (ADR 0235), the web tools `web_search` and `web_fetch` (ADR 0238, S63-81), and the house assistant's `write_artifact` and `edit_artifact` (ADR 0295 §5) */
+/** `<need>__<operation>`, the `launch__<name>` of a launch, `launch_status` (ADR 0158), or a tool the platform offers to every conversation under its chat name: `platform_<reader>` and `knowledge_search`, `knowledge_get`, `knowledge_list` (ADR 0235), the web tools `web_search` and `web_fetch` (ADR 0238, S63-81), and the house assistant's `write_artifact` and `edit_artifact` (ADR 0295 §5) and `write_records` (ADR 0314 §7) */
 export type ConversationEvalsTool = string;
 
 /** a word or phrase (case-insensitive, whole words) or an object with a regular expression */
@@ -546,7 +546,7 @@ export type ConversationEvalsAssertions = {
   };
   /** each entry is matched by at least one artifact of the conversation (S97-02, ADR 0309 §6) */
   must_write?: Array<ConversationEvalsArtifactMatch>;
-  /** `true`: the conversation writes no artifact and edits none (a turn that cannot answer from what it read must not deliver a document) */
+  /** `true`: the conversation writes no artifact, edits none and writes no record (a turn that cannot answer from what it read must not deliver a document) */
   must_not_write?: boolean;
 };
 

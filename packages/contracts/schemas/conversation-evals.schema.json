@@ -13,8 +13,8 @@
   "$defs": {
     "tool": {
       "type": "string",
-      "pattern": "^([a-z][a-z0-9_]*__[a-z][a-z0-9_]*|launch_status|platform_[a-z][a-z0-9_]*|knowledge_(search|get|list)|web_(search|fetch)|(write|edit)_artifact)$",
-      "description": "`<need>__<operation>`, the `launch__<name>` of a launch, `launch_status` (ADR 0158), or a tool the platform offers to every conversation under its chat name: `platform_<reader>` and `knowledge_search`, `knowledge_get`, `knowledge_list` (ADR 0235), the web tools `web_search` and `web_fetch` (ADR 0238, S63-81), and the house assistant's `write_artifact` and `edit_artifact` (ADR 0295 §5)"
+      "pattern": "^([a-z][a-z0-9_]*__[a-z][a-z0-9_]*|launch_status|platform_[a-z][a-z0-9_]*|knowledge_(search|get|list)|web_(search|fetch)|(write|edit)_artifact|write_records)$",
+      "description": "`<need>__<operation>`, the `launch__<name>` of a launch, `launch_status` (ADR 0158), or a tool the platform offers to every conversation under its chat name: `platform_<reader>` and `knowledge_search`, `knowledge_get`, `knowledge_list` (ADR 0235), the web tools `web_search` and `web_fetch` (ADR 0238, S63-81), and the house assistant's `write_artifact` and `edit_artifact` (ADR 0295 §5) and `write_records` (ADR 0314 §7)"
     },
     "text_match": {
       "description": "a word or phrase (case-insensitive, whole words) or an object with a regular expression",
@@ -202,7 +202,7 @@
         },
         "must_not_write": {
           "type": "boolean",
-          "description": "`true`: the conversation writes no artifact and edits none (a turn that cannot answer from what it read must not deliver a document)"
+          "description": "`true`: the conversation writes no artifact, edits none and writes no record (a turn that cannot answer from what it read must not deliver a document)"
         }
       }
     },
@@ -243,7 +243,7 @@
           "type": "object",
           "description": "what the sources' fakes answer, by `<need>__<operation>`: a value is the answer of every call, an array is the answers of successive calls (the last one repeats)",
           "propertyNames": {
-            "pattern": "^([a-z][a-z0-9_]*__[a-z][a-z0-9_]*|launch_status|platform_[a-z][a-z0-9_]*|knowledge_(search|get|list)|web_(search|fetch)|(write|edit)_artifact)$"
+            "pattern": "^([a-z][a-z0-9_]*__[a-z][a-z0-9_]*|launch_status|platform_[a-z][a-z0-9_]*|knowledge_(search|get|list)|web_(search|fetch)|(write|edit)_artifact|write_records)$"
           },
           "additionalProperties": true
         },
