@@ -66,10 +66,11 @@ from tranibor_core.artifact_records import (
     manifest_in_page,
     record_problem,
 )
+from tranibor_core.artifact_records_setting import records_enabled_of
 
 from ..audit import record as audit
 from ..config import get_settings
-from ..db.models import ArtifactDataRecord, ArtifactRecord
+from ..db.models import ArtifactDataRecord, ArtifactPageOpening, ArtifactRecord, Organization
 from ..db.models.artifact_records import PRIVATE, SHARED
 from ..errors import ApiError, conflict, not_found, unprocessable
 from ..keyset import keyset_page
@@ -207,6 +208,10 @@ async def _declared_by(store: ObjectStore, revision: ArtifactRecord | None) -> M
 CHANNEL_OPEN: Final = "open"
 #: The revision declares no records: nothing is offered.
 CHANNEL_NONE: Final = "none"
+#: The organisation's `artifacts.records` is off (S97-09e, ADR 0314 §6).
+CHANNEL_OFF: Final = "off"
+#: The caller is not the owner, and the owner never opened this revision (S97-09e, ADR 0314 §6).
+CHANNEL_OWNER_NOT_OPENED: Final = "owner_not_opened"
 
 
 @dataclass(frozen=True, slots=True)
@@ -223,11 +228,17 @@ class Channel:
 async def channel_for(
     session: AsyncSession, store: ObjectStore, opened: person_artifacts.Opened, revision: ArtifactRecord
 ) -> Channel:
-    """The channel of `revision`, a version the door let the caller run (`artifact_pages.ask` said yes).
+    """The channel of `revision`, a version the door let the caller run (`artifact_pages.ask` said yes, so
+    it is neither restricted nor tainted: ADR 0301 §2 holds for a page with records as for any other).
 
     The collections are the ones THAT revision declares, the one in the frame: the relay refuses a message
     on any other before the API is asked, and the API checks each request again against the caller's own
-    revision (`manifest_of`). A manifest that cannot be read opens nothing."""
+    revision (`manifest_of`). A manifest that cannot be read opens nothing.
+
+    Then, in this order (S97-09e, ADR 0314 §6): the owner's opening of a revision that declares records is
+    recorded, whatever the setting, since they saw it run; the organisation's `artifacts.records` must be
+    `on` (`off`); and anyone but the owner waits until the owner opened THIS revision (`owner_not_opened`),
+    so that no new code reaches existing records before the person who owns them has seen it."""
     rights = rights_of(opened)
     try:
         manifest = await _declared_by(store, revision)
@@ -235,7 +246,42 @@ async def channel_for(
         manifest = None
     if manifest is None or not manifest.collections:
         return Channel(CHANNEL_NONE, (), rights)
+    if opened.is_owner:
+        await _note_the_owners_opening(session, opened, revision)
+    organisation = await session.get(Organization, opened.head.org_id)
+    if not records_enabled_of(organisation.settings if organisation is not None else None):
+        return Channel(CHANNEL_OFF, (), rights)
+    if not opened.is_owner and not await opened_by_its_owner(session, revision):
+        return Channel(CHANNEL_OWNER_NOT_OPENED, (), rights)
     return Channel(CHANNEL_OPEN, manifest.collections, rights)
+
+
+async def opened_by_its_owner(session: AsyncSession, revision: ArtifactRecord) -> bool:
+    """Whether the owner of the artifact opened this revision as a page once (S97-09e)."""
+    found = await session.execute(
+        select(ArtifactPageOpening.id).where(ArtifactPageOpening.revision_id == revision.id)
+    )
+    return found.first() is not None
+
+
+async def _note_the_owners_opening(
+    session: AsyncSession, opened: person_artifacts.Opened, revision: ArtifactRecord
+) -> None:
+    """Records the owner's first opening of `revision`, of the head the door handed over; a second one, or two
+    at once, change nothing."""
+    head = opened.head
+    if await opened_by_its_owner(session, revision):
+        return
+    try:
+        async with session.begin_nested():
+            session.add(
+                ArtifactPageOpening(
+                    org_id=head.org_id, head_id=head.id, revision_id=revision.id, opened_at=utcnow()
+                )
+            )
+            await session.flush()
+    except IntegrityError:  # opened in another request meanwhile
+        return
 
 
 def _unknown(collection: str) -> ApiError:

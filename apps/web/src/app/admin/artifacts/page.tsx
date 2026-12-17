@@ -2,6 +2,7 @@
 "use client";
 
 import { OrgArtifactsPagesCard } from "@/components/admin/artifacts-pages";
+import { OrgArtifactsRecordsCard } from "@/components/admin/artifacts-records";
 import { OrgArtifactsSharingCard } from "@/components/admin/artifacts-sharing";
 import { SectionBlocks } from "@/components/admin/section";
 import { ErrorNote, Lead } from "@/components/ui";
@@ -10,8 +11,9 @@ import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
 /**
- * Everything an organisation decides about artifacts, on one page (S95-18): the core's two settings, which sat in
- * the overview, then what an extension adds for them (a section whose `page` is `artifacts`, ADR 0032), which used
+ * Everything an organisation decides about artifacts, on one page (S95-18): the core's settings (the first two sat in
+ * the overview; whether pages reach their records is S97-09e), then what an extension adds for them (a section whose
+ * `page` is `artifacts`, ADR 0032), which used
  * to be an entry of its own with the same name.
  */
 export default function ArtifactsSettingsPage() {
@@ -23,6 +25,7 @@ export default function ArtifactsSettingsPage() {
     <div className="max-w-4xl space-y-4">
       <Lead>{t("admin.artifacts.lead")}</Lead>
       <OrgArtifactsPagesCard org={org} canEdit={orgAdmin} />
+      <OrgArtifactsRecordsCard org={org} canEdit={orgAdmin} />
       <OrgArtifactsSharingCard org={org} canEdit={orgAdmin} />
       {sections.error && <ErrorNote>{String(sections.error)}</ErrorNote>}
       {(sections.data ?? [])

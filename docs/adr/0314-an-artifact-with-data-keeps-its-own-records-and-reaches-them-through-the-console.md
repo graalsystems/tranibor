@@ -163,6 +163,19 @@ arrives after the code.
    library says that records are not available here. A revision written after a restricted or file read (ADR 0301
    §2) never runs, as today; and a page with records runs only once its **owner** has opened that revision once,
    so that no new code reaches existing records without the person who owns them seeing it first.
+
+   As built (S97-09e): the setting is the key `artifacts.records` of `Organization.settings`, `on` or `off`,
+   absent meaning `off` and any value but `on` read as `off`; `tranibor_core.artifact_records_setting.records_enabled_of`
+   is its one reader. `PATCH /orgs/{org}` (`artifacts_records`, its administrator only, audited in `org.update`)
+   writes it, `GET /orgs` shows it, and the card "Records of pages" on `/admin/artifacts` says what finding 5
+   leaves open. The page's address answers `records.state`: `none` (no manifest), `off`, `owner_not_opened` or
+   `open`, and the console hands over a port only for `open`; the library then says why records are not available
+   here. The owner's opening is a row of `artifact_page_openings` (migration `20261217_2000`: one per revision,
+   unique, under the organisation's isolation; inserted only by the head's owner, selected by whoever reads the
+   head, never changed or removed but by the platform), written when the owner is given the address of a revision
+   that declares records, whatever the setting; a reader's address of that revision is `owner_not_opened` until
+   the row exists, so each new published version waits for its owner again. A revision that does not run
+   (restricted, tainted, a file read) is refused before any of this: no address, no `records`, no opening.
 7. **The model writes records as the person.** The house assistant gains `write_records`: a collection of one of the
    person's artifacts and records to add or change, validated as point 5 validates, with the person's role, offered
    only where `artifacts.records` is on; it is how "load the tickets" works. It cannot read records it was not

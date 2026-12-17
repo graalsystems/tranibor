@@ -255,9 +255,10 @@ class PageRecordsCollection(Dto):
 class PageRecords(Dto):
     """Whether the console answers the page's request for a channel to its records, and what it relays
     (S97-09d, ADR 0314 §4): `open`, the collections the revision declares and what the reader writes; `none`,
-    a revision that declares no records."""
+    a revision that declares no records; `off`, the organisation's `artifacts.records` is off;
+    `owner_not_opened`, the owner has not opened this revision yet (S97-09e, ADR 0314 §6)."""
 
-    state: Literal["open", "none"]
+    state: Literal["open", "none", "off", "owner_not_opened"]
     collections: list[PageRecordsCollection] = Field(default_factory=list)
     role: Literal["owner", "editor", "viewer"]
     writes_shared: bool

@@ -197,6 +197,8 @@ describe("the request for a channel", () => {
   it("tells the page that records are not available when the revision declares none or it is no person's artifact", () => {
     const cases: [ArtifactPageRecords | null, string | null, string][] = [
       [{ ...OPEN, state: "none", collections: [] }, "h1", "none"],
+      [{ ...OPEN, state: "off", collections: [] }, "h1", "off"],
+      [{ ...OPEN, state: "owner_not_opened", collections: [] }, "h1", "owner_not_opened"],
       [OPEN, null, "not_here"],
       [null, "h1", "not_here"],
     ];

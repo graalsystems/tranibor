@@ -192,6 +192,11 @@ export function PageFrame({
             {t(`pages.records.closed.${channelClosed.why}`)}
           </span>
         )}
+        {address.data.records?.state === "owner_not_opened" && (
+          <span role="status" className="basis-full" data-testid="page-records-waiting">
+            {t("pages.records.ownerNotOpened")}
+          </span>
+        )}
         <label className="inline-flex items-center gap-2">
           {t("pages.height")}
           <input

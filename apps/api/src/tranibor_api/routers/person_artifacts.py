@@ -373,6 +373,15 @@ async def get_artifact_version_content(
     return Response(content=data, media_type=row.media_type, headers=content_headers(row, download=download))
 
 
+#: What the console is told of a page's channel to its records, by the service's state (ADR 0314 §4, §6).
+_CHANNEL_STATES: dict[str, Literal["open", "none", "off", "owner_not_opened"]] = {
+    artifact_records.CHANNEL_OPEN: "open",
+    artifact_records.CHANNEL_NONE: "none",
+    artifact_records.CHANNEL_OFF: "off",
+    artifact_records.CHANNEL_OWNER_NOT_OPENED: "owner_not_opened",
+}
+
+
 @router.post(
     "/artifacts/{id}/versions/{version}/page", response_model=PageAddress, operation_id="openArtifactPage"
 )
@@ -396,7 +405,7 @@ async def open_artifact_page(
     )
     channel = await artifact_records.channel_for(session, object_store(), opened, row)
     records = PageRecords(
-        state="open" if channel.state == artifact_records.CHANNEL_OPEN else "none",
+        state=_CHANNEL_STATES[channel.state],
         collections=[PageRecordsCollection(name=each.name, scope=each.scope) for each in channel.collections],
         role="owner" if channel.rights.owner else ("editor" if channel.rights.writes_shared else "viewer"),
         writes_shared=channel.rights.writes_shared,

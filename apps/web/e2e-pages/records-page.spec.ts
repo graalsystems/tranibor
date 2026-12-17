@@ -13,6 +13,10 @@ import { join } from "node:path";
  * window, a second request, a request from the document it navigated to, a message after its port closed, a
  * collection it did not declare, an unknown kind, an oversized message. Each is refused, and what decides is what
  * reached the API's records routes (`tools/e2e_pages_api.py`, `GET /e2e/records`): nothing.
+ *
+ * S97-09e (ADR 0314 §6): every test but one turns the organisation's `artifacts.records` on first, as its
+ * administrator does; with it off, the library says records are not available here and the console hands over no
+ * port. A reader's page gets no channel until the page's owner opened that version, and gets one after.
  */
 const ADMIN = "admin@northwind.dev";
 const READER = "reader@northwind.dev";
@@ -88,8 +92,15 @@ async function run(page: Page, id: string): Promise<Frame> {
 
 test.beforeEach(async ({ page }) => {
   await page.goto(`/api/v1/auth/login?as=${ADMIN}`);
+  await turned(page, "on");
   await asked();
 });
+
+/** The organisation's `artifacts.records`, as its administrator sets it in the console. */
+async function turned(page: Page, value: "on" | "off"): Promise<void> {
+  const answer = await call(page, "/orgs/northwind", { method: "PATCH", body: { artifacts_records: value } });
+  expect([answer.status, answer.body?.artifacts_records]).toEqual([200, value]);
+}
 
 /** A page as a model writes one with the library: the four messages, and what the reader may write. */
 const WELL_BEHAVED = doc(`<script src="/libs/${library}"></script>
@@ -158,13 +169,16 @@ const call = (page: Page, path: string, init: { method?: string; body?: unknown 
     { path, init },
   );
 
-test("a viewer reads the shared records, writes its own private ones, and is refused a shared write", async ({ page, browser, baseURL }) => {
+test("a viewer's page waits for the owner to open it, then reads the shared records, writes its private ones, and is refused a shared write", async ({ page, browser, baseURL }) => {
   const id = await write(
     doc(`<script src="/libs/${library}"></script>
 <script>
 window.out = {};
 (async () => {
   const status = await Records.ready;
+  if (!status.available) { out.done = { unavailable: status.reason, message: status.message }; return; }
+  // Its owner opens it first, and so writes nothing here.
+  if (status.role === "owner") { out.done = { owner: true }; return; }
   out.status = { available: status.available, role: status.role, can: Records.can("write"), notes: Records.can("write", "notes") };
   const shared = await Records.list("steps");
   let refused = null;
@@ -183,13 +197,60 @@ window.out = {};
   expect(shared.status).toBe(201);
   await asked();
 
+  // The owner has not opened this version yet: the reader's page is told so, and the console says it.
   await run(someone, id);
+  const waiting = await outOf(someone);
+  expect(waiting.done).toEqual({
+    unavailable: "owner_not_opened",
+    message: "Records are not available here: the owner of this page has not opened this version yet.",
+  });
+  await expect(someone.getByTestId("page-records-waiting")).toContainText("The owner has not opened this version yet");
+  expect(routes(await asked())).toEqual([]);
+
+  // The owner runs it; the reader's next frame gets its channel.
+  await run(page, id);
+  expect((await outOf(page)).done).toEqual({ owner: true });
+  await someone.getByRole("button", { name: "Stop the page" }).click();
+  await expect(someone.locator("iframe")).toHaveCount(0);
+  await someone.getByRole("button", { name: "Run the page" }).click();
+  await expect.poll(() => textOf(inner(someone))).toContain(MARKER);
   const out = await outOf(someone);
   expect(out.error).toBeUndefined();
+  await expect(someone.getByTestId("page-records-waiting")).toHaveCount(0);
   expect(out.status).toEqual({ available: true, role: "viewer", can: false, notes: true });
   expect(out.done).toEqual({ shared: ["Book the room"], canWrite: false, refused: { code: "read_only", status: 403 }, mine: 1 });
   expect(routes(await asked())).toEqual(["GET /records/steps 200", "PUT /records/steps/s2 403", "PUT /records/notes/n1 201"]);
   await someone.context().close();
+});
+
+test("with records off, the library says they are not available here and the console hands over no port", async ({ page }) => {
+  await turned(page, "off");
+  await run(
+    page,
+    await write(
+      doc(`<script src="/libs/${library}"></script>
+<script>
+window.out = {};
+(async () => {
+  const status = await Records.ready;
+  let put = null;
+  try { await Records.put("steps", "s1", { label: "Book the room" }); } catch (e) { put = e.code; }
+  out.done = { available: status.available, reason: status.reason, message: status.message, can: Records.can("write"), put };
+})().catch((e) => { out.error = { code: e.code, message: e.message }; });
+</script>`),
+    ),
+  );
+  expect((await outOf(page)).done).toEqual({
+    available: false,
+    reason: "off",
+    message: "Records are not available here: this organisation has not turned records on.",
+    can: false,
+    put: "unavailable",
+  });
+  // By hand: the answer comes, without a port.
+  const { out, reached } = await attempt(page, `const waiting = answer(); ask(); out.done = (await waiting) !== null;`);
+  expect([out.done, out.answers]).toEqual([false, [{ available: false, reason: "off", ports: 0 }]]);
+  expect(reached).toEqual([]);
 });
 
 // ───────────────────────── hostile pages ─────────────────────────
