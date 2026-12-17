@@ -27,7 +27,7 @@ from pptx import Presentation
 from tranibor_adapters.fakes import FakeObjectStore
 from tranibor_adapters.fakes.render_check import FakeRenderChecker, reset_fake_render_checker
 
-from .kits.ask_sources import _ask_turn, _told
+from .kits.ask_sources import _again, _ask_turn, _told
 from .kits.conversations import ME
 from .kits.discussion_offers import _house, plugins  # noqa: F401
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
@@ -170,8 +170,6 @@ async def test_findings_go_back_to_the_model_which_writes_again_at_most_twice_th
 async def test_rewrites_are_counted_in_one_response_and_a_new_request_starts_again(
     client: AsyncClient, org: str, plugins: Path, upstream: Upstream, checker: FakeRenderChecker
 ) -> None:
-    from .test_conversation_documents import _again
-
     checker.fail_with(LOW)
     checker.fail_with(LOW)
     await _house(client)
