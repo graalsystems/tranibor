@@ -48,6 +48,21 @@ function wrap(node: React.ReactNode) {
 }
 
 describe("the agents' page", () => {
+  it("says in the list how each agent runs, without fetching its version", async () => {
+    vi.mocked(api.agentsPage).mockImplementation(
+      fakeAgentsPage([
+        { ...agent("causeur"), runtime_kind: "prompt" } as Agent,
+        { ...agent("vocal"), runtime_kind: "voice" } as Agent,
+        { ...agent("sans-version"), runtime_kind: null } as Agent,
+      ]),
+    );
+    vi.mocked(api.agentMetricsList).mockResolvedValue({ items: [], meta: { has_more: false } });
+    wrap(<AgentsPage />);
+    expect(await screen.findByTestId("runtime-causeur")).toHaveTextContent("Prompt");
+    expect(screen.getByTestId("runtime-vocal")).toHaveTextContent("Voice");
+    expect(screen.getByTestId("runtime-sans-version")).toHaveTextContent("—");
+  });
+
   it("hides retired agents until asked for", async () => {
     vi.mocked(api.agentsPage).mockImplementation(fakeAgentsPage([agent("redacteur"), { ...agent("l-k-jn"), lifecycle: "retired" } as Agent]));
     vi.mocked(api.agentMetricsList).mockResolvedValue({ items: [], meta: { has_more: false } });

@@ -12974,6 +12974,7 @@ components:
         expires_at: { type: [string, "null"], format: date-time }
         revoked_at: { type: [string, "null"], format: date-time }
         latest_version: { type: integer }
+        runtime_kind: { type: [string, "null"], enum: [acp, code, a2a, prompt, voice, hosted, null], description: "how the agent runs, read from its stable version (else its latest); null without a version (#1943)" }
         created_at: { type: [string, "null"], format: date-time }
         versions: { type: [array, "null"], items: { $ref: "#/components/schemas/AgentVersion" } }
         lifecycle: { type: string, enum: [draft, active, deprecated, retired], default: active, description: "where the agent is in its life (S32-04); apart from the operational status" }

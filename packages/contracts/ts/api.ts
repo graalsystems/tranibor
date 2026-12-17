@@ -3505,6 +3505,8 @@ export type Agent = {
   expires_at?: string | null;
   revoked_at?: string | null;
   latest_version: number;
+  /** how the agent runs, read from its stable version (else its latest); null without a version (#1943) */
+  runtime_kind?: "acp" | "code" | "a2a" | "prompt" | "voice" | "hosted" | null;
   created_at?: string | null;
   versions?: Array<AgentVersion> | null;
   /** where the agent is in its life (S32-04); apart from the operational status */
