@@ -24,6 +24,7 @@ from tranibor_contracts import (
     InboundEvent,
     Policy,
     ProjectConfig,
+    RenderCheck,
     StageInput,
     StageResult,
     ToolScripts,
@@ -95,6 +96,7 @@ def test_all_declared_schemas_exist() -> None:
         ("web-push-payload.example.json", "web-push-payload.schema.json"),
         ("notice-webhook.example.json", "notice-webhook.schema.json"),
         ("agent-export.example.json", "agent-export.schema.json"),
+        ("render-check.example.json", "render-check.schema.json"),
     ],
 )
 def test_example_matches_json_schema(example: str, schema_name: str) -> None:
@@ -123,6 +125,7 @@ def test_example_matches_json_schema(example: str, schema_name: str) -> None:
         ("context-pack.example.json", ContextPack),
         ("demo-history.example.json", DemoHistory),
         ("chat-event.example.json", ChatEvent),
+        ("render-check.example.json", RenderCheck),
     ],
 )
 def test_example_matches_python_model(example: str, model: type) -> None:
@@ -208,6 +211,7 @@ def _compare(trail: str, node: dict[str, Any], model: type, gaps: list[str]) -> 
         ("human-decision.schema.json", HumanDecision),
         ("policy.schema.json", Policy),
         ("chat-event.schema.json", ChatEvent),
+        ("render-check.schema.json", RenderCheck),
     ],
 )
 def test_schema_and_model_declare_the_same_fields(schema_name: str, model: type) -> None:

@@ -24,6 +24,7 @@ from typing import Any, Literal
 
 from pydantic import Field
 
+from .render_check import RenderCheck
 from .workflow import ArtifactLevel, ArtifactScale, ArtifactShow, ArtifactSpec, Strict
 
 #: An artifact name: what a transition declares in `outputs:`. It becomes a file name in the
@@ -381,3 +382,6 @@ class Artifact(Strict):
     #: Whether the discussion had made a restricted read (ADR 0114) when a person's revision was written.
     #: Always false for a work item's revision: its restriction is its work item's mark.
     restricted: bool = False
+    #: What the revision showed when the platform opened it before delivering it (ADR 0309 §6, S97-04);
+    #: `null` for a revision nothing checks (a work item's, a diagram, a revision written before S97-04).
+    checks: RenderCheck | None = None

@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tranibor.dev/schemas/render-check.schema.json",
+  "title": "RenderCheck",
+  "description": "What a revision showed when the platform opened it before delivering it (ADR 0309 §6, S97-04): a page in a headless browser with no network, in light and dark mode, at a desktop and a phone width; an Office export drawn by LibreOffice, then Poppler. Recorded once on the revision, outside its digest. A revision that failed is delivered with its findings.",
+  "type": "object",
+  "required": ["status"],
+  "additionalProperties": false,
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": ["running", "passed", "failed", "not_checked"],
+      "description": "`running` while its sandbox works; `passed` with no finding, `failed` with at least one; `not_checked` when no sandbox could open it (`reason` says why)."
+    },
+    "reason": {
+      "type": ["string", "null"],
+      "maxLength": 300,
+      "description": "Why a revision was not checked: no render checker in this deployment, a sandbox that did not start or said nothing in its time, an input the checker could not read."
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2,
+      "default": 0,
+      "description": "How many times the model had already written this artifact again, on findings, in the same response: at most twice, then the revision is delivered with its findings."
+    },
+    "turn": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "The discussion's response the revision was written in: rewrites are counted within one response."
+    },
+    "checked_at": { "type": ["string", "null"], "format": "date-time" },
+    "findings": {
+      "type": "array",
+      "maxItems": 50,
+      "items": { "$ref": "#/$defs/finding" },
+      "description": "What the check saw, each once: the same finding in several renders is one, whose `mode` or `width` is then null."
+    },
+    "images": {
+      "type": "array",
+      "maxItems": 3,
+      "items": { "$ref": "#/$defs/image" },
+      "description": "The images the check drew, as evidence: their names and digests; the bytes are not kept by this version."
+    }
+  },
+  "$defs": {
+    "finding": {
+      "type": "object",
+      "required": ["kind", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["script_error", "policy_refusal", "overflow", "empty_chart", "low_contrast", "overlap", "render_failed"],
+          "description": "`script_error`: an exception, an error the page logged, or a page that did not settle; `policy_refusal`: something the page's policy refused (a request, an inline handler); `overflow`: the page wider than its window; `empty_chart`: a chart with no data point, a canvas with nothing drawn, a drawing with no mark; `low_contrast`: text under WCAG AA (4.5:1, or 3:1 for large text); `overlap`: two shapes of a slide over each other; `render_failed`: an export LibreOffice or Poppler could not draw."
+        },
+        "message": { "type": "string", "maxLength": 300, "description": "One sentence, in English: what was seen." },
+        "mode": { "type": ["string", "null"], "enum": ["light", "dark", null], "description": "The mode of the render it was seen in; null in both, or for an export." },
+        "width": { "type": ["integer", "null"], "minimum": 1, "description": "The window's width, in CSS pixels; null at every width, or for an export." },
+        "slide": { "type": ["integer", "null"], "minimum": 1, "description": "The slide or the page of an export, from 1." },
+        "format": { "type": ["string", "null"], "enum": ["pptx", "docx", "xlsx", null], "description": "The export it was seen in; null for a page." },
+        "target": { "type": ["string", "null"], "maxLength": 200, "description": "What it was seen on: an element (`p#footnote`), or two shapes (`Title 1 / Picture 3`)." },
+        "measured": { "type": ["number", "null"], "description": "The value measured: a contrast ratio, a document's width, the share of a shape covered." },
+        "expected": { "type": ["number", "null"], "description": "The value it should have reached, or not passed." }
+      }
+    },
+    "image": {
+      "type": "object",
+      "required": ["name", "digest", "width", "height"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]{0,79}\\.png$" },
+        "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "width": { "type": "integer", "minimum": 0 },
+        "height": { "type": "integer", "minimum": 0 },
+        "mode": { "type": ["string", "null"], "enum": ["light", "dark", null] },
+        "viewport": { "type": ["integer", "null"], "minimum": 1, "description": "The window's width a page was drawn at." },
+        "slide": { "type": ["integer", "null"], "minimum": 1 },
+        "format": { "type": ["string", "null"], "enum": ["pptx", "docx", "xlsx", null] }
+      }
+    }
+  }
+}
