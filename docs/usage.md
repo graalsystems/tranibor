@@ -1718,6 +1718,20 @@ gates:
   - { name: tool_called, params: { tools: [verifier_adresse] } }
 ```
 
+An agent that reaches its tools through a **profile** (ADR 0224 §4) calls them under their instance's name,
+`<instance>__<tool>`, which the workflow cannot know. Name the profile's tool instead (#2502):
+
+```yaml
+gates:
+  - { name: tool_called, params: { tools: ["profile:vulnerability/advisories@1/score_risk"] } }
+```
+
+It is satisfied by a call of `score_risk` on any connector of the organisation whose plugin server implements
+`vulnerability/advisories@1` (`plugin_server.implements`, as the broker resolves the profile); a tool of the
+same name on a server that does not implement the profile is not that tool. Saving the workflow refuses
+(422, `gate.profile_tool`) a malformed entry, a profile no plugin installed in the organisation declares,
+and a tool the profile does not have. An exact name keeps its meaning beside it.
+
 Agents also get `validate_result`, which checks their `.tranibor/result.json` against the
 contract *before* they finish — the same validator the runner applies afterwards.
 

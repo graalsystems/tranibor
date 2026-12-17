@@ -175,6 +175,47 @@ async def _check_named_agents(session: AsyncSession, project: Project, workflow:
         )
 
 
+async def _check_profile_tools(session: AsyncSession, project: Project, workflow: Workflow) -> None:
+    """A `tool_called` entry naming a profile's tool (`profile:<plugin>/<name>@<version>/<tool>`, #2502)
+    names a profile a plugin installed in the organisation declares, and a tool of it: 422 otherwise, naming
+    the entry. A profile nobody declares, or a tool it does not have, would keep the guarantee red forever."""
+    from tranibor_core.gates import profile_tools_of
+
+    from .plugin_files import profile_tools
+
+    errors: list[dict[str, Any]] = []
+    declared: dict[str, list[str] | None] = {}
+    for index, transition in enumerate(workflow.transitions):
+        for g_index, declaration in enumerate(transition.gates):
+            if declaration.name != "tool_called":
+                continue
+            for profile, tool in profile_tools_of(declaration.params):
+                if profile not in declared:
+                    declared[profile] = await profile_tools(session, project.org_id, profile)
+                tools = declared[profile]
+                if tools is None:
+                    message = (
+                        f"`tool_called` names the profile `{profile}`, which no plugin installed in the "
+                        "organisation declares: install the plugin that declares it"
+                    )
+                elif tool not in tools:
+                    message = (
+                        f"`tool_called` names `{tool}` of the profile `{profile}`, which has no such tool "
+                        f"(it has {', '.join(f'`{t}`' for t in tools)})"
+                    )
+                else:
+                    continue
+                errors.append(
+                    {
+                        "loc": ["transitions", index, "gates", g_index, "params", "tools"],
+                        "msg": message,
+                        "code": "gate.profile_tool",
+                    }
+                )
+    if errors:
+        raise unprocessable("; ".join(e["msg"] for e in errors), errors)
+
+
 async def _check_decision_steps(session: AsyncSession, project: Project, workflow: Workflow) -> None:
     """A decision step this project cannot run is refused when the workflow is saved (ADR 0121 §4), not
     at its first work item: `decision.gateway_unsupported` when the project's gateway serves no
@@ -310,6 +351,7 @@ async def publish_workflow(  # noqa: PLR0913 - the only write path: its options 
         )
     _check_effects(workflow)
     await _check_named_agents(session, project, workflow)
+    await _check_profile_tools(session, project, workflow)
     await _check_budget(session, project, workflow)
     await _check_decision_steps(session, project, workflow)
     await _check_publications(session, principal, project, workflow, source_yaml)
