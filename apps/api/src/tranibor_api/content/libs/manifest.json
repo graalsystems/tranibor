@@ -22,6 +22,13 @@
       "licence": "MIT AND Apache-2.0"
     },
     {
+      "name": "records",
+      "version": "1.0.0",
+      "file": "records-1.0.0.js",
+      "sha256": "ea460a31ff8f774bbdaca1bb6b4d721e27e58337fa523212733d07bd6f8e4acf",
+      "licence": "Apache-2.0"
+    },
+    {
       "name": "@fontsource-variable/geist",
       "version": "5.3.0",
       "file": "geist-latin-wght-5.3.0.woff2",

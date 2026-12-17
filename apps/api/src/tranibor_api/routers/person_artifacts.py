@@ -46,13 +46,22 @@ from ..schemas.person_artifacts import (
     ArtifactPublish,
     ArtifactTicketSource,
     PageAddress,
+    PageRecords,
+    PageRecordsCollection,
     SharedArtifactDetail,
     SharedArtifactDto,
     SharedArtifactPage,
     SharedOutput,
 )
 from ..schemas.tickets import ArtifactPage
-from ..services import artifact_exports, artifact_grants, artifact_pages, person_artifacts, shared_outputs
+from ..services import (
+    artifact_exports,
+    artifact_grants,
+    artifact_pages,
+    artifact_records,
+    person_artifacts,
+    shared_outputs,
+)
 from ..services.artifacts import content_headers, content_or_conflict, to_contract
 
 #: The extension of a source that runs as a page or is drawn as a diagram, for its download.
@@ -371,7 +380,9 @@ async def open_artifact_page(
     id: str, version: int, request: Request, session: Db, principal: Me, settings: Config
 ) -> PageAddress:
     """The address the console frames this revision at, for five minutes and this browser session (ADR 0301
-    point 6), or why it does not run (`code`). A reader: the published version only."""
+    point 6), or why it does not run (`code`). A reader: the published version only. `records` says whether
+    the console answers the page's request for a channel to its records, and what it relays (S97-09d, ADR
+    0314 §4): asked only of a revision that runs."""
     opened = await person_artifacts.readable_head(session, principal, id)
     row = await person_artifacts.revision_for(session, opened, version)
     address = await artifact_pages.ask(
@@ -383,7 +394,14 @@ async def open_artifact_page(
         console=await console_of(request, settings),
         item=await person_artifacts.copied_from(session, opened),
     )
-    return PageAddress(url=address.url, expires_at=address.expires_at)
+    channel = await artifact_records.channel_for(session, object_store(), opened, row)
+    records = PageRecords(
+        state="open" if channel.state == artifact_records.CHANNEL_OPEN else "none",
+        collections=[PageRecordsCollection(name=each.name, scope=each.scope) for each in channel.collections],
+        role="owner" if channel.rights.owner else ("editor" if channel.rights.writes_shared else "viewer"),
+        writes_shared=channel.rights.writes_shared,
+    )
+    return PageAddress(url=address.url, expires_at=address.expires_at, records=records)
 
 
 @router.get(

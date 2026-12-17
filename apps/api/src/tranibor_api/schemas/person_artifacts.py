@@ -245,9 +245,29 @@ class SharedOutput(Dto):
     grants: ArtifactGrants
 
 
+class PageRecordsCollection(Dto):
+    """A collection the revision in the frame declares: the only ones the console relays."""
+
+    name: str
+    scope: Literal["shared", "private"]
+
+
+class PageRecords(Dto):
+    """Whether the console answers the page's request for a channel to its records, and what it relays
+    (S97-09d, ADR 0314 §4): `open`, the collections the revision declares and what the reader writes; `none`,
+    a revision that declares no records."""
+
+    state: Literal["open", "none"]
+    collections: list[PageRecordsCollection] = Field(default_factory=list)
+    role: Literal["owner", "editor", "viewer"]
+    writes_shared: bool
+
+
 class PageAddress(Dto):
     """Where the console frames one revision that runs (ADR 0301 point 6), and until when: the address opens
-    that revision for this person and this browser session, in a frame only."""
+    that revision for this person and this browser session, in a frame only. A person's page also says
+    whether it reaches its records (`records`); a work item's output never does."""
 
     url: str
     expires_at: datetime
+    records: PageRecords | None = None

@@ -12,6 +12,7 @@ import { cn } from "@/lib/cn";
 import { useMessages } from "@/lib/i18n";
 import { useKeptFocus } from "@/lib/kept-focus";
 import { isOrgAdminOf } from "@/lib/knowledge";
+import { useRecordsChannel } from "@/lib/records-relay";
 import { ALLOW, CHOSEN_BY_THE_ORGANISATION, isRefusal, knownRefusal, type PageType } from "@/lib/pages";
 import { useSession } from "@/lib/session";
 
@@ -34,6 +35,9 @@ function inTheConsolesMode(address: ArtifactPageAddress): ArtifactPageAddress {
  * - The address is asked for each time, and each address gets a frame element of its own. Stopping the page, or
  *   leaving it, removes the frame.
  * - NOTHING here reads what the page says: no `message` listener, no height it would ask for. A test refuses one.
+ *   The one exception is the page's request for a channel to its records, answered once, for the frame made here,
+ *   by `lib/records-relay.ts` (S97-09d, ADR 0314 §4); `head` is the artifact whose records it relays, absent for a
+ *   work item's output, which reaches none.
  * - The keyboard stays where the person put it: they go in the page by a click on it or with the Tab key, and a page
  *   that takes the focus by itself is stopped (`lib/kept-focus.ts`).
  * - What cannot run is shown as its source, under one sentence that says why, and where the organisation's setting
@@ -52,6 +56,7 @@ export function PageFrame({
   pageKey,
   ask,
   source,
+  head,
 }: {
   type: PageType;
   name: string;
@@ -67,6 +72,8 @@ export function PageFrame({
   pageKey: readonly (string | number)[];
   ask: () => Promise<ArtifactPageAddress>;
   source: ReactNode;
+  /** The person's artifact whose records the page may reach (S97-09d); absent for a work item's output. */
+  head?: string;
 }) {
   const { t } = useMessages();
   const { me, orgs } = useSession();
@@ -103,6 +110,14 @@ export function PageFrame({
     after: past,
     running: running && address.data !== undefined,
     onTaken: () => setClosed({ round, why: "keyboard" }),
+  });
+  const [channelClosed, setChannelClosed] = useState<{ round: number; why: string } | null>(null);
+  useRecordsChannel({
+    frame,
+    address: running ? (address.data?.url ?? null) : null,
+    head: head ?? null,
+    records: address.data?.records,
+    onClosed: (why) => setChannelClosed({ round, why }),
   });
   const run = () => {
     setStopped(false);
@@ -172,6 +187,11 @@ export function PageFrame({
           {t("pages.skip")}
         </a>
         <span className="min-w-0 flex-1">{t("pages.generatedShort")}</span>
+        {channelClosed?.round === round && (channelClosed.why === "flood" || channelClosed.why === "refused") && (
+          <span role="status" className="basis-full text-warn" data-testid="page-records-closed">
+            {t(`pages.records.closed.${channelClosed.why}`)}
+          </span>
+        )}
         <label className="inline-flex items-center gap-2">
           {t("pages.height")}
           <input

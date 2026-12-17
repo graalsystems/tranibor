@@ -101,6 +101,32 @@ arrives after the code.
    console checks the shape, relays it to the API **as the reader** with the reader's session, and answers on the
    port. The page still reaches no network, no API route and no connector: the console is the only party that
    talks to the API, and only these routes.
+
+   As built (S97-09d): **four** messages, as the owner accepted it (`subscribe` is not one: see "Not decided
+   here"). The page's side is `/libs/records-1.0.0.js` (sha256 `ea460a31ff8f774b…`, pinned in
+   `test_content_host.py`'s `SERVED_RECORDS`), the platform's own source `apps/web/scripts/page-libs/records.js`
+   bundled by `pnpm page:kit` as the kit is, with the same drift test; it sets a frozen `Records`: `ready` (a
+   promise of the console's answer), `list(collection, {cursor, limit})`, `get`, `put(collection, id, data,
+   version)` (no version creates), `delete(collection, id, version)`, `can('write'[, collection])`,
+   `collections()`, and every refusal is a `RecordsError` whose `code` is the API's or the relay's. Where no
+   channel is given it says so in a sentence ("Records are not available here: ..."), on `ready`, on each call
+   (`unavailable`) and once in the console of the browser; a page that no console answers within four seconds is
+   told the same. The console's side is `apps/web/src/lib/records-relay.ts`, used by the one frame
+   (`page-frame.tsx`): the request is `{tranibor: "records", ask: "channel"}` posted to `window.top`; the console
+   answers when `event.source` is `frame.contentWindow[0]` (the shell holds one frame) and that window was never
+   answered (a `WeakSet` of windows, so a re-render offers nothing more), then removes its listener. The answer
+   names the reader's `role`, `writes_shared` and the collections, and goes to that window with `"*"`, since an
+   opaque origin cannot be named. What the console relays it learns from the API when it asks for the page's
+   address: `ArtifactPageAddress.records` (`state` `open` or `none`, the collections the revision in the frame
+   declares, `role`, `writes_shared`), absent for a work item's output, which never reaches records. On the port,
+   each message is checked before the API is asked: a plain object of JSON values, one of the four kinds with the
+   keys of its kind, a declared collection, a record id the API accepts, no transferred port, at most 20 KiB as
+   JSON; a refusal is answered on the port (`undeclared_collection`, `unknown_kind`, `too_large`, `malformed`,
+   `ports`), and ten close the channel. A message waits 25 ms before it is relayed and one is relayed at a time;
+   more than eight waiting, or 120 in a minute, close the channel and drop what waited, so a burst reaches
+   nothing, and the console says so above the frame. Stopping the page, or a new run, closes the console's end.
+   The library is served and not yet named in `write_artifact`'s description: the model is taught the manifest
+   with the corpus's cases (h).
 5. **The routes.** `GET`, `PUT` and `DELETE` on `/artifacts/{head}/records/{collection}[/{record}]`, behind the reader's rights on the head (ADR 0295 §8) and point 3, validated against the
    revision's manifest, with a version on each record so that two writers do not overwrite each other silently (a
    stale write is refused and the page told). Writes are rate-limited per reader and artifact (60 a minute) and

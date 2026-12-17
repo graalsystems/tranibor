@@ -83,9 +83,15 @@ def _first_scripts() -> dict[str, libraries.Library]:
     return {library.name: library for library in reversed(scripts)}
 
 
+#: Served, and not told of here yet: the records library needs a manifest the model is taught to write, which
+#: the story of the corpus's cases does (S97-09h, ADR 0314); a page that loads it without one reaches nothing.
+_NOT_TOLD: Final = frozenset({libraries.RECORDS})
+
+
 def _libraries() -> str:
     """The addresses a page may load, as the manifest lists them: the first file of each library."""
-    return ", ".join(sorted(f"/libs/{library.file}" for library in _first_scripts().values()))
+    told = (library for library in _first_scripts().values() if library.name not in _NOT_TOLD)
+    return ", ".join(sorted(f"/libs/{library.file}" for library in told))
 
 
 def _kit() -> str:

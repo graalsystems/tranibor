@@ -814,7 +814,11 @@ def test_the_tool_names_the_libraries_a_page_may_load_and_no_other() -> None:
 
     named = set(re.findall(r"/libs/[a-z0-9._-]+?\.js", WRITE_TOOL.description))
     scripts = [library for library in libraries.load().values() if library.is_script]
-    assert named == {f"/libs/{library.file}" for library in scripts}
+    # The records library is served and not told of yet: a page needs a manifest the model is not taught
+    # to write before S97-09h (ADR 0314).
+    told = [library for library in scripts if library.name != libraries.RECORDS]
+    assert named == {f"/libs/{library.file}" for library in told}
+    assert not any(library.file in WRITE_TOOL.description for library in scripts if library not in told)
     assert "woff2" not in WRITE_TOOL.description, "a font is the stylesheet's, not the model's"
 
 
