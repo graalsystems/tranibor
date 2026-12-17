@@ -422,7 +422,7 @@ result and the diff; the others wait for an event.
 | Gate | Checks |
 | --- | --- |
 | `scope_respected` | what the step's run wrote stays inside the allowed paths (`params.paths`, else the run's) and out of the paths the policy forbids; with `params.over: work_item`, the work item's whole diff stays out of the forbidden paths and, when `params.paths` is given, inside them — the reading for a transition the platform takes |
-| `diff_size_max` | the change touches at most `params.files` files |
+| `diff_size_max` | the work item's whole change stays within `params.files` files and `params.lines` lines; without `params.files`, within the policy's `delivery.scope.max_diff_*` for the work item's size; generated files (`delivery.scope.diff_exclude`, lock files by default) are not counted ([Budgets and policies](../use/budgets-and-policies.md#how-large-a-change-may-be)) |
 | `no_secrets` | the change adds no secret |
 | `evidence_present` | the step brought its evidence (tests that ran, coverage) |
 | `evidence_facts` | the facts a trade named are there, and comparable if asked |

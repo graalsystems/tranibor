@@ -1267,7 +1267,8 @@ The map also says what the shape alone did not:
   administrator (`GET /projects/{id}/groups/{group}/members`, needs `member:read`);
 - the transition editor names what each actor is ("owner — person · product-owners", "dev —
   built-in agent · implement"), says each guarantee in words with its threshold — the platform's
-  defaults when the workflow sets none, e.g. `diff_size_max`: at most 60 files and 100000 lines —
+  defaults when the workflow sets none, e.g. `diff_size_max`: at most the policy's files and lines
+  for the work item's size —
   (the process view's `gates[].detail` and `gates[].asynchronous`), and says in one sentence how
   long the step waits: a person's group is reminded at the SLA (24 h when none is set) and, with no
   decision by `timeout_hours` (else three times the SLA), the item goes to `on_reject` as if
@@ -3231,7 +3232,7 @@ sandbox:
   llm_security_analyzer: true   # the gateway masks secrets in what goes to the model (ADR 0084)
   suspend_max_hours: 24         # agent_sandbox only: how long a sandbox waits for an answer; 0 = never
 delivery:                       # the software-delivery plugin's section (ADR 0181 C2)
-  scope: { max_diff_files: 60, max_diff_lines: 3000 }   # the bounds of `diff_size_max`
+  scope: { max_diff_files: 60, max_diff_lines: 3000 }   # the bounds of `diff_size_max`; a number, or one per size ({ S: 800, L: 4000 })
 ```
 
 The bounds on a diff, the approval of a merge (`delivery.approvals.merge`, not enforced and refused, like

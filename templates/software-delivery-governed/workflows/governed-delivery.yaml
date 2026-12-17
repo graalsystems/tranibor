@@ -16,7 +16,7 @@ apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: governed-delivery
-  version: 3
+  version: 4
   description: "A change that passes everything: research, an approved decision record, a specification and a plan, implementation, QA with mutation testing, security review, supply-chain scan, compliance review decided by people, documentation, release readiness, an approved pull request, a deployment with Argo CD approved on its plan, and a verification from observed signals."
 initial: inbox
 actors:
@@ -109,7 +109,7 @@ transitions:
     to: implemented
     by: developer
     inputs: [test_report, human_feedback]
-    gates: [scope_respected, no_secrets, { name: diff_size_max, params: { files: 60, lines: 3000 } }]
+    gates: [scope_respected, no_secrets, diff_size_max]
     on_fail: { to: planned, max_attempts: 3, escalate_to: needs_human }
   - id: t-qa
     from: implemented
@@ -189,7 +189,7 @@ transitions:
     to: integrated
     by: platform
     does: merge_pr
-    gates: [ci_green, no_secrets, { name: diff_size_max, params: { files: 60, lines: 3000 } }, { name: scope_respected, params: { over: work_item } }]
+    gates: [ci_green, no_secrets, diff_size_max, { name: scope_respected, params: { over: work_item } }]
     timeout_hours: 24
     on_fail: { to: fixing_ci, max_attempts: 3, escalate_to: needs_human }
   - id: t-fix-ci

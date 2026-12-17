@@ -1682,6 +1682,14 @@ export type Plugin = {
   };
 };
 
+/** A bound per work item size. */
+export type PolicyBoundBySize = {
+  S?: number;
+  M?: number;
+  L?: number;
+  XL?: number;
+};
+
 export type PolicyPermissionRule = string | {
   match: string;
   /** A JSON Schema (draft 2020-12, no reference, 8 KiB) on the call's arguments, with ADR 0250's semantics */
@@ -1880,8 +1888,12 @@ export type Policy = {
   /** The software-delivery plugin's section (ADR 0181 C2): the bounds on a diff and the approval of a merge. */
   delivery?: {
     scope?: {
-      max_diff_files?: number;
-      max_diff_lines?: number;
+      /** The most files a work item's diff may change: one number for every size, or one per size (`{S: 10, L: 60}`), read as `budgets.ticket_usd` is (a size left out, or a work item without one, takes `M`, else 60). */
+      max_diff_files?: number | PolicyBoundBySize;
+      /** The most lines (added and removed) a work item's diff may change: one number for every size, or one per size (`{S: 800, L: 4000}`), read as `budgets.ticket_usd` is (a size left out, or a work item without one, takes `M`, else 3000). */
+      max_diff_lines?: number | PolicyBoundBySize;
+      /** Glob patterns of the files the diff's size does not count, in files or in lines (generated files). Absent: the platform's lock files (`**/*.lock`, `**/uv.lock`, `**/package-lock.json`, `**/pnpm-lock.yaml`, `**/yarn.lock`, `**/poetry.lock`, `**/Cargo.lock`, `**/go.sum`); `[]` counts every file. */
+      diff_exclude?: Array<string>;
     };
     approvals?: {
       merge?: PolicyApprovalRule | null;
@@ -2637,6 +2649,13 @@ export type StageInput = {
       test?: string | null;
       lint?: string | null;
       typecheck?: string | null;
+    };
+    /** The bound on the work item's diff the agent is told: the files and lines `diff_size_max` holds the whole change to, for the work item's size, and the files it does not count. Absent when the workflow declares no such bound or the step clones nothing. */
+    diff_bound?: {
+      files: number;
+      lines: number;
+      size?: "S" | "M" | "L" | "XL";
+      exclude?: Array<string>;
     };
   } | null;
 };

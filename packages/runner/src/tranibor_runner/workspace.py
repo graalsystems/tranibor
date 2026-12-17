@@ -1040,6 +1040,34 @@ def _repositories_lines(stage_input: StageInput) -> list[str]:
     ]
 
 
+def _diff_bound_lines(stage_input: StageInput) -> list[str]:
+    """The bound on the work item's whole change, as `diff_size_max` will hold it, for the agent to plan
+    within it: a change that goes over is refused after the work is done. Nothing when the workflow
+    declares no bound or the step clones nothing."""
+    section = stage_input.delivery
+    bound = section.diff_bound if section is not None else None
+    if bound is None:
+        return []
+    size = f" (size {bound.size})" if bound.size else ""
+    lines = [
+        "## Size of the change",
+        f"The work item's whole change{size}, every step's included, is held to at most {bound.files} files "
+        f"and {bound.lines} changed lines (added and removed), counted from the default branch "
+        "(`diff_size_max`).",
+    ]
+    if bound.exclude:
+        lines.append(
+            "Generated files are not counted, in files or in lines: "
+            + ", ".join(f"`{pattern}`" for pattern in bound.exclude)
+            + "."
+        )
+    lines += [
+        "If the work cannot fit, say so in your result (`needs_human`) before going over it.",
+        "",
+    ]
+    return lines
+
+
 def _budget_line(stage_input: StageInput, *, subscription: bool) -> str:
     """The step's bounds as the agent reads them. A run on its person's own subscription keeps a nominal
     `budget.usd` the contract requires, which nothing measures or enforces (ADR 0264 §3): its agent is told
@@ -1130,6 +1158,7 @@ def _task_markdown(
             if stage_input.permissions.deny_paths
             else []
         ),
+        *_diff_bound_lines(stage_input),
         "## Budget",
         _budget_line(stage_input, subscription=subscription),
         "",
