@@ -1,8 +1,10 @@
 # 0314 — An artifact with data keeps its own records, and reaches them through the console
 
-- **Status**: proposed, 2026-12-17 (story S97-09, asked for by
+- **Status**: accepted, 2026-12-17 (the product owner's decision of 2026-12-17, with two changes: no live changes
+  in the first delivery, and the setting turned on in production only after the hostile-page suite; story S97-09,
+  asked for by
   [ADR 0309](0309-an-artifact-is-made-at-four-levels-dressed-by-the-design-system-and-checked-before-it-is-delivered.md)
-  §7: "its own record before any code"; accepted when the owner merges it; no code is written for it before)
+  §7: "its own record before any code")
 - **Concerns**: a page that declares records, a new table of records, the `editor` role of an artifact's grants, a
   relay in the console between a page and the API, the routes of an artifact's records, a kit library the page
   loads, a house-assistant tool that writes records, a console export of records, a new organisation setting
@@ -66,20 +68,21 @@ arrives after the code.
    a request only when its source is the page of the frame it made (`event.source` is that frame's window, reached
    through the shell), and only once per frame: it transfers one end of a `MessageChannel` and then reads nothing
    else the page posts. A page that navigates loses the port; a new frame is a new channel. Over the port, five
-   messages and no other: `list`, `get`, `put`, `delete`, `subscribe`, each on a collection of the manifest; the
+   messages and no other: `list`, `get`, `put`, `delete`, each on a collection of the manifest; the
    console checks the shape, relays it to the API **as the reader** with the reader's session, and answers on the
    port. The page still reaches no network, no API route and no connector: the console is the only party that
    talks to the API, and only these routes.
-5. **The routes.** `GET`, `PUT` and `DELETE` on `/artifacts/{head}/records/{collection}[/{record}]` and a stream of a
-   collection's changes, behind the reader's rights on the head (ADR 0295 §8) and point 3, validated against the
+5. **The routes.** `GET`, `PUT` and `DELETE` on `/artifacts/{head}/records/{collection}[/{record}]`, behind the reader's rights on the head (ADR 0295 §8) and point 3, validated against the
    revision's manifest, with a version on each record so that two writers do not overwrite each other silently (a
    stale write is refused and the page told). Writes are rate-limited per reader and artifact (60 a minute) and
    audited (`artifact.record.write`, `artifact.record.delete`: who, which head, collection and record, never the
-   data). The stream carries a change to the console of every reader who has the page open; the console hands it
-   to the port.
+   data). There is no stream of changes: a reader sees another's change when the page lists again or is opened
+   again, and a stale write tells the page to list again (see "Not decided here").
 6. **It runs only where the organisation turned it on, and never after a restricted read.** A new organisation
    setting `artifacts.records`, `off` by default, says whether a page may open a channel at all; its description
-   says plainly what finding 5 leaves open. With it off, a page with a manifest runs as a page of today and the
+   says plainly what finding 5 leaves open. It is turned on for an organisation that serves people's work only once
+   (d)'s hostile-page suite below is green in the three engines; until then, only on a development organisation. With
+   it off, a page with a manifest runs as a page of today and the
    library says that records are not available here. A revision written after a restricted or file read (ADR 0301
    §2) never runs, as today; and a page with records runs only once its **owner** has opened that revision once,
    so that no new code reaches existing records without the person who owns them seeing it first.
@@ -111,13 +114,17 @@ arrives after the code.
 ## The work (S97-09, after this record is accepted)
 
 Each its own pull request, with a test that fails without it: (a) the manifest in a revision and its validation;
-(b) `artifact_records`, its policy, the routes and the stream; (c) the `editor` role in the grants and the
+(b) `artifact_records`, its policy and the routes; (c) the `editor` role in the grants and the
 console's share dialog; (d) the kit's `records` library and the console's relay, with the hostile-page tests in
 three engines; (e) `artifacts.records` and the owner's first opening; (f) `write_records`; (g) the export; (h) the
 corpus cases.
 
 ## Not decided here
 
+Changes seen live by the other readers (a fifth message, `subscribe`, and a stream of a collection's changes to the
+console of every reader who has the page open): left out of the first delivery by the owner's decision, since a
+checklist or a table of hours reads well enough on the next listing; added when a case of the corpus needs it, under
+the same port and the same checks.
 A page that reads a connector as its reader; records shared across artifacts or joined between collections; a page
 that works offline; records holding files. Each needs its own record.
 
