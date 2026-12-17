@@ -103,6 +103,7 @@ from ..services.mcp_gateway import (
 )
 from ..services.mcp_gateway_identity import CallIdentity, identity_of_person
 from ..services.org_connector_access import require_connector_admin, require_connector_manager
+from ..services.org_connector_health import check_after_commit
 from ..services.organisations import organisation_by_slug
 from ..services.outpost_route import declared_outpost
 from ..services.platform_network import (
@@ -388,6 +389,7 @@ async def declare_org_connector(
         "connector.secret.set",
         {f: m.version for f, m in metas.items()},
     )
+    check_after_commit(session, instance)
     return await _dto(session, instance, principal)
 
 
@@ -535,6 +537,7 @@ async def update_org_connector(
     )
     # A plugin's server reads its configuration from its Secret: the change rolls its pods.
     await plugin_servers.reconcile(session, instance)
+    check_after_commit(session, instance)
     return await _dto(session, instance, principal)
 
 
@@ -672,6 +675,7 @@ async def set_org_connector_secret(
         session, principal, organisation, instance, "connector.secret.set", {field: metas[field].version}
     )
     await plugin_servers.reconcile(session, instance)
+    check_after_commit(session, instance)
     return await _dto(session, instance, principal)
 
 
@@ -701,6 +705,7 @@ async def clear_org_connector_secret(
     await session.flush()
     await _audit_secrets(session, principal, organisation, instance, "connector.secret.clear", {field: None})
     await plugin_servers.reconcile(session, instance)
+    check_after_commit(session, instance)
     return await _dto(session, instance, principal)
 
 

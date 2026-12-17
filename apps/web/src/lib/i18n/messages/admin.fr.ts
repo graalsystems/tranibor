@@ -1427,6 +1427,8 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.detail.fromCatalogue": "Depuis le catalogue", // lang: fr-ok
   "admin.connectors.detail.state": "État", // lang: fr-ok
   "admin.connectors.detail.lastCheck": "vérifié le {date}", // lang: fr-ok
+  "admin.connectors.detail.status.needsPerson": "Demande la connexion d'une personne", // lang: fr-ok
+  "admin.connectors.detail.status.viaOutpost": "Non testé d'ici : joint par un avant-poste", // lang: fr-ok
   "admin.connectors.detail.description": "Description", // lang: fr-ok
   "admin.connectors.detail.descriptionPlaceholder":
     "À quoi il sert, en une phrase", // lang: fr-ok

@@ -55,6 +55,10 @@ log = get_logger("tranibor.connector_discovery")
 ORG_SETTING: Final = "connector_discovery_interval_s"
 #: The inbox item a drift writes (ADR 0254 §5).
 TOOL_DRIFTED: Final = "tool_drifted"
+#: The health a save's check gives a connector it cannot test (#626): its server answers a person only, or
+#: is reached through an outpost. Neither is `ok` nor `error`; `last_error` says why.
+NEEDS_PERSON: Final = "needs_person"
+VIA_OUTPOST: Final = "via_outpost"
 #: How often the loop looks for a connector due: a drift is found within the interval plus this.
 POLL_S: Final = 60.0
 #: SQLite (dev, tests) has no advisory lock: one in-process lock per connector stands in for it.
@@ -463,19 +467,32 @@ async def discover_due(settings: Settings | None = None, *, now: datetime | None
     return done
 
 
-async def discover_one(connector_id: str, settings: Settings, *, now: datetime | None = None) -> int:
+async def discover_one(
+    connector_id: str, settings: Settings, *, now: datetime | None = None, check: bool = False
+) -> int:
     """Discover one connector if no other replica is at it and it is still due; `1` when its server was
-    asked."""
+    asked. `check` is the health check that follows a save (#626): due or not, and a connector the schedule
+    cannot reach says so on itself (`needs_person`, `via_outpost`, or a reason) instead of staying silent."""
     if settings.is_sqlite:
         lock = _LOCAL_LOCKS.setdefault(connector_id, asyncio.Lock())
         if lock.locked():
             return 0
         async with lock:
-            return await _discover_locked(connector_id, settings, now)
-    return await _discover_locked(connector_id, settings, now)
+            return await _discover_locked(connector_id, settings, now, check)
+    return await _discover_locked(connector_id, settings, now, check)
 
 
-async def _discover_locked(connector_id: str, settings: Settings, now: datetime | None) -> int:
+def _not_tested(instance: OrgConnector, at: datetime, status: str | None, reason: str) -> None:
+    """A health check that could not run says why on the connector; `status` moves only when it names a
+    state of its own (`needs_person`, `via_outpost`), never to `ok` or `error` for a test that did not run."""
+    if status is not None:
+        instance.status = status
+    instance.last_check_at, instance.last_error = at, reason
+
+
+async def _discover_locked(
+    connector_id: str, settings: Settings, now: datetime | None, check: bool = False
+) -> int:
     import httpx
     from tranibor_adapters.mcp import McpError
     from tranibor_core.redaction import redact
@@ -501,10 +518,15 @@ async def _discover_locked(connector_id: str, settings: Settings, now: datetime 
         if (
             instance is None
             or organisation is None
-            or not _due(instance, interval_of(organisation, settings), now or utcnow())
+            or (not check and not _due(instance, interval_of(organisation, settings), now or utcnow()))
         ):
             return 0
         attempted = utcnow()
+        if check and instance.outpost_id is not None:
+            # Its server is reached from inside the organisation's network, by an outpost: the platform
+            # cannot test it from here, and says so rather than call it `ok` or `error`.
+            _not_tested(instance, attempted, VIA_OUTPOST, "reached through an outpost: not tested from here")
+            return 0
         if instance.outpost_id is not None:
             outpost = await session.get(Outpost, instance.outpost_id)
             if outpost is None or outpost.status != "active":
@@ -513,6 +535,10 @@ async def _discover_locked(connector_id: str, settings: Settings, now: datetime 
                 return 0
         if not _discovered_by_its_own_identity(instance):
             instance.discovered_at = attempted
+            if check:
+                _not_tested(
+                    instance, attempted, NEEDS_PERSON, "answers a person only: tested at a person's sign-in"
+                )
             log.info("connector.discovery.skipped", connector=instance.name, reason="answers a person only")
             return 0
 
@@ -534,6 +560,10 @@ async def _discover_locked(connector_id: str, settings: Settings, now: datetime 
             list_tools_fn = getattr(client, "list_tools", None)
             if list_tools_fn is None:
                 instance.discovered_at = attempted
+                if check:
+                    _not_tested(
+                        instance, attempted, None, "its type declares its operations: nothing to test"
+                    )
                 return 0  # its type declares its operations
             async with egress_scope(session, organisation, "api", f"org-connector:{instance.name}"):
                 tools = await list_tools_fn()
@@ -541,6 +571,8 @@ async def _discover_locked(connector_id: str, settings: Settings, now: datetime 
         except (*RouteRefusal, PlatformNetworkRefused, IdentityUnavailable) as refused:
             # The route, the network or the identity refused: the connector is fine, its way is not.
             instance.discovered_at = attempted
+            if check:
+                _not_tested(instance, attempted, None, redact(str(refused))[:500])
             log.info("connector.discovery.refused", connector=instance.name, reason=str(refused)[:200])
             return 0
         except (McpError, SecretNotFound, httpx.HTTPError) as failure:
@@ -568,8 +600,10 @@ async def discovery_loop(settings: Settings, poll_s: float = POLL_S) -> None:
 
 
 __all__ = [
+    "NEEDS_PERSON",
     "ORG_SETTING",
     "TOOL_DRIFTED",
+    "VIA_OUTPOST",
     "Listing",
     "agents_granting",
     "apply_listing",

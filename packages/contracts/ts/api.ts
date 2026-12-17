@@ -777,6 +777,7 @@ export type OrgConnector = {
     [key: string]: string;
   };
   secrets?: Array<ConnectorSecretState>;
+  /** `unknown` (not checked yet), `ok`, `degraded`, `error`, and since #626 two states of a connector the platform cannot test from here, with `last_error` saying why: `needs_person` (its server answers a person only: it is tested at a person's sign-in) and `via_outpost` (reached through an outpost). A save checks the connector in the background once committed, so the response of a save still reads `unknown`. */
   status: string;
   last_check_at?: string | null;
   last_error?: string | null;

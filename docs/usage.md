@@ -289,7 +289,10 @@ only takes short-lived OAuth tokens is declared with `auth_scheme: oauth_client_
 renews it ([the details](integrations.md#an-mcp-server-that-only-accepts-short-lived-oauth-tokens)). It declares no operation — they are
 **discovered**: `POST /orgs/{org}/connectors/{name}/discover` (or *discover* in the console) runs
 `initialize` and `tools/list` over Streamable HTTP — JSON or SSE answers, the session the server
-gives, every page of the list — and returns the diff. **A new tool is born closed**
+gives, every page of the list — and returns the diff. A save (declaring it, editing it, setting or clearing a secret) runs the same discovery in
+the background once it has committed, so its status reads `ok`, or `error` with the reason, shortly after: a connector
+whose server answers a person only reads `needs_person` and one reached through an outpost reads `via_outpost`, as
+the platform cannot test them from here. **A new tool is born closed**
 (`forbidden`): a server does not add a capability behind the administrator's back. Closed is closed to agents,
 workflows and assistants: a connector opened to Ask offers its tools there whatever their policy, with each member's own
 rights ([ADR 0282](adr/0282-ask-offers-every-operation-of-an-opened-connector-the-service-decides.md)), and its page says

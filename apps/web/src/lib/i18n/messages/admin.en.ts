@@ -1398,6 +1398,8 @@ export const admin = {
   "admin.connectors.detail.fromCatalogue": "From the catalogue",
   "admin.connectors.detail.state": "State",
   "admin.connectors.detail.lastCheck": "last checked {date}",
+  "admin.connectors.detail.status.needsPerson": "Needs a person's sign-in",
+  "admin.connectors.detail.status.viaOutpost": "Not tested from here: reached through an outpost",
   "admin.connectors.detail.description": "Description",
   "admin.connectors.detail.descriptionPlaceholder":
     "What it is for, in one sentence",

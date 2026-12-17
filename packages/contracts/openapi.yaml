@@ -10421,7 +10421,7 @@ components:
         config: { type: object, additionalProperties: true, description: "the type's configuration, as `GET /connectors/types` gives its schema; for the type `mcp-outpost` it is `McpOutpostConnectorConfig`: an outpost and an endpoint alias, no URL and no secret (ADR 0149)" }
         secret_refs: { type: object, additionalProperties: { type: string } }
         secrets: { type: array, items: { $ref: "#/components/schemas/ConnectorSecretState" } }
-        status: { type: string }
+        status: { type: string, description: "`unknown` (not checked yet), `ok`, `degraded`, `error`, and since #626 two states of a connector the platform cannot test from here, with `last_error` saying why: `needs_person` (its server answers a person only: it is tested at a person's sign-in) and `via_outpost` (reached through an outpost). A save checks the connector in the background once committed, so the response of a save still reads `unknown`." }
         last_check_at: { type: [string, "null"], format: date-time }
         last_error: { type: [string, "null"] }
         created_by: { type: [string, "null"] }
