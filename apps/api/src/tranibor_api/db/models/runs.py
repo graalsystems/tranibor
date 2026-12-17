@@ -372,3 +372,7 @@ class ArtifactRecord(Base, PkMixin, TimestampMixin):
     #: once by the check's pod or by the platform when the pod said nothing (`services.render_checks`).
     #: Outside the digest, like `display` and `provenance`. Null for a revision nothing checks.
     checks: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
+    #: What made the revision when a make wrote it (ADR 0309 §5, S97-08): the script, the request, the inputs
+    #: by name and digest and the job image (`tranibor_core.make.Recipe`), written once when it is delivered,
+    #: outside the digest. Read by the platform alone, never told to a reader. Null for any other revision.
+    recipe: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)

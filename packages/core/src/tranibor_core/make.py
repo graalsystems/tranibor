@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Ask's `make` task (ADR 0309 §5, S97-08): what the API, the workers and the job image share.
+
+`make` is a task of the house assistant, run as ADR 0239 runs research: a work item in the person's own space,
+started by their gesture (`POST /me/conversations/{id}/jobs` with a person session) or by a proposal of the
+assistant they confirmed (`run_task`, `confirm: proposal`). Its workflow (`plugins/ask/workflows/make.yaml`)
+is ONE job step (ADR 0056): the command `tranibor-make` in the job image `make`, built FROM the render check's
+image, itself FROM the release's runner (ADR 0202's pattern), which adds pandas, openpyxl, python-pptx,
+python-docx and XlsxWriter to the render check's Chromium, LibreOffice and Poppler.
+
+The script it runs is the assistant's, written in the discussion and confirmed by the person with the request:
+the job holds no model, so it holds no gateway key and reaches no host at all (`closed_job`). The discussion's
+files are handed to the work item (ADR 0201), so the script reads their bytes in `inputs/`; it writes what it
+makes in `out/`. The job reports what it made and read in its `made` output, and its own exit code is the
+job's status: a script that fails is a make that reports it, not a job that crashed.
+
+What it made comes back as revisions of the person's artifacts in the discussion (ADR 0295), each opened by
+the render check (S97-04) before the discussion is told, and each keeping beside it the **recipe** that made
+it (`Recipe`): the script, the request, the inputs by name and digest, and the job image that ran. Running the
+recipe again on the same inputs makes the next version (S97-11); nothing here reruns it."""
+
+from __future__ import annotations
+
+import re
+from typing import Final, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+#: The house assistant's task, and the name of its job image in `TRANIBOR_JOB_IMAGES`.
+TASK: Final = "make"
+JOB_IMAGE: Final = "make"
+#: The program the job step runs in that image.
+COMMAND: Final = "tranibor-make"
+#: The inline output the job writes: what it made and what it read (`made.json` of the job's contract).
+MADE: Final = "made"
+#: The longest script and request a make takes (the workflow's `metadata.inputs` say the same).
+SCRIPT_CHARS: Final = 60_000
+QUESTION_CHARS: Final = 2_000
+#: The types a made file may have, by its extension: a page, Office files, a table, a PDF.
+MADE_TYPES: Final = frozenset({"html", "pptx", "docx", "xlsx", "csv", "pdf"})
+#: How many files one make delivers, and the size of one (a person's revision, a page).
+MAX_MADE: Final = 10
+MAX_MADE_BYTES: Final = 10 * 1024 * 1024
+MAX_PAGE_BYTES: Final = 2 * 1024 * 1024
+#: The pod of a make: pandas, LibreOffice and a browser want more than a step's default.
+CPU: Final = "2"
+MEMORY: Final = "3Gi"
+#: How long the script may run, in the job's step (`max_minutes` of the workflow's job actor).
+MAX_MINUTES: Final = 10
+#: The most of the script's output the person and the model are told when it fails.
+ERROR_CHARS: Final = 2_000
+
+_DIGEST = re.compile(r"@(sha256:[0-9a-f]{64})$")
+
+
+def closed_job(image: str | None, make_image: str | None) -> bool:
+    """Whether a job step runs the `make` image: its network is then empty, its repository not cloned and no
+    host the organisation opened for its runners implied. `image` is the reference the step resolved,
+    `make_image` the reference `TRANIBOR_JOB_IMAGES` maps `make` to."""
+    return image is not None and make_image is not None and image == make_image
+
+
+def image_digest(reference: str | None) -> str | None:
+    """The digest a job image's reference pins (`…@sha256:<hex>`), or `None` for a reference by tag."""
+    if not reference:
+        return None
+    found = _DIGEST.search(reference)
+    return found.group(1) if found else None
+
+
+class RecipeInput(BaseModel):
+    """One file the script read: the discussion's file it came from, its name in `inputs/`, its digest."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    #: The discussion's file (ADR 0237), when it still exists; a rerun reads the work item's copy.
+    file_id: str | None = None
+    #: Its name in `inputs/`, which is the name of the file handed to the make's work item (ADR 0201 §4).
+    name: str = Field(min_length=1, max_length=128)
+    #: The file's name as the person gave it.
+    filename: str = Field(min_length=1, max_length=255)
+    digest: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
+    size: int = Field(ge=0)
+
+
+class Recipe(BaseModel):
+    """What made a revision (ADR 0309 §5): kept beside it, outside its digest, so that the same script can run
+    again on the same inputs in the same image and make its next version (S97-11).
+
+    The inputs are named by the work item that holds their bytes and by their digests: a rerun reads them
+    there, and refuses an input whose digest is no longer the one recorded."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    version: Literal[1] = 1
+    #: The person's request, in their words.
+    question: str = Field(min_length=1, max_length=QUESTION_CHARS)
+    script: str = Field(min_length=1, max_length=SCRIPT_CHARS)
+    script_digest: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
+    inputs: list[RecipeInput] = Field(default_factory=list, max_length=20)
+    #: The reference of the job image that ran it, as the step resolved it, and the digest it pins (`None`
+    #: for an image mapped by tag, which a rerun cannot promise to find again).
+    image: str = Field(min_length=1, max_length=500)
+    image_digest: str | None = Field(default=None, pattern=r"^sha256:[0-9a-f]{64}$")
+    #: The work item and the run that made it: the inputs' bytes are the work item's handed files.
+    work_item_id: str = Field(min_length=1, max_length=64)
+    run_id: str = Field(min_length=1, max_length=128)
+    #: The file of `out/` this revision is.
+    output: str = Field(min_length=1, max_length=128)
+
+
+__all__ = [
+    "COMMAND",
+    "CPU",
+    "ERROR_CHARS",
+    "JOB_IMAGE",
+    "MADE",
+    "MADE_TYPES",
+    "MAX_MADE",
+    "MAX_MADE_BYTES",
+    "MAX_MINUTES",
+    "MAX_PAGE_BYTES",
+    "MEMORY",
+    "QUESTION_CHARS",
+    "SCRIPT_CHARS",
+    "TASK",
+    "Recipe",
+    "RecipeInput",
+    "closed_job",
+    "image_digest",
+]

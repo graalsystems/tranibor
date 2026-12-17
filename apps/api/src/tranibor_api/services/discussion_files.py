@@ -460,6 +460,41 @@ async def image_of(session: AsyncSession, conversation_id: str, file_id: str) ->
     return ServedImage(mime=str(row[0]), data=bytes(row[1]))
 
 
+@dataclass(frozen=True)
+class KeptFile:
+    """A document of the discussion as the person gave it: its id, its name and the bytes kept for it."""
+
+    id: str
+    filename: str
+    data: bytes
+
+
+async def kept_documents(
+    session: AsyncSession, conversation_id: str, ids: list[str] | None
+) -> list[KeptFile]:
+    """The discussion's ready documents (not its images, not a failed one), with the bytes the person gave:
+    the files a make hands to its run (S97-08, ADR 0309 §5). `ids` names some of them; one that is not a ready
+    document of THIS discussion is a 422. `None`: all of them. Read through the person's session: their base
+    of discussion files is theirs alone."""
+    ready = {
+        f.id: f
+        for f in await list_files(session, conversation_id)
+        if f.state == "ready" and f.kind == "document"
+    }
+    wanted = list(ready) if ids is None else list(dict.fromkeys(ids))
+    missing = [i for i in wanted if i not in ready]
+    if missing:
+        raise unprocessable(f"not ready documents of this discussion: {', '.join(missing)}")
+    kept: list[KeptFile] = []
+    for file_id in wanted:
+        data = (
+            await session.execute(select(KnowledgeDocument.content).where(KnowledgeDocument.id == file_id))
+        ).scalar_one_or_none()
+        if data:
+            kept.append(KeptFile(id=file_id, filename=ready[file_id].filename, data=bytes(data)))
+    return kept
+
+
 async def own_ready_ids(session: AsyncSession, conversation_id: str, ids: list[str]) -> list[str]:
     """The ids the message names, checked against the discussion's own files; one that is not is a 422."""
     wanted = list(dict.fromkeys(ids))

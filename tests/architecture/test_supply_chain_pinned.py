@@ -65,6 +65,10 @@ ARGUMENT_BASES: dict[str, str] = {
     "packages/render-check/Dockerfile": (
         "the runner image of the same release, passed by its builder (ADR 0202's pattern, ADR 0309 §6)"
     ),
+    "packages/make/Dockerfile": (
+        "the render check's image of the same release, itself FROM its runner, passed by its builder "
+        "(ADR 0202's pattern, ADR 0309 §5)"
+    ),
 }
 
 #: Exceptions to the rules, as (file, reference): reason. Empty, and meant to stay so: a release image of the

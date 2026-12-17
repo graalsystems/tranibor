@@ -27,6 +27,7 @@ members = [
     "tranibor-contracts",
     "tranibor-core",
     "tranibor-investment-research",
+    "tranibor-make",
     "tranibor-orchestrator",
     "tranibor-outpost",
     "tranibor-playbooks",
@@ -506,6 +507,7 @@ dependencies = [
     { name = "tranibor-contracts" },
     { name = "tranibor-core" },
     { name = "tranibor-investment-research" },
+    { name = "tranibor-make" },
     { name = "tranibor-orchestrator" },
     { name = "tranibor-outpost" },
     { name = "tranibor-playbooks" },
@@ -559,6 +561,7 @@ requires-dist = [
     { name = "tranibor-contracts", editable = "packages/contracts" },
     { name = "tranibor-core", editable = "packages/core" },
     { name = "tranibor-investment-research", editable = "plugins/investment-research" },
+    { name = "tranibor-make", editable = "packages/make" },
     { name = "tranibor-orchestrator", editable = "apps/orchestrator" },
     { name = "tranibor-outpost", editable = "packages/outpost" },
     { name = "tranibor-playbooks", editable = "packages/playbooks" },
@@ -2597,6 +2600,27 @@ dependencies = [
 requires-dist = [
     { name = "httpx", specifier = ">=0.27" },
     { name = "tranibor-adapters", editable = "packages/adapters" },
+]
+
+[[package]]
+name = "tranibor-make"
+version = "0.32.10"
+source = { editable = "packages/make" }
+dependencies = [
+    { name = "openpyxl" },
+    { name = "pandas" },
+    { name = "python-docx" },
+    { name = "python-pptx" },
+    { name = "xlsxwriter" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "openpyxl", specifier = "==3.1.5" },
+    { name = "pandas", specifier = "==3.0.6" },
+    { name = "python-docx", specifier = "==1.2.0" },
+    { name = "python-pptx", specifier = "==1.0.2" },
+    { name = "xlsxwriter", specifier = "==3.2.9" },
 ]
 
 [[package]]

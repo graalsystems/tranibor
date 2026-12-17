@@ -233,6 +233,11 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         "services/conversation_steps.py": frozenset({"LAYOUTS", "heads_of_conversation"}),
         # S97-04: the revision a render check opens, by the id the write or the check's pod names
         "services/render_checks.py": frozenset({"Checked", "checked_revision", "revision_before"}),
+        # S97-08: what a make made, written as the person's revisions, read again by the ids it wrote, and the
+        # revision before one, whose check counts the make proposed again
+        "services/make_jobs.py": frozenset(
+            {"ArtifactRefusedError", "checked_revision", "revision_before", "write_revision"}
+        ),
         "services/conversations.py": frozenset({"erase_of_conversation"}),
         # S95-16: the search's own door, and no other read of a head
         "services/global_search.py": frozenset({"search_heads"}),
