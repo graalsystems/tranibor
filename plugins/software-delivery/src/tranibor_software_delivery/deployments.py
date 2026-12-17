@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """The record of a deployment made by `gitops.sync` (ADR 0302, S58-30): what `getProjectDora` and the memory's
-source `deployments` read, which the release train alone used to write.
+source `deployments` read, which the release train alone used to write (removed by ADR 0302).
 
 One approved action is one deployment, whatever the number of applications it syncs. It is written when
 `applications_healthy` rules on it: `succeeded` when every application runs what was approved and is healthy,

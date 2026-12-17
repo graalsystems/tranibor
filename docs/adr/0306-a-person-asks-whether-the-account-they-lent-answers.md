@@ -72,3 +72,8 @@ the CLI that calls, not the host.
 ## Tests
 
 Named in the row of S89-96 in `docs/plan/status/S89.md`.
+
+## Amendment, 2026-12-16: the account may answer in Ask (S89-97)
+
+[ADR 0307](0307-ask-answers-a-person-on-the-ai-account-they-lent.md): the account's page no longer says that Ask does not use the account, it
+offers it. The check is unchanged.

@@ -53,7 +53,9 @@ export function AnswerDetails({ usage, onRunner = false }: { usage: Usage | null
     { name: t("ask.detailsTokensOut"), value: number.format(usage.output_tokens ?? 0) },
     { name: t("ask.detailsTools"), value: number.format(usage.tool_calls ?? 0) },
     // An answer on the person's runner is paid by their plan, not by the organisation: no dollar figure (S89-41).
-    ...(onRunner ? [] : [{ name: t("ask.detailsCost"), value: usage.cost_usd == null ? unknown : money.format(usage.cost_usd) }]),
+    // Nor on the AI account they lent, which the details name in its place (ADR 0307).
+    ...(usage.credential === "subscription" ? [{ name: t("ask.detailsPaidBy"), value: t("ask.detailsMyAccount") }] : []),
+    ...(onRunner || usage.credential === "subscription" ? [] : [{ name: t("ask.detailsCost"), value: usage.cost_usd == null ? unknown : money.format(usage.cost_usd) }]),
     {
       name: t("ask.detailsDuration"),
       value: usage.duration_s == null ? unknown : t("ask.detailsSeconds", { n: seconds.format(usage.duration_s) }),

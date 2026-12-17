@@ -17,7 +17,7 @@ make demo
 ```
 
 A ticket enters, a simulated agent frames it, a human approves, the agent implements, gates
-verify, the PR opens, the train deploys. The output shows the comment written to the ticket,
+verify, the PR opens and is merged. The output shows the comment written to the ticket,
 costs per stage and the finding turned into a linked ticket.
 
 ### The API alone, where a decision advances the item (ADR 0212)
@@ -501,33 +501,16 @@ activity is retried, and `request.key` is stable for one crossing.
 `apps/orchestrator/tests/test_step_effect_extension.py` installs a test plugin's extension and has the
 real interpreter play its effect; its history is `tests/replay/histories/wi-step-effect-S83-02c.json`.
 
-## Filling a project's figures and series from an extension
+## Serving an extension's own Prometheus series
 
-A field of `Project` or `ProjectStats` that `openapi.yaml` marks `x-plugin: <plugin>` is the plugin's to
-fill (ADR 0181, round D): `software-delivery` fills `has_release_train` and `trains_pending`. The core keeps
-the field at its default and merges what the extension declares when it loads:
-
-```python
-from tranibor_api.extensions import declare_project_figure
-
-async def open_incidents(session, project) -> int: ...
-
-def register_extension() -> None:
-    declare_project_figure("ProjectStats", "open_incidents", open_incidents, plugin="itsm")
-```
-
-A field the contract does not mark for that plugin is refused, and so is a second owner.
-`plugins/software-delivery/tests/test_delivery_reads.py` proves both.
-
-Its Prometheus series go the same way: `tranibor_api.metrics.declare_series(plugin, names, refresh)`, where
-the async `refresh(project_slugs)` returns the metric families of `names`, computed with the snapshot and
-served on `/metrics`. A name the core emits or another plugin declared is refused. The release train's
-three series are declared so (`plugins/software-delivery/tests/test_train_series.py`); the core lists
-them in `PLUGIN_SERIES` so that the chart's dashboards may cite them.
+Its Prometheus series: `tranibor_api.metric_series.declare_series(plugin, names, refresh)`, where the async
+`refresh(project_slugs)` returns the metric families of `names`, computed with the snapshot and served on
+`/metrics`. A name the core emits or another plugin declared is refused
+(`apps/api/tests/test_emitted_metrics.py`).
 
 ## Shipping durable code from outside this tree
 
-A trade whose work outlives a request (a release train that waits for its window, a deployment that soaks)
+A trade whose work outlives a request (an incident that waits for its window, a review that runs for a week)
 needs Temporal workflows and activities of its own. An extension declares them through the **worker seam**
 (ADR 0181, round D), and the orchestrator's workers carry them beside the core's:
 
@@ -550,7 +533,9 @@ the same extensions, never imports the extension's Temporal code. Workflows run 
 activity runs there too, and on the specialised queue `queues` names for it (`executor`, `tracker`,
 `memory`), where `execute_on_its_queue` schedules it. The names are the history's
 (`@workflow.defn(name=...)`, `@activity.defn(name=...)`): a name the core or another extension already
-registers stops the worker, naming both owners. Two rules: the entry point imports no Temporal code
+registers stops the worker, naming both owners. `on_start` is called with the Temporal client each time a
+worker of `orchestrator` starts, for what an upgrade must do to the extension's running workflows: write it
+so that a second call does nothing; a failure is logged and stops nobody. Two rules: the entry point imports no Temporal code
 (the worker's modules load the extensions when they are imported, so importing them back is a circular
 import), and a workflow module imports the orchestrator's helpers inside
 `workflow.unsafe.imports_passed_through()`, as the core's workflows do.
@@ -598,8 +583,8 @@ Two seams of the API complete it. `extensions.declare_readiness_item(name, funct
 item to a project's readiness, `function(facts) -> list[ReadinessItem]`, evaluated after the connectors'
 items (the `software-delivery` plugin's repository and test command). `extensions.declare_inbound_hook(
 event_type, hook, plugin=)` runs `hook(session, project, item, event)` once a webhook delivered an event of
-that type to its work item, and records the outcome it returns (the plugin boards a merged work item on
-its train: `boarded`). `apps/api/tests/test_readiness_and_inbound_seams.py` proves both.
+that type to its work item, and records the outcome it returns.
+`apps/api/tests/test_readiness_and_inbound_seams.py` proves both.
 
 ## Testing an extension on the core's scene
 
@@ -620,29 +605,25 @@ A directory of tests takes the fixtures with one line in its `conftest.py`
 `software-delivery` plugin's `plugins/software-delivery/tests/api` and `plugins/software-delivery/tests/orchestrator` do. A core test that needs a plugin moves
 to the plugin's suite and leaves `tests/core_alone/need_the_plugins.txt`, whose ceiling only falls.
 
-## Carrying a transition from an extension
+## What a removed release train leaves in the code
 
-`via: release_train` hands a work item to a durable workflow that is not the interpreter: the
-`software-delivery` plugin's train (ADR 0181, round D, the carrier seam, `tranibor_core.carriers`). The
-interpreter boards it by calling an activity **by name**, the one recorded histories carry
-(`carriers.BOARD_ACTIVITY`: `signal_train`), then waits for the deployment events the train relays. The
-plugin's extension registers that activity on the workers (the worker seam) and declares the carrier:
+`via: release_train` handed a work item to a durable workflow that was not the interpreter
+([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md)). It was removed, and no
+extension can declare another such carrier. Four things stay, and each has its reader:
 
-```python
-from tranibor_core.carriers import declare_carrier
+- `Transition.via` and `.train` of the Python contracts, which the JSON schema no longer has: a stored workflow
+  version is read with them (`parse_workflow(stored=True)`), and a publication is refused
+  (`validator.RETIRED_CARRIERS`, `workflow.release_train_retired`). The stored document and its digest are
+  never rewritten.
+- `interpreter_parts/trains.py`: recorded histories hold the boarding and the wait. Past the marker
+  `release-train-removed`, a work item that reaches the step goes to a person, and one that waited for its train goes
+  there two hours later at most (`LAST_DEPARTURE`).
+- `tranibor_software_delivery.train`, the `ReleaseTrain` workflow and its activities: a train that was deploying
+  finishes. `train/retire.py` ends the others when a worker starts (`WorkerParts.on_start`), and nothing starts one.
+- The `releases` and `deployments` tables, which `gitops.sync` writes and the DORA figures read.
 
-def register_extension() -> None:
-    declare_carrier("release_train", plugin="software-delivery")
-```
-
-Without it, a workflow naming `via: release_train` is refused at publication, naming the plugin
-(`transition.carrier_unavailable`). `needs=("cd",)` says what a project needs for a work item to take it:
-its workflows' requirements list it, for the carried transition and the production state it reaches.
-Production is locked to carriers: a production state is reached only `via:` one. What the interpreter does
-once the carrier reports is the core's `WorkflowEngine.after_carrier`, and what it hands the carrier when
-it boards is `carriers.boarding_env` and `boarding_approval`. The DSL's `via` takes one value today: a new carrier is a contract
-change, and `release_train` is retired: a workflow that takes one is refused at publication
-(`validator.RETIRED_CARRIERS`), while a stored version still runs. `plugins/software-delivery/tests/test_carrier.py` proves both sides.
+`plugins/software-delivery/tests/orchestrator/test_train_removed.py` and `test_train_retire.py` prove the second and
+the third.
 
 ## Extending the open lists
 
@@ -677,7 +658,7 @@ test plugin's extension that declares one of each and checks each reader takes i
 
 Software delivery's values (the `scm.*`, `ci.*`, `cd.*` event types, the finding types `bug`, `perf`,
 `tech-debt`, `flaky-test`, the memory kinds `flaky_test` and `hotspot`, the connector kinds `scm`, `ci`,
-`cd` and the release train's `tranibor.release.*`) are not the core's: only the `software-delivery`
+`cd` and the `tranibor.release.*` the release train wrote) are not the core's: only the `software-delivery`
 extension declares them (`tranibor_software_delivery.lists`, its enumerations in `names.py`). The readers
 that load no extension, the runner and its tools in a job's image, read a value that matches a list's
 pattern and leave the platform to judge it; the interpreter reads a recorded result as a stored document,

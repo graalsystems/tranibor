@@ -325,9 +325,7 @@ import type {
   ProjectReadiness,
   ProjectUpdate,
   ProvisionStatus,
-  ReleasePage,
   Run,
-  TrainStatus,
   WorkflowDef,
   WorkflowEditResult,
   WorkflowOperation,
@@ -1488,8 +1486,6 @@ export const api = {
   },
   suspendProject: (id: string) => request<ProjectDto>(`/projects/${qualify(id)}/suspend`, { method: "POST" }),
   deleteProject: (id: string) => request<void>(`/projects/${qualify(id)}`, { method: "DELETE" }),
-  abortRelease: (releaseId: string, reason: string) =>
-    request<unknown>(`/releases/${releaseId}/abort`, { method: "POST", body: JSON.stringify({ reason }) }),
   transcript: (runId: string) => request<ArtifactRef>(`/runs/${runId}/transcript`),
   /** The runner pod's log tail and termination, redacted: live while it runs, archived after (S36-03). */
   runLogs: (runId: string) => request<RunLogs>(`/runs/${runId}/logs`),
@@ -2204,17 +2200,6 @@ export const api = {
   runDiff: (runId: string) => request<DiffSummary>(`/runs/${runId}/diff`),
   /** What fills the run's model context: the last call's sections and the series of totals (ADR 0141 §6). */
   runContext: (runId: string) => request<RunContext>(`/runs/${runId}/context-breakdown`),
-
-  releases: (id: string, env?: string, page: PageParams = {}) =>
-    request<ReleasePage>(`/projects/${qualify(id)}/releases${pageQuery(page, { env })}`),
-  train: (id: string, env: string) => request<TrainStatus>(`/projects/${qualify(id)}/trains/${env}`),
-  departTrain: (id: string, env: string) => request<unknown>(`/projects/${qualify(id)}/trains/${env}/depart`, { method: "POST" }),
-  freezeTrain: (id: string, env: string, reason: string) =>
-    request<unknown>(`/projects/${qualify(id)}/trains/${env}/freeze`, { method: "POST", body: JSON.stringify({ reason }) }),
-  unfreezeTrain: (id: string, env: string) =>
-    request<unknown>(`/projects/${qualify(id)}/trains/${env}/unfreeze`, { method: "POST" }),
-  approveRelease: (releaseId: string, note?: string) =>
-    request<unknown>(`/releases/${releaseId}/approve`, { method: "POST", body: JSON.stringify({ note }) }),
 
   findings: (id: string, params?: Record<string, string>) =>
     request<FindingPage>(`/projects/${qualify(id)}/findings${query(params)}`),

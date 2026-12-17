@@ -42,6 +42,8 @@ class LentChoice:
     #: The projects named, by id; read when `serves` is `projects`.
     project_ids: frozenset[str] = field(default_factory=frozenset)
     on_stop: OnStop = "ask"
+    #: Whether the person's own discussions with the house assistant are answered on it too (ADR 0307).
+    ask: bool = False
     #: The last stop of a run on it, and when; none since it was lent or replaced.
     stopped_reason: str | None = None
     stopped_at: datetime | None = None

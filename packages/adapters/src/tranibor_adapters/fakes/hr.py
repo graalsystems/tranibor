@@ -227,8 +227,8 @@ FAKES_BY_FAMILY: dict[str, type[BusinessFake]] = {
 }
 
 #: The demonstration desks extensions add to the fakes' process (`fakes.server`): path -> its fake and
-#: the plugin that declared it. The `software-delivery` plugin's `cd` is the environment a demo project's
-#: train promotes (S21-24).
+#: the plugin that declared it. The `software-delivery` plugin's `cd` is a demo project's
+#: environment (S21-24).
 _EXTENSION_DESKS: dict[str, tuple[type[BusinessFake], str]] = {}
 
 

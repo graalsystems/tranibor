@@ -19,7 +19,7 @@ from .scheduling import execute_on_its_queue
 with workflow.unsafe.imports_passed_through():
     from tranibor_core.account_check import LOST, WAIT
 
-    from ..activities import account_check as check_activities
+    from ..activities import lent_account as check_activities
 
 #: A worker lost while it waited: the next one finds the same pod by its name.
 RETRY = RetryPolicy(initial_interval=timedelta(seconds=2), maximum_attempts=3)

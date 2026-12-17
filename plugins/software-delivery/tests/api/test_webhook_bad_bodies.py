@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A Jenkins, Tekton or Argo CD delivery whose body is not a JSON object is a 400, not a 500.
+"""A Jenkins or Tekton delivery whose body is not a JSON object is a 400, not a 500.
 
 Found by fuzzing the API against its contract (docs/security-testing.md): the senders are authenticated by a
 shared secret, and a bug in one of them (or a proxy cutting the body) is theirs to read as a client error.
@@ -23,7 +23,7 @@ def secret(monkeypatch: pytest.MonkeyPatch) -> None:
     reset_settings_cache()
 
 
-@pytest.mark.parametrize("sink", ["jenkins", "tekton", "argocd"])
+@pytest.mark.parametrize("sink", ["jenkins", "tekton"])
 @pytest.mark.parametrize("body", [b"\x00", b"not json", b"[]", b"0"])
 async def test_a_body_that_is_not_a_json_object_is_refused(
     client: AsyncClient, sink: str, body: bytes

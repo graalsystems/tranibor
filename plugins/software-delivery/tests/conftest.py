@@ -7,8 +7,13 @@ import os
 
 import pytest
 from tranibor_adapters import load_extensions
+from tranibor_testkit.delivery.boarded_before_removal import boarded_before_removal  # noqa: F401  (a fixture)
 from tranibor_testkit.delivery.gitops import provider  # noqa: F401  (a fixture)
-from tranibor_testkit.delivery.train_templates import train_templates, trains_accepted  # noqa: F401  (fixtures)
+from tranibor_testkit.delivery.train_templates import (  # noqa: F401  (fixtures)
+    train_policy,
+    train_templates,
+    trains_accepted,
+)
 
 # The egress allowlist (S39-22) only warns in the connector types' suites, as in the adapters' own: the
 # tests that prove the guard ask for `enforce` themselves.

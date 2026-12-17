@@ -22,7 +22,7 @@ find what waits for you and how to answer each kind of request.
 - To decide a step of a work item: **Developer** or above on the project, and being who the step is
   addressed to: a member of its group (for example `maintainers`), or the person it names. Groups come
   from your identity provider, as of your last sign-in.
-- To approve a production release: **Release captain**.
+- To approve a production deployment: **Release captain**.
 - To approve a governed action: the role and group its approval rule names, and a recent sign-in.
 
 ## Find what waits for you
@@ -141,17 +141,8 @@ A workflow that deploys with Argo CD asks for an approval like any other action:
 **Approvals**, read what would be created, updated and deleted, at which commit, then approve or reject. What you
 approve is what runs, even if a commit is pushed meanwhile.
 
-A project that still uses a release train (deprecated) batches what is ready and deploys it. When the project's policy or the workflow asks
-for an approval before production:
-
-1. Open the project's **Trains**.
-2. Find the batch waiting for approval and press **Approve**. The confirmation names the batch and how
-   many work items it carries.
-
-```bash
-tranibor trains status billing-api
-tranibor trains approve <release-id> --note "Checked with support"
-```
+A work item whose workflow still names a release train (removed) does not deploy: it asks a person what to do.
+Migrate it to a newer version of its workflow, move it on, or stop it.
 
 ## Deadlines and escalations
 

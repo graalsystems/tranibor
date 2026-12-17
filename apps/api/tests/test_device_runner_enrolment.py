@@ -264,7 +264,7 @@ SOCKET = "WEBSOCKET"
 NOBODY = {"Authorization": "Bearer chs_issued-by-nobody"}
 #: The `software-delivery` plugin's webhooks (a sender's signature, never a session), served where the plugin
 #: is installed: the nightly's core-without-plugins job leaves it out (ADR 0181, round D).
-PLUGIN_WEBHOOKS = frozenset({"tektonWebhook", "jenkinsWebhook", "argocdWebhook"})
+PLUGIN_WEBHOOKS = frozenset({"tektonWebhook", "jenkinsWebhook"})
 SOFTWARE_DELIVERY = importlib.util.find_spec("tranibor_software_delivery") is not None
 #: Every route of the application that does not ask who calls, by what it answers instead of a person: a
 #: runner session's bearer is no credential there, and each must answer it as it answers a bearer nobody
@@ -481,7 +481,7 @@ async def test_a_runner_session_opens_no_other_route(
     assert "githubAppSetup" in asking, "a route asking itself who calls"
     # The `software-delivery` plugin's routes, where it is installed: the nightly's core-without-plugins job
     # leaves it out (ADR 0181, round D), and the core alone serves none of them.
-    plugin_routes = {"listReleases", "getProjectDora"} | PLUGIN_WEBHOOKS
+    plugin_routes = {"getRunDiff", "getProjectDora"} | PLUGIN_WEBHOOKS
     if SOFTWARE_DELIVERY:
         assert plugin_routes - PLUGIN_WEBHOOKS <= asking, "a plugin's routes are walked too"
     else:

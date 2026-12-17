@@ -8,7 +8,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
   return { ...real, api: { ...real.api, decide: vi.fn() } };
 });
 
-// #2110 (ADR 0307): a waiting state with two human transitions offered only the first, and the second's
+// #2110 (ADR 0309): a waiting state with two human transitions offered only the first, and the second's
 // form was refused. The request now carries every choice, each with its own form; the person picks one.
 const AWARD = {
   transition_id: "t-award-buyer",

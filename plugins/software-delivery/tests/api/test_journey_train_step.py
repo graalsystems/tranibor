@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """A work item's journey shows its train departure as a step of the transition that boards it (S22-01).
 
-The train half of `apps/api/tests/test_work_item_journey.py`: a transition `via: release_train` is the
-`software-delivery` plugin's carrier since round D of ADR 0181, so a workflow that names it is published only
-where the plugin's extension is installed. The rest of the journey is the core's, tested there.
+The train half of `apps/api/tests/test_work_item_journey.py`: no workflow is published with a transition
+`via: release_train` any more (ADR 0302), and a work item that took one keeps its version, its moves and its
+departures.
 """
 
 from __future__ import annotations
@@ -244,3 +244,32 @@ async def test_the_journey_attaches_the_train_departure_to_its_transition(
         "platform",
     )
     assert (journey["state"], journey["closed"]) == (item["state"], False)
+
+
+@pytest.mark.usefixtures("trains_accepted")
+async def test_a_release_its_train_never_ended_is_read_as_it_was_left(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    """The train was removed while this release departed (S58-30c): the journey shows the last status it
+    wrote, and nothing else of the project waits for it."""
+    from tranibor_api.db.models import Release
+    from tranibor_api.db.session import session_scope
+
+    item = await _work_item(client, project["id"])
+    async with session_scope(orgs="*") as session:
+        session.add(
+            Release(
+                project_id=project["id"],
+                env="staging",
+                batch_no=1,
+                status="departing",
+                items=[{"work_item_key": item["tracker_key"]}],
+                started_at=utcnow(),
+            )
+        )
+    journey = (await client.get(f"/api/v1/work-items/{item['id']}/journey")).json()
+    (departure,) = journey["steps"]
+    assert (departure["transition_id"], departure["actor"]) == ("t-stage", "release_train")
+    assert (departure["status"], departure["ended_at"]) == ("departing", None)
+    read = await client.get(f"/api/v1/projects/{project['id']}")
+    assert read.status_code == 200 and "trains_pending" not in read.json()["stats"]

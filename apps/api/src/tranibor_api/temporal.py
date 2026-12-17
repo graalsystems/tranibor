@@ -2,7 +2,7 @@
 """Temporal client on the API side: starting workflows and routing signals.
 
 The API knows only four gestures of Temporal: start a `WorkflowInterpreter`, send it a signal,
-query it, and signal a train. In fakes mode, an in-memory client records the calls so that the
+query it, and signal one. In fakes mode, an in-memory client records the calls so that the
 tests and the demo work without a server.
 """
 
@@ -32,10 +32,6 @@ def interpreter_id(project_slug: str, tracker_key: str) -> str:
     """Deterministic ID: one ticket cannot have two workflows (S1-10)."""
     safe = tracker_key.replace("/", "_").replace("#", "-")
     return f"wi-{project_slug}-{safe}"
-
-
-def train_id(project_slug: str, env: str) -> str:
-    return f"train-{project_slug}-{env}"
 
 
 def findings_id(project_slug: str) -> str:
@@ -83,6 +79,11 @@ def account_check_id(check_id: str) -> str:
     return f"account-check-{check_id}"
 
 
+def lent_turn_id(conversation_id: str, number: int) -> str:
+    """One workflow per turn a person's lent AI account answers (ADR 0307)."""
+    return f"lent-turn-{conversation_id}-{number}"
+
+
 def provisioning_id(project_slug: str) -> str:
     return f"prov-{project_slug}"
 
@@ -92,7 +93,7 @@ def run_cancellation_id(run_id: str) -> str:
     return f"run-cancel-{run_id}"
 
 
-#: How long a read waits for a workflow query before answering "unknown" (S26-01). A train whose
+#: How long a read waits for a workflow query before answering "unknown" (S26-01). A workflow whose
 #: history is long to replay can hold a query for tens of seconds, then fail with "query task not
 #: found, or already expired"; a status page must not wait for that.
 QUERY_TIMEOUT_S = 3.0
@@ -123,6 +124,7 @@ class TemporalGateway(Protocol):
     async def start_hosted_build(self, workflow_id: str, payload: dict[str, Any]) -> str: ...
     async def start_session_pod(self, workflow_id: str, payload: dict[str, Any]) -> str: ...
     async def start_account_check(self, workflow_id: str, payload: dict[str, Any]) -> str: ...
+    async def start_lent_turn(self, workflow_id: str, payload: dict[str, Any]) -> str: ...
     async def start_knowledge_distill(self, workflow_id: str, payload: dict[str, Any]) -> str: ...
     async def start_run_cancellation(self, workflow_id: str, payload: dict[str, Any]) -> str:
         """Stop a run on its executor, archive its logs, close its key and book its spend once:
@@ -268,6 +270,10 @@ class FakeTemporal:
 
     async def start_account_check(self, workflow_id: str, payload: dict[str, Any]) -> str:
         self.started.setdefault(workflow_id, payload)  # one workflow per check
+        return workflow_id
+
+    async def start_lent_turn(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        self.started.setdefault(workflow_id, payload)  # one workflow per turn
         return workflow_id
 
     async def start_run_cancellation(self, workflow_id: str, payload: dict[str, Any]) -> str:
@@ -440,6 +446,10 @@ class RealTemporal:
         """Whether a person's AI account answers (ADR 0306): `AccountCheck` in the orchestrator."""
         return await self._start("AccountCheck", workflow_id, payload)
 
+    async def start_lent_turn(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        """A discussion's turn on its person's AI account (ADR 0307): `LentTurn` in the orchestrator."""
+        return await self._start("LentTurn", workflow_id, payload)
+
     async def start_run_cancellation(self, workflow_id: str, payload: dict[str, Any]) -> str:
         """A run a person stopped (ADR 0142 §2): `RunCancellation` in the orchestrator."""
         return await self._start("RunCancellation", workflow_id, payload)
@@ -488,7 +498,7 @@ class RealTemporal:
 async def answer_or_none(workflow_id: str, name: str, call: Awaitable[Any]) -> Any:
     """A workflow query's answer, or None when there is nothing to ask or no answer in time (S26-01).
 
-    None covers: a workflow never started (a train is started lazily, on the first merge), one whose
+    None covers: a workflow never started, one whose
     query fails, and one that does not answer within `QUERY_TIMEOUT_S`. The caller then answers from
     the database. Any other failure (Temporal unreachable, a bad request) still raises.
     """

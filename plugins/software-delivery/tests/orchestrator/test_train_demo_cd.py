@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from tranibor_testkit.orchestrator import Fixture
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("train_policy")]
 
 
 async def _until(handle: Any, predicate: Any, timeout: float = 60.0) -> dict[str, Any]:

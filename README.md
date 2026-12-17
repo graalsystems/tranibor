@@ -181,7 +181,7 @@ without touching the outside world.
 
 ## 🚪 Ways in
 
-- **The console** (Next.js): board, inbox, runs, trains, findings, memory, admin.
+- **The console** (Next.js): board, inbox, runs, findings, memory, admin.
 - **The terminal**: the [`tranibor` CLI](docs/cli.md) — sign in as yourself, follow runs, decide what waits.
 - **Your coding assistant**: Claude Code, Claude Desktop, Cursor, VS Code or any MCP client, through
   the [MCP door](docs/integrations.md); a [VS Code extension](apps/vscode) too.
@@ -257,7 +257,7 @@ make setup      # uv sync + pnpm install
 make ci         # lint, typing, unit tests: everything that blocks a PR
 make demo       # end-to-end scenario in memory (fakes, no cluster)
 make dev-up     # kind + Tilt: the complete dev cluster
-make dev-seed   # demo organisation, project, tickets and a train
+make dev-seed   # demo organisation, project and tickets
 ```
 
 Front-end work on fakes (the API records the workflows it would start and runs none):
@@ -284,7 +284,7 @@ overrides and the tests that touch the real world.
 | `packages/cli` | `tranibor` CLI |
 | `apps/api` | FastAPI: REST, webhooks, SSE, internal API, OIDC, RLS |
 | `apps/orchestrator` | Temporal workers and workflows |
-| `apps/web` | Next.js console: board, runs, trains, findings, memory, admin |
+| `apps/web` | Next.js console: board, runs, findings, memory, admin |
 | `apps/vscode`, `apps/android`, `apps/desktop` | The editor extension, the phone app, the desktop app |
 | `plugins/` | One plugin per trade: software delivery, procurement, investment research… |
 | `charts/` | Helm charts: the platform and the outpost |

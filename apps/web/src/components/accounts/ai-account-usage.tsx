@@ -54,7 +54,7 @@ function WindowBar({ window, limit }: { window: Window; limit: number }) {
 /**
  * What is known of the use of an AI account of mine (ADR 0304): how full its plan's windows were when the
  * vendor last said so, whoever filled them; until when what I keep for myself holds my runs off it; and the
- * tokens my runs used here. The vendor does not tell the plan's type to this kind of token, and the card says so.
+ * tokens my runs and my answers in Ask used here. The vendor does not tell the plan's type to this kind of token, and the card says so.
  */
 export function AiAccountUsage({
   subscription,
@@ -92,6 +92,7 @@ export function AiAccountUsage({
         {t("shell.aiAccounts.usage.spent", {
           days: usage.days,
           runs: usage.runs,
+          answers: usage.answers,
           in: tokens(usage.tokens_in),
           cached: tokens(usage.tokens_cached),
           out: tokens(usage.tokens_out),

@@ -21,7 +21,6 @@ in 0.24.0 (S45-49); `docs/deployment.md` ("Upgrading to 0.24") lists their repla
 
 from __future__ import annotations
 
-import functools
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -75,7 +74,6 @@ def reset() -> None:
     _THEME_PROVIDER.clear()
     _EXPORT_TEMPLATE_PROVIDER.clear()
     _KEPT_ARTIFACT_RETENTION.clear()
-    _PROJECT_FIGURES.clear()
     _READINESS_ITEMS.clear()
     _INBOUND_HOOKS.clear()
     reset_gesture_checks()
@@ -314,6 +312,8 @@ def template_installers() -> dict[str, Any]:
 GESTURES = {
     "project.create": "slug of the project to create",
     "workitem.decision": "work item, transition, kind of the request and of the decision",
+    # No route plays it since the release train went (ADR 0302): the name stays, so that an installed
+    # extension that declares a check on it still starts.
     "release.approve": "release, environment",
     # Releasing an agent revision to production or to a canary share (S40-02, ADR 0071).
     "agent.release": "agent, channel, version, kind",
@@ -484,67 +484,6 @@ def kept_artifact_retention() -> Any | None:
     return _KEPT_ARTIFACT_RETENTION[0] if _KEPT_ARTIFACT_RETENTION else None
 
 
-# ───────────────────────────── project figures (ADR 0181, round D) ─────────────────────────────
-#
-# A project's page carries figures a plugin computes: `Project.has_release_train` and
-# `ProjectStats.trains_pending` are the `software-delivery` plugin's (`openapi.yaml` marks them `x-plugin`).
-# The core keeps the fields of its contract, at their default, and fills them with what an extension
-# declares: `function(session, project)` (sync or async) returns the value. Without the extension the field
-# keeps its default. Only a field marked `x-plugin` in the contract may be declared, and one owner each.
-
-#: (component, field) -> (plugin, function). `component` is `Project` or `ProjectStats`.
-_PROJECT_FIGURES: dict[tuple[str, str], tuple[str, Any]] = {}
-FIGURE_COMPONENTS = ("Project", "ProjectStats")
-
-
-def declare_project_figure(component: str, field: str, function: Any, *, plugin: str) -> None:
-    """Called by an extension when it loads. Idempotent for the same plugin; another plugin's field stops
-    the start."""
-    if component not in FIGURE_COMPONENTS:
-        raise ValueError(f"a project figure goes on {FIGURE_COMPONENTS}, not `{component}`")
-    if not callable(function):
-        raise TypeError("a project figure is a callable (session, project) -> value")
-    if _figure_marks().get((component, field)) != plugin:
-        raise ValueError(
-            f"`{component}.{field}` is not a field `openapi.yaml` marks `x-plugin: {plugin}`: a plugin fills "
-            "only its own fields"
-        )
-    known = _PROJECT_FIGURES.get((component, field))
-    if known is not None and known[0] != plugin:
-        raise RuntimeError(f"`{component}.{field}` is already filled by the plugin `{known[0]}`")
-    _PROJECT_FIGURES[(component, field)] = (plugin, function)
-
-
-@functools.cache
-def _figure_marks() -> dict[tuple[str, str], str]:
-    """(component, field) -> the plugin `openapi.yaml` marks `x-plugin` on it, for `FIGURE_COMPONENTS`. Read
-    once per process: the contract does not change while it runs, and parsing it (seconds, in pure Python)
-    on every declaration made each `create_app` that loads the extensions take seconds, every API test
-    included (main's `python` job went from about an hour to over three)."""
-    from tranibor_contracts import load_openapi
-
-    schemas = load_openapi()["components"]["schemas"]
-    return {
-        (component, name): str(prop["x-plugin"])
-        for component in FIGURE_COMPONENTS
-        for name, prop in (schemas[component].get("properties") or {}).items()
-        if isinstance(prop, dict) and prop.get("x-plugin")
-    }
-
-
-async def project_figures(session: Any, project: Any, component: str) -> dict[str, Any]:
-    """field -> value of the figures the installed extensions fill on `component`."""
-    import inspect
-
-    found: dict[str, Any] = {}
-    for (on, name), (_plugin, function) in _PROJECT_FIGURES.items():
-        if on != component:
-            continue
-        value = function(session, project)
-        found[name] = await value if inspect.isawaitable(value) else value
-    return found
-
-
 # ───────────────────────────── readiness items ─────────────────────────────
 #
 # A project's readiness (`services/readiness.py`) is a list of items, each computed from the project's
@@ -575,10 +514,9 @@ def readiness_items() -> tuple[Any, ...]:
 # ───────────────────────────── inbound hooks ─────────────────────────────
 #
 # A tracker's or a forge's webhook delivers each event to its work item (`routers/webhooks.dispatch`). An
-# extension acts on the events of its trade once the work item has them: the `software-delivery` plugin
-# boards a merged work item on the release train its workflow takes (ADR 0181, round D).
-# `hook(session, project, item, event)` (async) returns the outcome `received_events` records (`boarded`),
-# or `None` to leave the core's.
+# extension acts on the events of its trade once the work item has them (ADR 0181, round D).
+# `hook(session, project, item, event)` (async) returns the outcome `received_events` records, or `None` to
+# leave the core's.
 
 #: event type -> (plugin, hook).
 _INBOUND_HOOKS: dict[str, tuple[str, Any]] = {}

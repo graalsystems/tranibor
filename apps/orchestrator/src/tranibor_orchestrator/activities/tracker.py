@@ -614,8 +614,8 @@ async def _close_delivered_item(session: Any, bundle: Any, item: WorkItem) -> bo
     Nothing ever closed the issue: `close_out` mirrored the terminal state (the *Done* column) and
     stopped there, and the pull request only says "Work item: ..." since a merge is not a delivery.
     Delivered means a terminal state other than the abandon state, reached by a work item that a
-    release train deployed (`deployed_release`, set by `finish_release`) or that an action of its
-    workflow took to production (ADR 0302). A workflow that ends at its merge (S58-29) has nothing
+    release train deployed (`deployed_release`, set by `finish_release`, until ADR 0302 removed it) or that
+    an action of its workflow took to production. A workflow that ends at its merge (S58-29) has nothing
     left to do either: its issue is closed as merged. The tracker is a courtesy
     here: a failure is logged and never fails the end of the work item."""
     workflow = await work_item_workflow(session, item)

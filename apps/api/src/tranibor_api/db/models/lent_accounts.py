@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..base import Base, Json, PkMixin, TimestampMixin
@@ -31,6 +31,8 @@ class LentAccount(Base, PkMixin, TimestampMixin):
     project_ids: Mapped[list[str]] = mapped_column(Json, default=list)
     #: `ask` or `organisation`.
     on_stop: Mapped[str] = mapped_column(String(16), default="ask")
+    #: Whether their own discussions with the house assistant are answered on it too (ADR 0307).
+    ask: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     #: The last run it stopped since it was lent or replaced: why, and when.
     stopped_reason: Mapped[str | None] = mapped_column(String(40), nullable=True)
     stopped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

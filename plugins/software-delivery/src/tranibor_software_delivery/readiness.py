@@ -5,9 +5,8 @@ measures its tests. Asked only when a workflow needs the source control (`scm` a
 It was the core's `services/readiness.item_repository` until round D; the extension declares it through
 `extensions.declare_readiness_item`, and the core evaluates it after the connectors' items, where it was.
 
-A workflow that deploys with `gitops.sync` (ADR 0302) also needs a GitOps provider: the train asked
-for its `cd` connector as a requirement, this effect finds its connector when it is planned, long after the
-project was set up.
+A workflow that deploys with `gitops.sync` (ADR 0302) also needs a GitOps provider: this effect finds its
+connector when it is planned, long after the project was set up.
 """
 
 from __future__ import annotations

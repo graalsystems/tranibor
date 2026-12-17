@@ -21,8 +21,6 @@ class Permission(StrEnum):
     ITEM_DECIDE = "item:decide"
     ITEM_CONTROL = "item:control"
     RUN_REPLAY = "run:replay"
-    TRAIN_OPERATE = "train:operate"
-    TRAIN_APPROVE = "train:approve"
     FINDING_TRIAGE = "finding:triage"
     MEMORY_WRITE = "memory:write"
     MEMBER_MANAGE = "member:manage"
@@ -88,8 +86,6 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
             Permission.ITEM_CONTROL,
             Permission.RUN_REPLAY,
             Permission.FINDING_TRIAGE,
-            Permission.TRAIN_OPERATE,
-            Permission.TRAIN_APPROVE,
             Permission.AGENT_CREATE_PERSONAL,
         }
     ),
@@ -105,7 +101,6 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
             Permission.ITEM_DECIDE,
             Permission.ITEM_CONTROL,
             Permission.RUN_REPLAY,
-            Permission.TRAIN_OPERATE,
             Permission.FINDING_TRIAGE,
             Permission.MEMORY_WRITE,
             Permission.MEMBER_MANAGE,

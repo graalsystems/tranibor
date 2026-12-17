@@ -69,20 +69,21 @@ class Wire:
         self.journal.append(f"ack {json.loads(data)['envelope_id']}")
 
 
-def connector_of(wires: list[Wire], spent: asyncio.Event) -> Any:
-    """`connect` serving the given wires one after the other. The loop reads a connection to its end, and
-    hands each envelope to the sink, before it asks for the next one: a connection asked for once every wire
-    is used means all of them were read and processed. It sets `spent`, and that connection never comes, so
-    the loop waits there until the test cancels it (it does not spin through refusals meanwhile)."""
+def connector_of(wires: list[Wire]) -> Any:
+    """`connect` serving the given wires one after the other; once they are used, the connection is refused
+    by the network, so a loop that reconnects waits in its backoff. `connect.exhausted` is set when the loop
+    asks for one more: every wire was read to its end, and what it delivered was handled."""
     queue = list(wires)
+    exhausted = asyncio.Event()
 
     @asynccontextmanager
     async def connect(address: str) -> AsyncIterator[Wire]:
         if not queue:
-            spent.set()
-            await asyncio.Event().wait()
+            exhausted.set()
+            raise OSError("no more connections in this test")
         yield queue.pop(0)
 
+    connect.exhausted = exhausted  # type: ignore[attr-defined]
     return connect
 
 
@@ -134,33 +135,25 @@ async def _sink() -> Any:
     return Sink(org_id, "northwind", "slack-main", "slack")
 
 
-#: A bound on how long a loop may take to use its wires, so a loop that never does fails the test instead of
-#: hanging it. Not a pause: the run ends as soon as every wire was read (#3126).
-SPENT_WITHIN_S = 30.0
-
-
-async def _run(sink: Any, wires: list[Wire]) -> None:
-    """Serves `wires` and returns once every one of them was read and its envelopes processed. A fixed window
-    of 300 ms cancelled a loop on a loaded runner before it reached its last connection (#3126)."""
-    spent = asyncio.Event()
+async def _run(sink: Any, wires: list[Wire], *, within_s: float = 30.0) -> None:
+    """Serves the wires, and stops the loop once it has asked for a connection past the last one. A fixed
+    300 ms stopped it before the second wire was read on a loaded runner (#3223)."""
+    connect = connector_of(wires)
     task = asyncio.create_task(
         slack_socket.serve(
             app_token=APP_TOKEN,
             connector="slack-main",
             instance=INSTANCE,
             sink=sink,
-            connect=connector_of(wires, spent),
+            connect=connect,
             opener=opener,
             sleep=_no_wait,
         )
     )
-    waiter = asyncio.create_task(spent.wait())
-    await asyncio.wait({waiter, task}, timeout=SPENT_WITHIN_S, return_when=asyncio.FIRST_COMPLETED)
-    waiter.cancel()
-    if task.done():
-        await task  # `serve` only ends by cancellation: what ended it is raised here
-    assert spent.is_set(), f"the loop did not use its wires within {SPENT_WITHIN_S} s"
-    task.cancel()
+    try:
+        await asyncio.wait_for(connect.exhausted.wait(), within_s)
+    finally:
+        task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
 

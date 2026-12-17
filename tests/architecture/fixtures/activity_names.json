@@ -60,6 +60,7 @@
   "run_provision_step",
   "run_step_effect",
   "seed_eval_ticket",
+  "serve_lent_turn",
   "spawn_children",
   "start_run",
   "start_session_pod",

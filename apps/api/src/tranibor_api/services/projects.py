@@ -20,7 +20,6 @@ from ..db.models import (
     Run,
     WorkItem,
 )
-from ..extensions import project_figures
 from ..schemas import (
     ProjectDto,
     ProjectStats,
@@ -54,9 +53,6 @@ async def project_dto(session: AsyncSession, project: Project, org_slug: str | N
         policy_name=policy.name if policy else None,
         stats=await project_stats(session, project),
         assistant_notes=project.assistant_notes,
-        # The fields a plugin fills (`x-plugin`, ADR 0181 round D): `has_release_train` is
-        # `software-delivery`'s; without its extension it keeps its default.
-        **await project_figures(session, project, "Project"),
         created_at=project.created_at,
         updated_at=project.updated_at,
     )
@@ -83,8 +79,6 @@ async def project_stats(session: AsyncSession, project: Project) -> ProjectStats
         active_work_items=int(active),
         cost_month_eur=round(float(cost), 4),
         first_pass_acceptance_rate=await first_pass_merge_rate(session, project.id),
-        # `trains_pending` is the `software-delivery` plugin's (ADR 0181 round D).
-        **await project_figures(session, project, "ProjectStats"),
     )
 
 

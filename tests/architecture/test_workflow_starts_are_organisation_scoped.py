@@ -33,6 +33,7 @@ STARTS = {
     "start_hosted_build",
     "start_session_pod",
     "start_account_check",
+    "start_lent_turn",
     "start_run_cancellation",
     "start_workflow",
     "start_child_workflow",
@@ -41,7 +42,6 @@ STARTS = {
     "start_memory_loop",
     "start_tracker_reconciliation",
     "signal_findings",
-    "signal_release_train",
 }
 #: The files that define or forward a start: they take the scope their caller opened (the API's gateway
 #: and its fake, the orchestrator's client).

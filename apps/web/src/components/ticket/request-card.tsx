@@ -1,29 +1,153 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { useQueries } from "@tanstack/react-query";
 import { FileText } from "lucide-react";
+import Link from "next/link";
 import { MarkdownView } from "@/components/markdown-view";
-import { Card } from "@/components/ui";
+import { Card, StateBadge } from "@/components/ui";
+import { api } from "@/lib/api";
+import { cn } from "@/lib/cn";
 import { libelleDeCode, toSentenceCase } from "@/lib/format";
 import { translate, useMessages } from "@/lib/i18n";
 import type { Translate } from "@/lib/next-step";
+import type { WorkItemDto } from "@/lib/types";
 
 const english: Translate = (key, values) => translate("en", key, values);
 
+/** A work item named in a request, found in the project by its key. */
+export type NamedItem = Pick<
+  WorkItemDto,
+  "id" | "tracker_key" | "title" | "state" | "state_display" | "state_outcome"
+>;
+
+/** A tracker key as people write it: `LEARNING-4`, `FON-276`. */
+const KEY = /\b[A-Z][A-Z0-9_]*-\d+\b/g;
+const KEYS_ONLY = /^\s*[A-Z][A-Z0-9_]*-\d+(\s*,\s*[A-Z][A-Z0-9_]*-\d+)*\s*$/;
+
 /**
- * The request itself (S55-05): what was asked when the ticket was filed — its text and its fields. The
- * ticket's page never showed it: one had to open the tracker to know what the ticket was about. A field
- * is labelled with the title its workflow gives it (`titles`, from `metadata.inputs`, S55-14), else with
- * its name, humanised.
+ * The keys a field's value is made of, when it is only keys (`"LEARNING-6, LEARNING-12"`, or a list of
+ * them); `null` for any other value, which is shown as written.
+ */
+export function keysOfField(value: unknown): string[] | null {
+  const parts = Array.isArray(value) ? value : [value];
+  if (parts.length === 0) return null;
+  const keys: string[] = [];
+  for (const part of parts) {
+    if (typeof part !== "string" || !KEYS_ONLY.test(part)) return null;
+    keys.push(...(part.match(KEY) ?? []));
+  }
+  return keys;
+}
+
+/** Every key a request names, in its fields and its text, once each and in order. */
+export function keysOfRequest(
+  body: string | null | undefined,
+  fields: Record<string, unknown> | null | undefined,
+): string[] {
+  const keys = Object.values(fields ?? {}).flatMap((v) => keysOfField(v) ?? []);
+  keys.push(...((body ?? "").match(KEY) ?? []));
+  return [...new Set(keys)];
+}
+
+/**
+ * The text with each key of a known work item turned into a link to its page. A key already inside a
+ * Markdown link, or inside `code`, is left as it is.
+ */
+export function linkKeys(
+  text: string,
+  items: ReadonlyMap<string, NamedItem>,
+  slug: string,
+): string {
+  if (items.size === 0) return text;
+  return text.replace(
+    /`[^`]*`|\[[^\]]*\]\([^)]*\)|\b[A-Z][A-Z0-9_]*-\d+\b/g,
+    (token) => {
+      const item = items.get(token);
+      return item ? `[${token}](/p/${slug}/items/${item.id})` : token;
+    },
+  );
+}
+
+/**
+ * The request itself (S55-05): what was asked when the ticket was filed — its text, then its fields. A
+ * field is labelled with the title its workflow gives it (`titles`, from `metadata.inputs`, S55-14), else
+ * with its name, humanised.
+ *
+ * With `slug`, the other work items the request names (`Depends on: LEARNING-4`, a key in its text) are
+ * looked up in the project: a field made of keys lists them as links with their title and their state —
+ * whether what it depends on is finished is read here, not by opening each one — and a key in the text
+ * links to its page. The text's own `https:` links open in a new tab. A key the project does not know
+ * stays text.
  */
 export function RequestCard({
   body,
   fields,
   titles = {},
+  slug,
+  self,
 }: {
   body?: string | null;
   fields?: Record<string, unknown> | null;
   titles?: Record<string, string>;
+  slug?: string;
+  /** The ticket's own key: it is never looked up, nor linked to itself. */
+  self?: string;
+}) {
+  const keys = keysOfRequest(body, fields).filter((k) => k !== self);
+  if (slug && keys.length > 0)
+    return (
+      <FoundRequest
+        slug={slug}
+        keys={keys}
+        body={body}
+        fields={fields}
+        titles={titles}
+      />
+    );
+  return <RequestView body={body} fields={fields} titles={titles} />;
+}
+
+function FoundRequest({
+  slug,
+  keys,
+  ...request
+}: {
+  slug: string;
+  keys: string[];
+  body?: string | null;
+  fields?: Record<string, unknown> | null;
+  titles: Record<string, string>;
+}) {
+  const found = useQueries({
+    queries: keys.map((key) => ({
+      queryKey: ["item-by-key", slug, key],
+      queryFn: async (): Promise<NamedItem | null> => {
+        const page = await api.workItems(slug, { q: key, limit: "5" });
+        return page.items.find((item) => item.tracker_key === key) ?? null;
+      },
+      staleTime: 30_000,
+      retry: false,
+    })),
+  });
+  const items = new Map<string, NamedItem>();
+  for (const query of found)
+    if (query.data) items.set(query.data.tracker_key, query.data);
+  return <RequestView {...request} slug={slug} items={items} />;
+}
+
+function RequestView({
+  body,
+  fields,
+  titles,
+  slug,
+  items = new Map(),
+}: {
+  body?: string | null;
+  fields?: Record<string, unknown> | null;
+  titles: Record<string, string>;
+  slug?: string;
+  items?: ReadonlyMap<string, NamedItem>;
 }) {
   const { t } = useMessages();
   const tracker = trackerOf(fields?.tracker, t);
@@ -32,9 +156,11 @@ export function RequestCard({
       value !== null &&
       value !== undefined &&
       value !== "" &&
+      !(Array.isArray(value) && value.length === 0) &&
       !(name === "tracker" && tracker),
   );
-  const text = body?.trim();
+  const raw = body?.trim();
+  const text = raw && slug ? linkKeys(raw, items, slug) : raw;
   return (
     <Card
       title={
@@ -51,28 +177,85 @@ export function RequestCard({
         </p>
       ) : (
         <div className="space-y-4">
-          {tracker && <TrackerFacts tracker={tracker} />}
+          {text && <LongText text={text} links="safe" />}
           {entries.length > 0 && (
             <dl
-              className="grid grid-cols-[minmax(8rem,auto)_1fr] gap-x-4 gap-y-1.5 text-sm"
+              className={cn(
+                "grid grid-cols-[minmax(8rem,auto)_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2 text-sm",
+                text && "border-t border-line pt-4",
+              )}
               aria-label={t("workflow.request.fields")}
             >
-              {entries.map(([name, value]) => (
-                <div key={name} className="contents">
-                  <dt className="text-ink-muted">
-                    {toSentenceCase(titles[name] ?? libelleDeCode(name))}
-                  </dt>
-                  <dd data-verbatim className="min-w-0 break-words">
-                    {fieldValue(value, t)}
-                  </dd>
-                </div>
-              ))}
+              {entries.map(([name, value]) => {
+                const keys = keysOfField(value);
+                return (
+                  <div key={name} className="contents">
+                    <dt className="text-ink-muted">
+                      {toSentenceCase(titles[name] ?? libelleDeCode(name))}
+                    </dt>
+                    <dd data-verbatim className="min-w-0 break-words">
+                      {keys && slug ? (
+                        <ItemLinks keys={keys} items={items} slug={slug} />
+                      ) : (
+                        fieldValue(value, t)
+                      )}
+                    </dd>
+                  </div>
+                );
+              })}
             </dl>
           )}
-          {text && <LongText text={text} />}
+          {tracker && (
+            <div className={cn((text || entries.length > 0) && "border-t border-line pt-4")}>
+              <TrackerFacts tracker={tracker} />
+            </div>
+          )}
         </div>
       )}
     </Card>
+  );
+}
+
+/** The work items a field names, one per line: key, title and state, each a link to its page. */
+function ItemLinks({
+  keys,
+  items,
+  slug,
+}: {
+  keys: string[];
+  items: ReadonlyMap<string, NamedItem>;
+  slug: string;
+}) {
+  return (
+    <ul className="space-y-1" data-testid="named-items">
+      {keys.map((key) => {
+        const item = items.get(key);
+        if (!item)
+          return (
+            <li key={key} className="font-mono text-xs">
+              {key}
+            </li>
+          );
+        return (
+          <li key={key} className="flex min-w-0 items-baseline gap-2">
+            <Link
+              href={`/p/${slug}/items/${item.id}`}
+              className="min-w-0 truncate hover:underline"
+            >
+              <span className="font-mono text-xs text-ink-muted">{key}</span>{" "}
+              <span className="text-primary-text">{item.title}</span>
+            </Link>
+            <span className="shrink-0">
+              <StateBadge
+                state={item.state}
+                display={item.state_display}
+                outcome={item.state_outcome}
+              />
+            </span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -211,14 +394,21 @@ export const FOLD_AFTER = 700;
  * Markdown that may be long — a request, an agent's summary —: rendered as Markdown, never as one block
  * of raw text, and folded past a screenful so that what comes after it stays in sight.
  */
-export function LongText({ text }: { text: string }) {
+export function LongText({
+  text,
+  links,
+}: {
+  text: string;
+  /** What `MarkdownView` links (`"safe"`: `https:` and this console's paths); nothing by default. */
+  links?: "safe";
+}) {
   const { t } = useMessages();
-  if (text.length <= FOLD_AFTER) return <MarkdownView text={text} />;
+  if (text.length <= FOLD_AFTER) return <MarkdownView text={text} links={links} />;
   return (
     <details className="group">
       <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
         <div className="relative max-h-48 overflow-hidden group-open:hidden">
-          <MarkdownView text={text.slice(0, FOLD_AFTER)} />
+          <MarkdownView text={text.slice(0, FOLD_AFTER)} links={links} />
           <div
             aria-hidden
             className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-surface to-transparent"
@@ -232,7 +422,7 @@ export function LongText({ text }: { text: string }) {
         </span>
       </summary>
       <div className="mt-2">
-        <MarkdownView text={text} />
+        <MarkdownView text={text} links={links} />
       </div>
     </details>
   );

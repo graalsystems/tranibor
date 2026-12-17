@@ -17,7 +17,6 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 from tranibor_contracts.delivery import RepoConfig
-from tranibor_testkit.delivery.train_templates import train_templates  # noqa: F401  (a fixture)
 
 from .github_app_kit import add_organisation, claim_for
 
@@ -124,12 +123,6 @@ def _inbound(kind: str, key: str = KEY) -> list[dict[str, Any]]:
     ]
 
 
-def _boarded() -> list[Any]:
-    from tranibor_api.temporal import get_temporal
-
-    return [s for s in get_temporal().signals if s[1] == "merged"]  # type: ignore[attr-defined]
-
-
 @needs_the_plugin
 async def test_a_pull_request_of_a_secondary_repository_reaches_its_work_item(
     client: AsyncClient, admin: str
@@ -167,7 +160,6 @@ async def test_a_branch_without_the_number_still_finds_its_member(client: AsyncC
 
 
 @needs_the_plugin
-@pytest.mark.usefixtures("train_templates")
 async def test_one_merged_member_of_two_is_recorded_and_signals_nothing(
     client: AsyncClient, admin: str
 ) -> None:
@@ -181,7 +173,6 @@ async def test_one_merged_member_of_two_is_recorded_and_signals_nothing(
 
     assert await _rows(item["id"]) == {"platform": ("open", None), "agents": ("merged", "m-agents")}
     assert _inbound("scm.pr.merged") == [], "the change set is not merged: the workflow is not told"
-    assert _boarded() == [], "and the work item boards no train"
     read = (await client.get(f"/api/v1/work-items/{item['id']}")).json()
     assert read["change_set_state"] == "partially_merged"
 
@@ -210,13 +201,12 @@ async def test_the_last_merged_member_signals_the_merge_once(client: AsyncClient
 
 
 @needs_the_plugin
-@pytest.mark.usefixtures("train_templates")
 async def test_a_change_set_the_platform_merged_delivers_its_merge_once(
     client: AsyncClient, admin: str
 ) -> None:
     """The orchestrator merged both members itself and recorded each as it landed (S58-14): each member's
-    merge webhook then finds the whole set merged, and only the first reaches the work item and boards its
-    train (S58-17's end to end found it delivered twice)."""
+    merge webhook then finds the whole set merged, and only the first reaches the work item
+    (S58-17's end to end found it delivered twice)."""
     from sqlalchemy import update
     from tranibor_api.db.models import ChangeRequest
     from tranibor_api.db.session import session_scope
@@ -236,7 +226,6 @@ async def test_a_change_set_the_platform_merged_delivers_its_merge_once(
 
     (merged,) = _inbound("scm.pr.merged")
     assert merged["payload"]["repository"] == "acme/platform-agents", "the first one delivered"
-    assert len(_boarded()) == 1, "the work item boards its train once"
 
 
 @needs_the_plugin

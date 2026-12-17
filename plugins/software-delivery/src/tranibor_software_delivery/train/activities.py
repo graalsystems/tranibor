@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Release train activities: windows, GitOps promotion, soak, canary, rollback, notes.
+"""The activities of a release train that drains (ADR 0302): windows, GitOps promotion, soak, canary,
+rollback, notes.
 
 The `software-delivery` plugin's since round D of ADR 0181, registered on the orchestrator's workers through
 the worker seam under the names every recorded history carries (`load_train_config`, `check_window` ...).
@@ -52,17 +53,37 @@ async def _observe(seconds: float) -> None:
     await asyncio.sleep(min(seconds, 30.0))
 
 
+#: What a train's policy meant where it said nothing: the defaults of the contract it had (ADR 0302 removed
+#: it), for a train that relays while it drains.
+TRAIN_DEFAULTS: dict[str, Any] = {
+    "mode": "train",
+    "batch_min": 1,
+    "batch_max": 8,
+    "soak_minutes": 10,
+    "auto_rollback": True,
+    "freeze_on_rollback": True,
+}
+EXPRESS_SOAK_MINUTES = 5
+
+
+def _stored_train(bundle: Any, env: str) -> dict[str, Any] | None:
+    """What the project's stored policy says of the train of `env`: the contract has no model of it any more
+    (`PolicyDelivery.release_train`), so it is read as it was written."""
+    stored = bundle.policy.delivery.release_train.get(env)
+    return dict(stored) if isinstance(stored, dict) else None
+
+
 @activity.defn(name="load_train_config")
 async def load_train_config(payload: dict[str, Any]) -> dict[str, Any]:
     async with db() as session:
         bundle = await project_bundle(session, payload["project_slug"])
-        env_policy = bundle.policy.delivery.release_train.get(payload["env"])
-        if env_policy is None:
+        stored = _stored_train(bundle, payload["env"])
+        if stored is None:
             return {"mode": "auto_sync"}
-        config = env_policy.model_dump(mode="json", exclude_none=True)
-        express = env_policy.express_lane
-        if express is not None:
-            config["express_soak_minutes"] = express.soak_minutes
+        config = {**TRAIN_DEFAULTS, **{key: value for key, value in stored.items() if value is not None}}
+        express = config.get("express_lane")
+        if isinstance(express, dict):
+            config["express_soak_minutes"] = express.get("soak_minutes", EXPRESS_SOAK_MINUTES)
         config["project_id"] = bundle.project.id
         config["apps"] = (
             list(bundle.config.delivery_section.gitops.apps)
@@ -274,7 +295,6 @@ async def request_approval(payload: dict[str, Any]) -> dict[str, Any]:
             f"{release.id}:{payload.get('group') or ''}",
             title=f"Approval requested — {bundle.slug} → {payload['env']}",
             line=_batch(release),
-            path="trains",
             severity="warning",
         )
         await persist_event(
@@ -370,7 +390,6 @@ async def finish_release(payload: dict[str, Any]) -> dict[str, Any]:
             release.id,
             title=f"Deployed — {bundle.slug} → {release.env}",
             line=_batch(release),
-            path="trains",
             severity="success",
         )
         to_notify = _recipients(bundle.slug, tickets)
@@ -531,7 +550,6 @@ async def rollback(payload: dict[str, Any]) -> dict[str, Any]:
             title=f"Rollback — {bundle.slug} → {payload['env']}",
             # The reason is the tool's own text: it is on the release, behind the link.
             line=_batch(release) if release is not None else "",
-            path="trains",
             severity="error",
         )
     # The work item waited for its train until the timeout, then ended with a human not knowing why.
@@ -582,8 +600,8 @@ async def apply_terraform(payload: dict[str, Any]) -> dict[str, Any]:
     """
     async with db() as session:
         bundle = await project_bundle(session, payload["project_slug"])
-        spec = getattr(bundle.engine.train(payload["env"]), "terraform", None)
-        if spec is None or str(getattr(spec, "via", "none")) != "atlantis":
+        spec = (_stored_train(bundle, payload["env"]) or {}).get("terraform")
+        if not isinstance(spec, dict) or spec.get("via") != "atlantis":
             return {"applied": [], "skipped": "Atlantis is not configured for this environment"}
         release = await session.get(Release, payload["release_id"])
         if release is None:

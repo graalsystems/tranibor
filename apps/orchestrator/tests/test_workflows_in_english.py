@@ -86,6 +86,7 @@ RECORDED_WIRE_NAMES = {
 #: Every workflow type, recorded the same way.
 RECORDED_WORKFLOW_TYPES = {
     "AccountCheck",
+    "LentTurn",
     "ActionWorkflow",
     "AgentSessionPod",
     "AgentTrial",

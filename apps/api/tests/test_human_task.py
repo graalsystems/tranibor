@@ -182,7 +182,7 @@ async def test_the_values_of_a_task_remain_fields_validated_by_the_workflow(
     assert refusal.status_code == 422 and refusal.json()["errors"][0]["loc"] == ["fields", "badge_uid"]
 
 
-#: A waiting state with two human transitions (#2110, ADR 0307): the request offers both, each with its form.
+#: A waiting state with two human transitions (#2110, ADR 0309): the request offers both, each with its form.
 TWO_WAYS = BADGE.replace(
     "      attest: I handed the badge over in person to its holder\n",
     "      attest: I handed the badge over in person to its holder\n"

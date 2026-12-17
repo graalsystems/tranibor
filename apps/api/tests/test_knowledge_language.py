@@ -118,7 +118,7 @@ def test_the_migration_folds_the_stored_text_as_the_search_does() -> None:
     from tranibor_api.knowledge.language import FOLDED_SQL
 
     migration = importlib.import_module(
-        "tranibor_api.migrations.versions.20261216_1800_knowledge_search_folds_accents"
+        "tranibor_api.migrations.versions.20261217_1000_knowledge_search_folds_accents"
     )
     assert migration.FOLDED == FOLDED_SQL
     assert ":" not in FOLDED_SQL, "a colon in a `text()` statement would be read as a bound parameter"

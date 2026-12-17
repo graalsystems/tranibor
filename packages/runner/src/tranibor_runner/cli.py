@@ -12,6 +12,7 @@ from typing import Annotated
 import typer
 from tranibor_core import telemetry
 from tranibor_core.account_check import CHECK_COMMAND, parse_check_run_id
+from tranibor_core.hosted import parse_turn_run_id
 from tranibor_core.production import FakesInProductionError, refuse_fakes_in_this_environment
 
 from .assignment import AssignmentServer
@@ -162,6 +163,11 @@ async def _serve_then_run(port: int, workspace: Path | None) -> tuple[RunOutcome
             # A person's AI account to ask, not a stage (ADR 0306): an assignment names no command, its id
             # says it.
             return RunOutcome(await check_subscription(settings)), settings
+        if parse_turn_run_id(settings.run_id) is not None:
+            # A turn of a discussion on the account its person lent (ADR 0307): the same.
+            from .serve_turn import serve_turn as serve
+
+            return RunOutcome(await serve(settings)), settings
         # The collector's address, if any, came with the assignment's environment.
         telemetry.configure_tracing("choregos-runner")
         return await Runner(settings).run(), settings

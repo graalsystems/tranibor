@@ -99,13 +99,6 @@ test("run: ACP log with refused permissions highlighted", async ({ page }) => {
   await expect(page.getByPlaceholder("Filter")).toBeVisible();
 });
 
-test("trains : gel impossible sans motif", async ({ page }) => {
-  await page.goto("/p/billing-api/trains");
-  await expect(page.getByText("Environment prod")).toBeVisible();
-  await page.getByRole("button", { name: "Freeze" }).first().click();
-  await expect(page.getByText("A reason for the freeze is required")).toBeVisible();
-});
-
 test("findings : triage disponible", async ({ page }) => {
   await page.goto("/p/billing-api/findings");
   await expect(page.getByText("N+1 query when loading order lines")).toBeVisible();
@@ -693,7 +686,7 @@ test("getting started: a new project says what it lacks; a running project says 
   await expect(checklist).toBeVisible();
   await expect(page.getByTestId("step-provisioned")).toContainText("Project provisioned");
   await expect(page.getByTestId("step-connector-cd")).toContainText("demo is a stand-in");
-  await expect(page.getByTestId("step-people-release-captain")).toContainText("(to do)");
+  await expect(page.getByTestId("step-gitops-provider")).toContainText("(to do)");
   await page.getByTestId("step-connector-cd").getByRole("link", { name: "Fix" }).click();
   await expect(page).toHaveURL(/\/p\/checkout-web\/settings\/connections#connections$/);
 

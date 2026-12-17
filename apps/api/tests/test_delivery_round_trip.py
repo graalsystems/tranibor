@@ -69,18 +69,37 @@ async def test_a_policy_read_edited_and_sent_back_keeps_its_section_only(
     assert "release_train" not in document and "max_diff_files" not in document.get("scope", {})
     assert "release_train" not in read["json"] and "max_diff_files" not in read["json"]["scope"]
 
-    # The client tightens the diff bounds and drops the trains, then sends the text back.
+    # The client tightens the diff bounds, then sends the text back.
     document["delivery"] = {"scope": {"max_diff_files": 7, "max_diff_lines": 70}}
     saved = await client.put(f"/api/v1/projects/{pid}/policy", json={"yaml": yaml.safe_dump(document)})
     assert saved.status_code == 200, saved.text
     stored = saved.json()["json"]
     assert stored["delivery"]["scope"] == {"max_diff_files": 7, "max_diff_lines": 70}
-    assert stored["delivery"]["release_train"] == {}, "a removed train stays removed"
+    assert "release_train" not in stored["delivery"], "the release train left the contract (ADR 0302)"
     assert "release_train" not in stored and "max_diff_files" not in stored["scope"]
     again = (await client.get(f"/api/v1/projects/{pid}/policy")).json()
     assert yaml.safe_load(again["yaml"])["delivery"]["scope"]["max_diff_files"] == 7
 
-    former = {**document, "release_train": {"prod": {"mode": "train"}}}
+    former = {**document, "approvals": {"merge": {"required": "never"}}}
     refused = await client.put(f"/api/v1/projects/{pid}/policy", json={"yaml": yaml.safe_dump(former)})
     assert refused.status_code == 422, refused.text
     assert "moved to the `delivery` section" in refused.text
+
+
+async def test_a_policy_stored_with_a_release_train_is_read_and_edited(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    """The release train was removed (ADR 0302, S58-30c): the text a person wrote keeps its section, what the
+    API answers of it does not, and the rest of the policy applies."""
+    pid = project["id"]
+    document = yaml.safe_load((await client.get(f"/api/v1/projects/{pid}/policy")).json()["yaml"])
+    document["delivery"] = {
+        "scope": {"max_diff_files": 7},
+        "release_train": {"prod": {"mode": "train", "approval": {"group": "captains"}, "since_removed": 1}},
+    }
+    saved = await client.put(f"/api/v1/projects/{pid}/policy", json={"yaml": yaml.safe_dump(document)})
+    assert saved.status_code == 200, saved.text
+    read = (await client.get(f"/api/v1/projects/{pid}/policy")).json()
+    assert "release_train" in yaml.safe_load(read["yaml"])["delivery"], "the text is the person's"
+    assert read["json"]["delivery"]["scope"]["max_diff_files"] == 7
+    assert "release_train" not in read["json"]["delivery"]

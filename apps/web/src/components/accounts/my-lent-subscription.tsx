@@ -144,6 +144,7 @@ function Subscription({
       {open && (
         <AiAccountChoice
           org={org}
+          subscription={subscription}
           choice={choice}
           inProjects={inProjects}
           projects={projects}
@@ -213,7 +214,7 @@ function Subscription({
 
 /**
  * My AI accounts (ADR 0303): where I say that the runs I am responsible for may run on the platform's own
- * runners with my own model subscription, which of them, and take it back. There only where the deployment serves it, or
+ * runners with my own model subscription, which of them, whether Ask answers me on it, and take it back. There only where the deployment serves it, or
  * where I still have one sealed from a time it did, which I can then only withdraw: a 404 of the route, or no
  * answer yet, shows nothing, and no error.
  */
@@ -229,8 +230,7 @@ export function MyLentSubscriptionCard({
   if (answered.length === 0) return null;
   return (
     <Card title={t("shell.lentSubscription.title")} id="lent-subscription" className={className}>
-      <p className="mb-2 text-xs text-ink-muted">{t("shell.lentSubscription.intro")}</p>
-      <p className="mb-3 text-xs text-ink-muted">{t("shell.aiAccounts.ask")}</p>
+      <p className="mb-3 text-xs text-ink-muted">{t("shell.lentSubscription.intro")}</p>
       <ul className="space-y-3">
         {answered.flatMap(({ org, open, items, inProjects, projects }) =>
           items.map((state) => (

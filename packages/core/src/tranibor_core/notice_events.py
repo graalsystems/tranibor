@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """What a project or an organisation may be told of (ADR 0294 §3): an open list of events.
 
-The core declares its own here; an extension declares its own as it registers, as the release train does. A
-rule that names an event nobody declares is refused when it is saved.
+The core declares its own here; an extension declares its own as it registers. A rule that
+names an event nobody declares is refused when it is saved.
 """
 
 from __future__ import annotations

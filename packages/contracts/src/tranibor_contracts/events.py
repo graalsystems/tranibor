@@ -74,7 +74,7 @@ class HumanDecision(Strict):
     """Human decision routed to a WorkflowInterpreter."""
 
     request_id: str | None = None
-    #: The transition the person takes among those the request offers (`payload.choices`, ADR 0307, #2110).
+    #: The transition the person takes among those the request offers (`payload.choices`, ADR 0309, #2110).
     #: `None`: the request's own transition, the first offered, as before.
     transition_id: str | None = None
     kind: HumanRequestKind
@@ -106,14 +106,3 @@ class Control(Strict):
     run_id: str | None = None
     reason: str | None = None
     by: str | None = None
-
-
-class DeployResult(Strict):
-    """Result of a pass through the release train, returned to the interpreter."""
-
-    ok: bool
-    env: str
-    release_id: str | None = None
-    revision: str | None = None
-    rolled_back: bool = False
-    detail: str | None = None

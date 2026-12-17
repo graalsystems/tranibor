@@ -69,6 +69,7 @@ def _state(state: service.LentState) -> MyLentSubscription:
             projects=list(state.projects),
             on_stop=state.on_stop,
             reserve_percent=state.reserve_percent,
+            ask=state.ask,
         )
         if state.lent
         else None,
@@ -94,6 +95,7 @@ def _usage(usage: service.Usage) -> LentSubscriptionUsage:
         reserved_until=usage.reserved_until,
         days=service.USAGE_DAYS,
         runs=usage.runs,
+        answers=usage.answers,
         tokens_in=usage.tokens_in,
         tokens_out=usage.tokens_out,
         tokens_cached=usage.tokens_cached,
@@ -106,6 +108,7 @@ def _chosen(choice: LentSubscriptionChoice) -> service.Chosen:
         projects=tuple(dict.fromkeys(choice.projects)),
         on_stop=choice.on_stop,
         reserve_percent=choice.reserve_percent,
+        ask=choice.ask,
     )
 
 

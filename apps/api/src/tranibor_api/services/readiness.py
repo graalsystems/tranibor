@@ -45,7 +45,6 @@ from ..db.models import (
     WorkItem,
 )
 from ..errors import ApiError
-from ..extensions import project_figures
 from ..object_store import object_store
 from ..schemas.readiness import ProjectReadiness, ReadinessFix, ReadinessItem, ReadinessSummary
 from . import github_app
@@ -184,9 +183,7 @@ class Facts:
     ticket_budget_set: bool = False
     daily_budget_set: bool = False
     has_owner: bool = False
-    has_release_captain: bool = False
     unknown_groups: tuple[str, ...] = ()
-    has_release_train: bool = False
     #: findings or memory reviews announce themselves to the notification channel
     announces: bool = False
     work_items: int = 0
@@ -564,19 +561,6 @@ def item_people(f: Facts) -> list[ReadinessItem]:
             ReadinessFix(href=members, by="org_admin"),
         )
     ]
-    if f.has_release_train:
-        items.append(
-            _item(
-                "people-release-captain",
-                "people",
-                "An approver",
-                "done" if f.has_release_captain else "todo",
-                "an approver is a member."
-                if f.has_release_captain
-                else "the workflows run a release train and nobody holds the approver role.",
-                ReadinessFix(href=members, by="project_owner"),
-            )
-        )
     for group in f.unknown_groups:
         items.append(
             _item(
@@ -595,7 +579,7 @@ def item_people(f: Facts) -> list[ReadinessItem]:
 def item_notifications(f: Facts) -> list[ReadinessItem]:
     title = "Notifications reach someone"
     fix = _fix(f.slug, "notifications")
-    if not f.has_release_train and not f.announces:
+    if not f.announces:
         return [
             _item("notifications", "notifications", title, "not_needed", "nothing announces itself.", fix)
         ]
@@ -605,18 +589,16 @@ def item_notifications(f: Facts) -> list[ReadinessItem]:
             silent = f"destinations {told}, but no rule sends them anything."
             return [_item("notifications", "notifications", title, "todo", silent, fix)]
         return [_item("notifications", "notifications", title, "done", f"Announcements go to {told}.", fix)]
-    strong = f.has_release_train
     notify = f.connectors.get("notify")
     channel = f.config.notify.slack_channel
-    state_if_missing = "todo" if strong else "check"
-    what = "the release train announces and asks" if strong else "findings and memory reviews announce"
+    what = "findings and memory reviews announce"
     if notify is None:
         return [
             _item(
                 "notifications",
                 "notifications",
                 title,
-                state_if_missing,
+                "check",
                 f"{what}, but the project has no notify connector: the default channel is unconfigured.",
                 fix,
             )
@@ -631,7 +613,7 @@ def item_notifications(f: Facts) -> list[ReadinessItem]:
                 "notifications",
                 "notifications",
                 title,
-                state_if_missing,
+                "check",
                 "the notify connector failed its last test.",
                 fix,
             )
@@ -642,7 +624,7 @@ def item_notifications(f: Facts) -> list[ReadinessItem]:
                 "notifications",
                 "notifications",
                 title,
-                state_if_missing,
+                "check",
                 f"{what}, but no Slack channel or e-mail is set.",
                 fix,
             )
@@ -1498,13 +1480,7 @@ async def load_facts(session: AsyncSession, project: Project, org_slug: str) -> 
         ticket_budget_set=bool(policy.budgets.ticket_usd),
         daily_budget_set=policy.budgets.daily_project_usd is not None,
         has_owner="project_owner" in memberships,
-        # Either spelling of the role (ADR 0181 C1).
-        has_release_captain="approver" in set(memberships),
         unknown_groups=tuple(unknown_groups),
-        # The `software-delivery` plugin's figure (ADR 0181 round D): `False` without its extension.
-        has_release_train=bool(
-            (await project_figures(session, project, "Project")).get("has_release_train", False)
-        ),
         announces=bool(policy.findings.notify_severities) or policy.memory.enabled,
         work_items=(
             await session.execute(

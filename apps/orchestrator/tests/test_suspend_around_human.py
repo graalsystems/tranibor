@@ -18,6 +18,7 @@ from typing import Any
 
 import pytest
 from tranibor_contracts import StageResult, StageStatus
+from tranibor_testkit.interpreter import idle_on_a_timer_after
 from tranibor_testkit.workflows import use_workflow
 
 from .conftest import Fixture, recording_history, refine_result
@@ -54,53 +55,6 @@ async def _answer(handle: Any, setup: Fixture) -> None:
             "decided_by": "vincent",
         },
     )
-
-
-async def _idle_on_a_timer_after(handle: Any, activity: str, *, timeout: int = 60) -> None:
-    """Wait until `activity` completed and the workflow sleeps on a timer, no activity or task left.
-
-    `temporal_env.sleep` jumps the test server's clock at once and fires every timeout due in the
-    jump, those of an activity or a workflow task still in flight included. A jump taken while the
-    activities that follow the question, or the task recording them, are in flight times them out
-    under the worker's feet: the test server rejects the worker's completion ("invalid history
-    builder state for action") and the workflow stops answering queries (#492, #496: 2 failures
-    in 30 runs under CPU load before this wait, 0 in 60 after).
-    """
-    from temporalio.api.enums.v1 import EventType
-
-    # An empty workflow task may follow the timer: idle once it is completed.
-    idle_ends = (EventType.EVENT_TYPE_TIMER_STARTED, EventType.EVENT_TYPE_WORKFLOW_TASK_COMPLETED)
-    ended = (
-        EventType.EVENT_TYPE_ACTIVITY_TASK_COMPLETED,
-        EventType.EVENT_TYPE_ACTIVITY_TASK_FAILED,
-        EventType.EVENT_TYPE_ACTIVITY_TASK_TIMED_OUT,
-        EventType.EVENT_TYPE_ACTIVITY_TASK_CANCELED,
-    )
-    events: list[Any] = []
-    for _ in range(timeout * 10):
-        events = list((await handle.fetch_history()).events)
-        scheduled = [
-            e.event_id
-            for e in events
-            if e.event_type == EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED
-            and e.activity_task_scheduled_event_attributes.activity_type.name == activity
-        ]
-        done = [
-            i
-            for i, e in enumerate(events)
-            if e.event_type == EventType.EVENT_TYPE_ACTIVITY_TASK_COMPLETED
-            and e.activity_task_completed_event_attributes.scheduled_event_id in scheduled
-        ]
-        after = [e.event_type for e in events[done[0] + 1 :]] if done else []
-        if (
-            EventType.EVENT_TYPE_TIMER_STARTED in after
-            and after.count(EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED) == sum(map(after.count, ended))
-            and after[-1] in idle_ends
-        ):
-            return
-        await asyncio.sleep(0.1)
-    tail = [EventType.Name(e.event_type) for e in events[-6:]]
-    raise AssertionError(f"`{activity}` never completed with the workflow then idle on a timer: {tail}")
 
 
 async def _run_row(setup: Fixture) -> Any:
@@ -165,7 +119,7 @@ async def test_past_the_bound_the_sandbox_is_gone_and_the_stage_replays(
         await _wait_state(handle, "needs_human")
         await _wait_until(handle, "the question is asked", lambda s: s["pending_request"])
         (first,) = [spec.run_id for spec in executor.started]
-        await _idle_on_a_timer_after(handle, "suspend_run")
+        await idle_on_a_timer_after(handle, "suspend_run")
         # The default policy bound is 24 hours, counted from `suspend_run`: a jump of 24 hours
         # taken after it ends just past the bound. Not 25: the bound's timer would fire with an
         # hour of the jump left, enough to time out the release of the sandbox in flight.

@@ -10,6 +10,8 @@
 @import "@graalsystems/tailwind/compat/tranibor.css";
 @import "@graalsystems/react/styles.css";
 @import "../styles/theme.css";
+/* Interim: `@graalsystems/tailwind/surfaces.css` once 0.2.0 is published (see the file). */
+@import "../styles/surfaces.css";
 
 /* `dark:` follows the chosen mode (`data-mode` on <html>), not the system alone. The preset declares it too. */
 @custom-variant dark (&:where([data-mode="dark"], [data-mode="dark"] *));

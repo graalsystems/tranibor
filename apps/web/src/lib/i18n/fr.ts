@@ -110,6 +110,8 @@ export const fr: Messages = {
   "ask.detailsTokensOut": "Jetons en sortie", // lang: fr-ok
   "ask.detailsTools": "Outils appelés", // lang: fr-ok
   "ask.detailsCost": "Coût", // lang: fr-ok
+  "ask.detailsPaidBy": "Répondu sur", // lang: fr-ok
+  "ask.detailsMyAccount": "votre propre compte IA", // lang: fr-ok
   "ask.detailsDuration": "Durée", // lang: fr-ok
   "ask.detailsSeconds": "{n} s", // lang: fr-ok
   "ask.detailsUnknown": "inconnu", // lang: fr-ok
@@ -207,6 +209,9 @@ export const fr: Messages = {
   "ask.error.lease_lost": "Cette réponse a été abandonnée parce que la question avait déjà été close avant son arrivée. Renvoyez la question.", // lang: fr-ok
   "ask.error.subscription_limited": "Votre forfait Claude a atteint sa limite d'usage : il n'y a pas eu de réponse. Attendez la réinitialisation de la limite, puis renvoyez la question. Elle n'a été envoyée nulle part ailleurs.", // lang: fr-ok
   "ask.error.subscription_unauthorized": "Votre abonnement Claude est déconnecté sur votre runner. Reconnectez-vous à Claude sur votre ordinateur avec `tranibor-outpost personal login claude`, puis renvoyez la question.", // lang: fr-ok
+  "ask.error.lent_account_limited": "Votre compte Claude a atteint sa limite d'utilisation : il n'y a pas eu de réponse. Attendez la remise à zéro, ou laissez le compte de votre organisation répondre à sa place dans Mon compte, Mes comptes IA, puis renvoyez la question.", // lang: fr-ok
+  "ask.error.lent_account_signed_out": "Claude a refusé votre compte : il n'y a pas eu de réponse. Reconnectez-le dans Mon compte, Mes comptes IA, puis renvoyez la question.", // lang: fr-ok
+  "ask.error.lent_account_failed": "Votre compte Claude n'a pas terminé cette réponse. Renvoyez la question ; si cela continue, décochez la case d'Ask dans Mon compte, Mes comptes IA : le compte de votre organisation répondra alors.", // lang: fr-ok
   "ask.error.no_access": "Vous n'avez pas accès à cette discussion ni à l'une de ses sources. Demandez à son propriétaire ou à un administrateur.", // lang: fr-ok
   "ask.error.not_found": "Cette discussion est introuvable ou n'est plus disponible. Revenez à vos discussions et démarrez-en une nouvelle.", // lang: fr-ok
   "ask.error.unknown": "Un problème est survenu et la réponse n'a pas pu aboutir. Réessayez ; si cela continue, prévenez un administrateur.", // lang: fr-ok

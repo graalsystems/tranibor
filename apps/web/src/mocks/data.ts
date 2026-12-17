@@ -3,7 +3,7 @@
  * Fixtures of the demo mode (`NEXT_PUBLIC_API_MODE=mock`).
  *
  * They tell the story of a living project: a ticket being implemented, another one waiting for
- * validation, a train ready to leave, a finding to triage. The front end moves on without the
+ * validation, a finding to triage. The front end moves on without the
  * API, which is what section 3.4 of the plan asks for.
  */
 import devComplex from "./dev-complex.json";
@@ -86,7 +86,6 @@ import type {
   MemberProfile,
   Memory,
   ProjectPage,
-  ReleasePage,
   Run,
   ProjectRun,
   RunEventDto,
@@ -95,7 +94,6 @@ import type {
   RunContext,
   HandOff,
   TimelineEntry,
-  TrainStatus,
   WorkflowDef,
   WorkflowEditResult,
   WorkflowOperation,
@@ -209,13 +207,10 @@ export const projects: ProjectPage = {
       },
       workflow_name: "default-simple",
       policy_name: "solo",
-      // Its workflows ship through the train (S30-07): the trains tab and counters show.
-      has_release_train: true,
       stats: {
         active_work_items: 3,
         cost_month_eur: 42.18,
         budget_month_eur: 150,
-        trains_pending: 1,
         first_pass_acceptance_rate: 0.72,
         cycle_time_p50_hours: 19.5,
       },
@@ -231,8 +226,7 @@ export const projects: ProjectPage = {
       config: projectConfig("checkout-web"),
       workflow_name: "advanced",
       policy_name: "team",
-      has_release_train: true,
-      stats: { active_work_items: 0, cost_month_eur: 0, trains_pending: 0 },
+      stats: { active_work_items: 0, cost_month_eur: 0 },
       created_at: iso(120),
       updated_at: iso(12),
     },
@@ -983,64 +977,6 @@ export const runEvents: RunEventDto[] = [
   { seq: 20, type: "run.result", ts: iso(30), payload: { status: "done", summary: "credit notes deducted from the total" } },
 ];
 
-export const trains: Record<string, TrainStatus> = {
-  prod: {
-    env: "prod",
-    status: "collecting",
-    batch_size: 2,
-    pending_items: ["acme/billing-api#125", "acme/billing-api#126"],
-    next_departure: new Date(now.getTime() + 45 * 60_000).toISOString(),
-    frozen: false,
-    window_open: true,
-  },
-  staging: {
-    env: "staging",
-    status: "verifying",
-    batch_size: 0,
-    pending_items: [],
-    frozen: false,
-    window_open: true,
-  },
-};
-
-export const releases: ReleasePage = {
-  items: [
-    {
-      id: "rel1",
-      project_slug: "billing-api",
-      env: "prod",
-      batch_no: 42,
-      status: "done",
-      items: [{ work_item_key: "acme/billing-api#120", sha: "a1b2c3", title: "Migrate to pydantic v2" }],
-      started_at: iso(60 * 26),
-      ended_at: iso(60 * 25),
-      approved_by: "marie@acme.dev",
-      verdict: { go: true },
-    },
-    {
-      id: "rel2",
-      project_slug: "billing-api",
-      env: "prod",
-      batch_no: 41,
-      status: "rolled_back",
-      items: [{ work_item_key: "acme/billing-api#118", sha: "d4e5f6" }],
-      started_at: iso(60 * 50),
-      ended_at: iso(60 * 49),
-      verdict: { go: false, reason: "canary analysis failed: 5xx > 1%" },
-    },
-    {
-      id: "rel3",
-      project_slug: "billing-api",
-      env: "prod",
-      batch_no: 43,
-      status: "awaiting_approval",
-      items: [{ work_item_key: "acme/billing-api#124", sha: "b7c8d9", title: "Idempotent refund endpoint" }],
-      started_at: iso(30),
-    },
-  ],
-  meta: { has_more: false },
-};
-
 export const findings: FindingPage = {
   items: [
     {
@@ -1510,7 +1446,7 @@ export const workflowCatalogue: WorkflowCatalogueEntry[] = [
     name: "default-simple",
     version: 1,
     title: "default-simple",
-    summary: "Refinement → human approval → implementation → verification → PR → merge → release train.",
+    summary: "Refinement → human approval → implementation → verification → PR → merge.",
     tags: [],
     requires: [
       requirement("tracker", "work items live in a tracker: the internal one unless you connect another"),
@@ -1582,7 +1518,8 @@ export const hotfix: WorkflowDef = {
 /**
  * A workflow of eighteen states (S21-07): thirteen on the nominal path, five beside it (scoping redone,
  * answers to the review, CI fix, human intervention, abandonment). It is the size at which the old
- * map no longer fitted: it must read without zooming.
+ * map no longer fitted: it must read without zooming. Its deployments are the release train's, as in a version
+ * published before the train was removed (ADR 0302): a stored map still draws them.
  */
 const LONG_STATES: [string, string, string][] = [
   ["inbox", "To triage", "agent"],
@@ -3270,7 +3207,7 @@ actions.push({
   journal: [],
 });
 
-/** What Billing API's workflows require: software, so a repository, a CI, a train. */
+/** What Billing API's workflows require: software, so a repository and a CI. */
 export const projectRequirements: ProjectRequirement[] = [
   {
     capability: "tracker",
@@ -3367,15 +3304,15 @@ const mockReadiness = (slug: string): ProjectReadiness => {
     { id: "connector-tracker", section: "connections", title: "Work tracker", state: "done", detail: "github-issues, connected.", fix: { by: "project_owner" } },
     { id: "connector-scm", section: "connections", title: "Source code", state: "done", detail: "github, connected.", fix: { by: "project_owner" } },
     { id: "connector-cd", section: "connections", title: "Deployment (CD)", state: "check", detail: "demo is a stand-in: nothing real is deployed.", fix: { href: `${settings}#connections`, by: "project_owner" } },
+    { id: "gitops-provider", section: "connections", title: "Argo CD connected", state: "todo", detail: "`advanced` deploys with Argo CD and this project reaches no such connector: an organisation administrator installs the plugin `gitops-argocd` and makes its connector available here.", fix: { href: "/library/plugins/gitops-argocd", by: "org_admin" } },
     { id: "connector-runtime", section: "connections", title: "Agent runtime", state: "done", detail: "Provided by the platform: agent_sandbox.", fix: { by: "platform_operator" } },
     { id: "backend", section: "agents", title: "Agent backend", state: "done", detail: `${config.agent?.default_backend ?? "claude-code"} is run by this deployment.`, fix: { by: "project_owner" } },
     { id: "budgets", section: "guardrails", title: "Budgets", state: "check", detail: "No daily project budget in the policy.", fix: { href: `${settings}#guardrails`, by: "project_owner" } },
-    { id: "people-release-captain", section: "people", title: "A release captain", state: "todo", detail: "The release train has no approver member.", fix: { href: `/p/${bare}/members`, by: "project_owner" } },
     config.notify?.destinations?.length
       ? { id: "notifications", section: "notifications", title: "Notifications", state: "done", detail: `Announcements go to ${config.notify.destinations.map((d) => d.name).join(", ")}.`, fix: { by: "project_owner" } }
       : config.notify?.slack_channel
       ? { id: "notifications", section: "notifications", title: "Notifications", state: "done", detail: `Announcements go to ${config.notify.slack_channel}.`, fix: { by: "project_owner" } }
-      : { id: "notifications", section: "notifications", title: "Notifications", state: "todo", detail: "The release train announces itself, and no Slack channel is set.", fix: { href: `${settings}#notifications`, by: "project_owner" } },
+      : { id: "notifications", section: "notifications", title: "Notifications", state: "check", detail: "Findings and memory reviews announce themselves, and no Slack channel is set.", fix: { href: `${settings}#notifications`, by: "project_owner" } },
     { id: "tools", section: "tools", title: "Tools", state: "done", detail: "No catalogue tool opened.", fix: { by: "project_owner" } },
     { id: "first-item", section: "general", title: "A first request", state: "check", detail: "File one to see the workflow run end to end.", fix: { href: `/p/${bare}/board`, by: "project_owner" } },
   ];
@@ -3388,7 +3325,6 @@ const mockReadiness = (slug: string): ProjectReadiness => {
 const devRequirements: ProjectRequirement[] = [
   { capability: "tracker", reasons: ["default-simple: work items live in a tracker"], connector: devConnectors[0] as unknown as ConnectorDto, default_type: null },
   { capability: "scm", reasons: ["default-simple: the guarantee scope_respected on t-implement", "hotfix: the agent dev opens a pull request"], connector: devConnectors[1] as unknown as ConnectorDto, default_type: null },
-  { capability: "cd", reasons: ["hotfix: the release train deploys to prod"], connector: devConnectors[2] as unknown as ConnectorDto, default_type: null },
   { capability: "runtime", reasons: ["default-simple: the agent dev runs somewhere"], connector: null, default_type: "agent_sandbox" },
   { capability: "gateway", reasons: ["default-simple: the agent dev calls models"], connector: null, default_type: "litellm" },
 ];
@@ -3880,11 +3816,8 @@ let mockPolicyYaml = [
   "budgets:",
   "  per_ticket_usd: 25",
   "delivery:",
-  "  release_train:",
-  "    prod:",
-  "      mode: train",
-  "    staging:",
-  "      mode: train",
+  "  scope:",
+  "    max_diff_files: 60",
   "sandbox:",
   "  network:",
   "    allow_domains:",
@@ -5992,13 +5925,12 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
         name: "solo",
         version: 1,
         yaml: mockPolicyYaml,
-        // the trains page lists these environments (S26-05)
         json: {
           apiVersion: "tranibor/v1",
           kind: "Policy",
           metadata: { name: "solo", version: 1 },
           budgets: { per_ticket_usd: 25 },
-          delivery: { release_train: { prod: { mode: "train" }, staging: { mode: "train" } } },
+          delivery: { scope: { max_diff_files: 60 } },
           permissions: MOCK_PROJECT_PERMISSIONS,
         },
         is_active: true,
@@ -6028,9 +5960,6 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       },
     ],
     [/^\/projects\/[^/]+\/findings$/, findings],
-    [/^\/projects\/[^/]+\/releases$/, releases],
-    [/^\/projects\/[^/]+\/trains\/prod$/, trains.prod],
-    [/^\/projects\/[^/]+\/trains\/staging$/, trains.staging],
     [/^\/projects\/[^/]+\/costs$/, costs],
     [/^\/projects\/[^/]+\/metrics\/dora$/, dora],
     [/^\/projects\/[^/]+\/metrics\/cross-backend$/, crossBackend],

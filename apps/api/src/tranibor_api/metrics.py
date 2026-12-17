@@ -40,7 +40,6 @@ from .logging import get_logger
 from .metric_series import (  # noqa: F401 - the names `metrics` has always exposed
     _SERIES,
     NAMES,
-    PLUGIN_SERIES,
     declare_series,
     emitted_names,
     forget_series,

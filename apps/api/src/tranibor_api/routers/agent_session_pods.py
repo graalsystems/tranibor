@@ -51,11 +51,20 @@ from ..schemas.agent_sessions import (
     AgentSessionTurnResult,
 )
 from ..security import verify_run_token
+from ..services import lent_turns
 from ..services.agent_hosted_sessions import POLL_S, answer_turn, next_turn, session_run_id
 from ..services.agent_session_sockets import record_out, socket_frames, write
-from ..services.conversation_placement import on_a_runner
 from ..services.conversation_toolset import TurnToolset
-from ..services.runner_turns import book_result, record_deltas, turn_input
+from ..services.runner_turns import (
+    PENDING,
+    account_of,
+    book_result,
+    by_a_runner,
+    guard_of,
+    record_deltas,
+    shown_call,
+    turn_input,
+)
 
 router = APIRouter(tags=["internal"], prefix="/internal")
 
@@ -122,8 +131,8 @@ def _check_turn_lease(record: AgentSessionRecord, number: int) -> None:
     """The turn token's three conditions on the row as it is now: placed on a runner, `number` is the
     current turn, its lease is live."""
     lease = aware(record.turn_lease_until)
-    if not on_a_runner(record):
-        raise lease_lost(record, "it is not placed on a personal runner")
+    if not by_a_runner(record):
+        raise lease_lost(record, "no runner serves it")
     if number != record.turns:
         raise lease_lost(record, f"its turn is {record.turns}, not {number}")
     if lease is None or lease <= utcnow():
@@ -183,7 +192,9 @@ async def _toolset(session: AsyncSession, record: AgentSessionRecord, project: P
     from ..services.conversation_toolset import turn_toolset
 
     spec = await _spec(session, record, project)
-    return await turn_toolset(session, record, spec, project, list(record.messages or []))
+    # Every tool the discussion reaches, for a CLI that loads the ones it uses (ADR 0307 §4).
+    every = _on_an_account(record)
+    return await turn_toolset(session, record, spec, project, list(record.messages or []), by_index=every)
 
 
 @router.get("/agent-sessions/{id}/input", operation_id="getAgentSessionInput")
@@ -244,7 +255,15 @@ async def _read_runner_turn(
 
     project = await _project(session, record)
     cap = PolicyEngine(await effective_policy(session, project.id)).max_tool_calls_per_run()
-    return await turn_input(session, record, number, cap=cap)
+    turn = await turn_input(session, record, number, cap=cap)
+    if not _on_an_account(record):
+        return turn
+    return await lent_turns.told(session, record, project, await _spec(session, record, project), turn)
+
+
+def _on_an_account(record: AgentSessionRecord) -> bool:
+    """Whether the turn being served is answered on its person's lent AI account (ADR 0307)."""
+    return account_of((record.context or {}).get(PENDING)) is not None
 
 
 def _own_turn(turn_id: str, authorization: str | None) -> int | None:
@@ -364,7 +383,7 @@ async def list_session_tools(id: str, session: Db, record: ToolsCaller) -> Agent
     """The read tools the agent's `mcp_servers` grant in the project, as MCP announces them."""
     project = await _project(session, record)
     toolset = await _toolset(session, record, project)
-    return AgentSessionTools(tools=toolset.announcements())
+    return AgentSessionTools(tools=guard_of(record).document(toolset.announcements()))
 
 
 @router.post(
@@ -394,16 +413,25 @@ async def call_tool(
     # of its own under the token's scope (`answer_session_tool`).
     allow_release_during_calls(session)
     turn = _turn_of(authorization)
-    answer = await toolset.answer(
-        session,
-        record,
-        project,
-        name,
-        body.arguments,
-        still_speaks=None if turn is None else _turn_still_speaks(record, turn),
+
+    async def answered() -> Any:
+        return await toolset.answer(
+            session,
+            record,
+            project,
+            name,
+            body.arguments,
+            still_speaks=None if turn is None else _turn_still_speaks(record, turn),
+        )
+
+    guard = guard_of(record)
+    answer = (
+        await answered()
+        if turn is None
+        else await shown_call(session, record, turn, toolset, name, body.arguments, answered)
     )
     return AgentSessionToolAnswer(
-        text=answer.text,
+        text=guard.text(answer.text),
         status_code=answer.status_code,
         remaining=answer.remaining,
         suspicions=answer.suspicions,

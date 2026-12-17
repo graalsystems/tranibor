@@ -13,7 +13,7 @@ export interface ProprietesDeConfirmation {
   /** The label of the button that runs it: the verb, not "OK". */
   confirmer: string;
   ton?: Ton;
-  /** A reason to type (abandoning a train); `requise` forbids running without it. */
+  /** A reason to type (stopping a work item); `requise` forbids running without it. */
   reason?: {
     label: string;
     required?: boolean;
@@ -31,7 +31,7 @@ export interface ProprietesDeConfirmation {
 /**
  * The confirmation of a gesture that cannot be undone, in the page, next to the button (S23-07). Before,
  * revoking a token, stopping a ticket or approving a production release left at the first click,
- * without a word if the API refused; the trains went through `confirm()` and `prompt()`, which block
+ * without a word if the API refused; the pages went through `confirm()` and `prompt()`, which block
  * the tab and cannot be styled. The focus goes to the first field, Escape cancels and hands back control.
  */
 export function Confirmation({

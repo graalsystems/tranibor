@@ -26,7 +26,7 @@ organisations must assume **a member of one will try to read another**.
 | spending without limit | one virtual key per run with a hard cap, a budget per ticket, tool calls in the same ledger | ADR 0004, ADR 0014 |
 | a connector reaching a project that did not ask for it | an organisation connector is `all_projects` or `selected_projects`; a selected one reaches only the projects an owner or an administrator enabled, enforced in the broker, in the project policy behind governed actions and in the project's operations list (ADR 0074) | `services/catalogue_rights.py`, `apps/api/tests/test_connector_enablement.py` |
 | a connector's tools used by a person outside its groups, or a connector reconfigured by one | `org_connectors.user_groups` offers a connector's tools only to a run acting for a member of one of its groups or to a member's discussion (Ask's reach included), and to nobody when no person is behind the run (fail closed); `manager_groups` lets its members configure THAT connector only, while availability, both lists, egress, deletion, operation policies and `env:` keys stay the organisation administrator's; every list change is audited as `org.connector.groups` (ADR 0279) | `services/broker.py`, `services/connector_persons.py`, `services/org_connector_access.py`, `apps/api/tests/test_connector_groups.py` |
-| touching production | `prod.requires_train` in the DSL (an action with a written `approval`, or the release train), Argo windows, GitHub Environment | ADR 0006, ADR 0302 |
+| touching production | `prod.requires_train` in the DSL (an action with a written `approval`), Argo windows, GitHub Environment | ADR 0006, ADR 0302 |
 | changing what an agent does | an agent has a scope — common, organisation, project or personal — and one server-side function decides who may publish, suspend or pin it, with the reason for every refusal: common and organisation agents are an `org_admin`'s, a project's agent its `project_owner`'s, a personal agent its owner's (and an `org_admin`'s); an agent you may not see is a 404; a personal agent or another project's agent can neither be pinned nor named in a workflow nor run in one (ADR 0061) | `services/agent_governance.py`, `routers/agents/`, `services/agents.py`, `apps/api/tests/test_agent_governance_matrix.py` |
 | changing its own configuration | the run directory `.tranibor/**` (and its former name `.choregos/**`, until 0.32.0) refused for writing (except `result.json` and `outputs/`) | `guardrails.py` |
 | the platform calling a host nobody opened | an **organisation egress allowlist** (`org_egress_rules`), decided in the console by the organisation's administrator and enforced by the platform's own outbound clients on every request, redirects included, **failing closed** when a call has no policy in context; a deployment **ceiling** per pod family refuses, before sending, a host the cluster's network does not open; every governed "add" opens its host first (ADR 0066) | `tranibor_core/egress.py`, `tranibor_adapters/http/egress.py`, `services/egress.py`, `routers/egress.py` |
@@ -1782,13 +1782,23 @@ start of a run of that person's, the executors. What holds the token, and what d
   instance, the organisation or the person's space denies, and `POST /internal/account-checks/{id}`, which takes a
   verdict and the plan's windows, once, while the check is the account's. No run's route answers it. The CLI gets one
   fixed sentence and no tool; what the model said is neither posted nor logged. It is audited (`subscription.checked`).
+- **A turn in Ask is its person's, and masked by the platform** ([ADR 0307](adr/0307-ask-answers-a-person-on-the-ai-account-they-lent.md)).
+  Off until the person ticks it, and only for their own discussions. The turn's pod speaks as `turn-{conversation}-{n}`, on
+  the routes of a turn on a person's machine: its network (the vendor's hosts, less what is denied), its input, its tools,
+  its words and its result, while that turn runs. The worker reads the token for that pod alone; it is in no payload, row
+  or log. No gateway sees these calls, so the API runs the gateway's own detectors (`tranibor_core.text_guard`) on the
+  instructions, the history, the message and each tool's answer, where the project's policy masks; a lost setting masks
+  secrets. A policy that refuses personal data (`content.pii: block`) keeps the discussion on the gateway. The CLI has no
+  tool but the platform's, which answer with the person's own rights.
 - **Then the runner's own rules.** With `TRANIBOR_RUN_PLACE=platform` the runner does what it does at an
   outpost (the bullets of the section above): no gateway variable, the token by name to the vendor's CLI and
   to nothing else, everything it sends scrubbed by the exact value.
 
 Test: `apps/api/tests/test_lent_subscriptions.py`; its use, `apps/api/tests/test_lent_subscription_usage.py` and
 `packages/runner/tests/test_subscription_usage_journal.py`; a check, `apps/api/tests/test_lent_account_checks.py`,
-`apps/orchestrator/tests/test_account_check.py` and `packages/runner/tests/test_check_subscription.py`; the page's card,
+`apps/orchestrator/tests/test_account_check.py` and `packages/runner/tests/test_check_subscription.py`; a turn in Ask,
+`packages/core/tests/test_text_guard.py`, `apps/api/tests/test_ask_on_a_lent_account.py`,
+`apps/orchestrator/tests/test_lent_turn.py` and `packages/runner/tests/test_serve_turn_on_the_platform.py`; the page's card,
 `apps/web/tests/my-lent-subscription.test.tsx`; the administrator's, `apps/web/tests/org-personal-ai-accounts.test.tsx`;
 the table's row-level security, `apps/api/tests/test_rls_postgres.py`; the run's side,
 `packages/core/tests/test_placement_lent.py`, `apps/orchestrator/tests/test_lent_subscription_runs.py`,
@@ -1854,7 +1864,7 @@ What it does **not** protect, and is said so:
   their next task: terminate them first. Deleting an organisation deletes its key rows (cascade).
 - **Which workflows carry an organisation**: every start that knows its organisation is scoped (the
   interpreter, actions, trials, provisioning, run cancellations, hosted builds, session pods, knowledge syncs
-  and distillations, catch-up and memory loops, findings triage, the release train, child interpreters started
+  and distillations, catch-up and memory loops, findings triage, child interpreters started
   by an activity), guarded by `tests/architecture/test_workflow_starts_are_organisation_scoped.py`. A child
   started from workflow code (`FindingsTriage`'s interpreters) cannot be, and starts under the master key.
 - Workflow ids (which carry a ticket's key, never its text), search attributes, type and queue names,

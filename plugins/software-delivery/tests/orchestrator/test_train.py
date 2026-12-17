@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from tranibor_testkit.orchestrator import Fixture, project_notices
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("train_policy")]
 
 #: When the train's window check believes it is: a Sunday night, when the fixture's prod cron
 #: (`0 10,14,17 * * 1-4`, the `solo` preset's) is never due.

@@ -1,4 +1,4 @@
-"""A waiting state may declare several human transitions, and the engine offers them all (#2110, ADR 0307)."""
+"""A waiting state may declare several human transitions, and the engine offers them all (#2110, ADR 0309)."""
 
 from __future__ import annotations
 

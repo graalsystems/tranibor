@@ -11,7 +11,7 @@ Read-only BY CONSTRUCTION, twice:
 
 A policy change is never applied here: `propose_network_policy` (S33-09) offers it as a pull
 request to the GitOps repository — a governed action a person approves —, and Argo CD applies what
-the release train merged (ADR 0006, ADR 0009).
+was merged (ADR 0006, ADR 0009).
 """
 
 from __future__ import annotations
@@ -71,7 +71,7 @@ CILIUM_WRITE_OPERATIONS: tuple[OperationSpec, ...] = (
         "propose_network_policy",
         "write",
         "proposes a CiliumNetworkPolicy (or clusterwide) as a pull request to the GitOps repository; the "
-        "release train applies it once merged — nothing is applied to the cluster",
+        "GitOps controller applies it once merged — nothing is applied to the cluster",
         {
             "type": "object",
             "properties": {

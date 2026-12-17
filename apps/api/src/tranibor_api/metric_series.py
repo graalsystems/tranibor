@@ -58,15 +58,6 @@ CURRENT_NAMES = frozenset(
 #: The inventory: what `/metrics` can produce, the former twins included. The dashboards test refers to it.
 NAMES = CURRENT_NAMES | {twin for name in CURRENT_NAMES if (twin := former_name(name))}
 
-#: The series a plugin's extension emits, by name, and the plugin (ADR 0181, round D): what the core can
-#: say of a series a dashboard cites when the extension is not installed, as `gates.PLUGIN_GATES` does for
-#: gates. The release train's three are the `software-delivery` plugin's.
-PLUGIN_SERIES = {
-    name: "software-delivery"
-    for current in ("tranibor_releases_total", "tranibor_train_frozen", "tranibor_train_status")
-    for name in (current, former_name(current) or current)
-}
-
 #: (plugin, names, refresh): what extensions declared through `declare_series`.
 _SERIES: list[tuple[str, frozenset[str], Any]] = []
 
@@ -104,7 +95,6 @@ __all__ = [
     "CURRENT_NAMES",
     "FORMER_PREFIX",
     "NAMES",
-    "PLUGIN_SERIES",
     "PREFIX",
     "declare_series",
     "emitted_names",

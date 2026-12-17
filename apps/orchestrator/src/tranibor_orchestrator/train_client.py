@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Sending signals to Temporal workflows from an activity (findings, memory; the `software-delivery`
-plugin's train goes through `signal_workflow` since round D of ADR 0181).
+"""Sending signals to Temporal workflows from an activity (findings, memory). The module
+keeps the name of the release train it first served (removed by ADR 0302).
 
 In fakes mode, the signals are queued in memory: the demo and the tests work without a Temporal
 server, and the content of the signals stays checkable.

@@ -1012,13 +1012,6 @@ routes that match either name (`alertname=~"(Tranibor|Tranibor)…"`).
   labels: { severity: warning }
   annotations:
     summary: "A project's daily budget is more than 80 % consumed"
-- alert: ChoregosTrainFrozen
-  expr: tranibor_train_frozen == 1
-  for: 2h
-  labels: { severity: warning }
-  annotations:
-    summary: "A release train has been frozen for 2 hours"
-    runbook_url: "https://github.com/graalsystems/tranibor/blob/main/docs/runbooks/train-frozen.md"
 {{- end }}
 
 {{/*

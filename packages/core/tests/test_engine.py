@@ -177,17 +177,12 @@ def test_after_human_approval_and_rejection(simple: WorkflowEngine) -> None:
     assert simple.after_human(t, approved=False).next_state == "refining"
 
 
-def test_after_carrier_is_after_train(simple: WorkflowEngine) -> None:
-    """Generic since round D of ADR 0181: a transition a carrier took (`via:`); the former name stays."""
-    assert WorkflowEngine.after_train is WorkflowEngine.after_carrier
-
-
-def test_after_train() -> None:
+def test_after_the_train_a_stored_version_boarded() -> None:
     engine = WorkflowEngine(parse_workflow(CARRIED, strict=False)[0])
     t = engine.select_transition("merged")
     assert engine.actor_kind(t) == "train"
-    assert engine.after_train(t, ok=True).next_state == "live"
-    rollback = engine.after_train(t, ok=False)
+    assert engine.after_carrier(t, ok=True).next_state == "live"
+    rollback = engine.after_carrier(t, ok=False)
     assert rollback.escalated and rollback.next_state == "needs_human"
 
 

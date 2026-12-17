@@ -10,7 +10,6 @@ removed in 0.24.0 (S45-49).
 
 | Runbook | When |
 | :-- | :-- |
-| `train-frozen.md` | a train is frozen and nothing departs |
 | `api-5xx.md` | the API returns 5xx |
 | `postgres-restore.md` | data loss, PITR restore — the only one played on a cluster so far |
 | `ecphoria-quorum.md` | a clustered Ecphoria (the operator's, not the chart's single replica) lost its Raft quorum |

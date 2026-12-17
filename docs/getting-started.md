@@ -238,7 +238,7 @@ And a **scaffolding PR** on your repository:
 | :-- | :-- |
 | `AGENTS.md` | the test, lint and type-check commands of *your* project |
 | `.tranibor/workflow.yaml` | state labels must match your board; keep the gates |
-| `.tranibor/policy.yaml` | budgets, allowed scope, sandbox, train rules (who approves a ticket is in the workflow) |
+| `.tranibor/policy.yaml` | budgets, allowed scope, sandbox (who approves a ticket is in the workflow) |
 | `tekton/pipeline.yaml` | the project's CI |
 | `deploy/kustomization.yaml` | the deployment target |
 | `.github/PULL_REQUEST_TEMPLATE.md`, `CODEOWNERS` | review |

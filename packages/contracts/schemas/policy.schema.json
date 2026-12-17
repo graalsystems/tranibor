@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://tranibor.dev/schemas/policy.schema.json",
   "title": "Policy",
-  "description": "A project's policy: budgets, approvals, attempts, scope, sandbox, findings, release train.",
+  "description": "A project's policy: budgets, approvals, attempts, scope, sandbox, findings.",
   "type": "object",
   "required": ["apiVersion", "kind", "metadata"],
   "additionalProperties": false,
@@ -439,7 +439,7 @@
     },
     "delivery": {
       "x-plugin": "software-delivery",
-      "description": "The software-delivery plugin's section (ADR 0181 C2): the bounds on a diff, the approval of a merge and the release trains (configuration per environment, docs/plan/05 §5.2).",
+      "description": "The software-delivery plugin's section (ADR 0181 C2): the bounds on a diff and the approval of a merge.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -465,12 +465,6 @@
                 }
               ]
             }
-          }
-        },
-        "release_train": {
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "#/$defs/trainEnv"
           }
         }
       }
@@ -516,68 +510,6 @@
         "sizes": { "type": "array", "items": { "type": "string", "enum": ["S", "M", "L", "XL"] } },
         "risks": { "type": "array", "items": { "type": "string", "enum": ["low", "medium", "high", "critical"] } },
         "timeout_hours": { "type": "integer", "minimum": 1 }
-      }
-    },
-    "trainEnv": {
-      "x-plugin": "software-delivery",
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "mode": { "type": "string", "enum": ["auto_sync", "train"], "default": "train" },
-        "schedule": { "type": "string", "description": "Cron (5 fields), in the project's time zone." },
-        "timezone": { "type": "string", "default": "Europe/Paris" },
-        "windows": { "type": "array", "items": { "type": "string" },
-          "description": "Allowed windows, e.g. 'Mon-Thu 09:00-18:00'." },
-        "batch_min": { "type": "integer", "minimum": 1, "default": 1 },
-        "batch_max": { "type": "integer", "minimum": 1, "default": 8 },
-        "soak_minutes": { "type": "integer", "minimum": 0, "default": 10 },
-        "approval": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "group": { "type": "string" },
-            "required": { "type": "boolean", "default": false },
-            "timeout_hours": { "type": "integer", "minimum": 1, "default": 4 }
-          }
-        },
-        "canary": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "steps": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 100 } },
-            "analysis": { "type": "string" },
-            "step_minutes": { "type": "array", "items": { "type": "integer", "minimum": 0 } }
-          }
-        },
-        "express_lane": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "label": { "type": "string", "default": "hotfix" },
-            "soak_minutes": { "type": "integer", "minimum": 0, "default": 5 },
-            "skip_schedule": { "type": "boolean", "default": true },
-            "approval": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "group": { "type": "string" },
-                "required": { "type": "boolean", "default": true },
-                "timeout_hours": { "type": "integer", "minimum": 1, "default": 4 }
-              }
-            }
-          }
-        },
-        "freeze": { "type": "boolean", "default": false },
-        "auto_rollback": { "type": "boolean", "default": true },
-        "freeze_on_rollback": { "type": "boolean", "default": true },
-        "terraform": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "via": { "type": "string", "enum": ["atlantis", "none"], "default": "none" },
-            "apply_requires_approval": { "type": "boolean", "default": true }
-          }
-        }
       }
     }
   }

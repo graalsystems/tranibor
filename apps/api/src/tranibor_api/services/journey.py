@@ -250,8 +250,9 @@ async def journey(session: AsyncSession, item: WorkItem) -> WorkItemJourney:
             )
         )
 
-    # The train: a release that carries the work item is the step of the `via: release_train`
-    # transition towards its environment. Filed by project; only those that name it are kept.
+    # A past release train (removed by ADR 0302): a release that carries the work item is the step of the
+    # `via: release_train` transition towards its environment. Filed by project; only those that name it
+    # are kept. A release its train never ended keeps the last status it wrote.
     trains = {t.train.env: t.key for t in wf.transitions if t.via == "release_train" and t.train}
     if trains:
         releases = (

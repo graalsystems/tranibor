@@ -720,7 +720,7 @@ async def test_the_buyer_may_close_the_consultation_without_an_award(
         await _state(client, item["id"], "awaiting_buyer", "the memo reaches the buyer")
         await login(client, BUYER)
         request = await _request(client, item["id"])
-        # The request offers both of the state's human transitions, each with its form (#2110, ADR 0307).
+        # The request offers both of the state's human transitions, each with its form (#2110, ADR 0309).
         offered = [choice["transition_id"] for choice in request["payload"]["choices"]]
         assert offered == ["t-award-buyer", "t-no-award-buyer"]
         closed = await client.post(

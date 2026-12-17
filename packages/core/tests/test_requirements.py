@@ -3,9 +3,9 @@
 The product review: the settings of an HR project showed `scm`, `ci`, `cd`. A project only has to
 connect what its workflows read; each requirement says why.
 
-What a guarantee, a step effect or a carrier requires is what its extension declares when it registers it:
+What a guarantee or a step effect requires is what its extension declares when it registers it:
 the core's mechanism runs here on a stand-in plugin's (`stand_ins`), the same with or without the plugins'
-extensions. What the `software-delivery` plugin's own gates, effects and train require, and so its
+extensions. What the `software-delivery` plugin's own gates and effects require, and so its
 delivery templates, is pinned in `plugins/software-delivery/tests/core/test_requirements.py` (S83-05n).
 """
 
@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from tranibor_core import carriers, gates, parse_workflow, step_effects
+from tranibor_core import gates, parse_workflow, step_effects
 from tranibor_core.dsl import template_yaml
 from tranibor_core.dsl.requirements import requirements
 from tranibor_core.gates import GateContext, GateOutcome, gate_needs, gate_plugin, known_gates
@@ -47,28 +47,21 @@ def _capabilities(*texts: str) -> list[str]:
 #: A stand-in plugin: what its extension registers when it loads, and removes when the test ends.
 STAND_IN = "stand-in"
 
-#: A release, on the stand-in's gate (`ledger_checked`, reads the `scm`), its step effect
-#: (`publish_notes`, through the `scm`) and the train that carries it to production (needs a `cd`).
+#: A release, on the stand-in's gate (`ledger_checked`, reads the `scm`) and its step effect
+#: (`publish_notes`, through the `scm`).
 RELEASE = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: release, version: 1 }
 actors:
   writer: { type: agent, role: plan, model: "profile:standard" }
   desk: { type: system }
-  captain: { type: human, group: release-captains, sla_hours: 4 }
 states:
   todo: { display: To do, kind: wait }
   written: { display: Written }
-  published: { display: Published }
-  live: { display: Live, production: true, terminal: true }
+  published: { display: Published, terminal: true }
 transitions:
   - { id: t-write, from: todo, to: written, by: writer, outputs: [notes], gates: [outputs_present] }
   - { id: t-publish, from: written, to: published, by: desk, does: publish_notes }
-  - id: t-ship
-    from: published
-    to: live
-    via: release_train
-    train: { env: prod, approval: captain }
 """
 
 
@@ -78,10 +71,7 @@ async def _publish(request: StepEffectRequest) -> Mapping[str, Any]:
 
 @pytest.fixture
 def stand_ins() -> Iterator[None]:
-    """The stand-in's gate, step effect and carrier. The DSL knows one carrier, `release_train`: the
-    stand-in declares it in place of whoever did (the `software-delivery` extension, when installed), which
-    is put back after."""
-    declared, needs = dict(carriers._CARRIERS), dict(carriers._NEEDS)
+    """The stand-in's gate and step effect."""
 
     @gates.gate("ledger_checked", needs=("scm",), plugin=STAND_IN)
     def _ledger_checked(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
@@ -95,17 +85,11 @@ def stand_ins() -> Iterator[None]:
         execute=_publish,
         needs=("scm",),
     )
-    carriers._CARRIERS.pop("release_train", None)
-    carriers.declare_carrier("release_train", plugin=STAND_IN, needs=("cd",))
     try:
         yield
     finally:
         gates.forget(STAND_IN)
         step_effects.forget(STAND_IN)
-        carriers._CARRIERS.clear()
-        carriers._CARRIERS.update(declared)
-        carriers._NEEDS.clear()
-        carriers._NEEDS.update(needs)
 
 
 def test_the_default_request_workflow_needs_no_repository_ci_or_cd() -> None:
@@ -113,7 +97,7 @@ def test_the_default_request_workflow_needs_no_repository_ci_or_cd() -> None:
     assert _capabilities(template_yaml("default-request")) == ["tracker", "runtime", "gateway"]
 
 
-def test_an_hr_process_requires_neither_a_repository_nor_a_ci_nor_a_train() -> None:
+def test_an_hr_process_requires_neither_a_repository_nor_a_ci_nor_a_cd() -> None:
     assert _capabilities(ARRIVAL) == ["tracker", "runtime", "gateway"]
     assert _capabilities(STAFFING.read_text(encoding="utf-8")) == ["tracker", "runtime", "gateway"]
 
@@ -144,21 +128,15 @@ def test_each_core_guarantee_knows_what_it_reads() -> None:
 
 
 def test_what_the_platform_does_is_required_by_the_effect_not_by_the_name(stand_ins: None) -> None:
-    """#175: a renamed state keeps what it requires, because the effect is written (`does`, `production`)."""
+    """#175: a renamed state keeps what it requires, because the effect is written (`does`)."""
     from tranibor_core.dsl.edition import edit
 
-    text = edit(
-        RELEASE,
-        [
-            {"op": "rename_state", "from": "published", "to": "announced"},
-            {"op": "rename_state", "from": "live", "to": "in_service"},
-        ],
-    ).yaml
-    workflow, report = parse_workflow(text, strict=False, stored=True)
+    text = edit(RELEASE, [{"op": "rename_state", "from": "published", "to": "announced"}]).yaml
+    workflow, report = parse_workflow(text, strict=False)
     assert report.valid, [i.format() for i in report.errors]
     reasons = {e.capability: " ".join(e.reasons) for e in requirements([workflow])}
     assert "t-publish publishes the notes" in reasons["scm"]
-    assert "in_service is production" in reasons["cd"]
+    assert "cd" not in reasons, "nothing of a workflow requires a continuous delivery connector any more"
 
 
 def test_the_architect_of_a_study_writes_in_the_repository() -> None:

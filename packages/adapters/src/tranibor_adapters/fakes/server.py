@@ -10,7 +10,7 @@ no framework — that `uvicorn` serves: `python -m tranibor_adapters.fakes.serve
 - `/{mdm,shipping,access_control,supplier,fournisseur}/mcp`: each fake as an MCP server
   (`mcp_server`), which a `demo` connector that carries a `url` reaches, or an `mcp` connector, and the
   desks the installed extensions declare (`hr.declare_demo_desk`): the `software-delivery` plugin's `cd`
-  is the environment that the train of a demo project promotes (S21-24);
+  is the environment of a demo project (S21-24);
 - `/graph/v1.0/…` and `/login/{tenant}/oauth2/v2.0/token`: the fake Microsoft Graph, which an
   `entra` connector whose `graph_url` and `login_url` point at this service reaches;
 - `/healthz`.
@@ -42,7 +42,7 @@ class DemoApplication:
         self.fakes: dict[str, BusinessFake] = {family: cls() for family, cls in FAKES_BY_FAMILY.items()}
         # `fournisseur` is the path a tenant configured before S39-11: a tenant name, kept.
         self.fakes["fournisseur"] = FakeSupplier()  # lang: fr-ok
-        # What the installed extensions serve: the environment a demo project's train promotes (S21-24).
+        # What the installed extensions serve: the environment of a demo project (S21-24).
         self.fakes.update({path: cls() for path, cls in extension_desks().items()})
         self.servers: dict[str, FakeMcpServer] = {
             name: mcp_server(fake, token=token) for name, fake in self.fakes.items()
