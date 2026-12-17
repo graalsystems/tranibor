@@ -73,6 +73,14 @@ def write(blocks: list[Block], title: str, accent: str, template: bytes | None =
     document.core_properties.author = ""
     document.core_properties.last_modified_by = ""
     document.core_properties.comments = ""
+    add_blocks(document, blocks)
+    out = io.BytesIO()
+    document.save(out)
+    return out.getvalue()
+
+
+def add_blocks(document: Any, blocks: list[Block]) -> None:
+    """The blocks, at the end of the document (a report's text is written by the same hand, S97-07)."""
     for block in blocks:
         if block.kind == "heading":
             style = _styled(document, f"Heading {block.level}")
@@ -89,9 +97,6 @@ def write(blocks: list[Block], title: str, accent: str, template: bytes | None =
             _table(document, block)
         else:
             _write(document.add_paragraph(), block.runs)
-    out = io.BytesIO()
-    document.save(out)
-    return out.getvalue()
 
 
 def _table(document: Any, block: Block) -> None:

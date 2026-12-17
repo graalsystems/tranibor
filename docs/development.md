@@ -1001,6 +1001,38 @@ The nature picks the answer: `forbidden` → 403, `conflict` → 409, `reauth` �
 `/api/v1/auth/login?reauth=1`. A check can only refuse more than the core; an exception other
 than `GestureRefused` propagates. `apps/api/tests/test_gesture_checks.py` proves the three routes.
 
+## Exporting a report to Office files
+
+A report (ADR 0309 §2, `report.schema.json`) is exported by
+`tranibor_api.documents.report.export_report(report, "pptx" | "docx" | "xlsx", accent=..., template=None,
+load_rows=None)`, or in a child process by `await export_report_in_child(report, format, accent=...,
+timeout_s=..., template=None, files=None)`, where `files` are the rows of the datasets kept in a file of the run,
+read by the caller. Both check and resolve the report first (`tranibor_core.report.resolve_report`), so every
+figure is the one the page draws, and refuse a report that does not check with `DocumentError`, the check's
+sentences, and no file. `template` is the organisation's `.pptx` or `.docx`, as for a Markdown export.
+
+- **pptx**: a slide per section, a section being a heading of level 1 or 2 and the blocks up to the next one (a
+  level-3 heading stays inside), in both layouts; what comes before the first heading is a slide titled by the
+  report. A section that does not fit goes on with the next slide, titled `(2)`: a table or a timeline is cut
+  between rows (the header said again, the total row on the last part), a text between paragraphs, and a chart
+  shrinks to two thirds of its height before it moves; more than 60 slides is refused. Figures are a row of
+  boxes. Charts are native PowerPoint charts whose data is the resolved values, editable in PowerPoint: `bar` is
+  clustered columns, `line` a line with markers, `area` an area, `stacked` stacked columns, `doughnut` a
+  doughnut, `scatter` an XY scatter; `show_table` adds the table of values under the chart. Tables are native,
+  the header in the accent and the total row in bold. A callout is a tinted box, a timeline a dated list beside a
+  line, columns sit side by side, a divider is a thin rule. In a template, its theme colours the charts.
+- **docx**: headings, the Markdown of a text block, figures as a small table (labels above values), a chart as
+  the table of its values (python-docx writes no native chart: the deck and the workbook carry the chart), tables
+  with their total row, a callout as a shaded box, columns one after another.
+- **xlsx**: a first sheet, `Report`, of the stated parameters and every figure as a value with its number format
+  (a percent is a fraction formatted `0.0%`), then one sheet per dataset, computed columns included: numbers as
+  numbers, dates as dates, booleans as booleans, the unit in each header. No cell holds a formula (ADR 0293 §3);
+  a text that starts with `=` stays text.
+
+A value is written `121,450 EUR`, `30.6 %`, `−45 kEUR`, rounded half up, a null as `—`. No route calls these
+functions yet: an artifact's export (`services/artifact_exports.py`) exports a `markdown` revision, and `report` is
+not an artifact type `write_artifact` accepts (S97-05). `apps/api/tests/test_report_export.py` proves them.
+
 ## What an extension decides of people's artifacts
 
 Beside the check `artifact.share` above, two providers (ADR 0295 §15); each is declared once, and a second
