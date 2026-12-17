@@ -45,7 +45,7 @@ from tranibor_core.decision_ledger import declared_confidences
 from tranibor_core.domain import REPOSITORIES_DOCUMENT, DiffSummary
 from tranibor_core.finding_types import refusal
 from tranibor_core.lent_choice import ORGANISATION
-from tranibor_core.placement import SUBSCRIPTION_KIND, provider_of
+from tranibor_core.placement import PLATFORM, SUBSCRIPTION_KIND, provider_of
 from tranibor_core.run_stop import stopped_by_a_person
 from tranibor_core.subscription_usage import MODEL_USAGE_EVENT, tokens_used
 from tranibor_core.temporal_connection import organisation_scope
@@ -54,7 +54,7 @@ from tranibor_core.unified_diff import unified_diff
 from ..config import get_settings
 from ..train_client import signal_findings
 from .base import console_base, db, load_work_item, project_bundle, tell_organisation, work_item_workflow
-from .placement import JOB_BACKEND
+from .placement import JOB_BACKEND, falls_back_after_an_unclaimed_offer
 from .remote import declared_cost_usd
 from .repositories import adopt
 from .run_key import release_run_key
@@ -211,7 +211,11 @@ async def book_spend(session: Any, bundle: Any, run: Run, settings: Any) -> dict
     await _tell_of_agent_alerts(session, bundle)
     # What the ticket has cost, read from the ledger — this run's line included, tool calls
     # too (S27-03): the interpreter's counter is this, not a sum it keeps in memory.
-    return {**run.tokens, **await ticket_view(session, bundle, item.id)}
+    return {
+        **run.tokens,
+        **await ticket_view(session, bundle, item.id),
+        **await _on_its_subscription(session, bundle, run),
+    }
 
 
 async def _read_back(
@@ -345,17 +349,22 @@ async def _counted_by_its_cli(session: Any, run: Run) -> dict[str, int] | None:
 
 async def _on_its_subscription(session: Any, bundle: Any, run: Run) -> dict[str, str]:
     """`credential: subscription` for a run on its work owner's own subscription, in what `collect_spend`
-    returns the interpreter, a retry's included; nothing for any other run, whose answer is unchanged.
+    returns the interpreter, a retry's included; nothing for any other run, whose answer is unchanged but
+    for `falls_back` below.
 
     A lent subscription that stopped the run is recorded on its owner's account here, and `on_stop:
     organisation` says they chose the organisation's gateway then (ADR 0303 §4): the interpreter runs the
-    stage again, which placement puts on the gateway. The run's result is on its row before its spend is
-    read (`post_result`, `_closed`)."""
-    if run.credential != RunCredential.SUBSCRIPTION.value:
-        return {}
-    said = {"credential": RunCredential.SUBSCRIPTION.value}
-    if await lent_subscriptions.note_stop(session, bundle.project.org_id, run):
-        said["on_stop"] = ORGANISATION
+    stage again, which placement puts on the gateway. `falls_back: platform` says a `preferred` run's offer
+    was withdrawn unclaimed from its work owner's runner (#2664): the stage runs again, on the platform. The
+    run's result is on its row before its spend is read (`post_result`, `_closed`)."""
+    said: dict[str, str] = {}
+    if run.credential == RunCredential.SUBSCRIPTION.value:
+        said["credential"] = RunCredential.SUBSCRIPTION.value
+        if await lent_subscriptions.note_stop(session, bundle.project.org_id, run):
+            said["on_stop"] = ORGANISATION
+    # On either credential: a run on its work owner's runner may hold the gateway's key or their subscription.
+    if await falls_back_after_an_unclaimed_offer(bundle, run, get_settings().env, session):
+        said["falls_back"] = PLATFORM
     return said
 
 

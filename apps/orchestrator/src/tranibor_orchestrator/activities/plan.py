@@ -45,3 +45,6 @@ class StagePlan:
     #: door, `{max_concurrent_calls}` for `scripts`, `None` or absent for `mcp`, still under the
     #: deployment's kill switch. Nothing else ever sets it.
     eval_cell: dict[str, Any] | None = None
+    #: The step's last run was offered to its work owner's runner under `preferred` and withdrawn unclaimed at
+    #: `prefer_wait_minutes` (#2664): this one is placed on the platform. Set by the interpreter only.
+    runner_unclaimed: bool = False

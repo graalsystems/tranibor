@@ -403,7 +403,15 @@ only ([Deployment](deployment.md#outposts-adrs-0147-0149)).
   retried wait goes on counting from its last heartbeat, which also says whether the run had left the queue:
   a run that had, found `pending` again by a retry, is not counted back into the queue. A work item whose
   history predates the marker keeps its shorter wait: its budget plus
-  90 minutes, after which the interpreter fails and the run is closed `cancelled`.
+  90 minutes, after which the interpreter fails and the run is closed `cancelled`. A `preferred` run whose
+  offer expired or was withdrawn with no machine having claimed it does not end its stage (#2664): on a
+  deployment whose executor starts runs on the platform, and under a policy that lists `gateway`,
+  `collect_spend` answers `falls_back: platform` and the interpreter runs the stage again at once, its attempt
+  given back, telling the next preparation so (`runner_unclaimed`); placement puts that run on the platform
+  (`runner_unclaimed` in its `placement.decided` line). The new run has its own id, and the old offer can no
+  longer be claimed: the step never runs in both places. An offer claimed as it was withdrawn, a personal
+  installation (whose only executor is the outpost's) and `required` close `queue_timeout` as before; so does
+  a work item whose history predates the `preferred-falls-back-to-the-platform` marker.
 - **Where it runs.** In phase A the executor is a deployment's own (the personal installation's, ADR 0242)
   or a project's runtime connector. No build path puts it behind a `RoutingExecutor` beside the platform's
   executor yet: on a deployment whose executor is the platform's, a run placed on a runner is refused at its
@@ -436,7 +444,8 @@ before anything is reserved, and it reads the policy's `sandbox.personal_runner`
   escalation shows; it is never run on the platform instead. A runner that exists but is offline or paused
   is placed, and the offer waits for one of its machines.
 - **`preferred`** takes the runner when one of its machines polled lately and it can honour the step,
-  waiting `prefer_wait_minutes` at most for a claim; otherwise the platform, on the gateway only
+  waiting `prefer_wait_minutes` at most for a claim, then the platform (above); otherwise the platform, on
+  the gateway only
   (`gateway_not_listed` when the policy lists only the subscription). **`never`** is the platform.
 - **On the platform, on a subscription its work owner lent** ([ADR 0297](adr/0297-a-person-may-lend-their-own-subscription-to-the-platform-s-executors-for-their-own-runs.md), where the
   deployment serves it: `TRANIBOR_LENT_SUBSCRIPTIONS`). A run that stays on the platform (`never`, or

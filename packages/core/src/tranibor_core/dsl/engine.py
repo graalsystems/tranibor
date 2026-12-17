@@ -385,6 +385,12 @@ class WorkflowEngine:
         reads the stop on the person's account and puts that run on the gateway."""
         return Decision(transition.from_, retried=True, reason=reason)
 
+    def after_runner_unclaimed(self, transition: Transition, reason: str) -> Decision:
+        """A `preferred` run that no machine of its work owner's runner claimed within `prefer_wait_minutes`,
+        withdrawn unclaimed (#2664, ADR 0262 §9): the stage runs again from where it started, not as a failed
+        attempt, and placement puts that run on the platform."""
+        return Decision(transition.from_, retried=True, reason=reason)
+
     def _runs_by_itself(self, state: str) -> bool:
         """Whether a step a runner executes, an agent's or a job's, leaves `state`: a work item there starts
         it with nobody asked."""
