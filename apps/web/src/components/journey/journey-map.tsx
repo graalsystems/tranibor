@@ -2,7 +2,9 @@
 "use client";
 
 import {
+  createContext,
   type RefObject,
+  useContext,
   useEffect,
   useId,
   useMemo,
@@ -40,6 +42,8 @@ import {
   STATUS_COLOUR as COLOUR,
   statusFill,
 } from "./colours";
+import { groupFor, humanUserLabel, responsibleName } from "@/lib/human-user";
+import type { Responsible } from "@/lib/types";
 import { StepPanel } from "./step-panel";
 
 const english: Translate = (key, values) => translate("en", key, values);
@@ -93,6 +97,7 @@ export function JourneyMap({
   initialWidth = 1100,
   onDecided,
   decisionAnchor,
+  responsible,
 }: {
   journey: WorkItemJourney;
   slug: string;
@@ -102,6 +107,8 @@ export function JourneyMap({
   /** The page already shows the decision under this anchor: a waiting step leads there instead of
    * offering a second set of buttons (S55-05). */
   decisionAnchor?: string;
+  /** The work item's responsible person: a step given to `{{ work_item.responsible }}` names them (ADR 0247 §9). */
+  responsible?: Responsible | null;
 }) {
   const { t } = useMessages();
   const model = useMemo(() => buildModel(journey, t), [journey, t]);
@@ -129,64 +136,68 @@ export function JourneyMap({
   };
 
   return (
-    <section
-      className="space-y-3"
-      data-testid="journey"
-      aria-label={t("workflow.journeyMap.journeyOf", {
-        key: journey.tracker_key ?? t("workflow.journeyMap.theWorkItem"),
-      })}
+    <WorkItemContext.Provider
+      value={{ holder: responsibleName(responsible), project: slug }}
     >
-      <Header journey={journey} model={model} instant={instant} />
-      <Disclosure
-        title={t("workflow.journeyMap.replayTitle")}
-        summary={t("workflow.journeyMap.replaySummary")}
-        open={replayOpen}
-        onToggle={(open) => {
-          setReplayOpen(open);
-          if (!open) reader.live();
-        }}
+      <section
+        className="space-y-3"
+        data-testid="journey"
+        aria-label={t("workflow.journeyMap.journeyOf", {
+          key: journey.tracker_key ?? t("workflow.journeyMap.theWorkItem"),
+        })}
       >
-        <ReaderBar reader={reader} frames={frames} story={story} />
-      </Disclosure>
-      <StatusLegend />
-      <div
-        className={cn(
-          "grid gap-4",
-          selectedStep && "xl:grid-cols-[minmax(0,1fr)_26rem]",
-        )}
-      >
-        <div ref={frame} className="min-w-0">
-          <Diagram
-            model={model}
-            placement={placement}
-            instant={instant}
-            itemKey={journey.tracker_key ?? ""}
-            selected={selected}
-            onSelect={(id) => setSelected(id === selected ? null : id)}
-          />
-          <Exceptions model={model} instant={instant} />
+        <Header journey={journey} model={model} instant={instant} />
+        <Disclosure
+          title={t("workflow.journeyMap.replayTitle")}
+          summary={t("workflow.journeyMap.replaySummary")}
+          open={replayOpen}
+          onToggle={(open) => {
+            setReplayOpen(open);
+            if (!open) reader.live();
+          }}
+        >
+          <ReaderBar reader={reader} frames={frames} story={story} />
+        </Disclosure>
+        <StatusLegend />
+        <div
+          className={cn(
+            "grid gap-4",
+            selectedStep && "xl:grid-cols-[minmax(0,1fr)_26rem]",
+          )}
+        >
+          <div ref={frame} className="min-w-0">
+            <Diagram
+              model={model}
+              placement={placement}
+              instant={instant}
+              itemKey={journey.tracker_key ?? ""}
+              selected={selected}
+              onSelect={(id) => setSelected(id === selected ? null : id)}
+            />
+            <Exceptions model={model} instant={instant} />
+          </div>
+          {selectedStep && (
+            <StepPanel
+              step={selectedStep}
+              state={instant.steps.get(selectedStep.id)!}
+              process={journey.process.find((p) => p.id === selectedStep.id)}
+              slug={slug}
+              itemId={itemId}
+              onClose={() => setSelected(null)}
+              onDecided={onDecided}
+              decisionAnchor={decisionAnchor}
+            />
+          )}
         </div>
-        {selectedStep && (
-          <StepPanel
-            step={selectedStep}
-            state={instant.steps.get(selectedStep.id)!}
-            process={journey.process.find((p) => p.id === selectedStep.id)}
-            slug={slug}
-            itemId={itemId}
-            onClose={() => setSelected(null)}
-            onDecided={onDecided}
-            decisionAnchor={decisionAnchor}
-          />
-        )}
-      </div>
-      <Phases
-        journey={journey}
-        model={model}
-        instant={instant}
-        frames={frames}
-        onGoTo={goTo}
-      />
-    </section>
+        <Phases
+          journey={journey}
+          model={model}
+          instant={instant}
+          frames={frames}
+          onGoTo={goTo}
+        />
+      </section>
+    </WorkItemContext.Provider>
   );
 }
 
@@ -1163,6 +1174,16 @@ function StepButton({
 }
 
 /**
+ * What a step card resolves for one work item, as the API does (null on a workflow's own map): the name of
+ * its responsible person, for the steps given to `{{ work_item.responsible }}`, and its project's slug, for a
+ * group written `{project}-maintainers`.
+ */
+const WorkItemContext = createContext<{
+  holder: string | null;
+  project: string | null;
+}>({ holder: null, project: null });
+
+/**
  * What a step's card says of who acts and how (S91-16, D8), the top of the card under its kind's colour: an
  * agent with its model, the mark of the model's provider and its effort; a person with their group and delay;
  * a decision with what it answers and its model; the platform and the train with their name. A fact the
@@ -1170,6 +1191,7 @@ function StepButton({
  */
 function StepFacts({ step }: { step: Step }) {
   const { t } = useMessages();
+  const { holder, project } = useContext(WorkItemContext);
   const { facts } = step;
   const kind = t(
     (
@@ -1185,7 +1207,9 @@ function StepFacts({ step }: { step: Step }) {
   const who =
     step.kind === "human"
       ? [
-          facts.user ?? facts.group,
+          facts.user
+            ? humanUserLabel(facts.user, t, holder)
+            : facts.group && groupFor(facts.group, project),
           facts.slaHours
             ? t("workflow.journeyMap.within", { hours: facts.slaHours })
             : null,

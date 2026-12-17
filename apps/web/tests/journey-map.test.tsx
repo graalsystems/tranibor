@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { Responsible } from "@/lib/types";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { JourneyMap } from "@/components/journey/journey-map";
@@ -24,14 +25,14 @@ vi.mock("@/lib/sse", () => ({ useEventStream: () => ({ events: [], connected: fa
 
 const NOW = Date.parse("2026-10-08T12:00:00Z");
 
-function renderMap(journey: WorkItemJourney = journeyInProgress(NOW), decisionAnchor?: string) {
+function renderMap(journey: WorkItemJourney = journeyInProgress(NOW), decisionAnchor?: string, responsible?: Responsible | null) {
   vi.mocked(api.runEvents).mockResolvedValue(runEvents);
   vi.mocked(api.runAccess).mockResolvedValue(runAccess);
   vi.mocked(api.runDiff).mockResolvedValue(runDiff as never);
   vi.mocked(api.decide).mockResolvedValue({});
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <JourneyMap journey={journey} slug="billing-api" itemId={journey.work_item_id} decisionAnchor={decisionAnchor} />
+      <JourneyMap journey={journey} slug="billing-api" itemId={journey.work_item_id} decisionAnchor={decisionAnchor} responsible={responsible} />
     </QueryClientProvider>,
   );
 }
@@ -247,6 +248,45 @@ describe("a step is a card that says who acts and how (S91-16)", () => {
     expect(facts).toHaveAttribute("data-kind", "human");
     expect(facts).toHaveTextContent("Person");
     expect(facts).toHaveTextContent(/product-owners, within 24 h/);
+  });
+
+  it("a person step held by the work item's responsible: words, never the template's braces (ADR 0247 §9)", () => {
+    const journey = withFacts();
+    const step = (journey.process as Record<string, unknown>[]).find((p) => p.id === "t-approve-spec")!;
+    Object.assign(step, { user: "{{ work_item.responsible }}", group: null, sla_hours: 72 });
+    renderMap(journey);
+    const facts = screen.getByTestId("facts-t-approve-spec");
+    expect(facts).toHaveTextContent(/the work item's responsible person, within 72 h/);
+    expect(facts).not.toHaveTextContent("{{");
+  });
+
+  it("names the responsible person once they have accepted the work item, and only then (ADR 0247 §9)", () => {
+    const journey = withFacts();
+    const step = (journey.process as Record<string, unknown>[]).find((p) => p.id === "t-approve-spec")!;
+    Object.assign(step, { user: "{{ work_item.responsible }}", group: null, sla_hours: 72 });
+    const holder: Responsible = {
+      user_id: "u-1",
+      email: "vincent@example.com",
+      display_name: "Vincent Devillers",
+      state: "accepted",
+      since: new Date(NOW).toISOString(),
+      source: "claim",
+    };
+    const { unmount } = renderMap(journey, undefined, holder);
+    expect(screen.getByTestId("facts-t-approve-spec")).toHaveTextContent(/Vincent Devillers, within 72 h/);
+    unmount();
+    renderMap(journey, undefined, { ...holder, state: "offered" });
+    expect(screen.getByTestId("facts-t-approve-spec")).toHaveTextContent(/the work item's responsible person, within 72 h/);
+  });
+
+  it("a group written `{project}-maintainers` names the work item's project's group (S59-01)", () => {
+    const journey = withFacts();
+    const step = (journey.process as Record<string, unknown>[]).find((p) => p.id === "t-approve-spec")!;
+    Object.assign(step, { user: null, group: "{project}-maintainers", sla_hours: 24 });
+    renderMap(journey);
+    const facts = screen.getByTestId("facts-t-approve-spec");
+    expect(facts).toHaveTextContent(/billing-api-maintainers, within 24 h/);
+    expect(facts).not.toHaveTextContent("{project}");
   });
 
   it("a platform step: its kind, no model", () => {
