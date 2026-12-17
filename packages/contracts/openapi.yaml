@@ -18860,7 +18860,7 @@ components:
         subject_type: { type: string, enum: [user, group, project, org] }
         subject: { type: string, description: "A member's id, a group's bare name, a project's slug, or the organisation's id." }
         display: { type: string, description: "The name a person reads for the subject." }
-        role: { type: string, enum: [viewer], default: viewer, description: "The only role: a reader reads the published version, and decides nothing." }
+        role: { type: string, enum: [viewer, editor], default: viewer, description: "A viewer reads the published version, and decides nothing; an editor also writes the shared records of an artifact with data (S97-09c, ADR 0314 §3). Neither keeps, shares, publishes nor erases." }
         created_by: { type: [string, "null"] }
         created_at: { type: string, format: date-time }
     ArtifactGrants:
@@ -18881,6 +18881,7 @@ components:
         subject: { type: [string, "null"], maxLength: 320, description: "A member's id or address, a group's name, a project's slug. Not needed for `org`. No control character. A group is stored under its bare name, however it was spelled." }
         version: { type: [integer, "null"], minimum: 1, description: "The version a first share publishes; the latest when absent. Required with `confirm_restricted: true`." }
         confirm_restricted: { type: boolean, default: false, description: "The second confirmation a restricted version takes (ADR 0295 §10), given for the `version` named: 422 without one." }
+        role: { type: [string, "null"], enum: [viewer, editor, null], description: "S97-09c (ADR 0314 §3): the grant's role. A new grant without one is a viewer; a grant that exists keeps its own, and changes to the role named (an `artifact.share` audit row with `role_was`)." }
     ArtifactPublish:
       type: object
       description: "The version the readers read from now on (S95-06, ADR 0295 §9): one of `version` and `source_version`, not both (422)."

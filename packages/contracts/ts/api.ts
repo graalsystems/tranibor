@@ -9226,8 +9226,8 @@ export type ArtifactGrant = {
   subject: string;
   /** The name a person reads for the subject. */
   display: string;
-  /** The only role: a reader reads the published version, and decides nothing. */
-  role: "viewer";
+  /** A viewer reads the published version, and decides nothing; an editor also writes the shared records of an artifact with data (S97-09c, ADR 0314 §3). Neither keeps, shares, publishes nor erases. */
+  role: "viewer" | "editor";
   created_by?: string | null;
   created_at: string;
 };
@@ -9251,6 +9251,8 @@ export type ArtifactGrantCreate = {
   version?: number | null;
   /** The second confirmation a restricted version takes (ADR 0295 §10), given for the `version` named: 422 without one. */
   confirm_restricted?: boolean;
+  /** S97-09c (ADR 0314 §3): the grant's role. A new grant without one is a viewer; a grant that exists keeps its own, and changes to the role named (an `artifact.share` audit row with `role_was`). */
+  role?: "viewer" | "editor" | null;
 };
 
 /** The version the readers read from now on (S95-06, ADR 0295 §9): one of `version` and `source_version`, not both (422). */
