@@ -259,6 +259,20 @@
         }
       }
     },
+    "sandbox": {
+      "description": "What the project's steps need in their sandbox (ADR 0312 §2).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "services": {
+          "description": "Services of the platform's catalogue, each with its major version, started beside every step as sidecars of its pod and reachable on its loopback (`TEST_DATABASE_URL` for PostgreSQL). One version per service; a service the deployment does not offer is not started.",
+          "type": "array",
+          "maxItems": 4,
+          "items": { "type": "string", "pattern": "^postgres:(1[3-8])$" },
+          "default": []
+        }
+      }
+    },
     "groups": {
       "description": "The organisation's groups this project belongs to. They decide what the deployment opens to it in the tool catalogue.",
       "type": "array",

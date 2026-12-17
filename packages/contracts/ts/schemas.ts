@@ -2018,6 +2018,11 @@ export type Project = {
     /** The file parts a message carries: each one, and all of them together, at most this many bytes once decoded. 10 MiB by default, 50 MiB at most. */
     max_file_bytes?: number;
   };
+  /** What the project's steps need in their sandbox (ADR 0312 §2). */
+  sandbox?: {
+    /** Services of the platform's catalogue, each with its major version, started beside every step as sidecars of its pod and reachable on its loopback (`TEST_DATABASE_URL` for PostgreSQL). One version per service; a service the deployment does not offer is not started. */
+    services?: Array<string>;
+  };
   /** The organisation's groups this project belongs to. They decide what the deployment opens to it in the tool catalogue. */
   groups?: Array<string>;
   labels?: {

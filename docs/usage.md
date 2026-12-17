@@ -786,6 +786,26 @@ row the same way, and every `project.update` audit entry lists the top-level con
   budget) and the operations of the organisation's connectors.
 - **Tools** is the tool catalogue.
 
+### A database for the integration tests
+
+A step's sandbox holds the runner and the agent, nothing else: a repository whose integration tests need
+PostgreSQL saw them skip there, and the step's evidence read as the whole suite (#3246). A project declares
+the services its steps need ([ADR 0312](adr/0312-a-step-says-which-tests-it-could-not-run-its-sandbox-starts-the-services-they-need-and-a-deployment-check-signs-in-with-a-sealed-account.md) §2):
+
+```yaml
+sandbox:
+  services: ["postgres:16"]
+```
+
+The catalogue holds `postgres`, versions 13 to 18; one version per service, four services at most. When the
+deployment offers the service (below), every step of the project starts with a throwaway PostgreSQL beside it,
+on the pod's loopback, and reads where it is from plain variables: `TEST_DATABASE_URL`
+(`postgresql://postgres@127.0.0.1:5432/postgres`), and `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`. Point the
+repository's integration tests at `TEST_DATABASE_URL`, as its CI does, and the agent and the step's checks run
+them. A service the deployment does not offer is not started: the step runs without it, and its evidence says
+how many tests it could not run ("◐ 43 run, 66 not runnable here" on the map, `tests_not_run` in the evidence).
+The project's CI stays the gate for what the sandbox cannot run.
+
 ### A project with several repositories
 
 A team whose work spans several repositories (a platform team's `infra`, `diamctl`, `fondation`,

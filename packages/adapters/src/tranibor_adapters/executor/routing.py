@@ -55,6 +55,9 @@ class RoutingExecutor:
         # A hosted agent's container beside the runner (ADR 0080): no pool sandbox has one.
         if spec.agent_container is not None:
             return True
+        # The services a project's steps need (ADR 0312 §2): no pool sandbox has them either.
+        if spec.services:
+            return True
         # A code agent's own image as the agent's container (ADR 0146 §10): no pool sandbox has it.
         if spec.agent_image and spec.agent_image != self.pool_image:
             return True

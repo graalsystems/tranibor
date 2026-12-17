@@ -1071,6 +1071,29 @@ start on the step's image, and the run's executor kind, persisted per run, route
 and cancel afterwards. Add `k8s_job` to `global.runner.allowedExecutors`. A run on the second
 executor has that executor's capabilities (no suspension across a question).
 
+**The services a project's steps need** ([ADR 0312](adr/0312-a-step-says-which-tests-it-could-not-run-its-sandbox-starts-the-services-they-need-and-a-deployment-check-signs-in-with-a-sealed-account.md) §2). A project may declare
+`sandbox.services: ["postgres:16"]`; the deployment decides what it offers and where the images come from:
+
+```yaml
+tranibor-orchestrator:
+  runner:
+    sandboxServices:
+      images:
+        postgres: harbor.example/dockerhub/library/postgres   # your registry proxy, no tag
+      cpu: 500m        # requests equal limits, per service
+      memory: 512Mi
+```
+
+The tag is the version the project declares (`harbor.example/dockerhub/library/postgres:16`), never `latest`.
+A service is a native sidecar of the step's pod (Kubernetes ≥ 1.29), after the egress gate and the agent's
+container and before the runner, which starts once its startup probe answers: the image's own non-root user
+(999 for PostgreSQL), no privilege escalation, every capability dropped, the default seccomp profile, a
+read-only root filesystem with `emptyDir` volumes for what it writes, no token, no secret and no workspace.
+It listens on the pod's loopback only. Only `k8s_job` builds the pod per run: on `agent_sandbox` a run with
+services goes to `runner.customImageExecutor`, and is refused when that is empty. With no `images`, nothing
+is offered and a project's declaration starts nothing. The worker refuses to start on a name the catalogue
+does not hold or an image that carries its own tag (`TRANIBOR_SANDBOX_SERVICE_IMAGES`).
+
 A deployment on `tekton` under `global.runner.agentIsolation: container` gets the same second executor
 (S87-02): Tekton runs any image, so a step is never routed for its image, only a run whose agent Tekton
 cannot isolate, which goes to `runner.customImageExecutor` (`k8s_job` unless the values name another; empty
