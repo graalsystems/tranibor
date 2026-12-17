@@ -9700,7 +9700,7 @@ stories:
       - "A conversation case may assert that the turn wrote an artifact of a type and a layout, and that its content holds or lacks a pattern; the schema change is additive"
       - "The corpus holds at least fifteen cases drawn from real requests, each with invented inputs (files and tool results) and the figures a right answer shows"
       - "A run of the corpus prints, per case, the type written, the checks passed and the rubric's score; the baseline of the deployed Ask is recorded in the row"
-    notes: "ADR 0309 §6. The cases name no customer and hold no real data."
+    notes: "ADR 0309 §6; the cases are listed by shape in docs/plan/PLAN-2026-12-17-artifact-corpus.md. The cases name no customer and hold no real data."
   - id: S97-03
     title: "feat(api,plugin): pages and diagrams are dressed by the design system's kit: its stylesheet and the theme as --g-* written in, fonts and React with htm served from /libs/"
     stream: S97

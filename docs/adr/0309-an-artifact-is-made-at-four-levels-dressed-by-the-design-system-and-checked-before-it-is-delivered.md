@@ -60,6 +60,24 @@ What others do (read on 2026-12-17):
 `@graalsystems/react`'s components are Tailwind classes on Radix: a page cannot use them without the design system's
 compiled Tailwind, which it does not publish as a file.
 
+**Read from three of the owner's deliverables** (2026-12-17; their content stays out of this repository, their shape
+is in [the corpus plan](../plan/PLAN-2026-12-17-artifact-corpus.md)):
+
+- **A margin dashboard for a management committee**, a Claude artifact of 214 KB of script: it imports spreadsheets
+  in the reader's browser, maps their columns by keywords, normalises grades, converts currencies, holds scenarios,
+  and keeps its data in the host's storage, **shared** (read-only for whoever may not write) or **private** to each
+  reader. It loads Chart.js and SheetJS from a CDN and exports by download: three things a page cannot do under
+  ADR 0301. It is an artifact with data (level 3), at the edge of an application.
+- **A shared ticket tracker**, a Claude artifact of 11 KB: records of a collection that readers change (a step ticked,
+  a status), updated live for every reader, read-only for some, and written by the model too ("ask Claude to load the
+  tickets"). Its look is the operator's own design system, a buildless stylesheet and a licensed title face, which
+  the operator's Tranibor theme already carries into the graal roles (colours, fonts, logo): the theme is the bridge,
+  and the title face reaches a page only through `/libs/` or inline (§4).
+- **A short business presentation**, a 7-slide deck of 14 layouts, the same title face and Geist in its theme, fonts
+  embedded. **Tranibor refuses it as an enterprise template**: its layouts hold no title and no body placeholder
+  (the slides are free text boxes over designed backgrounds), and the export writes only into placeholders. Most
+  designed corporate decks are built that way.
+
 ## Decision
 
 1. **Four levels, one concept.** An artifact stays what ADR 0049 and ADR 0295 say. What changes is what it can be,
@@ -110,7 +128,8 @@ compiled Tailwind, which it does not publish as a file.
      tool tells the model the current one, and a page names the version it was written for. A class or a variable of
      the kit is added, never renamed.
    - **Office**: the theme's colours and fonts become the export's theme; the enterprise template, when there is
-     one, wins.
+     one, wins. A template whose layouts hold no placeholder is accepted: its layouts are used as designed
+     backgrounds, and the title and the body are placed where the template's own slides place them (S97-07).
 
 5. **Python makes, it never serves.** A new task of the house assistant, `make` (ADR 0239's pattern: a run in the
    person's space, started by their gesture or a confirmed proposal), takes the discussion's files and the person's
@@ -147,6 +166,10 @@ compiled Tailwind, which it does not publish as a file.
    add and change them through the console, which relays a page's request to the API (amending ADR 0301 §9): only
    that artifact's records, validated against its schema, as the reader, rate-limited and audited. The page still
    reaches no network, no API route and no connector. A page that reads a connector as its reader is not decided here.
+   What that record must also answer, from the owner's deliverables: records **shared** by every reader or
+   **private** to each; changes seen live by the other readers; the model writing records from a discussion; a file
+   the reader imports into the records (read in the page, never sent anywhere but the bridge); and an export, which a
+   page cannot download (ADR 0301 §5) and the console makes from the records instead.
 
 8. **An application is software.** Past point 7 (several related tables, a write to another system, readers outside
    the organisation, an uptime someone answers for), the person gets a repository started from the design system's
