@@ -67,6 +67,8 @@ and `2025-03-26`.
 | `create_project` | creates a draft project you own, with its repositories and the internal tracker; a refusal is the API's own sentence. Not announced to a token bound to a project | `mcp:write` and the right to create projects (an organisation administrator) |
 | `save_workflow` | checks, then publishes a workflow's next version (`activate`, `create_only`, `base_version`); with an error it saves nothing and returns them | `mcp:write` and the right to write workflows (a project owner) |
 | `set_workflow_routing` | sets the default workflow and the rules (labels, item type) that choose where a new work item is born; the rules given replace the project's | `mcp:write` and the right to write workflows |
+| `control_work_item` | starts (`mark_agent_ready`), pauses, resumes, stops, replays a stage of a work item, or moves it to another workflow (`reroute`) or version (`migrate`); a refusal is the API's own sentence; when the work item waits for a person, it says where and what to press | `mcp:write` and the right to control work items |
+| `update_work_item` | changes a work item's fields, checked by its workflow; `null` removes one | `mcp:write` and the right to control work items |
 | `draft_decision` | deposits a draft of the decision of a request waiting for you; it decides nothing, you take or discard it in the console | `mcp:write` and the right to decide work items |
 | `admin_*` | administration for an organisation's administrator (plugins, instances, connectors' non-secret configuration, policy ceiling, member roles; reads of members and audit): see *Administering from a client* | `mcp:admin` and `org_admin` of the organisation |
 
