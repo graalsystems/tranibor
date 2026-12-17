@@ -723,9 +723,11 @@ class Runner:
                 load = load_result(
                     workspace.result_path(), inline_outputs(stage_input), _files(stage_input), displays
                 )
-                while not load.ok and repairs < MAX_RESULT_REPAIRS and not refused:
+                while (not load.ok or load.nudge) and repairs < MAX_RESULT_REPAIRS and not refused:
                     repairs += 1
-                    await journal.record("result.repair", {"attempt": repairs, "error": load.error})
+                    await journal.record(
+                        "result.repair", {"attempt": repairs, "error": load.error or load.nudge}
+                    )
                     refused = await _turn(
                         agent,
                         repair_prompt(load, workspace.result_path()),

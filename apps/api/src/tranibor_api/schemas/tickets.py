@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, model_validator
 from tranibor_contracts import Artifact, Effort, StageResult
 
 from .base import Dto, PageMeta, absent
@@ -708,6 +708,17 @@ class ScopeChangeDecision(Dto):
 class QuestionIn(Dto):
     text: str
     options: list[str] = Field(default_factory=list)
+    #: The option the agent would pick, word for word one of `options`, and why (LEARNING-49).
+    recommended: str | None = None
+    reason: str | None = None
+
+    @model_validator(mode="after")
+    def _recommendation_is_an_option_and_justified(self) -> QuestionIn:
+        if self.recommended is None and self.reason is None:
+            return self
+        if self.recommended not in self.options or not self.reason:
+            raise ValueError("`recommended` must be one of `options`, and come with its `reason`")
+        return self
 
 
 class RunTicketComment(Dto):

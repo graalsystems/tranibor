@@ -9040,7 +9040,7 @@ paths:
       operationId: postRunQuestion
       requestBody:
         required: true
-        content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string }, options: { type: array, items: { type: string } } } } } }
+        content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string }, options: { type: array, items: { type: string } }, recommended: { type: string, description: "The option the agent would pick, word for word one of options; with reason." }, reason: { type: string, description: Why the recommended option. } } } } }
       responses: { "202": { description: Question passed on; the run must end in needs_human } }
   /internal/runs/{id}/context:
     parameters: [{ $ref: "#/components/parameters/Id" }]

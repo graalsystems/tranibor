@@ -140,6 +140,11 @@ spec:
             # as often as not. Names only; each secret must exist in that namespace.
             - name: TRANIBOR_RUNNER_IMAGE_PULL_SECRETS
               value: {{ join "," ($root.Values.global.imagePullSecrets | default list) | quote }}
+            # Where a hosted agent's pod pulls its image from (ADR 0080): same digest, checks on the declared one.
+            {{- with (($root.Values.global.images | default dict).hostedImageMirrors) }}
+            - name: TRANIBOR_HOSTED_IMAGE_MIRRORS
+              value: {{ toJson . | quote }}
+            {{- end }}
             # The proxy through which an agent pod gets out: the one the provisioning deploys
             # in the runners namespace, with the allowlist of the project's policy.
             # Empty on a bench whose namespace has neither NetworkPolicy nor proxy.
