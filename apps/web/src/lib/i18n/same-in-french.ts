@@ -12,6 +12,8 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "partsA.knowledgeExternal.documents",
   "partsA.knowledgeExternal.sections",
   "partsA.picker.suggestions",
+  "agents.page.runtimeKind.code",
+  "agents.page.runtimeKind.prompt",
   "agents.rules.level.agent",
   "agents.rules.level.ceiling",
   "project.guardrails.permissions",
