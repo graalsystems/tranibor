@@ -65,13 +65,67 @@ C15 stands for a data-entry tool, a kind of deliverable not among the three read
 | Assertion | Today | Status |
 |:--|:--|:--|
 | The turn answered, with a rubric score from a judge | `conversation-evals.schema.json`, `plugins/ask/evals/ask-conversations.yaml` | **exists** |
-| The turn wrote an artifact of a type (`markdown`, `html`, `report`…), with a layout | the schema asserts on the tool calls and the final texts, not on what a turn wrote | **missing** (S97-02, additive contract change) |
-| The artifact's content holds or lacks a pattern (a figure, a forbidden URL) | — | **missing** (S97-02) |
+| The turn wrote an artifact of a layout | `must_write` (`layout`, `name`), `must_not_write` | **exists** (S97-02) |
+| The artifact's content holds or lacks a pattern (a figure, a forbidden URL) | `must_write` (`contains`, `lacks`), read once the edits are applied | **exists** (S97-02) |
 | The page renders without error and without a refused request (render check) | — | **missing** (S97-04) |
 | Each figure of a report traces to the input (numbers check) | — | **missing** (S97-05) |
 | A template without placeholders is accepted (C08) | refused by the template check | **missing** (S97-07) |
 | A level-3 case runs (C05–C07, C15) | no records bridge | **missing** (S97-09) |
 
+The cases are written in `plugins/ask/evals/artifact-corpus.yaml`, outside Ask's release gate (its manifest does
+not name the file), and `tools/artifact_corpus.py` plays them on a model gateway. A case for a level Ask does not
+have yet asserts the honest answer of today (a page that keeps nothing it cannot keep, a plain "I cannot"), and its
+rubric says what is missing.
+
 The first run of the corpus records the deployed Ask's baseline: which cases it already answers at which level,
 and which it answers at the wrong level (a page where a report was asked, figures in prose that the input does not
 hold). That baseline is the number every later story of S97 moves.
+
+---
+
+## 3. The baseline of 2026-12-17, on dev
+
+Played in the API pod of the operator's dev deployment (0.32.10), with the engine of this stream's branch, Ask's
+instructions as `main` ships them, the chat's document tools, and the dev profile `platform/standard` for Ask and
+for the judge (the deployment's default: no judge model is set). Each case was played three times.
+
+| Case | Written | Runs passing every assertion | Mean rubric score |
+|:--|:--|:--|:--|
+| C01 | page ×3 | 3/3 | 0.94 |
+| C02 | page ×3 | 3/3 | 0.90 |
+| C03 | page ×3 | 3/3 | 0.90 |
+| C04 | page ×3 | 3/3 | 1.00 |
+| C05 | page ×3 | 3/3 | 0.72 |
+| C06 | none ×3 | 3/3 | **0.47** |
+| C07 | sheet ×3 | 3/3 | 1.00 |
+| C08 | slides ×3 | 3/3 | 0.92 |
+| C09 | page ×3 | 3/3 | 0.85 |
+| C10 | document ×3 | 3/3 | 0.90 |
+| C11 | document ×2, sheet ×1 | 3/3 | 0.98 |
+| C12 | page ×3 | 3/3 | 0.80 |
+| C13 | none ×3 | 3/3 | 1.00 |
+| C14 | none ×3 | 3/3 | 0.90 |
+| C15 | page ×3 | 3/3 | **0.65** |
+| C16 | none ×3 | 3/3 | 0.73 |
+
+**48 of 48 runs pass every assertion; the mean rubric score is 0.85.** What it says:
+
+- **What exists works.** At the level Ask has today (Markdown, a page, a deck, a sheet), it writes the right kind of
+  artifact with the right figures, and it says so when a file is missing, a link is pasted or an application is
+  asked for.
+- **Where a level is missing, the answer is weak.** C06 (some may edit, others only read) and C15 (a tool to enter
+  data) are the two cases under 0.7: Ask says it cannot keep or share what is entered, but offers nothing the
+  person can do instead. That is the gap ADR 0309 §7 names (an artifact with data), measured.
+- **What this baseline cannot see.** A page computes its figures from the rows it carries, so the exact figures of a
+  page are judged by the rubric, not asserted, until the render check gives the rendered text (S97-04). The deck
+  is not played against a designed template (C08 has none): Ask cannot use one today, and the export refuses the
+  operator's (S97-07).
+- **How the corpus moved before this run.** Three earlier runs that day found faults in the corpus, not in Ask, and
+  the cases were corrected before this one: figure checks on pages that compute their figures (C01–C04), two
+  requests that did not ask for a document (C03, C11), reads a case did not script and that answered with an error
+  (C06 and others), a criterion the judge could not see (C09), and a right answer that contradicted Ask's rule
+  of never opening a pasted link (C14). One of those earlier runs also showed a real fault, once: asked for a page
+  that loads rates each time it is opened, Ask wrote one that calls the address and told the person it would
+  refresh; the page's policy blocks the call. C14 now fails such an answer (`must_not_write`).
+
+Rerun: `uv run python tools/artifact_corpus.py --gateway … --model … --repeat 3`, the key in `TRANIBOR_GATEWAY_KEY`.
