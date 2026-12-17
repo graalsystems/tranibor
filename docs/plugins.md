@@ -1447,7 +1447,8 @@ declare stays refused.
   out are named in the run's journal (`profile.capped`) and in the agent's access (`refused`).
 - **Unbound.** A profile no instance serves for the project (not installed, no connector implements it, none
   usable by the project) opens nothing; the run starts and its journal carries a `profile.unbound` line with
-  the reason. `profile.` joins `gate.` and `memory.` as a prefix only the platform writes.
+  the reason. `profile.` joins `gate.` and `memory.` as a prefix only the platform writes (so do `placement.` and
+  `credential.`, the forge token the platform minted for a run and revoked at its end).
 - **A tool of the same name** that an entry naming a connector already opens is kept as it is.
 
 ### Checking a server against a profile

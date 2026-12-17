@@ -1956,6 +1956,12 @@ migration role distinct from the API's own (each its own story).
 - External Secrets Operator ↔ the provider's vault; one hand-made `ClusterSecretStore`.
 - Git token minted **per run**, repository scope, 1 h TTL, injected in memory. It travels in
   `-c http.extraHeader`, command by command, never in `.git/config` nor on disk (S22-07).
+  On GitLab it is a project access token of the project's GitLab `scm` connector, minted only when the
+  run's repository is that connector's project: `write_repository`, Developer, named after the run,
+  expiring the next day (GitLab counts in days) and **revoked when the run ends** — `release_run_key`
+  deletes it and journals `credential.git_token_revoked`; a refused revocation is journaled and asked
+  again at the next end, and the token still dies at its date (`services/gitlab_run_token.py`,
+  `activities/run_key.py`, #1289). The connector's own token (Maintainer, `api`) never reaches a run.
   A work item whose scope holds several repositories (ADR 0275
   §8) gets **one token per GitHub owner** (`GitToken.grants[]`), opening that owner's repositories
   of the scope and no other, `contents: write`; `token` stays the lead member's owner's, for a runner

@@ -1013,8 +1013,12 @@ async def post_git_token(id: str, session: Db, claims: OpenRunAuth) -> GitToken:
     The page promised it, the code did not do it: the runner cloned without credentials, and a
     private repository (the dev tenant's sandbox, on 08/10) answered "Repository not found" on every
     run (S22-07). The token is an installation token of the App, restricted to the run's ONLY
-    repository and to `contents: write`; without an App, or outside GitHub, it is null and the run
-    clones without.
+    repository and to `contents: write`; without an App it is null and the run clones without.
+
+    On GitLab (#1289), when the run's repository is the project of the project's GitLab `scm` connector,
+    the token is a project access token of that project, `write_repository` only, named after the run and
+    revoked when it ends (`services.gitlab_run_token`). Any other forge, or a GitLab repository no connector
+    of the project serves, gets null.
 
     A scope of several repositories (ADR 0275 §8) gets one token per owner, in `grants`
     (`services.git_grants`): every owner claimed by the organisation, or 409 `owner_unclaimed`.
@@ -1027,6 +1031,7 @@ async def post_git_token(id: str, session: Db, claims: OpenRunAuth) -> GitToken:
     from ..services import github_app_credentials
     from ..services.git_grants import github_repository, scope_git_token
     from ..services.github_app import claimed_installation_for, implicit_claim_enabled
+    from ..services.gitlab_run_token import gitlab_run_token
 
     run, _item, project_row = await _run_and_item(session, id)
     delivery = (run.stage_input or {}).get("delivery") or {}
@@ -1037,6 +1042,8 @@ async def post_git_token(id: str, session: Db, claims: OpenRunAuth) -> GitToken:
     if len(members) > 1:
         read_only = [str(m.get("url") or "") for m in scope if m.get("access") == "read"]
         return await scope_git_token(session, project_row.org_id, members, repository, read_only)
+    if repository is None and url and (gitlab := await gitlab_run_token(session, run, project_row, url)):
+        return gitlab
     # The deployment's App: its settings, else the one registered from a manifest (ADR 0167).
     app = await github_app_credentials.refresh(session)
     if repository is None or app is None:
