@@ -58,6 +58,7 @@ from .outcome import close_run_spend
 from .placement import JOB_BACKEND, on_a_lent_subscription, placed_mode, placed_on_a_runner, start_facts
 from .remote import mint_remote_token
 from .run_key import mint_run_key
+from .stage_backend import pulled_from_mirror
 
 logger = structlog.get_logger("choregos.execution")
 
@@ -401,7 +402,7 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
                 }
             ),
             # A hosted agent's container beside the runner (ADR 0080): loopback addresses only.
-            agent_container=agent_container(stage_input),
+            agent_container=pulled_from_mirror(agent_container(stage_input), settings.hosted_image_mirrors),
             # Where the agent runs (ADR 0146): an executor that cannot start its container refuses.
             agent_isolation=settings.runner_agent_isolation,
             # ADR 0222: where the run runs and whether the operator accepted an unisolated agent there;
