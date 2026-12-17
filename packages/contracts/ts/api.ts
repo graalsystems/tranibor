@@ -9286,6 +9286,43 @@ export type ArtifactPublish = {
   confirm_restricted?: boolean;
 };
 
+/** The make that runs an artifact's recipe again (S97-11, ADR 0309 §5): its work item in the owner's personal space, and the run's cost cap. */
+export type ArtifactMadeAgain = {
+  work_item_id: string;
+  /** The work item's key. */
+  key: string;
+  /** The run's cost cap: the task's. */
+  budget_usd?: number | null;
+};
+
+/** When an artifact a make wrote is made again (S97-11): a five-field cron read in `timezone`, at most once an hour; `0 7 * * *` every day at seven, `0 7 * * 1` every Monday. */
+export type ArtifactScheduleSet = {
+  cron: string;
+  /** An IANA time zone. */
+  timezone?: string;
+  enabled?: boolean;
+};
+
+/** An artifact's schedule, as its owner reads it (S97-11). */
+export type ArtifactSchedule = {
+  artifact_id: string;
+  cron: string;
+  timezone: string;
+  /** False once its owner turned it off, or once it stopped by itself (`stopped`). */
+  enabled: boolean;
+  /** When it fires next; null while it is off. */
+  next_run_at?: string | null;
+  last_run_at?: string | null;
+  /** The make its last window started. */
+  last_work_item_id?: string | null;
+  /** Why its last window started nothing, while it goes on (a budget spent, an assistant not ready). */
+  last_refusal?: string | null;
+  /** Why it stopped by itself: its owner left or lost a right, a file it reads is gone. */
+  stopped?: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 /** Where the console frames one revision that runs (S95-15, ADR 0301 point 6). Never kept: a new one is asked for each time the page is opened. */
 export type ArtifactPageAddress = {
   /** On the deployment's content origin. */
@@ -9607,6 +9644,7 @@ export interface Operations {
   declareMemberLinkedAccount: { method: "POST"; path: "/orgs/{org}/members/{user_id}/linked-accounts"; body: LinkedAccountDeclare; response: LinkedAccount };
   deleteAgent: { method: "DELETE"; path: "/orgs/{org}/agents/{slug}"; body: never; response: void };
   deleteArtifact: { method: "DELETE"; path: "/artifacts/{id}"; body: never; response: void };
+  deleteArtifactSchedule: { method: "DELETE"; path: "/artifacts/{id}/schedule"; body: never; response: void };
   deleteDemoHistory: { method: "DELETE"; path: "/projects/{id}/demo-history"; body: never; response: DemoHistoryRemoval };
   deleteKnowledgeDocument: { method: "DELETE"; path: "/orgs/{org}/knowledge/{slug}/documents/{document_id}"; body: never; response: void };
   deleteKnowledgeSource: { method: "DELETE"; path: "/orgs/{org}/knowledge/{slug}/sources/{source_id}"; body: never; response: void };
@@ -9708,6 +9746,7 @@ export interface Operations {
   getAgentTrialConversation: { method: "GET"; path: "/orgs/{org}/agent-trials/{conversation}"; body: never; response: AgentTrialConversation };
   getAgentVersion: { method: "GET"; path: "/orgs/{org}/agents/{slug}/versions/{version}"; body: never; response: AgentVersion };
   getArtifact: { method: "GET"; path: "/artifacts/{id}"; body: never; response: ArtifactHeadDetail | SharedArtifactDetail };
+  getArtifactSchedule: { method: "GET"; path: "/artifacts/{id}/schedule"; body: never; response: ArtifactSchedule };
   getArtifactVersion: { method: "GET"; path: "/artifacts/{id}/versions/{version}"; body: never; response: Artifact };
   getArtifactVersionContent: { method: "GET"; path: "/artifacts/{id}/versions/{version}/content"; body: never; response: void };
   getAskKnowledge: { method: "GET"; path: "/orgs/{org}/ask/knowledge"; body: never; response: AskKnowledge };
@@ -10015,6 +10054,7 @@ export interface Operations {
   listWorkflowTemplates: { method: "GET"; path: "/workflows/templates"; body: never; response: Array<WorkflowTemplate> };
   listWorkflowVersions: { method: "GET"; path: "/projects/{id}/workflows/{name}/versions"; body: never; response: WorkflowDefPage };
   listWorkflows: { method: "GET"; path: "/projects/{id}/workflows"; body: never; response: WorkflowSummaryPage };
+  makeArtifactAgain: { method: "POST"; path: "/artifacts/{id}/again"; body: never; response: ArtifactMadeAgain };
   mintMyEmbedToken: { method: "POST"; path: "/me/assistants/{org}/{slug}/embed-token"; body: never; response: EmbedToken };
   mintNoticeSigningKey: { method: "POST"; path: "/projects/{id}/notice-destinations/{destination}/signing-key"; body: never; response: NoticeSigningKey };
   nextAgentSessionSocketFrames: { method: "GET"; path: "/internal/agent-sessions/{id}/socket/next"; body: never; response: AgentSessionSocketNext };
@@ -10170,6 +10210,7 @@ export interface Operations {
   [key: string]: unknown;
 }>; response: WebhookAck };
   setAgentReleasePolicy: { method: "PUT"; path: "/orgs/{org}/agents/{slug}/release-policy"; body: AgentReleasePolicy; response: Agent };
+  setArtifactSchedule: { method: "PUT"; path: "/artifacts/{id}/schedule"; body: ArtifactScheduleSet; response: ArtifactSchedule };
   setAssistantDefaults: { method: "PUT"; path: "/orgs/{org}/assistant-defaults"; body: AssistantDefaults; response: AssistantDefaults };
   setAssistantNeedOperations: { method: "PUT"; path: "/orgs/{org}/assistants/{slug}/bindings/{need}/operations"; body: AssistantNeedOperations; response: Assistant };
   setConnectorSecret: { method: "PUT"; path: "/projects/{id}/connectors/{kind}/secrets/{field}"; body: SecretValue; response: Connector };
