@@ -41,7 +41,7 @@ describe("the organisation's Records of pages card", () => {
     expect(meaning()).toHaveTextContent("each says that records are not available here");
     const risk = screen.getByTestId("org-artifacts-records-risk");
     expect(risk).toHaveTextContent("WebRTC data channel");
-    expect(risk).toHaveTextContent("ADR 0301, finding 5");
+    expect(risk).toHaveTextContent("no browser blocks it yet");
     fireEvent.change(select(), { target: { value: "on" } });
     expect(meaning()).toHaveTextContent("once the owner has opened that version");
   });
