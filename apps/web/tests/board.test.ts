@@ -3,6 +3,8 @@ import { kindOfOutcome, toneOfState } from "@/components/ui";
 import {
   boardWorkflows,
   columnsFromGraph,
+  FAILURE_LINE_MAX,
+  failureLine,
   foldedItems,
   inProjectOrder,
   isReadyToStart,
@@ -262,5 +264,17 @@ describe("where a ticket stands (ADR 0308 §3, S96-04)", () => {
     expect(showsCost(never({ totals: { runs: 1, cost_usd: 0 } }))).toBe(true);
     expect(showsCost(never({ totals: { runs: 0, cost_usd: 0.42 } }))).toBe(true);
     expect(showsCost(never({ current_run: { id: "r1" } }))).toBe(true);
+  });
+});
+
+describe("a failed card's sentence (2026-12-17)", () => {
+  it("is the message, whitespace folded, cut with an ellipsis past the limit, and nothing without one", () => {
+    expect(failureLine("The runner\n  died.")).toEqual({ text: "The runner died.", cut: false });
+    const long = failureLine("x".repeat(FAILURE_LINE_MAX + 40))!;
+    expect(long.cut).toBe(true);
+    expect(long.text).toHaveLength(FAILURE_LINE_MAX);
+    expect(long.text.endsWith("…")).toBe(true);
+    expect(failureLine("   ")).toBeNull();
+    expect(failureLine(null)).toBeNull();
   });
 });

@@ -91,7 +91,6 @@ export const workflow = {
   "workflow.board.restrictedTitle": "Read by the readers of {bases}",
   "workflow.board.restricted": "Restricted",
   "workflow.board.attempt": "{role} · attempt {attempt}",
-  "workflow.board.dead": "Dead · {activity}",
   "workflow.board.blockedBy": "Blocked by {keys}",
   "workflow.board.startsWhenUnblocked": "It starts when they close.",
   "workflow.board.resumesWhenUnblocked": "It resumes when they close.",

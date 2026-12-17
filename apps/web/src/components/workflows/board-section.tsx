@@ -25,6 +25,7 @@ import {
 } from "@/components/live/live-kit";
 import {
   type Column,
+  failureLine,
   foldedItems,
   isNotStarted,
   isReadyToStart,
@@ -335,7 +336,10 @@ function BoardCard({
   const failure = card?.failure ?? null;
   const status = card?.status ?? "idle";
   const arrived = live?.arrived.has(item.id) ?? false;
-  const note = failure?.summary ? `${item.id}-why` : undefined;
+  // The live flow's failure (a run's, or the work item's own), else the work item's (a board without a stream).
+  const failureMessage = failure?.summary || item.failure?.message || null;
+  const sentence = failureLine(failureMessage);
+  const note = sentence?.cut ? `${item.id}-why` : undefined;
   return (
     <div
       id={`carte-${item.id}`}
@@ -432,25 +436,33 @@ function BoardCard({
           )
         )}
         {running && live && <span aria-hidden className="live-progress" />}
-        {failure && (
-          // A failed run: the reason in red on the card, the summary one hover or focus away.
+        {(failure || item.failure) && (
+          // A failure says why in a sentence, linked to its work item; the whole message is one hover or focus
+          // away when it was cut. Never its raw kind ("workflow", "policy_denied").
           <p
             data-testid="failure-reason"
             className="mt-1 text-xs font-medium text-failed-ink"
-            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-            tabIndex={0}
-            aria-describedby={note}
           >
-            {failure.reason.replace(/_/g, " ")}
+            {item.redacted ? (
+              (sentence?.text ?? t("board.failed"))
+            ) : (
+              <Link
+                href={`/p/${slug}/items/${item.id}`}
+                className="text-failed-ink"
+                aria-describedby={sentence?.cut ? note : undefined}
+              >
+                {sentence?.text ?? t("board.failed")}
+              </Link>
+            )}
           </p>
         )}
-        {failure?.summary && (
+        {sentence?.cut && (
           <p
             id={note}
             role="tooltip"
             className="absolute inset-x-2 top-full z-10 mt-1 hidden rounded-md border border-failed-line bg-surface p-2 text-xs text-ink shadow-lg group-focus-within:block group-hover:block"
           >
-            {failure.summary}
+            {failureMessage}
           </p>
         )}
         {item.responsible && !item.redacted && (
@@ -461,16 +473,6 @@ function BoardCard({
                 : "workflow.responsible.board.heldBy",
               { name: holderName(item.responsible) },
             )}
-          </p>
-        )}
-        {item.failure && !failure && (
-          <p
-            className="mt-1 text-xs font-medium text-failed-ink"
-            title={item.failure.message}
-          >
-            {t("workflow.board.dead", {
-              activity: item.failure.activity ?? "interpreter",
-            })}
           </p>
         )}
         {item.pending_request && waitsForAPerson(item) && (

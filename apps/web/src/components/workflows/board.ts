@@ -128,6 +128,21 @@ export function showsCost(item: WorkItemDto): boolean {
   return (item.totals?.runs ?? 0) > 0 || (item.totals?.cost_usd ?? 0) > 0 || Boolean(item.current_run);
 }
 
+/** How many characters of a failure's message a card shows; the rest is one hover or focus away. */
+export const FAILURE_LINE_MAX = 120;
+
+/**
+ * The sentence a failed card shows: the failure's message or summary, cut to `FAILURE_LINE_MAX`, or `null` when
+ * there is none (the card then says "Failed"). Never the failure's kind (`workflow`, `policy_denied`): a code
+ * is not a reason (2026-12-17).
+ */
+export function failureLine(message: string | null | undefined): { text: string; cut: boolean } | null {
+  const text = (message ?? "").replace(/\s+/g, " ").trim();
+  if (!text) return null;
+  if (text.length <= FAILURE_LINE_MAX) return { text, cut: false };
+  return { text: `${text.slice(0, FAILURE_LINE_MAX - 1).trimEnd()}…`, cut: true };
+}
+
 /** The workflows a board shows: all of them, the default first, or the one `?workflow=` names. */
 export function boardWorkflows<T extends { name: string; is_default: boolean }>(
   workflows: T[],
