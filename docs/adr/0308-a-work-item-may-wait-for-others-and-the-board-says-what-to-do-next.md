@@ -20,9 +20,9 @@ or which tasks block the others; it is very confusing." Reading the code and tha
 4. **No place says what to do now.** The counters are per workflow: the development workflow's header said "0 waiting
    for a person" while 15 tasks of another workflow waited for the same person. Nothing names the one ticket ready to start.
 5. **Every card shows "0.00 US$"**, a ticket that never ran included.
-6. **Changing a workflow under open tickets fails in four ways.** `migrate` is refused while a person is asked,
-   where `reroute` is accepted; after a `reroute` the task of the arrival state is not asked until a pause and a
-   resume; a `migrate` accepted on a paused ticket waits for the resume without a word on the ticket; and a ticket
+6. **Changing a workflow under open tickets fails in three ways.** `migrate` is refused while a person is asked,
+   where `reroute` is accepted; after a `reroute` the task of the arrival state comes about 30 s later, with
+   nothing on the ticket meanwhile (first read as a missing task: the timestamps show it was asked on its own); a `migrate` accepted on a paused ticket waits for the resume without a word on the ticket; and a ticket
    that never started cannot be stopped, only started then stopped, after which it still shows its first state. And
    a task done by someone else is typed again: its form never reads the work item's fields of the same name, so the
    first four tickets of that project were closed with the proofs "ok" and "in git".
