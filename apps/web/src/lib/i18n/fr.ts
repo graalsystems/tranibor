@@ -818,7 +818,7 @@ export const fr: Messages = {
   "ask.phrase.label.repository": "Dépôt", // lang: fr-ok
   "ask.phrase.label.requirements": "Exigences", // lang: fr-ok
   "ask.phrase.value.application_happens":
-    "Un dépôt est démarré depuis le modèle de départ, un ticket du projet le livre, et vous gardez un lien vers les deux dans vos artefacts. Son code n'est pas conservé ici.", // lang: fr-ok
+    "Un dépôt est démarré depuis le point de départ choisi, un ticket du projet le livre, et vous gardez un lien vers les deux dans vos artefacts. Son code n'est pas conservé ici.", // lang: fr-ok
   "ask.phrase.title.start_application": "Démarrer l'application {name} dans {project}", // lang: fr-ok
   "ask.phrase.receipt.application_started": "Application {name} démarrée", // lang: fr-ok
   "ask.phrase.empty.where": "le projet", // lang: fr-ok

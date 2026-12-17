@@ -548,7 +548,7 @@ def _application(action: ConversationAction) -> ActionPreview:
             _line(
                 "what_happens",
                 "What happens",
-                "A repository is started from the starter, a work item in the project delivers it, and you "
+                "A repository is started from the starter, a ticket in the project delivers it, and you "
                 "keep a link to both in your artifacts. Its code is not kept here.",
                 ph("value.application_happens"),
             ),

@@ -847,7 +847,7 @@ export const en = {
   "ask.phrase.label.repository": "Repository",
   "ask.phrase.label.requirements": "Requirements",
   "ask.phrase.value.application_happens":
-    "A repository is started from the starter, a work item in the project delivers it, and you keep a link to both in your artifacts. Its code is not kept here.",
+    "A repository is started from the starter, a ticket in the project delivers it, and you keep a link to both in your artifacts. Its code is not kept here.",
   "ask.phrase.title.start_application": "Start the application {name} in {project}",
   "ask.phrase.receipt.application_started": "Started the application {name}",
   "ask.phrase.empty.where": "the project",
