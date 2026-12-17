@@ -46,6 +46,8 @@ PACKAGES = [
 BORN_AFTER_THE_RENAME = {
     # The SNI relay and its agent (ADR 0244, S89-42).
     "sni_relay",
+    # The render check's job program (ADR 0309 §6, S97-04).
+    "render_check",
 }
 
 #: Modules that do something when imported (they start a server, read argv) or that are not code.
