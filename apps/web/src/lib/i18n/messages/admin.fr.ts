@@ -96,6 +96,8 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.instanceIdentity.row.mcp.oauth.admin_scope": "OAuth MCP annonce la portée d’administration", // lang: fr-ok
   "admin.instanceIdentity.row.mcp.oauth.client": "Client OAuth MCP {name}", // lang: fr-ok
   "admin.instanceIdentity.row.session.max_age": "Durée de session", // lang: fr-ok
+  "admin.instanceIdentity.row.session.idp_max_age": "Durée d'une session après la dernière connexion par le fournisseur d'identité", // lang: fr-ok
+  "admin.instanceIdentity.row.api_token.idp_max_age": "Durée d'un jeton personnel après la dernière connexion de son titulaire par le fournisseur d'identité", // lang: fr-ok
   "admin.instanceIdentity.row.dev_login.enabled": "Connexion de développement", // lang: fr-ok
   "admin.instanceIdentity.row.bootstrap.org": "Organisation d'amorçage", // lang: fr-ok
   "admin.instanceIdentity.row.bootstrap.admins": "Administrateurs d'amorçage", // lang: fr-ok

@@ -18380,6 +18380,13 @@
    },
    {
     "default": null,
+    "name": "idp_checked_at",
+    "nullable": true,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
     "name": "given_name",
     "nullable": true,
     "server_default": null,

@@ -2852,6 +2852,16 @@ approves a short code, and the CLI holds a session of that person, listed and en
 organisation is approved only by a member of it, and, for an account bound to a tenant's own identity provider
 (ADR 0108), only by that tenant's.
 
+Sessions and personal API tokens hold only while their person's last sign-in through the identity provider is
+recent enough ([ADR 0314](adr/0314-a-person-s-sessions-and-tokens-hold-while-the-identity-provider-still-vouches-for-them.md)):
+`TRANIBOR_SESSION_IDP_MAX_AGE_S` (default 604800, 7 days) for every session, the CLI's included, and
+`TRANIBOR_API_TOKEN_IDP_MAX_AGE_DAYS` (default 30) for personal tokens, CI's included. Past it the API answers 401
+with the `code` `idp_sign_in_required`, and the person signs in to the console once: the same session and tokens
+then hold again. A value of 0 turns a limit off. Machine accounts' tokens and a personal installation's owner are
+not concerned. At the upgrade to the release that adds it, a person already bound to a provider is taken as last
+checked at their last sign-in: someone who has not signed in for 30 days signs in once before their tokens work.
+The platform's identity page shows both values.
+
 A project with no repository takes its requests from Tranibor itself:
 
 ```bash

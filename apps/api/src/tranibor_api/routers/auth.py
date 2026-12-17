@@ -41,6 +41,7 @@ from tranibor_contracts import Role, wire
 from tranibor_core import utcnow
 from tranibor_core.production import is_personal
 
+from .. import idp_recheck
 from ..audit import record
 from ..browser_sessions import end_session, open_session
 from ..config import Settings, get_settings
@@ -750,7 +751,11 @@ async def _map_groups_to_roles(
 
     `only_org`: the groups come from that tenant's own provider (ADR 0108). A bare group applies
     to it, and a role on any other organisation is dropped.
+
+    Every sign-in through a protocol passes here: the person was just re-read, so their sessions and
+    personal tokens hold from now (`idp_recheck`, ADR 0314).
     """
+    idp_recheck.stamp(user)
     if ecraser:
         # The IdP's groups, kept as it states them: an approval rule naming a group checks them
         # (ADR 0052). Replaced at each sign-in — a group withdrawn at the IdP is withdrawn here at the

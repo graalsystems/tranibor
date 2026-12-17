@@ -92,6 +92,8 @@ export const admin = {
   "admin.instanceIdentity.row.mcp.oauth.admin_scope": "MCP OAuth announces the administration scope",
   "admin.instanceIdentity.row.mcp.oauth.client": "MCP OAuth client {name}",
   "admin.instanceIdentity.row.session.max_age": "Session lifetime",
+  "admin.instanceIdentity.row.session.idp_max_age": "Session lifetime after the last sign-in through the identity provider",
+  "admin.instanceIdentity.row.api_token.idp_max_age": "Personal API token lifetime after its owner's last sign-in through the identity provider",
   "admin.instanceIdentity.row.dev_login.enabled": "Development sign-in",
   "admin.instanceIdentity.row.bootstrap.org": "Bootstrap organisation",
   "admin.instanceIdentity.row.bootstrap.admins": "Bootstrap administrators",
