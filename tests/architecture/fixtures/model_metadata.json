@@ -19315,6 +19315,13 @@
    },
    {
     "default": null,
+    "name": "start_when_unblocked",
+    "nullable": true,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
+    "default": null,
     "name": "failure",
     "nullable": true,
     "server_default": null,
@@ -19440,11 +19447,11 @@
     "type": "DateTime(timezone=True)"
    },
    {
-    "default": "<function utcnow>",
     "name": "updated_at",
+    "type": "DateTime(timezone=True)",
     "nullable": false,
-    "server_default": "<sqlalchemy.sql.functions.now; now>",
-    "type": "DateTime(timezone=True)"
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
    }
   ],
   "foreign_keys": [

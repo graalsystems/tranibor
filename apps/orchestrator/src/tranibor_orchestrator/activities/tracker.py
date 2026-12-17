@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from typing import Any
 
 from sqlalchemy import or_, select, update
@@ -23,6 +24,7 @@ from tranibor_api.services import (
     record_terminal_outcome,
     reopen_work_item,
     restart_payload,
+    work_item_dependencies,
 )
 from tranibor_api.services.initiator import initiator
 from tranibor_contracts import ActionStatus, EventType, HumanActor, HumanRequestKind, StageResult, wire
@@ -39,7 +41,7 @@ from tranibor_core import (
 from tranibor_core.domain import TRACKER_FIELD, TRIAL_STATE
 from tranibor_core.gates import ALREADY_FIXED_GATE
 from tranibor_core.restricted import WITHHELD, is_marked
-from tranibor_core.temporal_connection import organisation_scope
+from tranibor_core.temporal_connection import ORG_MEMO, organisation_scope
 
 from ..config import get_settings
 from ..markdown import STATUS_MARKER, StageLine, StatusComment, render_human_request
@@ -572,7 +574,8 @@ async def close_out(payload: dict[str, Any]) -> dict[str, Any]:
         item = await load_work_item(session, payload["work_item_id"])
         if item.closed_at is None:
             item.closed_at = utcnow()
-        await record_terminal_outcome(session, item.id, await _terminal_outcome(session, item))
+        outcome = await _terminal_outcome(session, item)
+        await record_terminal_outcome(session, item.id, outcome)
         await _close_open_requests(session, item)
         # A child work item (S38-12) tells its parent once it is closed, after the commit below.
         settled = parent_of(item)
@@ -623,7 +626,48 @@ async def close_out(payload: dict[str, Any]) -> dict[str, Any]:
         state = item.state
     if settled is not None:
         await notify_parent(settled)
-    return {"closed": True, "state": state, "tracker_closed": tracker_closed}
+    # What waited for it with a start asked starts, once committed (ADR 0308 §2).
+    released = await release_waiting(payload["work_item_id"], outcome)
+    return {"closed": True, "state": state, "tracker_closed": tracker_closed, **released}
+
+
+async def release_waiting(work_item_id: str, outcome: str) -> dict[str, Any]:
+    """The work items that waited for this closed one with a start asked are started or resumed, as the
+    person who asked, once their last blocker is done; one that ended otherwise drops their start and tells
+    their responsible person (ADR 0308 §2, `release_dependents`).
+
+    In a transaction of its own, after the close committed: the Temporal side is sent BEFORE it commits, so a
+    failure leaves the starts remembered and nothing is half made; a start is idempotent (a deterministic id,
+    a duplicate refused), a resume of a running interpreter changes nothing. Never fails the close: a failure
+    is logged, and the start stays asked."""
+    try:
+        async with db() as session:
+            item = await load_work_item(session, work_item_id)
+            released = await work_item_dependencies.release_dependents(session, item, outcome)
+            if not released:
+                return {}
+            from temporalio.exceptions import WorkflowAlreadyStartedError
+
+            client = activity.client()
+            for start in released.starts:
+                with contextlib.suppress(WorkflowAlreadyStartedError), organisation_scope(start["org_id"]):
+                    await client.start_workflow(
+                        "WorkflowInterpreter",
+                        start["input"],
+                        id=start["id"],
+                        task_queue=activity.info().task_queue,
+                        memo={ORG_MEMO: start["org_id"]},
+                    )
+            for resume in released.resumes:
+                with organisation_scope(resume["org_id"]):
+                    await client.get_workflow_handle(resume["id"]).signal("control", resume["control"])
+            return {
+                "started": [start["id"] for start in released.starts],
+                "resumed": [resume["id"] for resume in released.resumes],
+            }
+    except Exception as error:  # deliberately broad: nothing that waits may keep a work item from closing
+        logger.warning("waiting work items not released", work_item=work_item_id, error=str(error))
+        return {"release_failed": str(error)[:300]}
 
 
 async def _close_open_requests(session: Any, item: WorkItem) -> None:

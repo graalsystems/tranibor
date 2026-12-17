@@ -6190,6 +6190,8 @@ export type WorkItemCreate = {
   responsible?: string | null;
   /** The work items it waits for (ADR 0308 §1): keys or ids of work items of the same project. A reference that names no work item of the project (an unknown one, another project's) is 422, and nothing is created. */
   blocked_by?: Array<string>;
+  /** With `start: true`, start it even though one of `blocked_by` is still open (ADR 0308 §2), audited `workitem.force`. Without it such a work item is filed held (201), its start remembered (`start_when_unblocked`), and it starts once they are done. */
+  force?: boolean;
 };
 
 /** What changes: `fields`, `blocked_by` or both; an empty body is 422. */
@@ -7519,6 +7521,8 @@ export type WorkItem = {
   blocked_by?: Array<WorkItemBlocker>;
   /** True while one of `blocked_by` is still open (not closed). */
   blocked?: boolean;
+  /** A start or a resume was asked while it was blocked (ADR 0308 §2): the platform makes it, as the person who asked, once the last of `blocked_by` closes as done; one ending otherwise drops it. */
+  start_when_unblocked?: boolean;
 };
 
 /** A work item another one waits for (ADR 0308 §1). */
@@ -7998,6 +8002,8 @@ export type WorkItemAction = {
   reason?: string | null;
   /** `rerun_stage`: USD granted on top of the work item's budget, recorded in the audit log. Required when the budget is spent — otherwise 409 (ADR 0047). */
   top_up_usd?: number | null;
+  /** `mark_agent_ready`, `resume`: go past the work items it waits for that are still open (ADR 0308 §2), audited `workitem.force`. Without it, a blocked work item answers 409 and the start or resume is remembered, to be made once they are done. */
+  force?: boolean;
 };
 
 export type RunSummary = {

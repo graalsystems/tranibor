@@ -39,6 +39,9 @@ class WorkItemCreate(Dto):
     #: The work items it waits for (ADR 0308 §1): keys or ids of the same project; another project's, an
     #: unknown one or a cycle is 422 and nothing is created.
     blocked_by: list[str] = Field(default_factory=list, max_length=MAX_BLOCKERS)
+    #: Start it now even though one of `blocked_by` is open (ADR 0308 §2), audited `workitem.force`. Without
+    #: it, `start: true` on a blocked work item files it held, and it starts once they are done.
+    force: bool = False
 
 
 class WorkItemUpdate(Dto):
@@ -280,6 +283,9 @@ class WorkItemDto(Dto):
     blocked_by: list[WorkItemBlocker] = Field(default_factory=list)
     #: One of them is still open.
     blocked: bool = False
+    #: A start or a resume was asked while it was blocked (ADR 0308 §2): it is made once the last blocker
+    #: closes as done.
+    start_when_unblocked: bool = False
 
 
 class WorkItemPage(Dto):
@@ -493,6 +499,9 @@ class WorkItemAction(Dto):
     #: `rerun_stage`: money granted on top of the ticket budget (USD), recorded in the audit log.
     #: Required when the work item's budget is spent (S27-04, ADR 0047).
     top_up_usd: float | None = Field(default=None, gt=0)
+    #: `mark_agent_ready`, `resume`: go past the work items it waits for that are still open (ADR 0308 §2),
+    #: audited `workitem.force`. Without it, a blocked work item answers 409 and the start waits for them.
+    force: bool = False
 
 
 class StopRequest(Dto):

@@ -2741,6 +2741,11 @@ paths:
         passed on.
         A work item a demonstration history imported (ADR 0216) takes no action: 409, so that no
         interpreter is ever started for it.
+        `mark_agent_ready` and `resume` on a work item with an open blocker (`blocked_by`, ADR 0308 §2) answer
+        409 naming them (`blocked_by`, the keys, and `start_when_unblocked: true` in the problem), unless
+        `force` is sent; the start is remembered (`WorkItem.start_when_unblocked`) and made, as the caller,
+        once the last of them closes as done. One that ends otherwise drops it and tells the work item's
+        responsible person.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/WorkItemAction" } } }
@@ -15873,6 +15878,13 @@ components:
             The work items it waits for (ADR 0308 §1): keys or ids of work items of the same project. A
             reference that names no work item of the project (an unknown one, another project's) is 422, and
             nothing is created.
+        force:
+          type: boolean
+          default: false
+          description: >-
+            With `start: true`, start it even though one of `blocked_by` is still open (ADR 0308 §2), audited
+            `workitem.force`. Without it such a work item is filed held (201), its start remembered
+            (`start_when_unblocked`), and it starts once they are done.
     WorkItemUpdate:
       type: object
       additionalProperties: false
@@ -17233,6 +17245,12 @@ components:
           type: boolean
           default: false
           description: "True while one of `blocked_by` is still open (not closed)."
+        start_when_unblocked:
+          type: boolean
+          default: false
+          description: >-
+            A start or a resume was asked while it was blocked (ADR 0308 §2): the platform makes it, as the
+            person who asked, once the last of `blocked_by` closes as done; one ending otherwise drops it.
     WorkItemBlocker:
       type: object
       description: "A work item another one waits for (ADR 0308 §1)."
@@ -17787,6 +17805,13 @@ components:
           description: >-
             `rerun_stage`: USD granted on top of the work item's budget, recorded in the audit log.
             Required when the budget is spent — otherwise 409 (ADR 0047).
+        force:
+          type: boolean
+          default: false
+          description: >-
+            `mark_agent_ready`, `resume`: go past the work items it waits for that are still open (ADR 0308 §2),
+            audited `workitem.force`. Without it, a blocked work item answers 409 and the start or resume is
+            remembered, to be made once they are done.
     RunSummary:
       type: object
       required: [id, status, stage_role]

@@ -90,7 +90,15 @@ from ..services.shared_outputs import shares_of
 from ..services.work_item_access import load as _load
 from ..services.work_item_access import readable_item as _readable
 from ..services.work_item_controls import apply_control, grant_top_up
-from ..services.work_item_dependencies import set_blockers
+from ..services.work_item_dependencies import (
+    RESUME,
+    START,
+    blocked_detail,
+    open_blockers,
+    record_forced,
+    remember_start,
+    set_blockers,
+)
 from ..services.work_item_repository import apply_repository_change
 from ..services.workflow_publications import approved_versions
 from ..temporal import (
@@ -221,6 +229,10 @@ async def update_work_item(id: str, body: WorkItemUpdate, session: Db, principal
             target_id=item.id,
             blocked_by=[blocker.tracker_key for blocker in waits_for],
         )
+        if item.start_when_unblocked and not await open_blockers(session, item):
+            # Nothing it waits for is open any more: no blocker will close to make the start asked, and the
+            # board offers to start it by hand (ADR 0308 §2-3).
+            item.start_when_unblocked = None
     if body.fields is not None:
         await _change_fields(session, principal, project, item, body.fields)
     return await work_item_dto(session, item, project, with_temporal=True)
@@ -967,6 +979,8 @@ async def post_action(id: str, body: WorkItemAction, session: Db, principal: Me)
     if body.action == "reroute":
         await _reroute(session, principal, project, item, body)
         return {"status": "accepted", "action": body.action}
+    if body.action in (START, RESUME):
+        await _refuse_while_blocked(session, principal, project, item, body)
     if body.action == "mark_agent_ready":
         # A start waits for the files its workflow requires (ADR 0201 §7).
         await refuse_start_below_min(session, workflow_model(await work_item_workflow(session, item)), item)
@@ -1026,6 +1040,31 @@ async def post_action(id: str, body: WorkItemAction, session: Db, principal: Me)
         reason=body.reason,
     )
     return {"status": "accepted", "action": body.action}
+
+
+async def _refuse_while_blocked(
+    session: Any, principal: Any, project: Project, item: WorkItem, body: WorkItemAction
+) -> None:
+    """A blocked work item does not start or resume (ADR 0308 §2): 409 naming what it waits for, and the start
+    is remembered (committed before the refusal) to be made once they are done. `force` goes past them,
+    audited; a start made now drops one that waited."""
+    still_open = await open_blockers(session, item)
+    if not still_open:
+        item.start_when_unblocked = None
+        return
+    if body.force:
+        await record_forced(session, principal, project, item, body.action, still_open)
+        return
+    await remember_start(session, principal, project, item, body.action, still_open)
+    # The refusal rolls the request back: what it remembers must stay.
+    await session.commit()
+    raise conflict(
+        blocked_detail(item, still_open, body.action),
+        extra={
+            "blocked_by": [blocker.tracker_key for blocker in still_open],
+            "start_when_unblocked": True,
+        },
+    )
 
 
 def _decided_kind(request_row: HumanRequest, is_task: bool, mapped: HumanRequestKind) -> HumanRequestKind:

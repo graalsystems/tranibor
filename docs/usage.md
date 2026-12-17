@@ -4475,6 +4475,23 @@ A work item's answer lists what it waits for in `blocked_by`, in the project's o
 each blocker's `id`, `tracker_key`, `title` and `closed` (it ended, however it ended). `blocked` is true while
 one of them is still open. A redacted list entry keeps both.
 
+**A blocked work item does not start** (ADR 0308 §2). While one of the work items it waits for is open:
+
+- `mark_agent_ready` and `resume` (`POST /work-items/{id}/actions`) answer `409` naming them (`blocked_by` in the
+  problem, with `start_when_unblocked: true`), and the start or the resume is **remembered**;
+- `start: true` at birth (the default) files it **held** (`201`, no interpreter) with the start remembered.
+
+`force: true` on the action or at birth goes past the blockers now, audited as `workitem.force`. A remembered
+start shows as `start_when_unblocked: true` on the work item, is audited as `workitem.start_when_unblocked`, and
+is written on its timeline. When the last of its blockers closes **as done** (a terminal state whose outcome is
+`success`), the platform starts it (or resumes it, if it was paused), as the person who asked: audited under
+them (`workitem.mark_agent_ready` or `workitem.resume`, `by_platform`), and its timeline says "started: KEY is
+done". It happens only if that person may still control the work item. A blocker that ends otherwise (declined,
+cancelled, abandoned) starts nothing: the remembered start is dropped, the timeline says why, and the work
+item's responsible person (the person who asked, when nobody holds it) receives a personal notice
+`dependency_abandoned`, "A work item will not start by itself". A `PATCH` that leaves no open blocker drops a
+remembered start too: start it by hand. The event behind these lines is `tranibor.workitem.start_when_unblocked`.
+
 ### Work items opened by another system (HTTP triggers)
 
 With `tracker: internal`, any system that can send JSON — a monitoring tool, a form, a CRM, a

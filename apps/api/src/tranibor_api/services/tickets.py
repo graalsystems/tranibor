@@ -69,7 +69,14 @@ from .initiator import of_principal
 from .pending_requests import by_default
 from .responsibility import Birth, birth_holder, record_birth
 from .routing import WorkItemBirth, new_work_item, verify_birth
-from .work_item_dependencies import blockers_of, resolve_blockers, set_blockers
+from .work_item_dependencies import (
+    START,
+    blockers_of,
+    record_forced,
+    remember_start,
+    resolve_blockers,
+    set_blockers,
+)
 from .work_item_repository import RepositoryView, repository_views
 
 if TYPE_CHECKING:  # `deps` imports the services
@@ -408,6 +415,7 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
         imported=item.imported,
         blocked_by=list(blocked_by),
         blocked=any(not blocker.closed for blocker in blocked_by),
+        start_when_unblocked=bool(item.start_when_unblocked),
     )
 
 
@@ -701,7 +709,17 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
         key=key,
         title=request.title,
     )
-    if request.start:
+    # A blocked work item does not start (ADR 0308 §2): it is filed held, and starts once its blockers are
+    # done, unless the caller goes past them.
+    still_open = [blocker for blocker in waits_for if blocker.closed_at is None]
+    starts = request.start
+    if request.start and still_open:
+        if request.force:
+            await record_forced(session, principal, project, item, START, still_open)
+        else:
+            await remember_start(session, principal, project, item, START, still_open)
+            starts = False
+    if starts:
         await start_work_item(project, item, session)
     await record(
         session,
@@ -914,6 +932,8 @@ def _event_entry(event: Event) -> TimelineEntry | None:
             actor_kind="system",
             via=_via(event.payload.get("via")),
         )
+    if wire.event_type(event.type) == EventType.WORKITEM_START_WHEN_UNBLOCKED:
+        return _wait_entry(event)
     if wire.event_type(event.type) == EventType.WORKITEM_STATUS_COMMENT_MISSED:
         # The work item went on (S62-17): the board may lag until the next state rewrites it (S62-20).
         return TimelineEntry(
@@ -925,6 +945,38 @@ def _event_entry(event: Event) -> TimelineEntry | None:
             actor_kind="system",
         )
     return None
+
+
+def _wait_entry(event: Event) -> TimelineEntry:
+    """A start that waited for the work item's blockers (ADR 0308 §2): asked, then made or dropped."""
+    said = event.payload
+    step, by = str(said.get("step") or ""), str(said.get("by") or "")
+    verb = "resume" if said.get("action") == "resume" else "start"
+    blocker, outcome = said.get("blocker"), said.get("outcome")
+    titles = {
+        "asked": f"{verb} asked while it waits for {', '.join(said.get('blocked_by') or [])}",
+        "started": f"started: {blocker} is done",
+        "resumed": f"resumed: {blocker} is done",
+        "dropped": f"the {verb} asked will not be made: {blocker} ended {outcome}",
+    }
+    details = {
+        "asked": f"it will {verb} by itself, as {by}, once they are done",
+        "started": f"by the platform, as {by}, who asked for it",
+        "resumed": f"by the platform, as {by}, who asked for it",
+        "dropped": (
+            f"{by} may no longer control it"
+            if said.get("reason") == "no_longer_allowed"
+            else "its responsible person was told; start it by hand or change what it waits for"
+        ),
+    }
+    return TimelineEntry(
+        ts=event.ts,
+        kind="state_change",
+        title=titles.get(step, step),
+        detail=details.get(step, ""),
+        actor=by or "the platform",
+        actor_kind="user" if step == "asked" else "system",
+    )
 
 
 def _finding_entry(finding: Finding) -> TimelineEntry:
@@ -943,6 +995,7 @@ _PUBLICATIONS = (EventType.WORKITEM_OUTPUT_PUBLISHED, EventType.WORKITEM_OUTPUT_
 _TIMELINE_EVENTS = (
     *wire.event_type_twins(EventType.WORKITEM_STATE_CHANGED),
     *wire.event_type_twins(EventType.WORKITEM_STATUS_COMMENT_MISSED),
+    *wire.event_type_twins(EventType.WORKITEM_START_WHEN_UNBLOCKED),
     *(twin for published in _PUBLICATIONS for twin in wire.event_type_twins(published)),
 )
 

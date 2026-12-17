@@ -511,7 +511,7 @@ async def _create_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[st
         "start": bool(arguments.get("start", True)),
     }
     # An absent field keeps the schema's default: `None` is not one for all of them.
-    keys = ("body", "size", "risk", "workflow", "labels", "fields", "responsible", "blocked_by")
+    keys = ("body", "size", "risk", "workflow", "labels", "fields", "responsible", "blocked_by", "force")
     fields.update({key: arguments[key] for key in keys if arguments.get(key) is not None})
     try:
         requested = WorkItemCreate(**fields)
@@ -1868,7 +1868,13 @@ def core_tools(ctx: Context) -> list[Tool]:
                         "items": {"type": "string"},
                         "maxItems": 50,
                         "description": "The work items it waits for: keys or ids of the same project. "
-                        "Another project's, an unknown one or a cycle is refused, and nothing is opened.",
+                        "Another project's, an unknown one or a cycle is refused, and nothing is opened. "
+                        "While one is open it is opened held, and starts by itself once they are done.",
+                    },
+                    "force": {
+                        "type": "boolean",
+                        "default": False,
+                        "description": "Start it now even though a work item it waits for is still open.",
                     },
                 },
                 "required": [*required_project, "title"],
