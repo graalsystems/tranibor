@@ -33,6 +33,8 @@ export const workflow = {
   "workflow.actor.agentPlaybook": "agent (playbook), role {role}",
   "workflow.actor.humanWithin": "people of @{group}, within {hours} h",
   "workflow.actor.human": "people of @{group}",
+  "workflow.actor.humanUserFirst": "{user}, then people of @{group}",
+  "workflow.actor.responsible": "the work item's responsible person",
   "workflow.actor.jobOn": "job {role} on {image}",
   "workflow.actor.job": "job {role}",
   "workflow.actor.system": "the platform",
