@@ -2764,7 +2764,14 @@ paths:
       description: >-
         `migrate` requires `workflow_def_id`, a definition of the project; the ticket's current
         state must exist in it, or be mapped by `state_mapping` — otherwise 422, and nothing is
-        passed on.
+        passed on. Like `reroute`, it is accepted while a person is asked: the request is closed as
+        superseded, and a state whose way out is a person's step asks it at once (ADR 0308 §6). Sent to
+        a paused work item, either is applied at the resume, and the work item's `pending_migration`
+        says so until then.
+        `stop` on a work item that never started closes it at once, without an interpreter: like a
+        stop of a running one, it takes the workflow's abandon state (`defaults.needs_human.on_abandon`)
+        when terminal, else its first terminal state of outcome `cancelled`, else keeps its state and
+        reads as stopped (`state_outcome: cancelled`).
         A work item a demonstration history imported (ADR 0216) takes no action: 409, so that no
         interpreter is ever started for it.
         `mark_agent_ready` and `resume` on a work item with an open blocker (`blocked_by`, ADR 0308 §2) answer
@@ -17180,6 +17187,11 @@ components:
         failure:
           oneOf: [{ $ref: "#/components/schemas/WorkflowFailure" }, { type: "null" }]
         paused: { type: boolean, default: false }
+        pending_migration:
+          oneOf: [{ $ref: "#/components/schemas/PendingMigration" }, { type: "null" }]
+          description: >-
+            A change of workflow (`migrate`, `reroute`) sent while the work item was paused (ADR 0308 §6): its
+            interpreter applies it at the resume. Absent when none waits.
         pause:
           oneOf: [{ $ref: "#/components/schemas/WorkItemPause" }, { type: "null" }]
           description: >-
@@ -17823,6 +17835,18 @@ components:
         user: { type: [string, "null"], minLength: 3, maxLength: 254, pattern: "^[^@\\s]+@[^@\\s]+$", description: "A member of the organisation, by e-mail." }
         group: { type: [string, "null"], minLength: 1, maxLength: 200, description: "A group; `{project}` names the work item's project." }
         reason: { type: string, minLength: 1, maxLength: 2000, description: Why — kept in the audit log. }
+    PendingMigration:
+      type: object
+      description: >-
+        A change of workflow waiting for the resume of a paused work item (ADR 0308 §6): the workflow and version
+        it moves to, the action that asked for it, who asked and when.
+      required: [workflow, action, at]
+      properties:
+        workflow: { type: string }
+        version: { type: [integer, "null"] }
+        action: { type: string, enum: [migrate, reroute] }
+        by: { type: [string, "null"] }
+        at: { type: string, format: date-time }
     WorkItemAction:
       type: object
       required: [action]

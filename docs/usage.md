@@ -1118,12 +1118,18 @@ curl         $API/projects/acme:hr/workflows                                    
   ```
 
   The API checks that the version belongs to the project and that the item's current state exists
-  in it, or is mapped — `422` otherwise, and nothing is sent. An item waiting on a human decision
-  or running an agent answers `409`: pause it, let the run finish, then migrate. A parked or
-  paused item moves at once, its pin follows the new version, and its timeline shows
-  `workitem.migrated`; if its state changed in between, the migration is refused
-  (`workitem.migration_refused`) and the item carries on, on its own version. An item nobody
-  started yet moves the same way, under the same checks, and stays unstarted: no agent runs.
+  in it, or is mapped — `422` otherwise, and nothing is sent. An item running an agent answers `409`:
+  pause it, let the run finish, then migrate. An item waiting for a person migrates as a re-route does
+  ([ADR 0308](adr/0308-a-work-item-may-wait-for-others-and-the-board-says-what-to-do-next.md) §6): the
+  request is closed as superseded, and when the state it arrives in leaves by a person's step (an
+  approval, a task), that step is asked at once. A parked item moves at once, its pin follows the new
+  version, and its timeline shows "moved to the workflow …" (`workitem.migrated`); if its state changed in
+  between, the migration is refused (`workitem.migration_refused`, on the timeline too) and the item carries
+  on, on its own version. A **paused** item migrates at its resume, not before: a `migrate` or a `reroute`
+  sent to it answers `202`, its request (if a person is asked) stays open, and until the resume the work
+  item's `pending_migration` names the workflow, who asked and when — its page says "Moves to the workflow
+  … when it resumes". An item nobody started yet moves the same way, under the same checks, and stays
+  unstarted: no agent runs.
 
 ### The workflow catalogue
 
@@ -4921,7 +4927,15 @@ Every stop asks **why** (1 to 500 characters), and the reason is audited with wh
   work item or moves it on. A run that has just ended keeps how it ended: the stop answers `409`.
 - **Stop a work item** (*Stop* on its page, or its `stop` action with a reason). The work item stops
   **and** its run in flight is cancelled with the same reason; until S64 the run went on to the end of
-  its stage. The `pause` action still leaves the run in flight alone and holds the next stage.
+  its stage. The `pause` action still leaves the run in flight alone and holds the next stage. A stopped
+  work item ends in the state its workflow gives a stop
+  ([ADR 0308](adr/0308-a-work-item-may-wait-for-others-and-the-board-says-what-to-do-next.md) §6): its abandon
+  state (`defaults.needs_human.on_abandon`) when that state is terminal, else its first terminal state of
+  outcome `cancelled`; a workflow that declares neither keeps the state the work item stopped in, and the
+  closed work item reads **Stopped** (`state_display`), outcome `cancelled`. Its timeline says
+  "… → abandoned: stopped". A work item that never started (`start: false`, or never marked ready) has no
+  interpreter to stop: its `stop` closes it at once, the same way, without starting anything (it used to
+  answer `409 interpreter_not_running` and ask to start it first); a second `stop` answers `409`.
 - **Stop an agent** (*Stop the agent…* on its page, or `POST /orgs/{org}/agents/{slug}/stop`; whoever
   may change the agent's status). The agent is **suspended** first, so nothing new starts; then its
   runs `queued` or `running` in every project are cancelled as above (their work items wait for a

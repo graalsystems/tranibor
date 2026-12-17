@@ -293,6 +293,8 @@ export const project = {
   "project.layout.projects": "Projects",
   "project.item.loading": "Loading…",
   "project.item.board": "Board",
+  "project.item.pendingMigration":
+    "Moves to the workflow {workflow} when it resumes: {by} asked for it {when}, while it was paused.",
   "project.item.refused": "refused",
   "project.item.stopQuestion":
     "Stop this ticket? Its run is cancelled and it leaves the workflow — it does not resume, it has to be filed again.",

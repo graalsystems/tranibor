@@ -14,7 +14,7 @@ from pydantic import ValidationError
 from sqlalchemy import func, literal, select, text, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.errors import AdapterError
-from tranibor_contracts import CHANGE_REQUEST, EventType, Workflow, wire
+from tranibor_contracts import CHANGE_REQUEST, EventType, StateOutcome, Workflow, wire
 from tranibor_contracts.open_lists import STORED
 from tranibor_core.domain import PARENT, NewItem
 from tranibor_core.restricted import RESTRICTED_TITLE, WITHHELD, mark
@@ -57,7 +57,7 @@ from ..schemas import (
     WorkItemCreate,
     WorkItemDto,
 )
-from ..schemas.tickets import ChangeSetMemberDto, LinkDto, WorkItemBlocker, WorkItemPause
+from ..schemas.tickets import ChangeSetMemberDto, LinkDto, PendingMigrationDto, WorkItemBlocker, WorkItemPause
 from ..secret_store import SecretStoreUnavailable, resolved_configuration
 from ..temporal import get_temporal, interpreter_id
 from .change_requests import change_set_state, change_sets
@@ -364,6 +364,34 @@ def _responsible(item: WorkItem, people: dict[str, tuple[str, str]]) -> Responsi
     )
 
 
+#: What a work item stopped outside a terminal state reads as (ADR 0308 §6): its workflow declares no state to
+#: end it in (`WorkflowEngine.stopped_state`), so the state it stopped in stays, and the work item says it
+#: ended.
+STOPPED_DISPLAY = "Stopped"
+
+
+def state_read(item: WorkItem, state: Any) -> tuple[str, str | None]:
+    """How a work item's state reads: its display, and its outcome when it ended (`success`, `declined`,
+    `cancelled`). A work item closed outside a terminal state was stopped (ADR 0308 §6): it reads `Stopped`,
+    `cancelled`, not as the step it waited in. A demonstration import (ADR 0216) reads as it was written."""
+    if state is not None and state.terminal:
+        return state.display, str(state.outcome)
+    if item.closed_at is not None and not item.imported:
+        return STOPPED_DISPLAY, StateOutcome.CANCELLED.value
+    return (state.display if state else item.state), None
+
+
+def _pending_migration(item: WorkItem) -> PendingMigrationDto | None:
+    """The change of workflow a paused work item applies at its resume (ADR 0308 §6); the definition's id
+    stays in the database, the answer names the workflow and its version."""
+    said = item.pending_migration
+    if not said:
+        return None
+    return PendingMigrationDto.model_validate(
+        {key: said.get(key) for key in PendingMigrationDto.model_fields}
+    )
+
+
 def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its whole page
     item: WorkItem,
     project: Project,
@@ -381,6 +409,7 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
     pause: WorkItemPause | None = None,
 ) -> WorkItemDto:
     state = workflow.states.get(item.state)
+    display, outcome = state_read(item, state)
     totals = totals_from(item.totals)
     if booked[0] is not None:
         totals = totals.model_copy(update={"cost_usd": float(booked[0]), "cost_eur": float(booked[1] or 0.0)})
@@ -395,8 +424,8 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
         size=item.size,
         risk=item.risk,
         state=item.state,
-        state_display=state.display if state else item.state,
-        state_outcome=str(state.outcome) if state and state.terminal else None,
+        state_display=display,
+        state_outcome=outcome,
         workflow_name=workflow_row.name if workflow_row else workflow.metadata.name,
         workflow_version=workflow_row.version if workflow_row else workflow.metadata.version,
         temporal_wf_id=item.temporal_wf_id,
@@ -404,6 +433,7 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
         failure=WorkflowFailure(**item.failure) if item.failure else None,
         paused=item.paused,
         pause=pause if item.paused else None,
+        pending_migration=_pending_migration(item),
         current_run=run_summary(current) if current else None,
         pending_request=(
             human_request_dto(
@@ -967,6 +997,26 @@ def _event_entry(event: Event) -> TimelineEntry | None:
         )
     if wire.event_type(event.type) == EventType.WORKITEM_START_WHEN_UNBLOCKED:
         return _wait_entry(event)
+    if wire.event_type(event.type) == EventType.WORKITEM_MIGRATED:
+        # A change of workflow, applied (ADR 0031, ADR 0308 §6): the state may not change, the workflow does.
+        said = event.payload
+        return TimelineEntry(
+            ts=event.ts,
+            kind="state_change",
+            title=f"moved to the workflow {said.get('workflow') or '?'}",
+            detail=f"{said.get('from_state') or '?'} → {said.get('to_state') or '?'}",
+            actor="orchestrator",
+            actor_kind="system",
+        )
+    if wire.event_type(event.type) == EventType.WORKITEM_MIGRATION_REFUSED:
+        return TimelineEntry(
+            ts=event.ts,
+            kind="error",
+            title="the change of workflow was refused: the work item stays on its workflow",
+            detail=str(event.payload.get("reason") or ""),
+            actor="orchestrator",
+            actor_kind="system",
+        )
     if wire.event_type(event.type) == EventType.WORKITEM_STATUS_COMMENT_MISSED:
         # The work item went on (S62-17): the board may lag until the next state rewrites it (S62-20).
         return TimelineEntry(
@@ -1029,6 +1079,8 @@ _TIMELINE_EVENTS = (
     *wire.event_type_twins(EventType.WORKITEM_STATE_CHANGED),
     *wire.event_type_twins(EventType.WORKITEM_STATUS_COMMENT_MISSED),
     *wire.event_type_twins(EventType.WORKITEM_START_WHEN_UNBLOCKED),
+    *wire.event_type_twins(EventType.WORKITEM_MIGRATED),
+    *wire.event_type_twins(EventType.WORKITEM_MIGRATION_REFUSED),
     *(twin for published in _PUBLICATIONS for twin in wire.event_type_twins(published)),
 )
 

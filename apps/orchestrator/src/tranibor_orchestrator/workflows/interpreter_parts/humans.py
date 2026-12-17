@@ -18,7 +18,12 @@ with workflow.unsafe.imports_passed_through():
 
     from ...activities import tracker as tracker_activities
 
-from ..interpreter import DECISION_NAMES_ITS_REQUEST, HUMAN_TASKS, HUMAN_WAIT_YIELDS_TO_MIGRATION
+from ..interpreter import (
+    DECISION_NAMES_ITS_REQUEST,
+    HUMAN_TASKS,
+    HUMAN_WAIT_YIELDS_TO_MIGRATION,
+    MIGRATION_WAITS_FOR_THE_RESUME,
+)
 from .base import InterpreterBase
 from .helpers import DEFAULT_RETRY, NO_RETRY, InterpreterInput, _decision, wait_signal
 
@@ -88,22 +93,32 @@ class HumansMixin(InterpreterBase):
         step = timedelta(hours=1)
         # Asked once, before the first wait: an older history never woke on a migration here.
         yields = workflow.patched(HUMAN_WAIT_YIELDS_TO_MIGRATION)
-        while waited < timeout:
-            got = await wait_signal(
-                lambda: (
-                    bool(self.decisions)
-                    or self.stopped
-                    or self._rerun_playable()
-                    or (yields and bool(self.migration))
-                    or self._awaited_settled()
-                ),
-                min(step, timeout - waited),
+        # A migration that arrived while the work item is paused, held until the resume (ADR 0308 §6).
+        held = False
+
+        def wakes() -> bool:
+            return (
+                bool(self.decisions)
+                or self.stopped
+                or self._rerun_playable()
+                or (yields and bool(self.migration) and not (held and self.paused))
+                or self._awaited_settled()
             )
+
+        while waited < timeout:
+            got = await wait_signal(wakes, min(step, timeout - waited))
             if self.stopped:
                 return None
             if yields and self.migration:
-                await self._yield_to_migration()
-                return None
+                # The condition first, `patched` next: a history that never met a migration during a pause
+                # asks nothing. Before the marker, the request was closed at once and the migration waited for
+                # the resume in the main loop: the work item stood without a request and without its new
+                # workflow.
+                if self.paused and (held or workflow.patched(MIGRATION_WAITS_FOR_THE_RESUME)):
+                    held = True
+                else:
+                    await self._yield_to_migration()
+                    return None
             if self._suspension_left() == timedelta(0):
                 # `sandbox.suspend_max_hours` passed: the sandbox goes (the executor's platform
                 # deletes it at that instant anyway), and the answer will replay the stage.

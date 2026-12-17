@@ -89,7 +89,7 @@ from ..services.scope_grants import grant_approved_scope_change
 from ..services.shared_outputs import shares_of
 from ..services.work_item_access import load as _load
 from ..services.work_item_access import readable_item as _readable
-from ..services.work_item_controls import apply_control, grant_top_up
+from ..services.work_item_controls import apply_control, grant_top_up, stop_before_start
 from ..services.work_item_dependencies import (
     RESUME,
     START,
@@ -809,21 +809,15 @@ async def _migration_target(
 
     The interpreter does no I/O: it receives the definition itself, not its
     identifier. The ticket's current state must exist in the target, or be mapped to it — otherwise 422,
-    and nothing is sent. A busy ticket (human decision awaited, run in progress) would change
-    state before having migrated, and the mapping checked here would no longer hold: 409.
+    and nothing is sent. A run in progress would change the state before the migration, and the mapping
+    checked here would no longer hold: 409. A person asked does not hold it (ADR 0308 §6), as for `reroute`:
+    the interpreter closes the request as superseded and migrates from the state checked here.
     """
     if not body.workflow_def_id:
         raise unprocessable("migrate needs workflow_def_id: the version to migrate the work item to")
     definition_row = await session.get(WorkflowDef, body.workflow_def_id)
     if definition_row is None or definition_row.project_id != project.id:
         raise not_found("Workflow definition", body.workflow_def_id)
-    waiting = select(HumanRequest.id).where(
-        HumanRequest.work_item_id == item.id, HumanRequest.decided_at.is_(None)
-    )
-    if (await session.execute(waiting.limit(1))).first() is not None:
-        raise conflict(
-            "the work item is waiting for a human decision: decide, or stop it, before migrating it"
-        )
     running = select(Run.id).where(Run.work_item_id == item.id, Run.status.in_(("queued", "running")))
     if (await session.execute(running.limit(1))).first() is not None:
         raise conflict(
@@ -856,6 +850,22 @@ async def _migrate_before_start(
         workflow_def_id=target.id,
         workflow=f"{target.name}@{target.version}",
     )
+
+
+def _note_pending_migration(item: WorkItem, target: WorkflowDef, action: str, by: str) -> None:
+    """A change of workflow sent to a paused work item waits for the resume (ADR 0308 §6): its interpreter
+    applies it then. Until it does — `record_migration` clears it, applied or refused — the work item says
+    so. A work item that is not paused migrates at once, and nothing is written."""
+    if not item.paused:
+        return
+    item.pending_migration = {
+        "workflow": target.name,
+        "version": target.version,
+        "workflow_def_id": target.id,
+        "action": action,
+        "by": by,
+        "at": utcnow().isoformat(),
+    }
 
 
 async def _reroute(
@@ -899,6 +909,7 @@ async def _reroute(
             await deliver_control(project.slug, item.tracker_key, control)
         except InterpreterNotRunningError as gone:
             raise await _control_not_delivered(item, body.action, gone) from gone
+        _note_pending_migration(item, target_row, "reroute", principal.email)
     await record_reroute(session, item.id, target_row.name)
     await record(
         session,
@@ -959,6 +970,35 @@ async def _control_not_delivered(item: WorkItem, action: str, gone: InterpreterN
     return await _interpreter_not_running(gone, f"the `{action}` action")
 
 
+async def _stopped_before_start(
+    session: Any, principal: Any, project: Project, item: WorkItem, body: WorkItemAction
+) -> bool:
+    """A stop of a work item no interpreter ever ran: closed here, since there is nothing to signal (ADR 0308
+    §6). An eval matrix's has none either, and is stopped by cancelling its matrix (#715): not this."""
+    if item.temporal_wf_id is not None or item.created_by == "eval":
+        return False
+    if item.closed_at is not None:
+        raise conflict("the work item has ended: there is nothing left to stop")
+    await stop_before_start(session, principal, project, item, body.reason)
+    return True
+
+
+async def _start_interpreter(session: Any, project: Project, item: WorkItem) -> None:
+    """`mark_agent_ready`: the work item's interpreter, started once its workflow's required files are
+    there (ADR 0201 §7)."""
+    await refuse_start_below_min(session, workflow_model(await work_item_workflow(session, item)), item)
+    payload = {
+        "project_id": project.id,
+        "project_slug": project.slug,
+        "work_item_id": item.id,
+        "tracker_key": item.tracker_key,
+    }
+    workflow_id = interpreter_id(project.slug, item.tracker_key)
+    with organisation_scope(project.org_id):
+        await get_temporal().start_interpreter(workflow_id, payload)
+    item.temporal_wf_id = workflow_id
+
+
 @router.post(
     "/work-items/{id}/actions", status_code=status.HTTP_202_ACCEPTED, operation_id="postWorkItemAction"
 )
@@ -982,19 +1022,10 @@ async def post_action(id: str, body: WorkItemAction, session: Db, principal: Me)
     if body.action in (START, RESUME):
         await _refuse_while_blocked(session, principal, project, item, body)
     if body.action == "mark_agent_ready":
-        # A start waits for the files its workflow requires (ADR 0201 §7).
-        await refuse_start_below_min(session, workflow_model(await work_item_workflow(session, item)), item)
-        payload = {
-            "project_id": project.id,
-            "project_slug": project.slug,
-            "work_item_id": item.id,
-            "tracker_key": item.tracker_key,
-        }
-        workflow_id = interpreter_id(project.slug, item.tracker_key)
-        with organisation_scope(project.org_id):
-            await get_temporal().start_interpreter(workflow_id, payload)
-        item.temporal_wf_id = workflow_id
+        await _start_interpreter(session, project, item)
     else:
+        if body.action == "stop" and await _stopped_before_start(session, principal, project, item, body):
+            return {"status": "accepted", "action": body.action}
         if body.action in {"pause", "resume", "stop"}:
             try:
                 await apply_control(
@@ -1007,6 +1038,7 @@ async def post_action(id: str, body: WorkItemAction, session: Db, principal: Me)
             await grant_top_up(session, principal, project, item, body.top_up_usd)
             await supersede_parking_requests(session, item, principal.email)
         definition: dict[str, Any] | None = None
+        target: WorkflowDef | None = None
         started = True
         if body.action == "migrate":
             target, state, definition = await _migration_target(session, item, project, body)
@@ -1029,6 +1061,8 @@ async def post_action(id: str, body: WorkItemAction, session: Db, principal: Me)
                 await deliver_control(project.slug, item.tracker_key, control)
             except InterpreterNotRunningError as gone:
                 raise await _control_not_delivered(item, body.action, gone) from gone
+            if body.action == "migrate" and target is not None:
+                _note_pending_migration(item, target, "migrate", principal.email)
 
     await record(
         session,

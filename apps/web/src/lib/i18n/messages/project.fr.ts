@@ -300,6 +300,8 @@ export const project: Record<keyof typeof english, string> = {
   "project.layout.projects": "Projets", // lang: fr-ok
   "project.item.loading": "Chargement…", // lang: fr-ok
   "project.item.board": "Tableau", // lang: fr-ok
+  "project.item.pendingMigration":
+    "Passe au workflow {workflow} à la reprise : {by} l'a demandé {when}, pendant la pause.", // lang: fr-ok
   "project.item.refused": "refusé", // lang: fr-ok
   "project.item.stopQuestion":
     "Arrêter ce dossier ? Son exécution est annulée et il quitte le workflow — il ne reprend pas, il faudra le déposer de nouveau.", // lang: fr-ok
