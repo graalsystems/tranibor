@@ -467,3 +467,107 @@ async def test_a_github_entry_refuses_a_setting_it_does_not_take(client: AsyncCl
         json={"secret_refs": {"token": "env:CONNECTOR_X"}, "settings": {"base_url": "https://x.example"}},
     )
     assert answer.status_code == 422 and answer.json()["code"] == "mcp_setting_invalid", answer.text
+
+
+# ── a search provider's data handling against the organisation's ceiling (finding #787, ADR 0317) ──
+
+CEILING_URL = "/api/v1/orgs/northwind/policy-ceiling"
+KEPT = {
+    "query_retention_days": 0,
+    "query_reuse": False,
+    "region": "eu",
+    "terms_ref": "https://example.com/terms",
+}
+
+
+def _site_search(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, handling: dict[str, Any] | None
+) -> None:
+    from tranibor_api.config import reset_settings_cache
+
+    site = tmp_path / "site.yaml"
+    entry: dict[str, Any] = {
+        "id": "finder", "title": "Finder", "description": "A hosted web search.", "publisher": "Globex",
+        "official": False, "reference": False, "transport": "remote",
+        "remote": {"url": "https://mcp.finder.example/mcp", "protocol": "streamable-http"},
+        "auth": "bearer", "egress_hosts": ["mcp.finder.example"], "categories": ["search"],
+    }  # fmt: skip
+    if handling is not None:
+        entry["data_handling"] = handling
+    site.write_text(yaml.safe_dump({"entries": [entry]}))
+    monkeypatch.setenv("TRANIBOR_MCP_CATALOGUE_EXTRA", str(site))
+    reset_settings_cache()
+
+
+async def _install_finder(client: AsyncClient) -> Any:
+    return await client.post(
+        f"{BASE}/finder/install", json={"secret_refs": {"token": "env:CONNECTOR_CATALOGUE_TEST"}}
+    )
+
+
+async def test_the_search_providers_say_what_they_keep_and_none_invents_it(
+    client: AsyncClient, admin: str
+) -> None:
+    entries = _by_id((await client.get(BASE)).json())
+    for name in ("perplexity", "tavily", "brave-search", "kagi", "exa"):
+        assert entries[name]["data_handling"] == {
+            "query_retention_days": None, "query_reuse": None, "region": None, "terms_ref": None,
+        }, f"{name}: terms not reviewed, so every field is unknown"  # fmt: skip
+    assert entries["github"]["data_handling"] is None
+
+
+async def test_an_unknown_data_handling_is_refused_under_a_web_search_ceiling_that_bounds_it(
+    client: AsyncClient, admin: str, vendor: Any, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _site_search(tmp_path, monkeypatch, {})
+    opened = await client.put(CEILING_URL, json={"ceiling": {"web_search": {"mode": "allow"}}})
+    assert opened.status_code == 200, opened.text
+    refused = await _install_finder(client)
+    assert refused.status_code == 422, refused.text
+    body = refused.json()
+    assert body["code"] == "data_handling_exceeds_ceiling"
+    assert any("reuses" in r for r in body["reasons"]), body
+    assert (await client.get("/api/v1/orgs/northwind/connectors")).json()["items"] == []
+    capped = await client.put(
+        CEILING_URL,
+        json={"ceiling": {"web_search": {"mode": "allow", "max_query_retention_days": 0}}},
+    )
+    assert capped.status_code == 200, capped.text
+    again = (await _install_finder(client)).json()
+    assert any("how long it keeps queries" in r for r in again["reasons"]), again
+
+
+async def test_a_declared_handling_within_the_ceiling_installs(
+    client: AsyncClient, admin: str, vendor: Any, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _site_search(tmp_path, monkeypatch, KEPT)
+    bound = {"mode": "allow", "max_query_retention_days": 0, "regions": ["eu"]}
+    assert (await client.put(CEILING_URL, json={"ceiling": {"web_search": bound}})).status_code == 200
+    assert (await _install_finder(client)).status_code == 201
+
+
+async def test_a_declared_handling_beyond_the_ceiling_is_refused(
+    client: AsyncClient, admin: str, vendor: Any, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _site_search(tmp_path, monkeypatch, KEPT | {"query_retention_days": 30, "region": "us"})
+    bound = {"mode": "allow", "max_query_retention_days": 7, "regions": ["eu"]}
+    assert (await client.put(CEILING_URL, json={"ceiling": {"web_search": bound}})).status_code == 200
+    reasons = (await _install_finder(client)).json()["reasons"]
+    assert any("30 days" in r for r in reasons) and any("`us`" in r for r in reasons), reasons
+
+
+async def test_no_web_search_section_sets_no_bound_and_an_entry_without_a_declaration_is_not_gated(
+    client: AsyncClient, admin: str, vendor: Any, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _site_search(tmp_path, monkeypatch, {})
+    assert (await _install_finder(client)).status_code == 201, "no ceiling section: nothing to bound"
+    _site_search(tmp_path, monkeypatch, None)
+    assert (
+        await client.put(CEILING_URL, json={"ceiling": {"web_search": {"mode": "deny"}}})
+    ).status_code == 200
+    mcp_catalogue.load_with_site.cache_clear()
+    again = await client.post(
+        f"{BASE}/finder/install",
+        json={"name": "finder-2", "secret_refs": {"token": "env:CONNECTOR_CATALOGUE_TEST"}},
+    )
+    assert again.status_code == 201, again.text

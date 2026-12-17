@@ -391,3 +391,23 @@ def test_the_public_read_is_recorded_and_replayed(tmp_path: pathlib.Path) -> Non
     with _recording.make_client(tmp_path, record=False) as client:
         assert _github.fetch_repo_facts(client, ["fenced/mcp", "gone/away"]) == recorded
     assert recorded["fenced/mcp"] == _github.RepoFacts("fenced/mcp", 3, True, None)
+
+
+def test_a_search_provider_data_handling_comes_from_the_overrides_and_is_never_inferred() -> None:
+    over = {"data_handling": {"demo": {}}, "egress_hosts": {"demo": ["api.demo.example"]}}
+    line = _line(registry=None, package="npm:demo")
+    stdio = _resolve(line, record=None, facts=_facts("demo/mcp", licence="Apache-2.0"), **over)
+    assert stdio["data_handling"] == {
+        "query_retention_days": None, "query_reuse": None, "region": None, "terms_ref": None,
+    }  # fmt: skip
+    assert stdio["egress_hosts"] == ["api.demo.example"]
+    plain = _resolve(line, record=None, facts=_facts("demo/mcp", licence="Apache-2.0"))
+    assert "data_handling" not in plain and plain["egress_hosts"] == []
+    reviewed = {
+        "data_handling": {"demo": {"query_retention_days": 0, "terms_ref": "https://demo.example/terms"}}
+    }
+    kept = _resolve(line, record=None, facts=_facts("demo/mcp", licence="Apache-2.0"), **reviewed)
+    assert kept["data_handling"]["query_retention_days"] == 0
+    with pytest.raises(gen.GeneratorError, match="no field"):
+        _resolve(line, record=None, facts=_facts("demo/mcp", licence="Apache-2.0"),
+                 data_handling={"demo": {"retention": "none"}})  # fmt: skip

@@ -20,6 +20,7 @@ from tranibor_core.catalogues import CatalogueError, CatalogueMeta
 from tranibor_core.procedures import load as load_procedures
 from tranibor_core.procedures import procedure_of_mcp_entry
 from tranibor_core.redaction import remember_secret
+from tranibor_core.web_search import DataHandling, ceiling_shortfalls
 
 from ..audit import record
 from ..config import Settings, get_settings
@@ -57,6 +58,7 @@ from ..services.catalogue_rights import (
 from ..services.catalogues import egress_of
 from ..services.connected_accounts import acceptable_endpoint
 from ..services.connector_catalogue import enablement_by_connector
+from ..services.definitions import ceiling_of
 from ..services.egress import egress_scope, ensure_or_409, targets_of_hosts, targets_of_urls
 from ..services.mcp_catalogue_feed import status as feed_status
 from ..services.mcp_gateway import GATEWAY_TYPE, stored
@@ -351,6 +353,29 @@ def setting_refusal(refused: catalogue.SettingRefusedError) -> ApiError:
     )
 
 
+#: The 422 `code` of an install refused for the provider's data handling (ADR 0317).
+DATA_HANDLING_CODE = "data_handling_exceeds_ceiling"
+
+
+def _check_data_handling(organisation: Organization, entry: catalogue.McpEntry) -> None:
+    """A search provider whose declared data handling is outside the organisation's `web_search` ceiling is
+    not installed, by either route: the same queries reach the same provider (finding #787, ADR 0317). An
+    unknown value fails every bound that reads it; no `web_search` section sets no bound."""
+    if entry.data_handling is None:
+        return
+    ceiling = ceiling_of(organisation)
+    reasons = ceiling_shortfalls(
+        DataHandling(**entry.data_handling.model_dump()), ceiling.web_search if ceiling else None
+    )
+    if reasons:
+        detail = f"`{entry.id}` is outside the organisation's web search ceiling: " + "; ".join(reasons)
+        raise unprocessable(
+            detail,
+            errors=[{"code": DATA_HANDLING_CODE, "loc": ["path", "entry_id"], "msg": detail}],
+            extra={"code": DATA_HANDLING_CODE, "reasons": reasons},
+        )
+
+
 def _refusal_for(entry: catalogue.McpEntry) -> str | None:
     if entry.install == "needs_oauth":
         refusal = per_person_sign_in_refusal(get_settings())
@@ -387,6 +412,7 @@ async def install_mcp_catalogue_entry(
     entry = loaded.by_id(entry_id)
     if entry is None:
         raise not_found("MCP catalogue entry", entry_id)
+    _check_data_handling(organisation, entry)
     setting = stored(organisation)
     mode = setting.mode if setting else None
     route = body.route

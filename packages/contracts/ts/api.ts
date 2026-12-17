@@ -937,6 +937,18 @@ export type McpCatalogueSetting = {
   kind: "url" | "string";
 };
 
+/** What a search provider does with the queries an agent sends it, as a web search backend declares it (ADR 0083 §3). A null field is unknown and fails every bound of the ceiling that reads it. */
+export type McpCatalogueDataHandling = {
+  /** days a query is kept; 0: not kept; null: unknown */
+  query_retention_days?: number | null;
+  /** queries used to train, rank or re-index; null: unknown */
+  query_reuse?: boolean | null;
+  /** where queries are processed; null: unknown */
+  region?: string | null;
+  /** the provider's terms the declaration comes from (a dated address) */
+  terms_ref?: string | null;
+};
+
 export type McpCatalogueEntry = {
   id: string;
   title: string;
@@ -963,6 +975,8 @@ export type McpCatalogueEntry = {
   /** none, bearer, oauth or header:<Name> */
   auth: string;
   egress_hosts?: Array<string>;
+  /** set on a search provider: what it keeps of the queries sent to it (ADR 0317). null: the entry makes no declaration. An install is refused 422 `data_handling_exceeds_ceiling` when the organisation's `web_search` ceiling reads a value that is unknown or beyond its bound. */
+  data_handling?: McpCatalogueDataHandling | null;
   categories: Array<string>;
   stars?: number | null;
   stars_as_of?: string | null;

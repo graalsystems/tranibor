@@ -10561,6 +10561,14 @@ components:
         title: { type: string }
         description: { type: [string, "null"] }
         kind: { type: string, enum: [url, string], description: "url: a base address (https, a host, no credentials, query or fragment); string: one host label or path segment" }
+    McpCatalogueDataHandling:
+      type: object
+      description: What a search provider does with the queries an agent sends it, as a web search backend declares it (ADR 0083 §3). A null field is unknown and fails every bound of the ceiling that reads it.
+      properties:
+        query_retention_days: { type: [integer, "null"], minimum: 0, description: "days a query is kept; 0: not kept; null: unknown" }
+        query_reuse: { type: [boolean, "null"], description: "queries used to train, rank or re-index; null: unknown" }
+        region: { type: [string, "null"], description: "where queries are processed; null: unknown" }
+        terms_ref: { type: [string, "null"], description: "the provider's terms the declaration comes from (a dated address)" }
     McpCatalogueEntry:
       type: object
       required: [id, title, description, publisher, official, reference, transport, auth, install, categories, state, egress, can]
@@ -10583,6 +10591,7 @@ components:
         required_settings: { type: array, items: { $ref: "#/components/schemas/McpCatalogueSetting" }, description: "what an install of this entry must give in `settings`" }
         auth: { type: string, description: "none, bearer, oauth or header:<Name>" }
         egress_hosts: { type: array, items: { type: string } }
+        data_handling: { oneOf: [{ $ref: "#/components/schemas/McpCatalogueDataHandling" }, { type: "null" }], description: "set on a search provider: what it keeps of the queries sent to it (ADR 0317). null: the entry makes no declaration. An install is refused 422 `data_handling_exceeds_ceiling` when the organisation's `web_search` ceiling reads a value that is unknown or beyond its bound." }
         categories: { type: array, items: { type: string } }
         stars: { type: [integer, "null"] }
         stars_as_of: { type: [string, "null"], format: date }

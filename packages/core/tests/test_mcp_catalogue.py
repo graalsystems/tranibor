@@ -343,3 +343,48 @@ def test_a_release_that_does_not_know_the_template_never_offers_the_entry_withou
     entry_schema = {"$ref": "#/$defs/entry", "$defs": schema["$defs"]}
     assert not list(Draft202012Validator(entry_schema).iter_errors(older))
     assert install_kind(McpEntry.model_validate(older)) == "needs_hosting"
+
+
+def test_the_search_providers_declare_their_data_handling_as_unknown_and_name_their_host() -> None:
+    """Finding #787: a ceiling cannot bound a provider that says nothing. Their terms were not reviewed, so
+    every field is unknown (never written from memory), and the hosts the repository already names are set."""
+    shipped = {e.id: e for e in mcp_catalogue.load().entries}
+    for name in ("perplexity", "tavily", "brave-search", "kagi", "exa"):
+        handling = shipped[name].data_handling
+        assert handling is not None, name
+        assert handling.model_dump() == {
+            "query_retention_days": None, "query_reuse": None, "region": None, "terms_ref": None,
+        }, name  # fmt: skip
+    assert shipped["tavily"].egress_hosts == ["api.tavily.com"]
+    assert shipped["brave-search"].egress_hosts == ["api.search.brave.com"]
+    assert shipped["github"].data_handling is None
+
+
+def test_a_data_handling_block_takes_the_declared_fields_and_nothing_else() -> None:
+    import pytest
+    from pydantic import ValidationError
+    from tranibor_core.mcp_catalogue import McpDataHandling
+
+    assert McpDataHandling(query_retention_days=0, query_reuse=False, region="eu").terms_ref is None
+    with pytest.raises(ValidationError):
+        McpDataHandling.model_validate({"retention": "none"})
+    with pytest.raises(ValidationError):
+        McpDataHandling.model_validate({"query_retention_days": -1})
+
+
+def test_the_schema_accepts_the_block_and_refuses_another_one() -> None:
+    from jsonschema import Draft202012Validator
+
+    schema = json.loads(mcp_catalogue.SCHEMA_PATH.read_text("utf-8"))
+    entry = {k: v for k, v in SELF_HOSTED.items() if k not in ("remote_template", "required_settings")}
+    entry |= {"remote": None, "transport": "stdio", "hosting": {"package": "npm:x", "version": None}}
+    validator = Draft202012Validator({"$ref": "#/$defs/entry", "$defs": schema["$defs"]})
+    stated = {
+        "query_retention_days": 0,
+        "query_reuse": False,
+        "region": None,
+        "terms_ref": "https://x.test/t",
+    }
+    assert not list(validator.iter_errors(entry | {"data_handling": stated}))
+    assert list(validator.iter_errors(entry | {"data_handling": {"retention": "none"}}))
+    assert list(validator.iter_errors(entry | {"data_handling": {"terms_ref": "http://x.test/t"}}))

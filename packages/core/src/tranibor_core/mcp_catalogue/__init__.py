@@ -57,6 +57,20 @@ class McpRemote(BaseModel):
     protocol: Literal["streamable-http", "sse"]
 
 
+class McpDataHandling(BaseModel):
+    """What the server's provider does with the queries sent to it (finding #787, ADR 0317): the fields of a
+    web search backend's declaration (ADR 0083 §3). `None` is unknown, and an unknown value fails every
+    bound of the organisation's ceiling that reads it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    query_retention_days: int | None = Field(default=None, ge=0)
+    query_reuse: bool | None = None
+    region: str | None = None
+    #: The provider's terms the declaration comes from, as a dated address.
+    terms_ref: str | None = None
+
+
 class McpHosting(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -135,6 +149,9 @@ class McpEntry(BaseModel):
     required_settings: list[McpSetting] = Field(default_factory=list)
     auth: str
     egress_hosts: list[str] = Field(default_factory=list)
+    #: Set on an entry whose provider receives what an agent searches for: what it keeps of it. Absent: the
+    #: entry makes no such declaration and no ceiling bounds it by its data handling.
+    data_handling: McpDataHandling | None = None
     categories: list[str]
     stars: int | None = None
     stars_as_of: date | None = None

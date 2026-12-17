@@ -69,6 +69,15 @@ class ConnectorEnablement(Dto):
     enabled_projects: list[str] = Field(default_factory=list)
 
 
+class McpCatalogueDataHandlingDto(Dto):
+    """What the provider does with the queries sent to the server (ADR 0317); `None` is unknown."""
+
+    query_retention_days: int | None = None
+    query_reuse: bool | None = None
+    region: str | None = None
+    terms_ref: str | None = None
+
+
 class McpCatalogueEntryDto(Dto):
     id: str
     title: str
@@ -89,6 +98,9 @@ class McpCatalogueEntryDto(Dto):
     required_settings: list[McpCatalogueSettingDto] = Field(default_factory=list)
     auth: str
     egress_hosts: list[str] = Field(default_factory=list)
+    #: Set on a search provider: what it keeps of the queries. An unknown value fails the organisation's
+    #: `web_search` ceiling at install (ADR 0317).
+    data_handling: McpCatalogueDataHandlingDto | None = None
     categories: list[str]
     stars: int | None = None
     stars_as_of: date | None = None

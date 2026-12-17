@@ -420,6 +420,14 @@ installable until a connector can carry a per-user authorisation) and `needs_hos
 that runs as a local process: running a third party's code is the operator's decision, so it is
 listed with what to run and nothing more).
 
+A search provider's entry (`perplexity`, `tavily`, `brave-search`, `kagi`, `exa`) carries `data_handling`: what the
+provider keeps of the queries (`query_retention_days`, `query_reuse`, `region`, `terms_ref`; `null` is unknown). Their
+terms were not reviewed, so each field is unknown. When the organisation's policy ceiling has a `web_search` section,
+an install is refused 422 `data_handling_exceeds_ceiling` (with the `reasons`) if the entry's declaration fails the
+section's `max_query_retention_days`, `allow_query_reuse` (false unless set) or `regions`: an unknown value fails every
+bound that reads it, as it does for the built-in `web_search` ([ADR 0317](adr/0317-a-search-provider-in-the-mcp-catalogue-declares-what-it-keeps-and-the-ceiling-bounds-its-install.md)).
+Without a `web_search` section nothing is bound.
+
 **Installing an entry** is `POST /orgs/{org}/mcp-catalogue/{entry_id}/install` (the organisation's
 administrator only; *Connectors → MCP servers* in the console: search, category, *official only*, *installable only*; an install opens a panel for the name and the secret reference, then discovers the tools and lands on the connector). It declares an
 ordinary `mcp` connector through the same door as `POST /orgs/{org}/connectors`: `{"name": "notion",
