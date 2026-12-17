@@ -338,6 +338,7 @@ SCHEMA_FILES = (
     "web-push-payload.schema.json",
     "notice-webhook.schema.json",
     "agent-export.schema.json",
+    "artifact-records.schema.json",
 )
 
 

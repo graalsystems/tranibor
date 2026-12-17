@@ -180,6 +180,62 @@ export type AgentExport = {
   autonomy: AgentExportAutonomy;
 };
 
+export type ArtifactRecordsCollection = {
+  /** What the routes of its records name: `/artifacts/{id}/records/{collection}`. */
+  name: string;
+  /** `shared`: one set of records every reader reads. `private`: each reader's own. */
+  scope: "shared" | "private";
+  schema: ArtifactRecordsRecordSchema;
+};
+
+export type ArtifactRecordsRecordSchema = {
+  type: "object";
+  properties: {
+    [key: string]: ArtifactRecordsProperty;
+  };
+  required?: Array<string>;
+  /** A record is always closed: `false`, or left out. */
+  additionalProperties?: false;
+};
+
+export type ArtifactRecordsProperty = ArtifactRecordsStringProperty | ArtifactRecordsDateProperty | ArtifactRecordsEnumProperty | ArtifactRecordsNumberProperty | ArtifactRecordsIntegerProperty | ArtifactRecordsBooleanProperty;
+
+export type ArtifactRecordsStringProperty = {
+  type: "string";
+  maxLength?: number;
+};
+
+export type ArtifactRecordsDateProperty = {
+  type: "string";
+  format: "date";
+};
+
+export type ArtifactRecordsEnumProperty = {
+  type?: "string";
+  enum: Array<string>;
+};
+
+export type ArtifactRecordsNumberProperty = {
+  type: "number";
+  minimum?: number;
+  maximum?: number;
+};
+
+export type ArtifactRecordsIntegerProperty = {
+  type: "integer";
+  minimum?: number;
+  maximum?: number;
+};
+
+export type ArtifactRecordsBooleanProperty = {
+  type: "boolean";
+};
+
+/** The collections of records a page artifact declares (ADR 0314 §1, S97-09a), written as the JSON content of one `<script type="application/tranibor-records+json">` element of the page's HTML, so that the revision's digest covers it (ADR 0049 §5). At most 20 collections, each a name, a scope and a schema in a closed subset of JSON Schema: an object of at most 50 properties, each a string, a date, a closed enum of strings, a number, an integer or a boolean, with `required`. What this schema cannot say the platform checks as well (`tranibor_core.artifact_records.read_manifest`): `required` names declared properties, `minimum` is not above `maximum`, and no collection is named twice. */
+export type ArtifactRecords = {
+  collections: Array<ArtifactRecordsCollection>;
+};
+
 export type ArtifactDisplay = {
   /** The type it is drawn as; null only in a stage's input, when its value will settle it. */
   type?: string | null;
@@ -3019,6 +3075,7 @@ export type Workflow = {
 
 export type ChoregosContract =
   | AgentExport
+  | ArtifactRecords
   | Artifact
   | Assistant
   | ChatEvent

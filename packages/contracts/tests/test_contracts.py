@@ -93,6 +93,7 @@ def test_all_declared_schemas_exist() -> None:
         ("conversation-evals.example.json", "conversation-evals.schema.json"),
         ("chat-event.example.json", "chat-event.schema.json"),
         ("web-push-payload.example.json", "web-push-payload.schema.json"),
+        ("artifact-records.example.json", "artifact-records.schema.json"),
         ("notice-webhook.example.json", "notice-webhook.schema.json"),
         ("agent-export.example.json", "agent-export.schema.json"),
     ],
