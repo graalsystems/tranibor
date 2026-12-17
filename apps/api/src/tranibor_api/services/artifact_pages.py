@@ -34,6 +34,15 @@ unpublication, a sign-out, a restriction or the setting turned off closes the ad
 has already loaded stays in that browser. Nothing says which of them closed it: `None`, and the content host
 gives its one refusal.
 
+**A report** (S97-06, ADR 0309 §3). A `report` revision is data the platform draws: its page is the
+platform's own (`content/report.py`), the report's JSON resolved by `tranibor_core.report.resolve_report` and
+written inert, drawn by the renderer of `/libs/` under a policy that runs that script and nothing else. No
+script of the model runs, so what made a page dangerous does not apply: `artifacts.pages`, the provenance, the
+taint and a handed file decide nothing for a report, which opens for whoever may read it (ADR 0295 §8 decides
+who that is, as for any read). It needs a content origin, is at most 2 MiB, and is refused (`invalid_report`,
+with the sentences of `check_report`) when it cannot be drawn: an address is never given for one, and the page
+of an address answers the content host's refusal if the revision no longer resolves.
+
 **What is served** (S95-19, S97-03). The revision's own bytes, with the design system's kit written after the
 doctype (`content/look.py`): its stylesheet, its fonts from `/libs/`, and the organisation's colours as CSS
 variables. They are read when the page is, so a change of colours reaches the pages already written; an
@@ -42,18 +51,21 @@ organisation whose colours cannot be read has its pages in the platform's.
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Final
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core.artifact_pages import artifact_pages_of
+from tranibor_core.report import ReportRefusedError
 
 from ..config import Settings, get_settings
 from ..content import libraries, look, tokens
 from ..content.diagram import diagram_document, library_of
 from ..content.host import ContentPage
 from ..content.origin import console_origin
+from ..content.report import read_report, renderer_of, report_document
 from ..content.tokens import HEAD, WORK_ITEM, PageToken
 from ..db.models import ArtifactRecord, Organization, Project, WorkItem
 from ..db.session import ALL_ORGS, get_sessionmaker, limit_to_organisations
@@ -72,7 +84,9 @@ logger = get_logger("tranibor.content")
 #: The types the frame shows (point 1): a page a model wrote, and a diagram the platform's page draws.
 PAGE: Final = "html"
 DIAGRAM: Final = "mermaid"
-TYPES: Final = frozenset({PAGE, DIAGRAM})
+#: A report: data the platform's own page draws (S97-06, ADR 0309 §3).
+REPORT: Final = "report"
+TYPES: Final = frozenset({PAGE, DIAGRAM, REPORT})
 
 NO_CONTENT_ORIGIN = "no_content_origin"
 PAGES_OFF = "pages_off"
@@ -86,6 +100,7 @@ TOO_LARGE = "too_large"
 NO_BROWSER_SESSION = "no_browser_session"
 ALTERED = "altered"
 TOO_MANY = "too_many"
+INVALID_REPORT = "invalid_report"
 
 #: What one browser session may ask for in a minute (finding 7), on each replica and in memory, as the
 #: platform's other limits are (`rate_limit.py`): addresses, and requests to the content host. Opening a page
@@ -95,7 +110,7 @@ OPENED = RateLimiter(120)
 
 #: Each refusal: its status, and the sentence a caller reads. The console words each code itself.
 REFUSALS: Final[dict[str, tuple[int, str]]] = {
-    NOT_A_PAGE: (422, "only an `html` page and a `mermaid` diagram are opened as a page"),
+    NOT_A_PAGE: (422, "only an `html` page, a `mermaid` diagram and a `report` are opened as a page"),
     NO_CONTENT_ORIGIN: (409, "this deployment declares no host for pages (TRANIBOR_CONTENT_ORIGIN)"),
     PAGES_OFF: (403, "this organisation does not run pages (`artifacts.pages`)"),
     RESTRICTED: (403, "a page written after a restricted read never runs: read its source or download it"),
@@ -117,6 +132,7 @@ REFUSALS: Final[dict[str, tuple[int, str]]] = {
     NO_BROWSER_SESSION: (403, "a page is opened from a console session: sign in again"),
     ALTERED: (409, "the content of this version cannot be read as it was written, so it is not run"),
     TOO_MANY: (429, "this session opened too many pages in a minute: try again shortly"),
+    INVALID_REPORT: (422, "this report cannot be drawn"),
 }
 
 
@@ -161,6 +177,9 @@ def refusal(
         return NOT_A_PAGE
     if settings.content_origin_declared is None:
         return NO_CONTENT_ORIGIN
+    if row.type == REPORT:
+        # Nothing of the model runs in a report's page (ADR 0309 §3): who may read it may open it.
+        return TOO_LARGE if row.size > person_artifacts.MAX_PAGE_BYTES else None
     runs = artifact_pages_of(organisation.settings) if organisation is not None else "off"
     if runs == "off":
         return PAGES_OFF
@@ -220,9 +239,24 @@ async def ask(
     if not admitted:
         raise refuse(TOO_MANY, wait)
     try:
-        await content_or_conflict(object_store(), row)  # said here: the frame could only show a refusal
+        data = await content_or_conflict(
+            object_store(), row
+        )  # said here: the frame could only show a refusal
     except ApiError as altered:
         raise refuse(ALTERED) from altered
+    if row.type == REPORT:
+        try:
+            # The page it would serve, made off the event loop and bounded by `report.MAX_VALUES`.
+            await asyncio.to_thread(_report_page, data, renderer_of(libraries.load()))
+        except ReportRefusedError as refused:
+            # The sentences say what to correct: they name the report's own datasets, columns and blocks.
+            status, detail = REFUSALS[INVALID_REPORT]
+            raise ApiError(
+                status,
+                "The page does not run",
+                " ".join(refused.problems) or detail,
+                extra={"code": INVALID_REPORT},
+            ) from None
     token, expires = tokens.mint(
         PageToken(
             user_id=principal.user_id,
@@ -299,6 +333,11 @@ async def _theme_of(org_id: str) -> dict[str, Any]:
         return DEFAULT_THEME
 
 
+def _report_page(data: bytes, renderer: str) -> bytes:
+    """A report's page, resolved: run in a thread, off the event loop."""
+    return report_document(read_report(data), renderer)
+
+
 async def resolve(token: str) -> ContentPage | None:
     """The content host's resolver (`content.host.PageResolver`): what the address opens now, or `None`.
 
@@ -321,10 +360,17 @@ async def resolve(token: str) -> ContentPage | None:
         data = await content_or_conflict(object_store(), row)
     except ApiError:
         return None
+    renderer = None
     if row.type == DIAGRAM:
         data = diagram_document(data.decode("utf-8", "replace"), library_of(libraries.load()))
+    elif row.type == REPORT:
+        renderer = renderer_of(libraries.load())
+        try:
+            data = await asyncio.to_thread(_report_page, data, renderer)
+        except ReportRefusedError:
+            return None
 
     async def document(mode: Mode | None) -> bytes:
         return look.dressed(data, look.style(await _theme_of(org_id), mode))
 
-    return ContentPage(console_origin=console, document=document)
+    return ContentPage(console_origin=console, document=document, renderer=renderer)

@@ -702,8 +702,14 @@ def test_the_tool_names_the_libraries_a_page_may_load_and_no_other() -> None:
     from tranibor_api.services.conversation_documents import WRITE_TOOL
 
     named = set(re.findall(r"/libs/[a-z0-9._-]+?\.js", WRITE_TOOL.description))
-    scripts = [library for library in libraries.load().values() if library.is_script]
+    # The report's renderer is the platform's page, not a script a model's page loads (S97-06).
+    scripts = [
+        library
+        for library in libraries.load().values()
+        if library.is_script and library.name != libraries.REPORT
+    ]
     assert named == {f"/libs/{library.file}" for library in scripts}
+    assert "report-" not in WRITE_TOOL.description
     assert "woff2" not in WRITE_TOOL.description, "a font is the stylesheet's, not the model's"
 
 
