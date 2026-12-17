@@ -108,6 +108,19 @@ class InternalClient:
             else RewritingClient(rewrite, timeout=timeout, headers=headers, transport=transport)
         )
         self._event_lock = asyncio.Lock()
+        self._scope_listeners: list[Callable[[list[str]], None]] = []
+
+    def on_scope_granted(self, listener: Callable[[list[str]], None]) -> None:
+        """Called with the granted paths each time the API widens the run's scope through this client
+        (`request_scope_change`, or `request_capability` for a `scope`): the runner's guard rails widen at
+        once, so the path is writable for the rest of the run (#3262). A tools server that runs beside the
+        runner, with a client of its own, reaches nobody here: the runner reads its scope again before
+        the scope check."""
+        self._scope_listeners.append(listener)
+
+    def _scope_granted(self, paths: list[str]) -> None:
+        for listener in self._scope_listeners:
+            listener(list(paths))
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -165,11 +178,14 @@ class InternalClient:
         return dict(await self._request("POST", "/findings", json=finding.model_dump(mode="json")))
 
     async def request_scope_change(self, paths: list[str], justification: str) -> dict[str, Any]:
-        return dict(
+        decision = dict(
             await self._request(
                 "POST", "/scope-change", json={"paths": paths, "justification": justification}
             )
         )
+        if decision.get("decision") == "granted":
+            self._scope_granted([*decision.get("allowed_paths", []), *paths])
+        return decision
 
     async def request_capability(
         self, kind: str, name: str, reason: str, arguments: dict[str, Any] | None = None
@@ -177,7 +193,10 @@ class InternalClient:
         body: dict[str, Any] = {"kind": kind, "name": name, "reason": reason}
         if arguments is not None:
             body["arguments"] = arguments
-        return dict(await self._request("POST", "/capability", json=body))
+        decision = dict(await self._request("POST", "/capability", json=body))
+        if kind == "scope" and decision.get("decision") == "granted":
+            self._scope_granted([name])
+        return decision
 
     async def ask_human(
         self,

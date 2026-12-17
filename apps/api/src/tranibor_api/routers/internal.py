@@ -134,6 +134,7 @@ from ..services.network import record_decisions, run_network
 from ..services.permission_rules import capability_of, grants_of, judged, levels_for, tool_call
 from ..services.receipts import PRODUCED, PROMPT_DOCUMENTS, READ, record, record_digests
 from ..services.run_cancel import without_a_result
+from ..services.scope_grants import SCOPE_CHANGE_KIND, merge_scope_change, open_scope_change, widen_run
 from ..services.tickets import outputs_to_store
 from ..services.tool_call_cap import take_tool_call_slot
 from ..services.web_caller import WebCaller
@@ -557,15 +558,22 @@ async def post_scope_change(
         )
     if engine.scope_auto_grant(new_paths):
         granted = [*current, *new_paths]
-        run.allowed_paths = granted
         item.allowed_paths = granted
+        # The run's `StageInput` too: its runner reads it again before the scope check, so the change
+        # it makes under the granted path is kept rather than reverted at the end of the run (#3262).
+        widen_run(run, granted)
         return ScopeChangeDecision(decision="granted", allowed_paths=granted, reason="granted automatically")
 
+    # The same step asking again, before a person answered, joins that request (#3262): two rows of the
+    # same step and kind left the interpreter unable to tell which one it was waiting for.
+    if (open_row := await open_scope_change(session, item.id, run.transition_id)) is not None:
+        merge_scope_change(open_row, new_paths, body.justification, run.id)
+        return ScopeChangeDecision(decision="pending", allowed_paths=current, reason="sent to a person")
     request_row = new_human_request(
         work_item_id=item.id,
         project_id=project.id,
         transition_id=run.transition_id,
-        kind="scope_change",
+        kind=SCOPE_CHANGE_KIND,
         payload={"paths": new_paths, "justification": body.justification, "run_id": run.id},
     )
     session.add(request_row)

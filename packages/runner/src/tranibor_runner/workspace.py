@@ -767,6 +767,14 @@ class Workspace:
             self.path, folder / "allowed_paths.txt", "\n".join(stage_input.allowed_paths) + "\n"
         )
 
+    def write_allowed_paths(self, allowed_paths: list[str]) -> None:
+        """`allowed_paths.txt` written again, under both names: a scope widened during the run (#3262)
+        reaches the hook that reads it at each write (the Claude Code backend)."""
+        safe_files.write_text(
+            self.path, Path(run_dir.DIRECTORY) / "allowed_paths.txt", "\n".join(allowed_paths) + "\n"
+        )
+        run_dir.mirror(self.path, ("allowed_paths.txt",))
+
     def result_path(self) -> Path:
         """The step's result: `.tranibor/result.json`, or the former `.choregos/result.json` an agent built
         on an older SDK wrote (ADR 0226, R9a); the new path when there is none yet."""
@@ -827,7 +835,10 @@ class Workspace:
         # computing. The command then fails, the output is empty, and the run concludes that
         # nothing changed: the scope sees nothing any more and the evidence announces zero.
         tracked = await self.git("diff", "--name-only", base, "HEAD")
-        working = await self.git("status", "--porcelain")
+        # Every untracked FILE, not its directory: a file written in a new directory was reported as
+        # `docs/new/`, which no allowed path such as `docs/new/page.md` matches, and the scope check
+        # deleted the file it had allowed (#3262).
+        working = await self.git("status", "--porcelain", "--untracked-files=all")
         files = {line.strip() for line in tracked.stdout.splitlines() if line.strip()}
         for line in working.stdout.splitlines():
             if len(line) > 3:
