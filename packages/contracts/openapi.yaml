@@ -6514,6 +6514,86 @@ paths:
         "409": { description: "`code` is `no_content_origin` (the deployment declares no host for pages) or `altered` (the bytes are not those of the revision's digest).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
         "422": { description: "`code` is `not_a_page` (neither `html` nor `mermaid`) or `too_large` (a page over 2 MiB).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
         "429": { description: "`code` is `too_many`: this browser session asked for more than thirty addresses in a minute (`Retry-After`).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
+  /artifacts/{id}/records/{collection}:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: collection, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    get:
+      tags: [agents]
+      operationId: listArtifactRecords
+      description: >-
+        One page of the records of one collection a page artifact declares (S97-09b, ADR 0314 §2 and §5), oldest
+        first: the shared ones, or the caller's own private ones; nobody, the owner included, reads another reader's
+        private records. Checked against the manifest of the caller's revision of the page: the published one for a
+        reader, the latest for the owner. A record written under an earlier schema is kept and answered with
+        `matches: false`. A collection that revision no longer declares is answered to its owner alone (`scope`
+        null, every record not matching); anyone else is answered 404 `unknown_collection`. Whoever may not read the
+        artifact is answered 404, as for one that does not exist. `role` and `writes_shared` say what the caller may
+        write (ADR 0314 §3).
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { description: "One page of the collection's records.", content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactDataRecords" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { description: "The artifact, or `code` `unknown_collection`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactRecordRefused" } } } }
+        "409": { description: "`code` is `manifest_unreadable`: the revision declares records the platform cannot read.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactRecordRefused" } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /artifacts/{id}/records/{collection}/{record}:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: collection, in: path, required: true, schema: { type: string, maxLength: 64 } }
+      - { name: record, in: path, required: true, schema: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$" } }
+    get:
+      tags: [agents]
+      operationId: getArtifactRecord
+      description: One record the caller reads (`listArtifactRecords` says which); 404 otherwise.
+      responses:
+        "200": { description: The record., content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactDataRecord" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { description: "The artifact, the record, or `code` `unknown_collection`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactRecordRefused" } } } }
+        "409": { description: "`code` is `manifest_unreadable`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactRecordRefused" } } } }
+    put:
+      tags: [agents]
+      operationId: putArtifactRecord
+      description: >-
+        Creates one record of a collection the caller's revision declares (201, `version` absent or 0), or replaces
+        it at the version it was read at (200, the next version). A viewer writes its own private records, an editor
+        and the owner the shared ones too (ADR 0314 §3): a write the caller's role does not allow is refused whatever
+        the page asked. Checked against the collection's schema; at most 5,000 records a collection (each reader's
+        own for a private one), 16 KiB a record as canonical JSON, and 60 writes and deletes a minute per reader and
+        artifact, each refused with a sentence that says which. One audit row (`artifact.record.write`: who, the
+        artifact, the collection, its scope, the record and its version; never the data).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactDataRecordWrite" } } }
+      responses:
+        "200": { description: Replaced at the next version., content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactDataRecord" } } } }
+        "201": { description: Created at version 1., content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactDataRecord" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "`code` is `read_only`: the caller reads the shared records and does not write them.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactRecordRefused" } } } }
+        "404": { description: "The artifact, or `code` `unknown_collection`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactRecordRefused" } } } }
+        "409": { description: "`code` is `stale_version` (another version than the one named, with `current_version`; null when the record is gone or was created meanwhile), `too_many_records` or `manifest_unreadable`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactRecordRefused" } } } }
+        "413": { description: "`code` is `record_too_large`: over 16 KiB.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactRecordRefused" } } } }
+        "422": { description: "`code` is `record_invalid` (the collection's schema refuses it, the sentence names the property) or `record_id`; or the body's own validation.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactRecordRefused" } } } }
+        "429": { description: "`code` is `too_many_writes`: 60 writes and deletes in the last minute on this artifact (`Retry-After`).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactRecordRefused" } } } }
+    delete:
+      tags: [agents]
+      operationId: deleteArtifactRecord
+      description: >-
+        Deletes one record the caller reads and may write, at the version it was read at. The owner also deletes
+        from a collection the revision no longer declares. Counted with the writes (60 a minute). One audit row
+        (`artifact.record.delete`: who, the artifact, the collection, its scope, the record and its version).
+      parameters:
+        - { name: version, in: query, required: true, schema: { type: integer, minimum: 1 }, description: "The version the record was read at." }
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "`code` is `read_only`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactRecordRefused" } } } }
+        "404": { description: "The artifact, the record, or `code` `unknown_collection`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactRecordRefused" } } } }
+        "409": { description: "`code` is `stale_version` or `manifest_unreadable`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactRecordRefused" } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { description: "`code` is `too_many_writes` (`Retry-After`).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactRecordRefused" } } } }
   /me/conversations/{conversation_id}/jobs:
     parameters:
       - { name: conversation_id, in: path, required: true, schema: { type: string } }
@@ -18826,6 +18906,50 @@ components:
         detail: { type: string }
         instance: { type: string }
         code: { type: string, enum: [not_a_page, no_content_origin, pages_off, restricted, tainted, provenance_unknown, handed_file, sourced, too_large, no_browser_session, altered, too_many] }
+    ArtifactDataRecord:
+      type: object
+      description: "One record of a collection a page artifact declares (S97-09b, ADR 0314 §2), as its caller reads it: never who wrote it."
+      required: [id, collection, scope, data, version, matches, created_at, updated_at]
+      properties:
+        id: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$", description: "The id the page gave it, unique in its collection (per reader for a private one)." }
+        collection: { type: string }
+        scope: { type: string, enum: [shared, private] }
+        data: { type: object, additionalProperties: true, description: "The record: an object of the collection's properties (`artifact-records.schema.json`)." }
+        version: { type: integer, minimum: 1, description: "Counts its writes: a write names the version it read." }
+        matches: { type: boolean, description: "Whether it matches its collection's schema in the caller's revision of the page; a record written under an earlier schema is kept, and is `false`." }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    ArtifactDataRecords:
+      type: object
+      description: "One page of a collection's records, and what the caller may write (S97-09b, ADR 0314 §3)."
+      required: [collection, scope, role, writes_shared, items, meta]
+      properties:
+        collection: { type: string }
+        scope: { type: [string, "null"], enum: [shared, private, null], description: "The scope the page declares; null for a collection it no longer declares (its owner's view)." }
+        role: { type: string, enum: [owner, editor, viewer], description: "The caller's role: a viewer reads the shared records and writes its own private ones, an editor and the owner write the shared ones too." }
+        writes_shared: { type: boolean }
+        items: { type: array, items: { $ref: "#/components/schemas/ArtifactDataRecord" } }
+        meta: { $ref: "#/components/schemas/PageMeta" }
+    ArtifactDataRecordWrite:
+      type: object
+      description: "A write of one record (S97-09b): its value, and the version it was read at; none, or 0, to create it."
+      required: [data]
+      properties:
+        data: { type: object, additionalProperties: true }
+        version: { type: [integer, "null"], minimum: 0 }
+    ArtifactRecordRefused:
+      type: object
+      description: "The body of a refused read or write of a record (S97-09b): `code` says why, `detail` in a sentence that says which limit or which property."
+      required: [type, title, status]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        retry_after: { type: integer }
+        code: { type: string, enum: [unknown_collection, manifest_unreadable, read_only, record_id, record_invalid, record_too_large, too_many_records, too_many_writes, stale_version] }
+        current_version: { type: [integer, "null"], description: "With `stale_version`: the record's version now, null when it is gone or was created meanwhile." }
     ArtifactSharingRefused:
       type: object
       description: "The body of a refused share or publish (S95-06, ADR 0295 §10): `code` says why, for a dialog that names the reason."

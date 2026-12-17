@@ -9280,6 +9280,57 @@ export type ArtifactPageRefused = {
   code?: "not_a_page" | "no_content_origin" | "pages_off" | "restricted" | "tainted" | "provenance_unknown" | "handed_file" | "sourced" | "too_large" | "no_browser_session" | "altered" | "too_many";
 };
 
+/** One record of a collection a page artifact declares (S97-09b, ADR 0314 §2), as its caller reads it: never who wrote it. */
+export type ArtifactDataRecord = {
+  /** The id the page gave it, unique in its collection (per reader for a private one). */
+  id: string;
+  collection: string;
+  scope: "shared" | "private";
+  /** The record: an object of the collection's properties (`artifact-records.schema.json`). */
+  data: {
+    [key: string]: unknown;
+  };
+  /** Counts its writes: a write names the version it read. */
+  version: number;
+  /** Whether it matches its collection's schema in the caller's revision of the page; a record written under an earlier schema is kept, and is `false`. */
+  matches: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+/** One page of a collection's records, and what the caller may write (S97-09b, ADR 0314 §3). */
+export type ArtifactDataRecords = {
+  collection: string;
+  /** The scope the page declares; null for a collection it no longer declares (its owner's view). */
+  scope: "shared" | "private" | null;
+  /** The caller's role: a viewer reads the shared records and writes its own private ones, an editor and the owner write the shared ones too. */
+  role: "owner" | "editor" | "viewer";
+  writes_shared: boolean;
+  items: Array<ArtifactDataRecord>;
+  meta: PageMeta;
+};
+
+/** A write of one record (S97-09b): its value, and the version it was read at; none, or 0, to create it. */
+export type ArtifactDataRecordWrite = {
+  data: {
+    [key: string]: unknown;
+  };
+  version?: number | null;
+};
+
+/** The body of a refused read or write of a record (S97-09b): `code` says why, `detail` in a sentence that says which limit or which property. */
+export type ArtifactRecordRefused = {
+  type: string;
+  title: string;
+  status: number;
+  detail?: string;
+  instance?: string;
+  retry_after?: number;
+  code?: "unknown_collection" | "manifest_unreadable" | "read_only" | "record_id" | "record_invalid" | "record_too_large" | "too_many_records" | "too_many_writes" | "stale_version";
+  /** With `stale_version`: the record's version now, null when it is gone or was created meanwhile. */
+  current_version?: number | null;
+};
+
 /** The body of a refused share or publish (S95-06, ADR 0295 §10): `code` says why, for a dialog that names the reason. */
 export type ArtifactSharingRefused = {
   type: string;
@@ -9584,6 +9635,7 @@ export interface Operations {
   declareMemberLinkedAccount: { method: "POST"; path: "/orgs/{org}/members/{user_id}/linked-accounts"; body: LinkedAccountDeclare; response: LinkedAccount };
   deleteAgent: { method: "DELETE"; path: "/orgs/{org}/agents/{slug}"; body: never; response: void };
   deleteArtifact: { method: "DELETE"; path: "/artifacts/{id}"; body: never; response: void };
+  deleteArtifactRecord: { method: "DELETE"; path: "/artifacts/{id}/records/{collection}/{record}"; body: never; response: void };
   deleteDemoHistory: { method: "DELETE"; path: "/projects/{id}/demo-history"; body: never; response: DemoHistoryRemoval };
   deleteKnowledgeDocument: { method: "DELETE"; path: "/orgs/{org}/knowledge/{slug}/documents/{document_id}"; body: never; response: void };
   deleteKnowledgeSource: { method: "DELETE"; path: "/orgs/{org}/knowledge/{slug}/sources/{source_id}"; body: never; response: void };
@@ -9685,6 +9737,7 @@ export interface Operations {
   getAgentTrialConversation: { method: "GET"; path: "/orgs/{org}/agent-trials/{conversation}"; body: never; response: AgentTrialConversation };
   getAgentVersion: { method: "GET"; path: "/orgs/{org}/agents/{slug}/versions/{version}"; body: never; response: AgentVersion };
   getArtifact: { method: "GET"; path: "/artifacts/{id}"; body: never; response: ArtifactHeadDetail | SharedArtifactDetail };
+  getArtifactRecord: { method: "GET"; path: "/artifacts/{id}/records/{collection}/{record}"; body: never; response: ArtifactDataRecord };
   getArtifactVersion: { method: "GET"; path: "/artifacts/{id}/versions/{version}"; body: never; response: Artifact };
   getArtifactVersionContent: { method: "GET"; path: "/artifacts/{id}/versions/{version}/content"; body: never; response: void };
   getAskKnowledge: { method: "GET"; path: "/orgs/{org}/ask/knowledge"; body: never; response: AskKnowledge };
@@ -9887,6 +9940,7 @@ export interface Operations {
   listAgentSessionTools: { method: "GET"; path: "/internal/agent-sessions/{id}/tools"; body: never; response: AgentSessionTools };
   listAgents: { method: "GET"; path: "/orgs/{org}/agents"; body: never; response: AgentPage };
   listArtifactGrants: { method: "GET"; path: "/artifacts/{id}/grants"; body: never; response: ArtifactGrants };
+  listArtifactRecords: { method: "GET"; path: "/artifacts/{id}/records/{collection}"; body: never; response: ArtifactDataRecords };
   listArtifactsSharedWithMe: { method: "GET"; path: "/me/artifacts/shared"; body: never; response: SharedArtifactPage };
   listAskConnectors: { method: "GET"; path: "/orgs/{org}/ask/connectors"; body: never; response: AskConnectorList };
   listAssistantKnowledgeUpdates: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/knowledge/updates"; body: never; response: KnowledgeUpdateList };
@@ -10051,6 +10105,7 @@ export interface Operations {
   publishAgentVersionWithMessage: { method: "POST"; path: "/orgs/{org}/agents/{slug}/versions/publish"; body: AgentVersionPublish; response: AgentVersion };
   publishArtifact: { method: "POST"; path: "/artifacts/{id}/publish"; body: ArtifactPublish; response: ArtifactHead };
   publishSkillVersion: { method: "POST"; path: "/orgs/{org}/skills/{slug}/versions"; body: SkillFiles; response: SkillVersion };
+  putArtifactRecord: { method: "PUT"; path: "/artifacts/{id}/records/{collection}/{record}"; body: ArtifactDataRecordWrite; response: ArtifactDataRecord };
   putBackend: { method: "PUT"; path: "/platform/backends"; body: AgentBackendUpdate; response: AgentBackendInfo };
   putConnector: { method: "PUT"; path: "/projects/{id}/connectors/{kind}"; body: ConnectorUpsert; response: Connector };
   putKnowledgeEvalSet: { method: "PUT"; path: "/orgs/{org}/knowledge/{slug}/eval"; body: KnowledgeEvalSet; response: KnowledgeBase };
