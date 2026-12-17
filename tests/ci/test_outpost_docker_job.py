@@ -45,10 +45,10 @@ def test_the_gate_waits_for_it() -> None:
     assert "outpost-docker" in _workflow()["jobs"]["ci-ok"]["needs"]
 
 
-def test_it_runs_when_the_bundle_the_daemon_or_its_image_change_on_main_and_in_the_merge_queue() -> None:
+def test_it_runs_when_the_bundle_the_daemon_or_its_image_change_and_in_every_full_run() -> None:
     condition = _job()["if"]
     assert "needs.changes.outputs.outpost-docker == 'true'" in condition
-    assert "refs/heads/main" in condition and "merge_group" in condition
+    assert "needs.changes.outputs.full == 'true'" in condition and "refs/heads/main" not in condition
     (filter_step,) = [s for s in _workflow()["jobs"]["changes"]["steps"] if s.get("id") == "filter"]
     paths = yaml.safe_load(filter_step["with"]["filters"])["outpost-docker"]
     for path in ("deploy/outpost/**", "docker/outpost.Dockerfile", "packages/outpost/**"):
