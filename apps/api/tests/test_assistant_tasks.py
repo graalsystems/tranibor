@@ -415,6 +415,52 @@ async def test_a_run_that_did_not_end_in_success_delivers_nothing(
     assert ledger == ({} if ended is None else {"brief@1": {"not_delivered": "cancelled"}})
 
 
+async def test_a_task_that_names_its_outputs_delivers_those_only(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    offline: Path,  # noqa: F811
+    markets: Any,  # noqa: F811
+) -> None:
+    """#1739: `deliver_outputs: [brief]` keeps the outputs the workflow routes on (`outcome`, `sources_read`)
+    the run's own: neither a channel nor the inbox receives them; the brief reaches both."""
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.task_delivery import deliver_pending, set_notifier_factory
+
+    plugin = offline / "investment-assistant" / "0.1.0"
+    manifest = plugin / "assistants" / "investment-assistant.yaml"
+    manifest.write_text(
+        manifest.read_text(encoding="utf-8").replace(
+            "    deliver: [inbox, email, webhook, teams]\n",
+            "    deliver: [inbox, email, webhook, teams]\n    deliver_outputs: [brief]\n",
+            1,
+        ),
+        encoding="utf-8",
+    )
+    workflow = plugin / "workflows" / "morning-brief.yaml"
+    workflow.write_text(
+        workflow.read_text(encoding="utf-8").replace(
+            "by: me}", "by: me, outputs: [brief, outcome, sources_read]}"
+        ),
+        encoding="utf-8",
+    )
+    await _ready(client)
+    mine = await _subscriber(client, app, "mine@northwind.dev")
+    run = (await mine.post(f"{TASKS}/morning_brief/run")).json()
+    await _produce(run["work_item_id"], brief="# Your morning brief", outcome="brief", sources_read=4)
+    notifier = FakeNotifier()
+    set_notifier_factory(lambda row, channel: notifier if channel == "email" else None)
+    try:
+        async with session_scope(orgs="*") as session:
+            assert await deliver_pending(session) == 1
+    finally:
+        set_notifier_factory(None)
+    assert len(notifier.sent) == 1 and "`brief`" in notifier.sent[0][1].body
+    ((item, _),) = await _runs()
+    assert set(item.documents["task_delivery"]) == {"brief@1"}, "the routing outputs are never sent"
+    assert [entry["name"] for entry in (await mine.get(f"{ME}/inbox")).json()["items"]] == ["brief"]
+
+
 async def test_a_channel_nobody_configured_is_recorded_not_silent(
     client: AsyncClient,
     org: str,

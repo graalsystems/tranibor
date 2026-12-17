@@ -359,7 +359,10 @@ now with `POST …/run`. Nothing changes in the Temporal workflows: the schedule
   under one), never the content.
 - **Delivery**: the run's artifacts are listed by `GET /me/inbox` (always). The other channels are sent once the
   run's work item ended in a terminal state whose `outcome` is `success`: a run its workflow ends `cancelled` or
-  `failed` sends nothing, and its outputs read `not_delivered: <outcome>` in the work item (#1739). `email` and `teams` go through a
+  `failed` sends nothing, and its outputs read `not_delivered: <outcome>` in the work item (#1739). A task that
+  names `deliver_outputs` (outputs its workflow declares, checked when the plugin loads) delivers those only, to the
+  inbox as to every channel: an output a transition routes on (`outcome`, `sources_read`) stays the run's own;
+  absent, every output is delivered. `email` and `teams` go through a
   notifier, `webhook` is an HMAC-signed POST (`X-Tranibor-Signature: t=…,v1=…`, as the A2A push notifications)
   to the installation's `policy_overrides.delivery.webhook.url`; each is sent once per artifact revision and a
   channel nobody configured is recorded as `not_configured` in the work item. An `email` or `teams` message

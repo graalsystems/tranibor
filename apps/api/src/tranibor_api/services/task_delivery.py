@@ -7,7 +7,8 @@ channels of the task's `deliver` list are sent once per artifact revision by `de
 work item ended in a terminal state whose outcome is `success` (#1739), and what was sent is kept in the work
 item's `documents.task_delivery` (`<name>@<version>` -> channel -> state), so a second pass sends nothing
 twice and a failed channel is retried up to `MAX_ATTEMPTS` times. A run that ended otherwise sends nothing:
-its revisions read `{not_delivered: <outcome>}` there.
+its revisions read `{not_delivered: <outcome>}` there. A task that names `deliver_outputs` delivers those
+outputs only, to the inbox as to every channel: an output its workflow routes on stays the run's own (#1739).
 
 - `email` and `teams` go through a `Notifier` (`tranibor_adapters`) that the installation's
   `policy_overrides.delivery.<channel>` describes (`{type, config}`); tests inject one with
@@ -263,6 +264,13 @@ def _task_of(item: WorkItem) -> dict[str, Any] | None:
     return task if isinstance(task, dict) else None
 
 
+def _delivered(task: dict[str, Any], artifact: ArtifactRecord) -> bool:
+    """Whether the task delivers this output (`deliver_outputs`, #1739): every one when the task names none;
+    else only those it names, so an output the workflow routes on stays the run's own."""
+    named = task.get("deliver_outputs")
+    return not isinstance(named, list) or not named or artifact.name in named
+
+
 # -- the inbox ---------------------------------------------------------------------------------------------
 
 
@@ -283,7 +291,7 @@ async def inbox(session: AsyncSession, principal: Principal, *, limit: int = 100
     found: list[InboxItem] = []
     for artifact, item in rows:
         task = _task_of(item)
-        if task is None:
+        if task is None or not _delivered(task, artifact):
             continue
         found.append(
             InboxItem(
@@ -512,7 +520,7 @@ async def deliver_pending(session: AsyncSession) -> int:
     sent = 0
     for artifact, item in rows:
         task = _task_of(item)
-        if task is None:
+        if task is None or not _delivered(task, artifact):
             continue
         wanted = [c for c in task.get("deliver") or [] if c in CHANNELS]
         ledger = {**((item.documents or {}).get("task_delivery") or {})}
