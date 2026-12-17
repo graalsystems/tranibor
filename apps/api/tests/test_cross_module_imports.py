@@ -30,6 +30,8 @@ ALLOWED_SOURCES = frozenset(
         "test_agent_realtime",
         "test_agent_release_channels",
         "test_agent_sessions",
+        # S97-09c: the records roles' matrix plays on the records tests' page, people and fixtures.
+        "test_artifact_records",
         # S89-66, S89-67, S89-77, S89-87: the event rules, proposals and chat triggers share the chat door's
         # and the rules' helpers.
         "test_assistant_task_events",
@@ -60,6 +62,8 @@ ALLOWED_SOURCES = frozenset(
         "test_network_policy_api",
         "test_org_slug_aliases",
         "test_outbound_proxy",
+        # S97-09b: the records tests reuse the sharing tests' people and fixtures.
+        "test_person_artifacts_sharing",
         "test_plugin_installer",
         "test_plugin_servers",
         "test_plugin_sources",
