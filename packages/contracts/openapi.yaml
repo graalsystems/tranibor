@@ -6563,7 +6563,9 @@ paths:
         the page asked. Checked against the collection's schema; at most 5,000 records a collection (each reader's
         own for a private one), 16 KiB a record as canonical JSON, and 60 writes and deletes a minute per reader and
         artifact, each refused with a sentence that says which. One audit row (`artifact.record.write`: who, the
-        artifact, the collection, its scope, the record and its version; never the data).
+        artifact, the collection, its scope, the record and its version; never the data). Refused (403 `records_off`)
+        while the organisation's `artifacts.records` is not `on` (S97-09j), whoever asks: reading and the export
+        stay open.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactDataRecordWrite" } } }
@@ -6571,7 +6573,7 @@ paths:
         "200": { description: Replaced at the next version., content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactDataRecord" } } } }
         "201": { description: Created at version 1., content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactDataRecord" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { description: "`code` is `read_only`: the caller reads the shared records and does not write them.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactRecordRefused" } } } }
+        "403": { description: "`code` is `read_only` (the caller reads the shared records and does not write them) or `records_off` (the organisation's `artifacts.records` is not `on`: records are read and exported, never written).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactRecordRefused" } } } }
         "404": { description: "The artifact, or `code` `unknown_collection`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactRecordRefused" } } } }
         "409": { description: "`code` is `stale_version` (another version than the one named, with `current_version`; null when the record is gone or was created meanwhile), `too_many_records` or `manifest_unreadable`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactRecordRefused" } } } }
         "413": { description: "`code` is `record_too_large`: over 16 KiB.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactRecordRefused" } } } }
@@ -6583,13 +6585,14 @@ paths:
       description: >-
         Deletes one record the caller reads and may write, at the version it was read at. The owner also deletes
         from a collection the revision no longer declares. Counted with the writes (60 a minute). One audit row
-        (`artifact.record.delete`: who, the artifact, the collection, its scope, the record and its version).
+        (`artifact.record.delete`: who, the artifact, the collection, its scope, the record and its version). Refused
+        (403 `records_off`) while the organisation's `artifacts.records` is not `on` (S97-09j).
       parameters:
         - { name: version, in: query, required: true, schema: { type: integer, minimum: 1 }, description: "The version the record was read at." }
       responses:
         "204": { description: Deleted }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { description: "`code` is `read_only`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactRecordRefused" } } } }
+        "403": { description: "`code` is `read_only`, or `records_off` (the organisation's `artifacts.records` is not `on`).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactRecordRefused" } } } }
         "404": { description: "The artifact, the record, or `code` `unknown_collection`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactRecordRefused" } } } }
         "409": { description: "`code` is `stale_version` or `manifest_unreadable`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactRecordRefused" } } } }
         "422": { $ref: "#/components/responses/ValidationError" }
@@ -19003,7 +19006,7 @@ components:
         detail: { type: string }
         instance: { type: string }
         retry_after: { type: integer }
-        code: { type: string, enum: [unknown_collection, manifest_unreadable, read_only, record_id, record_invalid, record_too_large, too_many_records, too_many_writes, stale_version] }
+        code: { type: string, enum: [unknown_collection, manifest_unreadable, read_only, record_id, record_invalid, record_too_large, too_many_records, too_many_writes, stale_version, records_off] }
         current_version: { type: [integer, "null"], description: "With `stale_version`: the record's version now, null when it is gone or was created meanwhile." }
     ArtifactSharingRefused:
       type: object

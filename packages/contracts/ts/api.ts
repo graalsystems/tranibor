@@ -9348,7 +9348,7 @@ export type ArtifactRecordRefused = {
   detail?: string;
   instance?: string;
   retry_after?: number;
-  code?: "unknown_collection" | "manifest_unreadable" | "read_only" | "record_id" | "record_invalid" | "record_too_large" | "too_many_records" | "too_many_writes" | "stale_version";
+  code?: "unknown_collection" | "manifest_unreadable" | "read_only" | "record_id" | "record_invalid" | "record_too_large" | "too_many_records" | "too_many_writes" | "stale_version" | "records_off";
   /** With `stale_version`: the record's version now, null when it is gone or was created meanwhile. */
   current_version?: number | null;
 };
