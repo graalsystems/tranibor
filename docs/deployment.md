@@ -951,6 +951,7 @@ global:
     hostedCosignIssuer: ""         #   its OIDC issuer, a regular expression
     hostedCosignTlog: true         # false: skip Rekor, for a key whose signatures were never uploaded
     hostedCosignPolicy: false      # render the Kyverno ClusterPolicy `tranibor-hosted-images`
+    hostedImageMirrors: {}         # registry prefix -> mirror prefix, for the pod's pull only (below)
 ```
 
 Hosted agents need Kubernetes 1.29 or later. The chart renders the cluster's version as
@@ -2441,6 +2442,13 @@ What stays with the operator: the namespace (unless `create`), the registry allo
 (`infra/policies/plugin-servers.yaml`, the namespace name too if it is not `choregos-plugins`) — and,
 for `cilium`, a cluster that runs Cilium with its DNS proxy. Signatures follow `images.hostedCosign`
 and its signer.
+
+**A cluster that admits only its own registry.** `hostedImageMirrors` maps a prefix of
+`hostedRegistries` to its mirror, by the rule of the plugin servers' `imageMirrors` (below): the
+publication checks the declared image (prefix, digest, signature), and the pod the executor creates
+pulls the mirror's reference, **same digest**. The run's record keeps the declared reference. The chart
+renders `TRANIBOR_HOSTED_IMAGE_MIRRORS` on the orchestrator's workers, which create the pods; a mirror
+that is not a prefix stops them at start-up. `hostedCosignPolicy` covers the mirrors' prefixes too.
 
 **A cluster that admits only its mirror** (S80-20). `imageMirrors` maps a registry or repository
 prefix to the mirror's, matched by path segment, the longest first:

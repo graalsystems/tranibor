@@ -215,6 +215,12 @@ global:
     # by path segment (`ghcr.io/acme` covers `ghcr.io/acme/triager`, not `ghcr.io/acme-evil`). Empty:
     # no image source is accepted. Publication pins the tag to the digest the registry serves.
     hostedRegistries: []
+    # Where a hosted agent's pod pulls its image from, for a cluster that admits only its own registry:
+    # a prefix of `hostedRegistries` mapped to its mirror, as `plugins.servers.imageMirrors`. The digest
+    # is kept and publication checks the declared image; only the pull moves.
+    #   hostedImageMirrors:
+    #     ghcr.io/graalsystems/tranibor-agents: harbor.example/ghcr-proxy/graalsystems/tranibor-agents
+    hostedImageMirrors: {}
     # Signatures of hosted images: off | warn (publish, log `hosted.signature_unverified`) | enforce.
     hostedCosign: "off"
     # Who may sign a hosted image (S41-14), one of: the name of a Secret of the release's namespace
