@@ -534,6 +534,67 @@ serves, never in what is kept: a version's bytes and digest do not change, and a
 (`style-src 'unsafe-inline'`). The kit, the fonts and the stylesheet are made from the console's own dependencies by
 `pnpm page:kit` (`apps/web/scripts/page-kit.mts`); a test fails when the committed files differ from what it makes.
 
+## A report's page, drawn by the platform (S97-06)
+
+A `report` is JSON a model wrote: typed blocks over named datasets ([ADR 0309](adr/0309-an-artifact-is-made-at-four-levels-dressed-by-the-design-system-and-checked-before-it-is-delivered.md)
+§2). Its page is the platform's, and **it runs whatever the report was made from** (§3): `artifacts.pages`, the
+provenance, the taint and a handed file decide nothing for it, and whoever may read the version may open it (ADR 0295
+§8 decides who that is). That is safe only if nothing the model wrote can act. This section is the security review
+point 3 waits for. **A person's review is still owed** (`human-review-owed` on the pull request, the 🟡 of S97-06):
+what follows is the author's.
+
+**What an attacker controls.** Every field of the report: its title, every heading, text, callout, label, column
+name, unit, series and figure label, every block's choices, and every value of every dataset, numbers included,
+whether a model wrote them or read them in a hostile document. The attacker wants a script to run in the page, the
+page to reach anything but the content host's `/libs/`, the reader to be sent somewhere, the console to be read, or the
+API to spend what it does not have.
+
+**What the content host serves** (`content/report.py`). The report is resolved by `tranibor_core.report.resolve_report`
+(the S97-05 checker first), and the page holds three things, all the platform's: the resolved figures as JSON in
+`<script type="application/json" id="report-data">`, with `<`, `>` and `&` escaped so no HTML parser ends that element;
+the title, HTML-escaped; and `<script src="/libs/report-<version>.js">`. Each value carries its exact decimal and the
+text a person reads, written once by the API: the renderer computes where to draw, never a figure.
+
+**The walls, and what proves each.**
+
+| Wall | Proved by |
+| :-- | :-- |
+| The policy runs one script, the renderer's file by name: `script-src <content origin>/libs/report-1.0.0.js`, no `'unsafe-inline'`, no `'unsafe-eval'`; `img-src`, `media-src`, `connect-src`, `frame-src`, `worker-src`, `object-src`, `form-action` and `base-uri` are `'none'`; fonts only from `/libs/`; `require-trusted-types-for 'script'; trusted-types 'none'` (Chromium refuses any HTML sink outright); `sandbox allow-scripts`, so the page's origin is opaque and holds no storage; the frame ancestors are the content host and the console | `test_content_host.py::test_a_reports_policy_runs_its_renderer_and_nothing_else` (the exact policy, and a renderer name that would widen it is refused); `test_report_page.py` (each corpus page served under it, with two scripts and no third) |
+| No script of the report: the data is inert JSON, never markup | `test_report_page.py::test_a_hostile_text_stays_data_in_the_page`, `::test_inert_json_has_no_character_that_ends_its_element`; the browsers count two scripts |
+| Text is text: the renderer writes every string with `textContent` or a text node; it creates elements and sets attributes only by names written in its source (an SVG attribute is one of a closed type), so no `on*` handler, `href`, `src` or `style` attribute comes from the data; a tone or a chart kind it does not know is ignored, never written | `apps/web/tests/page-report.test.ts` ("text is text": a label `</script><img src=x onerror=…>`, a cell holding HTML, a title with `javascript:`, in every block, and no element made of them); a mutation that writes through `innerHTML` turns two of its tests red |
+| Markdown is a tiny subset parsed into elements: paragraphs, lists, bold, italic, code. A link, an image or HTML stays text | `page-report.test.ts` ("knows a tiny Markdown") |
+| No `eval`, no `Function`, no timer given a string, no network, no storage, no link, no image, no HTML sink in the renderer's source or in the built file | `page-report.test.ts` ("its source"); `page-kit-drift.test.ts` (the built file, unminified so it can be read); `test_content_host.py::test_a_renderer_once_served_is_served_with_the_same_bytes_and_calls_no_sink` |
+| The renderer is pinned: built by `pnpm page:kit`, committed, listed with its digest in `manifest.json` (checked at start-up); a served version's bytes are pinned in a test and the build refuses to rewrite them; an older version stays served | `test_content_host.py::test_a_renderer_once_served_…` (the sha-256 of `report-1.0.0.js`), `page-kit-drift.test.ts` |
+| In the three engines: the figures are the resolved ones, one SVG mark per value, the total row, light and dark, no violation of the policy reported, and every attack shown as text with nothing run (no handler, no `window.pwned`) | `apps/web/e2e-pages/report-page.spec.ts`, played in Chromium locally and in Firefox and WebKit in `mcr.microsoft.com/playwright:v1.65.2-noble` |
+| A report that cannot be drawn gets no address, and its sentences say why (`invalid_report`); one that stops resolving opens the content host's one refusal | `test_report_page.py` (`…fails_its_check…`, `…no_longer_resolves…`); `apps/web/tests/page-frame.test.tsx` |
+
+**What the review found, and fixed in the same pull request.**
+
+- **The API could be made to compute without bound.** The schema bounds each part of a report, not what they multiply
+  to: eight datasets of 500 rows united, tabled by four blocks of 64 columns, are 18 kB that resolved to 30 MB of page
+  in 43 seconds, on the API's event loop; the schema's own maxima multiply to hundreds of millions of values. A report
+  is now weighed before it is resolved (`content.report.weight`: every row each block reads, every cell of every
+  dataset) and refused above 250,000 values with a sentence that says so; 5,000 rows of ten columns tabled and charted
+  weigh 120,000 and resolve in 0.4 seconds; the corpus weighs a few hundred. The resolution runs in a thread, off the
+  event loop, when the address is asked and when the page is opened.
+- **A value no page writes was a server error.** Python's reader accepts `NaN` and `Infinity`, reads `1e400` as
+  infinite, and a 39-digit number broke the formatting: each is now the report's refusal (`not JSON`, `more than 24
+  digits`), and a tiny value is written as its exponent rather than as hundreds of zeros.
+
+**What is not guaranteed.**
+
+- **A report says what its author wrote.** Its figures are the platform's, computed from its datasets; its prose is not:
+  a text block may state a number no dataset holds, or a sentence that misleads. The console writes the producer and
+  the provenance around the frame, and nothing in the page can link, post or navigate.
+- **A dataset's values are shown to whoever may read the version.** That is point 3's choice: a report made from a
+  restricted base runs, for those who may read it. What decides is who may read it, as for any artifact.
+- **Trusted Types are a second wall in Chromium only**; in Firefox and WebKit the first wall (no sink in the
+  renderer, checked in its source) is the one. Chromium reports the `webrtc 'block'` directive as unknown, and the
+  renderer opens no connection anyway: no script of the report runs to open one.
+- **The renderer itself is trusted.** A flaw in it is a flaw in every report: that is why it is unminified, pinned and
+  scanned, and why a change of it is a new version, never the same file rewritten.
+- **What the same resolution costs the exports** (S97-07) is theirs to bound: the weight is the page's.
+
 ## Agents written in code
 
 A code agent ([ADR 0063](adr/0063-agents-written-in-code.md)) runs in the run's pod, in the sandbox,

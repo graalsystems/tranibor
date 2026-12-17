@@ -239,3 +239,20 @@ or a parameter that does not exist, mismatched types or units, and cells that do
 are refused with a sentence that says which and where (point 6, "by construction"). Every figure is computed by one
 pure function, `tranibor_core.report.resolve_report`, which the page (S97-06) and the exports (S97-07) both draw from,
 so a figure is the same in every format. Numbers are decimals read from the JSON's text, never floats.
+
+### 2026-12-17, S97-06: the report's page, and the review point 3 waits for
+
+The page is built as point 3 says: `content/report.py` writes the resolved report as inert JSON and loads
+`/libs/report-1.0.0.js`, the renderer built from `apps/web/page-report/`, under a policy whose `script-src` names that
+file and nothing else. Two choices the point left open:
+
+- **The API writes every figure's text.** Each value reaches the page as its exact decimal and the text a person reads
+  (thousands separator, half-up rounding, a percent times a hundred, a change signed), so the page and the exports
+  (S97-07) can say the same figure the same way; the renderer computes only where to draw.
+- **A report is weighed before it is resolved.** The schema bounds each part, not their product: a few kilobytes of
+  united datasets tabled many times resolved to tens of megabytes. Above 250,000 values the page is refused with a
+  sentence, and the resolution runs off the API's event loop.
+
+`write_artifact` does not make a report yet: Ask would need a `report` layout, a guide resource read by module (point 4)
+and the measurement of S97-02. The security review is in [security.md](../security.md) ("A report's page"); point 3
+stays open until a person has reviewed it.
