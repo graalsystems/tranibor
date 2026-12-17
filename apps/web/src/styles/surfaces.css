@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /*
- * INTERIM copy of the design system's opt-in surfaces, `@graalsystems/tailwind/surfaces.css`, merged in
- * graalsystems/design-system for `@graalsystems/tailwind` 0.2.0 and not published yet: its rules verbatim.
+ * INTERIM copy of the design system's opt-in surfaces, `@graalsystems/tailwind/surfaces.css`, merged in the
+ * design system's repository for `@graalsystems/tailwind` 0.2.0 and not published yet: its rules verbatim.
  * When 0.2.0 is published and bumped here, delete this file and replace its import in `app/globals.css`
  * with `@import "@graalsystems/tailwind/surfaces.css";`. Nothing else changes.
  *
