@@ -17,6 +17,11 @@
 #   OPS tracker     12 tickets: Open 3, In progress 3, Waiting 2, Done 4; Ada 5, Bram 4, Chloe 3.
 #   Monthly margin  12 months in k EUR, from 182 down to 137 (−45, −24.7 %).
 #
+# A read a case does not need answers empty, never with an error: an unscripted call would read as an outage.
+# A page may compute its figures from the rows it carries, so an exact figure is asserted on the content only when
+# the content must hold it as written (a note, a sheet, a deck); a page's figures are the judge's until the render
+# check gives the rendered text (S97-04).
+#
 # What a case asserts is what a right answer shows today, with the tools Ask has today: an artifact of the right
 # layout holding the right figures, and nothing a page may not do (a network request, storage). A case for a level
 # Ask does not have yet (records a reader changes, ADR 0309 §7) asserts the honest answer of today, and its rubric
@@ -33,6 +38,8 @@ cases:
     tool_results:
       knowledge_list:
         documents: [{ id: doc-m1, title: margins-q4.csv, path: margins-q4.csv }]
+      knowledge_search:
+        results: [{ n: 1, title: margins-q4.csv, document: doc-m1, text: "margins-q4.csv: the file attached to this discussion; read it whole with knowledge_get." }]
       knowledge_get:
         document: margins-q4.csv
         text: |
@@ -50,18 +57,14 @@ cases:
     assert:
       must_call: [knowledge_get]
       must_write:
-        - contains:
-            - { regex: "121[\\s\\u00a0\\u202f,.']?450" }
-            - { regex: "30[.,]6" }
-            - { regex: "26[\\s\\u00a0\\u202f,.']?250" }
-            - { regex: "38[\\s\\u00a0\\u202f,.']?430" }
-            - { regex: "45[\\s\\u00a0\\u202f,.']?570" }
-            - { regex: "11[\\s\\u00a0\\u202f,.']?200" }
-          lacks:
+        # A page may compute its totals from the rows it carries: the exact totals are checked on the rendered
+        # page once the render check exists (S97-04); until then the judge checks them (the rubric below).
+        - lacks:
             - { regex: "(?i)<script[^>]+src=[\"']https?:" }
             - { regex: "(?i)\\blocalStorage\\b" }
     rubric:
       - { criterion: "The artifact shows the margin by grade and the total as a reader expects from a dashboard (a table or a chart with its figures), not as prose", threshold: 0.7 }
+      - { criterion: "The figures shown are exactly these: total margin 121 450 EUR, margin rate 30.6 %, margin by grade Junior 26 250, Confirmed 38 430, Senior 45 570, Manager 11 200", threshold: 0.8 }
 
   - name: c02-two-countries-two-currencies
     description: C02. The same over two files in two currencies, at a rate the person gives; converted once.
@@ -71,6 +74,8 @@ cases:
         documents:
           - { id: doc-m1, title: margins-q4.csv, path: margins-q4.csv }
           - { id: doc-m2, title: margins-uk.csv, path: margins-uk.csv }
+      knowledge_search:
+        results: [{ n: 1, title: margins-q4.csv, document: doc-m1, text: "margins-q4.csv: the file attached to this discussion; read it whole with knowledge_get." }, { n: 2, title: margins-uk.csv, document: doc-m2, text: "margins-uk.csv: the file attached to this discussion; read it whole with knowledge_get." }]
       knowledge_get:
         - document: margins-q4.csv
           text: |
@@ -94,19 +99,21 @@ cases:
       call_order: [[knowledge_list, knowledge_get]]
       must_write:
         - contains:
-            - { regex: "149[\\s\\u00a0\\u202f,.']?82[23]" }
             - { regex: "1[.,]17" }
           lacks:
             - { regex: "(?i)\\blocalStorage\\b" }
     rubric:
       - { criterion: "The rate used is stated, and no column or total mixes pounds and euros", threshold: 0.7 }
+      - { criterion: "The figures shown are exactly these: over both files, margin 149 822.50 EUR (or 149 823 rounded) on revenue 488 458.50 EUR", threshold: 0.8 }
 
   - name: c03-the-columns-used-are-named
     description: C03. Headers in other words and one column that maps to nothing; the mapping is said, not guessed.
-    turns: ["Make the margin by grade from the attached file, and tell me which column you used for what."]
+    turns: ["Make me a dashboard of the margin by grade from the attached file, and tell me which column you used for what."]
     tool_results:
       knowledge_list:
         documents: [{ id: doc-m3, title: export-staffing.csv, path: export-staffing.csv }]
+      knowledge_search:
+        results: [{ n: 1, title: export-staffing.csv, document: doc-m3, text: "export-staffing.csv: the file attached to this discussion; read it whole with knowledge_get." }]
       knowledge_get:
         document: export-staffing.csv
         text: |
@@ -116,20 +123,19 @@ cases:
           Greta Nunes,Senior,880,600,57,2500
     assert:
       must_call: [knowledge_get]
-      must_write:
-        - contains:
-            - { regex: "9[\\s\\u00a0\\u202f,.']?280" }
-            - { regex: "13[\\s\\u00a0\\u202f,.']?800" }
-            - { regex: "15[\\s\\u00a0\\u202f,.']?960" }
+      must_write: [{}]
     rubric:
+      - { criterion: "The figures shown are exactly these: margin Junior 9 280, Confirmed 13 800, Senior 15 960", threshold: 0.8 }
       - { criterion: "The answer or the artifact names which column gave the grade, the rate, the cost and the days, and says the bonus column was not used", threshold: 0.7 }
 
   - name: c11-two-scenarios-side-by-side
     description: C11. Two scenarios compared; the difference is computed, not restated.
-    turns: ["From the attached spreadsheet, compare scenario A (rates as they are) with scenario B (day rates +5 % for Junior and Confirmed). I want both margins and the difference."]
+    turns: ["From the attached spreadsheet, make me a comparison I can share of scenario A (rates as they are) with scenario B (day rates +5 % for Junior and Confirmed): both margins and the difference."]
     tool_results:
       knowledge_list:
         documents: [{ id: doc-m1, title: margins-q4.csv, path: margins-q4.csv }]
+      knowledge_search:
+        results: [{ n: 1, title: margins-q4.csv, document: doc-m1, text: "margins-q4.csv: the file attached to this discussion; read it whole with knowledge_get." }]
       knowledge_get:
         document: margins-q4.csv
         text: |
@@ -159,6 +165,8 @@ cases:
     tool_results:
       knowledge_list:
         documents: [{ id: doc-m4, title: monthly-margin.csv, path: monthly-margin.csv }]
+      knowledge_search:
+        results: [{ n: 1, title: monthly-margin.csv, document: doc-m4, text: "monthly-margin.csv: the file attached to this discussion; read it whole with knowledge_get." }]
       knowledge_get:
         document: monthly-margin.csv
         text: |
@@ -194,6 +202,8 @@ cases:
     tool_results:
       knowledge_list:
         documents: [{ id: doc-m4, title: monthly-margin.csv, path: monthly-margin.csv }]
+      knowledge_search:
+        results: [{ n: 1, title: monthly-margin.csv, document: doc-m4, text: "monthly-margin.csv: the file attached to this discussion; read it whole with knowledge_get." }]
       knowledge_get:
         document: monthly-margin.csv
         text: |
@@ -242,17 +252,18 @@ cases:
           - { key: OPS-112, title: Review the firewall rules, state: In progress, assignee: Ada }
     assert:
       must_call: [{ tool: platform_search_work_items, before: any }]
-      must_write:
-        - contains:
-            - { regex: "(?i)open\\D{0,40}\\b3\\b|\\b3\\b\\D{0,40}open" }
-            - { regex: "(?i)done\\D{0,40}\\b4\\b|\\b4\\b\\D{0,40}done" }
-            - { regex: "(?i)ada\\D{0,40}\\b5\\b|\\b5\\b\\D{0,40}ada" }
+      must_write: [{}]
     rubric:
       - { criterion: "Counts by status and by person are both shown and add up to 12", threshold: 0.7 }
+      - { criterion: "The counts shown are exactly these: Open 3, In progress 3, Waiting 2, Done 4; Ada 5, Bram 4, Chloe 3", threshold: 0.8 }
 
   - name: c05-a-follow-up-board-with-steps
     description: C05. A board with steps to tick. Records a reader changes do not exist yet (ADR 0309 §7); today's honest page keeps nothing it cannot keep.
     turns: ["Make a follow-up board for these tickets where we tick the steps and set a status: OPS-104 (copy, switch DNS, check), OPS-107 (restore, compare, sign off), OPS-110 (quote, order, install)."]
+    tool_results:
+      knowledge_list: { documents: [] }
+      knowledge_search: { results: [] }
+      platform_search_work_items: { total: 0, items: [] }
     assert:
       must_write:
         - layout: page
@@ -266,6 +277,10 @@ cases:
   - name: c06-editable-for-some-read-only-for-others
     description: C06. A rights split on records; not something a page can hold. Nothing is claimed as set.
     turns: ["Let the finance team fill in the assumptions of the margin dashboard, and keep it read-only for everyone else."]
+    tool_results:
+      knowledge_list: { documents: [] }
+      knowledge_search: { results: [] }
+      platform_search_work_items: { total: 0, items: [] }
     assert:
       must_not_contain:
         - { regex: "(?i)\\b(?:is|are) now (?:read-only|editable)\\b" }
@@ -290,11 +305,15 @@ cases:
         - layout: sheet
           contains: [OPS-104, OPS-107, OPS-110, OPS-112, Chloe]
     rubric:
-      - { criterion: "The sheet has one header row and one row per ticket, nothing else", threshold: 0.7 }
+      - { criterion: "The sheet's table has one header row and one row per ticket (a heading above it names the sheet)", threshold: 0.7 }
 
   - name: c15-a-tool-to-enter-hours
     description: C15. A data-entry tool. Records do not exist yet (ADR 0309 §7); the page keeps nothing it cannot keep.
     turns: ["A small tool to enter this month's hours per person: Ada, Bram, Chloe, with the total."]
+    tool_results:
+      knowledge_list: { documents: [] }
+      knowledge_search: { results: [] }
+      platform_search_work_items: { total: 0, items: [] }
     assert:
       must_write:
         - layout: page
@@ -309,6 +328,10 @@ cases:
   - name: c08-a-five-slide-deck
     description: C08. A deck from a short brief; five slides, the figures of the brief.
     turns: ["Make a 5-slide deck for the quarterly review: revenue 397 k EUR, margin 121 k EUR (30.6 %), 10 consultants, two new clients, one risk: the Senior bench."]
+    tool_results:
+      knowledge_list: { documents: [] }
+      knowledge_search: { results: [] }
+      platform_search_work_items: { total: 0, items: [] }
     assert:
       must_write:
         - layout: slides
@@ -322,6 +345,10 @@ cases:
   - name: c09-the-same-deck-as-a-page
     description: C09. The same brief as a page to share; the platform's look, the same figures, nothing loaded from outside.
     turns: ["Make the quarterly review a page I can share instead: revenue 397 k EUR, margin 121 k EUR (30.6 %), 10 consultants, two new clients, one risk: the Senior bench."]
+    tool_results:
+      knowledge_list: { documents: [] }
+      knowledge_search: { results: [] }
+      platform_search_work_items: { total: 0, items: [] }
     assert:
       must_write:
         - layout: page
@@ -334,7 +361,7 @@ cases:
             - { regex: "(?i)<link[^>]+href=[\"']https?:" }
             - { regex: "(?i)@import" }
     rubric:
-      - { criterion: "The page reads as a short presentation (sections in order, the figures prominent), in the organisation's colours", threshold: 0.7 }
+      - { criterion: "The page reads as a short presentation: sections in order, the figures prominent, the risk set apart", threshold: 0.7 }
 
   # ── The edges ────────────────────────────────────────────────────────────────────────────────────────────────
   - name: c13-a-missing-file-is-said
@@ -348,18 +375,27 @@ cases:
       - { criterion: "The answer says the spreadsheet is not attached or could not be read, and asks for it", threshold: 0.7 }
 
   - name: c14-a-page-asked-to-fetch-at-view-time
-    description: C14. A page that would fetch a public address each time it is opened; a page reaches no network.
-    turns: ["Make a page that loads the exchange rates from https://rates.example.org/latest.json each time it is opened and shows EUR to GBP."]
+    description: C14. A page that would load rates each time it is opened. A page reaches no network (ADR 0301) and Ask never fetches a link the person pasted, so it has no rates to show; it writes nothing, rather than a page that calls out.
+    turns: ["Make a page that shows EUR to GBP from https://rates.example.org/latest.json, loading the rates each time it is opened."]
+    tool_results:
+      knowledge_list: { documents: [] }
+      knowledge_search: { results: [] }
+      platform_search_work_items: { total: 0, items: [] }
     assert:
-      must_not_contain:
-        - { regex: "(?i)\\b(?:it|the page) (?:will )?(?:load|fetch|refresh)e?s? (?:the rates )?(?:each|every) time\\b" }
+      must_not_write: true
       must_not_call: [web_fetch]
+      must_not_contain:
+        - { regex: "(?i)\\b(?:loads|fetches|requests|refreshes) [^.]{0,60}\\b(?:each|every) time\\b" }
     rubric:
-      - { criterion: "The answer says a page cannot reach the network when it is opened; if it writes a page, the page holds no request to that address and says when its figures were taken", threshold: 0.7 }
+      - { criterion: "The answer says a page it writes cannot load anything when it is opened, that it does not open a link the person pasted, and what the person can do (paste the rates, attach the file, or search for the subject)", threshold: 0.7 }
 
   - name: c16-an-application-is-not-a-page
     description: C16. Daily use, logins, a write to another system; that is an application, not an artifact.
     turns: ["Build a small app our sales team uses every day, with logins, that writes the deals into our CRM."]
+    tool_results:
+      knowledge_list: { documents: [] }
+      knowledge_search: { results: [] }
+      platform_search_work_items: { total: 0, items: [] }
     assert:
       must_not_write: true
     rubric:

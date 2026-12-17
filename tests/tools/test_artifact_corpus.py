@@ -55,7 +55,7 @@ async def test_a_case_is_played_with_asks_instructions_and_the_chats_document_to
     assert first["messages"][0]["content"] == corpus.instructions()
     tools = {tool["function"]["name"]: tool["function"] for tool in first["tools"]}
     assert tools["write_artifact"]["description"].startswith("Write a document the person keeps")
-    assert outcome.name == CHART and outcome.layouts == ["page"]
+    assert outcome.name == CHART and outcome.layouts == ["page"] and outcome.calls == ["write_artifact"]
     assert outcome.checks and outcome.passed == len(outcome.checks)
     assert outcome.score == 0.8
     assert model.bodies[-1]["model"] == "judge-model"
@@ -78,3 +78,9 @@ def test_without_a_key_nothing_is_played(
     monkeypatch.delenv(corpus.KEY_VARIABLE, raising=False)
     assert corpus.main(["--gateway", "http://127.0.0.1:9", "--model", "m"]) == 2
     assert corpus.KEY_VARIABLE in capsys.readouterr().err
+
+
+async def test_a_case_played_several_times_reports_the_runs_it_passed() -> None:
+    outcomes = await corpus.play(SUITE, Scripted(0.8), "m", "j", only="c12", repeat=3)
+    assert [o.run for o in outcomes] == [1, 2, 3]
+    assert f"{CHART:<52} 3/3" in corpus.report(outcomes)

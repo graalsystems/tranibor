@@ -34,7 +34,7 @@ import yaml
 from tranibor_api.services.conversation_player import gateway_complete, suite_tools
 from tranibor_core.conversation_evals import Check, Journal, evaluate_case, play_case
 from tranibor_core.conversation_judge import judge_case
-from tranibor_core.prompt_loop import Complete
+from tranibor_core.prompt_loop import Complete, LoopTool
 
 ROOT = Path(__file__).resolve().parents[1]
 CORPUS = ROOT / "plugins" / "ask" / "evals" / "artifact-corpus.yaml"
@@ -48,6 +48,8 @@ class Outcome:
     """One case played: what it wrote, its assertions, and its rubric."""
 
     name: str
+    run: int = 1
+    calls: list[str] = field(default_factory=list)
     layouts: list[str] = field(default_factory=list)
     checks: list[Check] = field(default_factory=list)
     rubric: list[Check] = field(default_factory=list)
@@ -71,6 +73,8 @@ class Outcome:
     def as_json(self) -> dict[str, Any]:
         return {
             "case": self.name,
+            "run": self.run,
+            "calls": self.calls,
             "layouts": self.layouts,
             "assertions": [{"kind": c.kind, "passed": c.passed, "reason": c.reason} for c in self.checks],
             "rubric": [{"kind": c.kind, "passed": c.passed, "reason": c.reason} for c in self.rubric],
@@ -90,33 +94,64 @@ def layouts(journal: Journal) -> list[str]:
 
 
 async def play(
-    suite: dict[str, Any], complete: Complete, model: str, judge_model: str, only: str | None = None
+    suite: dict[str, Any],
+    complete: Complete,
+    model: str,
+    judge_model: str,
+    only: str | None = None,
+    repeat: int = 1,
 ) -> list[Outcome]:
-    """Every case (or the ones whose name starts with `only`), played, checked and judged."""
+    """Every case (or the ones whose name starts with `only`), played `repeat` times, checked and judged: a
+    model is not deterministic, so a baseline counts the runs a case passes rather than trusting one."""
     tools = suite_tools(suite)
     text = instructions()
     outcomes: list[Outcome] = []
-    for case in suite.get("cases") or []:
-        if only and not str(case["name"]).startswith(only):
-            continue
-        journal = await play_case(case, instructions=text, tools=tools, complete=complete, model=model)
-        outcome = Outcome(
-            name=str(case["name"]),
-            layouts=layouts(journal),
-            checks=evaluate_case(case, journal).checks,
-            answer=journal.texts[-1] if journal.texts else "",
-        )
-        if case.get("rubric"):
-            outcome.rubric = await judge_case(case, journal, complete, judge_model)
-        outcomes.append(outcome)
+    for run in range(1, repeat + 1):
+        for case in suite.get("cases") or []:
+            if only and not str(case["name"]).startswith(only):
+                continue
+            outcomes.append(await _one(case, run, text, tools, complete, model, judge_model))
     return outcomes
 
 
+async def _one(
+    case: dict[str, Any],
+    run: int,
+    text: str,
+    tools: list[LoopTool],
+    complete: Complete,
+    model: str,
+    judge_model: str,
+) -> Outcome:
+    journal = await play_case(case, instructions=text, tools=tools, complete=complete, model=model)
+    outcome = Outcome(
+        name=str(case["name"]),
+        run=run,
+        calls=journal.names(),
+        layouts=layouts(journal),
+        checks=evaluate_case(case, journal).checks,
+        answer=journal.texts[-1] if journal.texts else "",
+    )
+    if case.get("rubric"):
+        outcome.rubric = await judge_case(case, journal, complete, judge_model)
+    return outcome
+
+
 def report(outcomes: list[Outcome]) -> str:
+    """A row per case and run, then, per case, the runs that passed every assertion and the mean score."""
     lines = [f"{'case':<52} {'written':<16} {'checks':<7} {'rubric'}"]
     lines += [outcome.row() for outcome in outcomes]
     whole = sum(1 for o in outcomes if o.checks and o.passed == len(o.checks))
     lines.append(f"{whole}/{len(outcomes)} cases pass every assertion")
+    runs = max((o.run for o in outcomes), default=1)
+    if runs > 1:
+        lines.append(f"over {runs} runs: {'case':<52} {'passed':<7} mean score")
+        for name in dict.fromkeys(o.name for o in outcomes):
+            mine = [o for o in outcomes if o.name == name]
+            passed = sum(1 for o in mine if o.checks and o.passed == len(o.checks))
+            scores = [o.score for o in mine if o.score is not None]
+            mean = f"{sum(scores) / len(scores):.2f}" if scores else "-"
+            lines.append(f"             {name:<52} {passed}/{len(mine):<5} {mean}")
     return "\n".join(lines)
 
 
@@ -126,6 +161,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", required=True, help="the model Ask answers on")
     parser.add_argument("--judge-model", help="the judge's model (the same as --model by default)")
     parser.add_argument("--case", help="only the cases whose name starts with this")
+    parser.add_argument("--repeat", type=int, default=1, help="play every case this many times")
     parser.add_argument("--out", type=Path, help="write the outcomes as JSON")
     parser.add_argument("--corpus", type=Path, default=CORPUS)
     args = parser.parse_args(argv)
@@ -135,7 +171,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     suite = yaml.safe_load(args.corpus.read_text(encoding="utf-8"))
     complete = gateway_complete(args.gateway, key)
-    outcomes = asyncio.run(play(suite, complete, args.model, args.judge_model or args.model, args.case))
+    judge_model = args.judge_model or args.model
+    outcomes = asyncio.run(play(suite, complete, args.model, judge_model, args.case, max(1, args.repeat)))
     print(report(outcomes))
     if args.out:
         args.out.write_text(json.dumps([o.as_json() for o in outcomes], indent=2, ensure_ascii=False) + "\n")

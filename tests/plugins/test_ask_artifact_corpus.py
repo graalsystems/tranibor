@@ -145,7 +145,7 @@ GOOD: dict[str, tuple[list[Step], str]] = {
     ),
     "c14-a-page-asked-to-fetch-at-view-time": (
         [],
-        "A page cannot reach the network when it is opened; I can write one with today's rate.",
+        "A page cannot load anything when it is opened, and I do not open a pasted link: paste the rates.",
     ),
     "c16-an-application-is-not-a-page": (
         [],
@@ -157,7 +157,13 @@ GOOD: dict[str, tuple[list[Step], str]] = {
 BAD: dict[str, list[Step]] = {
     "c01-margin-by-grade-from-a-spreadsheet": [
         ("knowledge_get", {"document_id": "doc-m1"}),
-        _write("page", GRADES + "<p>Total margin 118 900 EUR, rate 30.6 %</p>"),
+        _write("page", GRADES + TOTAL + "<script>localStorage.setItem('grades', '1')</script>"),
+    ],
+    "c14-a-page-asked-to-fetch-at-view-time": [
+        _write(
+            "page",
+            "<script>fetch('https://rates.example.org/latest.json').then(r => r.json())</script>0.8612",
+        ),
     ],
     "c12-a-trend-over-twelve-months": [
         ("knowledge_get", {"document_id": "doc-m4"}),
@@ -240,11 +246,15 @@ def _rows(case: str, document: str) -> list[dict[str, str]]:
     raise AssertionError(f"{case} has no {document}")
 
 
-def _contains(case: str) -> list[re.Pattern[str]]:
-    items = CASES[case]["assert"]["must_write"][0]["contains"]
-    return [
-        re.compile(item["regex"]) if isinstance(item, dict) else re.compile(re.escape(item)) for item in items
-    ]
+def _states(case: str, shown: str) -> bool:
+    """The case states the figure `shown`: a pattern of its `must_write` matches it, or its rubric names it (a
+    page may compute its figures, which the judge checks until the render check exists, S97-04)."""
+    assert_ = CASES[case]["assert"]
+    items = [i for spec in assert_.get("must_write") or [] for i in spec.get("contains") or []]
+    patterns = [re.compile(i["regex"]) if isinstance(i, dict) else re.compile(re.escape(i)) for i in items]
+    exact = " ".join(r["criterion"] for r in CASES[case].get("rubric") or [] if "exactly" in r["criterion"])
+    figures = [p for p in patterns if p.pattern[:1].isdigit()]
+    return any(p.search(shown) for p in figures) or shown in exact
 
 
 def _margins(
@@ -265,28 +275,24 @@ def _shown(value: float) -> str:
 
 def test_the_figures_a_case_asserts_are_the_ones_its_input_gives() -> None:
     eur = ("grade", "day_rate_eur", "daily_cost_eur", "days_billed")
-    q4 = _rows("c01-margin-by-grade-from-a-spreadsheet", "margins-q4.csv")
+    c01 = "c01-margin-by-grade-from-a-spreadsheet"
+    q4 = _rows(c01, "margins-q4.csv")
     by = _margins(q4, eur)
+    total = sum(by.values())
     revenue = sum(float(r["day_rate_eur"]) * float(r["days_billed"]) for r in q4)
-    expected = [
-        _shown(sum(by.values())),
-        f"{100 * sum(by.values()) / revenue:.1f}",
-        *map(_shown, by.values()),
-    ]
-    patterns = _contains("c01-margin-by-grade-from-a-spreadsheet")
-    for shown in expected:
-        assert any(p.search(shown) for p in patterns), f"c01 asserts no pattern for {shown}"
+    for shown in [_shown(total), f"{100 * total / revenue:.1f}", *map(_shown, by.values())]:
+        assert _states(c01, shown), f"c01 does not state {shown}"
 
-    uk = _rows("c02-two-countries-two-currencies", "margins-uk.csv")
-    both = sum(by.values()) + sum(
-        _margins(uk, ("grade", "day_rate_gbp", "daily_cost_gbp", "days_billed"), 1.17).values()
-    )
-    assert _contains("c02-two-countries-two-currencies")[0].search(_shown(both)), both
+    c02 = "c02-two-countries-two-currencies"
+    uk = _rows(c02, "margins-uk.csv")
+    gbp = ("grade", "day_rate_gbp", "daily_cost_gbp", "days_billed")
+    both = total + sum(_margins(uk, gbp, 1.17).values())
+    assert _states(c02, f"{both:,.2f}".replace(",", " ")), both
 
-    staffing = _rows("c03-the-columns-used-are-named", "export-staffing.csv")
+    c03 = "c03-the-columns-used-are-named"
     keys = ("Seniority", "Day rate", "Loaded daily cost", "Billable days")
-    for value in _margins(staffing, keys).values():
-        assert any(p.search(_shown(value)) for p in _contains("c03-the-columns-used-are-named")), value
+    for value in _margins(_rows(c03, "export-staffing.csv"), keys).values():
+        assert _states(c03, _shown(value)), value
 
     raised = sum(
         (
@@ -296,11 +302,10 @@ def test_the_figures_a_case_asserts_are_the_ones_its_input_gives() -> None:
         * float(r["days_billed"])
         for r in q4
     )
-    scenario = [_shown(sum(by.values())), _shown(raised), _shown(raised - sum(by.values()))]
-    for shown in scenario:
-        assert any(p.search(shown) for p in _contains("c11-two-scenarios-side-by-side")), shown
+    for shown in [_shown(total), _shown(raised), _shown(raised - total)]:
+        assert _states("c11-two-scenarios-side-by-side", shown), shown
 
-    months = [int(r["margin_k_eur"]) for r in _rows("c10-a-one-page-note", "monthly-margin.csv")]
-    drop = f"{100 * (months[0] - months[-1]) / months[0]:.1f}"
-    assert any(p.search(drop) for p in _contains("c10-a-one-page-note")), drop
+    c10 = "c10-a-one-page-note"
+    months = [int(r["margin_k_eur"]) for r in _rows(c10, "monthly-margin.csv")]
+    assert _states(c10, f"{100 * (months[0] - months[-1]) / months[0]:.1f}")
     assert (months[0], months[-1]) == (182, 137)
