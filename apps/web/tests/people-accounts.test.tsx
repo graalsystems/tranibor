@@ -58,14 +58,13 @@ describe("the people's accounts card", () => {
   it("changes an address and says when another account holds it", async () => {
     show();
     await find();
-    fireEvent.click(screen.getAllByRole("button", { name: "Select" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Select" })[0]!);
     fireEvent.change(screen.getByLabelText("New address"), {
       target: { value: "ada@held.test" },
     });
     vi.mocked(api.changePlatformUserEmail).mockRejectedValueOnce(
       new ApiError(409, {
         title: "State conflict",
-        status: 409,
         code: "email_taken",
       }),
     );
@@ -82,7 +81,7 @@ describe("the people's accounts card", () => {
   it("previews a merge, then merges", async () => {
     show();
     await find();
-    fireEvent.click(screen.getAllByRole("button", { name: "Select" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Select" })[0]!);
     fireEvent.click(
       screen.getByRole("button", { name: "Merge into this account" }),
     );
@@ -107,7 +106,7 @@ describe("the people's accounts card", () => {
 
   it("is hidden from a reader who is not a platform administrator", async () => {
     vi.mocked(api.searchPlatformUsers).mockRejectedValue(
-      new ApiError(403, { title: "Forbidden", status: 403 }),
+      new ApiError(403, { title: "Forbidden" }),
     );
     show();
     fireEvent.click(screen.getByRole("button", { name: "Manage accounts" }));
