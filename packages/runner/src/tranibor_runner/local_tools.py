@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
@@ -81,6 +82,51 @@ async def start_if_absent(
     task = asyncio.create_task(server.serve())
     for _ in range(50):  # at most 5 s: the pod starts fast, the agent waits
         if await _already_answers(host, port):
+            return (server, task)
+        await asyncio.sleep(0.1)
+    server.should_exit = True
+    return None
+
+
+async def _socket_answers(path: str) -> bool:
+    try:
+        _, writer = await asyncio.wait_for(asyncio.open_unix_connection(path), timeout=1.0)
+    except (OSError, TimeoutError):
+        return False
+    writer.close()
+    with contextlib.suppress(Exception):
+        await writer.wait_closed()
+    return True
+
+
+def _fresh_socket_directory(path: Path) -> None:
+    """The socket's directory, the runner's only (0700), and no file left at its name."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.parent.chmod(0o700)
+    with contextlib.suppress(FileNotFoundError):
+        path.unlink()
+
+
+async def serve_bridge_on_socket(path: Path, bridge: Bridge) -> Any:
+    """Serves the tool bridge alone (`/bridge/v1/...`, no MCP route, no other tool) on a Unix socket at
+    `path`, for a recipe's script in the `make` job (ADR 0334 §2): no port, so nothing reaches it but what
+    can open the file, and its directory is the runner's own (mode 0700). Returns what `stop` needs, or
+    `None` when it did not answer within 5 s (the script then finds no bridge and says so)."""
+    import uvicorn
+    from fastapi import FastAPI
+    from tranibor_tools_mcp.bridge import mount
+
+    _fresh_socket_directory(path)
+    app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
+
+    async def source() -> Bridge:
+        return bridge
+
+    mount(app, source)
+    server = uvicorn.Server(uvicorn.Config(app, uds=str(path), log_level="warning"))
+    task = asyncio.create_task(server.serve())
+    for _ in range(50):
+        if await _socket_answers(str(path)):
             return (server, task)
         await asyncio.sleep(0.1)
     server.should_exit = True

@@ -97,6 +97,7 @@ from ..services import (
     lent_turns,
     new_human_request,
     persist_event,
+    recipe_tools,
     render_checks,
     store_outputs,
     verification_fetch,
@@ -131,6 +132,7 @@ from ..services.extension_tools import (
     extension_tools,
 )
 from ..services.finding_types import refuse_undeclared, workflow_of
+from ..services.identity_exchange import UNAVAILABLE as IDENTITY_UNAVAILABLE
 from ..services.network import record_decisions, run_network
 from ..services.permission_rules import capability_of, grants_of, judged, levels_for, tool_call
 from ..services.receipts import PRODUCED, PROMPT_DOCUMENTS, READ, record, record_digests
@@ -1276,6 +1278,9 @@ FORMER_TOOL_ORIGIN_HEADER = former_header("Tool-Origin")
 TOOL_ORIGINS = ("model", "script", "job")
 #: The origin of a job step's calls, which the API reads from the run, never from the call (S57-06).
 JOB_ORIGIN = "job"
+#: The origin of a recipe's calls (ADR 0334 §2): read from the run and its work item, never sent by a call, so
+#: it is not one of the header's values.
+RECIPE_ORIGIN = recipe_tools.ORIGIN
 #: The SHA-256 of the script that made the call, as the runner's tool bridge knows it.
 SCRIPT_HEADER = header("Script")
 FORMER_SCRIPT_HEADER = former_header("Script")
@@ -1306,7 +1311,9 @@ def _call_origin(origin: str | None, script: str | None) -> tuple[str, str | Non
     return origin or "model", script
 
 
-def _attributed(run: Run, origin: str, script_sha256: str | None) -> tuple[str, str | None]:
+def _attributed(
+    run: Run, item: WorkItem, origin: str, script_sha256: str | None
+) -> tuple[str, str | None, recipe_tools.RecipeRun | None]:
     """The door the API records for a call of `run` (S57-06): what the call says, checked against
     what the API knows of the run.
 
@@ -1316,11 +1323,18 @@ def _attributed(run: Run, origin: str, script_sha256: str | None) -> tuple[str, 
     bridge journaled, and a job step has no bridge (its command's digest is on the run already).
     A run that is not a job step claiming `job` is a 400 problem, as an origin outside the contract
     is: the API knows the attribution false, and booking it would make the ledger lie. Neither rule
-    decides what a call may do: every refusal of the route is the same for every door (ADR 0122 §2)."""
+    decides what a call may do: every refusal of the route is the same for every door (ADR 0122 §2).
+
+    A recipe's job step (ADR 0334 §2, `recipe`) is `recipe` with the digest of the script its work item
+    holds, which the API computed: the script the person confirmed, whatever the call says. The recipe
+    is returned too: its run has its own cap and its own identity."""
     from ..services.broker import is_job_step
 
+    recipe = recipe_tools.recipe_of_run(run, item)
+    if recipe is not None:
+        return RECIPE_ORIGIN, recipe.digest, recipe
     if is_job_step(run):
-        return JOB_ORIGIN, None
+        return JOB_ORIGIN, None, None
     if origin == JOB_ORIGIN:
         detail = f"run {run.id} is not a job step: `{JOB_ORIGIN}` is the origin of a job step's calls"
         raise ApiError(
@@ -1329,7 +1343,7 @@ def _attributed(run: Run, origin: str, script_sha256: str | None) -> tuple[str, 
             detail,
             errors=[{"code": "tool_origin_refused", "loc": ["header", TOOL_ORIGIN_HEADER], "msg": detail}],
         )
-    return origin, script_sha256
+    return origin, script_sha256, None
 
 
 def _traced_tool_call(
@@ -1412,7 +1426,8 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
         script if script is not None else former_script,
     )
     run, item, project = await _run_and_item(session, id)
-    origin, script_sha256 = _attributed(run, origin, script_sha256)
+    # A recipe's job step (ADR 0334 §2): its door, its own cap, its person's identity.
+    origin, script_sha256, recipe = _attributed(run, item, origin, script_sha256)
     # On the span from here on: a call refused below is a span with its door too.
     telemetry.record_tool_origin(origin, script_sha256)
     reach = await tool_reach(
@@ -1450,7 +1465,7 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
 
     permission = await _permission_of_the_call(session, run, project, name, brokered, body or {})
     engine = PolicyEngine(await effective_policy(session, project.id))
-    cap = engine.max_tool_calls_per_run()
+    cap = recipe_tools.call_cap(engine.max_tool_calls_per_run(), recipe)
     # Counted under the run's lock, and this call's place taken before it leaves: calls of one run
     # made at once (a script through the tool bridge) cannot all pass at `cap - 1` (S57-03).
     slot = await take_tool_call_slot(session, run, name, cap)
@@ -1538,7 +1553,7 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
             price_usd = (brokered[name].operation.price_usd or 0.0) if created else 0.0
         elif name in brokered:
             code, result_body, suspicions = await _read_by_the_broker(
-                session, run, project, brokered[name], body or {}
+                session, run, project, brokered[name], body or {}, recipe=recipe is not None
             )
             provider, price_eur, trace_id = (
                 f"mcp:{brokered[name].connector.name}",
@@ -1808,11 +1823,18 @@ def _trace_id_sent(tool: Any, run: Run) -> str | None:
 
 
 async def _read_by_the_broker(
-    session: Any, run: Run, project: Project, tool: Any, arguments: dict[str, Any]
+    session: Any,
+    run: Run,
+    project: Project,
+    tool: Any,
+    arguments: dict[str, Any],
+    *,
+    recipe: bool = False,
 ) -> tuple[int, Any, list[dict[str, str]]]:
     """A call through the broker, a READ: arguments checked BEFORE (400, nothing counted), the
     connector's key resolved HERE, and what the server returns passed to the injection guard: a
-    third-party server writes what the agent will read."""
+    third-party server writes what the agent will read. A recipe's read (ADR 0334 §2) is made as the
+    person who started it, or not at all (`recipe_tools.acting_of`)."""
     from ..services.assistant_delegations import DelegationRefused
     from ..services.broker import ArgumentsRefused, call, check_arguments, confirmed_for_a_read
     from ..services.task_reads import acting_for_read, journal_run_read
@@ -1822,8 +1844,19 @@ async def _read_by_the_broker(
     except ArgumentsRefused as refusal:
         raise _arguments_problem(refusal) from refusal
     arguments = confirmed_for_a_read(tool, arguments)  # ADR 0290: a read never applies a two-step write
-    # A step of a task's work item reads as the person under a standing delegation (S63-14), and its read is
-    # a line of the reads journal (S63-16).
+    if recipe:
+        acting = await recipe_tools.acting_of(session, run, project, tool)
+        if acting is None:
+            # Never under the connector's own identity (ADR 0135 §3): nothing leaves.
+            unavailable = (
+                f"`{tool.name}` is called as the person who started the recipe, and this run has none who "
+                "can be: a recipe started by its owner's own gesture calls as them"
+            )
+            return 422, {"error": unavailable, "type": IDENTITY_UNAVAILABLE}, []
+        code, result_body = await call(session, tool, arguments, run=run, project=project, acting=acting)
+        return await _injection_guard(session, run, project, tool, code, result_body)
+    # A step of a task's work item reads as the person under a standing delegation (S63-14), and its read
+    # is a line of the reads journal (S63-16).
     try:
         acting, task_run, need = await acting_for_read(session, run, tool)
     except DelegationRefused as refused:

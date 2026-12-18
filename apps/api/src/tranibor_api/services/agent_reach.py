@@ -185,6 +185,15 @@ async def tool_reach(
 
     `spec` None (no registry agent): the project's behaviour, nothing closed. `include_writers` is the
     direct call's (it answers a refused writer with the way out); the listing never offers a writer."""
+    from .recipe_tools import reach_of_run
+
+    # A recipe's job step (ADR 0334 §1, §2): the reads it names that its person may call in Ask, and nothing
+    # of the catalogue, of an extension or of the web. The permission rules' `deny` still takes a tool out.
+    recipe = await reach_of_run(session, run, project)
+    if recipe is not None:
+        closed = ToolReach(brokered=recipe, closed=frozenset({"catalogue", "extensions", "web"}))
+        await _without_the_denied(session, project, spec, closed)
+        return closed
     tools = _tools_of(spec)
     config = project.config or {}
     allowed = [str(t) for t in config.get("tools") or []]

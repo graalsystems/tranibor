@@ -89,3 +89,37 @@ async def test_another_job_keeps_the_network_and_the_pod_it_had(setup: Fixture, 
 
     assert "a2a.example.test" in stage_input["permissions"]["allow_domains"]
     assert (spec.runner_image, spec.cpu, spec.memory) == (OTHER, "1", "2Gi")
+
+
+async def _with_fields(setup: Fixture, fields: dict[str, Any]) -> None:
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope() as session:
+        item = await session.get(WorkItem, setup.work_item_id)
+        assert item is not None
+        item.fields = fields
+
+
+async def test_a_make_whose_recipe_names_tools_is_offered_the_bridge_and_nothing_else(
+    setup: Fixture, images: None
+) -> None:
+    """ADR 0334 §2 (S102-02): the runner serves the bridge only to a `make` job whose recipe names tools; its
+    network stays empty."""
+    tools = [{"connector": "ledger", "operations": ["list_expenses"]}]
+    await _with_fields(setup, {"question": "q", "script": "print(1)", "tools": tools})
+    stage_input, _ = await _prepared_and_started(setup, "make")
+    assert stage_input["tools"]["scripts"] == {"max_concurrent_calls": 4}
+    assert stage_input["permissions"]["allow_domains"] == [] and stage_input["job"]["tools"] == {}
+
+
+async def test_no_bridge_for_a_make_without_tools_nor_for_another_job(setup: Fixture, images: None) -> None:
+    from tranibor_orchestrator.activities.job import recipe_bridge
+
+    await _with_fields(setup, {"question": "q", "script": "print(1)"})
+    stage_input, _ = await _prepared_and_started(setup, "make")
+    assert (stage_input.get("tools") or {}).get("scripts") is None
+    tools = [{"connector": "ledger", "operations": ["list_expenses"]}]
+    assert recipe_bridge(False, {"tools": tools}).scripts is None, "another job is never offered it"
+    assert recipe_bridge(True, {"tools": "ledger__list_expenses"}).scripts is None, "not a recipe's tools"
+    assert recipe_bridge(True, {"tools": tools}).scripts is not None

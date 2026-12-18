@@ -1,0 +1,202 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The tools a recipe's script calls (ADR 0334 §1, §2, §8; S102-02).
+
+A make (ADR 0309 §5) whose work item's fields name `tools` (`tranibor_core.make.RecipeTool`) is a **recipe
+run**: its job step in the `make` image is offered tool scripts by the orchestrator (`tools.scripts`), its
+runner serves the tool bridge on a Unix socket for the script, and this module decides, for the API, what
+the run reaches:
+
+- **Exactly the named operations its initiator may call in Ask** (ADR 0282): the connectors an administrator
+  opened to Ask, every operation of them the service decides on, within the connectors' `user_groups` for
+  that person (`ask_sources.person_reach`, the same selection a discussion's turn reads). Nothing else: no
+  tool of the deployment catalogue, no extension, no web tool, no operation of the project's.
+- **Reads only, for now.** A write a recipe names is refused at the start: ADR 0334 §4 makes a run's writes
+  one batch the person confirms (S102-04), and until then a write never leaves a recipe run.
+- **Refused at the start** (`check_at_start`, 422 `recipe_tools_refused`, one error per name) when a name is
+  not in that set, so that a person learns it before anything runs; and never offered later, whatever the
+  fields say: `reach_of_run` reads the set again at every listing and every call.
+- **Journaled with the origin `recipe`** and the recipe's script digest, which the API computes from the
+  work item's own `script` field, never from what the call sends (`RecipeRun.digest`).
+- **At most `MAX_TOOL_CALLS` calls** per run (ADR 0334 §8), whatever the policy's own cap says.
+- **As the person who started it** (`acting_of`): a run started by its owner's gesture (`person:`) calls in
+  the identity Ask calls that connector in (the person's exchanged token or connected account). Any other
+  start (a schedule's `subscriber:`) has no person behind its calls: the read fails `identity_unavailable`,
+  never under the connector's own identity (ADR 0135 §3). S102-03 decides what a scheduled run may reach.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_core.make import MAX_TOOL_CALLS, recipe_tools, tool_names
+
+from ..db.models import Membership, Project, Run, User, WorkItem
+from ..errors import ApiError
+from .broker import BrokerTool, is_job_step
+from .identity_exchange import USER_CONSENT, USER_EXCHANGE, Acting
+from .network import made_by_a_script
+
+#: The origin a recipe's calls are journaled with (the ledger's `origin`, the `tool.called` event's).
+ORIGIN = "recipe"
+#: The problem a start that names a tool its person may not call answers, and the code of each name.
+REFUSED = "recipe_tools_refused"
+NOT_OFFERED = "recipe_tool_not_offered"
+INVALID = "recipe_tools_invalid"
+#: Who calls a connector in the exchanged token's `act`.
+ACTOR = "recipe"
+#: The initiators a recipe's person is read from: the owner's gesture, or their schedule (S97-11).
+_PERSON_KINDS = frozenset({"person", "subscriber"})
+
+__all__ = [
+    "INVALID",
+    "MAX_TOOL_CALLS",
+    "NOT_OFFERED",
+    "ORIGIN",
+    "REFUSED",
+    "RecipeRun",
+    "acting_of",
+    "call_cap",
+    "check_at_start",
+    "reach_of_run",
+    "recipe_of_run",
+]
+
+
+@dataclass(frozen=True, slots=True)
+class RecipeRun:
+    """A job step of a make whose recipe names tools: the names it names, and its script's SHA-256 (hex)."""
+
+    names: tuple[str, ...]
+    digest: str
+
+
+def recipe_of_run(run: Run, item: WorkItem | None) -> RecipeRun | None:
+    """The recipe a run carries out, or `None` for any run that is not a `make` job step naming tools. A
+    `tools` field that is not a recipe's names nothing: the run is still a recipe run, offered nothing."""
+    if item is None or not is_job_step(run) or not made_by_a_script(run):
+        return None
+    fields = item.fields or {}
+    if "tools" not in fields:
+        return None
+    try:
+        names = tuple(tool_names(recipe_tools(fields.get("tools"))))
+    except ValueError:
+        names = ()
+    script = fields.get("script")
+    text = script if isinstance(script, str) else ""
+    return RecipeRun(names, hashlib.sha256(text.encode("utf-8")).hexdigest())
+
+
+def call_cap(cap: int, recipe: RecipeRun | None) -> int:
+    """The run's cap of tool calls: the policy's, and for a recipe run never above `MAX_TOOL_CALLS` (ADR 0334
+    §8)."""
+    if recipe is None:
+        return cap
+    return min(cap, MAX_TOOL_CALLS) if cap else MAX_TOOL_CALLS
+
+
+async def _person(session: AsyncSession, initiated_by: str | None, org_id: str) -> User | None:
+    """The member a make's initiator names (`person:` or `subscriber:`), a member of the organisation."""
+    kind, _, email = (initiated_by or "").partition(":")
+    if kind not in _PERSON_KINDS or not email:
+        return None
+    found = await session.execute(
+        select(User)
+        .join(Membership, Membership.user_id == User.id)
+        .where(func.lower(User.email) == email.lower(), Membership.org_id == org_id)
+        .limit(1)
+    )
+    return found.scalar_one_or_none()
+
+
+async def _reads(session: AsyncSession, project: Project, user_id: str | None) -> dict[str, BrokerTool]:
+    """What the person reaches in Ask, every write included (the caller tells them apart)."""
+    from .ask_sources import person_reach
+
+    found, _ = await person_reach(session, project, user_id)
+    return found
+
+
+def _why(name: str, found: dict[str, BrokerTool]) -> str:
+    tool = found.get(name)
+    if tool is None:
+        return (
+            f"`{name}` is not an operation its owner may call in Ask: one of a connector an administrator "
+            "opened to Ask, within its groups"
+        )
+    return (
+        f"`{name}` writes: a recipe's writes are proposed as one batch its owner confirms (ADR 0334 §4), not "
+        "called by its script"
+    )
+
+
+async def check_at_start(session: AsyncSession, space: Project, user: User, fields: dict[str, Any]) -> None:
+    """A make whose fields name `tools` starts only when each is a read its person may call in Ask (422
+    `recipe_tools_refused` otherwise, one error per name, nothing started). Fields without `tools`:
+    nothing."""
+    if "tools" not in fields:
+        return
+    try:
+        names = tool_names(recipe_tools(fields["tools"]))
+    except ValueError as bad:
+        detail = str(bad)[:1000]
+        raise ApiError(
+            422,
+            "Recipe tools refused",
+            f"`tools` is a list of {{connector, operations}} within ADR 0334's bounds: {detail}",
+            errors=[{"code": INVALID, "loc": ["fields", "tools"], "msg": detail}],
+            extra={"code": REFUSED},
+        ) from bad
+    found = await _reads(session, space, user.id)
+    refused = [name for name in names if name not in found or found[name].is_write]
+    if refused:
+        raise ApiError(
+            422,
+            "Recipe tools refused",
+            f"a recipe calls only the reads its owner may call in Ask; refused: {', '.join(refused)}",
+            errors=[
+                {"code": NOT_OFFERED, "loc": ["fields", "tools", name], "msg": _why(name, found)}
+                for name in refused
+            ],
+            extra={"code": REFUSED},
+        )
+
+
+async def reach_of_run(session: AsyncSession, run: Run, project: Project) -> dict[str, BrokerTool] | None:
+    """What a recipe run is offered (`agent_reach.tool_reach` reads it first): the reads it names that its
+    initiator may call in Ask now, nothing else; `None` for any other run."""
+    item = await session.get(WorkItem, run.work_item_id) if run.work_item_id else None
+    recipe = recipe_of_run(run, item)
+    if recipe is None or item is None:
+        return None
+    if not recipe.names:
+        return {}
+    person = await _person(session, item.initiated_by, project.org_id)
+    found = await _reads(session, project, person.id if person is not None else None)
+    return {name: found[name] for name in recipe.names if name in found and not found[name].is_write}
+
+
+async def acting_of(session: AsyncSession, run: Run, project: Project, tool: BrokerTool) -> Acting | None:
+    """Who a recipe run's read is made for: the person who started it by their own gesture, in the identity
+    Ask calls this connector in. `None` when nobody can be: a scheduled run, a member who left, a connector
+    that does not call as the person; the read then fails `identity_unavailable` and nothing leaves."""
+    from .ask_sources import reach_identity
+
+    item = await session.get(WorkItem, run.work_item_id) if run.work_item_id else None
+    if item is None or (item.initiated_by or "").partition(":")[0] != "person":
+        return None
+    person = await _person(session, item.initiated_by, project.org_id)
+    mode = reach_identity(tool.connector)
+    if person is None or mode not in (USER_EXCHANGE, USER_CONSENT):
+        return None
+    return Acting(
+        USER_CONSENT if mode == USER_CONSENT else USER_EXCHANGE,
+        user_id=person.id,
+        subject=person.oidc_sub or person.id,
+        org_id=project.org_id,
+        actor=ACTOR,
+    )

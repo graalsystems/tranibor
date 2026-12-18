@@ -41,6 +41,7 @@ from tranibor_core.make import (
     Recipe,
     RecipeInput,
     image_digest,
+    recipe_tools,
 )
 from tranibor_core.render_check import LOST, SILENT, TOLD, WAIT
 
@@ -103,11 +104,21 @@ def _file_ids(inputs: dict[str, Any]) -> list[str] | None:
 async def check_proposal(
     session: AsyncSession, record: AgentSessionRecord, inputs: dict[str, Any]
 ) -> dict[str, Any]:
-    """A make the assistant proposes names only files of this discussion that are ready documents: refused
-    (422) before any card is shown otherwise. Returns the inputs as they are."""
+    """A make the assistant proposes names only files of this discussion that are ready documents, and only
+    tools its person may call in Ask (ADR 0334 §1): refused (422) before any card is shown otherwise. Returns
+    the inputs as they are."""
     ids = _file_ids(inputs)
     if ids is not None:
         await discussion_files.kept_documents(session, record.id, ids)
+    if "tools" in inputs:
+        from .personal_spaces import personal_space
+        from .recipe_tools import check_at_start
+
+        organisation = await session.get(Organization, record.org_id)
+        user = await session.get(User, record.user_id) if record.user_id else None
+        if organisation is None or user is None:
+            raise conflict("this discussion has no person: it proposes no make with tools")
+        await check_at_start(session, await personal_space(session, organisation, user), user, inputs)
     return inputs
 
 
@@ -327,6 +338,8 @@ async def _write(
                 work_item_id=item.id,
                 run_id=made.run_id,
                 output=name,
+                # The operations its script calls through the tool bridge (ADR 0334 §1), checked at its start.
+                tools=_tools_of(fields),
             ).model_dump(mode="json")
         # A recipe run again is a request of its own: its check may be proposed again twice, as a make's.
         attempt = 0 if again is not None else await _attempt(session, revision)
@@ -334,6 +347,14 @@ async def _write(
         revisions[name] = revision.id
     await session.flush()
     return {"written": True, "revisions": revisions, "unchanged": unchanged, "skipped": skipped}
+
+
+def _tools_of(fields: dict[str, Any]) -> list[Any]:
+    """The recipe's tools as its work item's fields name them; none when they name none or not as a recipe."""
+    try:
+        return recipe_tools(fields.get("tools"))
+    except ValueError:
+        return []
 
 
 def told(check: RenderCheck | None) -> str:

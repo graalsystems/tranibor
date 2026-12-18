@@ -17,14 +17,21 @@ job's status: a script that fails is a make that reports it, not a job that cras
 What it made comes back as revisions of the person's artifacts in the discussion (ADR 0295), each opened by
 the render check (S97-04) before the discussion is told, and each keeping beside it the **recipe** that made
 it (`Recipe`): the script, the request, the inputs by name and digest, and the job image that ran. Running the
-recipe again on the same inputs makes the next version (S97-11, the API's `services/make_again.py`)."""
+recipe again on the same inputs makes the next version (S97-11, the API's `services/make_again.py`).
+
+A recipe may name **tools** (ADR 0334 §1, §2, S102-02): operations of the connectors its owner reaches in
+Ask (ADR 0282), `{connector, operations}`, at most `MAX_TOOL_CONNECTORS` connectors and
+`MAX_TOOL_OPERATIONS` operations. Its script then calls them through the tool bridge the runner serves the
+job on a Unix socket (`TOOLS_SOCKET_VARIABLE`): the script still holds no token, no address and no network,
+and the API offers the run exactly the named operations its owner may call in Ask, at most `MAX_TOOL_CALLS`
+calls, each journaled with the origin `recipe` and the recipe's script digest."""
 
 from __future__ import annotations
 
 import re
-from typing import Final, Literal
+from typing import Any, Final, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
 
 #: The house assistant's task, and the name of its job image in `TRANIBOR_JOB_IMAGES`.
 TASK: Final = "make"
@@ -49,6 +56,18 @@ MEMORY: Final = "3Gi"
 MAX_MINUTES: Final = 10
 #: The most of the script's output the person and the model are told when it fails.
 ERROR_CHARS: Final = 2_000
+#: What a recipe may name of its owner's connectors (ADR 0334 §1): connectors, and operations over them all.
+MAX_TOOL_CONNECTORS: Final = 8
+MAX_TOOL_OPERATIONS: Final = 32
+#: The most tool calls one make run makes (ADR 0334 §8), whatever its policy's cap says.
+MAX_TOOL_CALLS: Final = 2_000
+#: The variable that gives the job's command the path of the tool bridge's Unix socket (ADR 0334 §2): set by
+#: the runner for a recipe that names tools, passed on to the script, never an address and never a token.
+TOOLS_SOCKET_VARIABLE: Final = "TRANIBOR_TOOLS_SOCKET"
+#: Where, in the run directory, the runner writes the generated client package the script imports.
+TOOLS_CLIENT_DIR: Final = "tools"
+#: The separator of a tool's name, `<connector>__<operation>` (the broker's `SEPARATOR`).
+TOOL_SEPARATOR: Final = "__"
 
 _DIGEST = re.compile(r"@(sha256:[0-9a-f]{64})$")
 
@@ -83,6 +102,65 @@ class RecipeInput(BaseModel):
     size: int = Field(ge=0)
 
 
+#: A connector's or an operation's name as a recipe may name it: what the model APIs accept in a tool's name.
+_TOOL_PART = r"^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$"
+
+
+class RecipeTool(BaseModel):
+    """The operations of one connector a recipe's script calls (ADR 0334 §1): read through the person's own
+    reach in Ask, never more."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    connector: str = Field(pattern=_TOOL_PART)
+    operations: list[str] = Field(min_length=1, max_length=MAX_TOOL_OPERATIONS)
+
+    @field_validator("connector")
+    @classmethod
+    def _one_name(cls, connector: str) -> str:
+        if TOOL_SEPARATOR in connector:
+            raise ValueError(f"a connector's name holds no `{TOOL_SEPARATOR}`")
+        return connector
+
+    @field_validator("operations")
+    @classmethod
+    def _names(cls, operations: list[str]) -> list[str]:
+        for operation in operations:
+            if re.fullmatch(_TOOL_PART, operation) is None:
+                raise ValueError(f"`{operation[:80]}` is not an operation's name")
+        if len(set(operations)) != len(operations):
+            raise ValueError("an operation is named once")
+        return operations
+
+
+def _bounded(tools: list[RecipeTool]) -> list[RecipeTool]:
+    """A recipe's tools within ADR 0334 §1: each connector once, `MAX_TOOL_CONNECTORS` connectors and
+    `MAX_TOOL_OPERATIONS` operations at most."""
+    if len({t.connector for t in tools}) != len(tools):
+        raise ValueError("a connector is named once")
+    if len(tools) > MAX_TOOL_CONNECTORS:
+        raise ValueError(f"a recipe names {MAX_TOOL_CONNECTORS} connectors at most")
+    if sum(len(t.operations) for t in tools) > MAX_TOOL_OPERATIONS:
+        raise ValueError(f"a recipe names {MAX_TOOL_OPERATIONS} operations at most")
+    return tools
+
+
+_TOOLS = TypeAdapter(list[RecipeTool])
+
+
+def recipe_tools(value: Any) -> list[RecipeTool]:
+    """The tools a make's `tools` field names (`[]` when it names none); `ValueError` when it is not a list of
+    `{connector, operations}` within the bounds."""
+    if value is None:
+        return []
+    return _bounded(_TOOLS.validate_python(value))
+
+
+def tool_names(tools: list[RecipeTool]) -> list[str]:
+    """`<connector>__<operation>`, the name each named operation is called by, in the recipe's order."""
+    return [f"{t.connector}{TOOL_SEPARATOR}{operation}" for t in tools for operation in t.operations]
+
+
 class Recipe(BaseModel):
     """What made a revision (ADR 0309 §5): kept beside it, outside its digest, so that the same script can run
     again on the same inputs in the same image and make its next version (S97-11).
@@ -107,6 +185,14 @@ class Recipe(BaseModel):
     run_id: str = Field(min_length=1, max_length=128)
     #: The file of `out/` this revision is.
     output: str = Field(min_length=1, max_length=128)
+    #: The operations its script calls through the tool bridge (ADR 0334 §1); none for a recipe that reads
+    #: only its files, and for every recipe kept before S102-02.
+    tools: list[RecipeTool] = Field(default_factory=list)
+
+    @field_validator("tools")
+    @classmethod
+    def _bounded_tools(cls, tools: list[RecipeTool]) -> list[RecipeTool]:
+        return _bounded(tools)
 
 
 __all__ = [
@@ -120,12 +206,21 @@ __all__ = [
     "MAX_MADE_BYTES",
     "MAX_MINUTES",
     "MAX_PAGE_BYTES",
+    "MAX_TOOL_CALLS",
+    "MAX_TOOL_CONNECTORS",
+    "MAX_TOOL_OPERATIONS",
     "MEMORY",
     "QUESTION_CHARS",
     "SCRIPT_CHARS",
     "TASK",
+    "TOOLS_CLIENT_DIR",
+    "TOOLS_SOCKET_VARIABLE",
+    "TOOL_SEPARATOR",
     "Recipe",
     "RecipeInput",
+    "RecipeTool",
     "closed_job",
     "image_digest",
+    "recipe_tools",
+    "tool_names",
 ]

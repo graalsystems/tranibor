@@ -191,6 +191,9 @@ async def _start(
     }
     if ready.files:
         fields["files"] = [one.id for one in ready.files]
+    if ready.recipe.tools:
+        # The operations its script calls (ADR 0334 §1): checked again at this start, as its owner reaches.
+        fields["tools"] = [tool.model_dump(mode="json") for tool in ready.recipe.tools]
     inputs = [
         {"file_id": one.id, "name": slug(one.filename), "filename": one.filename} for one in ready.files
     ]

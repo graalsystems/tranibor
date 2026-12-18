@@ -7,8 +7,10 @@ outside the repository, beside one module per server (`<server>.py`, one functio
 only, Python 3.9 or later.
 
 Every call goes through the runner's tool bridge (`$TRANIBOR_TOOLS_BRIDGE`), which holds the run's
-credential; the script holds none. The platform governs a call from a script exactly as a tool call of
-the model: the same allowlist, cap, approvals, bounds, masking, injection guard and ledger.
+credential; the script holds none. A recipe's script in the `make` job (ADR 0334 §2) reaches it on a
+Unix socket instead (`$TRANIBOR_TOOLS_SOCKET`, a path, never an address): HTTP over that socket, the
+same routes. The platform governs a call from a script exactly as a tool call of the model: the same
+allowlist, cap, approvals, bounds, masking, injection guard and ledger.
 
 What a call gives the script:
 
@@ -52,8 +54,10 @@ from __future__ import annotations
 
 import contextlib as _contextlib
 import hashlib as _hashlib
+import http.client as _httpclient
 import json as _json
 import os as _os
+import socket as _socket
 import sys as _sys
 import threading as _threading
 import time as _time
@@ -64,6 +68,11 @@ from typing import Any as _Any
 
 #: The tool bridge's address (`http://localhost:7777/bridge/v1`), set by the runner.
 BRIDGE_VARIABLE = "TRANIBOR_TOOLS_BRIDGE"
+#: The path of the tool bridge's Unix socket, set for a recipe's script in the `make` job (ADR 0334 §2):
+#: it wins over the address when both are set.
+SOCKET_VARIABLE = "TRANIBOR_TOOLS_SOCKET"
+#: The bridge's routes, on either transport.
+BRIDGE_PATH = "/bridge/v1"
 #: The directory of this package and of `INDEX.md`, set by the runner.
 DIRECTORY_VARIABLE = "TRANIBOR_TOOLS_DIR"
 #: The header that carries the running script's digest (formerly `X-Choregos-Script`, which the bridge
@@ -200,13 +209,41 @@ def remaining() -> int | None:
     return _bridge().remaining
 
 
-class _Bridge:
-    """The tool bridge of the run, as this process reaches it."""
+class _Unreachable(Exception):  # noqa: N818 - a transport's failure, turned into a `ToolError` by `send`
+    """Nothing answered at the bridge; `refused` when nothing listens yet (the server is starting)."""
 
-    def __init__(self, url: str) -> None:
-        if _urlparse.urlsplit(url).scheme not in ("http", "https"):
+    def __init__(self, reason: _Any, refused: bool) -> None:
+        super().__init__(str(reason))
+        self.reason = reason
+        self.refused = refused
+
+
+class _UnixConnection(_httpclient.HTTPConnection):
+    """HTTP over a Unix socket: the standard library's connection, connected to a path."""
+
+    def __init__(self, path: str, timeout: float) -> None:
+        super().__init__("localhost", timeout=timeout)
+        self.socket_path = path
+
+    def connect(self) -> None:
+        sock = _socket.socket(_socket.AF_UNIX, _socket.SOCK_STREAM)
+        sock.settimeout(self.timeout)
+        try:
+            sock.connect(self.socket_path)
+        except OSError:
+            sock.close()
+            raise
+        self.sock = sock
+
+
+class _Bridge:
+    """The tool bridge of the run, as this process reaches it: an http address, or a Unix socket's path."""
+
+    def __init__(self, url: str = "", *, socket_path: str = "") -> None:
+        if not socket_path and _urlparse.urlsplit(url).scheme not in ("http", "https"):
             raise RuntimeError(f"{BRIDGE_VARIABLE} must be an http address, not {url[:80]!r}")
         self.url = url.rstrip("/")
+        self.socket_path = socket_path
         self.remaining: int | None = None
         self._lock = _threading.Lock()
         self._known = False
@@ -247,24 +284,45 @@ class _Bridge:
             headers[SCRIPT_HEADER] = script
         delays = [*RETRY_DELAYS, None]
         for delay in delays:
-            # `http` only (`__init__`): the bridge's own address, never a file or another scheme.
-            request = _urlrequest.Request(self.url + path, data=data, headers=headers, method="POST")  # noqa: S310
             try:
-                with _OPENER.open(request, timeout=TIMEOUT_S) as answer:
-                    return int(answer.status), _decoded(answer.read())
-            except _urlerror.HTTPError as error:
-                status, body = int(error.code), _decoded(error.read())
-                if status != 503 or delay is None:
-                    return status, body
-            except _urlerror.URLError as error:
-                if not isinstance(error.reason, ConnectionRefusedError) or delay is None:
+                status, raw = self._exchange(path, data, headers)
+            except _Unreachable as error:
+                if not error.refused or delay is None:
                     unreachable = {
                         "title": "Tool bridge unreachable",
-                        "detail": f"{self.url}: {error.reason}",
+                        "detail": f"{self.socket_path or self.url}: {error.reason}",
                     }
                     raise ToolError(0, unreachable) from error
+            else:
+                if status != 503 or delay is None:
+                    return status, _decoded(raw)
             _time.sleep(delay)
         raise AssertionError("unreachable")  # pragma: no cover - the last delay is None
+
+    def _exchange(self, path: str, data: bytes, headers: dict[str, str]) -> tuple[int, bytes]:
+        """One POST to the bridge: its status and its bytes, a 4xx or 5xx included. `_Unreachable` when
+        nothing answered."""
+        if self.socket_path:
+            connection = _UnixConnection(self.socket_path, TIMEOUT_S)
+            try:
+                connection.request("POST", BRIDGE_PATH + path, body=data, headers=headers)
+                answer = connection.getresponse()
+                return int(answer.status), answer.read()
+            except (FileNotFoundError, ConnectionRefusedError) as error:
+                raise _Unreachable(error, refused=True) from error
+            except (OSError, _httpclient.HTTPException) as error:
+                raise _Unreachable(error, refused=False) from error
+            finally:
+                connection.close()
+        # `http` only (`__init__`): the bridge's own address, never a file or another scheme.
+        request = _urlrequest.Request(self.url + path, data=data, headers=headers, method="POST")  # noqa: S310
+        try:
+            with _OPENER.open(request, timeout=TIMEOUT_S) as answer:
+                return int(answer.status), answer.read()
+        except _urlerror.HTTPError as error:
+            return int(error.code), error.read()
+        except _urlerror.URLError as error:
+            raise _Unreachable(error.reason, isinstance(error.reason, ConnectionRefusedError)) from error
 
     def _outcome(self, tool: str, answer: dict[str, _Any]) -> _Any:
         code, result = answer.get("status_code"), answer.get("result")
@@ -353,13 +411,14 @@ def _inline_code(argv: list[str]) -> str | None:
 def _bridge() -> _Bridge:
     with _LOCK:
         if "bridge" not in _STATE:
+            socket_path = _os.environ.get(SOCKET_VARIABLE, "")
             url = _os.environ.get(BRIDGE_VARIABLE, "")
-            if not url:
+            if not url and not socket_path:
                 raise RuntimeError(
                     f"{BRIDGE_VARIABLE} is not set: this process is not an agent's of a Tranibor run "
                     "offered tool scripts"
                 )
-            _STATE["bridge"] = _Bridge(url)
+            _STATE["bridge"] = _Bridge(url, socket_path=socket_path)
         return _STATE["bridge"]
 
 
@@ -434,8 +493,10 @@ def _warn(line: str) -> None:
 
 
 __all__ = [
+    "BRIDGE_PATH",
     "BRIDGE_VARIABLE",
     "DIRECTORY_VARIABLE",
+    "SOCKET_VARIABLE",
     "CapReached",
     "Proposal",
     "ToolError",

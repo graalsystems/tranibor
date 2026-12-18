@@ -360,6 +360,15 @@ def _checked_fields(fields: dict[str, Any] | None) -> dict[str, Any]:
     return dict(fields)
 
 
+def _makes_a_recipe(row: AssistantInstallation, declared: dict[str, Any]) -> bool:
+    """Whether the task is the house assistant's `make` (ADR 0309 §5): its fields may name tools."""
+    from tranibor_core.make import TASK
+
+    from .ask_install import PLUGIN
+
+    return row.plugin == PLUGIN and declared.get("name") == TASK
+
+
 async def start_run(  # noqa: PLR0913 - one run: who, what, why, keyword-only
     session: AsyncSession,
     *,
@@ -391,6 +400,11 @@ async def start_run(  # noqa: PLR0913 - one run: who, what, why, keyword-only
     the work item's documents (what the make handed, by discussion file)."""
     inputs = _checked_fields(fields)
     space = await personal_space(session, organisation, user)
+    if _makes_a_recipe(row, declared):
+        # A recipe's `tools` (ADR 0334 §1): only reads its person may call in Ask, else 422 before anything.
+        from .recipe_tools import check_at_start
+
+        await check_at_start(session, space, user, inputs)
     name, workflow = await _publish_task_workflow(session, row, declared, space.id, space)
     task = str(declared["name"])
     key = f"TASK-{task}-{user.id[:8]}-{key_suffix}"[:255]

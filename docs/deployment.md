@@ -991,6 +991,27 @@ built FROM that release's `tranibor-render-check`: map `make` to its digest. Wit
 else keeps working. Its pod gets 2 CPU and 3 GiB and an empty network, whatever the project or the
 organisation opened for its runners.
 
+A recipe may name `tools` (ADR 0334 §1-2, S102-02): a list of `{connector, operations}`, at most 8
+connectors and 32 operations, each a read its person may call in Ask (ADR 0282); a name outside that set is
+refused before the run starts (`422`, problem code `recipe_tools_refused`, one error per name coded
+`recipe_tool_not_offered`, or `recipe_tools_invalid` for a malformed list). The orchestrator then offers
+the job step tool scripts (`tools.scripts` in its StageInput), and the runner serves the same tool bridge
+an agent's scripts use, on a Unix socket under the run's directory (`.tranibor/bridge/tools.sock`, or a
+private temporary directory when that path is longer than 100 bytes), never on TCP. It writes the generated
+client to `.tranibor/tools/`, and gives the job command the socket's path in `TRANIBOR_TOOLS_SOCKET`, and
+nothing else: the run token stays in the runner. `tranibor-make` copies the client beside the script and
+runs it as `python -I -c <bootstrap> recipe.py`, the bootstrap putting the client's directory
+(`TRANIBOR_TOOLS_DIR`) on `sys.path` before `runpy.run_path`; the script's environment names the socket and
+that directory, no token, no address, and its network stays empty. The bridge refuses a name its run does
+not list (`404`, journaled `tools.script.call` with `relayed: false`) before anything leaves the runner,
+and the API lists and accepts only the recipe's tools: no catalogue tool, no web tool. Each call is
+journaled with the origin `recipe` and the SHA-256 of the work item's script, read from the run whatever
+the call claims, and a recipe's run makes 2,000 tool calls at most (`429` after). A read goes out as the
+person who started the run, in Ask's identity mode for that connector; a run nobody started by hand (a
+schedule's) reads nothing for now (`identity_unavailable`), never under the connector's own identity. A
+recipe that names no tools runs exactly as before: no socket, no client, no variable. The organisation's
+`automations` setting of ADR 0334 §8 is not read yet.
+
 Each image is built **from** the runner image: the runner is the entrypoint, the agent is a
 subprocess. `requireDigest: false` is for a bench only. The `agent_sandbox` executor claims from one
 warm pool built from the runner image: use `k8s_job` for steps that name their own image.

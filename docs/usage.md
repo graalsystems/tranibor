@@ -523,8 +523,9 @@ served, and, for a call that left for an MCP connector, `trace_id`: the W3C trac
 connector in the `traceparent` header of the call (agent and job steps alike; a write an action plays also sends
 its `Idempotency-Key`), so the call can be found in the connector's own logs; and `response_bytes`, the size in UTF-8 bytes of that same canonical JSON of the result: what
 the call put back into the model's context (S57-01). It also records `origin`, the door the call came through —
-`model` (the agent's MCP client), `script` (a script, through the runner's tool bridge) or `job` (a job
-step) — from the call's `X-Tranibor-Tool-Origin` header (absent: `model`; any other value is a `400`
+`model` (the agent's MCP client), `script` (a script, through the runner's tool bridge), `job` (a job
+step) or `recipe` (a recipe's script in a `make` job, ADR 0334 §2: read from the run, never from a header,
+with the SHA-256 of the work item's script as `script_sha256`) — from the call's `X-Tranibor-Tool-Origin` header (absent: `model`; any other value is a `400`
 problem), and `script_sha256` when an `X-Tranibor-Script` header names the script (64 lowercase
 hexadecimal characters, else `400`). A job step's calls are `job` whatever they send: the API reads it
 from the run (`backend: job` and the job's spec, both written by the orchestrator), not from the

@@ -67,7 +67,7 @@ from tranibor_core.subscription_usage import PLAN_USAGE_EVENT
 from tranibor_core.workspace import is_read_only_scope
 from tranibor_core.write_roots import write_root_fault
 
-from . import compression, confine, lfs, run_dir, safe_files, tool_scripts
+from . import compression, confine, job_tools, lfs, run_dir, safe_files, tool_scripts
 from .acp import AcpClient, AgentDidNotStartError, AgentExitedError, AgentProtocolError, AgentUnreachableError
 from .acp.client import PromptOutcome, WriteGuard, started_session
 from .acp.guard import TurnGuard
@@ -1063,7 +1063,16 @@ class Runner:
                 "TRANIBOR_WORKSPACE": str(workspace.path),
             }
         )
-        ran = await run_job(stage_input, workspace.path, env)
+        # A recipe that names tools (ADR 0334 §2): the bridge on a Unix socket, its path in one variable, the
+        # generated client in the run directory. Nothing for any other job.
+        served = await job_tools.serve(client, journal, stage_input, workspace.path, secrets=(token,))
+        if served is not None:
+            env.update(served.env)
+        try:
+            ran = await run_job(stage_input, workspace.path, env)
+        finally:
+            if served is not None:
+                await job_tools.stop(served)
         await journal.record(
             "job.finished",
             {

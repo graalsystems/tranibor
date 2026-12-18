@@ -309,20 +309,7 @@ async def reach(
     connectors = await _opened(session, project.org_id)
     if not connectors:
         return _NOTHING
-    names = [c.name for c in connectors]
-    # The service that exposes each connector decides what the person may do (ADR 0282): the organisation's
-    # policy, the project's narrowing and the operations' groups do not filter, an undeclared tool and a
-    # drifted definition do. `bound` lifts the `selected_projects` availability, as a binding does for a need
-    # (S63-89).
-    # A connector restricted to groups (ADR 0279) is offered to the discussion of a member only.
-    found = await tools_of_selection(
-        session,
-        {name: ["*"] for name in names},
-        project,
-        bound=frozenset(names),
-        person=await groups_of_user(session, project.org_id, record.user_id),
-        service_decides=True,
-    )
+    found = await _found(session, project, connectors, record.user_id)
     # A server that lists by person (`config.lists_per_person`, ADR 0285) is asked what it lists for this
     # one, and only those operations are offered: the discovery was the administrator's view. Never for
     # `reached_write`: the server judges again at the call.
@@ -371,6 +358,42 @@ async def reach(
         if f"{tool.connector.name}{SEPARATOR}{tool.operation.name}_preview" in reads
     }
     return Reach({n: t for n, t in reads.items() if n in picked}, kept_writes, shown, identities, searched)
+
+
+async def _found(
+    session: AsyncSession, project: Project, connectors: list[OrgConnector], user_id: str | None
+) -> dict[str, BrokerTool]:
+    """Every operation of the opened `connectors` a person reaches from `project`, before any cap."""
+    names = [c.name for c in connectors]
+    # The service that exposes each connector decides what the person may do (ADR 0282): the organisation's
+    # policy, the project's narrowing and the operations' groups do not filter, an undeclared tool and a
+    # drifted definition do. `bound` lifts the `selected_projects` availability, as a binding does for a need
+    # (S63-89).
+    # A connector restricted to groups (ADR 0279) is offered to the discussion of a member only.
+    return await tools_of_selection(
+        session,
+        {name: ["*"] for name in names},
+        project,
+        bound=frozenset(names),
+        person=await groups_of_user(session, project.org_id, user_id),
+        service_decides=True,
+    )
+
+
+async def person_reach(
+    session: AsyncSession, project: Project, user_id: str | None
+) -> tuple[dict[str, BrokerTool], dict[str, str]]:
+    """Every tool a person may call or propose in Ask from `project`, `<connector>__<operation>`, and the
+    identity each connector is called under: the selection of `reach`, with no cap, since nothing of it goes
+    to a model (a recipe's script, ADR 0334 §1, `recipe_tools`), and without the per-person listing of ADR
+    0285, which the server judges again at the call. An operation under approval is left out, as `reach`
+    leaves it out."""
+    connectors = await _opened(session, project.org_id)
+    if not connectors or not user_id:
+        return {}, {}
+    found = await _found(session, project, connectors, user_id)
+    identities = {c.name: mode for c in connectors if (mode := reach_identity(c)) is not None}
+    return {n: t for n, t in found.items() if not t.needs_approval}, identities
 
 
 async def _listed_for_the_person(
