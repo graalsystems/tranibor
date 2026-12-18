@@ -1297,6 +1297,19 @@ async def revision_of(session: AsyncSession, head: ArtifactHead, version: int) -
     return row
 
 
+async def made_revision(session: AsyncSession, head: ArtifactHead) -> ArtifactRecord | None:
+    """The newest revision of the head a door returned that a make wrote, with its recipe (S97-11, ADR 0309
+    §5): what running it again starts from. `None` when no make ever wrote one."""
+    # A JSON column tells SQL's null from JSON's `null` by dialect: the recipe is read here, newest first.
+    rows = await session.execute(
+        select(ArtifactRecord)
+        .options(defer(ArtifactRecord.content))
+        .where(ArtifactRecord.head_id == head.id)
+        .order_by(ArtifactRecord.version.desc())
+    )
+    return next((row for row in rows.scalars() if row.recipe), None)
+
+
 # -- the render check (S97-04) ------------------------------------------------------------------------------
 
 
@@ -1308,6 +1321,9 @@ class Checked:
     revision: ArtifactRecord
     layout: str | None
     title: str
+    #: The version its readers read (ADR 0295 §9), or `None` while nobody but its owner reads it: what the
+    #: notice of a make run again tells its owner (S97-11).
+    published_version: int | None = None
 
 
 async def checked_revision(session: AsyncSession, revision_id: str, *, lock: bool = False) -> Checked | None:
@@ -1320,7 +1336,12 @@ async def checked_revision(session: AsyncSession, revision_id: str, *, lock: boo
     head = await session.get(ArtifactHead, row.head_id)
     if head is None:
         return None
-    return Checked(revision=row, layout=head.layout, title=head.title or head.name)
+    return Checked(
+        revision=row,
+        layout=head.layout,
+        title=head.title or head.name,
+        published_version=head.published_version,
+    )
 
 
 async def revision_before(session: AsyncSession, row: ArtifactRecord) -> ArtifactRecord | None:

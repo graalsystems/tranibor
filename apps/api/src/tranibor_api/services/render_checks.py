@@ -16,6 +16,11 @@ answer, or that took longer than the model may wait, is `not_checked`: the revis
 What is recorded is written once, outside the revision's digest: `attempt` counts the rewrites already asked
 in the same response (`turn`), so that the model writes again at most twice before the revision is delivered
 with its findings.
+
+A make (S97-08, `make_jobs`) writes its revisions from the conversation delivery, not from a model's call: it
+`mark`s each one a check opens (its page, and an Office file it wrote, opened as it is), commits, and
+`launch`es their sandboxes at its next pass, without waiting; `attempt` is then counted by request, from the
+revision before.
 """
 
 from __future__ import annotations
@@ -74,8 +79,11 @@ def _office_format(checked: Checked) -> str | None:
 
 
 def _opened(checked: Checked | None) -> bool:
-    """Whether a revision is one a check opens: a person's page, or a Markdown revision laid out in Office."""
-    return checked is not None and (checked.revision.type == PAGE or _office_format(checked) is not None)
+    """Whether a revision is one a check opens: a person's page, a Markdown revision laid out in Office, or an
+    Office file a make wrote (S97-08)."""
+    return checked is not None and (
+        checked.revision.type in (PAGE, *OFFICE) or _office_format(checked) is not None
+    )
 
 
 async def checked(session: AsyncSession, row: ArtifactRecord) -> bool:
@@ -149,6 +157,41 @@ async def check_revision(
     return RenderCheck.model_validate(row.checks)
 
 
+async def mark(session: AsyncSession, row: ArtifactRecord, *, attempt: int) -> bool:
+    """Marks a revision a make wrote (S97-08) as `running`, without starting its sandbox: the delivery commits
+    first, so that the pod finds it, and `launch` starts it at its next pass. False for a revision no check
+    opens, or one already marked. `attempt` is the make's: rewrites are counted by request, not by response.
+    """
+    if row.checks is not None or not _opened(await checked_revision(session, row.id)):
+        return False
+    row.checks = {"status": RUNNING, "attempt": min(max(attempt, 0), MAX_REWRITES)}
+    await session.flush()
+    return True
+
+
+async def launch(session: AsyncSession, row: ArtifactRecord, user_id: str) -> None:
+    """Starts the sandbox of a revision `mark` marked, and returns at once; a checker that answers at once
+    (the fake) is settled here, one that cannot start is `not_checked`. The pod's answer is read on the
+    revision."""
+    if (row.checks or {}).get("status") != RUNNING:
+        return
+    project_id = await _space(session, row.org_id, user_id)
+    answer: RenderCheck | None
+    if project_id is None:
+        answer = not_checked(NOT_STARTED)
+    else:
+        try:
+            answer = await render_checker().start(
+                RenderJob(check_id=row.id, org_id=row.org_id, project_id=project_id)
+            )
+        except Exception as failed:  # a checker that fails costs the check, never the revision
+            logger.warning("render_check.failed", artifact=row.id, error=str(failed)[:300])
+            answer = not_checked(NOT_STARTED)
+    if answer is not None:
+        await settle(session, row.id, answer)
+        await session.refresh(row, attribute_names=["checks"])
+
+
 async def settle(session: AsyncSession, check_id: str, answer: RenderCheck) -> bool:
     """Writes what a revision showed, once; False when its check had ended, or never began.
 
@@ -212,6 +255,8 @@ async def input_of(session: AsyncSession, run_id: str) -> dict[str, Any]:
             },
             "exports": [],
         }
+    if row.type in OFFICE:  # a file a make wrote (S97-08): opened as it is
+        return {"page": None, "exports": [{"format": row.type, "content": _b64(data)}]}
     format_ = _office_format(found)
     if format_ is None:
         raise not_found("Render check", run_id)
@@ -248,7 +293,8 @@ class SandboxRenderChecker:
     """The check in a pod of the platform: the `RenderCheck` workflow is started, and the revision is read
     again until its pod answered or the model's wait is over. The pod's answer is on the revision."""
 
-    async def check(self, job: RenderJob) -> RenderCheck | None:
+    async def start(self, job: RenderJob) -> RenderCheck | None:
+        """Starts the `RenderCheck` workflow, once per revision; its pod posts what it showed on it."""
         from tranibor_core.temporal_connection import organisation_scope
 
         from ..temporal import get_temporal, render_check_id
@@ -256,6 +302,10 @@ class SandboxRenderChecker:
         payload = {"check_id": job.check_id, "org_id": job.org_id, "project_id": job.project_id}
         with organisation_scope(job.org_id):
             await get_temporal().start_render_check(render_check_id(job.check_id), payload)
+        return None
+
+    async def check(self, job: RenderJob) -> RenderCheck | None:
+        await self.start(job)
         loop = asyncio.get_running_loop()
         deadline = loop.time() + ANSWER.total_seconds()
         while loop.time() < deadline:
@@ -271,6 +321,8 @@ __all__ = [
     "check_revision",
     "checked",
     "input_of",
+    "launch",
+    "mark",
     "network",
     "not_checked",
     "render_checker",

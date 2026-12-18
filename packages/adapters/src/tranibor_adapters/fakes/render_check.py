@@ -31,6 +31,10 @@ class FakeRenderChecker:
             return self._answers.pop(0)
         return RenderCheck(status="passed")
 
+    async def start(self, job: RenderJob) -> RenderCheck | None:
+        """The same answer at once: a fake has no sandbox to wait for."""
+        return await self.check(job)
+
 
 _CURRENT: list[FakeRenderChecker] = []
 

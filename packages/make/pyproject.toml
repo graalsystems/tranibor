@@ -1,0 +1,28 @@
+[project]
+name = "tranibor-make"
+version = "0.32.10"
+description = "Ask's make task: a script run on the discussion's files in a sandbox, what it made and what it read (ADR 0309 §5)"
+requires-python = ">=3.12,<3.13"
+license = { text = "Apache-2.0" }
+# Nothing of the workspace: the program reads the job's files and writes the job's files (ADR 0056). It runs only
+# in its job image, built FROM the render check's image, itself FROM the release's runner (`Dockerfile`, ADR 0202's
+# pattern); the API and the workers never import it. Its dependencies are what a script it runs may import: they
+# are pinned by hash into the image's own environment (`requirements.txt`, `make make-lock`).
+dependencies = [
+  "pandas==3.0.6",
+  "openpyxl==3.1.5",
+  "python-pptx==1.0.2",
+  "python-docx==1.2.0",
+  "xlsxwriter==3.2.9",
+]
+
+[project.scripts]
+# What the job step of `plugins/ask/workflows/make.yaml` runs, in the job's workspace.
+tranibor-make = "tranibor_make.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tranibor_make"]

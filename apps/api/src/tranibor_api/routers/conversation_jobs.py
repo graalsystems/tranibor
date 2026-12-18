@@ -50,10 +50,17 @@ async def start_conversation_job(
     conversation_id: str, body: ConversationJobCreate, session: Db, principal: Me
 ) -> ConversationJob:
     """The Research switch: starts the research task with the question, the focus card and the discussion's
-    files. The person's session is required (an API token is refused, 403 `decision_requires_session`)."""
+    files; or a make, with its script and the discussion's files (S97-08). The person's session is required
+    (an API token is refused, 403 `decision_requires_session`)."""
     record = await mine(session, principal, conversation_id)
     item, _space = await jobs.start(
-        session, principal, record, body.question, check_plan=body.check_plan, task=body.task
+        session,
+        principal,
+        record,
+        body.question,
+        check_plan=body.check_plan,
+        task=body.task,
+        script=body.script,
     )
     found = [j for j in await jobs.jobs_of(session, principal, record) if j.id == item.id]
     return _dto(found[0])

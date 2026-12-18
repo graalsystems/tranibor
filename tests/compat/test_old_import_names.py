@@ -48,6 +48,8 @@ BORN_AFTER_THE_RENAME = {
     "sni_relay",
     # The render check's job program (ADR 0309 §6, S97-04).
     "render_check",
+    # Ask's make task (ADR 0309 §5, S97-08).
+    "make",
 }
 
 #: Modules that do something when imported (they start a server, read argv) or that are not code.

@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A person's artifact is shared by grant (S95-06, ADR 0295 §7, §9 and §11): its grants, its first reads."""
+"""A person's artifact is shared by grant (S95-06, ADR 0295 §7, §9 and §11): its grants, its first reads; and
+made again on its owner's schedule (S97-11, ADR 0309 §5)."""
 
 from __future__ import annotations
 
-from sqlalchemy import ForeignKey, Index, Integer, String, UniqueConstraint
+from datetime import datetime
+
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..base import Base, Json, PkMixin, TimestampMixin
@@ -89,3 +92,33 @@ class OutputPublication(Base, PkMixin, TimestampMixin):
     workflow: Mapped[str | None] = mapped_column(String(128), nullable=True)
     version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     withdrawn: Mapped[list[str]] = mapped_column(Json, default=list)
+
+
+class ArtifactSchedule(Base, PkMixin, TimestampMixin):
+    """When a person's artifact that a make wrote is made again from its recipe (S97-11, ADR 0309 §5): one
+    schedule per artifact, its owner's, read as a cron in an IANA time zone by the API's task loop, as a
+    task subscription is (ADR 0137).
+
+    `last_window` is the last fire minute a pass took (claimed by one conditional update, so that two passes
+    or two replicas never both start it); the work item it opened carries the window in its key, so a window
+    is one run whatever happens (ADR 0008). `stopped` says why the schedule stopped by itself (its owner left
+    or lost a right, an input is gone): it is then `enabled = false` until its owner sets it again.
+    `last_refusal` says why the last window started nothing while the schedule goes on (a budget spent).
+
+    Its owner's alone: on PostgreSQL a restrictive policy lets the platform scope and the owner read and
+    write it. It goes with its artifact and with its owner."""
+
+    __tablename__ = "artifact_schedules"
+    __table_args__ = (UniqueConstraint("artifact_id", name="uq_artifact_schedules_artifact"),)
+
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
+    artifact_id: Mapped[str] = mapped_column(ForeignKey("artifact_heads.id", ondelete="CASCADE"))
+    owner_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    cron: Mapped[str] = mapped_column(String(128))
+    timezone: Mapped[str] = mapped_column(String(64), default="UTC", server_default="UTC")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    last_window: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_work_item_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    last_refusal: Mapped[str | None] = mapped_column(Text, nullable=True)
+    stopped: Mapped[str | None] = mapped_column(Text, nullable=True)

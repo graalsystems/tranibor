@@ -3,7 +3,8 @@
 # offered to every conversation as the person who talks (ADR 0235). It reads every knowledge base its person may
 # read (`knowledge: [{reach: person}]`, ADR 0238, S63-71): without that line a discussion is offered no base at all
 # (S63-89). The web is its agent's (`tools.web`, S63-72). The one task it declares is `research` (ADR 0239,
-# S63-76), an on-demand run the person starts with the Research switch or confirms from a proposal.
+# S63-76), an on-demand run the person starts with the Research switch or confirms from a proposal; the second is
+# `make` (ADR 0309 §5, S97-08), started the same two ways.
 # It declares no tool of its own: the MCP servers an organisation's administrator opens to Ask reach every
 # discussion by a platform rule, each read, and its allowed writes proposed, as the person (ADR 0277, S63-118,
 # S63-121), so no need is declared here.
@@ -37,6 +38,23 @@ tasks:
     confirm: proposal
     deliver: [inbox, conversation]
     max_cost_usd: 2
+  # The make workflow (ADR 0309 §5, S97-08): a governed run in the personal space that runs, in a job of the `make`
+  # image, the script the assistant wrote on the discussion's files, with no model, no key and no network. Its
+  # inputs are the request, the script and the files' references, checked against the workflow's `metadata.inputs`;
+  # the files themselves are handed to the work item by the platform. Started only by the person: their gesture,
+  # or their confirmation of the assistant's proposal, whose card shows the request. What it made comes back into
+  # the conversation as the person's artifacts, opened by the render check first, each with its recipe.
+  - name: make
+    description: Make a page, Office files, a table or a PDF from the discussion's files with a script run in a sandbox.
+    i18n:
+      fr:
+        description: Fabriquer une page, des fichiers Office, un tableau ou un PDF à partir des fichiers de la discussion, avec un script exécuté dans un bac à sable.  # lang: fr-ok (the French text of the description)
+    workflow: workflows/make.yaml
+    triggers: [{ kind: on_demand }]
+    delegation: none
+    confirm: proposal
+    deliver: [inbox, conversation]
+    max_cost_usd: 1
 audience:
   # The conversations hold what people wrote about their work: personal data, so a retention and an erasure
   # mode are mandatory (ADR 0133).

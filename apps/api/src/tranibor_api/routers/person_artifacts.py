@@ -3,7 +3,10 @@
 `PUT|DELETE /artifacts/{id}/keep` (S95-04), `GET /artifacts/{id}/versions/{version}`, its `/content` and its
 `/export` (S95-03); and how one is shared (S95-06): `GET|POST /artifacts/{id}/grants`,
 `DELETE /artifacts/{id}/grants/{grant_id}`, `POST /artifacts/{id}/publish`, `GET /me/artifacts/shared`;
-and where one that runs is opened (S95-15, ADR 0301): `POST /artifacts/{id}/versions/{version}/page`.
+and where one that runs is opened (S95-15, ADR 0301): `POST /artifacts/{id}/versions/{version}/page`;
+and how one a make wrote is made again from its recipe (S97-11, ADR 0309 §5): `POST /artifacts/{id}/again`,
+by its owner's hand, and `GET|PUT|DELETE /artifacts/{id}/schedule`, on its owner's schedule
+(`services.make_again`).
 
 A ticket's output is shared here too (S95-11, ADR 0295 §14): `POST /work-items/{id}/artifacts/{ref}/share`
 copies it to an artifact the caller owns, and everything after it goes through the routes above
@@ -31,6 +34,7 @@ from fastapi import APIRouter, Query, Request, Response, status
 from tranibor_contracts import ARTIFACT_TYPES, Artifact, ArtifactProducer
 
 from ..db.models import ArtifactRecord
+from ..db.models import ArtifactSchedule as ArtifactScheduleRow
 from ..deps import Config, Db, Me, Pagination
 from ..errors import not_found, unprocessable
 from ..object_store import object_store
@@ -42,8 +46,11 @@ from ..schemas.person_artifacts import (
     ArtifactHeadDetail,
     ArtifactHeadDto,
     ArtifactHeadPage,
+    ArtifactMadeAgain,
     ArtifactOwner,
     ArtifactPublish,
+    ArtifactSchedule,
+    ArtifactScheduleSet,
     ArtifactTicketSource,
     PageAddress,
     PageRecords,
@@ -59,6 +66,7 @@ from ..services import (
     artifact_grants,
     artifact_pages,
     artifact_records,
+    make_again,
     person_artifacts,
     shared_outputs,
 )
@@ -347,6 +355,63 @@ async def publish_artifact(id: str, body: ArtifactPublish, session: Db, principa
             session, head, principal, version=body.version, confirm_restricted=body.confirm_restricted
         )
     return await _owned_dto(session, principal, await person_artifacts.shown(session, head))
+
+
+@router.post(
+    "/artifacts/{id}/again",
+    response_model=ArtifactMadeAgain,
+    status_code=status.HTTP_201_CREATED,
+    operation_id="makeArtifactAgain",
+)
+async def make_artifact_again(id: str, session: Db, principal: Me) -> ArtifactMadeAgain:
+    """The owner runs the artifact's recipe again (S97-11, ADR 0309 §5): the same script on its input files as
+    they are now, in a make of its own, whose delivery writes the artifact's next version. Their session only
+    (403 `decision_requires_session`); 404 for anyone else; 409 or 403 with a `code` when it cannot run."""
+    item = await make_again.make_again(session, principal, id)
+    return ArtifactMadeAgain(work_item_id=item.id, key=item.tracker_key, budget_usd=item.budget_usd)
+
+
+def _schedule_dto(found: ArtifactScheduleRow) -> ArtifactSchedule:
+    return ArtifactSchedule(
+        artifact_id=found.artifact_id,
+        cron=found.cron,
+        timezone=found.timezone,
+        enabled=found.enabled,
+        next_run_at=make_again.next_window(found),
+        last_run_at=found.last_run_at,
+        last_work_item_id=found.last_work_item_id,
+        last_refusal=found.last_refusal,
+        stopped=found.stopped,
+        created_at=found.created_at,
+        updated_at=found.updated_at,
+    )
+
+
+@router.get("/artifacts/{id}/schedule", response_model=ArtifactSchedule, operation_id="getArtifactSchedule")
+async def get_artifact_schedule(id: str, session: Db, principal: Me) -> ArtifactSchedule:
+    """When the artifact is made again, for its owner only; 404 when it has no schedule."""
+    return _schedule_dto(await make_again.get_schedule(session, principal, id))
+
+
+@router.put("/artifacts/{id}/schedule", response_model=ArtifactSchedule, operation_id="setArtifactSchedule")
+async def set_artifact_schedule(
+    id: str, body: ArtifactScheduleSet, session: Db, principal: Me
+) -> ArtifactSchedule:
+    """The owner sets when the artifact is made again: a cron in a time zone, at most once an hour (422
+    otherwise). Their session only; refused as running it now would be."""
+    found = await make_again.put_schedule(
+        session, principal, id, cron=body.cron, timezone=body.timezone, enabled=body.enabled
+    )
+    return _schedule_dto(found)
+
+
+@router.delete(
+    "/artifacts/{id}/schedule", status_code=status.HTTP_204_NO_CONTENT, operation_id="deleteArtifactSchedule"
+)
+async def delete_artifact_schedule(id: str, session: Db, principal: Me) -> Response:
+    """The owner removes the schedule: the artifact is no longer made again by itself."""
+    await make_again.delete_schedule(session, principal, id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/artifacts/{id}/versions/{version}", response_model=Artifact, operation_id="getArtifactVersion")

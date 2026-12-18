@@ -38,6 +38,10 @@ from tranibor_core.domain import (
     RUN_PROVIDER_ENV,
 )
 from tranibor_core.hosted import agent_container
+from tranibor_core.make import CPU as MAKE_CPU
+from tranibor_core.make import JOB_IMAGE as MAKE_IMAGE
+from tranibor_core.make import MEMORY as MAKE_MEMORY
+from tranibor_core.make import closed_job
 from tranibor_core.placement import (
     LENT_SUBSCRIPTION_WITHDRAWN,
     LENT_SUBSCRIPTIONS_OFF,
@@ -410,6 +414,10 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             environment=settings.env,
             agent_isolation_accepted=settings.agent_isolation == NONE_ACCEPTED,
         )
+        made_by = stage_input.job.image if stage_input.job is not None else None
+        if closed_job(made_by, settings.job_images.get(MAKE_IMAGE)):
+            # A make's pod (ADR 0309 §5): pandas, LibreOffice and a browser want more than a step's default.
+            spec = spec.model_copy(update={"cpu": MAKE_CPU, "memory": MAKE_MEMORY})
         # Whose run, in which mode, how long it waits: as placement decided it (ADR 0262 §7, S89-18).
         queue_bound = int(payload.get("queue_timeout_minutes", QUEUE_MAX_MINUTES))
         mode = await placed_mode(session, run.id) if run is not None and placed_on_a_runner(run) else None

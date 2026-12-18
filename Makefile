@@ -153,6 +153,11 @@ render-check-lock:  ## Re-export packages/render-check/requirements.txt from uv.
 	$(UV) export --frozen --package tranibor-render-check --no-dev --no-emit-workspace --no-header \
 	  --no-annotate -o packages/render-check/requirements.txt
 
+.PHONY: make-lock
+make-lock:  ## Re-export packages/make/requirements.txt from uv.lock (hashes; its job image installs it, S97-08)
+	$(UV) export --frozen --package tranibor-make --no-dev --no-emit-workspace --no-header \
+	  --no-annotate -o packages/make/requirements.txt
+
 .PHONY: procurement-lock
 procurement-lock:  ## Re-export plugins/procurement/requirements.txt from uv.lock (hashes; the job image installs it, ADR 0202)
 	$(UV) export --frozen --package tranibor-procurement --no-dev --no-emit-workspace --no-header \

@@ -6429,6 +6429,72 @@ paths:
         "409": { description: "`code` is `restricted_confirmation_required` (with `version` and `restricted_sources`) or `not_shared`; none when the ticket's output no longer matches its digest.", content: { application/problem+json: { schema: { anyOf: [{ $ref: "#/components/schemas/ArtifactSharingRefused" }, { $ref: "#/components/schemas/Problem" }] } } } }
         "422": { $ref: "#/components/responses/ValidationError" }
         "502": { description: "The object store did not take the copy: nothing was published.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /artifacts/{id}/again:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [agents]
+      operationId: makeArtifactAgain
+      description: >-
+        The owner makes the artifact again from its recipe (S97-11, ADR 0309 §5): the script of the newest version
+        a make wrote runs again, byte for byte, in the release's current `make` image, on the same input files of
+        its discussion as they are now (the newest ready file under each name the recipe read). It is a make of its
+        own, in the owner's personal space, under the task's cost cap; its delivery writes the artifact's next
+        version (or none when the content did not change), render-checked as any other, and tells the discussion.
+        Nothing is published: readers read the published version until the owner publishes again (ADR 0295 §9).
+        The owner's own gesture, from their session (403 `decision_requires_session` for an API token); 404 for
+        anyone else. It is never run on fewer files: 409 `no_recipe` (no make wrote it), `discussion_gone`,
+        `input_gone`, `assistant_gone`, `assistant_not_ready` or `over_budget`; 403 `input_unreadable` or
+        `not_in_audience`; each with a sentence in `detail`. One audit row (`artifact.make_again`).
+      responses:
+        "201": { description: The make started, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactMadeAgain" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "`code` is `decision_requires_session`, `input_unreadable` or `not_in_audience`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `no_recipe`, `discussion_gone`, `input_gone`, `assistant_gone`, `assistant_not_ready` or `over_budget`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /artifacts/{id}/schedule:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [agents]
+      operationId: getArtifactSchedule
+      description: >-
+        When the artifact is made again on its own (S97-11): its cron, its time zone, when it fires next, what it
+        last started, why its last window started nothing (`last_refusal`) and why it stopped by itself (`stopped`).
+        Its owner only (404 for anyone else, and when it has no schedule).
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactSchedule" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [agents]
+      operationId: setArtifactSchedule
+      description: >-
+        The owner sets when the artifact is made again (S97-11, ADR 0309 §5): a five-field cron read in an IANA time
+        zone, at most once an hour (422 otherwise). Each window runs as `makeArtifactAgain` would, as the owner with
+        their rights at that moment, once whatever the passes (ADR 0008), its initiator `subscriber:<email>`. An
+        owner who left the organisation or the assistant's audience, a file gone or no longer readable stops the
+        schedule (`enabled` false, `stopped` says why, and the discussion is told); a budget spent or an assistant
+        not ready skips one window (`last_refusal`). A new or changed schedule starts at the window after the
+        gesture; setting it again clears why it stopped. The owner's own gesture, from their session (403
+        `decision_requires_session`); 404 for anyone else; refused as `makeArtifactAgain` would be now. One audit
+        row (`artifact.schedule`).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactScheduleSet" } } }
+      responses:
+        "200": { description: The schedule, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactSchedule" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "`code` is `decision_requires_session` or `input_unreadable`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `no_recipe`, `discussion_gone`, `input_gone` or `assistant_gone`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [agents]
+      operationId: deleteArtifactSchedule
+      description: "The owner removes the schedule: the artifact is no longer made again on its own. 404 for anyone else, and when it has none. One audit row (`artifact.unschedule`)."
+      responses:
+        "204": { description: Removed }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /artifacts/{id}/versions/{version}:
     parameters:
       - { $ref: "#/components/parameters/Id" }
@@ -16022,12 +16088,13 @@ components:
         items: { type: array, items: { $ref: "#/components/schemas/ConversationFile" } }
     ConversationJobCreate:
       type: object
-      description: "The Research switch (S63-77, ADR 0239)."
+      description: "The Research switch (S63-77, ADR 0239), or a make (S97-08, ADR 0309 §5): a make runs `script`, required for it, on the discussion's files."
       required: [question]
       properties:
-        task: { type: string, enum: [research], default: research }
+        task: { type: string, enum: [research, make], default: research }
         question: { type: string, minLength: 1, maxLength: 2000 }
         check_plan: { type: boolean, default: false }
+        script: { type: string, maxLength: 60000 }
     ConversationJobCounts:
       type: object
       required: [steps, sources_read, searches]
@@ -19043,6 +19110,38 @@ components:
         version: { type: [integer, "null"], minimum: 1, description: "One of the artifact's own versions." }
         source_version: { type: [integer, "null"], minimum: 1, description: "S95-11 (ADR 0295 §14): for a copy of a work item's output, a version of the WORK ITEM's, copied first." }
         confirm_restricted: { type: boolean, default: false, description: "The second confirmation a restricted version takes (ADR 0295 §10)." }
+    ArtifactMadeAgain:
+      type: object
+      description: "The make that runs an artifact's recipe again (S97-11, ADR 0309 §5): its work item in the owner's personal space, and the run's cost cap."
+      required: [work_item_id, key]
+      properties:
+        work_item_id: { type: string }
+        key: { type: string, description: "The work item's key." }
+        budget_usd: { type: [number, "null"], description: "The run's cost cap: the task's." }
+    ArtifactScheduleSet:
+      type: object
+      description: "When an artifact a make wrote is made again (S97-11): a five-field cron read in `timezone`, at most once an hour; `0 7 * * *` every day at seven, `0 7 * * 1` every Monday."
+      required: [cron]
+      properties:
+        cron: { type: string, minLength: 9, maxLength: 128 }
+        timezone: { type: string, minLength: 1, maxLength: 64, default: UTC, description: "An IANA time zone." }
+        enabled: { type: boolean, default: true }
+    ArtifactSchedule:
+      type: object
+      description: "An artifact's schedule, as its owner reads it (S97-11)."
+      required: [artifact_id, cron, timezone, enabled, created_at, updated_at]
+      properties:
+        artifact_id: { type: string }
+        cron: { type: string }
+        timezone: { type: string }
+        enabled: { type: boolean, description: "False once its owner turned it off, or once it stopped by itself (`stopped`)." }
+        next_run_at: { type: [string, "null"], format: date-time, description: "When it fires next; null while it is off." }
+        last_run_at: { type: [string, "null"], format: date-time }
+        last_work_item_id: { type: [string, "null"], description: "The make its last window started." }
+        last_refusal: { type: [string, "null"], description: "Why its last window started nothing, while it goes on (a budget spent, an assistant not ready)." }
+        stopped: { type: [string, "null"], description: "Why it stopped by itself: its owner left or lost a right, a file it reads is gone." }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
     ArtifactPageAddress:
       type: object
       description: "Where the console frames one revision that runs (S95-15, ADR 0301 point 6). Never kept: a new one is asked for each time the page is opened."

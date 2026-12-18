@@ -932,6 +932,14 @@ headless Chromium, LibreOffice and Poppler, built with `packages/render-check/Do
 to your registry and map `render-check` to its digest. Without that key nothing is opened, and every page
 or Office file Ask writes is delivered as **not opened before delivery**, which the person sees.
 
+Ask's `make` task (ADR 0309 §5, S97-08) runs a script the person confirmed on the discussion's files, as a
+job step with no network: its image is the job image named `make`, built with `packages/make/Dockerfile`
+FROM the render check's image (`--build-arg RENDER_CHECK_IMAGE=<its digest>`), which adds pandas, openpyxl,
+python-pptx, python-docx and XlsxWriter. A release does not publish it yet: build it, push it and map `make`
+to its digest. Without that key a make the person confirms fails on the unknown image name, and everything
+else keeps working. Its pod gets 2 CPU and 3 GiB and an empty network, whatever the project or the
+organisation opened for its runners.
+
 Each image is built **from** the runner image: the runner is the entrypoint, the agent is a
 subprocess. `requireDigest: false` is for a bench only. The `agent_sandbox` executor claims from one
 warm pool built from the runner image: use `k8s_job` for steps that name their own image.

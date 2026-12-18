@@ -144,7 +144,7 @@ def test_the_instructions_ask_for_plain_words_no_phantom_card_and_the_research_b
     text = " ".join(load_directory(PLUGIN).agents["ask"]["agent"]["spec"]["instructions"].split()).lower()
     for said in (
         "never show a tool's name",
-        "a task's name (`research`)",
+        "a task's name (`research`, `make`)",
         "a state's code (`needs_human`, `awaiting_brief_approval`",
         '"waits for a person"',
         '"attend une personne"',  # lang: fr-ok (the French wording the instructions give as an example)
@@ -153,6 +153,7 @@ def test_the_instructions_ask_for_plain_words_no_phantom_card_and_the_research_b
         'never speak of a "card", a "focus"',
         "has no such card: then never mention a ticket or a project the person did not bring up",
         "comes back in this same discussion",
+        "a make as the artifacts it wrote",
         "never say it will arrive in an inbox",
     ):
         assert said in text, said

@@ -36,7 +36,7 @@ from ..db.models import (
 )
 from ..errors import ApiError, conflict, unprocessable
 from ..rbac import Principal
-from . import assistant_tasks, discussion_files
+from . import assistant_tasks, discussion_files, make_jobs
 from .conversation_origin import bound_project_id, writes_allowed
 from .conversation_platform_reads import focus_card
 from .definitions import work_item_workflows, workflow_model
@@ -79,10 +79,14 @@ async def start(
     *,
     check_plan: bool = False,
     task: str = TASK,
+    script: str | None = None,
 ) -> tuple[WorkItem, str]:
-    """Starts the research run of this discussion, as its person. Returns the work item and the personal
-    space's slug."""
+    """Starts the research run of this discussion, as its person, or its make (`make_jobs.start`, S97-08).
+    Returns the work item and the personal space's slug."""
     from ..decision_session import require_person_session
+
+    if task == make_jobs.TASK:
+        return await make_jobs.start(session, principal, record, question, script)
 
     require_person_session(principal, "starting a research run")
     if bound_project_id(record) is not None or not writes_allowed(record):

@@ -27,6 +27,9 @@ dependencies = [
   # The render check (ADR 0309 §6, S97-04): a program of its own job image, which the API and the workers never
   # import; installed here so that the workspace's tests and type checks see it.
   "tranibor-render-check",
+  # Ask's make task (ADR 0309 §5, S97-08): the program of its own job image, which the API and the workers never
+  # import; installed here so that the workspace's tests and type checks see it.
+  "tranibor-make",
   # The Vault transit key wrapper (ADR 0103, S80-19): an extension, inert until `TRANIBOR_VAULT_ADDR` is set.
   "tranibor-vault-transit",
   # The SNI relay and the installation's relay agent (ADR 0244): a program of its own, which nothing of the
@@ -93,6 +96,7 @@ tranibor-software-delivery = { workspace = true }
 tranibor-procurement = { workspace = true }
 tranibor-vault-transit = { workspace = true }
 tranibor-render-check = { workspace = true }
+tranibor-make = { workspace = true }
 tranibor-sni-relay = { workspace = true }
 choregos-contracts = { workspace = true } # compat-ok
 choregos-core = { workspace = true } # compat-ok
@@ -173,7 +177,7 @@ plugins = ["pydantic.mypy"]
 exclude = ["(^|/)(\\.venv|node_modules|generated)/", "^apps/web/"]
 namespace_packages = true
 explicit_package_bases = true
-mypy_path = "packages/contracts/src:packages/core/src:packages/adapters/src:packages/runner/src:packages/tools-mcp/src:packages/playbooks/src:packages/cli/src:packages/agent-sdk/src:packages/outpost/src:packages/sni-relay/src:plugins/investment-research/src:plugins/software-delivery/src:plugins/vault-transit/src:examples/agents/plain/src:apps/api/src:apps/orchestrator/src:plugins/procurement/src:packages/render-check/src"
+mypy_path = "packages/contracts/src:packages/core/src:packages/adapters/src:packages/runner/src:packages/tools-mcp/src:packages/playbooks/src:packages/cli/src:packages/agent-sdk/src:packages/outpost/src:packages/sni-relay/src:plugins/investment-research/src:plugins/software-delivery/src:plugins/vault-transit/src:examples/agents/plain/src:apps/api/src:apps/orchestrator/src:plugins/procurement/src:packages/render-check/src:packages/make/src"
 
 [[tool.mypy.overrides]]
 module = ["temporalio.*", "mcp.*", "kubernetes_asyncio.*", "slack_sdk.*", "authlib.*", "jsonschema_rs.*", "prometheus_client.*", "structlog.*", "asyncpg.*", "openpyxl.*", "lxml.*"]
@@ -223,7 +227,7 @@ filterwarnings = ["ignore::DeprecationWarning"]
 
 [tool.coverage.run]
 branch = true
-source = ["packages/core/src", "packages/runner/src", "packages/agent-sdk/src", "packages/adapters/src", "apps/api/src", "apps/orchestrator/src", "packages/cli/src", "packages/contracts/src", "packages/playbooks/src", "packages/tools-mcp/src", "packages/outpost/src", "packages/sni-relay/src", "plugins/investment-research/src", "plugins/software-delivery/src", "plugins/procurement/src", "plugins/vault-transit/src", "packages/render-check/src"]
+source = ["packages/core/src", "packages/runner/src", "packages/agent-sdk/src", "packages/adapters/src", "apps/api/src", "apps/orchestrator/src", "packages/cli/src", "packages/contracts/src", "packages/playbooks/src", "packages/tools-mcp/src", "packages/outpost/src", "packages/sni-relay/src", "plugins/investment-research/src", "plugins/software-delivery/src", "plugins/procurement/src", "plugins/vault-transit/src", "packages/render-check/src", "packages/make/src"]
 omit = ["*/generated/*", "*/tests/*"]
 
 [tool.coverage.report]

@@ -272,3 +272,39 @@ class PageAddress(Dto):
     url: str
     expires_at: datetime
     records: PageRecords | None = None
+
+
+class ArtifactMadeAgain(Dto):
+    """The make that runs an artifact's recipe again (S97-11, ADR 0309 §5): its work item, in the owner's
+    personal space, and the run's cost cap. Its delivery writes the artifact's next version."""
+
+    work_item_id: str
+    key: str
+    budget_usd: float | None = None
+
+
+class ArtifactScheduleSet(Dto):
+    """When an artifact a make wrote is made again (S97-11): a five-field cron read in `timezone` (an IANA
+    name), at most once an hour; `0 7 * * *` every day at seven, `0 7 * * 1` every Monday."""
+
+    cron: str = Field(min_length=9, max_length=128)
+    timezone: str = Field(default="UTC", min_length=1, max_length=64)
+    enabled: bool = True
+
+
+class ArtifactSchedule(Dto):
+    """An artifact's schedule, as its owner reads it: when it fires next, what it last started, why its last
+    window started nothing (`last_refusal`), and why it stopped by itself (`stopped`, with `enabled`
+    false)."""
+
+    artifact_id: str
+    cron: str
+    timezone: str
+    enabled: bool
+    next_run_at: datetime | None = None
+    last_run_at: datetime | None = None
+    last_work_item_id: str | None = None
+    last_refusal: str | None = None
+    stopped: str | None = None
+    created_at: datetime
+    updated_at: datetime

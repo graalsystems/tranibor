@@ -73,7 +73,14 @@ class RenderChecker(Protocol):
     """Opens a revision in a sandbox. A document when the checker has it at once (the fake); None when the
     sandbox posted it on the revision itself, where the caller reads it."""
 
-    async def check(self, job: RenderJob) -> RenderCheck | None: ...
+    async def check(self, job: RenderJob) -> RenderCheck | None:
+        """Opens it and waits, at most `ANSWER`, for what it showed: a tool's call that the model waits on."""
+        ...
+
+    async def start(self, job: RenderJob) -> RenderCheck | None:
+        """Begins the check and returns at once (a make's delivery, S97-08, which reads the revision later): a
+        document when the checker has it at once, None when the sandbox will post it on the revision."""
+        ...
 
 
 def _where(finding: object) -> str:
