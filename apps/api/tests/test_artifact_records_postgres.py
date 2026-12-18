@@ -245,7 +245,7 @@ async def test_a_session_an_editor_grant_names_writes_the_shared_records(pg_app:
 # ───────────────────────── the migration, down and up again ─────────────────────────
 
 REVISION = "8e3a6c1d9f27"
-BEFORE = "5d2f9c40b7e1"
+BEFORE = "f1aec240a62d"
 POLICIES = {
     "artifact_records_org_isolation",
     *(f"artifact_records_head_{command}" for command in ("select", "insert", "update", "delete")),
