@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from temporalio import activity
 from temporalio.exceptions import ActivityError, ApplicationError
 from tranibor_api.db.models import Event, Run, WorkflowDef, WorkItem
@@ -24,7 +24,6 @@ from ..wire_names import read_key, require_key
 from .base import db, load_work_item, project_bundle
 from .execution import abandon_queued_runs
 from .outcome import close_run_spend
-from .run_phases import FINISHED_RUNS, settle_finished_runs
 
 
 @activity.defn(name="load_context")
@@ -118,6 +117,27 @@ async def consistent_progress(session: Any, work_item_id: str) -> tuple[str, dic
 
 #: How many times the state and the attempts are read before giving up on a quiet moment.
 _CONSISTENT_READS = 5
+
+
+#: A run in one of these states is over: awaiting it again only reads its old result back.
+FINISHED_RUNS = frozenset({"succeeded", "failed", "cancelled", "timed_out"})
+
+
+async def settle_finished_runs(session: Any, work_item_id: str, *, but: str | None = None) -> None:
+    """Marks the work item's runs that are over and not settled yet as settled now (ADR 0320,
+    `settled_at`): their outcome was applied — the state it moved the work item to, the next run that
+    took their place, or the interpreter's failure recorded.
+
+    `but` leaves out the run being prepared (a replayed preparation finds it again). Idempotent: a settled run
+    keeps its instant."""
+    query = update(Run).where(
+        Run.work_item_id == work_item_id,
+        Run.status.in_(FINISHED_RUNS),
+        Run.settled_at.is_(None),
+    )
+    if but is not None:
+        query = query.where(Run.id != but)
+    await session.execute(query.values(settled_at=utcnow()).execution_options(synchronize_session=False))
 
 
 async def attempts_spent(session: Any, work_item_id: str) -> dict[str, int]:

@@ -46,7 +46,7 @@ from .base import (
     tracker_owns_items,
     work_item_workflow,
 )
-from .run_phases import FINISHED_RUNS, settle_finished_runs
+from .interpretation import FINISHED_RUNS, settle_finished_runs
 
 logger = get_logger("choregos.tracker")
 

@@ -50,10 +50,10 @@ from tranibor_core.llm_guardrail import mask
 from ..config import get_settings
 from .base import db, load_work_item, project_bundle, work_item_workflow
 from .injection_guard import guard_sources
+from .interpretation import settle_finished_runs
 from .outcome import book_spend, ticket_view
 from .repositories import adopt
 from .run_key import mint_key, record_step_key, revoke
-from .run_phases import settle_finished_runs
 
 logger = structlog.get_logger("choregos.decision")
 

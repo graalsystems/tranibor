@@ -84,6 +84,7 @@ from .execution import (
 )
 from .images import named_image
 from .injection_guard import guard_against_injection
+from .interpretation import settle_finished_runs
 from .job import NO_MODEL, prepare_job
 from .outcome import collect_spend, record_run_outcome
 from .placement import StepAsks, hold_the_holder, record_placement, subscription_resolver
@@ -92,7 +93,6 @@ from .remote import A2A_BACKEND, a2a_runtime, check_remote_agent, remote_budget,
 from .repositories import refuse_unclaimed_owners, scope_urls
 from .run_key import reserve_key
 from .run_network import admit_network, network_permissions, rule_levels_of, run_network
-from .run_phases import settle_finished_runs
 from .stage_backend import (
     CODE_BACKEND,
     HOSTED_BACKEND,

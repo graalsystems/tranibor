@@ -4,8 +4,9 @@
   [PLAN-2026-12-18-ticket-lead-time](../plan/PLAN-2026-12-18-ticket-lead-time.md), story S101-01)
 - **Concerns**: `runs.admitted_at`, `runs.ready_at`, `runs.settled_at` (migration `b9e5009f7bca`); `ExecStatus.admitted_at`
   (`tranibor_core.domain`) and the executors that queue (`agent_sandbox`, `k8s_job`, the offer to a person's runner);
-  `tranibor_core.run_phases`; the orchestrator's `activities/run_phases.py` and its callers (`stage.py`, `job.py`,
-  `decision.py`, `execution.py`, `tracker.py`, `interpretation.py`); the internal routes `POST
+  `tranibor_core.run_phases`; the orchestrator's `activities/run_phases.py` (the admission, no API import),
+  `settle_finished_runs` in `activities/interpretation.py` and their callers (`stage.py`, `job.py`, `decision.py`,
+  `execution.py`, `tracker.py`); the internal routes `POST
   /internal/runs/{id}/egress-token` and `GET /internal/runs/{id}/input`; the `Run`, `RunPhases` and `TimelineEntry`
   schemas of the API contract; the run's page and the work item's timeline; the subscription meter
   (`tranibor_runner.subscription_meter`, ADR 0304 §1) and `_book_subscription` (ADR 0264 §7)

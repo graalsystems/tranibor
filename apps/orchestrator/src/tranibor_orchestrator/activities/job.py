@@ -43,11 +43,11 @@ from tranibor_core.redaction import REDACTED
 from ..org_egress import org_runner_hosts
 from .base import declared_artifact_displays, without_secrets
 from .images import named_image
+from .interpretation import settle_finished_runs
 from .placement import JOB_BACKEND, place_run, record_placement
 from .plan import StagePlan
 from .repositories import fix, refuse_unclaimed_owners, scope_of, scope_urls, stage_delivery
 from .run_network import network_permissions, run_network
-from .run_phases import settle_finished_runs
 
 #: The model placeholder of a job's StageInput: nothing is called, the runner never reads it.
 NO_MODEL = ModelRef(litellm_model="none", base_url="")
