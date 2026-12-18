@@ -36,7 +36,7 @@ and `2025-03-26`.
 | `summarize_run` | One agent run: stage, backend, model, status, cost, summary | `mcp:read` |
 | `list_pending_decisions` | What waits for a person, with the link where it is decided | `mcp:read` |
 | `get_pending_decision` | What waits for **your** decision: the list, or one request's full context (question, form, work item, existing draft, link) | `mcp:read` |
-| `create_work_item` | Opens a work item in a project (in its tracker first when external, ADR 0059) | `mcp:write` and the right to control work items |
+| `create_work_item` | Opens a work item in a project (in its tracker first when external, ADR 0059), waiting for others of the project when `blocked_by` names them (ADR 0308) | `mcp:write` and the right to control work items |
 | `draft_decision` | Deposits a draft of the decision of a request waiting for you; it decides nothing (see below) | `mcp:write` and the right to decide work items |
 | `admin_*` (16 tools) | Administration for an organisation's administrator: reads of plugins, connectors, members, policy ceiling and audit; plugin install/upgrade/uninstall, server instances, a connector's non-secret configuration, the policy ceiling and a member's role (see below, ADR 0271) | `mcp:admin` and `org_admin` of the organisation |
 | `docs_search` | Searches this platform's user documentation: ranked pages with title, slug, public URL and a snippet | `mcp:read` |
@@ -593,8 +593,10 @@ identity of its own, so *Discover* lists it as the administrator who clicks, and
 less than others (ADR 0285). That discovery adds new tools (born closed) and closes the drifted ones, but keeps
 every operation it does not list, with its policy and the projects' tightenings; their names are in the audit
 line `org.connector.discover` (`not_listed_for_the_person`), not in `removed`. A connector with an identity of
-its own still loses what its server stopped listing. No route deletes one operation: on a person-only
-connector, set a vanished one `forbidden`.
+its own still loses what its server stopped listing. When the server lists the same tools for everyone,
+`POST …/connectors/{name}/discover?remove_unlisted=true` removes what it stopped listing from a person-only
+connector too (ADR 0288 §4), audited `removed_on_request`; it is refused on a connector that declares
+`lists_per_person`.
 
 `auth_scheme` is `bearer` (the default, unchanged), `basic` or `oauth_client_credentials` (next
 section); `basic` needs `username`. The server allows about 1 000 calls per hour on Standard and

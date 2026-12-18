@@ -215,7 +215,7 @@ class FakeInternalClient:
         self.scope_requests.append({"paths": paths, "justification": justification})
         return self.scope_decision
 
-    async def ask_human(self, text: str, options: list[str] | None = None) -> dict[str, Any]:
+    async def ask_human(self, text: str, options: list[str] | None = None, **_: Any) -> dict[str, Any]:
         self.questions.append({"text": text, "options": options or []})
         return {"status": "accepted"}
 
