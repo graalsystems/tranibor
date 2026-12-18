@@ -3,7 +3,7 @@ import { api } from "./api";
 import { validOrgSlug } from "./remembered-org";
 
 /**
- * Where the sign-in page's "Continue" goes, from what its organisation field holds, as the graal data
+ * Where the sign-in page's "Continue" goes, from what its organisation field holds, as a companion data
  * console's sign-in does (pick the organisation, then its identity provider):
  *
  * - an organisation's identifier: that organisation's own identity provider (`org=`); `remember` names it, so

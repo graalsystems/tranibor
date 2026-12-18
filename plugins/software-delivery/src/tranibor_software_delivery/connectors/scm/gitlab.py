@@ -18,7 +18,7 @@ from typing import Any
 from urllib.parse import quote
 
 import structlog
-from tranibor_adapters.errors import ConfigurationError, HeadMovedError, UpstreamError
+from tranibor_adapters.errors import ConfigurationError, HeadMovedError, MergeConflictError, UpstreamError
 from tranibor_adapters.http import RestClient
 from tranibor_adapters.tracker.gitlab_events import parse_gitlab_event
 from tranibor_adapters.tracker.gitlab_instance import check_instance
@@ -314,6 +314,8 @@ class GitLabScm:
             raise HeadMovedError("gitlab", expected=sha, actual=head or None)
         if mr.get("state") == "merged":
             return
+        if mr.get("has_conflicts") is True or mr.get("detailed_merge_status") == "conflict":
+            raise MergeConflictError("gitlab", base=str(mr.get("target_branch") or "") or None)
         try:
             await self.client.request(
                 "PUT",

@@ -2394,6 +2394,10 @@ export type StageResult = {
   questions?: Array<{
     text: string;
     options?: Array<string>;
+    /** The option the agent would pick, word for word one of options. */
+    recommended?: string;
+    /** Why the recommended option: what it rests on, what the others would cost. */
+    reason?: string;
   }>;
   findings?: Array<Finding>;
   scope_changes_requested?: Array<{
