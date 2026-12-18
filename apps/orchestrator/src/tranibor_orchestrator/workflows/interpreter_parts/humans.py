@@ -96,7 +96,6 @@ class HumansMixin(InterpreterBase):
         actor = engine.human_of(transition)
         sla_hours = (actor.sla_hours if actor else None) or 24
         kind, payload, is_task, choices = self._what_is_asked(engine, transition)
-        offered = len(choices) > 1
         request = await self._create_request(
             params,
             transition,
@@ -148,44 +147,63 @@ class HumansMixin(InterpreterBase):
                 return answered
             decision = self._take_decision()
             if decision is not None:
-                if self._answer_resumes(decision):
-                    if self.suspension is not None:
-                        self.suspension["answered"] = True
-                    return await self._resume(
-                        "answered", decision.get("request_id"), decision, self.pending_request, engine=engine
-                    )
-                await execute_on_its_queue(
-                    tracker_activities.close_human_request,
-                    {
-                        "request_id": decision.get("request_id") or self.pending_request,
-                        "decided_by": decision.get("decided_by", "a person"),
-                        "decision": decision,
-                    },
-                    start_to_close_timeout=timedelta(seconds=30),
-                    retry_policy=DEFAULT_RETRY,
-                )
-                self.pending_request = None
-                approved = bool(decision.get("approved"))
-                # What the API read when it recorded the decision: the versions the person approved (S95-12).
-                self.accepted_versions = dict(decision.get("outputs") or {})
-                taken = _taken(choices, transition, decision) if offered else transition
-                if (taken.task is not None if offered else is_task) and approved and decision.get("values"):
-                    # The task's values are fields: the API has already written them, an action
-                    # date that depends on them is recomputed here.
-                    self.fields = {**self.fields, **dict(decision["values"])}
-                    self.fields_version += 1
-                if offered:
-                    self.human_choice = taken
-                return engine.after_human(taken, approved, decision.get("reason") or "")
+                return await self._decided(engine, transition, decision, choices, is_task=is_task)
             waited += step
             if not got and not reminder_sent and waited >= timedelta(hours=sla_hours):
                 reminder_sent = True
                 await self._remind(params, actor, transition)
+        return self._timed_out(engine, transition)
+
+    def _timed_out(self, engine: WorkflowEngine, transition: Any) -> Any:
+        """Nobody decided in time: the state's `on_timeout` when it has one, else the transition's refusal
+        when it has one, else the state again."""
         on_timeout = engine.timeout_state()
         # The condition first, `patched` next: only a history where the two differ gains the marker.
         if transition.on_reject and not (on_timeout and workflow.patched(HUMAN_TIMEOUT_IS_NO_REFUSAL)):
             return engine.after_human(transition, approved=False, reason="no human decision in time")
         return _decision(on_timeout or transition.from_, "no human decision in time")
+
+    async def _decided(
+        self,
+        engine: WorkflowEngine,
+        transition: Any,
+        decision: dict[str, Any],
+        choices: list[Any],
+        *,
+        is_task: bool,
+    ) -> Any:
+        """A person decided: an answer that resumes a suspended step resumes it, any other decision closes
+        the request and takes the transition it names."""
+        offered = len(choices) > 1
+        if self._answer_resumes(decision):
+            if self.suspension is not None:
+                self.suspension["answered"] = True
+            return await self._resume(
+                "answered", decision.get("request_id"), decision, self.pending_request, engine=engine
+            )
+        await execute_on_its_queue(
+            tracker_activities.close_human_request,
+            {
+                "request_id": decision.get("request_id") or self.pending_request,
+                "decided_by": decision.get("decided_by", "a person"),
+                "decision": decision,
+            },
+            start_to_close_timeout=timedelta(seconds=30),
+            retry_policy=DEFAULT_RETRY,
+        )
+        self.pending_request = None
+        approved = bool(decision.get("approved"))
+        # What the API read when it recorded the decision: the versions the person approved (S95-12).
+        self.accepted_versions = dict(decision.get("outputs") or {})
+        taken = _taken(choices, transition, decision) if offered else transition
+        if (taken.task is not None if offered else is_task) and approved and decision.get("values"):
+            # The task's values are fields: the API has already written them, an action
+            # date that depends on them is recomputed here.
+            self.fields = {**self.fields, **dict(decision["values"])}
+            self.fields_version += 1
+        if offered:
+            self.human_choice = taken
+        return engine.after_human(taken, approved, decision.get("reason") or "")
 
     async def _yield_to_migration(self) -> None:
         """A re-route (ADR 0123) arrived while a person was asked: the request is closed as superseded
