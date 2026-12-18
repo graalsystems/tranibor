@@ -85,6 +85,8 @@ from .conversation_web import MARKED_SUMMARY, carry_mark, is_tainted
 from .events import persist_event
 from .identity_exchange import SERVICE, UNAVAILABLE, USER_CONSENT, USER_EXCHANGE, Acting
 from .mcp_gateway import RouteRefusal, route_of
+from .member_secrets import MEMBER_SECRET
+from .member_secrets import MISSING as MEMBER_SECRET_MISSING
 from .outpost_writes import IDEMPOTENCY_KEY, platform_arguments_of
 
 if TYPE_CHECKING:
@@ -94,7 +96,9 @@ if TYPE_CHECKING:
 EXPIRES_AFTER = timedelta(hours=24)
 SUMMARY_CHARS = 300
 #: What a confirmed call's stored answer says when nothing reached the source: sending it again is safe.
-_SENT_NOTHING = frozenset({NOT_CONNECTED, UNAVAILABLE, "network_policy", "rate_limited"})
+_SENT_NOTHING = frozenset(
+    {NOT_CONNECTED, UNAVAILABLE, MEMBER_SECRET_MISSING, "network_policy", "rate_limited"}
+)
 #: Said to the model when a source write would send data out of a discussion that read restricted content.
 EXPORT_REFUSED = (
     "action not proposed: this write sends data out of the organisation and the discussion already read "
@@ -223,6 +227,9 @@ async def _acting(
     the need's binding says `user_consent` (the broker serves both, `acting=`). A connector opened to Ask has
     no binding: `mode` is the identity it was reached under (`ask_sources.reach_identity`)."""
     mode = mode or (await need_identities(session, record)).get(connector, USER_EXCHANGE)
+    if mode == MEMBER_SECRET:
+        # ADR 0334 §10: the connector's own identity FOR the person, their own token on the call.
+        return Acting(SERVICE, org_id=record.org_id, person=record.user_id or "")
     user = await session.get(User, record.user_id) if record.user_id else None
     return Acting(
         USER_CONSENT if mode == USER_CONSENT else USER_EXCHANGE,

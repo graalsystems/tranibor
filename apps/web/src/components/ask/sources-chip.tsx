@@ -32,12 +32,22 @@ export function useConversationSources(where: {
   });
 }
 
-/** The key of the verb a source's button carries: sign in again for the platform's own sign-in, else connect. */
+/** The key of the verb a source's button carries: sign in again for the platform's own sign-in, give a token for a
+ * source that reads with the member's own token (ADR 0334 §10), else connect. */
 export function sourceActionKey(
   source: ConversationSource,
-): "connect" | "signin" | "reconnect" {
+): "connect" | "signin" | "reconnect" | "token" {
   if (source.state === "reconnect") return "reconnect";
+  if (source.identity === "member_secret") return "token";
   return source.identity === "user_exchange" ? "signin" : "connect";
+}
+
+/** A source that reads with the member's own token is fixed in My account, where the member types it: no
+ * connection to start. True when it went there. */
+export function giveTheToken(source: ConversationSource): boolean {
+  if (source.identity !== "member_secret") return false;
+  window.location.assign(source.connect_url ?? "/account#connector-secrets");
+  return true;
 }
 
 /** The sources whose next call would be refused for want of a connection. */
@@ -72,6 +82,7 @@ export function SourcesChip({
 
   async function connect(source: ConversationSource) {
     setError(null);
+    if (giveTheToken(source)) return;
     try {
       await startConnection(source.connector, org as string, returnTo ?? null);
     } catch (cause) {

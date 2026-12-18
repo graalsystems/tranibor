@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { installationHref } from "@/components/assistants/installations-list";
 import { AskSourcesAdmin } from "@/components/ask-sources-admin";
+import { AutomationGrantsAdmin } from "@/components/automation-grants-admin";
 import { Badge, Card, Empty, ErrorNote } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
@@ -169,6 +170,9 @@ export default function AskReachPage() {
     </Card>
     <Card title={t("admin.askSources.title")}>
       <AskSourcesAdmin org={org} />
+    </Card>
+    <Card title={t("admin.automationGrants.title")}>
+      <AutomationGrantsAdmin org={org} />
     </Card>
     </div>
   );

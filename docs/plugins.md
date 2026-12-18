@@ -494,6 +494,9 @@ instead, which does not depend on the installed Ask version ([ADR 0277](adr/0277
 GET    /api/v1/orgs/{org}/ask/connectors          # every connector, why one cannot be opened, what the cap leaves out
 PUT    /api/v1/orgs/{org}/ask/connectors/{name}   # open it to Ask (idempotent); 422 not_offerable, 422 identity_not_enforced, 502 probe_failed
 DELETE /api/v1/orgs/{org}/ask/connectors/{name}   # close it again
+GET    /api/v1/orgs/{org}/automation-grants       # reads granted to members' automations, and what can be granted
+POST   /api/v1/orgs/{org}/automation-grants       # grant reads of a connector in its own identity (ADR 0334 §10)
+DELETE /api/v1/orgs/{org}/automation-grants/{id}  # revoke it (idempotent)
 GET    /api/v1/me/conversations/sources?org=&conversation=   # a member's view: ready, connect, reconnect
 ```
 
@@ -1181,6 +1184,13 @@ it for the server, it sends it with the call.
   platform's audit of a call lists the field names it sent (`member_secrets`), never a value.
 - **Not a gateway's.** A connector reached through the organisation's MCP gateway or an outpost is not a plugin's
   server and is never sent one.
+- **`required: true`: the member's own token is the person's identity** (ADR 0334 §10). Mark a field required when
+  the server answers no call without it, so that the organisation's own secrets never answer instead. The platform
+  then calls the connector in the person's mode `member_secret`: an administrator may open it to Ask, a member's
+  recipe reaches it as its owner, a call for a member who has not set it is refused before it leaves
+  (`member_secret_missing`, with the address of My account), and a scheduled run reaches it only under a
+  delegation. Without `required`, the server stays a connector in its own identity whose member secrets are
+  optional, and Ask never offers it.
 
 ### Named instances of a server
 

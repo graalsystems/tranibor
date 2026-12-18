@@ -55,6 +55,7 @@ from .assistants import (
     ConversationSource,
 )
 from .audit import AuditChainHead, AuditCheckpoint, AuditExportCursor, AuditLog, NetworkDecision
+from .automation_grants import AutomationGrant
 from .capabilities import RunCapabilityGrant
 from .change_requests import CHANGE_REQUEST_STATES, ChangeRequest
 from .chat import ChatEventRecord, EventProposal, EventRule
@@ -254,6 +255,7 @@ __all__ = [
     "AuditCheckpoint",
     "AuditExportCursor",
     "AuditLog",
+    "AutomationGrant",
     "BackendRegistryRow",
     "Base",
     "BigInteger",

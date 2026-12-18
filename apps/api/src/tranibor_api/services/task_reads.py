@@ -23,6 +23,12 @@ reaches only what needs no person: a call in the connector's own identity to a s
 secret, or a call a valid delegation covers. Any other call is refused `identity_unavailable` before anything
 leaves, never made under the connector's own identity, and the schedule that started the run stops, saying
 which operation and why (`make_again.stop_for`).
+
+A connector whose server requires the member's own token on every call (`member_secret`, ADR 0334 §10) is a
+person's mode too: called in its own identity FOR the owner, their token on the call; a scheduled run reaches
+it only under a delegation, whose person's token then travels. An operation an administrator granted to the
+owner's automations (`automation_grants`, ADR 0334 §10) is called in the connector's own identity, by hand or
+on the schedule: the grant, checked before the call (`recipe_tools.check_grant`), is the standing permission.
 """
 
 from __future__ import annotations
@@ -49,7 +55,7 @@ from . import assistant_delegations, member_secrets
 from .assistant_delegations import DelegationRefused
 from .assistant_memory import subjects_in
 from .broker import BrokerTool
-from .identity_exchange import UNAVAILABLE, USER_CONSENT, USER_EXCHANGE, Acting
+from .identity_exchange import SERVICE, UNAVAILABLE, USER_CONSENT, USER_EXCHANGE, Acting
 
 
 class NobodyBehind(DelegationRefused):
@@ -120,6 +126,14 @@ async def _owner_as(session: AsyncSession, found: TaskRun, mode: str) -> Acting:
     project = await session.get(Project, found.item.project_id)
     owner = project.owner_user_id if project is not None else None
     user = await session.get(User, owner) if owner else None
+    if mode == member_secrets.MEMBER_SECRET:
+        # ADR 0334 §10: the connector's own identity FOR the owner, whose own token goes with the call.
+        return Acting(
+            SERVICE,
+            org_id=found.installation.org_id,
+            actor=f"assistant:{found.installation.assistant_name}",
+            person=user.id if user is not None else "",
+        )
     # No owner found: an empty person, whose exchange fails typed; never the connector's own account.
     return Acting(
         USER_CONSENT if mode == USER_CONSENT else USER_EXCHANGE,
@@ -168,12 +182,19 @@ async def _recipe_person(
 
 def _why_a_person(tool: BrokerTool, acting: Acting | None, *, delegated: bool) -> str | None:
     """Why a call with nobody behind it would need a person, or None when it needs none: a person's mode the
-    run holds no delegation for, or a server that asks each member for a secret of their own (ADR 0278) when
-    the call is not made as a person."""
+    run holds no delegation for (the member's own token, `member_secret`, included), or a server that asks
+    each member for a secret of their own (ADR 0278) when the call is not made as a person."""
     if acting is not None and acting.mode in (USER_EXCHANGE, USER_CONSENT):
         if delegated:
             return None
         return f"it reads as you (`{acting.mode}`) and you gave no delegation that covers it"
+    if member_secrets.identifies_the_person(tool.connector):
+        if delegated and acting is not None and acting.person:
+            return None
+        return (
+            f"it reads with your own token (`{member_secrets.MEMBER_SECRET}`) and you gave no delegation "
+            "that covers it"
+        )
     if member_secrets.declared(tool.connector):
         return f"the server of `{tool.connector.name}` asks each member for a secret of their own"
     return None
@@ -199,13 +220,17 @@ async def _refuse_unattended(
 
 
 async def acting_for_read(
-    session: AsyncSession, run: Run, tool: BrokerTool, *, recipe: bool = False
+    session: AsyncSession, run: Run, tool: BrokerTool, *, recipe: bool = False, granted: bool = False
 ) -> tuple[Acting | None, TaskRun | None, str]:
     """`(who the read is, the task run, the need)` of a run's read. Under a delegation the read is judged and
     made as the person; `DelegationRefused` says which rule refused it. Not a task: `(None, None, "")`, unless
     the caller knows the run a recipe's (`recipe`, its job step): a recipe whose task cannot be found has
-    nobody behind it, and reads nothing rather than as the connector."""
+    nobody behind it, and reads nothing rather than as the connector. `granted`: the caller checked an
+    administrator's grant of this operation to the recipe's owner (ADR 0334 §10): the call is made in the
+    connector's own identity, whoever started the run."""
     found = await task_run_of(session, run)
+    if granted and found is not None:
+        return None, found, tool.connector.name
     if found is None:
         if recipe:
             raise NobodyBehind(
@@ -238,6 +263,17 @@ async def acting_for_read(
         binding=binding,
         operation=tool.operation.name,
     )
+    if member_secrets.identifies_the_person(tool.connector) and (
+        acting is None or acting.mode not in (USER_EXCHANGE, USER_CONSENT)
+    ):
+        # ADR 0334 §10: the member's own token is the person's identity; under a valid delegation the
+        # delegator's own token goes with the call, never nobody's.
+        acting = Acting(
+            SERVICE,
+            org_id=found.installation.org_id,
+            actor=acting.actor if acting is not None else None,
+            person=found.delegation.user_id,
+        )
     if unattended:
         await _refuse_unattended(session, found, tool, acting, delegated=True)
     return acting, found, need

@@ -1106,6 +1106,22 @@ async def _person_behind(
     return None
 
 
+async def _refuse_without_the_member_token(
+    session: AsyncSession, instance: OrgConnector, person: str | None, sent: list[str]
+) -> None:
+    """A server that answers no call without the member's own token (`required` member fields, ADR 0334 §10)
+    is never called without it: nobody behind the call is `identity_unavailable`, a person who has not given
+    it is `member_secret_missing` with the page where they type it. Nothing leaves in either case."""
+    if not member_secrets.identifies_the_person(instance):
+        return
+    if person is None:
+        raise IdentityUnavailable(
+            f"`{instance.name}` answers only with a member's own token, and nobody stands behind this call"
+        )
+    org = await session.get(Organization, instance.org_id)
+    member_secrets.refuse_missing(instance, sent, org.slug if org is not None else "")
+
+
 async def _client_for(
     session: AsyncSession,
     tool: BrokerTool,
@@ -1133,10 +1149,10 @@ async def _client_of(
     mode = acting.mode if acting is not None else None
     # What the person types for this server (ADR 0278): for a plugin's server only, which never goes through
     # a gateway or an outpost; `_person_behind` is None for a call nobody asked for.
-    member_headers, sent = await member_secrets.headers_for(
-        session, instance, await _person_behind(session, instance, run, acting)
-    )
+    person = await _person_behind(session, instance, run, acting)
+    member_headers, sent = await member_secrets.headers_for(session, instance, person)
     _MEMBER_FIELDS_SENT.set(tuple(sent))
+    await _refuse_without_the_member_token(session, instance, person, sent)
     if acting is not None and mode in (USER_EXCHANGE, USER_CONSENT):
         if via_gateway:
             raise IdentityUnavailable(f"the `{mode}` identity does not go through an MCP gateway")
@@ -1300,6 +1316,9 @@ async def _call(
                 result = {"content": [{"type": "text", "text": _json(raw)}], "structuredContent": raw}
     except AccountNotConnected as missing:
         return 422, {"error": str(missing), "type": NOT_CONNECTED, "connect_url": missing.connect_url}
+    except member_secrets.MemberSecretMissing as no_token:
+        # ADR 0334 §10: the person gives their own token in My account; nothing was sent.
+        return 422, {"error": str(no_token), "type": member_secrets.MISSING, "connect_url": no_token.url}
     except IdentityUnavailable as unavailable:
         return 422, {"error": str(unavailable), "type": UNAVAILABLE}
     except McpError as mcp_error:

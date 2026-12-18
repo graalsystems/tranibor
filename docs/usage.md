@@ -4761,9 +4761,12 @@ as `org.update`), or on *Administration → Starting workflows from a discussion
 
 *Administration › Ask* lists the organisation's connectors under **MCP servers Ask can use** ([ADR 0277](adr/0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md)). An
 administrator opens a connector to Ask by ticking its row and pressing **Open to Ask** (**Close** takes it back; several rows at once, each answered on its own): every member's discussion with Ask can then read what
-that server holds, **each as themselves**, so the server's own rights decide what each person sees. A connector
-that answers under its own identity only, an outpost, the MCP gateway and a non-MCP connector cannot be opened;
-the page says why. The page also names the tools Ask is not offered (past the cap, or a name the model APIs
+that server holds, **each as themselves**, so the server's own rights decide what each person sees. A plugin's
+server that requires each member's own token on every call reads **with the member's own token** (ADR 0334 §10):
+it can be opened like the others, and a member who has not given it sees **Give your token**, which leads to the
+secrets of their connectors in My account; until then Ask says what it could not read and sends nothing. A
+connector that answers under its own identity only, an outpost, the MCP gateway and a non-MCP connector cannot be
+opened; the page says why. The page also names the tools Ask is not offered (past the cap, or a name the model APIs
 refuse), and a link to the connector opens the operations still closed in the organisation's policy: only the
 `allowed` operations are offered. Reads are called. A write is a proposal (S63-121): Ask proposes each ticket
 through the source's write operation, the member confirms each card (the card warns when the write cannot be
@@ -4782,6 +4785,19 @@ again** when the sign-in no longer reaches it (the sign-in lasts as long as the 
 after it the person is brought back to their discussion. Until then Ask says what it could not read and goes on
 without that source. To prepare a product's tickets, Ask reads the tracker and the documents as the member, then
 proposes the request with the card the member confirms.
+
+### Reads granted to automations
+
+A connector that answers under its own identity only (one organisation token) is never offered to Ask. Below the
+servers on *Administration › Ask*, **Reads granted to automations** lets an administrator grant chosen **read**
+operations of such a connector to named members or groups, for their automations (recipes with tools, ADR 0334
+§10): choose the connector, tick its read operations (a write is never offered, and the API refuses one), give
+each an optional argument constraint (a JSON Schema the call's arguments must also satisfy, for instance one card's
+number), the members' addresses and the groups, an expiry within a year, and why. A granted member's automation may
+then name those operations; each call is checked against the grant before it leaves and made in the connector's
+own identity, by hand and on its schedule. **Revoke** stops it at the next call; an expired grant stops it too, and
+the automation's run says why (`grant_constraint`, `grant_expired`, `not_granted`). Every grant and revocation is
+in the audit log.
 
 ### Handing files to a work item
 

@@ -8504,6 +8504,57 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/automation-grants:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      tags: [assistants]
+      operationId: listAutomationGrants
+      description: >-
+        ADR 0334 §10, S102-09: the grants of a connector's reads to members' automations, for the organisation's
+        administrator (`tools:grant`), the newest first, each with its state (`live`, `expired`, `revoked`), and the
+        connectors whose reads can be granted (`grantable`): MCP servers that answer under their own identity only,
+        which Ask never offers, with their read operations and the arguments each declares.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AutomationGrantList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [assistants]
+      operationId: createAutomationGrant
+      description: >-
+        ADR 0334 §10, S102-09: the organisation's administrator grants read operations of a connector in its own
+        identity to named members and/or groups, for their recipes only: each operation with an optional argument
+        constraint in the grammar of ADR 0128 (a JSON Schema the call's arguments must also satisfy, naming only
+        arguments the operation declares), an expiry in the future and at most a year away, and why. Audited as
+        `automation_grant.granted`. A granted member's recipe may then name those operations; each call is checked
+        against the live grants before it leaves and made in the connector's own identity, by hand or on the
+        schedule. 422 with `code`: `not_grantable` (a person's mode, or not an MCP server), `unknown_operation`,
+        `write_not_grantable` (a write is never granted), `operation_repeated`, `grant_constraint_invalid`,
+        `unknown_member`, `nobody_granted`, `grant_expiry`.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AutomationGrantCreate" } } }
+      responses:
+        "201": { description: Granted, content: { application/json: { schema: { $ref: "#/components/schemas/AutomationGrant" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { description: "Refused, `code` says why (see the description)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /orgs/{org}/automation-grants/{grant_id}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: grant_id, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 36 } }
+    delete:
+      tags: [assistants]
+      operationId: revokeAutomationGrant
+      description: "ADR 0334 §10, S102-09: revokes a grant (idempotent), audited as `automation_grant.revoked`; the row stays, `revoked`. The next call it allowed is refused `not_granted`, nothing sent."
+      responses:
+        "204": { description: Revoked }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/ask/connectors/{name}:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -9360,6 +9411,14 @@ paths:
         Its arguments carry `key`, the source's id of the line (422 `write_key_missing` without it); a key
         whose earlier write succeeded is answered 200 `{status: already_done}`; past 200 writes, 422
         `batch_full`; an operation the policy forbids, 403 `write_forbidden`.
+
+        A recipe's read of a connector that answers under its own identity only stands on an administrator's
+        grant (`createAutomationGrant`, ADR 0334 §10): checked before it leaves, by hand and on the schedule, and
+        made in the connector's own identity; refused with `status_code` 403 and `result.type`
+        `grant_constraint` (arguments outside every live grant's constraint), `grant_expired` or `not_granted`
+        (revoked, out of the group, never granted). A call of a connector whose server requires the member's
+        own token on every call (`member_secret`) for a person who has not given it is 422
+        `member_secret_missing`, with `connect_url`, nothing sent.
 
         The two `X-Tranibor-*` headers (or their former `X-Choregos-*` names, read until 0.32.0, ADR 0226)
         say which door the call came through (ADR 0122 §4): they
@@ -11271,6 +11330,7 @@ components:
         name: { type: string, pattern: "^[a-z][a-z0-9_]{0,63}$" }
         title: { type: string, minLength: 1, maxLength: 100 }
         description: { type: [string, "null"], maxLength: 500 }
+        required: { type: boolean, default: false, description: "the server answers no call without it (ADR 0334 §10): the member's own token is then the person's identity there (`member_secret`)" }
     MemberSecretValue:
       type: object
       additionalProperties: false
@@ -14409,7 +14469,7 @@ components:
         title: { type: string, description: "the name people read (ADR 0292): the organisation's own, else its server's title, else `name`" }
         website_url: { type: [string, "null"], description: "where people open the application behind it (ADR 0292)" }
         description: { type: [string, "null"] }
-        identity: { type: [string, "null"], enum: [user_exchange, user_consent, null], description: "how Ask would call it, always as the person; null when it cannot (see `not_offerable`)" }
+        identity: { type: [string, "null"], enum: [user_exchange, user_consent, member_secret, null], description: "how Ask would call it, always as the person: their sign-in exchanged, their own consented account, or their own token a plugin's server requires on every call (`member_secret`, ADR 0334 §10); null when it cannot (see `not_offerable`)" }
         not_offerable: { type: [string, "null"], enum: [own_identity_only, outpost, gateway, not_mcp, null], description: "why it cannot be opened to Ask: it answers under its own identity only, it is reached through an outpost or the MCP gateway, or it is not an MCP server" }
         availability: { type: string, description: "`all_projects` or `selected_projects`; opening a `selected_projects` connector lifts that for Ask's discussions" }
         offered: { type: boolean }
@@ -14417,6 +14477,69 @@ components:
         offered_operations: { type: integer, description: "of those, the ones Ask is offered: all of them except an undeclared tool or a drifted definition held back (0 when not offered)" }
         left_out: { type: array, items: { $ref: "#/components/schemas/AskLeftOut" } }
         user_groups: { type: array, items: { type: string }, description: "the groups the connector's tools are restricted to (ADR 0279); empty: every member. Ask offers it only to the discussions of a member of one of them" }
+    AutomationGrantOperation:
+      type: object
+      required: [name]
+      additionalProperties: false
+      description: "One read operation granted, and the JSON Schema its arguments must also satisfy (ADR 0128), if any."
+      properties:
+        name: { type: string, minLength: 1, maxLength: 128 }
+        arguments: { type: [object, "null"], additionalProperties: true, description: "a JSON Schema (2020-12) with nothing indirect, at most 8 KiB, naming only arguments the operation declares; null: any arguments" }
+    AutomationGrantCreate:
+      type: object
+      required: [connector, operations, expires_at]
+      additionalProperties: false
+      description: "What an administrator grants to members' automations (ADR 0334 §10): a connector in its own identity, its read operations, members (by address) and/or groups, an expiry at most a year away, and why."
+      properties:
+        connector: { type: string, minLength: 1, maxLength: 128 }
+        operations: { type: array, minItems: 1, maxItems: 32, items: { $ref: "#/components/schemas/AutomationGrantOperation" } }
+        members: { type: array, maxItems: 50, items: { type: string }, description: "the addresses of members of the organisation" }
+        groups: { type: array, maxItems: 50, items: { type: string }, description: "groups, as a connector's `user_groups` names them" }
+        expires_at: { type: string, format: date-time, description: "in the future, at most a year away" }
+        reason: { type: [string, "null"], maxLength: 500 }
+    AutomationGrant:
+      type: object
+      required: [id, connector, operations, members, groups, expires_at, granted_by, created_at, state]
+      additionalProperties: false
+      description: "One grant of a connector's reads to members' automations (ADR 0334 §10). `state`: `live`, `expired` (past `expires_at`) or `revoked`."
+      properties:
+        id: { type: string }
+        connector: { type: string }
+        operations: { type: array, items: { $ref: "#/components/schemas/AutomationGrantOperation" } }
+        members: { type: array, items: { type: string } }
+        groups: { type: array, items: { type: string } }
+        expires_at: { type: string, format: date-time }
+        reason: { type: [string, "null"] }
+        granted_by: { type: string, description: "the address of the administrator who granted it" }
+        created_at: { type: string, format: date-time }
+        revoked_at: { type: [string, "null"], format: date-time }
+        revoked_by: { type: [string, "null"] }
+        state: { type: string, enum: [live, expired, revoked] }
+    GrantableOperation:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: { type: string }
+        description: { type: [string, "null"] }
+        arguments: { type: array, items: { type: string }, description: "the arguments its input schema declares, which a constraint may name" }
+    GrantableConnector:
+      type: object
+      required: [name, title, operations]
+      additionalProperties: false
+      description: "A connector that answers under its own identity only, never offered to Ask: its read operations can be granted to automations."
+      properties:
+        name: { type: string }
+        title: { type: string }
+        operations: { type: array, items: { $ref: "#/components/schemas/GrantableOperation" } }
+    AutomationGrantList:
+      type: object
+      required: [items, grantable, can_change]
+      additionalProperties: false
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AutomationGrant" } }
+        grantable: { type: array, items: { $ref: "#/components/schemas/GrantableConnector" } }
+        can_change: { type: boolean }
     AskConnectorOffer:
       type: object
       additionalProperties: false
@@ -16327,7 +16450,7 @@ components:
         connector: { type: string }
         title: { type: string, description: "the name people read (ADR 0292): the organisation's own, else its server's title, else `connector`" }
         website_url: { type: [string, "null"], description: "where the person opens the application behind the source (ADR 0292)" }
-        identity: { type: string, enum: [user_exchange, user_consent], description: "how Ask calls it for this person" }
+        identity: { type: string, enum: [user_exchange, user_consent, member_secret], description: "how Ask calls it for this person; `member_secret` (ADR 0334 §10): with their own token, which they give in My account (`connect_url`)" }
         state: { type: string, enum: [ready, connect, reconnect], description: "`ready`; `connect` (no account yet, or the sign-in no longer reaches it); `reconnect` (an account whose source's settings changed or whose grant the source ended)" }
         connect_url: { type: [string, "null"], description: "where the person goes to connect, when `state` is not `ready`" }
         tools: { type: integer, description: "the tools of this source a turn offers" }

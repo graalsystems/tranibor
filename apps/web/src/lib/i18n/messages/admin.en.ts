@@ -1616,4 +1616,33 @@ export const admin = {
   "admin.askSources.overrideCancel": "Cancel",
   "admin.askSources.overrideFailed":
     "The server was not opened. Give a reason (it is required), then try again.",
+  "admin.automationGrants.title": "Reads granted to automations",
+  "admin.automationGrants.intro":
+    "A connector that answers under its own identity only is never offered to Ask. Grant chosen read operations of it to named members or groups for their automations: each call is checked against the grant before it leaves and made in the connector's own identity, by hand and on a schedule. A write is never granted. A grant expires within a year and can be revoked; every grant and revocation is journaled.",
+  "admin.automationGrants.error": "The grants could not be read.",
+  "admin.automationGrants.empty": "No grant yet.",
+  "admin.automationGrants.connector": "Connector",
+  "admin.automationGrants.operations": "Read operations",
+  "admin.automationGrants.who": "Members and groups",
+  "admin.automationGrants.expires": "Expires",
+  "admin.automationGrants.state": "State",
+  "admin.automationGrants.stateValue.live": "Live",
+  "admin.automationGrants.stateValue.expired": "Expired",
+  "admin.automationGrants.stateValue.revoked": "Revoked",
+  "admin.automationGrants.revoke": "Revoke",
+  "admin.automationGrants.constrained": "{name} (bounded arguments)",
+  "admin.automationGrants.noneGrantable":
+    "No connector answers under its own identity only: there is nothing to grant.",
+  "admin.automationGrants.formTitle": "Grant reads",
+  "admin.automationGrants.pickConnector": "Choose a connector",
+  "admin.automationGrants.constraintFor": "Argument constraint of {name}",
+  "admin.automationGrants.constraintHint":
+    "Optional JSON Schema the arguments must also satisfy (arguments: {names})",
+  "admin.automationGrants.members": "Members (addresses, separated by commas)",
+  "admin.automationGrants.groups": "Groups (separated by commas)",
+  "admin.automationGrants.reason": "Why",
+  "admin.automationGrants.grant": "Grant",
+  "admin.automationGrants.badConstraint":
+    "The constraint of {name} is not valid JSON.",
+  "admin.automationGrants.failed": "The change was not saved. Try again.",
 } as const;

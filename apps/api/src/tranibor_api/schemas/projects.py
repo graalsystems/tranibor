@@ -319,6 +319,8 @@ class MemberSecretFieldSpec(Dto):
     name: str
     title: str
     description: str | None = None
+    #: The server answers no call without it (ADR 0334 §10): the person's mode `member_secret`.
+    required: bool = False
 
 
 class OrgConnectorServer(Dto):

@@ -149,6 +149,28 @@ describe("the sources chip", () => {
     );
   });
 
+  it("sends a source that reads with the member's own token to My account, never to a connection", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    mocks.conversationSources.mockResolvedValue({
+      items: [
+        {
+          ...jira,
+          connector: "ledger",
+          title: "Ledger",
+          identity: "member_secret",
+          connect_url: "/account?org=northwind#connector-secrets",
+        },
+      ],
+    });
+    show({ conversation: "c1" });
+    fireEvent.click(await screen.findByTestId("sources-chip"));
+    fireEvent.click(screen.getByRole("button", { name: "Give your token Ledger" }));
+    expect(assign).toHaveBeenCalledWith("/account?org=northwind#connector-secrets");
+    expect(connection.startConnection).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
   it("is hidden when the read fails or when there is no source", async () => {
     mocks.conversationSources.mockRejectedValue(new Error("boom"));
     const first = show({ conversation: "c1" });

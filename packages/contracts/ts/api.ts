@@ -1235,6 +1235,8 @@ export type MemberSecretFieldSpec = {
   name: string;
   title: string;
   description?: string | null;
+  /** the server answers no call without it (ADR 0334 §10): the member's own token is then the person's identity there (`member_secret`) */
+  required?: boolean;
 };
 
 export type MemberSecretValue = {
@@ -4559,8 +4561,8 @@ export type AskConnector = {
   /** where people open the application behind it (ADR 0292) */
   website_url?: string | null;
   description?: string | null;
-  /** how Ask would call it, always as the person; null when it cannot (see `not_offerable`) */
-  identity?: "user_exchange" | "user_consent" | null;
+  /** how Ask would call it, always as the person: their sign-in exchanged, their own consented account, or their own token a plugin's server requires on every call (`member_secret`, ADR 0334 §10); null when it cannot (see `not_offerable`) */
+  identity?: "user_exchange" | "user_consent" | "member_secret" | null;
   /** why it cannot be opened to Ask: it answers under its own identity only, it is reached through an outpost or the MCP gateway, or it is not an MCP server */
   not_offerable?: "own_identity_only" | "outpost" | "gateway" | "not_mcp" | null;
   /** `all_projects` or `selected_projects`; opening a `selected_projects` connector lifts that for Ask's discussions */
@@ -4573,6 +4575,65 @@ export type AskConnector = {
   left_out?: Array<AskLeftOut>;
   /** the groups the connector's tools are restricted to (ADR 0279); empty: every member. Ask offers it only to the discussions of a member of one of them */
   user_groups?: Array<string>;
+};
+
+/** One read operation granted, and the JSON Schema its arguments must also satisfy (ADR 0128), if any. */
+export type AutomationGrantOperation = {
+  name: string;
+  /** a JSON Schema (2020-12) with nothing indirect, at most 8 KiB, naming only arguments the operation declares; null: any arguments */
+  arguments?: {
+    [key: string]: unknown;
+  } | null;
+};
+
+/** What an administrator grants to members' automations (ADR 0334 §10): a connector in its own identity, its read operations, members (by address) and/or groups, an expiry at most a year away, and why. */
+export type AutomationGrantCreate = {
+  connector: string;
+  operations: Array<AutomationGrantOperation>;
+  /** the addresses of members of the organisation */
+  members?: Array<string>;
+  /** groups, as a connector's `user_groups` names them */
+  groups?: Array<string>;
+  /** in the future, at most a year away */
+  expires_at: string;
+  reason?: string | null;
+};
+
+/** One grant of a connector's reads to members' automations (ADR 0334 §10). `state`: `live`, `expired` (past `expires_at`) or `revoked`. */
+export type AutomationGrant = {
+  id: string;
+  connector: string;
+  operations: Array<AutomationGrantOperation>;
+  members: Array<string>;
+  groups: Array<string>;
+  expires_at: string;
+  reason?: string | null;
+  /** the address of the administrator who granted it */
+  granted_by: string;
+  created_at: string;
+  revoked_at?: string | null;
+  revoked_by?: string | null;
+  state: "live" | "expired" | "revoked";
+};
+
+export type GrantableOperation = {
+  name: string;
+  description?: string | null;
+  /** the arguments its input schema declares, which a constraint may name */
+  arguments?: Array<string>;
+};
+
+/** A connector that answers under its own identity only, never offered to Ask: its read operations can be granted to automations. */
+export type GrantableConnector = {
+  name: string;
+  title: string;
+  operations: Array<GrantableOperation>;
+};
+
+export type AutomationGrantList = {
+  items: Array<AutomationGrant>;
+  grantable: Array<GrantableConnector>;
+  can_change: boolean;
 };
 
 /** The optional body of opening a connector to Ask (S63-131, ADR 0286): the administrator's audited override of a refusal because the server does not enforce identity. */
@@ -6420,8 +6481,8 @@ export type ConversationSource = {
   title: string;
   /** where the person opens the application behind the source (ADR 0292) */
   website_url?: string | null;
-  /** how Ask calls it for this person */
-  identity: "user_exchange" | "user_consent";
+  /** how Ask calls it for this person; `member_secret` (ADR 0334 §10): with their own token, which they give in My account (`connect_url`) */
+  identity: "user_exchange" | "user_consent" | "member_secret";
   /** `ready`; `connect` (no account yet, or the sign-in no longer reaches it); `reconnect` (an account whose source's settings changed or whose grant the source ended) */
   state: "ready" | "connect" | "reconnect";
   /** where the person goes to connect, when `state` is not `ready` */
@@ -9956,6 +10017,7 @@ export interface Operations {
   convertKnowledgeDocument: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/documents/{document_id}/convert"; body: never; response: KnowledgeDocument };
   createAgent: { method: "POST"; path: "/orgs/{org}/agents"; body: AgentCreate; response: Agent };
   createAgentResponse: { method: "POST"; path: "/orgs/{org}/agents/{slug}/responses"; body: AgentResponseCreate; response: AgentResponse };
+  createAutomationGrant: { method: "POST"; path: "/orgs/{org}/automation-grants"; body: AutomationGrantCreate; response: AutomationGrant };
   createGitHubInstallLink: { method: "POST"; path: "/orgs/{org}/github/install-link"; body: GitHubInstallLinkRequest; response: GitHubInstallLink };
   createGlobalMemory: { method: "POST"; path: "/orgs/{org}/memories"; body: MemoryStoreCreate; response: MemoryStore };
   createKnowledgeBase: { method: "POST"; path: "/orgs/{org}/knowledge"; body: KnowledgeBaseCreate; response: KnowledgeBase };
@@ -10313,6 +10375,7 @@ export interface Operations {
   listAssistantReads: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/reads"; body: never; response: AssistantReadPage };
   listAssistants: { method: "GET"; path: "/orgs/{org}/assistants"; body: never; response: AssistantList };
   listAudit: { method: "GET"; path: "/audit"; body: never; response: AuditPage };
+  listAutomationGrants: { method: "GET"; path: "/orgs/{org}/automation-grants"; body: never; response: AutomationGrantList };
   listBackends: { method: "GET"; path: "/platform/backends"; body: never; response: Array<AgentBackendInfo> };
   listBudgetAlerts: { method: "GET"; path: "/orgs/{org}/budget-alerts"; body: never; response: BudgetAlertPage };
   listConnectorCatalogue: { method: "GET"; path: "/orgs/{org}/connector-catalogue"; body: never; response: ConnectorCatalogue };
@@ -10544,6 +10607,7 @@ export interface Operations {
   resumeOutpost: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/resume"; body: never; response: Outpost };
   revealAssistantWebhookSecret: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/webhook-secret"; body: WebhookSecretRequest; response: WebhookSecret };
   revealTaskEventKey: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/tasks/{task}/event-key"; body: never; response: TaskEventKey };
+  revokeAutomationGrant: { method: "DELETE"; path: "/orgs/{org}/automation-grants/{grant_id}"; body: never; response: void };
   revokeMachineToken: { method: "DELETE"; path: "/projects/{id}/machine-accounts/{slug}/tokens/{token_id}"; body: never; response: void };
   revokeMemberSessions: { method: "POST"; path: "/orgs/{org}/members/{email}/sessions/revocation"; body: SessionRevocation; response: SessionsRevoked };
   revokeMyDelegation: { method: "DELETE"; path: "/me/delegations/{delegation_id}"; body: never; response: void };

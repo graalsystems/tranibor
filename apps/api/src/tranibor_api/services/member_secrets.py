@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The secrets a plugin server asks of each member (ADR 0278, S63-123).
 
-A server declares `member_secret_fields` (`{name, title, description?}`), beside the organisation's
+A server declares `member_secret_fields` (`{name, title, description?, required?}`), beside the organisation's
 `secret_fields`. A member types each one in My account: it is sealed in the store of ADR 0058 under
 `user/<user_id>/member/<connector>/<field>` and never read back by any route. When the platform calls the
 server FOR A PERSON, it opens the values that person has set and sends them for that call only, in
@@ -14,6 +14,11 @@ names as the initiator of a run or of the action's run. A schedule, a trigger, a
 and a `subscriber:` start have no person here, whatever they run as. An action a person CONFIRMED (ADR 0334
 §4: their decision carries `confirms`) is played as that person, not as its run's initiator; an approver's
 decision does not change who the write is made for.
+
+A field the server marks `required` is one it answers no call without (ADR 0334 §10): the organisation's own
+secrets never answer instead, so the member's own token IS the person's identity there. Such a connector is
+called in the person's mode `member_secret` (`ask_sources.reach_identity`), and a call for a person who has
+not set every required field is refused before it leaves (`MemberSecretMissing`, `member_secret_missing`).
 """
 
 from __future__ import annotations
@@ -34,6 +39,7 @@ from ..db.models import Organization, OrgConnector, OrgSecret, User
 from ..errors import conflict, not_found, unprocessable
 from ..rbac import Principal
 from ..secret_store import SecretStoreUnavailable, get_secret_store
+from .identity_exchange import IdentityUnavailable
 
 #: The most a value may be; a token, a key, never a document.
 MAX_VALUE: Final = 4096
@@ -50,6 +56,13 @@ _PERSON_KINDS: Final = ("person", "mcp")
 CONFIRMS: Final = "confirms"
 #: A person's session must be younger than this to type a secret (ADR 0278 §3).
 FRESH_MINUTES: Final = 15
+#: The person's mode of a connector whose server answers no call without the member's own secret (ADR 0334
+#: §10): called in its own identity, FOR the person, with their secret on every call.
+MEMBER_SECRET: Final = "member_secret"  # noqa: S105 - the name of a mode, not a secret
+#: The tool error of a call for a person who has not set a secret the server requires.
+MISSING: Final = "member_secret_missing"
+#: Where a member types their own secrets in the console: My account, its section of connector secrets.
+ACCOUNT_PAGE: Final = "/account#connector-secrets"
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +70,24 @@ class MemberField:
     name: str
     title: str
     description: str | None = None
+    #: The server answers no call without it (ADR 0334 §10).
+    required: bool = False
+
+
+class MemberSecretMissing(IdentityUnavailable):
+    """A call for a person who has not set a secret the server requires on every call (ADR 0334 §10): refused
+    before it leaves, answered `member_secret_missing` with the console's page where they type it. It is an
+    `IdentityUnavailable`: whoever handles a person's mode that cannot be had handles it too."""
+
+    def __init__(self, connector: str, fields: list[str], url: str) -> None:
+        names = ", ".join(f"`{f}`" for f in fields)
+        super().__init__(
+            f"`{connector}` answers only with your own token, and you have not given it ({names}): give it "
+            f"in My account, under the secrets of your connectors ({url}), then ask again. Nothing was sent."
+        )
+        self.connector = connector
+        self.fields = fields
+        self.url = url
 
 
 def secret_name(user_id: str, connector: str, field: str) -> str:
@@ -82,9 +113,39 @@ def declared(instance: Any) -> list[MemberField]:
                     raw["name"],
                     str(raw.get("title") or raw["name"]),
                     str(description) if description else None,
+                    raw.get("required") is True,
                 )
             )
     return fields
+
+
+def required(instance: Any) -> list[str]:
+    """The fields the connector's server answers no call without (`required: true`, ADR 0334 §10)."""
+    return [field.name for field in declared(instance) if field.required]
+
+
+def identifies_the_person(instance: Any) -> bool:
+    """Whether the member's own token is the person's identity at this connector: its server requires a member
+    secret on every call, so no organisation-level token answers instead (ADR 0334 §10)."""
+    return bool(required(instance))
+
+
+def account_url(org_slug: str) -> str:
+    """The console's page where a member types their own secrets, for `member_secret_missing`."""
+    from urllib.parse import urlencode
+
+    from ..config import get_settings
+
+    base = get_settings().public_url.rstrip("/")
+    path, _, anchor = ACCOUNT_PAGE.partition("#")
+    return f"{base}{path}?{urlencode({'org': org_slug})}#{anchor}"
+
+
+def refuse_missing(instance: Any, sent: list[str], org_slug: str) -> None:
+    """`MemberSecretMissing` when a field the server requires was not sent with this call."""
+    missing = [name for name in required(instance) if name not in sent]
+    if missing:
+        raise MemberSecretMissing(str(getattr(instance, "name", "")), missing, account_url(org_slug))
 
 
 async def _values(session: AsyncSession, org_id: str, names: dict[str, str]) -> dict[str, str]:

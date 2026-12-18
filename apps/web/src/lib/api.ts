@@ -119,6 +119,9 @@ import type {
   AskConnectorList,
   AskConnectorOffer,
   AskKnowledge,
+  AutomationGrant,
+  AutomationGrantCreate,
+  AutomationGrantList,
   KnowledgeBase,
   KnowledgeDistillEstimate,
   KnowledgeDistillRequest,
@@ -1628,6 +1631,21 @@ export const api = {
     request<void>(`/orgs/${org}/ask/connectors/${encodeURIComponent(name)}`, {
       method: "DELETE",
     }),
+  /** The grants of a connector's reads to members' automations (ADR 0334 §10): administrators only. */
+  automationGrants: (org: string) =>
+    request<AutomationGrantList>(`/orgs/${org}/automation-grants`),
+  /** Grants read operations of a connector in its own identity to members' and groups' recipes. */
+  createAutomationGrant: (org: string, body: AutomationGrantCreate) =>
+    request<AutomationGrant>(`/orgs/${org}/automation-grants`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** Revokes a grant (idempotent, 204): the next call it allowed is refused. */
+  revokeAutomationGrant: (org: string, grantId: string) =>
+    request<void>(
+      `/orgs/${org}/automation-grants/${encodeURIComponent(grantId)}`,
+      { method: "DELETE" },
+    ),
   updateKnowledgeBase: (org: string, slug: string, body: KnowledgeBasePatch) =>
     request<KnowledgeBase>(`/orgs/${org}/knowledge/${slug}`, {
       method: "PATCH",

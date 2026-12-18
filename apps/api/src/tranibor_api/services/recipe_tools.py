@@ -24,6 +24,10 @@ the run reaches:
   S102-03): a run started by its owner's gesture (`person:`) calls in the identity Ask calls that connector
   in; a run its schedule started (`subscriber:`) reaches only what needs no person, else the read fails
   `identity_unavailable` and the schedule stops, never under the connector's own identity (ADR 0135 §3).
+- **Or what an administrator granted its owner** (ADR 0334 §10, `automation_grants`): a read of a connector
+  that answers under its own identity only, which Ask never offers. Named at the start only while a live grant
+  covers it; each call checked against the grants before it leaves (`check_grant`: `grant_constraint`,
+  `grant_expired`, `not_granted`) and made in the connector's own identity, by hand or on the schedule.
 """
 
 from __future__ import annotations
@@ -36,7 +40,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core.make import MAX_TOOL_CALLS, recipe_tools, tool_names
 
-from ..db.models import Membership, Project, Run, User, WorkItem
+from ..db.models import Membership, OrgConnector, Project, Run, User, WorkItem
 from ..errors import ApiError
 from .broker import BrokerTool, is_job_step
 from .network import made_by_a_script
@@ -59,6 +63,8 @@ __all__ = [
     "RecipeRun",
     "call_cap",
     "check_at_start",
+    "check_grant",
+    "needs_a_grant",
     "reach_of_run",
     "recipe_of_run",
 ]
@@ -111,20 +117,90 @@ async def _person(session: AsyncSession, initiated_by: str | None, org_id: str) 
     return found.scalar_one_or_none()
 
 
-async def _reads(session: AsyncSession, project: Project, user_id: str | None) -> dict[str, BrokerTool]:
-    """What the person reaches in Ask, every write included (the caller tells them apart)."""
+async def _reads(
+    session: AsyncSession, project: Project, user_id: str | None, *, live_only: bool = True
+) -> dict[str, BrokerTool]:
+    """What the person reaches in Ask, every write included (the caller tells them apart), and the reads an
+    administrator granted to their automations (ADR 0334 §10): the live grants only, or (`live_only=False`)
+    every operation ever granted, so that a call of one revoked or expired since is refused saying so."""
     from .ask_sources import person_reach
 
     found, _ = await person_reach(session, project, user_id)
+    for name, tool in (await _granted(session, project, user_id, live_only=live_only)).items():
+        found.setdefault(name, tool)
     return found
+
+
+async def _granted(
+    session: AsyncSession, project: Project, user_id: str | None, *, live_only: bool
+) -> dict[str, BrokerTool]:
+    """The read operations granted to the person's automations, as tools of their connectors (each grantable:
+    it answers under its own identity only), within the connectors' `user_groups`."""
+    from . import automation_grants
+    from .broker import tools_of_selection
+    from .connector_persons import groups_of_user
+
+    granted = await automation_grants.granted_names(session, project.org_id, user_id, live_only=live_only)
+    if not granted:
+        return {}
+    connectors = {
+        c.name: c
+        for c in (
+            await session.execute(
+                select(OrgConnector).where(
+                    OrgConnector.org_id == project.org_id, OrgConnector.name.in_(list(granted))
+                )
+            )
+        ).scalars()
+        if automation_grants.grantable(c) is None
+    }
+    if not connectors:
+        return {}
+    found = await tools_of_selection(
+        session,
+        {name: sorted(granted[name]) for name in connectors},
+        project,
+        bound=frozenset(connectors),
+        person=await groups_of_user(session, project.org_id, user_id),
+        service_decides=True,  # the grant is the administrator's decision on the operation
+    )
+    return {name: tool for name, tool in found.items() if not tool.is_write and not tool.needs_approval}
+
+
+def needs_a_grant(tool: BrokerTool) -> bool:
+    """Whether a recipe's call of `tool` stands on an administrator's grant (ADR 0334 §10): its connector has
+    no person's mode, so a recipe reaches it through a grant only (Ask never offers it)."""
+    from .ask_sources import reach_identity
+
+    return reach_identity(tool.connector) is None
+
+
+async def check_grant(
+    session: AsyncSession, run: Run, project: Project, tool: BrokerTool, arguments: dict[str, Any]
+) -> str:
+    """The id of the live grant that allows this call of a recipe's run, its arguments within the grant's
+    constraint; `automation_grants.GrantRefused` otherwise, before anything leaves. The grant is its owner's:
+    the member the run's initiator names (`person:` by hand, `subscriber:` on the schedule)."""
+    from . import automation_grants
+
+    item = await session.get(WorkItem, run.work_item_id) if run.work_item_id else None
+    person = await _person(session, item.initiated_by if item is not None else None, project.org_id)
+    return await automation_grants.authorize(
+        session,
+        project.org_id,
+        person.id if person is not None else None,
+        tool.connector,
+        tool.operation.name,
+        arguments,
+    )
 
 
 def _why(name: str, found: dict[str, BrokerTool]) -> str:
     tool = found.get(name)
     if tool is None:
         return (
-            f"`{name}` is not an operation its owner may call in Ask: one of a connector an administrator "
-            "opened to Ask, within its groups"
+            f"`{name}` is not an operation its owner may call in Ask (one of a connector an administrator "
+            "opened to Ask, within its groups), nor a read an administrator granted to their automations"
         )
     return (
         f"`{name}` writes, and the organisation's policy forbids it: a recipe's writes are proposed as one "
@@ -192,5 +268,5 @@ async def reach_of_run(session: AsyncSession, run: Run, project: Project) -> dic
     if not recipe.names:
         return {}
     person = await _person(session, item.initiated_by, project.org_id)
-    found = await _reads(session, project, person.id if person is not None else None)
+    found = await _reads(session, project, person.id if person is not None else None, live_only=False)
     return {name: found[name] for name in recipe.names if await _offered(session, project, found, name)}

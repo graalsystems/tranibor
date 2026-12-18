@@ -1654,4 +1654,35 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.askSources.overrideCancel": "Annuler", // lang: fr-ok
   "admin.askSources.overrideFailed":
     "Le serveur n'a pas été ouvert. Indiquez une raison (elle est obligatoire), puis réessayez.", // lang: fr-ok
+  "admin.automationGrants.title": "Lectures accordées aux automatisations", // lang: fr-ok
+  "admin.automationGrants.intro":
+    "Un connecteur qui ne répond que sous sa propre identité n'est jamais proposé à Ask. Accordez certaines de ses opérations de lecture à des membres ou des groupes nommés, pour leurs automatisations : chaque appel est vérifié contre l'autorisation avant de partir et fait sous l'identité du connecteur, à la main comme sur un calendrier. Une écriture n'est jamais accordée. Une autorisation expire dans l'année et peut être révoquée ; chaque autorisation et chaque révocation est journalisée.", // lang: fr-ok
+  "admin.automationGrants.error": "Les autorisations n'ont pas pu être lues.", // lang: fr-ok
+  "admin.automationGrants.empty": "Aucune autorisation pour l'instant.", // lang: fr-ok
+  "admin.automationGrants.connector": "Connecteur", // lang: fr-ok
+  "admin.automationGrants.operations": "Opérations de lecture", // lang: fr-ok
+  "admin.automationGrants.who": "Membres et groupes", // lang: fr-ok
+  "admin.automationGrants.expires": "Expire le", // lang: fr-ok
+  "admin.automationGrants.state": "État", // lang: fr-ok
+  "admin.automationGrants.stateValue.live": "Active", // lang: fr-ok
+  "admin.automationGrants.stateValue.expired": "Expirée", // lang: fr-ok
+  "admin.automationGrants.stateValue.revoked": "Révoquée", // lang: fr-ok
+  "admin.automationGrants.revoke": "Révoquer", // lang: fr-ok
+  "admin.automationGrants.constrained": "{name} (arguments bornés)", // lang: fr-ok
+  "admin.automationGrants.noneGrantable":
+    "Aucun connecteur ne répond sous sa seule identité : il n'y a rien à accorder.", // lang: fr-ok
+  "admin.automationGrants.formTitle": "Accorder des lectures", // lang: fr-ok
+  "admin.automationGrants.pickConnector": "Choisir un connecteur", // lang: fr-ok
+  "admin.automationGrants.constraintFor": "Contrainte d'arguments de {name}", // lang: fr-ok
+  "admin.automationGrants.constraintHint":
+    "Schéma JSON facultatif que les arguments doivent aussi respecter (arguments : {names})", // lang: fr-ok
+  "admin.automationGrants.members":
+    "Membres (adresses, séparées par des virgules)", // lang: fr-ok
+  "admin.automationGrants.groups": "Groupes (séparés par des virgules)", // lang: fr-ok
+  "admin.automationGrants.reason": "Pourquoi", // lang: fr-ok
+  "admin.automationGrants.grant": "Accorder", // lang: fr-ok
+  "admin.automationGrants.badConstraint":
+    "La contrainte de {name} n'est pas un JSON valide.", // lang: fr-ok
+  "admin.automationGrants.failed":
+    "La modification n'a pas été enregistrée. Réessayez.", // lang: fr-ok
 };

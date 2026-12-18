@@ -1443,6 +1443,8 @@ export type PluginServer = {
     title: string;
     /** where the member finds the value */
     description?: string;
+    /** the server answers no call without it, and no organisation-level secret answers instead (ADR 0334 §10): the member's own token is then the person's identity there, and the platform calls the connector in the person's mode `member_secret` (offered to Ask, refused before it leaves for a member who has not given it, reached by a scheduled run only under a delegation) */
+    required?: boolean;
   }>;
   /** where the server may connect: hosts read from configuration fields, or fixed hosts */
   egress?: {

@@ -9,7 +9,9 @@ from pydantic import Field, model_validator
 
 from .base import Dto
 
-ReachIdentity = Literal["user_exchange", "user_consent"]
+#: How Ask calls a connector as the person: their sign-in exchanged, their own consented account, or their own
+#: token a plugin's server requires on every call (`member_secret`, ADR 0334 §10).
+ReachIdentity = Literal["user_exchange", "user_consent", "member_secret"]
 #: Why a connector cannot be opened: it answers under its own identity only (`own_identity_only`), is reached
 #: through an outpost (`outpost`) or the MCP gateway (`gateway`), or is not an MCP server (`not_mcp`).
 NotOfferable = Literal["own_identity_only", "outpost", "gateway", "not_mcp"]

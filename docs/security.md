@@ -1210,8 +1210,9 @@ work item (`apps/api/tests/test_recipe_identity.py`, `apps/api/tests/test_recipe
 
 - **The mode does not depend on who started it**: a connector bound to a need reads as its binding says; a
   connector reached by no need is called in the person's mode Ask calls it in (`user_consent`, else
-  `user_exchange`), and in its own identity, carrying the owner's member secrets (ADR 0278), only when it
-  declares no person's mode. Never under an identity the connector does not declare.
+  `user_exchange`, else `member_secret`, ADR 0334 §10), and in its own identity, carrying the owner's member
+  secrets (ADR 0278), only when it declares no person's mode, which a recipe reaches through an administrator's
+  grant (below, "Reads granted to automations"). Never under an identity the connector does not declare.
 - **Started by its owner's gesture** (`person:<email>` of a member): it calls in that mode, as the owner.
 - **Started by its schedule** (`subscriber:<email>`, or any start that names no member): it reaches only what
   needs no person, which is a call in the connector's own identity to a server that asks no member secret, or a
@@ -1396,6 +1397,51 @@ user token), beside the organisation's `secret_fields`. The rules, each with the
 
 Residual: the server receives the plaintext (it must, to use it) and a server that echoes it in a tool result puts
 it in the model's context; the platform cannot mask what a result says. A plugin author must not.
+
+#### A member's own token as the person's identity (ADR 0334 §10, S102-09)
+
+A server that marks a member field `required: true` answers no call without it, and no organisation-level secret
+answers instead: the member's own token is the person's identity there. The connector is then called in the
+person's mode `member_secret` (`ask_sources.reach_identity`): in its own identity, **for** the person, their token
+on every call (`apps/api/tests/test_member_secret_mode.py`).
+
+- **Ask may open it** like a `user_exchange` or `user_consent` connector; a member sees it among their sources,
+  `connect` until they have set every required field, with My account's address (`/account?org=…#connector-secrets`)
+  as `connect_url`.
+- **Refused before it leaves.** The broker checks the fields sent before the client is built
+  (`broker._refuse_without_the_member_token`): a call for a person who has not given every required field is the
+  tool error `member_secret_missing` (422, with `connect_url`); a call with nobody behind it (a trigger, a machine)
+  is `identity_unavailable`. Nothing reaches the server, not even under the organisation's own secrets, whatever
+  the door.
+- **A scheduled run reaches it only under a delegation.** A recipe's run its schedule started has nobody behind it:
+  the call is `identity_unavailable`, its schedule stops (`task_reads._why_a_person`). Under a valid standing
+  delegation, the delegator's own token is the one sent.
+
+### Reads granted to automations (ADR 0334 §10, S102-09)
+
+A connector that answers under its own identity only (one organisation token) is never offered to Ask. An
+organisation administrator (`tools:grant`) may grant chosen **read** operations of it to named members or groups,
+for their recipes only (`automation_grants`, `apps/api/tests/test_automation_grants.py`):
+
+- **Granted by an administrator, journaled, bounded.** `POST /orgs/{org}/automation-grants` names the connector, its
+  read operations, each with an optional argument constraint in the grammar of ADR 0128 (a JSON Schema with nothing
+  indirect, at most 8 KiB, naming only arguments the operation declares), the members (by address) and groups, an
+  expiry in the future and at most a year away (required), and why. A member is refused `403`. Audited as
+  `automation_grant.granted` and `automation_grant.revoked`; a revocation keeps the row.
+- **A write is never granted** (`write_not_grantable`): a recipe's writes are proposed as one batch its owner
+  confirms (ADR 0334 §4), and a connector in its own identity would write as nobody. A connector with a person's
+  mode is not grantable either (`not_grantable`): it is reached as the person, through Ask.
+- **Each call checked before it leaves.** A granted member's recipe may name those operations (its start is refused
+  `recipe_tools_refused` without a live grant); each call of its run is checked against the live grants that cover
+  the owner, by name or by a group they carry now (`recipe_tools.check_grant`, `automation_grants.authorize`):
+  arguments outside every grant's constraint are `grant_constraint`, a grant past its expiry `grant_expired`, a
+  revoked one, a member out of the group or no grant at all `not_granted` (403 tool errors). Nothing is sent.
+- **In the connector's own identity, by hand and on the schedule.** The grant is the standing permission ADR 0334 §3
+  asks of a scheduled run: such a call is not `identity_unavailable`. A run by hand still carries its owner's
+  optional member secrets, as any call a person started (ADR 0278).
+
+Not covered: the reads journal names the call but not the grant that allowed it; a group named in a grant is not
+checked against the identity provider when it is granted.
 
 ### Residual risks (not fixed, and why)
 

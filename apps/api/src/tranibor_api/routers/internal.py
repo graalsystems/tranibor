@@ -1840,8 +1840,11 @@ async def _read_by_the_broker(
     third-party server writes what the agent will read. A recipe's read (ADR 0334 §2, §3) is judged by
     the same rule as any step of a task's work item (`task_reads.acting_for_read`): as its owner when their
     gesture started it, only what needs no person when its schedule did, never under the connector's own
-    identity instead."""
+    identity instead. A recipe's read of a connector with no person's mode stands on an administrator's grant
+    (ADR 0334 §10): checked here against the grants before anything leaves (`grant_constraint`,
+    `grant_expired`, `not_granted`, 403), then made in the connector's own identity, whoever started it."""
     from ..services.assistant_delegations import DelegationRefused
+    from ..services.automation_grants import GrantRefused
     from ..services.broker import ArgumentsRefused, call, check_arguments, confirmed_for_a_read
     from ..services.task_reads import acting_for_read, journal_run_read
 
@@ -1850,10 +1853,16 @@ async def _read_by_the_broker(
     except ArgumentsRefused as refusal:
         raise _arguments_problem(refusal) from refusal
     arguments = confirmed_for_a_read(tool, arguments)  # ADR 0290: a read never applies a two-step write
+    granted = recipe and recipe_tools.needs_a_grant(tool)
+    if granted:
+        try:
+            await recipe_tools.check_grant(session, run, project, tool, arguments)
+        except GrantRefused as refused:
+            return refused.status, {"error": str(refused), "type": refused.code}, []
     # A step of a task's work item reads as the person under a standing delegation (S63-14), and its read
     # is a line of the reads journal (S63-16).
     try:
-        acting, task_run, need = await acting_for_read(session, run, tool, recipe=recipe)
+        acting, task_run, need = await acting_for_read(session, run, tool, recipe=recipe, granted=granted)
     except DelegationRefused as refused:
         # A recipe's run with nobody behind it is `identity_unavailable` (422, ADR 0334 §3), as the broker's.
         return refused.status, {"error": str(refused), "type": refused.code}, []

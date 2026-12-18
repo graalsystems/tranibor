@@ -311,7 +311,9 @@ def console_view(instance: OrgConnector) -> OrgConnectorServer | None:
         config_schema=dict(server.get("config_schema") or {"type": "object"}),
         secret_fields=[str(field) for field in server.get("secret_fields") or ()],
         member_secret_fields=[
-            MemberSecretFieldSpec(name=field.name, title=field.title, description=field.description)
+            MemberSecretFieldSpec(
+                name=field.name, title=field.title, description=field.description, required=field.required
+            )
             for field in member_secrets.declared(instance)
         ],
     )

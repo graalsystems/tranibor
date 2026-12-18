@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { startConnection } from "@/components/assistants/connected-accounts";
 import {
+  giveTheToken,
   sourceActionKey,
   useConversationSources,
 } from "@/components/ask/sources-chip";
@@ -29,6 +30,7 @@ export function MySources() {
 
   async function connect(source: ConversationSource) {
     setError(null);
+    if (giveTheToken(source)) return;
     try {
       await startConnection(source.connector, org as string);
     } catch (cause) {

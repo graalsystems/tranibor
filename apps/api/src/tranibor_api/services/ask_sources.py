@@ -15,8 +15,11 @@ connector's operations as `<connector>__<operation>`.
   them (S63-121, ADR 0277 amendment: `conversation_actions`).
 - A connector that declares `config.lists_per_person` is offered what its server lists for the person, within
   the operations in force (`ask_person_listing`, ADR 0285): the discovery was the administrator's view.
-- Only connectors that call as the person: `user_consent` or `user_exchange`. There is never a fallback to the
-  connector's own identity (ADR 0135).
+- Only connectors that call as the person: `user_consent` or `user_exchange`, or `member_secret`, a plugin's
+  server that answers no call without the member's own token (ADR 0334 §10: its `required` member fields, so
+  no organisation-level token answers instead). There is never a fallback to the connector's own identity
+  (ADR 0135); a connector that answers under its own identity only reaches a member's recipes through an
+  administrator's grant (`automation_grants`), never Ask.
 - Opening a connector lifts its `selected_projects` availability for Ask's discussions, as the binding lift
   of S63-89 does (`conversation_needs`): a discussion runs in a personal space no administrator selects.
 - At most `ask_source_tool_cap` tools a turn, taken round-robin across connectors, so one large server does
@@ -56,6 +59,7 @@ from ..schemas.ask_sources import (
     ReachIdentity,
 )
 from ..secret_store import SecretStoreUnavailable, get_secret_store
+from . import member_secrets
 from .ask_identity_probe import IdentityVerdict, check_identity
 from .broker import SEPARATOR, BrokerTool, tools_of_selection
 from .catalogue_rights import CatalogueAction, decide
@@ -68,6 +72,7 @@ from .egress import egress_scope
 from .identity_exchange import USER_CONSENT, USER_EXCHANGE, refresh_secret_name, supports_identity
 from .mcp_gateway import GATEWAY_TYPE, OUTPOST_TYPE
 from .mcp_probe import EgressNeeded, ProbeFailure
+from .member_secrets import MEMBER_SECRET
 from .org_connector_access import may_use
 from .platform_network import PlatformNetworkRefused, enforce_connector_call, refusal_error
 
@@ -87,13 +92,16 @@ _WHY = {
 
 def reach_identity(connector: OrgConnector) -> str | None:
     """How Ask would call `connector` as the person: `user_consent` when its consent settings are complete,
-    else `user_exchange` when it declares it with an audience, else None."""
+    else `user_exchange` when it declares it with an audience, else `member_secret` when its server requires
+    the member's own token on every call (ADR 0334 §10), else None."""
     if connector.type in (OUTPOST_TYPE, GATEWAY_TYPE):
         return None  # a person's identity never goes through an outpost or the gateway (ADR 0135)
     if consent_settings(connector) is not None:
         return USER_CONSENT
     if supports_identity(connector, USER_EXCHANGE):
         return USER_EXCHANGE
+    if member_secrets.identifies_the_person(connector):
+        return MEMBER_SECRET
     return None
 
 
@@ -722,6 +730,18 @@ async def _signed_in(session: AsyncSession, org_id: str, user_id: str) -> bool:
         return False
 
 
+async def _gave_their_token(
+    session: AsyncSession, org_id: str, user_id: str, connector: OrgConnector
+) -> bool:
+    """Whether the person has set every member secret the connector's server requires (existence only)."""
+    fields = member_secrets.required(connector)
+    names = [member_secrets.secret_name(user_id, connector.name, field) for field in fields]
+    try:
+        return set(names) <= set(await get_secret_store().meta(session, org_id, names))
+    except (SecretNotFound, SecretStoreUnavailable):
+        return False
+
+
 async def person_sources(
     session: AsyncSession, user_id: str, organisation: Organization
 ) -> ConversationSourceList:
@@ -739,7 +759,12 @@ async def person_sources(
         if tools == 0 or mode is None:
             continue
         url = connect_url(organisation.slug, connector.name)
-        if mode == USER_CONSENT:
+        if mode == MEMBER_SECRET:
+            # ADR 0334 §10: ready once the member gave every token the server requires, in My account.
+            given = await _gave_their_token(session, organisation.id, user_id, connector)
+            state = "ready" if given else "connect"
+            url = member_secrets.account_url(organisation.slug)
+        elif mode == USER_CONSENT:
             account = await consent_account_state(session, organisation.id, user_id, connector)
             state = "ready" if account == CONNECTED else "reconnect" if account == RECONNECT else "connect"
         else:

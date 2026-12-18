@@ -449,7 +449,7 @@ class ConversationSource(Dto):
     #: Where the person opens the application behind the source (ADR 0292), when there is an address.
     website_url: str | None = None
     #: How Ask calls it for this person.
-    identity: Literal["user_exchange", "user_consent"]
+    identity: Literal["user_exchange", "user_consent", "member_secret"]
     #: `ready`; `connect` (no account yet, or the sign-in no longer reaches it); `reconnect` (an account whose
     #: source's settings changed or whose grant the source ended).
     state: Literal["ready", "connect", "reconnect"]
