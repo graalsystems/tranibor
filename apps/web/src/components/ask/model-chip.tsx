@@ -11,7 +11,7 @@ import { cn } from "@/lib/cn";
 import { useMessages } from "@/lib/i18n";
 import { en } from "@/lib/i18n/en";
 
-/** The problem code of a model the discussion may not be given (ADR 0264 §3). */
+/** The problem code of a model the discussion may not be given (ADR 0327 §3). */
 export const MODEL_NOT_CHOOSABLE = "model_not_choosable";
 
 /** True when `cause` is the API refusing a model for the discussion (`422 model_not_choosable`). */
@@ -20,7 +20,7 @@ export function isModelRefusal(cause: unknown): boolean {
 }
 
 /**
- * The models a discussion may be given (S63-92, ADR 0264): with `conversation`, its own rules apply and `default`
+ * The models a discussion may be given (S63-92, ADR 0327): with `conversation`, its own rules apply and `default`
  * names what its assistant version calls; with `org` alone, what the organisation allows. Read once a minute at
  * most; a failure leaves the chip out rather than showing an error where nothing was asked.
  */
@@ -63,7 +63,7 @@ interface Choice {
 }
 
 /**
- * The model of a discussion as a compact chip in the composer (S63-92, ADR 0264), beside the effort's: the chip
+ * The model of a discussion as a compact chip in the composer (S63-92, ADR 0327), beside the effort's: the chip
  * says the model the next turn calls, a click opens the models the organisation allows with one line each, the
  * current one checked and "Default (…)" (the assistant version's) first. Hidden when there is only one model to
  * choose; on a phone it shows its icon alone. `onChange` gets null for the default. Enter on a model chooses it and never sends the message being

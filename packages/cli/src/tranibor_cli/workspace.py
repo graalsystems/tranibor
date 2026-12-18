@@ -598,7 +598,7 @@ class Workspace(App[None]):
         self.assistant = assistant
         self.conversation_id = conversation
         self.conversation: dict[str, Any] | None = None
-        #: `--model` as typed (S63-92, ADR 0264), `None` when the person did not choose: the discussions
+        #: `--model` as typed (S63-92, ADR 0327), `None` when the person did not choose: the discussions
         #: opened here carry it, and so does the first message of one opened otherwise.
         self.model = model
         #: The discussion whose next message carries `--model`: the one resumed (`--conversation`) or opened

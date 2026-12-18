@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The model of a discussion, chosen by its person among those the organisation allows (S63-92, ADR 0264).
+"""The model of a discussion, chosen by its person among those the organisation allows (S63-92, ADR 0327).
 
 What may be chosen is what an agent of the organisation may be given (`GET /orgs/{org}/models/usable`,
 ADR 0060): the catalogue's enabled entries for the usage `agent`, plus, in `open` mode, what the gateway

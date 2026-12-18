@@ -166,7 +166,7 @@ async def list_my_conversation_models(
         ),
     ] = None,
 ) -> ConversationModelList:
-    """The models a discussion may be given (S63-92, ADR 0264): those the organisation allows an agent,
+    """The models a discussion may be given (S63-92, ADR 0327): those the organisation allows an agent,
     chat models that call tools, each with a label, one line, a profile and what it can do (images, an
     effort). Every member reads it."""
     record = await mine(session, principal, conversation) if conversation else None

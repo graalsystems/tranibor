@@ -432,7 +432,7 @@ async def resolve_model(
     chosen: str | None = None,
 ) -> Any:
     """The model a response of `spec` calls, in the project `config`; `chosen` is the model a person chose
-    for a conversation (S63-92, ADR 0264), over the version's, checked by the same catalogue."""
+    for a conversation (S63-92, ADR 0327), over the version's, checked by the same catalogue."""
     from .gateway import org_gateway_url
     from .model_catalogue import load_policy
 
