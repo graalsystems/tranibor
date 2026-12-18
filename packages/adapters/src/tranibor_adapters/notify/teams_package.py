@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """The Teams application an administrator publishes so that the organisation's bot may write to its members.
 
-Teams lets a bot write to a person only once an application that carries it is installed for them. That
+Teams lets a bot write to a person only once an application that carries it is installed for them, and to a
+channel only once it is installed in the channel's team (ADR 0310): the bot declares both scopes. That
 application is a zip: a manifest naming the bot, and two icons. Everything in it is known here: the
 bot's id is the connector's `app_id`, and the links lead to the console. It holds no secret.
 """
@@ -23,7 +24,7 @@ SITE: Final = "https://graal.systems/en/docs/agentic"
 #: The schema of the manifest: the oldest that every Teams client of today reads.
 _VERSION: Final = "1.16"
 #: What Teams compares when a package is uploaded again: raise it when the manifest or the icons change.
-APP_VERSION: Final = "1.0.1"
+APP_VERSION: Final = "1.1.0"
 #: One date for every file: the same connector gives the same bytes.
 _DATE: Final = (2026, 1, 1, 0, 0, 0)
 
@@ -43,13 +44,14 @@ def manifest(app_id: str, console: str) -> dict[str, Any]:
         },
         "name": {"short": "Tranibor", "full": "Tranibor notifications"},
         "description": {
-            "short": "Tells you when something waits for you in Tranibor.",
-            "full": "The bot writes to you alone when something waits for you in Tranibor. The message holds "
-            "a link to the console, never the content. It reads no message and answers none.",
+            "short": "Tells you and your team when something waits in Tranibor.",
+            "full": "The bot writes to you alone when something waits for you in Tranibor, and, added to a "
+            "team, posts in the channels a project chose. The message holds a link to the console, never the "
+            "content. It reads no message and answers none.",
         },
         "icons": {"color": "color.png", "outline": "outline.png"},
         "accentColor": "#0B1020",
-        "bots": [{"botId": app_id, "scopes": ["personal"], "isNotificationOnly": True}],
+        "bots": [{"botId": app_id, "scopes": ["personal", "team"], "isNotificationOnly": True}],
         "validDomains": [],
     }
 
