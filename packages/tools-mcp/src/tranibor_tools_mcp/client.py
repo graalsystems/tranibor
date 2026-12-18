@@ -179,8 +179,18 @@ class InternalClient:
             body["arguments"] = arguments
         return dict(await self._request("POST", "/capability", json=body))
 
-    async def ask_human(self, text: str, options: list[str] | None = None) -> dict[str, Any]:
-        return dict(await self._request("POST", "/question", json={"text": text, "options": options or []}))
+    async def ask_human(
+        self,
+        text: str,
+        options: list[str] | None = None,
+        *,
+        recommended: str | None = None,
+        reason: str | None = None,
+    ) -> dict[str, Any]:
+        body: dict[str, Any] = {"text": text, "options": options or []}
+        if recommended is not None:
+            body |= {"recommended": recommended, "reason": reason}
+        return dict(await self._request("POST", "/question", json=body))
 
     async def fetch_tools(self) -> list[dict[str, Any]]:
         """The catalogue tools THIS run may call, in MCP format."""

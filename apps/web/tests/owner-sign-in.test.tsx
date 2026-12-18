@@ -151,19 +151,19 @@ describe("the sign-in page of a personal installation", () => {
     show({ posture: "personal", door: "loopback", methods: ["owner"] });
     expect(await screen.findByText(/it signs you in with/)).toBeTruthy();
     expect(screen.getByText("tranibor local open")).toBeTruthy();
-    expect(screen.queryByLabelText("Work e-mail")).toBeNull();
+    expect(screen.queryByLabelText("Organization")).toBeNull();
   });
 
   it("says the relay has no way in yet", async () => {
     show({ posture: "personal", door: "relay", methods: [] });
     expect(await screen.findByText(/through the relay is not available yet/)).toBeTruthy();
-    expect(screen.queryByLabelText("Work e-mail")).toBeNull();
+    expect(screen.queryByLabelText("Organization")).toBeNull();
   });
 
   it("tells a phone through the relay to pair from the computer", async () => {
     show({ posture: "personal", door: "relay", methods: ["device_pairing"] });
     expect(await screen.findByText(/Pair this phone from your computer/)).toBeTruthy();
-    expect(screen.queryByLabelText("Work e-mail")).toBeNull();
+    expect(screen.queryByLabelText("Organization")).toBeNull();
   });
 
   it("says an installation without an owner key needs one", async () => {
@@ -174,7 +174,7 @@ describe("the sign-in page of a personal installation", () => {
   it("keeps an organisation's identity provider", async () => {
     show({ posture: "organisation", door: null, methods: ["identity_provider"] });
     await waitFor(() => expect(api.authMethods).toHaveBeenCalled());
-    expect(screen.getByLabelText("Work e-mail")).toBeTruthy();
+    expect(screen.getByLabelText("Organization")).toBeTruthy();
     expect(screen.queryByText("tranibor local open")).toBeNull();
   });
 });
