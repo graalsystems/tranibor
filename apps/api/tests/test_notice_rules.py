@@ -218,6 +218,55 @@ async def test_a_destination_names_a_connector_available_to_the_project(
     assert again.status_code == 200, "the rest of the settings is not held hostage"
 
 
+CHANNEL = "19:a1b2c3d4e5f60718293a4b5c6d7e8f90@thread.tacv2"
+CHANNEL_LINK = (
+    "https://teams.microsoft.com/l/channel/19%3aa1b2c3d4e5f60718293a4b5c6d7e8f90%40thread.tacv2/General"
+    "?groupId=0f0f0f0f-1111-2222-3333-444444444444"
+)
+
+
+async def test_the_organisation_s_teams_bot_posts_to_the_channel_a_project_pasted(
+    client: AsyncClient, project: dict[str, Any], tool: list[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR 0310: the bot that tells members in person is also a destination, and a channel's link names it."""
+    monkeypatch.setenv("CONNECTOR_ADR_0310_TEAMS_SECRET", "made-up-bot-secret")  # gitleaks:allow
+    from tranibor_api.db.models import OrgConnector
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        session.add(
+            OrgConnector(
+                org_id=project["org_id"],
+                name="teams",
+                kind="chat",
+                type="teams",
+                config={
+                    "app_id": "11111111-2222-3333-4444-555555555555",
+                    "tenant_id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+                },
+                secret_refs={"client_secret": "env:CONNECTOR_ADR_0310_TEAMS_SECRET"},
+            )
+        )
+    options = (await client.get(f"/api/v1/projects/{project['id']}/notice-options")).json()
+    (bot,) = [c for c in options["connectors"] if c["connector"] == "teams"]
+    assert (bot["connector_type"], bot["label"]) == ("chat/teams", "Microsoft Teams")
+    assert bot["target_schema"]["required"] == ["channel"]
+
+    rules = [{"events": ["*"], "to": ["channel"]}]
+    wrong = {"name": "channel", "connector": "teams", "target": {"channel": "#general"}}
+    refused = await _save(client, project, destinations=[wrong], rules=rules)
+    assert refused.status_code == 422, "a Slack-like name is no Teams channel"
+    pasted = {"name": "channel", "connector": "teams", "target": {"channel": CHANNEL_LINK}}
+    saved = await _save(client, project, destinations=[pasted], rules=rules)
+    assert saved.status_code == 200, saved.text
+
+    assert await _tell(project, notice_events.DECISION_NEEDED)
+    await _deliver()
+    assert [(kind, address) for kind, address, _ in tool] == [("chat/teams", CHANNEL)], await _history(
+        client, project
+    )
+
+
 @pytest.mark.parametrize(
     ("notify", "why"),
     [

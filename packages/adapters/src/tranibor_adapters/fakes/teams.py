@@ -52,13 +52,13 @@ class FakeTeamsWebhook:
 class FakeTeamsBot:
     """The Bot Framework's token endpoint and Teams' conversations, as `TeamsBotNotifier` calls them.
 
-    Scriptable: `not_installed` holds the object ids Teams refuses (403); `client_secret`, when set, is the
-    one accepted."""
+    Scriptable: `not_installed` holds the object ids (403) and the channel ids (404) Teams refuses;
+    `client_secret`, when set, is the one accepted. `sent` holds (object id or channel id, activity)."""
 
     def __init__(self, *, client_secret: str | None = None) -> None:
         self.client_secret = client_secret
         self.not_installed: set[str] = set()
-        #: (Entra object id, activity) of every message delivered, in order.
+        #: (Entra object id or channel id, activity) of every message delivered, in order.
         self.sent: list[tuple[str, dict[str, Any]]] = []
         self.requests: list[httpx.Request] = []
 
@@ -75,6 +75,13 @@ class FakeTeamsBot:
         if request.headers.get("Authorization") != "Bearer fake-bot-token":
             return httpx.Response(401, json={"error": {"code": "Unauthorized", "message": "no"}})
         body = json.loads(request.content)
+        if path.endswith("/v3/conversations") and body.get("isGroup"):
+            channel = body["channelData"]["channel"]["id"]
+            if channel in self.not_installed:
+                refusal = {"code": "NotFound", "message": "The bot is not part of the conversation roster"}
+                return httpx.Response(404, json={"error": refusal})
+            self.sent.append((channel, body["activity"]))
+            return httpx.Response(201, json={"id": f"{channel};messageid=1", "activityId": "1"})
         if path.endswith("/v3/conversations"):
             person = body["members"][0]["id"]
             if person in self.not_installed:

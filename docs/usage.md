@@ -4754,7 +4754,11 @@ human decision, a square for the platform, a pill for a past release train — a
 is doing: in progress (turquoise, pulsing), waiting for a person (pulsing slowly), sent back (amber),
 done (green), failed (red). A review that asks for changes, a test run that fails, a rejection draw
 an amber arc and count their rounds ("approved in round 2"); a detour — addressing a review, fixing
-the CI — hangs under the step that sends there. **Live** follows the work item as it moves;
+the CI — hangs under the step that sends there. A box says how many tests ran ("✓ 39 tests pass")
+only under a step that changed code (`diff_files` above 0) or whose role is to test (`verify`, `test`,
+`verify_prod`, `qa`): the runner runs the repository's checks after every step, and under a triage
+that wrote nothing that count was the branch's tests, not the step's (#3242). The step's panel still
+lists every fact measured. **Live** follows the work item as it moves;
 **Replay** plays its life back event by event at 0.5×, 1× or 2×, and a stage at the bottom jumps
 there. Clicking a step opens its panel: one tab per attempt, what the agent did (gates, access with
 refusals first, files changed), its log — live while it runs — and, for a person still awaited, the
