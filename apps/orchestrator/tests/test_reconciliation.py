@@ -164,6 +164,44 @@ async def test_a_ticket_held_by_the_platform_is_discovered(setup: Fixture) -> No
         assert row.temporal_wf_id, "the platform ticket carries its workflow identifier"
 
 
+async def test_a_ticket_filed_without_starting_waits_for_a_person(setup: Fixture) -> None:
+    """Filed with `start: false`, a ticket waits for someone to start it (ADR 0201 §7). On 2026-12-16 the
+    catch-up started 35 of them at its next pass, two agents included: it could not tell a ticket held on
+    purpose from one nobody saw."""
+    from sqlalchemy import select
+    from tranibor_adapters.tracker.internal import InternalTracker
+    from tranibor_api.db.models import Project, WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.rbac import SYSTEM
+    from tranibor_api.schemas.tickets import WorkItemCreate
+    from tranibor_api.services.tickets import create_work_item, start_work_item
+
+    setup.adapters.tracker = InternalTracker()
+    async with session_scope() as session:
+        project = await session.get(Project, setup.project_id)
+        assert project is not None
+        held = (
+            await create_work_item(
+                session, SYSTEM, project, WorkItemCreate(title="After the rest", start=False)
+            )
+        ).tracker_key
+    clear_fake_signals()
+
+    result = await tracker_activities.reconcile_tracker({"project_slug": setup.project_slug})
+
+    assert held not in result["started"], result
+    async with session_scope() as session:
+        item = (await session.execute(select(WorkItem).where(WorkItem.tracker_key == held))).scalar_one()
+        assert item.temporal_wf_id is None
+        project = await session.get(Project, setup.project_id)
+        assert project is not None
+        await start_work_item(project, item)
+    # Started since, it is caught up again as any other: its interpreter may have been lost on the way.
+    clear_fake_signals()
+    again = await tracker_activities.reconcile_tracker({"project_slug": setup.project_slug})
+    assert held in again["started"], again
+
+
 async def test_the_internal_key_follows_the_project_and_does_not_repeat(setup: Fixture) -> None:
     """The returned key was the ticket TITLE: unreadable on a board, and colliding
     with `(project_id, tracker_key)` as soon as two findings looked alike."""

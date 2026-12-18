@@ -80,6 +80,11 @@ export function skillFields(inputs: InputsSchema | null | undefined): SkillField
   return [...fields.filter((f) => f.required), ...fields.filter((f) => !f.required)];
 }
 
+/** The fields a published workflow takes; none while it is not read. */
+export function workflowInputs(definition: Pick<WorkflowDef, "json"> | undefined): SkillField[] {
+  return skillFields(((definition?.json ?? {}) as WorkflowJson).metadata?.inputs);
+}
+
 /** What the door serves of one workflow of a project: the skill id is `<project slug>/<a2a.skill>`. */
 export function exposureOf(projectSlug: string, definition: Pick<WorkflowDef, "name" | "json">): Exposure {
   const json = (definition.json ?? {}) as WorkflowJson;

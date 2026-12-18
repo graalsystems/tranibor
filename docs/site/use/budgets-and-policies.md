@@ -57,7 +57,7 @@ stopped on budget is **never retried on its own**: a retry would mint a fresh ke
 ## Change a project's policy
 
 1. Open the project's **Settings › Guardrails**.
-2. Open **Policy**. Its summary line says the current budget and release trains.
+2. Open **Policy**. Its summary line says the current budget.
 3. Edit the YAML, then press **Save the policy**. The server validates it; an error names the field.
 
 Here is a policy for `billing-api`:
@@ -90,7 +90,7 @@ sandbox:
   network:
     allow_domains: [github.com, pypi.org, files.pythonhosted.org]
     deny_by_default: true
-delivery:            # the software-delivery plugin's section: diff bounds, merge rule, release trains
+delivery:            # the software-delivery plugin's section: diff bounds, merge rule
   scope:
     max_diff_files: 60
     max_diff_lines: 3000
@@ -111,14 +111,58 @@ What each part does:
 | `scope.auto_grant_max_files` | How many extra files an agent may add to its scope without asking a person |
 | `sandbox.deny_commands` | Commands a run may not execute |
 | `sandbox.network` | The hosts a run may reach; everything else is closed |
+| `delivery.scope.max_diff_files`, `max_diff_lines` | How large one work item's whole change may be, by size if you want (see below) |
+| `delivery.scope.diff_exclude` | The generated files that change's size does not count |
+
+A file an agent asks for joins the work item's allowed paths once it is granted, whether under
+`scope.auto_grant_max_files` or by a person who approves the scope change: the run that asked may write it
+for the rest of its work, and every later run of the work item may too. Rejecting the request changes
+nothing, and a path under `scope.deny_paths` is never granted, whoever approves. An agent that asks again
+before anyone answered adds its paths to the same request.
 
 Three presets are a good starting point: `solo`, `team` and `regulated`. A template ships its own.
+
+### How large a change may be
+
+`diff_size_max` holds a work item's whole change, counted from the default branch, to
+`delivery.scope.max_diff_files` files and `max_diff_lines` lines (added and removed). Each is one
+number for every size, or one number per size, like `budgets.ticket_usd`:
+
+```yaml
+delivery:
+  scope:
+    max_diff_files: 60
+    max_diff_lines: { S: 800, M: 1500, L: 4000, XL: 8000 }
+    diff_exclude: ["**/*.lock", "**/package-lock.json", "gen/**"]
+```
+
+- **The size picks the number.** A work item without a size, or of a size the table leaves out, takes
+  `M`, and without `M` the platform's bound (60 files, 3000 lines): the same rule as a budget.
+- **Generated files are not counted**, in files or in lines. Without `diff_exclude` these are left
+  out: `**/*.lock`, `**/uv.lock`, `**/package-lock.json`, `**/pnpm-lock.yaml`, `**/yarn.lock`,
+  `**/poetry.lock`, `**/Cargo.lock`, `**/go.sum`. Write `diff_exclude: []` to count every file. The
+  verdict says what it left out: `2 files ≤ 60 / 2980 lines ≤ 4000 for size L (the policy's bound);
+  202 lines of 1 generated file not counted: uv.lock`.
+- **The agent is told.** The task of a step that changes the repository says the bound for the work
+  item's size and the files not counted, under *Size of the change*.
+- **A number written in the workflow wins.** A declaration such as
+  `{ name: diff_size_max, params: { files: 10, lines: 300 } }` holds that step to its own numbers,
+  whatever the policy says: a hotfix workflow stays small, an audit step (`files: 0`) changes nothing.
+  The verdict then names both: `3180 lines changed > 3000 for size L (the workflow's declaration; the
+  policy says 60 files / 4000 lines)`. To let the policy decide, write the guarantee without numbers
+  (`diff_size_max`). The `dev-feature`, `advanced` and `default-simple` workflows, and the
+  software-delivery templates, are written that way; a project copied from one of them before this
+  change still carries the numbers, and keeps them until you remove them. A declaration may also write
+  a number per size: `params: { lines: { S: 300, L: 1500 } }`.
+
+An organisation's ceiling caps each size of a table: `max_diff_lines: 2000` in the ceiling brings
+`{ S: 800, L: 4000 }` down to `{ S: 800, L: 2000 }`.
 
 ### What a policy does not do
 
 A policy does not name who approves. The keys `approvals` and `review.require_human_for_risk` are
 accepted but nobody applies them. To make a person approve or review, put a human step in the
-**workflow** (see [Workflows](workflows.md)), or an approval on the release train's environment.
+**workflow** (see [Workflows](workflows.md)), or an action with an `approval`.
 
 ## Give one work item its own budget
 

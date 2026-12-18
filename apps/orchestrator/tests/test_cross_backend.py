@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import pytest
 from tranibor_orchestrator.activities import stage as stage_activities
 
 from .conftest import Fixture
+from .kits.cross_backend import implemented_by, set_cross_backend, stage_plan
 from .test_backend_toggle_enforced import _switch
 
 pytestmark = pytest.mark.asyncio
@@ -23,55 +22,11 @@ async def _every_backend_enabled(setup: Fixture) -> None:
         await _switch(name, enabled=True)
 
 
-async def _set_cross_backend(project_id: str, value: bool) -> None:
-    from tranibor_api.db.session import session_scope
-    from tranibor_api.services import active_policy, policy_model
-
-    async with session_scope() as session:
-        row = await active_policy(session, project_id)
-        assert row is not None
-        model = policy_model(row)
-        model.review.cross_backend = value
-        row.json_doc = model.model_dump(mode="json", exclude_none=True)
-
-
-async def _implemented_by(setup: Fixture, backend: str) -> None:
-    from tranibor_api.db.models import Run
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope() as session:
-        session.add(
-            Run(
-                work_item_id=setup.work_item_id,
-                project_id=setup.project_id,
-                stage_role="implement",
-                attempt=1,
-                backend=backend,
-                status="succeeded",
-            )
-        )
-
-
-def _plan(setup: Fixture, role: str, backend: str | None = None) -> dict[str, Any]:
-    return {
-        "project_id": setup.project_id,
-        "work_item_id": setup.work_item_id,
-        "transition_id": f"t-{role}",
-        "role": role,
-        "from_state": "in_progress",
-        "to_state": "verifying",
-        "actor": "checker",
-        "attempt": 1,
-        "backend": backend,
-        "model_request": "profile:by_size",
-    }
-
-
 async def test_the_reviewer_is_not_the_implementer(setup: Fixture) -> None:
-    await _set_cross_backend(setup.project_id, True)
-    await _implemented_by(setup, "codex")
+    await set_cross_backend(setup.project_id, True)
+    await implemented_by(setup, "codex")
 
-    prepared = await stage_activities.prepare_stage(_plan(setup, "review", backend="codex"))
+    prepared = await stage_activities.prepare_stage(stage_plan(setup, "review", backend="codex"))
 
     backend = prepared["stage_input"]["agent"]["backend"]
     assert backend != "codex", "the policy requires another reviewer"
@@ -79,29 +34,29 @@ async def test_the_reviewer_is_not_the_implementer(setup: Fixture) -> None:
 
 
 async def test_without_the_policy_the_requested_backend_is_respected(setup: Fixture) -> None:
-    await _set_cross_backend(setup.project_id, False)
-    await _implemented_by(setup, "codex")
+    await set_cross_backend(setup.project_id, False)
+    await implemented_by(setup, "codex")
 
-    prepared = await stage_activities.prepare_stage(_plan(setup, "review", backend="codex"))
+    prepared = await stage_activities.prepare_stage(stage_plan(setup, "review", backend="codex"))
 
     assert prepared["stage_input"]["agent"]["backend"] == "codex"
 
 
 async def test_a_reviewer_already_different_is_not_changed(setup: Fixture) -> None:
-    await _set_cross_backend(setup.project_id, True)
-    await _implemented_by(setup, "codex")
+    await set_cross_backend(setup.project_id, True)
+    await implemented_by(setup, "codex")
 
-    prepared = await stage_activities.prepare_stage(_plan(setup, "review", backend="goose"))
+    prepared = await stage_activities.prepare_stage(stage_plan(setup, "review", backend="goose"))
 
     assert prepared["stage_input"]["agent"]["backend"] == "goose"
 
 
 async def test_the_other_roles_are_not_touched(setup: Fixture) -> None:
     """Only the review is crossed: the implementation keeps the project's backend."""
-    await _set_cross_backend(setup.project_id, True)
-    await _implemented_by(setup, "codex")
+    await set_cross_backend(setup.project_id, True)
+    await implemented_by(setup, "codex")
 
-    prepared = await stage_activities.prepare_stage(_plan(setup, "implement", backend="codex"))
+    prepared = await stage_activities.prepare_stage(stage_plan(setup, "implement", backend="codex"))
 
     assert prepared["stage_input"]["agent"]["backend"] == "codex"
 
@@ -111,8 +66,8 @@ async def test_a_single_allowed_backend_degrades_without_blocking(setup: Fixture
     from tranibor_api.db.models import Project
     from tranibor_api.db.session import session_scope
 
-    await _set_cross_backend(setup.project_id, True)
-    await _implemented_by(setup, "codex")
+    await set_cross_backend(setup.project_id, True)
+    await implemented_by(setup, "codex")
     async with session_scope() as session:
         project = await session.get(Project, setup.project_id)
         assert project is not None
@@ -120,7 +75,7 @@ async def test_a_single_allowed_backend_degrades_without_blocking(setup: Fixture
         config["agent"] = {"default_backend": "codex", "allowed_backends": ["codex"]}
         project.config = config
 
-    prepared = await stage_activities.prepare_stage(_plan(setup, "review", backend="codex"))
+    prepared = await stage_activities.prepare_stage(stage_plan(setup, "review", backend="codex"))
 
     assert prepared["stage_input"]["agent"]["backend"] == "codex"
     assert prepared["run_id"], "the work item moves on despite the degraded review"

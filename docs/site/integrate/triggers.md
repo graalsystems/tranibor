@@ -28,8 +28,29 @@ nothing afterwards: to follow the work, use [A2A](a2a.md) or the [REST API](rest
 
 ## 1. Declare the trigger
 
-Open the project, then **Settings › Connections**, card **Triggers**. In *Triggers (JSON)*, declare
-it, then **Save**:
+Open the project, then **Settings › Connections**, card **Triggers**, and choose **Add a trigger**.
+
+If you have a message the sender really sends, paste it under *Start from an example*: every field
+below then offers its values, and the title is shown as a call would render it. The example stays in
+the page; it is never saved. Fill the form, then **Save the trigger**:
+
+| Field | What it does | In this example |
+| --- | --- | --- |
+| *Name* | the trigger's name, in its URL: lower-case letters, digits and `-`; it cannot be changed afterwards | `error-alert` |
+| *Workflow to start* | the workflow to open it in; otherwise the project's routing chooses, then its default | `ship-a-change` |
+| *Called by* | another tool through a URL, or a chat connector of the organisation (shown when there is one) | another tool |
+| *Work item title* | the title; `{/pointer}` is replaced by the value at that place of the message | `Fix: {/title}` |
+| *Description* | the same, for the work item's description | `Seen in {/culprit}. Details: {/url}` |
+| *One work item per…* | where the sender's own id is: while a work item opened with that id is open, another call with it opens nothing | `/id` |
+| *Labels* | labels, with the same placeholders; `trigger:<name>` is always added first | `bug`, `{/level}` |
+| *Work item fields* | which field takes which value; it keeps its JSON type and is checked by the workflow's `metadata.inputs`; a missing value is left out. The form says which required fields are not filled | `ticket` from `/issue_key`, `priority` from `/priority` |
+| *Conditions* | the call opens something only when every condition holds | `/level` is one of `error`, `fatal` |
+| *Security and person in charge* | a token or a signature, see [Signed calls](#signed-calls); the member each work item is offered to | a token |
+
+A place in the message is a JSON pointer: `/issue/id` is the `id` inside `issue`.
+
+The trigger is part of the project's configuration, under `triggers`. The same one, written through
+the API:
 
 ```json
 [
@@ -46,24 +67,12 @@ it, then **Save**:
 ]
 ```
 
-| Key | What it does |
-| --- | --- |
-| `name` | the trigger's name, in its URL: lower-case letters, digits and `-` |
-| `title` | the work item's title; `{/pointer}` is replaced by the value at that JSON pointer of the payload |
-| `body` | the work item's description, with the same placeholders |
-| `key` | a JSON pointer to the sender's own id: while a work item opened with that id is open, another call with it opens nothing |
-| `labels` | labels, with placeholders; `trigger:<name>` is always added first |
-| `fields` | `field: pointer`: the work item's fields, which keep the value's JSON type and are checked by the workflow's `metadata.inputs`; a missing value is left out |
-| `workflow` | the workflow to open it in; without it, the project's routing chooses, then its default |
-| `when` | `pointer: value` or `pointer: [values]`: the call opens something only when every condition holds |
-| `auth` | `token` (the default) or `signature`, see [Signed calls](#signed-calls) |
-
 A placeholder whose value is missing renders as nothing; a number or an object renders as JSON.
 
 ## 2. Mint its token
 
-On the trigger's line, choose **Mint the token**. The token (it starts with `chtrg_`) is shown once:
-*Shown once: copy it now. The previous token no longer works.* Minting again replaces it.
+On the trigger's line, choose **Create the token**. The token (it starts with `chtrg_`) is shown once:
+*Shown once: copy it now. The previous token no longer works.* **Replace the token** mints another.
 
 The line also shows the URL to call:
 
@@ -92,8 +101,8 @@ curl -s -X POST "https://tranibor.example.com/api/v1/webhooks/triggers/acme/bill
 }'
 ```
 
-You can also fire it from the console, with **Fire** under *Fire by hand with a payload*: the same
-mapping applies.
+You can also fire it from the console, under *Try it*: one field per value the trigger reads, or a whole
+message pasted, then **Fire**. The same mapping applies, and a real work item opens.
 
 **What you should see:** HTTP `202`, and the work item's id:
 
@@ -136,7 +145,7 @@ A delivery sent twice (the same `Idempotency-Key` header, or without one the sam
 
 ## Signed calls
 
-With `"auth": "signature"`, the trigger takes no bearer token: each call carries
+With *A signature of the message* (`"auth": "signature"`), the trigger takes no bearer token: each call carries
 `X-Tranibor-Signature: sha256=<HMAC-SHA256 of the body>`, in hex or base64, computed with the trigger's
 **signing secret** (it starts with `chsig_`), shown once with the token when you mint it. Use it for
 senders that sign their webhooks, such as many monitoring and ticketing tools.
@@ -144,8 +153,8 @@ senders that sign their webhooks, such as many monitoring and ticketing tools.
 ## Other ways work starts
 
 - **From your tracker:** an issue labelled `agent-ready` starts in Tranibor; *start rules* start other
-  items, for instance a Jira bug of a given type or an issue carrying two labels. They are edited as
-  JSON in the same **Triggers** card, under *Tracker start rules (JSON)*
+  items, for instance a Jira bug of a given type or an issue carrying two labels. They are edited
+  in the card below, **Automatic start from the tracker**
   ([usage reference](../../usage.md#tracker-items-that-start-without-agent-ready)).
 - **On a schedule:** a project can open a work item on a cron schedule, for a weekly dependency
   update or a nightly check ([usage reference](../../usage.md#work-items-on-a-schedule)).

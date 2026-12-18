@@ -1,0 +1,14 @@
+{
+  "name": "extends-relative-without-loader",
+  "description": "A relative extends needs a file reader (CLI only)",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "extends": "./base.json"
+      }
+    }
+  ]
+}

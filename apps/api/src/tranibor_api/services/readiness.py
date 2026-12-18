@@ -23,6 +23,7 @@ import httpx
 import yaml
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_adapters.project_repository import with_project_repository
 from tranibor_adapters.storage import ObjectStoreError
 from tranibor_contracts import ARTIFACT_TYPES, ProjectConfig
 from tranibor_core import ModelResolutionError, backend_enabled, checksum, parse_workflow
@@ -44,7 +45,6 @@ from ..db.models import (
     WorkItem,
 )
 from ..errors import ApiError
-from ..extensions import project_figures
 from ..object_store import object_store
 from ..schemas.readiness import ProjectReadiness, ReadinessFix, ReadinessItem, ReadinessSummary
 from . import github_app
@@ -183,9 +183,7 @@ class Facts:
     ticket_budget_set: bool = False
     daily_budget_set: bool = False
     has_owner: bool = False
-    has_release_captain: bool = False
     unknown_groups: tuple[str, ...] = ()
-    has_release_train: bool = False
     #: findings or memory reviews announce themselves to the notification channel
     announces: bool = False
     work_items: int = 0
@@ -216,6 +214,10 @@ class Facts:
     #: `connector/operation` of each operation this project can reach that a change of its definition closed
     #: and that waits for a person (ADR 0254 §5), sorted
     drifted_operations: tuple[str, ...] = ()
+    #: (effect, workflow) of each governed effect an active workflow's transition asks for, sorted
+    workflow_effects: tuple[tuple[str, str], ...] = ()
+    #: (profile, connector) of each plugin server this project can reach, by what it implements, sorted
+    profile_connectors: tuple[tuple[str, str], ...] = ()
     now: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
@@ -559,19 +561,6 @@ def item_people(f: Facts) -> list[ReadinessItem]:
             ReadinessFix(href=members, by="org_admin"),
         )
     ]
-    if f.has_release_train:
-        items.append(
-            _item(
-                "people-release-captain",
-                "people",
-                "An approver",
-                "done" if f.has_release_captain else "todo",
-                "an approver is a member."
-                if f.has_release_captain
-                else "the workflows run a release train and nobody holds the approver role.",
-                ReadinessFix(href=members, by="project_owner"),
-            )
-        )
     for group in f.unknown_groups:
         items.append(
             _item(
@@ -590,22 +579,26 @@ def item_people(f: Facts) -> list[ReadinessItem]:
 def item_notifications(f: Facts) -> list[ReadinessItem]:
     title = "Notifications reach someone"
     fix = _fix(f.slug, "notifications")
-    if not f.has_release_train and not f.announces:
+    if not f.announces:
         return [
             _item("notifications", "notifications", title, "not_needed", "nothing announces itself.", fix)
         ]
-    strong = f.has_release_train
+    if f.config.notify.destinations:
+        told = ", ".join(d.name for d in f.config.notify.destinations)
+        if not f.config.notify.rules:
+            silent = f"destinations {told}, but no rule sends them anything."
+            return [_item("notifications", "notifications", title, "todo", silent, fix)]
+        return [_item("notifications", "notifications", title, "done", f"Announcements go to {told}.", fix)]
     notify = f.connectors.get("notify")
     channel = f.config.notify.slack_channel
-    state_if_missing = "todo" if strong else "check"
-    what = "the release train announces and asks" if strong else "findings and memory reviews announce"
+    what = "findings and memory reviews announce"
     if notify is None:
         return [
             _item(
                 "notifications",
                 "notifications",
                 title,
-                state_if_missing,
+                "check",
                 f"{what}, but the project has no notify connector: the default channel is unconfigured.",
                 fix,
             )
@@ -620,7 +613,7 @@ def item_notifications(f: Facts) -> list[ReadinessItem]:
                 "notifications",
                 "notifications",
                 title,
-                state_if_missing,
+                "check",
                 "the notify connector failed its last test.",
                 fix,
             )
@@ -631,7 +624,7 @@ def item_notifications(f: Facts) -> list[ReadinessItem]:
                 "notifications",
                 "notifications",
                 title,
-                state_if_missing,
+                "check",
                 f"{what}, but no Slack channel or e-mail is set.",
                 fix,
             )
@@ -1010,7 +1003,8 @@ async def _github_owners(
     for kind, connector in connectors.items():
         if not github_app.served_by_the_app(kind, connector.type) or connector.config.get("api_url"):
             continue
-        owner = github_app.owner_of(github_app.repo_of(kind, connector.type, connector.config))
+        used = with_project_repository(kind, connector.type, connector.config, project.config)
+        owner = github_app.owner_of(github_app.repo_of(kind, connector.type, used))
         if owner is None:
             continue
         claimed = await github_app.claimed_installation_for(session, project.org_id, owner) is not None
@@ -1344,6 +1338,37 @@ async def _direct_mcp_connectors(session: AsyncSession, project: Project) -> tup
     )
 
 
+def _workflow_effects(workflows: list[Any]) -> tuple[tuple[str, str], ...]:
+    """What the active workflows' actions do, by effect: an extension's readiness item asks for what one
+    of its effects needs (a deployment needs a GitOps provider)."""
+    found = {
+        (effect.effect, workflow.metadata.name)
+        for workflow in workflows
+        for transition in workflow.transitions
+        if transition.action
+        for effect in transition.action.effects
+    }
+    return tuple(sorted(found))
+
+
+async def _profile_connectors(session: AsyncSession, project: Project) -> tuple[tuple[str, str], ...]:
+    """The plugin servers this project can reach, availability as the broker reads it, by profile."""
+    rows = (
+        (await session.execute(select(OrgConnector).where(OrgConnector.org_id == project.org_id)))
+        .scalars()
+        .all()
+    )
+    enabled = await enabled_ids(session, project)
+    return tuple(
+        sorted(
+            (str(profile), row.name)
+            for row in rows
+            if row.availability != SELECTED_PROJECTS or row.id in enabled
+            for profile in (row.plugin_server or {}).get("implements") or []
+        )
+    )
+
+
 async def _drifted_operations(session: AsyncSession, project: Project) -> tuple[str, ...]:
     """The operations a drift closed (a held definition) on the organisation's connectors this project can
     reach, availability as the broker reads it. The held definition is filtered in Python: the JSON column
@@ -1426,6 +1451,8 @@ async def load_facts(session: AsyncSession, project: Project, org_slug: str) -> 
         webhook_reach=await _webhook_reach(),
         direct_mcp_connectors=await _direct_mcp_connectors(session, project),
         drifted_operations=await _drifted_operations(session, project),
+        workflow_effects=_workflow_effects(workflows),
+        profile_connectors=await _profile_connectors(session, project),
         file_outputs=file_outputs,
         object_store=await probe_object_store() if file_outputs else None,
         runtime=runtime_fact(connectors, policy),
@@ -1453,13 +1480,7 @@ async def load_facts(session: AsyncSession, project: Project, org_slug: str) -> 
         ticket_budget_set=bool(policy.budgets.ticket_usd),
         daily_budget_set=policy.budgets.daily_project_usd is not None,
         has_owner="project_owner" in memberships,
-        # Either spelling of the role (ADR 0181 C1).
-        has_release_captain="approver" in set(memberships),
         unknown_groups=tuple(unknown_groups),
-        # The `software-delivery` plugin's figure (ADR 0181 round D): `False` without its extension.
-        has_release_train=bool(
-            (await project_figures(session, project, "Project")).get("has_release_train", False)
-        ),
         announces=bool(policy.findings.notify_severities) or policy.memory.enabled,
         work_items=(
             await session.execute(

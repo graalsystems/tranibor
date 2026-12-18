@@ -3,7 +3,8 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Awaitable, Callable
+import json
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager, suppress
 from typing import Any
 
@@ -156,8 +157,15 @@ _RELEASABLE = "choregos.releasable"
 #: The transaction-local settings the session's next transaction starts with (`release_connection`).
 _RESUME = "choregos.resume_settings"
 #: The settings `release_connection` carries to the next transaction: the RLS scope, the user it names,
-#: the outpost it names (ADR 0148 §6) and the door it is (`mark_the_door`).
-_CARRIED = ("app.current_orgs", "app.current_user", "app.current_outpost", "app.current_door")
+#: the outpost it names (ADR 0148 §6), the door it is (`mark_the_door`) and the subjects a reader of shared
+#: artifacts said it is (`name_the_subjects`, ADR 0295 §8).
+_CARRIED = (
+    "app.current_orgs",
+    "app.current_user",
+    "app.current_outpost",
+    "app.current_door",
+    "app.current_subjects",
+)
 
 
 def allow_release_during_calls(session: AsyncSession) -> None:
@@ -330,6 +338,22 @@ async def name_the_user(session: AsyncSession, user_id: str | None) -> None:
     if get_settings().is_sqlite:
         return
     await session.execute(text("SELECT set_config('app.current_user', :u, true)"), {"u": user_id or ""})
+
+
+async def name_the_subjects(session: AsyncSession, subjects: Sequence[str]) -> None:
+    """Set `app.current_subjects` for the RLS of a person's shared artifacts (ADR 0295 §7 and §8): the
+    subjects a grant may name that the session's person holds, each as `<org id>:<type>:<subject>`
+    (`services.artifact_access.subject_keys`). Transaction-local, like the scope and the user.
+
+    A JSON array, since a group's name may hold any character. The database trusts it as it trusts
+    `app.current_user`: the API states who is speaking, the policies decide what that person reads. A
+    session that never calls this reads no grant but those of its own heads."""
+    if get_settings().is_sqlite:
+        return
+    await session.execute(
+        text("SELECT set_config('app.current_subjects', :s, true)"),
+        {"s": json.dumps(sorted(set(subjects)))},
+    )
 
 
 async def name_the_outpost(session: AsyncSession, outpost_id: str | None) -> None:

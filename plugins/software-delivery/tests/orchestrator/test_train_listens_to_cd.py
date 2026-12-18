@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """The train listens to Argo CD during the departure (#280, S22-18).
 
-The `/webhooks/argocd` webhook signals `deploy_event` to the environment's train. Until now the train
-filed the event and never read it: an application announced as degraded during a 20-minute soak
-waited for the step's next poll. Here, the step is held open (its observation does not hand control
-back): only the event can make the departure roll back.
+Until S58-30c, the `/webhooks/argocd` webhook signalled `deploy_event` to the environment's train.
+The train first filed the event and never read it: an application announced as degraded during a
+20-minute soak waited for the step's next poll. Here, the step is held open (its observation does
+not hand control back): only the event can make the departure roll back.
 """
 
 from __future__ import annotations
@@ -16,9 +16,9 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
-from tranibor_testkit.orchestrator import Fixture, recording_history
+from tranibor_testkit.orchestrator import Fixture, project_notices, recording_history
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("train_policy")]
 
 HISTORIES = pathlib.Path(__file__).resolve().parents[4] / "tests" / "replay" / "histories"
 
@@ -66,7 +66,7 @@ def holds(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
 
 
 def _argocd(type_: str, *, env: str = "prod", app: str = "billing-api", n: int = 1) -> dict[str, Any]:
-    """What `/webhooks/argocd` signals to the train (a serialised `InboundEvent`)."""
+    """What `/webhooks/argocd` signalled to the train (a serialised `InboundEvent`)."""
     return {
         "type": type_,
         "source": "argocd",
@@ -135,7 +135,7 @@ async def test_a_degradation_announced_during_the_soak_rolls_back_without_waitin
     assert release.status == "rolled_back"
     assert release.verdict == {"go": False, "reason": "Argo CD reported billing-api degraded"}
     assert "billing-api" in setup.adapters.cd.aborted, "the rollback cancelled the rollout"
-    titles = [message.title for _, message in setup.adapters.notify.sent]
+    titles = [notice.payload["title"] for notice in await project_notices(setup.project_id)]
     assert not any(t.startswith("Approval requested") for t in titles), "the departure stopped at the soak"
 
     # The history replays against the current code, and is archived for those to come.

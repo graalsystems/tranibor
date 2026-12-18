@@ -113,7 +113,7 @@ agent pod is scheduled beside it. The `cluster-proof` CI job runs both, on kind 
 
 ```bash
 helm upgrade --install tranibor oci://ghcr.io/graalsystems/charts/tranibor \
-  --version 0.31.12 --namespace tranibor --create-namespace \
+  --version 0.33.0 --namespace tranibor --create-namespace \
   -f my-values.yaml
 ```
 
@@ -427,6 +427,14 @@ What the cache did is measured, per assistant: `tranibor_assistant_prompt_tokens
 (`kind` is `fresh`, `cache_read` or `cache_write`; the three add up to the prompt tokens booked in the cost
 ledger), the "Assistant prompt tokens" panels of the costs dashboard, and one `conversation.prompt_cache` log
 line per turn (numbers only). A deployment whose alias is not listed shows `cache_read` at zero.
+
+**A run's own calls do not read this list**: no pod of a run holds it. An agent's step knows the model the
+gateway declares behind its alias (`litellm_params.model` in LiteLLM's `/model/info`), and that decides. Where
+it is an Anthropic-family model, a `prompt` agent marks its system prompt and its last message, and opencode
+is given the alias under a key that names the family, because it marks a prompt only when the model's key or id
+contains `anthropic` or `claude` (the request still names the alias). `claude-code` marks its own calls. Read a
+run's `tokens_cached` on its page: zero on a Claude model after a few turns means that the gateway declares an
+alias with no family in its name.
 
 Ask's tool list is built so that the cache holds from one turn to the next and from one member to the next
 ([ADR 0283](adr/0283-the-prompt-cache-holds-a-stable-prefix-of-tools.md)): the tools are sorted by tier (the
@@ -908,13 +916,29 @@ The chart renders them as `TRANIBOR_JOB_IMAGES`, `TRANIBOR_AGENT_IMAGES` and
 the names at `GET /platform/agent-images`, never the references) and on every orchestrator worker
 (which resolves the name when the stage starts, and fails the step without a retry on an unknown one).
 The chart maps no job image by default, so an operator names each one with its digest. A release
-publishes two, signed, for `linux/amd64` and `linux/arm64`: `tranibor-investment-research` and
+publishes four, signed, for `linux/amd64` and `linux/arm64`: `tranibor-investment-research` and
 `tranibor-procurement` (the job commands of the two first-party plugins, each built from the same
-release's runner). Map `procurement` to the digest of the release you run, and keep the two in step: a
+release's runner), `tranibor-render-check` and `tranibor-make` (below). Map `procurement` to the digest of the release you run, and keep the two in step: a
 job image carries the runner of its own release. To leave it out, omit the `procurement` key: the
 plugin's job steps then fail without a retry on the unknown image name, and the API refuses a workflow
 version that names it, while everything else keeps working. Never map it to an image built from another
 release's runner.
+
+The render check ([ADR 0309](adr/0309-an-artifact-is-made-at-four-levels-dressed-by-the-design-system-and-checked-before-it-is-delivered.md)
+§6, S97-04) opens a page or an Office file Ask wrote before it is delivered, in a pod of its own with no
+network, never in the API. Its image is the job image named `render-check`: the same release's runner, a
+headless Chromium, LibreOffice and Poppler, built with `packages/render-check/Dockerfile`
+(`--build-arg RUNNER_IMAGE=<the runner's digest>`). A release publishes it as
+`ghcr.io/graalsystems/tranibor-render-check:<version>`: map `render-check` to the digest of the release you run. Without that key nothing is opened, and every page
+or Office file Ask writes is delivered as **not opened before delivery**, which the person sees.
+
+Ask's `make` task (ADR 0309 §5, S97-08) runs a script the person confirmed on the discussion's files, as a
+job step with no network: its image is the job image named `make`, built with `packages/make/Dockerfile`
+FROM the render check's image (`--build-arg RENDER_CHECK_IMAGE=<its digest>`), which adds pandas, openpyxl,
+python-pptx, python-docx and XlsxWriter. A release publishes it as `ghcr.io/graalsystems/tranibor-make:<version>`,
+built FROM that release's `tranibor-render-check`: map `make` to its digest. Without that key a make the person confirms fails on the unknown image name, and everything
+else keeps working. Its pod gets 2 CPU and 3 GiB and an empty network, whatever the project or the
+organisation opened for its runners.
 
 Each image is built **from** the runner image: the runner is the entrypoint, the agent is a
 subprocess. `requireDigest: false` is for a bench only. The `agent_sandbox` executor claims from one
@@ -943,6 +967,7 @@ global:
     hostedCosignIssuer: ""         #   its OIDC issuer, a regular expression
     hostedCosignTlog: true         # false: skip Rekor, for a key whose signatures were never uploaded
     hostedCosignPolicy: false      # render the Kyverno ClusterPolicy `tranibor-hosted-images`
+    hostedImageMirrors: {}         # registry prefix -> mirror prefix, for the pod's pull only (below)
 ```
 
 Hosted agents need Kubernetes 1.29 or later. The chart renders the cluster's version as
@@ -972,7 +997,9 @@ versions (Argo CD and `helm install` pass them) and fails, naming the operator a
 `global.runner.executor: k8s_job`, when it is not. An offline rendering passes
 `--api-versions extensions.agents.x-k8s.io/v1beta1/SandboxTemplate` or sets
 `runner.skipOperatorCheck: true`. The namespace's volume quota must cover
-`sandbox.storage × (maxActive + warmPool.size + runs finished within the volume's lifetime)`.
+`sandbox.storage × (maxActive + warmPool.size + runs finished within the volume's lifetime +
+sandboxes suspended while a person answers)`: a suspended sandbox takes no slot of `maxActive`, but keeps
+its volume (#3298).
 
 1. **The operator**, pinned to v1.0.6 (API `agents.x-k8s.io/v1beta1` and
    `extensions.agents.x-k8s.io/v1beta1`): `infra/bootstrap/agent-sandbox.yaml` is the Argo CD
@@ -1078,7 +1105,12 @@ so `tekton` does not refuse an older cluster as `k8s_job` does.
 When an agent asks a question, its sandbox is **suspended** (pod gone, workspace volume kept)
 and the answer resumes the same run in it: one run, not two. The policy bounds the wait:
 `sandbox.suspend_max_hours` (default 24, `0` = never suspend); past it the sandbox is deleted
-and the answer replays the stage. The workspace survives, and so does the agent's
+and the answer replays the stage. A suspended sandbox has no pod and **takes no runner slot**
+(`maxActive` counts pods, #3298); the answer brings its pod back at once, even when every slot is
+taken, so a person who answered never waits behind the queue (the soft cap is exceeded until a run
+ends). It still holds its **workspace volume** (a PVC of `sandbox.storage`, 10Gi by default) until it
+is resumed and ends or the bound passes: on a namespace with a PVC or storage quota, size the quota as
+above, or the volume quota, not the cap, becomes the limit and a new claim does not bind. The workspace survives, and so does the agent's
 conversation when the agent can reload it (ACP `loadSession`); otherwise the run journal says so
 (`session/load.unsupported`) and the agent starts a new conversation in that workspace, with the
 answer at the head of its prompt and a **recap of its own earlier work** before it (ADR 0223): its
@@ -1140,7 +1172,11 @@ The community edition serves one theme, its default (`GET /api/v1/theme`, public
 look (colours per mode, radii, title font, logo, product name, footer, default mode) is an
 enterprise feature: an extension calls `tranibor_api.extensions.declare_theme_provider(fn)` with
 `fn(session, org) -> dict | None` and the core validates what it returns (schema, then the
-console's contrast budget on the effective colours). An invalid theme is replaced by the default
+console's contrast budget on the effective colours). The colours are the graal design system's 101 roles
+(`primary`, `primary-text`, `surface-1`, `foreground`…, as `#rrggbb` or `oklch(L C H)`), the theme carries
+`schema_version: 1`, and it may `extends` a shipped theme (`graal`, `graal-night`); a theme written with the
+former `--tranibor-*` role names (no `schema_version`) is still read, renamed and served in the new names
+until 0.34.0 ([ADR 0299](adr/0299-the-console-s-look-comes-from-the-graal-design-system.md)). An invalid theme is replaced by the default
 (`X-Tranibor-Theme: fallback`, with the violations in the API log); an extension can check a theme
 itself with `tranibor_api.theme.validate_theme`. The radii a theme may set are `radius.control` (0 to 8 px),
 `radius.surface` (0 to 12 px) and `radius.pill` (0 to 999 px, on badges, chips, counters and bars; absent
@@ -1231,6 +1267,12 @@ in the run's journal ([plugins](plugins.md#calling-a-profile), ADR 0224).
 opened to the house assistant offer to one discussion turn, over all of them, taken round-robin across
 connectors (ADR 0282). The ones left out are named on *Administration ›
 Ask* ([plugins](plugins.md#the-house-assistant-and-the-organisations-mcp-servers), [ADR 0277](adr/0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md)).
+
+`TRANIBOR_ASK_DIRECT_TOOL_TOKENS` (30000 by default; 0 switches it off) is the estimated weight above which those
+tools are no longer sent whole with every model call: the turn is offered one tool, `load_tools`, that names each
+of them with one sentence, and the model loads the ones it needs. The same happens when there are more tools than
+the cap, so none is left out. It concerns the platform's own loop; a personal runner's turn keeps the list and the
+cap ([ADR 0296](adr/0296-past-a-size-ask-names-its-tools-in-an-index-and-loads-the-ones-it-needs.md)).
 
 `TRANIBOR_TURN_SPEND_READBACK_TIMEOUT_S` (30 by default; 0 books at once what the loop measured) and
 `TRANIBOR_TURN_SPEND_READBACK_STEP_S` (1.5 by default) bound how long a discussion turn's settlement waits for
@@ -1364,6 +1406,70 @@ and `demo/tools/catalogue.yaml` for a working example that needs no key at all.
 
 The catalogue's top-level key is `tools:`. The former key was removed in 0.24.0: a catalogue that
 still uses it is refused (see "Upgrading to 0.24").
+
+## Connecting an external knowledge index
+
+A corpus too large for a built-in knowledge base (tens of thousands of pages, permissions that differ page by
+page) lives in an index another system fills, and a base becomes a window on it
+([ADR 0291](adr/0291-knowledge-at-scale-an-external-index-and-per-document-permissions.md)). The platform only
+queries the index, through an **Ecphoria** index's documents API, and never writes to it; a document pipeline
+you run extracts, cleans, resolves each document's permissions and loads it. This page is what the operator
+sets up; the administrator's and the user's side is in [Usage](usage.md#a-knowledge-base-that-is-an-external-index).
+
+**1. The connector.** An organisation administrator declares one connector per index: kind `knowledge-index`,
+type `ecphoria` (**Connectors → Add**, family *Knowledge indexes*; `/connectors/installed/new?type=knowledge-index/ecphoria`):
+
+| Field | What it is |
+|:--|:--|
+| `base_url` | The address of the index's HTTP API, reachable from the API pods (`http://index.<namespace>.svc:8432`, or an `https://` address) |
+| `tenant` | The index's tenant that holds the documents (sent as `X-Ecphoria-Tenant`); empty: the key's own |
+| `token` (secret) | A key of role **`service`**, typed once in the console (write-only, sealed: [ADR 0058](adr/0058-connector-secrets-are-write-only-values.md)) or given as a reference by an operator |
+
+**2. The key, and why that role.** Only a key of role `service` may *assert the principals* of the person a
+request is made for: that is how the index answers "what may this person read" with one key, instead of one key
+per person. It follows that this key **can read as anyone**, so it is a high-value secret: give it to this
+connector alone, rotate it as you rotate any service credential, and do not reuse a key that can also write. The index refuses a search or a read made with a key of another role (`403`); the
+base's page then shows the index's refusal.
+
+**3. Reachability.** The API pods open the connection (a search, a read, the page's counts), so the index's
+address must resolve and be allowed from the API's namespace (the chart's network policies and the cluster's
+DNS). No check of the organisation's egress allowlist
+([ADR 0066](adr/0066-the-organisation-egress-allowlist.md)) was found on this path: the cluster's network policy is the gate. With an
+`https://` index behind a **private CA**, the CA must be in the API's trust store. This deployment has no
+setting of its own for that: the adapter uses the process's default trust (the image's system roots, or the
+bundle `SSL_CERT_FILE` names). Mount your CA bundle into the API pod with `tranibor-api.extraVolumes` and
+`extraVolumeMounts` (see "Extra volumes for the API") and point `SSL_CERT_FILE` at it with `global.extraEnv`;
+that variable then applies to every outgoing HTTPS call of the API and the workers, not to this connector
+alone. (`global.egress` and the audit export's `caFile` are other settings and do not apply here.)
+
+**4. What the platform sends.** For each read it makes for a person, the platform sends their **principals**,
+asserted in the request body (the vocabulary of ADR 0291); the index compares them exactly with each document's ACL:
+
+| Principal | Where it comes from |
+|:--|:--|
+| `user:<e-mail, lower case>` | The e-mail the identity provider asserted at the person's sign-in, lower-cased by the platform |
+| `group:<directory group id>` | Each organisation group of the person that a directory pushed with an external id (SCIM `externalId`); a group made in the console has none and is no principal |
+| `atlassian:<account id>` | The person's linked Atlassian account, for a connector whose `url` is on `atlassian.com`; none when they linked none |
+| the base's everyone principal (`org:all`) | `index_config.everyone_principal`, when the base names one: the principal every member holds in the index |
+
+A read made for nobody (a schedule, a webhook) sends **no principal** and gets only the documents that carry no
+restriction; the same holds when a person's sign-in gave no e-mail.
+
+**5. What that trust rests on.** Per-document permissions are **as good as two things you operate**: (a) the
+identity provider's e-mail, because `user:<e-mail>` is whatever it asserted at sign-in, so an IdP that lets a
+person choose or change their address, or that does not verify it, lets that person hold another's principal; and
+(b) the pipeline that wrote the ACLs, because the index enforces exactly what it was loaded with, and a
+principal the pipeline could not resolve matches nobody (a document whose only principals are unresolved is
+hidden from everyone). The platform adds no check of its
+own on either, and a right withdrawn at the source reaches the index only when the pipeline refreshes it.
+
+**6. When the index is down, or refuses the key.** A search over several bases still answers: the base whose
+index did not answer is named in `unavailable` and the console, a conversation and the MCP door say the result
+is incomplete; the other bases answer. A connector that is missing or whose key the index refused is a
+configuration error: the base's page shows the reason in an error banner (instead of zeros), the console's
+search of that base answers `502` with the reason to administrators, and a run or a conversation is only told
+the index is not answering. Nothing is lost: the base is a pointer, so fixing the connector or the index is
+enough.
 
 ## Network access: the egress allowlist and its ceiling
 
@@ -1514,6 +1620,126 @@ answers "All hosts are taken by other resources". That interaction, and whether 
 master whose TLS secret does not exist yet, are not proved by the chart's tests (no cluster): try one
 host on dev first.
 
+## The content host: where a page written by a model runs (ADR 0301)
+
+An `html` artifact is a page a model wrote, with its scripts, and a `mermaid` one is drawn by a script. They
+run in a frame of the console, and only from a host of their own, the **content host**. Nothing runs without
+one, and nothing else changes: an `html` artifact stays a download and a diagram stays text.
+
+**Why another host.** What a model writes follows what its sources told it, so the script of such a page is
+treated as hostile. The frame is the first wall: the page has no origin, no storage, and a policy that opens no
+connection. The host is the second, for the day the first one has a hole: the console's session cookie belongs
+to the console's host alone (it has no `Domain`), so a browser never sends it to the content host, and a page
+there is a stranger to the console and to the API.
+
+**Which name.** Best, a name on **another registrable domain** than the console's (`example-content.net` beside
+`app.example.com`): a browser then treats the two as different sites, which also covers what it decides per
+site (a cookie some other application of yours sets for all of `example.com`, the process a page runs in). A
+**sibling sub-domain** (`content.example.com`) is acceptable when that is what the deployment can have: the
+platform sets no cookie for a whole domain, and a test refuses one. Never the console's host, the API's, or
+one of them on another port: a browser sends a host's cookies to each of its ports.
+
+**What to provide**, for `https://content.example.com`:
+
+1. a **DNS** record for the name, to the same ingress as the API's;
+2. a **certificate** for it. `kind: ingress`: in the Secret `tranibor-content-tls` of the release's namespace,
+   which cert-manager fills when the Ingress carries your issuer's annotation. `kind: httproute`: on the
+   Gateway, with a listener whose hostname covers the name (a route cannot add a listener);
+3. the **value**:
+
+   ```yaml
+   global:
+     contentOrigin: https://content.example.com
+   tranibor-api:
+     contentRoute:                      # `ingress.kind: ingress` only
+       annotations:
+         cert-manager.io/cluster-issuer: letsencrypt
+       tlsSecretName: tranibor-content-tls
+   ```
+
+   | Value | Default | What it does |
+   | :-- | :-- | :-- |
+   | `global.contentOrigin` | `""` | the origin: `https://`, a lower-case DNS name, an optional port, nothing after it. Empty: no page runs |
+   | `tranibor-api.contentRoute.annotations` | `{}` | the annotations of the Ingress `tranibor-content`. The API Ingress's are **not** copied to it: give it your issuer's, and a rate limit if you want one |
+   | `tranibor-api.contentRoute.tlsSecretName` | `tranibor-content-tls` | the Secret of its certificate. Empty: no `tls` block, the controller's default certificate or a TLS terminated in front of it |
+
+The chart then renders one more object, `tranibor-content`, of the kind, class and gateway of the API's route
+(`tranibor-api.ingress`): the host to the API's Service for `/s`, `/p` and `/libs`, and no other path. It
+tells the API and the console the origin (`TRANIBOR_CONTENT_ORIGIN`): the API to know the host, the console
+to allow it, alone, in its policy's `frame-src`. Where the API's route is made outside the chart
+(`tranibor-api.ingress.enabled: false`), make this one too; the variables are set in both cases. The proxy in
+front must hand over `Host` as it received it: the API tells the content host by that header alone, and does
+not read `X-Forwarded-Host` for it.
+
+**What answers there.** The API's process, but none of its routes: the shell that frames a page (`/s/…`), the
+page (`/p/…`) and the scripts and fonts the platform serves to pages (`/libs/…`), by GET and HEAD. Everything else is a
+404, `/api`, `/mcp`, `/docs`, `/healthz` and `/metrics` included. No cookie is read or set, and nothing
+redirects. A page's address carries a token, and the API cuts it (`/s/{token}`) in all it writes: its log, its
+metrics and the server's own access line, however the process is started and whatever host the request came
+under. Your ingress writes a log of its own, where the address is whole: it opens the page for a few minutes,
+in its reader's session.
+Probes are not concerned: they use the pod's address.
+
+**What is refused.** The render fails, naming the value at fault, on an origin that is not one and on a host
+that is also the console's, the API's, a custom host, a run door, the outposts' door, the identity provider's
+(`global.oidc.issuer` or the embedded one), or under a wildcard of one of them. The API refuses to start on the
+same, from its own settings, and on plain `http` anywhere but `localhost` and `127.0.0.1`. A name is compared
+whatever its case, port and final dot. The chart cannot turn other letters into their `xn--` form, so once a
+content origin is declared it asks for that form in every host; the API converts them itself. Both also refuse a
+console address no policy can name (`global.publicUrl`, `TRANIBOR_PUBLIC_URL`): an IPv6 address, an underscore, a
+final dot. An organisation that claims the content host as
+its own (ADR 0175) is not served on it.
+
+**How to know.** `GET /api/v1/edition` says `"pages": {"available": true, "reason": null}`, or `false` and
+`no_content_origin`; the API logs `content_origin.declared` or `content_origin.none` when it starts. From
+outside, `curl -i https://content.example.com/healthz` answers 404 (the ingress's or the API's), and the same
+path on the API's host answers 200.
+
+**On a laptop** (`docker compose up`) there is nothing to do: the console is `http://localhost:3000` and the
+content origin is `http://127.0.0.1:8000`, the API's own listener under its other name. So call the API as
+`http://localhost:8000`: under `127.0.0.1:8000` it answers the three paths above and a 404 to the rest. Open
+the console as `localhost` as well. At `http://127.0.0.1:3000` it still answers, but a sign-in there ends on
+`localhost`, its changes are refused as another origin's (as before), and it can frame no page. A personal
+installation ([personal](personal.md)) is reached as `127.0.0.1`, so it has no second name to give: it
+declares none and runs no page.
+
+## Ask's applications: the starter
+
+When what a person asks Ask for is software rather than an artifact (several related tables, a write to another
+system, readers outside the organisation, an uptime someone answers for:
+[ADR 0309](adr/0309-an-artifact-is-made-at-four-levels-dressed-by-the-design-system-and-checked-before-it-is-delivered.md)
+§8, S97-10), Ask proposes an application: a repository started from the organisation's **starter**, delivered by a
+workflow that delivers code, and a link the person keeps. Tranibor hosts none of it. The starter is the one setting
+of Ask's installation, `application_starter`, the HTTPS address of a template repository on your forge:
+
+```bash
+curl -X PATCH "$TRANIBOR/orgs/$ORG/assistants/ask" -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"config": {"application_starter": "https://github.com/example/app-starter"}}'
+```
+
+Without it Ask proposes no application: it says in words that one is warranted, and offers what it can write. The
+proposal is also offered only where the organisation lets a person start work (`start_workflows: person`) and the
+person may file work items (the developer role, or above) in a project with an active workflow that delivers code
+(an agent of it `needs: [scm]`) and asks for no field at its start.
+
+Tranibor does not provide a starter. What a starter must hold, so that the workflow's agents can deliver from it:
+
+- the design system's packages (`@graalsystems/react`, `@graalsystems/tailwind` and a theme), so that an
+  application looks like the artifacts the platform renders;
+- an `AGENTS.md` that names the commands to build, test, lint and type-check, which the delivery's agents run;
+- a CI that runs those commands on a pull request;
+- a description of its deployment for the platform that runs your applications (a chart, or that platform's own
+  file), with its health checks;
+- the sign-in of your organisation's identity provider, and database migrations run at start, when it has data;
+- no secret: an application reads its secrets from the platform that runs it.
+
+**What happens on confirmation.** Starting the repository is the platform's one write to a forge here, through a
+repository starter. Only the fake exists (`TRANIBOR_FAKES=1`): with real adapters, no repository is created, and
+the work item and the person's link say that the repository is to be started from the starter by a person. The
+repository is not added to the project's repositories either: add it (ADR 0124) before the delivery's agents work
+in it.
+
 ## Outposts (ADRs 0147-0149)
 
 An outpost is a place an organisation's administrator enrols, which only dials out to the platform
@@ -1544,6 +1770,7 @@ guide for whoever runs an outpost in their own network is [Running an outpost](o
 | `TRANIBOR_OUTPOSTS_CALLS_PER_MINUTE_PER_OUTPOST` | `600` | the most calls one outpost is handed in a minute: the calls placed in the last sixty seconds, counted from their rows where the next one is admitted, so every replica reads the same number. One more is refused before anything is written, and the caller is told to come back (a tool error `outpost_not_admitted`, 429) |
 | `TRANIBOR_OUTPOSTS_CALLS_PER_MINUTE_PER_ORGANISATION` | `2400` | the same bound over all the outposts of one organisation |
 | `TRANIBOR_PERSONAL_RUNNERS` | unset | whether a person may enrol their own machines as their personal runner, through `/api/v1/me/runners` ([ADR 0262](adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md) §2; [Outposts](outposts.md#a-persons-own-runner)). Unset, it follows the posture: on in a personal installation (`TRANIBOR_ENV=personal`), off everywhere else; `on` or `off` overrides it. Off, every route of `/me/runners` answers 404, and so does a device sign-in of kind `runner` (`tranibor-outpost personal enrol`, [ADR 0248](adr/0248-a-responsible-person-s-step-runs-at-their-runner.md) §10), which a personal installation also answers 404, on either door: its runner enrols with an owner ticket on the loopback door. An enrolment token still needs `TRANIBOR_OUTPOSTS` on and the door's signing key |
+| `TRANIBOR_LENT_SUBSCRIPTIONS` | `false` | whether a person may lend their own model subscription to the platform's executors, for their own runs, by pasting what `claude setup-token` printed in *My account, My AI accounts* ([ADR 0297](adr/0297-a-person-may-lend-their-own-subscription-to-the-platform-s-executors-for-their-own-runs.md); [Security](security.md#a-subscription-a-person-lends-to-the-platforms-executors-adr-0297)). Off by default in every posture, a personal installation included. Off, nothing can be lent (`/api/v1/me/lent-subscriptions` answers 404), the account page shows no *My AI accounts* card and no lent token is read; a person whose token was sealed while it was on still sees it there and withdraws it. On, the token is sealed in `org_secrets` under the person's own name, which needs `TRANIBOR_SECRETS_KEKS` (409 without it). **Read the vendor's terms for your deployment before you turn it on**: the vendor's legal page says a developer may not collect, store or intermediate subscription credentials, while its authentication and GitHub Actions pages tell a person to keep the same token in a CI system's secret store; ADR 0297 reads a deployment as that secret store, for the person's own runs only, and records that this is a reading. An operator who hosts the platform for other organisations takes it with their own counsel. The API reads the variable today; the workers read it and the chart renders it (`global.lentSubscriptions.enabled`) with the run's side (S89-92), which is what opens a lent token for a run: without it the variable is set by hand in the API's environment, and no run uses a lent token |
 | `TRANIBOR_CHAT_SOCKET` | unset | whether this replica holds a Slack Socket Mode connection for each `slack` chat connector whose `mode` is `socket` ([ADR 0273](adr/0273-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §6): it opens `apps.connections.open` with the connector's sealed `app_token`, acknowledges each envelope before processing it and hands it to the chat door's intake, so no public address is needed. Unset, it follows the posture: on in a personal installation (`TRANIBOR_ENV=personal`), off everywhere else; `on` or `off` overrides it. Off, no loop starts. Several replicas each hold a connection and an event is still routed once (the intake deduplicates on the vendor's event id). `TRANIBOR_CHAT_SOCKET_SCAN_S` (default 30) is how often connectors are looked at |
 
 **With the chart.** `global.outposts` renders these settings, the door's route and, if you ask for it,
@@ -1593,7 +1820,6 @@ A hosted deployment leaves it off: `tranibor-api` answers `/me/runners` and the 
 
 ```yaml
 global:
-  internalApiUrl: https://runs.example.com   # the run door, over TLS
   outposts:
     enabled: true
     door: { hostnames: [outposts.example.com] }
@@ -1604,18 +1830,89 @@ global:
 
 | Value (under `global.outposts.personalRunners`) | Default | What it renders |
 | :-- | :-- | :-- |
-| `enabled` | `false` | `TRANIBOR_PERSONAL_RUNNERS=true` for the API, the workers and the door; the run doors for the workers (`TRANIBOR_RUN_DOOR_HOSTS`); and, with `door.dedicated`, `TRANIBOR_RUN_TOKEN_PRIVATE_KEY` for the door's Deployment, which mints the token of each run a runner claims (ADR 0262 §4). Off, the door's Deployment holds no run-token key |
+| `enabled` | `false` | `TRANIBOR_PERSONAL_RUNNERS=true` for the API, the workers and the door; the run doors for the workers (`TRANIBOR_RUN_DOOR_HOSTS`); `TRANIBOR_RUNNER_API_URL` for the API and the workers (`https://` and the first run door: the address written in the offer of a run or a conversation turn placed on a runner); and, with `door.dedicated`, `TRANIBOR_RUN_TOKEN_PRIVATE_KEY` for the door's Deployment, which mints the token of each run a runner claims (ADR 0262 §4). Off, the door's Deployment holds no run-token key |
 | `runDoorHostnames` | `[]` | bare lower-case DNS names routed to the run's API alone (`tranibor-run-door`, as `tranibor-api.runDoor.hostnames`, which they add to) and written in `TRANIBOR_RUN_DOOR_HOSTS` of the API and the workers. A name the console, the API or the outposts' door has fails the render |
 
-Enabled, the render stops and names the value unless `global.outposts.enabled` is true, a run door hostname is
-given, and `global.internalApiUrl` is `https://` and one of those hostnames: it is the address the workers write
-in each offer, and `offer_run` refuses any other (`no_run_door`), the cluster's own address first, which a
-laptop's network may resolve to anyone. Every run, the in-cluster ones included, then calls that address.
-`global.extraEnv` may not set `TRANIBOR_PERSONAL_RUNNERS` or `TRANIBOR_RUN_DOOR_HOSTS`.
+Enabled, the render stops and names the value unless `global.outposts.enabled` is true and a run door hostname
+is given. The address written in each offer is the first run door over TLS (`TRANIBOR_RUNNER_API_URL`), and
+`offer_run` refuses any other (`no_run_door`), the cluster's own address first, which a laptop's network may
+resolve to anyone. `global.internalApiUrl` stays what the platform's own pods call, the in-cluster Service by
+default: it is never written in a runner's offer, and need not be a run door. (Up to 0.31.13 the chart asked for
+`global.internalApiUrl` to be the run door, which sent every in-cluster run through it; a deployment that set it
+so may set it back.) `global.extraEnv` may not set `TRANIBOR_PERSONAL_RUNNERS`, `TRANIBOR_RUN_DOOR_HOSTS` or
+`TRANIBOR_RUNNER_API_URL`.
 
-The chart does not prove the run door on a real ingress (S65-02), and does not route a hosted deployment's runs
-to a runner: its executor stays the platform's, and a run placed on a runner is refused at its start
-(`subscription_needs_personal_runner`).
+**Where a run goes.** With the switch on, the workers put the outpost executor beside the platform's
+(ADR 0262 §6, S89-89): a run placed on its work owner's runner, on their own subscription, is offered to that
+runner, minted no token and no gateway key, and never started on the platform; every other run starts on the
+platform's executor as before. Placement decides, per run, from the project's policy
+(`sandbox.personal_runner`: `placement` `preferred` or `required`, `credential` listing `subscription`): a
+project that says nothing keeps `never`, and nothing changes for it. With the switch off, a run a policy places
+on a runner is still refused at its start (`subscription_needs_personal_runner`).
+
+The chart does not prove the run door on a real ingress (S65-02).
+
+**A subscription lent to the platform's executors** ([ADR 0297](adr/0297-a-person-may-lend-their-own-subscription-to-the-platform-s-executors-for-their-own-runs.md)). A person with no machine that
+stays on may lend their own subscription instead, for their own runs:
+
+```yaml
+global:
+  lentSubscriptions:
+    enabled: true
+```
+
+| Value (under `global.lentSubscriptions`) | Default | What it renders |
+| :-- | :-- | :-- |
+| `enabled` | `false` | `TRANIBOR_LENT_SUBSCRIPTIONS=true` for the API (the account's "My AI accounts" and `/me/lent-subscriptions`) and for every worker (placement, and the start of a run). Off, the variable is not rendered |
+
+It needs the secrets key (`TRANIBOR_SECRETS_KEKS`) and nothing else: no door, no hostname, and it does not
+need personal runners. The staging and prod presets leave it off, and `global.extraEnv` may not set
+`TRANIBOR_LENT_SUBSCRIPTIONS` once the chart does. What follows, for whoever turns it on:
+
+- **Read the vendor's terms for your deployment first.** The token is the person's, made by the vendor's own
+  `claude setup-token` for a machine that is not theirs, and it serves that person's runs only; the vendor's
+  legal page also says a developer may not collect or store subscription credentials. ADR 0297 records how the
+  two are read here, and that an operator who hosts the platform for other organisations takes that reading
+  with their own counsel.
+- **The person chooses where it serves, and the organisation whether it serves projects**
+  ([ADR 0303](adr/0303-a-person-chooses-where-the-subscription-they-lent-serves.md)). In *My AI
+  accounts* the person picks their personal space only (the default of an account lent before that record), the projects
+  they name, or all their runs; no project's policy has to list it. Their personal space needs nothing else. For
+  projects, an organisation administrator turns it on in *Administration, Personal AI accounts*
+  (`PATCH /orgs/{org}`, `project_subscriptions`; off by default): `unmasked_projects` for the projects whose policy
+  masks neither secrets (`sandbox.llm_security_analyzer`, on by default) nor personal data (`content.pii`), or
+  `every_project`. A model their provider does not serve, and a review `review.cross_backend` wants from another
+  backend, stay on the gateway.
+- **These runs are not masked, and cost nothing here.** Their model calls go to the vendor directly: no masking of
+  secrets or personal data and no budget in USD, only the turn, minute and tool-call caps. Their tokens are counted from
+  what the vendor's CLI says ([ADR 0304](adr/0304-a-subscription-run-s-tokens-and-its-plan-s-windows-come-from-the-vendor-s-cli.md)). An organisation that must always mask says so in its
+  policy ceiling (`guardrails.secret_masking: required`, or `content.secrets: mask`; `content.pii` for personal data), which neither the person nor the switch lifts. Tell the members,
+  before turning it on, that the project's content is then sent under their own plan's terms.
+- **When the account stops answering** (its limit, a token refused) the run stops and asks its person, or, where they
+  chose it, the stage runs again on the organisation's gateway and the account rests: after a limit until the full
+  window of the plan is reset (an hour when the vendor did not name it), until it is replaced after a refusal.
+- **A person may keep a part of their plan** (`reserve_percent`, ADR 0304 §3): once a window of it is that full, their
+  next runs go to the organisation's gateway until the window is reset, and the organisation pays for them.
+- **A person may ask whether their account answers** ([ADR 0306](adr/0306-a-person-asks-whether-the-account-they-lent-answers.md)).
+  **Check**, and the connection of a token, start one pod on the executor of the person's own space, for a few seconds:
+  the vendor's CLI answers one short prompt there. It is no run and costs the organisation nothing but the pod. It takes
+  the runner's image of the same release; a warm sandbox of an earlier one fails the check.
+- **A person may have Ask answer them on their account** ([ADR 0307](adr/0307-ask-answers-a-person-on-the-ai-account-they-lent.md)), off until
+  they tick it. Each answer takes one pod of the project's executor for its duration, ten minutes at most, so size the
+  warm pool (`agent_sandbox`) for the people who will: without a warm one, an answer waits for a pod to start, and fails
+  after 60 seconds without one. The pod must be let out to the vendor's hosts, as a run's. The platform masks these
+  turns itself, as the project's policy says; they spend no budget.
+- **The run's pod reaches the vendor itself.** The model calls do not cross the gateway: the provider's hosts
+  (`api.anthropic.com` among them) are added to that run's allowed hosts, and the cluster's own egress
+  (network policies, an egress proxy) must let the runners' namespace reach them.
+- **Where the token is.** Sealed in `org_secrets` under the person's name, and, while one of their runs lives,
+  in that run's Secret in the runners' namespace, beside its run token; whoever can read that namespace's
+  Secrets can read it. It is in no payload, no row, no log and no pod specification
+  ([Security](security.md)).
+- **Turning it off** stops placement from reading any lent token; a run already placed on one is refused at
+  its start (`lent_subscriptions_off`). The sealed values stay until each person withdraws theirs.
+
+Not proved: a run on a real cluster with the vendor's real CLI and a real token.
 
 **The workers read the switch too.** A governed action's effect that calls a connector at an outpost
 is played by the orchestrator, which places the call itself: with the switch off there, such an effect
@@ -2206,6 +2503,13 @@ What stays with the operator: the namespace (unless `create`), the registry allo
 for `cilium`, a cluster that runs Cilium with its DNS proxy. Signatures follow `images.hostedCosign`
 and its signer.
 
+**A cluster that admits only its own registry.** `hostedImageMirrors` maps a prefix of
+`hostedRegistries` to its mirror, by the rule of the plugin servers' `imageMirrors` (below): the
+publication checks the declared image (prefix, digest, signature), and the pod the executor creates
+pulls the mirror's reference, **same digest**. The run's record keeps the declared reference. The chart
+renders `TRANIBOR_HOSTED_IMAGE_MIRRORS` on the orchestrator's workers, which create the pods; a mirror
+that is not a prefix stops them at start-up. `hostedCosignPolicy` covers the mirrors' prefixes too.
+
 **A cluster that admits only its mirror** (S80-20). `imageMirrors` maps a registry or repository
 prefix to the mirror's, matched by path segment, the longest first:
 
@@ -2465,7 +2769,7 @@ and Ecphoria the chart already carried, the two pieces a bare cluster lacked:
 | The egress proxy and NetworkPolicies | **On**, with the egress gate; the object store and Keycloak are walled like the PostgreSQL (the store admits only the API, the backup and its bucket Job; a runner reaches neither) |
 
 ```bash
-helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.31.12 \
+helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.33.0 \
   -n tranibor --create-namespace \
   -f values/all-in-one.yaml -f my-site.yaml     # all-in-one.yaml is in charts/tranibor/values/ of the chart
 ```
@@ -2999,7 +3303,7 @@ being killed by its liveness probe (#2139) can return to the defaults.
 
 ```bash
 curl -s https://<api-host>/edition
-{"edition":"community","features":[],"version":"0.31.12","publisher":null,"edition_version":null}
+{"edition":"community","features":[],"version":"0.33.0","publisher":null,"edition_version":null}
 ```
 
 `version` is the core's. `publisher` and `edition_version` are announced by the edition's plugin:
@@ -3113,6 +3417,263 @@ value>` on the first model call. Nothing said the key had never resolved.
 
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
+
+## Upgrading past 0.32.10: the run's API has a port of its own
+
+([ADR 0319](adr/0319-the-run-s-api-has-a-listener-of-its-own.md), #1061.) No database migration runs. The API now
+listens on a second port, `global.internalApiPort` (default `8001`), which serves `/api/v1/internal/*` (the run's API)
+and nothing else. The public port (8000) refuses that prefix with the 404 of an unknown route, and the runners'
+NetworkPolicy opens the second port and not the first. The reason: under the default `trustedProxyCidrs` a runner pod
+was a trusted proxy, and could spend a provider's webhook budget (see [Rate limits](#rate-limits-on-sign-in-and-webhooks)).
+
+**What the chart does for you**
+
+- `global.internalApiUrl`, when empty, becomes `http://tranibor-api:8001`: the workers, the API, the egress proxy,
+  LiteLLM's callback and the outbound relay call it. The run door's route (`tranibor-api.runDoor.hostnames`) goes to
+  the internal port. The Service `tranibor-api` (and the former name of it, which stays) carries both ports.
+- A NetworkPolicy `tranibor-api-ingress` admits the entrance (`gateway`) and the monitoring to the public port, the
+  platform's own pods to both, and runner pods to the internal port alone. `tranibor-allow-ingress` no longer selects
+  the API's pods.
+
+**What you may have to do**
+
+| If | Then |
+| :-- | :-- |
+| you wrote `global.internalApiUrl` with the Service's port (`http://tranibor-api.<ns>.svc:8000`) | change it to `:8001`, or empty it. An address that names the public port is refused there: a run's first call ends it |
+| runs in flight when you upgrade (a suspended sandbox can wait days) | they were told `:8000`. Set `--set tranibor-api.internalListener.alsoOnPublicPort=true` for the upgrade: the public port serves the run's API again (the API logs `internal_api.on_public_port`) and the runners' policy stays open to it. **Turn it off once those runs have ended**: while it is on, a runner can again reach the public port |
+| runners run in namespaces of their own (`k8s_job`, `tekton`) | list them in `networkPolicies.runnerNamespaces`: each is admitted to the internal port, and nothing else of the API |
+| your own NetworkPolicies, mesh policies or Cilium rules select the API's port | the API has a second container port, `internal`; admit the runners to it and not to `http` |
+| you want the single listener of before | `--set global.internalApiPort=0`: nothing is rendered for the second port and every address stays as it was |
+
+The compose installs (`docker compose up`, the personal bundle) keep one listener: their runs call the public port,
+and there is no network policy to tell their addresses apart. Do not set `TRANIBOR_INTERNAL_PORT` there.
+
+## Upgrading past 0.32.10: the release train is gone
+
+([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md), S58-30c.) No database
+migration runs. If no project of yours ever took a release train, only the list at the end may concern you.
+
+**Before you upgrade**
+
+- Move every workflow off its train ([how](#upgrading-past-0325-the-release-train-is-deprecated)). To find them, list
+  the projects whose `has_release_train` is true (`GET /orgs/{org}/projects`) while the API still says it.
+- Let the departures under way finish (`tranibor trains status <project>`), so that nothing below has to.
+
+**What happens to a train that is still open**
+
+- Each time a worker starts, it ends the trains that still run. One that collects, soaks in staging or waits for its
+  approval **stops, and nothing reaches the environment**. One that already deploys **finishes**: promotion,
+  verification or rollback. It tells its work items, then ends.
+- A train that hands over to a fresh run of itself at that very moment, or that an old worker boards during a rolling
+  upgrade, is ended by the next worker that starts. Restart the workers once when the upgrade is over.
+- A release whose train no longer exists stays in the database as it was left, `collecting` or `departing`. Nothing
+  waits for it, the DORA figures count ended deployments only, and you need not repair it.
+
+**What happens to a work item pinned to a workflow that takes a train**
+
+- It keeps its version, and its page, its history and its journey still read. Nothing rewrites a stored workflow.
+- When it **reaches** the train's step, it goes to the workflow's question state with a request that says why. In a
+  workflow with no such state it holds where it is, paused.
+- When it was **waiting** for its train, it waits two more hours at most, the time of a last departure, then goes to a
+  person the same way.
+- **Migrate it** to a version that deploys without a train, move it on, or stop it. Answering the request without
+  migrating brings it back to the same step, and to you. A paused work item is migrated first, then resumed.
+
+**What is refused, ignored or missing from now on**
+
+| What | Now | What to do |
+| :-- | :-- | :-- |
+| The operations `listReleases`, `getRelease`, `getTrainStatus`, `departTrain`, `freezeTrain`, `unfreezeTrain`, `approveRelease`, `abortRelease` | 404 | Nothing replaces them: the deployment is an action of the work item. |
+| `has_release_train`, `trains_pending` in a project and its statistics | Gone from the answers | A client generated from the contract is generated again. |
+| `tranibor trains`, and the console's **Trains** page and column | Gone | The approval is in the inbox, under **Approvals** and on the work item. |
+| `POST /webhooks/argocd` | 404 | Remove the notification webhook from Argo CD: only the train read it. |
+| `delivery.release_train` in a policy | A policy that carries it loads, and the section is ignored: saving one refuses nothing and logs `policy.not_enforced` with the code `policy.release_train_ignored` | Remove it when you next edit the policy. |
+| `via` and `train` in the JSON schema of a workflow | Gone: an editor that reads the schema underlines them | Write [the action](usage.md#deploy-with-argo-cd). |
+| A `cd` connector | No workflow asks for one. It stays for the provisioning steps `gitops.write_project_manifests` and `argocd.wait_synced` | Keep it if your project templates provision with it, else delete it. |
+| An Atlantis apply on the pull request of an infrastructure change | The train played it at its departure, nobody does now | Apply it from the pull request, or give the workflow an action that does. |
+| The roles **Developer** and **Release captain** | The same permissions: those of the second were the train's. The rank still tells them apart where a rule asks for an `approver` | Nothing. |
+| The readiness item `people-release-captain` | Gone; `notifications` no longer blocks a project | Nothing. |
+| The series `tranibor_releases_total`, `tranibor_train_frozen`, `tranibor_train_status` and their `choregos_*` twins, the alert `ChoregosTrainFrozen`, its runbook and the dashboard `trains.json` | Gone; the lead time panel is on the platform's dashboard | Remove them from your own dashboards, rules and silences. |
+| An extension that calls `declare_carrier` or `declare_project_figure` | The functions are gone | Drop the call. |
+
+## Upgrading past 0.32.8: red tests no longer fail a step that cannot write
+
+After each step the runner runs the project's test, lint and typecheck commands, and red tests fail the step.
+Two cases change (S59-24, S59-25):
+
+- an agent with `workspace: none` no longer runs them. They ran in an empty folder and failed there;
+- an agent with `workspace: read` still runs them and reports the result, but red tests no longer fail its
+  step: its verdict and the transition's guarantees decide.
+
+If a workflow counted on a reviewer's step failing when the tests are red, add `evidence_present` to that
+transition. Nothing changes for an agent that writes.
+
+## Upgrading past 0.32.7: a workflow that takes a release train is no longer published
+
+([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md), S58-30b.) 0.32.6 and 0.32.7 warn;
+the next version refuses.
+
+- Publishing, restoring or importing a workflow with `via: release_train` is refused
+  (`workflow.release_train_retired`), and the message says what to write instead.
+- **A version already published keeps its work items**, until the train itself is gone
+  ([above](#upgrading-past-03210-the-release-train-is-gone)): leave the train before that.
+- On the workflow's map, the transition's panel offers **Take it off the release train**, then **Deploy with Argo CD**.
+  What the train did and where it goes is told [below](#upgrading-past-0325-the-release-train-is-deprecated).
+
+To find what is left before you upgrade, list the projects whose `has_release_train` is true
+(`GET /orgs/{org}/projects`).
+
+## Upgrading past 0.32.7: the MCP door no longer announces `mcp:admin` by itself
+
+With `global.mcp.oauth.enabled`, clients that signed in through the identity provider asked for `mcp:admin`, which
+the door announced; an identity provider without that scope refused the whole sign-in (`invalid_scope`). The door
+now announces `mcp:read` and `mcp:write`. If your identity provider grants `mcp:admin` and your administrators use
+it through OAuth, set `global.mcp.oauth.adminScope: true`. Tokens minted in Tranibor are unaffected
+([ADR 0271](adr/0271-an-administrator-administers-through-the-mcp-door-under-a-scope-of-its-own.md), amendment).
+
+## Upgrading past 0.32.7: a deployment by Argo CD is recorded
+
+([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md), S58-30a.) Nothing to do:
+no migration, no setting. Once its guarantee `applications_healthy` rules on it, a deployment by `gitops.sync` counts in
+the four **DORA figures** of its project and reaches its memory, as a train's release did:
+
+- one approved action is one deployment, whatever the number of applications it syncs;
+- it **succeeded** when every application runs what was approved and is healthy, and **failed** when the guarantee refused
+  it. A failed one counts in the change failure rate, and the time to restore runs until the next that succeeds;
+- its environment is `prod` when the transition leads to a production state, else the name of that state;
+- a transition without `applications_healthy`, or that ends at its `timeout_hours` while a rollout still progresses,
+  records nothing.
+
+The deployments made before the upgrade are not added.
+
+## Upgrading past 0.32.6: a deployment may declare a content origin
+
+([ADR 0301](adr/0301-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md), S95-14.)
+One optional value, `global.contentOrigin` (`TRANIBOR_CONTENT_ORIGIN`), names the host a page written by a
+model is served from: [The content host](#the-content-host-where-a-page-written-by-a-model-runs-adr-0301).
+Left empty, the chart renders what it rendered before and no pod restarts for it.
+
+| What | What happens | What to do |
+| :-- | :-- | :-- |
+| Pages (`html`) and diagrams (`mermaid`) | With the origin declared, they run in the console, in a frame, for every organisation, when the person's words and the model are all they were made from: the setting `artifacts.pages` is `not_sourced` until an administrator chooses another in **Admin** > **Artifacts**. `all` also runs those made from a connector, a knowledge base, the web, a ticket or a workflow's step, which can then send out what they show. Without the origin, a page stays a download and a diagram stays text. | Choose a name, its DNS record and its certificate. Read [what a page that runs can do](security.md#a-page-a-model-wrote-and-what-it-can-do) first; an organisation that wants none sets **Web pages and diagrams** to **Never run**. |
+| `docker compose up` | The API answers under `127.0.0.1:8000` as the content host: three paths, and a 404 to the rest. | Call it as `http://localhost:8000`, the address the documentation has always given. A health check of yours inside the API's container uses `localhost` too. |
+| `global.extraEnv` | `TRANIBOR_CONTENT_ORIGIN` there fails the render: the route and the console need it as well. | Set `global.contentOrigin`. |
+
+## Upgrading past 0.32.6: a person's MCP client lists and reads their artifacts
+
+([ADR 0295](adr/0295-an-artifact-belongs-to-a-work-item-or-to-a-person-keeps-its-source-and-is-shared-by-grant.md) §8, S95-09.)
+The MCP door gains two reads, `list_my_artifacts` and `read_my_artifact`: the documents, slides and sheets a
+person holds, and the published version of those shared with them ([integrations.md](integrations.md)).
+
+| What | What happens | What to do |
+| :-- | :-- | :-- |
+| A person's token with `mcp:read`, `mcp:write` or `mcp:admin`, not bound to a project | **Tokens already issued gain the two reads**: the client that holds one lists and reads that person's artifacts, private ones included. | A person who does not want a client to read them binds its token to a project (a bound token has neither tool), or revokes it. |
+| An external agent attached to such a token (ADR 0033) | Nothing: it has neither tool, whatever patterns its version holds (`*`, `list_*`, `read_*`), and also when its version names no tool of the door. | To give them, name each in full among the door's tools in the version's `mcp_servers`: `list_my_artifacts`, `read_my_artifact`. |
+| `read_artifact` (a work item's artefact) | The same arguments and the same structured result. In the text, the tags around the content carry a marker drawn for each answer (`<artifact-9f2c…>` in place of `<artifact>`), so that the content cannot close them. | A script that cut the text at `<artifact>` reads `content` in the structured result instead. |
+
+## Upgrading past 0.32.6: kept artifacts live in the object store, and its backup is yours to turn on
+
+([ADR 0295](adr/0295-an-artifact-belongs-to-a-work-item-or-to-a-person-keeps-its-source-and-is-shared-by-grant.md)
+§2, §6, §12 and §14; S95-02 to S95-11.) Until this version the object store held what a run produced, and a
+discussion with an assistant left nothing behind it once its retention had passed. From this version a person
+**keeps** what an assistant wrote for them, or shares it, and the artifact then outlives its discussion
+(`GET /api/v1/me/artifacts`): nothing regenerates it. It is state, and it is in two places.
+
+| Where | What | Backed up by |
+| :-- | :-- | :-- |
+| PostgreSQL | The heads (`artifact_heads`), every revision's row (`artifacts`), the grants and the first-read marks, and the **content of an inline revision** (Markdown, JSON: `artifacts.content`). What Ask writes in this version is Markdown: it is here. | The database's backup: the chart's `pg_dump` when the PostgreSQL is embedded and `backup.enabled` is on, yours otherwise. |
+| The object store (`global.objectStore`) | The **bytes of a file revision** (a PDF, an image, an Office file), one object per content, under `orgs/<org>/people/<user>/artifacts/<head>/<sha256>` (ids, never a name or an e-mail address). The service stores them; no tool of this version writes one yet. A work item's files stay where they were (ADR 0049 §3). | **Nothing, unless you turn it on.** See below. |
+| Nowhere | An export (`.../export?format=pptx\|docx\|xlsx\|md`) is laid out on demand and held in the API's memory for ten minutes at most: it is never stored, so there is none to back up and none to erase. | — |
+
+**The object store's backup is the deployment's to turn on.** The chart's defaults are `backup.enabled: false`
+and `backup.objectStore: false`: with them, nothing the chart installs copies the bucket.
+
+| Profile | `backup.enabled` | `backup.objectStore` | What to do |
+| :-- | :-- | :-- | :-- |
+| The chart's defaults | `false` | `false` | Back the bucket up yourself, or set both to `true` (the copy goes through rclone's S3 remote: `global.objectStore.kind: s3` and a `global.objectStore.secretRef`, or the chart refuses to render). |
+| [A single node](#a-single-node) (`values/single-node.yaml`) | `true` | `false` | Set `backup.objectStore: true` once `global.objectStore` is set: the nightly backup then carries the bucket beside the database. |
+| [All in one](#all-in-one) (`values/all-in-one.yaml`) | `true` | `true` | Nothing for the copy; point `backup.target` off the cluster, as that section says. |
+| An Azure Blob container or a GCS bucket | any | refused when `true` | The cloud's own versioning, soft delete or replication. |
+
+The chart configures **no versioning and no lifecycle rule** on a bucket, the embedded one included (its Job
+creates the bucket and nothing else): a deleted or overwritten object is gone unless the store itself keeps
+versions. Back the database and the bucket up **together**: the rows name the objects by digest, and the
+chart's backup takes both in one run.
+
+**What a lost bucket loses.** The bytes of every file revision, of work items and of people alike. The rows
+stay in PostgreSQL and still say what existed (name, version, digest, size, who owns it, who reads it); their
+content can no longer be read, and nothing rebuilds it. Inline revisions are untouched. The other way round,
+a database restored to a moment before the bucket's holds no row for the objects written since (no erasure
+will find them: they are to be removed from the bucket by hand) and names objects erased since.
+
+**Erasure reaches the object store, and only its current objects.** Erasing an artifact (its owner's
+`DELETE /api/v1/artifacts/{id}`, the erasure by user, the erasure by subject, the retention) deletes the
+objects first and the rows after; a store that refuses answers 502, deletes no row, and the erasure is asked
+again. What the platform cannot reach is yours to bound:
+
+- **A versioned bucket** keeps the earlier versions of a deleted object behind a delete marker. Add a
+  lifecycle rule that expires noncurrent versions within the delay your erasure commitments allow.
+- **A backup** taken before an erasure still holds the erased rows and bytes until it rotates out
+  (`backup.keep` nightly backups, 7 by default, for the chart's). Restoring it brings them back: replay the
+  erasures asked since (the audit log lists them: `assistant.erasure.by_user`, `assistant.erase.by_subject`,
+  `artifact.erase`).
+
+**What else this version changes for an operator.**
+
+| What | What happens | What to do |
+| :-- | :-- | :-- |
+| The erasure by user (`DELETE /api/v1/me/assistants/{org}/{slug}`) | Also erases the artifacts the installation's discussions wrote for the person, **kept or not, shared or not**, the grants on them, the grants that name the person on other people's artifacts and their first-read marks; and **every copy of a ticket's output the person holds in the organisation**, whichever assistant is asked, since a copy belongs to none (S95-11); its receipt counts them under `others` (`artifacts`, `artifact_copies`, `artifact_revisions`, `artifact_files`, `artifact_grants`, `artifact_grants_received`, `artifact_reads`). Someone **removed from the organisation** may still ask it for what they left there: everyone else is refused with the same 403, whatever exists. | Tell a person who has several assistants that the copies go with the first erasure, and what each assistant wrote with its own. Tell a person who leaves that their kept artifacts stay until they erase them, and that they need their sign-in for it: nobody else's request erases a person's artifacts, and no erasure on a departed person's behalf exists in this version. |
+| The erasure by subject (`POST /api/v1/orgs/{org}/assistants/{slug}/erasure`) | Also deletes the revisions of people's artifacts written in a discussion **from its first read about the subject on** (the reads journal), kept or shared included; an artifact whose published version goes is published to nobody until its owner publishes another. An artifact that keeps earlier revisions loses its title and its layout, and is called by its name until it is written again. It also deletes the copies people hold of the outputs of the task runs that read about the subject, whoever holds them. `export` says how many (`person_artifact_revisions`), never their content. | Know that audit rows are never rewritten: those written earlier (`artifact.write`, `artifact.share` and the like) keep the artifact's name, which may hold the subject's, until the audit log's retention. The match is the discussion and the moment, not the text: a revision written before the first read stays, even if a person typed the subject's name into it. |
+| The retention pass | Also erases an artifact nobody kept whose discussion no longer exists, 30 days after its last write (the state a keep undone during a deletion could leave). A store that refuses leaves it for the next pass, with a `person_artifacts.orphan_kept` log line. It also erases the copies of tickets' outputs whose owner has held no role in the organisation for 30 days (`left_copies` in its log line): nobody has read them since that day, and the ticket keeps the original. | A person whose membership ended by mistake finds their copies when they are back within the 30 days, shared with nobody: they share again. Later, they share the output again from the ticket. |
+| Uninstalling an assistant | Both erasures are the installation's: once it is uninstalled they answer 404 (403 to someone removed from the organisation), as they already did for its conversations, and the artifacts people kept from it stay. | Before uninstalling, tell its people to erase what they want gone. Afterwards each of them still erases theirs one by one (`DELETE /api/v1/artifacts/{id}`, or the console's Artifacts page). |
+| `artifact_heads.installation_id` (migration `5e2a8c4d9f17`) | A head remembers which assistant's discussion wrote it, so that the erasures find it once the discussion is gone. The migration fills it from the discussions that still exist. A head whose discussion was already deleted when the migration ran (only a deployment that followed `main` between these stories can hold one) has none: the erasures by user and by subject do not reach it. | Its owner sees it in `GET /api/v1/me/artifacts` and erases it with `DELETE /api/v1/artifacts/{id}`. |
+| `artifact_heads.source_work_item_id`, `artifact_heads.owner_left_at` and `artifacts.source_version` (migration `8d4b2f6e1a35`) | A person who reads a ticket may share one of its outputs: they then hold a copy, whose file is under their own key in the object store. Additive; going down deletes the copies' rows, not their files. Deleting a ticket's row directly in the database deletes its copies' rows and leaves their files too. | Nothing. To undo the version, erase the copies first (`DELETE /api/v1/artifacts/{id}`), or remove their files by hand. |
+| A workflow may publish an output by itself (`publish:` on a transition, S95-12; table `output_publications`, migration `5e9a3c7d1b48`) | Nothing until a workflow declares it. The orchestrator's worker then copies a published file in the object store, with the credentials it already has. | The chart's embedded store admits the orchestrator's pods. A network policy of yours in front of another store must let them in beside the API's. |
+
+## Upgrading past 0.32.5: the release train is deprecated
+
+([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md).) Nothing breaks: a project that
+uses a release train keeps its workflow, its policy, its `cd` connector and its trains page. A later release
+[removes the train](#upgrading-past-03210-the-release-train-is-gone). What changes:
+
+- **No shipped workflow takes a train.** `default-simple`, `full-auto`, `dev-fix`, `refactoring`,
+  `dependency-upgrade` and `dev-simple` end at the merge. `advanced`, `dev-feature`, `hotfix`,
+  `vulnerability-fix`, `dev-complex` and `governed-delivery` deploy with Argo CD. A project keeps the version it has
+  until someone publishes the new one.
+- **No `cd` connector is asked for** by these workflows. The organisation installs the plugin `gitops-argocd` once
+  instead ([Deploy with Argo CD](usage.md#deploy-with-argo-cd)).
+- **A project whose workflow deploys with Argo CD is not ready without that connector**: its readiness says so, and
+  who installs it.
+- **A workflow that ends at its merge closes its issue** in the tracker, with a comment naming the pull request. It
+  stayed open before: only a delivery by a train closed it. `study`, whose decision record is merged, does it too.
+- **Publishing a workflow with `via: release_train` warns** (`workflow.release_train_deprecated`).
+
+Up to 0.32.7, the **DORA figures** and the memory's deployments read the train's releases only. A later version reads
+the deployments by `gitops.sync` too: [see above](#upgrading-past-0327-a-deployment-by-argo-cd-is-recorded).
+
+To leave a train: install `gitops-argocd` and make it available to the project; name the applications in
+`delivery.gitops.apps`; on the workflow's map, take the transition off the train and fill in **Deploy with Argo CD**;
+publish. What the train did and where it goes: the schedule and the windows become Argo CD **sync windows**, the canary
+**Argo Rollouts**, the approval the action's own, and the rollback a decision a person takes. Let the train finish
+or abort its batch first: a work item that waits in it waits for that train.
+
+## Upgrading past 0.32.2: each project routes its own notices
+
+([ADR 0294](adr/0294-notices-go-through-open-providers-and-each-project-routes-its-own.md).) A project that names a
+channel or addresses keeps them. Five things change.
+
+- **No channel is invented.** A Slack connector with a bot token posted to `#choregos` when neither the project nor the
+  connector named a channel. It now posts nowhere, and the notice is recorded `unrouted`. Set `channel` on the
+  connector, or `notify.slack_channel` on the project.
+- **The organisation's events leave the projects.** An agent's monthly budget and the memory's weekly report go
+  nowhere until an administrator gives them a destination (`PUT /orgs/{org}/notice-rules`). The inbox still shows the budget.
+- **A message carries a title and a link.** A finding's excerpt of evidence, a rollback's reason and a
+  deployment's list of work items stay in the console.
+- **Notices leave from the API's pods**, no longer from the orchestrator's, within a minute or so. A network policy
+  that opened Slack, Teams or the SMTP relay for the orchestrator alone must open it for the API. The organisation's
+  egress list applies to the Teams webhook.
+- **The connector is what sends.** `TRANIBOR_SLACK_TOKEN` or `TRANIBOR_SLACK_WEBHOOK` on the orchestrator, without a
+  `notify` connector on the project, sends nothing any more: declare the connector.
 
 ## Upgrading past 0.30.1: a standing task's run is `subscriber:<email>`, and reads a restricted base only under its delegation
 
@@ -3246,7 +3807,7 @@ platform. Objects named after the release (`<release>-litellm`, `<release>-tempo
 the drawn Secrets `<release>-gateway`, `<release>-memory`…) do not change.
 
 **The in-cluster addresses follow.** The API's Service is `tranibor-api`, so the default
-`global.internalApiUrl` is `http://tranibor-api:8000`; the builder is dialled at `tcp://tranibor-buildkitd:1234`;
+`global.internalApiUrl` is `http://tranibor-api:8001`, the run's API on its own port ([ADR 0319](adr/0319-the-run-s-api-has-a-listener-of-its-own.md)); the builder is dialled at `tcp://tranibor-buildkitd:1234`;
 the routes send the console to `tranibor-web` and the door to `tranibor-outposts-door`. **The former
 `choregos-api` Service is kept for the window**, on the same pods (and not scraped twice): a run that
 started before the upgrade was given `http://choregos-api:8000` and calls back there until it ends, a
@@ -3492,7 +4053,7 @@ protocol's `typ`, `Upgrade` token and nonce label (inputs to a hash or a signatu
 holds that user with its memberships: renaming the default would sign a returning person in as a new user with none
 of their projects); the Claude Code plugin and its marketplace, `choregos@choregos` (published from this public
 repository: each user's Claude Code stored the install under that key, a marketplace has one name, and renaming it
-orphans every install; it moves in 0.32.0 with a re-install named in those notes); the Slack notifier's default channel `#choregos` (a channel in your workspace: a renamed default would post where no channel exists; set `channel` to move); the database, its role, the
+orphans every install; it moves in 0.32.0 with a re-install named in those notes); the database, its role, the
 Keycloak realm and clients, the Temporal names (ADR 0226 §6). The run's workspace directory, the stage schema ids,
 the chart's labels, environment variables and metrics move in their own rounds (R9a, R9b).
 
@@ -4201,20 +4762,24 @@ The chart trusts the private ranges because every in-cluster hop (the gateway, t
 server) has a private address. The cost is that any other client inside a trusted range that can reach
 the API can write `X-Forwarded-For` entries the API will believe:
 
-- **Runner pods, on any cluster with a private pod network, cloud or on-prem.** They run agent code,
-  their pod address is inside the default ranges, and `tranibor-runner-egress` lets them call the API
-  directly. Agent code can send webhook requests that carry a provider's address (GitHub's, say) and
-  spend that provider's budget on every replica the Service reaches. The provider's real deliveries then get `429` until the minute
-  passes, and GitHub does not redeliver on its own. An invalid signature does not help: the limiter
-  counts before the route checks it.
-- **On-prem clients** with private addresses, in the same way.
+- **Runner pods, before the upgrade past 0.32.10, or with `global.internalApiPort: 0` or `internalListener.alsoOnPublicPort: true`.**
+  They run agent code, their pod address is inside the default ranges, and `tranibor-runner-egress` let them call the
+  API's one port directly. Agent code could send webhook requests that carry a provider's address (GitHub's, say) and
+  spend that provider's budget on every replica the Service reaches. The provider's real deliveries then got `429`
+  until the minute passed, and GitHub does not redeliver on its own. An invalid signature did not help: the limiter
+  counts before the route checks it. Now the runners reach the API's internal port only, and that port refuses every
+  other path before the limiter counts it. This holds where the cluster enforces NetworkPolicies; where it does not,
+  the public port is reachable from a runner and this case is open as before.
+- **On-prem clients** with private addresses that reach the public port directly, in the same way.
 
 **Narrow the list** to the networks of the ingress controller (or gateway) pods and the console pods
 where the pod network allows it, i.e. where those pods draw from an IP pool that runners do not use (a
 dedicated node pool's pod range, a CNI IP pool per namespace). With every hop's address known, list
 only those (`--set-json 'tranibor-api.trustedProxyCidrs=["10.42.0.0/16"]'`). On a flat pod network,
-where every pod shares one pod CIDR, the default leaves the runner case open. #1061 tracks trusting
-proxies by identity rather than by range.
+where every pod shares one pod CIDR, narrowing is rarely possible, and does not need to be for the runners: since
+the run's API has a port of its own ([ADR 0319](adr/0319-the-run-s-api-has-a-listener-of-its-own.md)) runner pods are
+admitted to that port alone, which serves `/api/v1/internal` and nothing that is rate-limited, so they never reach the
+public port whose `X-Forwarded-For` the limiter believes (#1061).
 
 **Widen the list** when a load balancer, CDN or WAF in front of the API has public proxy addresses: add
 every address it connects from or writes into `X-Forwarded-For` to `tranibor-api.trustedProxyCidrs`
@@ -4244,7 +4809,8 @@ you changed it. The API therefore guards these routes by the name a request arri
 | `TRANIBOR_PUBLIC_HOSTS` | `tranibor-api.ingress.hostnames` when the chart renders the route, plus `tranibor-api.publicHostnames` and `global.customHosts.hosts` | code: `[]`; chart: the route's hostnames | public hostnames beyond the hosts of `global.publicUrl`, `global.apiUrl` and `tranibor-api.corsOrigins`, which always count. Put in `publicHostnames` a name the chart cannot know: a route made outside it, a second name on a load balancer. `*.` may lead |
 | `TRANIBOR_RUN_DOOR_HOSTS` | `tranibor-api.runDoor.hostnames` | `[]` | run doors: hostnames the run's API answers under although they are public. The chart renders their route, `tranibor-run-door` |
 | — | `tranibor-api.runDoor.annotations` | `{}` | the door Ingress's own annotations (`ingress.kind: ingress`) |
-| `TRANIBOR_INTERNAL_API_URL` | `global.internalApiUrl` | `http://tranibor-api:8000` | where runs call back: the workers hand it to each run, the per-run egress proxy uses it, and the API reads it so that the guard never refuses that address |
+| `TRANIBOR_INTERNAL_API_URL` | `global.internalApiUrl` | `http://tranibor-api:8001` (`:8000` with `global.internalApiPort: 0`) | where runs call back: the workers hand it to each run, the per-run egress proxy uses it, and the API reads it so that the guard never refuses that address |
+| `TRANIBOR_RUNNER_API_URL` | `global.outposts.personalRunners` (`https://` and its first run door) | empty: `TRANIBOR_INTERNAL_API_URL` | where a run or a conversation turn placed on a person's own runner calls back: a run door, written in that offer only ([Personal runners on a hosted deployment](#personal-runners-on-a-hosted-deployment)) |
 
 A request *arrives under* the name in its `Host` header and under every name in `X-Forwarded-Host`
 (a reverse proxy that rewrites `Host`, as the console's relay of `/api/v1` does, writes where the

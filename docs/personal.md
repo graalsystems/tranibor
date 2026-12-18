@@ -217,8 +217,9 @@ A run placed on the person's runner, on their own subscription
   CLI), `max_minutes` (which the offer carries to the runner; past it, plus ten minutes, the platform closes
   the run and withdraws its offer) and the tool-call caps.
 - At its end it is booked as one line of the cost ledger of kind `subscription`: cost 0, the provider
-  (`anthropic`), the model marked `(subscription)`, no token and no model-call count, and the run's tokens
-  say `priced_by: none` and `unmeasured`. No spend is read at a gateway. `kind=subscription` keeps those
+  (`anthropic`), the model marked `(subscription)`, the tokens the vendor's CLI counted
+  ([ADR 0304](adr/0304-a-subscription-run-s-tokens-and-its-plan-s-windows-come-from-the-vendor-s-cli.md)) and no model-call
+  count. The run's tokens say `priced_by: none`, and `unmeasured` when the CLI counted none. No spend is read at a gateway. `kind=subscription` keeps those
   lines alone in the cost reports (`GET /projects/{id}/costs`, `/orgs/{org}/costs` and both CSV exports).
 
 What the vendor counted against the person's plan is theirs to read on the vendor's side.
@@ -356,13 +357,16 @@ after 30 days without a visit to the console.
   (S62's desktop app may); the proof is not yet a CI job (S89-32). A restore is not tried across versions, and
   `up` does not yet refuse a downgrade past a migrated schema.
 - The `personal-install` job of `ci.yml` (S89-32, `tools/personal_install_check.py`) builds the four images,
-  writes them into the CLI's release manifest by digest, and runs `init`, `up`, a scripted agent on a fake
-  subscription, an owner ticket and a request approved twice by the one person, to `done`; `nightly.yml` runs
+  writes them into the CLI's release manifest by digest, builds the runner image the runs start in with a
+  scripted agent as its `claude-agent-acp`, and runs `init`, `up`, that agent on a fake subscription, an owner ticket and a request approved twice by the one person, to `done`; `nightly.yml` runs
   the same driver on the published release's binary. It is red while the lock carries no starter (no personal space
   workflow to file the request in) (the API now serves `/downloads/outpost/`, S89-26b). Until that is fixed it
   does not run (neither in `ci-ok` nor in the nightly alert): set the repository variable
   `PERSONAL_INSTALL_READY` to `true` when it has landed. It searches `docker inspect` only for the fake token;
   the full proof is S89-33.
+  It runs on a pull request or a push to main that touches the installation's own paths (the bundle, the CLI,
+  the outpost and runner packages, the API's personal-installation, outpost and download modules, its migrations),
+  and in `ci.yml`'s full run, every three hours on main, whatever changed.
 - Scenario 1 as a whole is one test, `tests/relay/test_scenario_one.py` (S89-47, CI job `scenario-one`): the bundle
   and its runner on a canary subscription, a relay and Pebble beside it, the installation's edge obtaining its
   certificate through the relay, the owner's pairing link opened by a phone (Chromium, 390x844, touch, a virtual

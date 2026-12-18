@@ -21,7 +21,6 @@ in 0.24.0 (S45-49); `docs/deployment.md` ("Upgrading to 0.24") lists their repla
 
 from __future__ import annotations
 
-import functools
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -73,7 +72,8 @@ def reset() -> None:
     _SECTIONS.clear()
     _INSTALLERS.clear()
     _THEME_PROVIDER.clear()
-    _PROJECT_FIGURES.clear()
+    _EXPORT_TEMPLATE_PROVIDER.clear()
+    _KEPT_ARTIFACT_RETENTION.clear()
     _READINESS_ITEMS.clear()
     _INBOUND_HOOKS.clear()
     reset_gesture_checks()
@@ -99,6 +99,8 @@ _SECTIONS: list[dict[str, Any]] = []
 # own) and its `bulk_actions` (gestures on the ticked rows, never `reauth`). `form_facts` (#2955): a `form`
 # block may declare `facts`, read-only values its `read` returns (never written back). `form_excludes`
 # (#2956): a `form` block may name, in `excludes`, the other forms of its section it cannot coexist with.
+# `section_page` (S95-18): a section may name, in `page`, the page of the core it completes and is drawn on.
+# `section_texts` (S95-18): a section may carry its own words in the console's other languages, in `texts`.
 SECTION_FEATURES: frozenset[str] = frozenset(
     {
         "block_permission",
@@ -108,6 +110,8 @@ SECTION_FEATURES: frozenset[str] = frozenset(
         "table_list",
         "form_facts",
         "form_excludes",
+        "section_page",
+        "section_texts",
     }
 )
 
@@ -308,9 +312,13 @@ def template_installers() -> dict[str, Any]:
 GESTURES = {
     "project.create": "slug of the project to create",
     "workitem.decision": "work item, transition, kind of the request and of the decision",
+    # No route plays it since the release train went (ADR 0302): the name stays, so that an installed
+    # extension that declares a check on it still starts.
     "release.approve": "release, environment",
     # Releasing an agent revision to production or to a canary share (S40-02, ADR 0071).
     "agent.release": "agent, channel, version, kind",
+    # Sharing a person's artifact, or naming who a workflow publishes one to (S95-17, ADR 0295 §15).
+    "artifact.share": "subject_type (user, group, project, org), subject",
 }
 
 
@@ -427,65 +435,53 @@ def theme_provider() -> Any | None:
     return _THEME_PROVIDER[0] if _THEME_PROVIDER else None
 
 
-# ───────────────────────────── project figures (ADR 0181, round D) ─────────────────────────────
+# ───────────────────────────── the export template provider (S95-17, ADR 0295 §15) ───────────────
 #
-# A project's page carries figures a plugin computes: `Project.has_release_train` and
-# `ProjectStats.trains_pending` are the `software-delivery` plugin's (`openapi.yaml` marks them `x-plugin`).
-# The core keeps the fields of its contract, at their default, and fills them with what an extension
-# declares: `function(session, project)` (sync or async) returns the value. Without the extension the field
-# keeps its default. Only a field marked `x-plugin` in the contract may be declared, and one owner each.
+# An artifact is exported to a presentation or a document in the platform's own plain design, with the
+# theme's accent. An extension that holds an organisation's design declares ONE provider:
+# `provider(session, org, format) -> bytes | None` (sync or async), where `org` is the organisation's slug and
+# `format` is `pptx` or `docx`; None keeps the plain design. What it stores has passed
+# `documents.template.check_in_child`.
 
-#: (component, field) -> (plugin, function). `component` is `Project` or `ProjectStats`.
-_PROJECT_FIGURES: dict[tuple[str, str], tuple[str, Any]] = {}
-FIGURE_COMPONENTS = ("Project", "ProjectStats")
+_EXPORT_TEMPLATE_PROVIDER: list[Any] = []
 
 
-def declare_project_figure(component: str, field: str, function: Any, *, plugin: str) -> None:
-    """Called by an extension when it loads. Idempotent for the same plugin; another plugin's field stops
-    the start."""
-    if component not in FIGURE_COMPONENTS:
-        raise ValueError(f"a project figure goes on {FIGURE_COMPONENTS}, not `{component}`")
-    if not callable(function):
-        raise TypeError("a project figure is a callable (session, project) -> value")
-    if _figure_marks().get((component, field)) != plugin:
-        raise ValueError(
-            f"`{component}.{field}` is not a field `openapi.yaml` marks `x-plugin: {plugin}`: a plugin fills "
-            "only its own fields"
-        )
-    known = _PROJECT_FIGURES.get((component, field))
-    if known is not None and known[0] != plugin:
-        raise RuntimeError(f"`{component}.{field}` is already filled by the plugin `{known[0]}`")
-    _PROJECT_FIGURES[(component, field)] = (plugin, function)
+def declare_export_template_provider(provider: Any) -> None:
+    """Called by an extension when it loads. A second declaration stops the start, as for the theme."""
+    if not callable(provider):
+        raise TypeError("an export template provider is a callable (session, org, format) -> bytes | None")
+    if _EXPORT_TEMPLATE_PROVIDER and _EXPORT_TEMPLATE_PROVIDER[0] is not provider:
+        raise RuntimeError("an export template provider is already declared; only one is allowed")
+    if not _EXPORT_TEMPLATE_PROVIDER:
+        _EXPORT_TEMPLATE_PROVIDER.append(provider)
 
 
-@functools.cache
-def _figure_marks() -> dict[tuple[str, str], str]:
-    """(component, field) -> the plugin `openapi.yaml` marks `x-plugin` on it, for `FIGURE_COMPONENTS`. Read
-    once per process: the contract does not change while it runs, and parsing it (seconds, in pure Python)
-    on every declaration made each `create_app` that loads the extensions take seconds, every API test
-    included (main's `python` job went from about an hour to over three)."""
-    from tranibor_contracts import load_openapi
-
-    schemas = load_openapi()["components"]["schemas"]
-    return {
-        (component, name): str(prop["x-plugin"])
-        for component in FIGURE_COMPONENTS
-        for name, prop in (schemas[component].get("properties") or {}).items()
-        if isinstance(prop, dict) and prop.get("x-plugin")
-    }
+def export_template_provider() -> Any | None:
+    return _EXPORT_TEMPLATE_PROVIDER[0] if _EXPORT_TEMPLATE_PROVIDER else None
 
 
-async def project_figures(session: Any, project: Any, component: str) -> dict[str, Any]:
-    """field -> value of the figures the installed extensions fill on `component`."""
-    import inspect
+# ───────────────────────────── how long a kept artifact is kept (S95-17, ADR 0295 §15) ──────────
+#
+# A person's artifact that they kept lives until they erase it. An extension that holds an organisation's
+# retention declares ONE provider: `provider(session, org) -> int | None` (sync or async), the days after
+# which the daily pass erases a kept artifact nobody wrote, published or kept again; None keeps them. The
+# core erases (`person_artifacts.purge_kept`), and never sooner than `KEPT_AT_LEAST_DAYS`.
 
-    found: dict[str, Any] = {}
-    for (on, name), (_plugin, function) in _PROJECT_FIGURES.items():
-        if on != component:
-            continue
-        value = function(session, project)
-        found[name] = await value if inspect.isawaitable(value) else value
-    return found
+_KEPT_ARTIFACT_RETENTION: list[Any] = []
+
+
+def declare_kept_artifact_retention(provider: Any) -> None:
+    """Called by an extension when it loads. A second declaration stops the start, as for the theme."""
+    if not callable(provider):
+        raise TypeError("a kept artifact retention is a callable (session, org) -> int | None")
+    if _KEPT_ARTIFACT_RETENTION and _KEPT_ARTIFACT_RETENTION[0] is not provider:
+        raise RuntimeError("a kept artifact retention is already declared; only one is allowed")
+    if not _KEPT_ARTIFACT_RETENTION:
+        _KEPT_ARTIFACT_RETENTION.append(provider)
+
+
+def kept_artifact_retention() -> Any | None:
+    return _KEPT_ARTIFACT_RETENTION[0] if _KEPT_ARTIFACT_RETENTION else None
 
 
 # ───────────────────────────── readiness items ─────────────────────────────
@@ -518,10 +514,9 @@ def readiness_items() -> tuple[Any, ...]:
 # ───────────────────────────── inbound hooks ─────────────────────────────
 #
 # A tracker's or a forge's webhook delivers each event to its work item (`routers/webhooks.dispatch`). An
-# extension acts on the events of its trade once the work item has them: the `software-delivery` plugin
-# boards a merged work item on the release train its workflow takes (ADR 0181, round D).
-# `hook(session, project, item, event)` (async) returns the outcome `received_events` records (`boarded`),
-# or `None` to leave the core's.
+# extension acts on the events of its trade once the work item has them (ADR 0181, round D).
+# `hook(session, project, item, event)` (async) returns the outcome `received_events` records, or `None` to
+# leave the core's.
 
 #: event type -> (plugin, hook).
 _INBOUND_HOOKS: dict[str, tuple[str, Any]] = {}

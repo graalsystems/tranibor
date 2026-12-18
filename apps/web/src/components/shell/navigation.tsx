@@ -8,6 +8,7 @@ import {
   BookOpen,
   Building2,
   Database,
+  FileStack,
   Fingerprint,
   Gauge,
   KeyRound,
@@ -36,7 +37,6 @@ import {
   Settings,
   Route,
   SquareKanban,
-  TrainFront,
   TriangleAlert,
   Users,
   UsersRound,
@@ -51,9 +51,9 @@ import {
 import Link from "next/link";
 import { useId } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useAdminSections } from "@/lib/admin-sections";
 import { api } from "@/lib/api";
 import { canManageOutposts } from "@/lib/memberships";
-import { hasReleaseTrain } from "@/lib/release-train";
 import { cn } from "@/lib/cn";
 import type { Hue } from "@/lib/workflow-hue";
 import type { BreadcrumbStep } from "@/components/ui";
@@ -90,6 +90,13 @@ export const NAV: {
     label: "Ask",
     key: "shell.nav.ask",
     icone: MessageSquareText,
+  },
+  // What the person kept of what Ask wrote for them (S95-04, ADR 0295 §6): beside the discussions.
+  {
+    href: "/artifacts",
+    label: "Artifacts",
+    key: "shell.nav.artifacts",
+    icone: FileStack,
   },
   {
     href: "/projects",
@@ -184,7 +191,15 @@ export const GROUPS: {
     titre: "Work",
     key: "shell.nav.groupWork",
     hue: GROUP_HUES.work,
-    entrees: ["/", "/ask", "/projects", "/assistants", "/inbox", "/activity"],
+    entrees: [
+      "/",
+      "/ask",
+      "/artifacts",
+      "/projects",
+      "/assistants",
+      "/inbox",
+      "/activity",
+    ],
   },
   {
     titre: "Library",
@@ -245,11 +260,6 @@ export interface NavGroup {
   entries: NavEntry[];
 }
 
-/** What a project shows: a section can depend on what its workflows declare (S30-07 sets `trains`). */
-export interface ProjectFeatures {
-  trains?: boolean;
-}
-
 export function orgGroups(t: Translate = english): NavGroup[] {
   return GROUPS.map((group) => ({
     title: t(group.key),
@@ -273,7 +283,6 @@ export function orgGroups(t: Translate = english): NavGroup[] {
  */
 export function projectGroups(
   slug: string,
-  features: ProjectFeatures = {},
   t: Translate = english,
 ): NavGroup[] {
   const base = `/p/${encodeURIComponent(slug)}`;
@@ -294,7 +303,6 @@ export function projectGroups(
               pathname === `${base}${s}` || pathname.startsWith(`${base}${s}/`),
           ),
   });
-  const trains = features.trains ?? true;
   return [
     {
       title: t("shell.nav.groupWork"),
@@ -317,9 +325,6 @@ export function projectGroups(
           icon: Activity,
           active: () => false,
         },
-        ...(trains
-          ? [section("/trains", t("shell.nav.trains"), TrainFront)]
-          : []),
         section("/findings", t("shell.nav.findings"), TriangleAlert),
       ],
     },
@@ -417,6 +422,7 @@ export function adminGroups(
     title: string;
     icon?: AdminSection["icon"];
     scope?: AdminSection["scope"];
+    page?: AdminSection["page"];
   }[] = [],
   can: { outposts?: boolean } = {},
   t: Translate = english,
@@ -438,7 +444,8 @@ export function adminGroups(
     title: string;
     icon?: AdminSection["icon"];
   }) => page(`/admin/x/${s.id}`, s.title, sectionIcon(s.icon));
-  const shown = extensionSections.filter((s) => !isIdentitySection(s));
+  // A section drawn on a page of the core (Identity, or the one its `page` names) has no entry of its own.
+  const shown = extensionSections.filter((s) => !isIdentitySection(s) && !s.page);
   return [
     {
       title: t("shell.nav.groupAdministration"),
@@ -449,6 +456,8 @@ export function adminGroups(
         pages("/admin/members", t("shell.nav.members"), Users),
         pages("/admin/groups", t("shell.nav.groups"), UsersRound),
         page("/admin/ask", t("shell.nav.askReach"), MessageSquareText),
+        page("/admin/artifacts", t("shell.nav.artifactSettings"), FileStack),
+        page("/admin/notifications", t("shell.nav.notifications"), Bell),
         page("/admin/models", t("shell.nav.models"), Cpu),
         page("/admin/models/providers", t("shell.nav.providers"), PlugZap),
         page("/admin/remote-agents", t("shell.nav.remoteAgents"), Bot),
@@ -541,7 +550,7 @@ export function projectTrail(
   const base = `/p/${encodeURIComponent(slug)}`;
   // A ticket and a run write their own trail; the page that files a new ticket does not.
   if (/\/(items|runs)\/(?!new$)/.test(pathname.slice(base.length))) return null;
-  const section = sectionOf(pathname, projectGroups(slug, {}, t));
+  const section = sectionOf(pathname, projectGroups(slug, t));
   if (!section || section.href === base) return [];
   const reste = pathname.slice(section.href.length).split("/").filter(Boolean);
   if (reste.length === 0) return [{ label: section.label }];
@@ -598,7 +607,7 @@ export function projectSection(
   pathname: string,
   t: Translate = english,
 ): { entry: NavEntry; hue?: Hue } | undefined {
-  for (const group of projectGroups(slug, {}, t)) {
+  for (const group of projectGroups(slug, t)) {
     const entry = group.entries.find((e) => e.active(pathname));
     if (entry) return { entry, hue: group.hue };
   }
@@ -608,34 +617,17 @@ export function projectSection(
 /** The groups of the current scope; the queries are those the pages read too (one request each). */
 export function useNavGroups(
   pathname: string,
-  features?: ProjectFeatures,
 ): { scope: Scope; groups: NavGroup[] } {
   const scope = scopeOf(pathname);
   const { org, me } = useSession();
   const { t } = useMessages();
-  const sections = useQuery({
-    queryKey: ["admin-sections", org],
-    queryFn: () => api.adminSections(org),
+  const sections = useAdminSections(org, {
     retry: false,
     enabled: scope.kind === "admin",
   });
-  // Trains only exist when a workflow of the project declares a release train (S30-07): same query as
-  // the project pages, so one request. Until it is read the section stays, so the sidebar does not jump.
-  const project = useQuery({
-    queryKey: ["project", scope.kind === "project" ? scope.slug : ""],
-    queryFn: () => api.project(scope.kind === "project" ? scope.slug : ""),
-    enabled: scope.kind === "project",
-  });
   const groups =
     scope.kind === "project"
-      ? projectGroups(
-          scope.slug,
-          {
-            trains: project.data === undefined || hasReleaseTrain(project.data),
-            ...features,
-          },
-          t,
-        )
+      ? projectGroups(scope.slug, t)
       : scope.kind === "admin"
         ? adminGroups(
             sections.data ?? [],
@@ -654,7 +646,7 @@ export function Count({ n, className }: { n: number; className?: string }) {
   return (
     <span
       className={cn(
-        "ml-1.5 inline-flex min-w-5 items-center justify-center rounded-pill bg-accent px-1.5 font-mono text-[11px] tabular-nums text-accent-ink",
+        "ml-1.5 inline-flex min-w-5 items-center justify-center rounded-pill bg-primary px-1.5 font-mono text-[11px] tabular-nums text-primary-foreground",
         className,
       )}
     >
@@ -774,7 +766,6 @@ export function NavigationList({
   aDecider,
   variante,
   rail = false,
-  features,
 }: {
   pathname: string;
   /** What waits for a person, counted on the "inbox" entry (S23-02). */
@@ -782,12 +773,10 @@ export function NavigationList({
   variante: "barre" | "panneau";
   /** The bar is folded: the icons carry their label as a tooltip. */
   rail?: boolean;
-  /** What the current project shows (S30-07 hides the trains of a project without one). */
-  features?: ProjectFeatures;
 }) {
   const id = useId();
   const barre = variante === "barre";
-  const { scope, groups } = useNavGroups(pathname, features);
+  const { scope, groups } = useNavGroups(pathname);
   return (
     <>
       <ScopeHeader scope={scope} compact={barre} rail={rail} />
@@ -833,7 +822,7 @@ export function NavigationList({
                         className={cn(
                           "grid size-[26px] shrink-0 place-items-center rounded-tile border",
                           active
-                            ? "border-accent bg-accent text-accent-ink"
+                            ? "border-primary bg-primary text-primary-foreground"
                             : "border-line bg-surface-muted text-ink-muted",
                         )}
                       >

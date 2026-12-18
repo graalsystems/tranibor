@@ -32,7 +32,6 @@ sidebar_position: 5
 | **Plugin** | the one unit a trade ships: its content (agents, skills, templates, servers) and, when it needs code in the platform, its extension ([guide](../build/plugins.md), [plugins and trades](../build/plugins-and-trades.md)) |
 | **Policy** | a project's rules: budgets, scope, sandbox, network; it can only tighten the organisation's ceiling |
 | **Project** | where work happens: its workflows, connectors, members and policy; written `org:slug` |
-| **Release train** | scheduled departures that ship merged work to an environment, with a person's approval |
 | **Run** | one execution of an agent or a job for one step of a work item, with its journal and its cost |
 | **Skill** | a folder an agent carries: a `SKILL.md` saying when to use it, and its files ([guide](../build/skills.md)) |
 | **State** | where a work item stands in its workflow |

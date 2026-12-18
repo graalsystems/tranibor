@@ -98,7 +98,8 @@ def ask(
         main.fail(str(exc))
         return
     streamed, final = _turn(api, cid, text, echo=not as_json, model=model)
-    answer = streamed or str((final or {}).get("output_text") or "")
+    # The turn's answer is its last text: what streamed before a tool call is the model's working.
+    answer = str((final or {}).get("output_text") or "") or streamed
     if not as_json and answer and not streamed:
         sys.stdout.write(answer)
     if not as_json and answer and not answer.endswith("\n"):

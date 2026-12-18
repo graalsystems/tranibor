@@ -64,7 +64,8 @@ def parse_workflow(
     `strict=True` raises `ValidationError` if the document is invalid; otherwise the
     function returns the report and the workflow is guaranteed syntactically valid. `stored=True` reads
     a version the platform stored, with the context `{"stored": True}`: a former spelling no stored
-    version can be rewritten from is read (`tranibor_contracts.recorded`, ADR 0098 §4).
+    version can be rewritten from is read (`tranibor_contracts.recorded`, ADR 0098 §4), and what has been
+    retired since it was published (`validator.RETIRED_CARRIERS`) is no error.
     """
     try:
         source = load_yaml(text)
@@ -97,7 +98,7 @@ def parse_workflow(
     except PydanticValidationError as exc:
         raise ValidationError(_pydantic_issues(exc, source), subject="workflow") from exc
 
-    report = validate_workflow(workflow, source)
+    report = validate_workflow(workflow, source, stored=stored)
     if strict and not report.valid:
         raise ValidationError(report.errors, subject="workflow")
     return workflow, report

@@ -601,6 +601,9 @@ def _parse_time(value: Any) -> Any:
 GATEWAY_KEY_FIELD = "gateway-key"
 #: The key that holds the access token of a remote agent (ADR 0062): `TRANIBOR_RUN_REMOTE_TOKEN`.
 REMOTE_TOKEN_FIELD = "remote-token"  # noqa: S105 - a Secret key name, not a secret
+#: The key that holds the subscription a run's work owner lent to the platform (ADR 0297 §5): the runner
+#: gets it under the name its vendor's CLI reads (`StageJobSpec.lent_subscription`), and only that run's.
+LENT_SUBSCRIPTION_FIELD = "lent-subscription"
 
 
 #: The agent stage's task in the inline Pipeline.
@@ -635,7 +638,9 @@ WORKSPACE_ENV = "TRANIBOR_WORKSPACE"
 def runner_env_entries(spec: StageJobSpec, secret: str) -> list[dict[str, Any]]:
     """The runner's environment, the same for a Job's container and a Tekton step: the run's id and API,
     its token, gateway key and remote agent's token by reference to the run's Secret, the spec's own
-    variables, each with its former name too."""
+    variables, each with its former name too. A run on a lent subscription gets its work owner's token by
+    the same reference (ADR 0297 §5); no other run's container names that variable."""
+    lent = spec.lent_subscription
     return with_legacy_entries(
         [
             {"name": "TRANIBOR_RUN_ID", "value": spec.run_id},
@@ -655,16 +660,29 @@ def runner_env_entries(spec: StageJobSpec, secret: str) -> list[dict[str, Any]]:
                 "name": RUN_REMOTE_TOKEN_ENV,
                 "valueFrom": {"secretKeyRef": {"name": secret, "key": REMOTE_TOKEN_FIELD, "optional": True}},
             },
+            *(
+                [
+                    {
+                        "name": lent[0],
+                        "valueFrom": {"secretKeyRef": {"name": secret, "key": LENT_SUBSCRIPTION_FIELD}},
+                    }
+                ]
+                if lent
+                else []
+            ),
             *[{"name": key, "value": value} for key, value in spec.env.items()],
         ]
     )
 
 
 def run_secret_data(spec: StageJobSpec) -> dict[str, str]:
-    """The data of a run's Secret: its token and, when one was minted, its gateway key (#523)."""
+    """The data of a run's Secret: its token and, when one was minted, its gateway key (#523); for a run on
+    a lent subscription, its work owner's token (ADR 0297 §5), which lives as long as the Secret does."""
     data = {"token": base64.b64encode(spec.run_token.encode()).decode()}
     if spec.gateway_key:
         data[GATEWAY_KEY_FIELD] = base64.b64encode(spec.gateway_key.encode()).decode()
     if spec.remote_token:
         data[REMOTE_TOKEN_FIELD] = base64.b64encode(spec.remote_token.encode()).decode()
+    if lent := spec.lent_subscription:
+        data[LENT_SUBSCRIPTION_FIELD] = base64.b64encode(lent[1].encode()).decode()
     return data

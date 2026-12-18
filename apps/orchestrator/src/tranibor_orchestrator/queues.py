@@ -45,11 +45,20 @@ ACTIVITIES_BY_QUEUE: dict[str, tuple[str, ...]] = {
         # A hosted session's pod (S41-11): started and stopped by the executor, as a run's.
         "start_session_pod",
         "stop_session_pod",
+        # A person's AI account asked whether it answers (ADR 0306): its pod is the executor's, as a run's.
+        "check_account",
+        # A turn of a discussion on its person's AI account (ADR 0307): as the check's.
+        "serve_lent_turn",
+        # A revision opened before delivery (ADR 0309 §6): its pod is the executor's, as a check's.
+        "check_render",
     ),
     "tracker": (
         "mirror_state",
         "update_status_comment",
         "record_status_comment_missed",
+        # They copy an output between two keys of the object store and write the database, nothing else.
+        "publish_step_output",
+        "record_output_not_published",
         "note_held_step",
         "create_human_request",
         "close_human_request",

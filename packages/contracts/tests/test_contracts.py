@@ -24,6 +24,7 @@ from tranibor_contracts import (
     InboundEvent,
     Policy,
     ProjectConfig,
+    RenderCheck,
     StageInput,
     StageResult,
     ToolScripts,
@@ -93,7 +94,10 @@ def test_all_declared_schemas_exist() -> None:
         ("conversation-evals.example.json", "conversation-evals.schema.json"),
         ("chat-event.example.json", "chat-event.schema.json"),
         ("web-push-payload.example.json", "web-push-payload.schema.json"),
+        ("artifact-records.example.json", "artifact-records.schema.json"),
+        ("notice-webhook.example.json", "notice-webhook.schema.json"),
         ("agent-export.example.json", "agent-export.schema.json"),
+        ("render-check.example.json", "render-check.schema.json"),
     ],
 )
 def test_example_matches_json_schema(example: str, schema_name: str) -> None:
@@ -122,6 +126,7 @@ def test_example_matches_json_schema(example: str, schema_name: str) -> None:
         ("context-pack.example.json", ContextPack),
         ("demo-history.example.json", DemoHistory),
         ("chat-event.example.json", ChatEvent),
+        ("render-check.example.json", RenderCheck),
     ],
 )
 def test_example_matches_python_model(example: str, model: type) -> None:
@@ -173,6 +178,7 @@ def _compare(trail: str, node: dict[str, Any], model: type, gaps: list[str]) -> 
     model_fields: dict[str, Any] = {
         (info.alias or name): info
         for name, info in model.model_fields.items()  # type: ignore[attr-defined]
+        if info.exclude is not True  # read from a stored document, never written: the schema left it out
     }
     # A field the model derives and writes (a `delivery` section, ADR 0181 C2) is declared by the schema too.
     computed = {
@@ -206,6 +212,7 @@ def _compare(trail: str, node: dict[str, Any], model: type, gaps: list[str]) -> 
         ("human-decision.schema.json", HumanDecision),
         ("policy.schema.json", Policy),
         ("chat-event.schema.json", ChatEvent),
+        ("render-check.schema.json", RenderCheck),
     ],
 )
 def test_schema_and_model_declare_the_same_fields(schema_name: str, model: type) -> None:
@@ -512,6 +519,9 @@ def test_the_edition_schema_accepts_the_community_and_the_enterprise_shapes() ->
             "build": {"revision": "0123abc"},
         }
     )
+    # whether pages run (ADR 0301), optional like the rest
+    validator.validate({**base, "pages": {"available": True, "reason": None}})
+    validator.validate({**base, "pages": {"available": False, "reason": "no_content_origin"}})
 
 
 @pytest.mark.parametrize(
@@ -526,6 +536,9 @@ def test_the_edition_schema_accepts_the_community_and_the_enterprise_shapes() ->
         {"build": {}},
         {"build": {"revision": "NOT-A-SHA"}},
         {"build": {"revision": "abc"}},
+        {"pages": {"available": False}},
+        {"pages": {"available": "no", "reason": None}},
+        {"pages": {"available": False, "reason": "because"}},
     ],
 )
 def test_the_edition_schema_refuses_a_malformed_publisher_or_version(extra: dict[str, Any]) -> None:
@@ -612,6 +625,18 @@ def test_a_missed_status_comment_is_an_event_of_the_work_item() -> None:
     assert missed in contracts.load_schema("event.schema.json")["properties"]["type"]["description"]
 
 
+def test_what_a_workflow_publishes_is_an_event_of_the_work_item() -> None:
+    """S95-12: an output a workflow shared with an audience, and one it did not, with the reason."""
+    from tranibor_contracts.enums import EventType
+
+    said = contracts.load_schema("event.schema.json")["properties"]["type"]["description"]
+    for member, name in (
+        (EventType.WORKITEM_OUTPUT_PUBLISHED, "tranibor.workitem.output_published"),
+        (EventType.WORKITEM_OUTPUT_NOT_PUBLISHED, "tranibor.workitem.output_not_published"),
+    ):
+        assert member.value == name and name in said
+
+
 def test_the_network_denied_event_is_declared_and_the_openapi_names_the_four_operations() -> None:
     from tranibor_contracts.enums import EventType
 
@@ -674,6 +699,23 @@ def test_an_asset_property_names_where_its_file_goes() -> None:
     assert list(validator.iter_errors(with_badge({**asset, "type": "object"})))
     # A plain string property is untouched.
     assert not list(validator.iter_errors(with_badge({"type": "string"})))
+
+
+def test_a_section_completes_a_page_of_the_core_and_carries_its_texts() -> None:
+    """S95-18: `page` is a closed list, `texts` a map of texts per language other than English."""
+    validator = _validator("ui-manifest.schema.json")
+    section = _load("ui-manifest.example.json")
+    french = {"settings": "r\u00e9glages"}
+    assert not list(validator.iter_errors({**section, "page": "artifacts", "texts": {"fr": french}}))
+    for refused in (
+        {"page": "members"},
+        {"texts": {}},
+        {"texts": {"fr": {}}},
+        {"texts": {"en": french}},
+        {"texts": {"fr": {"settings": ""}}},
+        {"texts": {"fr": {"settings": {"title": "no"}}}},
+    ):
+        assert list(validator.iter_errors({**section, **refused})), refused
 
 
 def test_a_form_block_declares_read_only_facts_and_exclusions() -> None:
@@ -847,6 +889,22 @@ def test_the_distillation_job_is_in_the_contract() -> None:
     distillation = spec["components"]["schemas"]["KnowledgeBase"]["properties"]["distillation"]
     assert {"history", "stopped_by", "exclude", "max_usd"} <= set(distillation["properties"])
     assert distillation["properties"]["history"]["maxItems"] == 5
+    # S93-07: the three fields an external base's `index` block adds are named, not additional.
+    index = spec["components"]["schemas"]["KnowledgeBase"]["properties"]["index"]
+    assert index["properties"]["restricted_documents"]["type"] == ["integer", "null"]
+    assert index["properties"]["last_ingest_at"]["format"] == "date-time"
+    assert index["properties"]["error"]["type"] == ["string", "null"]
+    assert "external" in index["description"]
+    # S93-08: a project's page declares the same four index fields as the organisation's.
+    create = spec["components"]["schemas"]["KnowledgeBaseCreate"]["properties"]
+    project_create = spec["components"]["schemas"]["ProjectKnowledgeBaseCreate"]["properties"]
+    for field in ("index_backend", "index_connector", "index_config", "language"):
+        # The description of `index_backend` adds who may use `external` from a project.
+        same = {k: v for k, v in create[field].items() if k != "description"}
+        assert {k: v for k, v in project_create[field].items() if k != "description"} == same, field
+    assert create["index_backend"]["enum"] == ["builtin", "external"]
+    base = spec["components"]["schemas"]["KnowledgeBase"]["properties"]
+    assert base["index_backend"]["enum"] == ["builtin", "external"]
     for route in (
         "/projects/{id}/costs",
         "/projects/{id}/costs.csv",
@@ -1042,6 +1100,11 @@ def test_the_primary_is_named_after_its_url_and_a_branch_takes_its_repository_s_
         ("knowledge_list", True),
         ("knowledge_delete", False),
         ("Platform_whats_waiting", False),
+        ("write_artifact", True),
+        ("edit_artifact", True),
+        ("delete_artifact", False),
+        ("write_records", True),
+        ("read_records", False),
     ],
 )
 def test_a_suite_names_a_need_operation_or_a_launch_tool(tool: str, valid: bool) -> None:
@@ -1053,6 +1116,33 @@ def test_a_suite_names_a_need_operation_or_a_launch_tool(tool: str, valid: bool)
     case = suite["cases"][0]
     case["assert"] = {"must_call": [{"tool": tool, "before": "any"}]}
     case["tool_results"] = {tool: {"ok": True}}
+    errors = list(_validator("conversation-evals.schema.json").iter_errors(suite))
+    assert (not errors) is valid, [e.message for e in errors]
+
+
+@pytest.mark.parametrize(
+    ("rules", "valid"),
+    [
+        ({"must_write": [{}]}, True),
+        (
+            {"must_write": [{"layout": "page", "name": "margin", "contains": ["1 240"], "lacks": ["cdn"]}]},
+            True,
+        ),
+        ({"must_write": [{"layout": "report", "contains": [{"regex": "\\b42\\b"}]}]}, True),
+        ({"must_not_write": True}, True),
+        ({"must_write": [{"layout": "Page"}]}, False),
+        ({"must_write": [{"type": "page"}]}, False),
+        ({"must_write": [{"contains": [""]}]}, False),
+        ({"must_not_write": "yes"}, False),
+    ],
+)
+def test_a_suite_asserts_on_the_artifacts_a_conversation_wrote(rules: dict[str, Any], valid: bool) -> None:
+    """S97-02 (ADR 0309 §6): a case may assert that an artifact was written, of a layout, with words in its
+    name and its content, or that none was; an unknown key or an empty pattern is refused. The change is
+    additive: the example suite, which asserts none of it, stays valid."""
+    suite = _load("conversation-evals.example.json")
+    assert not list(_validator("conversation-evals.schema.json").iter_errors(suite))
+    suite["cases"][0]["assert"] = rules
     errors = list(_validator("conversation-evals.schema.json").iter_errors(suite))
     assert (not errors) is valid, [e.message for e in errors]
 

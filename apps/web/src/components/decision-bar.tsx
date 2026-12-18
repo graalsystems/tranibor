@@ -8,7 +8,8 @@ import { useMessages } from "@/lib/i18n";
 import type { DecisionDraft, HumanRequest } from "@/lib/types";
 import { ConfirmedGesture } from "./confirmed-gesture";
 import { missingFields, SchemaForm, type JsonSchema } from "./schema-form";
-import { Button, ErrorNote, Input } from "./ui";
+import { cn } from "@/lib/cn";
+import { Badge, Button, ErrorNote, Input, Textarea } from "./ui";
 
 export function DecisionBar({
   itemId,
@@ -19,8 +20,12 @@ export function DecisionBar({
 }: {
   itemId: string;
   kind?: string;
-  /** The pending request: a task carries its form there and what it makes one attest. */
-  request?: Pick<HumanRequest, "payload">;
+  /**
+   * The request shown: the decision names it, so it decides THAT request and not the newest one the
+   * work item holds (FON-319: an approval under a budget escalation abandoned the work item). A task
+   * carries its form there and what it makes one attest.
+   */
+  request?: Pick<HumanRequest, "payload"> & Partial<Pick<HumanRequest, "id">>;
   /**
    * A client's draft the person took (ADR 0163): it fills the form, never decides. Remount the bar (a new
    * `key`) to take it again.
@@ -35,10 +40,27 @@ export function DecisionBar({
 
   // Approve ends the work item without its result (#2401: "Approve the move to Abandoned?"): that
   // gesture comes last, in the danger tone, and is confirmed; sending back comes first.
+  // What the agent offers for its one question: a click fills the answer, which the person still sends.
+  const options = Array.isArray(request?.payload?.options)
+    ? request.payload.options.map(String)
+    : [];
+  // The option the agent would pick, and why (LEARNING-49): marked among the others, its reason beside it.
+  // Never one without the other: an unexplained pick is not shown as a recommendation.
+  const reason =
+    typeof request?.payload?.reason === "string" && request.payload.reason.trim()
+      ? request.payload.reason
+      : null;
+  const recommended =
+    reason &&
+    typeof request?.payload?.recommended === "string" &&
+    options.includes(request.payload.recommended)
+      ? request.payload.recommended
+      : null;
   const givesUp = kind === "approval" && request?.payload?.gives_up === true;
 
   function decide(decision: "approve" | "reject" | "answer") {
     return api.decide(itemId, {
+      ...(request?.id ? { request_id: request.id } : {}),
       kind: decision,
       ...(decision === "answer" ? { answer } : {}),
       ...(decision === "reject" ? { reason: answer || "sent back" } : {}),
@@ -62,6 +84,7 @@ export function DecisionBar({
     return (
       <TaskForm
         itemId={itemId}
+        requestId={request?.id}
         payload={request?.payload ?? {}}
         taken={taken}
         onDone={onDone}
@@ -74,15 +97,24 @@ export function DecisionBar({
       {taken && <TakenNote draft={taken} />}
       {kind === "question" ? (
         <>
+          {options.length > 0 && (
+            <AnswerOptions
+              options={options}
+              recommended={recommended}
+              reason={reason}
+              chosen={answer}
+              disabled={busy}
+              onChoose={setAnswer}
+            />
+          )}
           <label className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
             <span className="text-xs text-ink-muted">
               {t("decision.answerLabel")}
             </span>
-            <Input
+            <Textarea
               value={answer}
               onChange={(event) => setAnswer(event.target.value)}
               placeholder={t("decision.answerPlaceholder")}
-              className="w-auto"
             />
           </label>
           <Button
@@ -160,11 +192,13 @@ export function DecisionBar({
  */
 function TaskForm({
   itemId,
+  requestId,
   payload,
   taken,
   onDone,
 }: {
   itemId: string;
+  requestId?: string;
   payload: Record<string, unknown>;
   taken?: DecisionDraft | null;
   onDone?: () => void;
@@ -191,7 +225,7 @@ function TaskForm({
     setBusy(true);
     setError(null);
     try {
-      await api.decide(itemId, body);
+      await api.decide(itemId, { ...(requestId ? { request_id: requestId } : {}), ...body });
       onDone?.();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "task refused");
@@ -259,6 +293,80 @@ function TaskForm({
       )}
       {error && <ErrorNote>{error}</ErrorNote>}
     </div>
+  );
+}
+
+/**
+ * The options an agent offers for its question, one per line: a long option wraps inside the card instead of
+ * running out of it (LEARNING-49's second option crossed into the next column). A click fills the answer,
+ * which the person still sends. The recommended option carries its mark and, under it, why the agent
+ * picks it; without a reason the platform marks nothing (the contract refuses one without the other).
+ */
+function AnswerOptions({
+  options,
+  recommended,
+  reason,
+  chosen,
+  disabled,
+  onChoose,
+}: {
+  options: string[];
+  recommended: string | null;
+  reason: string | null;
+  chosen: string;
+  disabled: boolean;
+  onChoose: (option: string) => void;
+}) {
+  const { t } = useMessages();
+  const reasonId = useId();
+  return (
+    <ul className="basis-full space-y-2" data-testid="answer-options">
+      {options.map((option) => {
+        const isRecommended = option === recommended;
+        const isChosen = option === chosen;
+        return (
+          <li key={option}>
+            <button
+              type="button"
+              disabled={disabled}
+              aria-pressed={isChosen}
+              aria-describedby={isRecommended && reason ? reasonId : undefined}
+              data-recommended={isRecommended || undefined}
+              onClick={() => onChoose(option)}
+              className={cn(
+                "flex w-full items-start gap-3 rounded border px-3 py-2 text-left text-sm break-words whitespace-normal",
+                "transition-colors duration-200 ease-standard pointer-coarse:min-h-11",
+                "disabled:cursor-not-allowed disabled:opacity-40",
+                isChosen
+                  ? "border-primary bg-primary-subtle text-ink"
+                  : isRecommended
+                    ? "border-primary-line bg-raised text-ink hover:bg-surface-muted"
+                    : "border-line-strong bg-raised text-ink hover:bg-surface-muted",
+              )}
+            >
+              <span className="min-w-0 flex-1">{option}</span>
+              {isRecommended && (
+                <Badge tone="accent" className="mt-0.5 shrink-0">
+                  {t("decision.recommended")}
+                </Badge>
+              )}
+            </button>
+            {isRecommended && reason && (
+              <p
+                id={reasonId}
+                className="mt-1 border-l-2 border-primary-line pl-3 text-xs text-ink-muted"
+                data-testid="recommendation-reason"
+              >
+                <span className="font-medium text-ink">
+                  {t("decision.recommendedWhy")}
+                </span>{" "}
+                {reason}
+              </p>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

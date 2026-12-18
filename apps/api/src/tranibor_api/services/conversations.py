@@ -100,6 +100,7 @@ from .personal_spaces import personal_space
 
 if TYPE_CHECKING:
     from ..rbac import Principal
+    from .lent_turns import Account
 
 log = get_logger(__name__)
 
@@ -221,6 +222,19 @@ async def converse(
             watcher.cancel()
 
 
+async def _project_of(session: AsyncSession, record: AgentSessionRecord) -> Project:
+    """The project of a conversation that still takes a turn."""
+    if record.kind != "conversation" or record.status not in ("open", "idle"):
+        raise conflict(
+            f"conversation {record.id} is {record.status} ({record.reason}): open a new one",
+            extra={"code": "conversation_closed"},
+        )
+    project = await session.get(Project, record.project_id)
+    if project is None:
+        raise not_found("Project", record.project_id)
+    return project
+
+
 async def _turn(
     session: AsyncSession,
     record: AgentSessionRecord,
@@ -236,15 +250,9 @@ async def _turn(
     from .agents import resolve_agent
     from .assistant_conversations import assistant_caps
     from .budgets import DEFAULT_FLOOR_USD
+    from .lent_turns import account_for
 
-    if record.kind != "conversation" or record.status not in ("open", "idle"):
-        raise conflict(
-            f"conversation {record.id} is {record.status} ({record.reason}): open a new one",
-            extra={"code": "conversation_closed"},
-        )
-    project = await session.get(Project, record.project_id)
-    if project is None:
-        raise not_found("Project", record.project_id)
+    project = await _project_of(session, record)
     now = utcnow()
     # The installation's state and policy, read again at every turn (an installation that became
     # `incomplete` or `suspended` since the opening refuses the turn), then what is refused first.
@@ -254,16 +262,7 @@ async def _turn(
     # The turn is activity: the deadline `respond` reads moves before it, and again when the turn ends.
     record.expires_at = now + timedelta(minutes=record.idle_close_minutes or DEFAULT_IDLE_CLOSE_MINUTES)
     if on_a_runner(record):  # never the gateway: the turn is offered to its owner's runner (S89-37)
-        return await _runner_turn(session, record, project, text, on_delta, replace_last)
-    cap = record.max_usd if record.max_usd is not None else DEFAULT_SESSION_USD
-    left = round(cap - record.cost_usd, 6)
-    if left < DEFAULT_FLOOR_USD:
-        raise ApiError(
-            409,
-            "Budget exhausted",
-            f"the conversation's cap of ${cap:.2f} is spent (${record.cost_usd:.4f}): no turn is taken",
-            extra={"code": "budget_exhausted"},
-        )
+        return await _runner_turn(session, record, project, text, _Read(on_delta, emit), replace_last, wants)
     # The revision the conversation started with, not whatever the project serves today.
     resolved = await resolve_agent(
         session, record.org_id, project.id, f"{record.agent_slug}@{record.agent_version}"
@@ -274,6 +273,22 @@ async def _turn(
     # S63-92: a chosen model the organisation disabled or a rule forbade since is refused, never called;
     # judged from the database before the installation's lock, which every member's turn waits on.
     await still_choosable(session, record, project, resolved.spec)
+    # S89-97: the person's own AI account answers when they chose so and nothing in the turn needs the
+    # gateway. It costs the organisation nothing, so no budget is asked (ADR 0307).
+    if account := await account_for(session, record, project, resolved.spec, images=bool(images)):
+        read = _Read(on_delta, emit)
+        if own := await _on_their_account(session, record, project, text, read, replace_last, wants, account):
+            return own
+        replace_last = False  # the turn that failed cut the last exchange already
+    cap = record.max_usd if record.max_usd is not None else DEFAULT_SESSION_USD
+    left = round(cap - record.cost_usd, 6)
+    if left < DEFAULT_FLOOR_USD:
+        raise ApiError(
+            409,
+            "Budget exhausted",
+            f"the conversation's cap of ${cap:.2f} is spent (${record.cost_usd:.4f}): no turn is taken",
+            extra={"code": "budget_exhausted"},
+        )
     if record.installation_id is not None:
         # Two turns of one installation read its month and reserve from it one after the other: the lock
         # is held until the turn's key is written (below), so the second sees the first's reservation.
@@ -391,24 +406,68 @@ async def _reopen(session: AsyncSession, record: AgentSessionRecord, now: dateti
     return resumed
 
 
+class _Read:
+    """What the person is sent of a turn as it goes, and whether they were sent anything."""
+
+    def __init__(self, on_delta: OnDelta | None, emit: Emit | None) -> None:
+        self._on_delta, self._emit = on_delta, emit
+        self.anything = False
+
+    async def delta(self, text: str) -> None:
+        self.anything = True
+        if self._on_delta is not None:
+            await self._on_delta(text)
+
+    async def emit(self, name: str, data: str) -> None:
+        self.anything = True
+        if self._emit is not None:
+            await self._emit(name, data)
+
+
+async def _on_their_account(
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    project: Project,
+    text: str,
+    read: _Read,
+    replace_last: bool,
+    wants: frozenset[str],
+    account: Account,
+) -> AgentResponse | None:
+    """The turn on the AI account its person lent (S89-97); None when the organisation's gateway answers the
+    same message instead, as they chose for an account that does not."""
+    from .lent_turns import goes_on
+
+    own = await _runner_turn(session, record, project, text, read, replace_last, wants, account)
+    return None if goes_on(account, record, own, read.anything) else own
+
+
 async def _runner_turn(
     session: AsyncSession,
     record: AgentSessionRecord,
     project: Project,
     text: str,
-    on_delta: OnDelta | None,
+    read: _Read,
     replace_last: bool,
+    wants: frozenset[str],
+    account: Account | None = None,
 ) -> AgentResponse:
-    """A turn of a conversation placed on its owner's runner (S89-37, `runner_turns`): claimed as any turn is,
-    offered to the runner, followed from its deltas, booked by the runner's answer. No budget is reserved, no
-    key is minted, no gateway is asked and no model titles the conversation."""
+    """A turn a runner serves (`runner_turns`): claimed as any turn is, handed over, followed from its deltas,
+    booked by the runner's answer. The runner is its owner's (S89-37), or, with `account`, one of the
+    platform's, on the AI account they lent (S89-97). No budget is reserved, no key is minted, no gateway is
+    asked and no model titles the conversation."""
     from . import runner_turns
+    from .lent_turns import PlatformRunner
 
     number = await claim_turn(session, record)
+    place = "personal_runner" if account is None else runner_turns.LENT_ACCOUNT
     try:
-        record.context = {**(record.context or {}), runner_turns.PENDING: {"turn": number, "message": text}}
+        pending: dict[str, Any] = {"turn": number, "message": text}
+        if account is not None:
+            pending |= {"at": utcnow().isoformat(), "account": account.pending()}
+        record.context = {**(record.context or {}), runner_turns.PENDING: pending}
         cut_last_exchange(record, asked=replace_last)
-        await journal(session, record, "turn.started", {"turn": number, "placement": "personal_runner"})
+        await journal(session, record, "turn.started", {"turn": number, "placement": place})
         await release_connection(session)
     except BaseException:
         await _end_lease(session, record)
@@ -417,14 +476,19 @@ async def _runner_turn(
     began, cancelled = time.monotonic(), False
     answer: AgentResponse | None = None
     try:
-        answer = await runner_turns.run_turn(session, record, project, number, on_delta)
+        carrier: runner_turns.Carrier = (
+            runner_turns.OwnRunner(session, record, project, number)
+            if account is None
+            else PlatformRunner(record, project, number)
+        )
+        answer = await runner_turns.run_turn(session, record, number, carrier, read.delta, read.emit, wants)
     except asyncio.CancelledError:
         cancelled = True
         asyncio.current_task().uncancel()  # type: ignore[union-attr]
     except BaseException:
         await _end_lease(session, record)  # a turn that failed here does not hold the conversation
         raise
-    await runner_turns.settle(session, record, number)
+    used = await runner_turns.settle(session, record, number) or {}
     if cancelled:
         await journal(session, record, "turn.cancelled", {"turn": number})
         answer = AgentResponse(
@@ -439,10 +503,16 @@ async def _runner_turn(
         record.title = derive_title(text)
     usage = AgentTurnUsage(
         model=record.model,
+        provider_model=account.model if account is not None else None,
+        input_tokens=int(used.get("tokens_in") or 0),
+        cache_read_tokens=used.get("tokens_cached"),
+        cache_write_tokens=used.get("tokens_cache_write"),
+        output_tokens=int(used.get("tokens_out") or 0),
         tool_calls=answer.usage.tool_calls,
+        credential="subscription",
         duration_s=round(time.monotonic() - began, 1),
     )
-    await journal(session, record, JOURNAL_USAGE, usage.model_dump())
+    await journal(session, record, JOURNAL_USAGE, usage.model_dump(exclude={"context"}))
     stamped = utcnow()
     record.last_activity_at = stamped
     record.retention_until = retention_until(record, stamped)
@@ -651,7 +721,7 @@ async def _book_turn(  # noqa: PLR0913 - the turn's settlement, field by field
     """One turn's ledger line, once: the gateway's spend when it shows the turn, else the loop's count
     marked `estimated`; then the key is revoked, and `turn.ended` and `turn.usage` are journaled."""
     from .costs import record_cost
-    from .model_catalogue import priced_spend
+    from .model_catalogue import priced_spend, provider_model_of
 
     if key_id in _BOOKED_KEYS or await _already_booked(session, record, number):
         return  # a retry, or a second settlement: the turn is booked
@@ -738,7 +808,11 @@ async def _book_turn(  # noqa: PLR0913 - the turn's settlement, field by field
                 **({"estimated": True} if estimated else {}),
             },
         )
-        await journal(session, record, JOURNAL_USAGE, _usage_of(record, spend, answer, began).model_dump())
+        usage = _usage_of(record, spend, answer, began)
+        usage.provider_model = (
+            await provider_model_of(session, record.org_id, record.model) or usage.provider_model
+        )
+        await journal(session, record, JOURNAL_USAGE, usage.model_dump(exclude={"context"}))
     finally:
         _BOOKED_KEYS.discard(key_id)  # in flight no more: the journal's `turn.ended` says it is booked
 
@@ -754,7 +828,10 @@ def _usage_of(
         model=record.model,
         provider_model=str(used[0]) if used else None,
         input_tokens=int(spend.tokens_in or (said.input_tokens if said else 0)),
+        cache_read_tokens=int(spend.tokens_cached),
+        cache_write_tokens=int(spend.tokens_cache_write),
         output_tokens=int(spend.tokens_out or (said.output_tokens if said else 0)),
+        model_calls=said.turns if said else None,
         tool_calls=said.tool_calls if said else 0,
         cost_usd=round(float(spend.cost_usd), 6),
         duration_s=round(time.monotonic() - began, 1) if began is not None else None,
@@ -762,15 +839,27 @@ def _usage_of(
 
 
 async def delete_conversation(
-    session: AsyncSession, record: AgentSessionRecord, principal: Principal | None = None
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    principal: Principal | None = None,
+    *,
+    why: str | None = None,
 ) -> None:
     """Erases the conversation and its transcript, and the files given to it (documents, chunks, rows: one
     audit row per file, S63-69). Its ledger lines stay (the money was spent) and lose their `session_id`, as
     the foreign key's `SET NULL` says; done here too for a database without it. `principal` is `None` when
-    the retention loop erases it."""
+    the retention loop erases it. `why` is what the audit rows say, when it is neither of the two.
+
+    The artifacts it wrote that nobody kept go first (S95-02, ADR 0295 §6), their bytes before their rows:
+    an object store that refuses (`person_artifacts.BytesNotErasedError`, 502) erases nothing, and the
+    conversation stays for the person, or the next pass, to ask again."""
+    from ..object_store import object_store
+    from . import person_artifacts
     from .discussion_files import erase_all
 
-    await erase_all(session, record, principal, why="conversation deleted" if principal else "retention")
+    why = why or ("conversation deleted" if principal else "retention")
+    await person_artifacts.erase_of_conversation(session, object_store(), record, principal, why=why)
+    await erase_all(session, record, principal, why=why)
     await session.execute(
         update(CostLedger).where(CostLedger.session_id == record.id).values(session_id=None)
     )
@@ -817,6 +906,11 @@ def conversation_of(record: AgentSessionRecord) -> Conversation:
             said.append(ConversationMessage(role="note", content=text, phrase=note_phrase(text)))
             continue
         if m.get("role") not in ("user", "assistant") or not m.get("content"):
+            continue
+        if m.get("tool_calls"):
+            # What the model wrote before it called a tool is its working, often in English ("The routes
+            # must be in app.py."): the answer is the message that calls nothing (found in production,
+            # 2026-12-17). The model reads it again; the person is not shown it.
             continue
         if is_quoted(m):
             quoted = str(m["content"])

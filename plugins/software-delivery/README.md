@@ -8,7 +8,10 @@ Since round C2 it holds the twelve gates that read a diff, a pipeline or a pull 
 provider `delivery` whose facts they judge. The published API and worker images install it; the
 `tranibor.plugins` entry point `software-delivery` registers it at start-up.
 
-Since round D it also holds the release train: its workflow `ReleaseTrain` and its activities
-(`train/`), which the orchestrator's workers carry through the worker seam
-(`tranibor_core.worker_parts`) under the names every recorded history carries, and the train's routes
-(`train/api.py`), which the API serves through `extensions.declare_router`.
+It deploys through a GitOps provider without an agent ([ADR 0302](../../docs/adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md)):
+the planned effect `gitops.sync` and the guarantee `applications_healthy` (`gitops_sync.py`).
+
+What is left of the release train (`train/`) only drains: the workflow `ReleaseTrain` and its activities, which
+the orchestrator's workers carry through the worker seam (`tranibor_core.worker_parts`) so that a train that
+had left finishes and the recorded histories replay. Nothing starts one, and the worker ends the ones that run
+when it starts (`train/retire.py`).

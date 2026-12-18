@@ -86,6 +86,14 @@ describe("nextStep", () => {
     expect(nextStep(item({ closed_at: "y", state_outcome: "declined" })).title).toBe("Closed");
   });
 
+  it("says a ticket is paused before what it asks, and why it stopped before that it is paused", () => {
+    const request = { id: "a", kind: "task", requested_at: "x" } as WorkItemDto["pending_request"];
+    expect(nextStep(item({ paused: true, pending_request: request })).action).toEqual({ kind: "resume" });
+    // A failed step holds its work item, paused: the reader needs the failure and its replay.
+    const held = journey({ moves: [{ at: "x", to: "inbox", kind: "escalate", reason: "tests fail" }] });
+    expect(nextStep(item({ paused: true }), held).action).toEqual({ kind: "replay" });
+  });
+
   it("offers the start of a ticket filed without being started, and of no other", () => {
     // Filed first, files handed, then started (ADR 0201 §7): without this gesture the console had no
     // way to start it, and the ticket stayed in its first state.

@@ -9,7 +9,8 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Collection
+import tempfile
+from collections.abc import Callable, Collection
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -69,6 +70,22 @@ def toy_repo(tmp_path: Path) -> Path:
     return origin
 
 
+@pytest.fixture(autouse=True)
+def workers_temporary_directory(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> Path:
+    """The system's temporary directory, as a test of the runner sees it: its pytest worker's own (#3117).
+
+    The runner names an agent's home after the run, `<temporary directory>/tranibor-<run id>`, and every
+    stage of this kit carries the same run id. Two workers therefore shared one home, which `test_rtk_hook.py`
+    removes, and a second account of the machine could not write to it at all. The worker's directory holds
+    every `tmp_path`, so what the confinement lets an agent write still covers the test's workspace. A file
+    whose tests need a directory each sets its own over this one (`own_tmp`)."""
+    own = tmp_path_factory.getbasetemp()
+    monkeypatch.setattr(tempfile, "tempdir", str(own))
+    return own
+
+
 @pytest.fixture
 def stage_input(toy_repo: Path, tmp_path: Path) -> StageInput:
     return StageInput(
@@ -120,6 +137,7 @@ class FakeInternalClient:
         self.questions: list[dict[str, Any]] = []
         self.scope_requests: list[dict[str, Any]] = []
         self.scope_decision = {"decision": "granted", "allowed_paths": []}
+        self.scope_listeners = []
         self.ticket = {"key": stage_input.work_item.key, "title": stage_input.work_item.title, "body": ""}
         self.ci_logs = ""
         #: The skills that the internal API would deliver (ADR 0033).
@@ -196,9 +214,18 @@ class FakeInternalClient:
 
     async def request_scope_change(self, paths: list[str], justification: str) -> dict[str, Any]:
         self.scope_requests.append({"paths": paths, "justification": justification})
+        if self.scope_decision.get("decision") == "granted":
+            for listener in self.scope_listeners:
+                listener([*self.scope_decision.get("allowed_paths", []), *paths])
         return self.scope_decision
 
-    async def ask_human(self, text: str, options: list[str] | None = None) -> dict[str, Any]:
+    #: Who the runner asked to be told of a scope granted during the run (#3262).
+    scope_listeners: list[Callable[[list[str]], None]]
+
+    def on_scope_granted(self, listener: Callable[[list[str]], None]) -> None:
+        self.scope_listeners.append(listener)
+
+    async def ask_human(self, text: str, options: list[str] | None = None, **_: Any) -> dict[str, Any]:
         self.questions.append({"text": text, "options": options or []})
         return {"status": "accepted"}
 

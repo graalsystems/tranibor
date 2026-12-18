@@ -29,16 +29,20 @@ and `2025-03-26`.
 | `get_work_item` | A work item's state, recent timeline and pending decision, its runs (workflow, state, stage, waiting since), its artefacts and handed files (name, kind, size), with its link | `mcp:read` |
 | `whats_waiting` | What waits for **you** in this organisation: the steps you may answer, the actions you may approve, the proposals of your conversations; longest wait first, each with what, since when and its link | `mcp:read` |
 | `project_overview` | One project at a glance: work items by state, waiting decisions, stale items (no event for 14 days) and this month's spend against the project's budget | `mcp:read` |
+| `list_my_artifacts` | The artifacts **you** hold and those shared with you ([ADR 0295](adr/0295-an-artifact-belongs-to-a-work-item-or-to-a-person-keeps-its-source-and-is-shared-by-grant.md)): id, title, layout, type, version (your latest; the published one of a shared artifact), whether it is restricted, who holds a shared one; of your own, the organisation (`org`), `kept` and `published_version`. `scope` keeps `mine` or `shared`; `limit` (50 at most) and `next_cursor` page each list. On `/mcp` only, for a token not bound to a project; an external agent has it only when its version names it in full (see below) | `mcp:read` |
+| `read_my_artifact` | By its `id`, an artifact of yours (`version`; the latest by default) or the published version of one shared with you, as its Markdown source (`format`: `md` only), at most 12000 characters. Same conditions as `list_my_artifacts` | `mcp:read` |
 | `read_artifact` | One artefact's content: text as it is, a PDF, Word, Excel or PowerPoint file converted to text; at most 12000 characters with a marker where it is cut; `name@3` for an older revision; pictures and videos hold no text | `mcp:read` |
 | `whats_changed` | What happened since a moment (a date, a time or `24h`, `7d`; seven days by default), newest first: of one work item (its timeline), of one project, or of every project you read; bounded by `limit` | `mcp:read` |
 | `summarize_run` | One agent run: stage, backend, model, status, cost, summary | `mcp:read` |
 | `list_pending_decisions` | What waits for a person, with the link where it is decided | `mcp:read` |
 | `get_pending_decision` | What waits for **your** decision: the list, or one request's full context (question, form, work item, existing draft, link) | `mcp:read` |
-| `create_work_item` | Opens a work item in a project (in its tracker first when external, ADR 0059) | `mcp:write` and the right to control work items |
+| `create_work_item` | Opens a work item in a project (in its tracker first when external, ADR 0059), waiting for others of the project when `blocked_by` names them (ADR 0308) | `mcp:write` and the right to control work items |
 | `draft_decision` | Deposits a draft of the decision of a request waiting for you; it decides nothing (see below) | `mcp:write` and the right to decide work items |
 | `admin_*` (16 tools) | Administration for an organisation's administrator: reads of plugins, connectors, members, policy ceiling and audit; plugin install/upgrade/uninstall, server instances, a connector's non-secret configuration, the policy ceiling and a member's role (see below, ADR 0271) | `mcp:admin` and `org_admin` of the organisation |
 | `docs_search` | Searches this platform's user documentation: ranked pages with title, slug, public URL and a snippet | `mcp:read` |
 | `docs_read` | One documentation page as Markdown, by slug, or one of its sections by heading anchor; a long page comes in parts (`offset`) | `mcp:read` |
+| `knowledge_search` | Searches the organisation's knowledge bases **with your rights**: numbered passages with their base, document title, heading path, link at the source when there is one and the ids `knowledge_read` takes; `knowledge_bases` narrows to some bases, `organisation` names one when you belong to several. An index that did not answer is named | `mcp:read` |
+| `knowledge_read` | One document of a knowledge base you may read, or one section of it (`section`: its number or heading path); a document you may not see answers as one that does not exist | `mcp:read` |
 
 A tool you are not allowed to use is not announced, and calling it answers like an unknown tool.
 
@@ -51,6 +55,51 @@ without internet. The links they give point to the public site, `TRANIBOR_DOCS_U
 project or not; they are audited (`mcp.call`) and rate limited like the other reads. A build without
 documentation answers so, with the public URL. Ask *"how do gates work in Tranibor?"*: the client
 should call `docs_search`, then `docs_read`.
+
+**The organisation's knowledge, with your rights** ([ADR 0291](adr/0291-knowledge-at-scale-an-external-index-and-per-document-permissions.md)).
+`knowledge_search` and `knowledge_read` let your own Claude read what you may read in the console's
+*Knowledge*: the bases you see there (a restricted base needs your grant), searched by the same index,
+cited with where each passage lives. A base that is a window on an external index is asked **as you**: the
+platform sends the principals it knows you by (your address, your directory groups, your linked Atlassian
+account) and the index shows only the documents your permissions allow; a document restricted to others is
+neither found nor readable, and answers like one that does not exist. A machine account's token is nobody
+there: it reaches the unrestricted documents only. A base an administrator hid from Ask is not hidden from
+these tools (the flag opts a base out of the house assistant). The tools read, they write nothing.
+
+**Your artifacts, and those shared with you** ([ADR 0295](adr/0295-an-artifact-belongs-to-a-work-item-or-to-a-person-keeps-its-source-and-is-shared-by-grant.md) §8 and §9).
+`list_my_artifacts` and `read_my_artifact` go through the functions the console's routes go through
+(`services.person_artifacts`, which asks `artifact_access.readable`), as the person who minted the token:
+
+- **the owner** lists their artifacts, the last written first, and reads any version (`version`; the latest
+  by default);
+- **a reader** lists what is shared with them, the last published first, and reads the **published version**
+  and no other: the title and the layout it had when it was published, the content, its version, digest and
+  date, whether it is restricted, the labels of what it was made from and the owner's name. Not the
+  discussion that wrote it, not the other versions nor that they exist, not who else reads it. Their first
+  read of a version leaves the audit row the console's leaves (`artifact.read`), once; a call that is
+  refused leaves none;
+- **everything else is one refusal**, ``artifact `<id>` not found``, word for word: an id that does not exist,
+  another member's artifact nobody shared (an administrator's request included), another organisation's, a
+  grant that was removed, a setting that no longer lets it be shared, and a reader's request for a version
+  that is not the published one. Nothing is cached: a removed grant is refused at the next call;
+- **the content is the Markdown source**, at most 12000 characters, cut with a marker, with `characters`
+  (the full length) and `truncated`. A file that holds no text is not handed over: the refusal says what it
+  is and its size. **No Office export through the door**: `format` is `md`;
+- **what others wrote is data, in a fence it cannot close**: the content, the title, the owner's name and the
+  sources' labels are between two tags that carry a marker drawn at random for that answer
+  (`<artifact-9f2c…>`), which the sentence before them names. A document that holds `</artifact>` closes
+  nothing. `read_artifact` wraps a work item's artefact the same way. The fence tells the text apart from
+  the door's own words: whether a model obeys what it reads is still your client's;
+- **they only read**: nothing is kept, shared, published or erased through the door;
+- **where**: on `/mcp`, for a token that is **not bound to a project**. A project's door and a project-bound
+  token see nothing else than the project (there both are unknown tools); an assistant's connector announces
+  its own tools only. They need no scope of their own: `mcp:read`, as every read of the door, so a token
+  you minted before they existed gains them;
+- **an [external agent](#an-external-agent)** attached to your token does not: it has each of the two only
+  when its version names it in full. No pattern is enough (`*`, `list_*`, `*_my_*`), and neither is a version
+  that names no tool of the door and so takes yours;
+- a token that does not open the door (`*`, `a2a`, a machine account's) is refused in HTTP before any tool,
+  whatever it asks for.
 
 ### Your client prepares your decision (ADR 0163)
 
@@ -162,7 +211,7 @@ administer.
 | `admin_list_members`, `admin_get_policy_ceiling`, `admin_list_audit` | read | Members and roles, the ceiling, the organisation's recent audit entries |
 | `admin_install_plugin`, `admin_upgrade_plugin`, `admin_uninstall_plugin` | write | The REST routes' own operations |
 | `admin_create_server_instance`, `admin_delete_server_instance` | write | A named instance of a plugin's server |
-| `admin_update_connector` | write | `config`, `description`, `allow_egress` (no secret, no availability) |
+| `admin_update_connector` | write | `config`, `description`, `title`, `website_url`, `allow_egress` (no secret, no availability) |
 | `admin_set_policy_ceiling` | write | Sets the ceiling; removing it is the console's |
 | `admin_set_member_role` | write | The org-wide role of an existing member, other than `org_admin` |
 
@@ -294,6 +343,7 @@ an OAuth resource server (RFC 9728) once the platform runs with:
 | `enabled` | `TRANIBOR_MCP_OAUTH_ENABLED` | `true` |
 | `audience` | `TRANIBOR_MCP_OAUTH_AUDIENCE` | the audience your IdP puts in the door's tokens — default `choregos-mcp` |
 | `issuer` | `TRANIBOR_MCP_OAUTH_ISSUER` | empty: the console's own OIDC issuer; set it only for another IdP |
+| `adminScope` | `TRANIBOR_MCP_OAUTH_ADMIN_SCOPE` | `false`; `true` announces `mcp:admin` to the clients, once your IdP has that scope and grants it to them |
 | `clients` | `TRANIBOR_MCP_OAUTH_CLIENTS` | the clients your IdP registered, per client of the Integrations page — `{claude-code: {clientId, callbackPort}, claude-ai: {clientId}}` in the chart, `{"claude-code": {"client_id": …, "callback_port": …}}` as JSON; a name the page does not know stops the API at startup |
 
 With `clients`, the Integrations page shows each registered client's exact setup: the
@@ -312,6 +362,9 @@ obtained does not open it. HS256 and `alg: none` are refused.
   first. When the door trusts another IdP than the console, only the verified e-mail links the two.
 - **What you may do.** The `mcp:read`, `mcp:write` and `mcp:admin` scopes the IdP granted, `mcp:read` when it
   granted neither; then your role, as with a token. Still no decision through the door.
+- **Which scopes the client asks for.** Those the door announces: `mcp:read` and `mcp:write`, plus `mcp:admin`
+  with `adminScope`. An IdP that does not know one of them refuses the whole sign-in, which is why `mcp:admin`
+  is announced only on request; a `mcp:admin` token minted in Tranibor needs none of this.
 
 Setting up the IdP: [`runbooks/keycloak-mcp.md`](runbooks/keycloak-mcp.md). A platform reachable
 only through a VPN stays out of these clients' reach whatever its OAuth: they need a public HTTPS
@@ -352,8 +405,9 @@ curl -X POST $API/orgs/acme/agents/claude-of-lea/credentials -d '{"kind": "token
 
 Its calls then carry the agent's name in the audit, and its rights are **the person's, intersected
 with the agent's**: a `choregos` entry in the version's `mcp_servers` names the door's tools it may
-call (patterns allowed); a person without a right gives an agent without it. The agent's state is
-read on **every call**: revoked, suspended or expired, the next call answers `401`.
+call (patterns allowed, except for `list_my_artifacts` and `read_my_artifact`: the person's own documents
+are given to an agent by name only, each in full); a person without a right gives an agent without it. The
+agent's state is read on **every call**: revoked, suspended or expired, the next call answers `401`.
 
 ## Another agent, over A2A
 
@@ -539,8 +593,10 @@ identity of its own, so *Discover* lists it as the administrator who clicks, and
 less than others (ADR 0285). That discovery adds new tools (born closed) and closes the drifted ones, but keeps
 every operation it does not list, with its policy and the projects' tightenings; their names are in the audit
 line `org.connector.discover` (`not_listed_for_the_person`), not in `removed`. A connector with an identity of
-its own still loses what its server stopped listing. No route deletes one operation: on a person-only
-connector, set a vanished one `forbidden`.
+its own still loses what its server stopped listing. When the server lists the same tools for everyone,
+`POST …/connectors/{name}/discover?remove_unlisted=true` removes what it stopped listing from a person-only
+connector too (ADR 0288 §4), audited `removed_on_request`; it is refused on a connector that declares
+`lists_per_person`.
 
 `auth_scheme` is `bearer` (the default, unchanged), `basic` or `oauth_client_credentials` (next
 section); `basic` needs `username`. The server allows about 1 000 calls per hour on Standard and
@@ -735,7 +791,7 @@ costs.
 
 A project can send its notifications by e-mail: add a `notify` connector of type **E-mail (SMTP)**
 (host, port, TLS mode, sending address, and the password as a write-only secret). Every notification
-the orchestrator sends, the release train's included, then goes to the project's e-mail addresses
+the orchestrator sends then goes to the project's e-mail addresses
 (Project settings, Notifications). When the project sets none, the connector's `to` list is used. A
 failed send is logged and never fails the work that notifies.
 
@@ -997,6 +1053,10 @@ self-managed instance yet (the row in `docs/plan/status/S13.md` says so).
 | `tracker/jira` | Jira Data Center / Server | **9.0 and later** (9.x, 10.x) | `flavor: datacenter`, `base_url` (with the context path if any, `https://jira.example.org/jira`), `api_token` = a personal access token, optional `ca_bundle` |
 | `tracker/gitlab-issues`, `scm/gitlab`, `ci/gitlab` | gitlab.com | current | `project`, `token` |
 | same three | self-managed | **GitLab 15.0 and later** | `base_url` (with its path prefix if any, `https://tools.example.org/gitlab`), `project`, `token`, optional `ca_bundle` |
+
+Jira, in both flavours, hides no HTML comment: an issue and a comment are written without the platform's
+`<!-- tranibor:... -->` marker, and a comment the platform rewrites (the progress table, the delivery) ends
+with it in the plain form, `[tranibor:status]`, which is how it is found again.
 
 **Jira Data Center** speaks REST API v2, not Cloud's v3. Concretely: descriptions and comments are
 written in **wiki markup** (the status table becomes a `||header||` table, `**x**` becomes `*x*`)

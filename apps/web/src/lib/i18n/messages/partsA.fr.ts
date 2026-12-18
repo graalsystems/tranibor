@@ -48,6 +48,10 @@ export const partsA: Record<keyof typeof english, string> = {
   "partsA.artifacts.tabs": "artefacts", // lang: fr-ok
   "partsA.artifacts.revision": "révision", // lang: fr-ok
   "partsA.artifacts.download": "télécharger {filename}", // lang: fr-ok
+  "partsA.artifacts.export": "Exporter {name} vers {format}", // lang: fr-ok
+  "partsA.artifacts.exportFormat.docx": "Word",
+  "partsA.artifacts.exportFormat.pptx": "PowerPoint",
+  "partsA.artifacts.exportFormat.xlsx": "Excel",
   "partsA.artifacts.producedBy": "Produit par", // lang: fr-ok
   "partsA.artifacts.aStep": "une étape", // lang: fr-ok
   "partsA.artifacts.readBy": "lu par", // lang: fr-ok
@@ -289,6 +293,7 @@ export const partsA: Record<keyof typeof english, string> = {
   "partsA.githubRepo.public": "public", // lang: fr-ok
   "partsA.githubRepo.noMatch": "Aucun dépôt ne correspond.", // lang: fr-ok
   "partsA.githubRepo.typeInstead": "Le saisir plutôt", // lang: fr-ok
+  "partsA.githubRepo.typeUrl": "Saisir une URL (GitLab, Azure DevOps…)", // lang: fr-ok
   "partsA.githubRepo.anotherAccount": "Installer sur un autre compte", // lang: fr-ok
   "partsA.glossary.agent.term": "Agent", // lang: fr-ok
   "partsA.glossary.agent.definition":
@@ -359,17 +364,13 @@ export const partsA: Record<keyof typeof english, string> = {
   "partsA.knowledgeAccess.kind.email": "un e-mail", // lang: fr-ok
   "partsA.knowledgeAccess.kind.group": "un groupe", // lang: fr-ok
   "partsA.knowledgeAccess.kind.project": "un projet", // lang: fr-ok
-  "partsA.knowledgeAccess.searchMembers": "Rechercher des membres", // lang: fr-ok
-  "partsA.knowledgeAccess.searchByEmail": "Rechercher par e-mail", // lang: fr-ok
   "partsA.knowledgeAccess.member": "Membre", // lang: fr-ok
-  "partsA.knowledgeAccess.chooseMemberNarrow":
-    "Choisir un membre (tapez pour réduire la liste)", // lang: fr-ok
   "partsA.knowledgeAccess.chooseMember": "Choisir un membre", // lang: fr-ok
   "partsA.knowledgeAccess.project": "Projet", // lang: fr-ok
   "partsA.knowledgeAccess.chooseProject": "Choisir un projet", // lang: fr-ok
   "partsA.knowledgeAccess.email": "Adresse e-mail", // lang: fr-ok
   "partsA.knowledgeAccess.group": "Groupe", // lang: fr-ok
-  "partsA.knowledgeAccess.idpGroup": "Groupe de l'IdP", // lang: fr-ok
+  "partsA.knowledgeAccess.chooseGroup": "Choisir un groupe", // lang: fr-ok
   "partsA.knowledgeAccess.save": "Enregistrer les accès", // lang: fr-ok
   "partsA.knowledgeAccess.projectGrant":
     "Un droit accordé à un projet couvre les membres propres à ce projet, pas toute personne ayant un rôle dans l'organisation. Un e-mail sans membre attend cette personne.", // lang: fr-ok
@@ -631,4 +632,60 @@ export const partsA: Record<keyof typeof english, string> = {
   "partsA.knowledgeSources.headersLabel": "en-têtes http", // lang: fr-ok
   "partsA.knowledgeSources.secretHeader":
     "{names} ressemble à un identifiant secret : il serait stocké en clair, l'API le refuse donc ici. Placez-le dans un connecteur de connexion.", // lang: fr-ok
+  "partsA.knowledgeExternal.title": "Index externe", // lang: fr-ok
+  "partsA.knowledgeExternal.intro":
+    "Cette base est une fenêtre sur un index que votre organisation exploite. La plateforme n'en détient aucun document et n'écrit jamais dans l'index ; l'index décide, document par document, ce que chacun voit.", // lang: fr-ok
+  "partsA.knowledgeExternal.noControls":
+    "Il n'y a rien à téléverser, synchroniser, réindexer, distiller ou évaluer ici : l'index est alimenté ailleurs.", // lang: fr-ok
+  "partsA.knowledgeExternal.whereTitle": "Ce qu'elle vise", // lang: fr-ok
+  "partsA.knowledgeExternal.connector": "Connecteur", // lang: fr-ok
+  "partsA.knowledgeExternal.project": "Projet dans l'index", // lang: fr-ok
+  "partsA.knowledgeExternal.sources": "Sources", // lang: fr-ok
+  "partsA.knowledgeExternal.containers": "Conteneurs", // lang: fr-ok
+  "partsA.knowledgeExternal.everyone": "Principal « tout le monde »", // lang: fr-ok
+  "partsA.knowledgeExternal.all": "tous", // lang: fr-ok
+  "partsA.knowledgeExternal.none": "aucun", // lang: fr-ok
+  "partsA.knowledgeExternal.statsTitle": "Ce que contient l'index", // lang: fr-ok
+  "partsA.knowledgeExternal.documents": "Documents", // lang: fr-ok
+  "partsA.knowledgeExternal.sections": "Sections", // lang: fr-ok
+  "partsA.knowledgeExternal.restricted": "Documents restreints", // lang: fr-ok
+  "partsA.knowledgeExternal.lastIngest": "Dernier chargement", // lang: fr-ok
+  "partsA.knowledgeExternal.never": "jamais", // lang: fr-ok
+  "partsA.knowledgeExternal.unknown": "non communiqué", // lang: fr-ok
+  "partsA.knowledgeExternal.error":
+    "L'index n'a pas répondu comme il le devrait : {error}", // lang: fr-ok
+  "partsA.knowledgeExternal.editTitle": "Modifier ce qu'elle vise", // lang: fr-ok
+  "partsA.knowledgeExternal.save": "Enregistrer", // lang: fr-ok
+  "partsA.knowledgeExternal.saved": "Enregistré.", // lang: fr-ok
+  "partsA.knowledgeExternal.readOnly":
+    "Seule une personne qui peut élargir la portée de la base peut changer ce qu'elle vise.", // lang: fr-ok
+  "partsA.knowledgeExternal.badge": "Index externe", // lang: fr-ok
+  "partsA.knowledgeExternal.connectorDeleted":
+    "{name} (introuvable parmi les connecteurs)", // lang: fr-ok
+  "partsA.knowledgeIndex.unavailable":
+    "Résultat incomplet : l'index de {bases} n'a pas répondu, ses passages manquent. Cela ne prouve pas que la connaissance se tait. Réessayez plus tard.", // lang: fr-ok
+  "partsA.knowledgeIndex.atSource": "Ouvrir à la source", // lang: fr-ok
+  "partsA.knowledgeIndex.sourceAddress": "Source : {url}", // lang: fr-ok
+  "partsA.knowledgeIndex.language": "Langue de recherche", // lang: fr-ok
+  "partsA.knowledgeIndex.languageHelp":
+    "Une base intégrée trouve les autres formes d'un mot de sa langue. La changer réindexe les passages de la base en arrière-plan.", // lang: fr-ok
+  "partsA.knowledgeIndex.languageSave": "Changer la langue", // lang: fr-ok
+  "partsA.knowledgeIndex.languageReindex":
+    "Réindexation en arrière-plan : les résultats peuvent changer un instant.", // lang: fr-ok
+  "partsA.picker.suggestions": "Suggestions", // lang: fr-ok
+  "partsA.picker.loading": "Chargement…", // lang: fr-ok
+  "partsA.picker.failed": "La liste n'a pas pu être lue.", // lang: fr-ok
+  "partsA.picker.nothing": "Aucun résultat.", // lang: fr-ok
+  "partsA.picker.more": "Il y a d'autres résultats : précisez la recherche.", // lang: fr-ok
+  "partsA.picker.useTyped": "Utiliser « {text} »", // lang: fr-ok
+  "partsA.picker.remove": "Retirer {name}", // lang: fr-ok
+  "partsA.picker.unknownGroup":
+    "Ce n'est pas un groupe de l'organisation. À garder seulement si votre fournisseur d'identité l'envoie.", // lang: fr-ok
+  "partsA.picker.noGroup":
+    "L'organisation n'a pas encore de groupe. Saisissez-en un que votre fournisseur d'identité envoie.", // lang: fr-ok
+  "partsA.picker.unknownMember": "Pas un membre de l'organisation", // lang: fr-ok
+  "partsA.picker.noProjectHasGroup":
+    "Aucun projet n'a ce groupe : l'opération serait fermée à tous les projets.", // lang: fr-ok
+  "partsA.picker.noProjectGroup":
+    "Aucun projet n'a encore de groupe. Laissez vide pour ouvrir à tous les projets.", // lang: fr-ok
 };

@@ -995,9 +995,10 @@ async def after_publish(
     author: str | None,
     *,
     hold: bool = False,
-) -> None:
-    """Called by every site that inserts an `AgentVersion`. `hold`: a proposal (ADR 0256 §5) is saved and
-    no channel moves until a person releases it. A first revision is production; a later one
+) -> AgentReleaseCheck | None:
+    """Called by every site that inserts an `AgentVersion`; returns the check that kept the revision out of
+    production when the conversation suites refuse it, `None` otherwise. `hold`: a proposal (ADR 0256 §5)
+    is saved and no channel moves until a person releases it. A first revision is production; a later one
     follows the agent's `on_publish`: `stable` moves production (its eval suite has just passed), `candidate`
     sends it to testing, `none` leaves both pointers alone."""
     now = utcnow()
@@ -1024,16 +1025,16 @@ async def after_publish(
             )
         )
     if hold:
-        return
+        return None
     if not await _built(session, agent, version):
         # A zip whose image is not built yet: the move waits for its build (`release_built`).
-        return
+        return None
     if target == "stable" and version > 1:
         suites = await conversation_check(session, agent, version)
         if suites is not None and not suites.passed:
             # The conversation suites of an assistant that wraps the agent refuse it (ADR 0140): the revision
             # is saved, production stays where it is, and an explicit release says why (409).
-            return
+            return suites
     if target == "stable" and version > 1 and policy.stable.approvals > 0:
         # The organisation wants people to approve what reaches production, publication included:
         # the revision is saved, production does not move until enough of them approve.
@@ -1051,7 +1052,7 @@ async def after_publish(
             checks=[],
             approvals=policy.stable.approvals,
         )
-        return
+        return None
     if target == "stable":
         previous = agent.stable_version
         agent.stable_version = version
@@ -1064,7 +1065,7 @@ async def after_publish(
         agent.candidate_since = now
         channel, percent = "candidate", agent.candidate_percent or 0
     else:
-        return
+        return None
     session.add(
         AgentRelease(
             org_id=agent.org_id,
@@ -1096,6 +1097,7 @@ async def after_publish(
     )
     if version > 1:
         await _tell_watchers(session, principal, agent, channel, "publish", version, previous, None)
+    return None
 
 
 async def _built(session: AsyncSession, agent: Agent, version: int) -> bool:

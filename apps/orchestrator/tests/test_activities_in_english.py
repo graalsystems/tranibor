@@ -26,6 +26,9 @@ RECORDED_ACTIVITY_NAMES = {
     "build_hosted_image",
     "cancel_run",
     "charger_l_action",  # lang: fr-ok
+    "check_account",
+    "serve_lent_turn",
+    "check_render",
     "children_state",
     "claim_hosted_build",
     "close_action",
@@ -66,8 +69,10 @@ RECORDED_ACTIVITY_NAMES = {
     "proposer_l_action_de_transition",  # lang: fr-ok
     "publish_distillation",
     "publish_matrix",
+    "publish_step_output",
     "reconcile_tracker",
     "record_hosted_build",
+    "record_output_not_published",
     "record_run_outcome",
     "record_status_comment_missed",
     "reduce_distillation",

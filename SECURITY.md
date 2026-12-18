@@ -18,7 +18,7 @@ until then, upgrading is the fix.
 
 - Any way for an agent to write outside its scope without being caught.
 - Any secret leak: into a workspace, an image, a log, a transcript.
-- Any bypass of the three production locks (merge queue, release train, guardrails).
+- Any bypass of the three production locks (merge queue, approved deployments, guardrails).
 - Any privilege escalation into the cluster from a runner.
 - Any access to another organisation's data (RLS, RBAC, audit).
 

@@ -161,6 +161,26 @@
   },
   {
     "capabilities": [
+      "knowledge-index"
+    ],
+    "config_schema": {
+      "properties": {},
+      "type": "object"
+    },
+    "deprecated": false,
+    "dev_only": false,
+    "display": "fake",
+    "has_check_config": false,
+    "has_egress": false,
+    "has_factory": true,
+    "kind": "knowledge-index",
+    "operations": [],
+    "pooled_fields": [],
+    "secret_fields": [],
+    "type": "fake"
+  },
+  {
+    "capabilities": [
       "mdm"
     ],
     "config_schema": {
@@ -292,14 +312,12 @@
           "type": "integer"
         },
         "repo": {
-          "description": "owner/repo, picked among the repositories the App can see",
+          "description": "owner/repo, picked among the repositories the App can see; blank: the project's",
           "format": "github-repo",
-          "type": "string"
+          "type": "string",
+          "x-from-project": "delivery.repo.url"
         }
       },
-      "required": [
-        "repo"
-      ],
       "type": "object"
     },
     "deprecated": false,
@@ -844,6 +862,41 @@
     "has_egress": false,
     "has_factory": true,
     "kind": "memory",
+    "operations": [],
+    "pooled_fields": [],
+    "secret_fields": [
+      "token"
+    ],
+    "type": "ecphoria"
+  },
+  {
+    "capabilities": [
+      "knowledge-index"
+    ],
+    "config_schema": {
+      "properties": {
+        "base_url": {
+          "description": "the address of the index's HTTP API, reachable from the platform's API (for example http://index.<namespace>.svc:8432); with https behind a private CA, the CA must be in the API's trust store",
+          "format": "uri",
+          "type": "string"
+        },
+        "tenant": {
+          "description": "the index's tenant that holds the documents; empty: the key's own. The token below must be a key of role `service` of that tenant: it may read as any person, so it is a high-value secret, given to this connector alone",
+          "type": "string"
+        }
+      },
+      "required": [
+        "base_url"
+      ],
+      "type": "object"
+    },
+    "deprecated": false,
+    "dev_only": false,
+    "display": "Ecphoria (external knowledge index)",
+    "has_check_config": false,
+    "has_egress": false,
+    "has_factory": true,
+    "kind": "knowledge-index",
     "operations": [],
     "pooled_fields": [],
     "secret_fields": [
@@ -2824,7 +2877,6 @@
     "config_schema": {
       "properties": {
         "channel": {
-          "default": "#choregos",
           "type": "string"
         },
         "public_url": {
@@ -2867,6 +2919,72 @@
     "pooled_fields": [],
     "secret_fields": [
       "webhook_url"
+    ],
+    "type": "teams"
+  },
+  {
+    "capabilities": [
+      "notify"
+    ],
+    "config_schema": {
+      "properties": {
+        "url": {
+          "format": "uri",
+          "title": "URL",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "deprecated": false,
+    "dev_only": false,
+    "display": "Webhook (one signed JSON document)",
+    "has_check_config": true,
+    "has_egress": false,
+    "has_factory": true,
+    "kind": "notify",
+    "operations": [],
+    "pooled_fields": [],
+    "secret_fields": [
+      "signing_key"
+    ],
+    "type": "webhook"
+  },
+  {
+    "capabilities": [
+      "chat"
+    ],
+    "config_schema": {
+      "properties": {
+        "app_id": {
+          "description": "the bot's application (client) id, a GUID",
+          "type": "string"
+        },
+        "tenant_id": {
+          "description": "the directory (tenant) id of the organisation, a GUID",
+          "type": "string"
+        }
+      },
+      "required": [
+        "app_id",
+        "tenant_id"
+      ],
+      "type": "object"
+    },
+    "deprecated": false,
+    "dev_only": false,
+    "display": "Microsoft Teams bot (tells a member in person, or posts to a channel)",
+    "has_check_config": true,
+    "has_egress": true,
+    "has_factory": true,
+    "kind": "chat",
+    "operations": [],
+    "pooled_fields": [],
+    "secret_fields": [
+      "client_secret"
     ],
     "type": "teams"
   },

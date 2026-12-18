@@ -18,7 +18,9 @@ with workflow.unsafe.imports_passed_through():
     from tranibor_contracts.enums import RunCredential
     from tranibor_core import WorkflowEngine
     from tranibor_core.decision_ledger import declares_a_confidence
+    from tranibor_core.exit_codes import PLATFORM_ERROR
     from tranibor_core.gates import unchanged_run
+    from tranibor_core.lent_choice import ORGANISATION
     from tranibor_core.run_stop import STOPPED_BY_A_PERSON, stopped_by_a_person
     from tranibor_core.subscription_stop import stopped_on_its_subscription, subscription_question
 
@@ -37,8 +39,11 @@ from ..interpreter import (
     DECISION_LEDGER,
     DECLARED_OUTPUTS_REQUIRED,
     IDENTICAL_FAILURE_ESCALATES,
+    PLATFORM_ERROR_GIVES_THE_ATTEMPT_BACK,
+    PLATFORM_RETRIES,
     RUN_STOPPED_GOES_TO_A_PERSON,
     STORED_DOCUMENT,
+    SUBSCRIPTION_HANDS_OVER,
     SUBSCRIPTION_NEVER_RETRIES,
     SUBSCRIPTION_OUTSIDE_THE_WORK_ITEM_BUDGET,
     SUSPEND_AROUND_HUMAN,
@@ -47,6 +52,9 @@ from ..interpreter import (
 )
 from .base import InterpreterBase
 from .helpers import DEFAULT_RETRY, NO_RETRY, POLL_RETRY, InterpreterInput
+
+#: What `_not_an_attempt` answers for a run its stage decides on.
+GOES_ON = object()
 
 
 class StagesMixin(InterpreterBase):
@@ -152,12 +160,10 @@ class StagesMixin(InterpreterBase):
         # holding a plugin's finding type replays without the plugin.
         result = StageResult.model_validate(awaited["result"], context=STORED_DOCUMENT)
         spend = await self._close_the_run(params, run_id, awaited["result"])
-        # A person stopped the run (ADR 0142 §2): its spend is booked and its outcome recorded, and
-        # nothing else of a finished stage applies (no diff, no gates, no retry). The condition
-        # first, `patched` next: a history without such a result never asks.
-        if stopped_by_a_person(result) and workflow.patched(RUN_STOPPED_GOES_TO_A_PERSON):
-            self.current_run = None
-            return await self._run_stopped(params, engine, transition, result, run_id)
+        # A person stopped the run, or the platform failed it before its agent started: no diff, no gates,
+        # no attempt of the stage (`_not_an_attempt`).
+        if (ended := await self._not_an_attempt(params, engine, transition, result, run_id)) is not GOES_ON:
+            return ended
         # The run's diff is what the front end SHOWS, not what the ticket depends on. A failure
         # here (SCM unreachable, project without a repository on a late image) must not kill a
         # stage that has just succeeded: it happened to RH-1 on 2026-09-24.
@@ -174,6 +180,7 @@ class StagesMixin(InterpreterBase):
         self.last_run = run_id  # `system` transitions evaluate their gates on this run
         # What the stage answered: the next selection reads it (S48-01). Taken from the result the
         # activity returned, so a replay reads the same values.
+        chose_this_step = self.last_outputs
         self.last_outputs = result.outputs.model_dump(mode="json", exclude_none=True) or None
 
         outcomes = await self._gates(params, transition, run_id)
@@ -190,7 +197,8 @@ class StagesMixin(InterpreterBase):
         # meet the same, and the organisation's gateway is not the person's to spend. The condition first,
         # `patched` next: a history without such a result never asks.
         if stopped_on_its_subscription(as_it_ended) and workflow.patched(SUBSCRIPTION_NEVER_RETRIES):
-            return await self._subscription_stopped(params, engine, transition, as_it_ended, run_id)
+            handed = self._handed_over(engine, transition, as_it_ended, spend, chose_this_step)
+            return handed or await self._subscription_stopped(params, engine, transition, as_it_ended, run_id)
         if (
             result.reason == "budget"
             and result.status is not StageStatus.DONE
@@ -220,6 +228,45 @@ class StagesMixin(InterpreterBase):
                 await self._suspend(params, run_id, key)
         return decision
 
+    async def _not_an_attempt(
+        self,
+        params: InterpreterInput,
+        engine: WorkflowEngine,
+        transition: Any,
+        result: StageResult,
+        run_id: str,
+    ) -> Any:
+        """What follows a run that is no attempt of its stage; `GOES_ON` for any other, the stage decides.
+
+        A person stopped the run (ADR 0142 §2): its spend is booked and its outcome recorded, and nothing else
+        of a finished stage applies (no diff, no gates, no retry). The platform failed it before its agent
+        started (#3233): the stage runs again, at most `PLATFORM_RETRIES` times. The condition first,
+        `patched` next: a history without such a result never asks."""
+        if stopped_by_a_person(result) and workflow.patched(RUN_STOPPED_GOES_TO_A_PERSON):
+            self.current_run = None
+            return await self._run_stopped(params, engine, transition, result, run_id)
+        if (
+            result.reason == PLATFORM_ERROR
+            and self.platform_retries[transition.key] < PLATFORM_RETRIES
+            and workflow.patched(PLATFORM_ERROR_GIVES_THE_ATTEMPT_BACK)
+        ):
+            self.current_run = None
+            return self._platform_error(engine, transition, result)
+        return GOES_ON
+
+    def _platform_error(self, engine: WorkflowEngine, transition: Any, result: StageResult) -> Any:
+        """A run the platform failed before its agent started (#3233): the agent did nothing, so the attempt
+        is given back and the stage runs again from where it started. No failure to compare the next one
+        with, and the outputs that chose this step stay as they were (it never reached them)."""
+        key = transition.key
+        self.platform_retries[key] += 1
+        self.attempt_resets[key] = min(self.attempt_resets[key] + 1, self.attempts[key])
+        self.failure_signatures.pop(key, None)
+        retried = f"{self.platform_retries[key]}/{PLATFORM_RETRIES}"
+        return engine.after_platform_error(
+            transition, f"platform error, retried ({retried}): {result.summary[:200]}"
+        )
+
     async def _close_the_run(self, params: InterpreterInput, run_id: str, result: dict[str, Any]) -> Any:
         """The run is over: its spend booked (the ticket's spend read back from the ledger) and its
         outcome recorded. The spend as `collect_spend` answered it."""
@@ -233,12 +280,13 @@ class StagesMixin(InterpreterBase):
             self.cost_usd = float(spend["ticket_cost_usd"])  # the ledger: models AND tools
         else:
             self.cost_usd += float(spend.get("cost_usd", 0.0))
-        await execute_on_its_queue(
+        recorded = await execute_on_its_queue(
             stage_activities.record_run_outcome,
             {"project_id": params.project_id, "run_id": run_id, "result": result},
             start_to_close_timeout=timedelta(minutes=1),
             retry_policy=DEFAULT_RETRY,
         )
+        self.accepted_versions = dict((recorded or {}).get("outputs") or {})  # if its result is (S95-12)
         return spend
 
     async def _run_stopped(
@@ -301,6 +349,29 @@ class StagesMixin(InterpreterBase):
                 }
             )
         return result
+
+    def _handed_over(
+        self,
+        engine: WorkflowEngine,
+        transition: Any,
+        result: StageResult,
+        spend: dict[str, Any],
+        chose_this_step: dict[str, Any] | None,
+    ) -> Any:
+        """The stage runs again at once where its person chose the organisation's gateway for the subscription
+        they lent (ADR 0303 §4, what `collect_spend` answers); placement puts that run on the gateway. The
+        attempt is given back: the stage did not fail. So are the outputs that chose this step among the
+        state's transitions (`when`): the stopped run's, usually none, would choose another. None where its
+        person is asked instead. The condition first, `patched` next."""
+        if spend.get("on_stop") != ORGANISATION or not workflow.patched(SUBSCRIPTION_HANDS_OVER):
+            return None
+        key = transition.key
+        self.attempt_resets[key] = min(self.attempt_resets[key] + 1, self.attempts[key])
+        self.failure_signatures.pop(key, None)  # the next run is on another credential
+        self.last_outputs = chose_this_step
+        return engine.after_subscription_handed_over(
+            transition, f"{result.reason}: the stage runs again on the organisation's gateway"
+        )
 
     async def _subscription_stopped(
         self,

@@ -4,21 +4,22 @@
 
 One procedure per connector type, knowledge source kind, MCP-door client and external agent kind ([ADR 0067](../adr/0067-a-procedure-per-connector-and-agent-type.md)). The console shows the same text beside the form where you add the thing, with this deployment's own URLs filled in. A deployment adds its own notes (`<id>.site.md`) or procedures through `TRANIBOR_PROCEDURES_EXTRA`; see [deployment](../deployment.md#site-notes-on-the-setup-procedures).
 
-73 procedures.
+76 procedures.
 
 ## Connectors
 
 | Procedure | For | Applies to | Reviewed |
 | :-- | :-- | :-- | :-- |
 | [The demo badge readers (demonstration only)](connector.access_control.demo.md) | anyone | `access_control/demo` | 2026-10-16 |
-| [Promote through Argo CD](connector.cd.argocd.md) | the person who operates the platform | `cd/argocd` | 2026-10-16 |
+| [Read Argo CD while a project is provisioned](connector.cd.argocd.md) | the person who operates the platform | `cd/argocd` | 2026-12-16 |
 | [The demo deployment (demonstration only)](connector.cd.demo.md) | anyone | `cd/demo` | 2026-10-16 |
 | [Let Slack deliver mentions and messages to their members](connector.chat.slack.md) | an organisation administrator | `chat/slack` | 2026-12-05 |
+| [Tell members and channels in Microsoft Teams what waits for them](connector.chat.teams.md) | an organisation administrator | `chat/teams` | 2026-12-17 |
 | [Let members link their Microsoft Entra account](connector.chat_account.entra-oidc.md) | an organisation administrator | `chat_account/entra-oidc` | 2026-12-05 |
 | [Let members link their Notion account](connector.chat_account.notion-oidc.md) | an organisation administrator | `chat_account/notion-oidc` | 2026-12-05 |
 | [Let members link their Slack account](connector.chat_account.slack-oidc.md) | an organisation administrator | `chat_account/slack-oidc` | 2026-12-05 |
 | [Read and queue runs of Azure Pipelines](connector.ci.azure-pipelines.md) | a project owner | `ci/azure-pipelines` | 2026-11-20 |
-| [Dispatch and follow GitHub Actions workflows](connector.ci.github-actions.md) | a project owner | `ci/github-actions` | 2026-11-20 |
+| [Dispatch and follow GitHub Actions workflows](connector.ci.github-actions.md) | a project owner | `ci/github-actions` | 2026-12-13 |
 | [Read pipeline status from GitLab CI](connector.ci.gitlab.md) | a project owner | `ci/gitlab` | 2026-11-04 |
 | [Trigger and follow builds on Jenkins](connector.ci.jenkins.md) | a project owner | `ci/jenkins` | 2026-11-20 |
 | [Read pipeline status from Tekton](connector.ci.tekton.md) | the person who operates the platform | `ci/tekton` | 2026-10-16 |
@@ -34,6 +35,7 @@ One procedure per connector type, knowledge source kind, MCP-door client and ext
 | [Connect a LiteLLM gateway](connector.gateway.litellm.md) | the person who operates the platform | `gateway/litellm` | 2026-10-16 |
 | [Connect an OpenAI-compatible gateway](connector.gateway.openai-compatible.md) | the person who operates the platform | `gateway/openai-compatible` | 2026-10-16 |
 | [Connect Microsoft Entra ID for joiners and leavers](connector.identity.entra.md) | an organisation administrator | `identity/entra` | 2026-10-16 |
+| [Connect an external knowledge index (Ecphoria)](connector.knowledge-index.ecphoria.md) | the person who operates the platform | `knowledge-index/ecphoria` | 2026-12-12 |
 | [Connect an MCP server](connector.mcp.mcp.md) | an organisation administrator | `mcp/mcp` | 2026-11-12 |
 | [Connect an MCP server through your organisation's MCP gateway](connector.mcp.mcp-gateway.md) | an organisation administrator | `mcp/mcp-gateway` | 2026-10-27 |
 | [Connect an MCP server that lives at an outpost](connector.mcp.mcp-outpost.md) | an organisation administrator | `mcp/mcp-outpost` | 2026-11-14 |
@@ -46,17 +48,18 @@ One procedure per connector type, knowledge source kind, MCP-door client and ext
 | [Connect an SMTP relay for e-mail notifications](connector.notify.email.md) | a project owner | `notify/email` | 2026-11-03 |
 | [Connect Slack for notifications and decisions](connector.notify.slack.md) | a project owner | `notify/slack` | 2026-10-16 |
 | [Connect Microsoft Teams for an assistant's deliveries](connector.notify.teams.md) | a project owner | `notify/teams` | 2026-11-12 |
+| [Post notices to a webhook of your own](connector.notify.webhook.md) | a project owner | `notify/webhook` | 2026-12-13 |
 | [Run agent stages as Azure Container Apps jobs](connector.runtime.aca.md) | the person who operates the platform | `runtime/aca` | 2026-10-16 |
 | [Run agent stages in warm sandboxes (opt-in)](connector.runtime.agent_sandbox.md) | the person who operates the platform | `runtime/agent_sandbox` | 2026-10-16 |
 | [Run agent stages as Kubernetes Jobs](connector.runtime.k8s_job.md) | the person who operates the platform | `runtime/k8s_job` | 2026-10-16 |
 | [Run agent stages in local Docker (development)](connector.runtime.local_docker.md) | the person who operates the platform | `runtime/local_docker` | 2026-10-16 |
 | [Run agent stages as Tekton PipelineRuns](connector.runtime.tekton.md) | the person who operates the platform | `runtime/tekton` | 2026-11-25 |
 | [Use Azure DevOps Repos for branches and pull requests](connector.scm.azure-repos.md) | a project owner | `scm/azure-repos` | 2026-11-20 |
-| [Use GitHub for branches, pull requests and checks](connector.scm.github.md) | a project owner | `scm/github` | 2026-11-12 |
+| [Use GitHub for branches, pull requests and checks](connector.scm.github.md) | a project owner | `scm/github` | 2026-12-13 |
 | [Use GitLab for branches, merge requests and auto-merge](connector.scm.gitlab.md) | a project owner | `scm/gitlab` | 2026-11-04 |
 | [The demo carrier (demonstration only)](connector.shipping.demo.md) | anyone | `shipping/demo` | 2026-10-16 |
 | [Use Azure DevOps Boards as the board](connector.tracker.azure-boards.md) | a project owner | `tracker/azure-boards` | 2026-11-20 |
-| [Use GitHub Issues and Projects v2 as the board](connector.tracker.github-issues.md) | a project owner | `tracker/github-issues` | 2026-11-12 |
+| [Use GitHub Issues and Projects v2 as the board](connector.tracker.github-issues.md) | a project owner | `tracker/github-issues` | 2026-12-13 |
 | [Use GitLab Issues as the board](connector.tracker.gitlab-issues.md) | a project owner | `tracker/gitlab-issues` | 2026-10-16 |
 | [Let Tranibor hold the work items](connector.tracker.internal.md) | a project owner | `tracker/internal` | 2026-10-16 |
 | [Use Jira Cloud as the board](connector.tracker.jira.md) | a project owner | `tracker/jira` | 2026-11-01 |

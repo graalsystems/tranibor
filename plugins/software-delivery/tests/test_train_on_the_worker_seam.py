@@ -1,10 +1,10 @@
-"""The release train is the `software-delivery` plugin's durable code, on the orchestrator's workers through
-the worker seam (ADR 0181, round D).
+"""What is left of the release train (ADR 0302) is the `software-delivery` plugin's durable code, on
+the orchestrator's workers through the worker seam (ADR 0181, round D).
 
 Its workflow and activities left `tranibor_orchestrator` for `tranibor_software_delivery.train`, under the
 names every recorded history and every running train carry: `ReleaseTrain`, its signals and queries, and
 the sixteen activity names. The worker registers them because the extension declared them; without the
-extension it does not, and a train's history no longer replays.
+extension it does not, and a train's history no longer replays. Nothing starts a train any more.
 """
 
 from __future__ import annotations
@@ -50,8 +50,6 @@ TRAIN_ACTIVITIES = {
     "mark_release",
     "apply_terraform",
     "train_stats",
-    # The interpreter's boarding of a `via: release_train` transition (S83-05h).
-    "signal_train",
 }
 
 
@@ -85,6 +83,10 @@ def test_the_extension_declares_the_train_under_its_recorded_names() -> None:
     assert dict(parts.queues) == dict.fromkeys(
         SOURCE_CONTROL_ACTIVITIES - {"collect_run_artifacts"}, "tracker"
     )
+    # Nothing boards a train any more, and the worker ends the ones that run when it starts (ADR 0302).
+    from tranibor_software_delivery.train.retire import end_running_trains
+
+    assert parts.on_start is end_running_trains
 
 
 def test_the_worker_carries_the_train_and_the_core_registers_none_of_it() -> None:

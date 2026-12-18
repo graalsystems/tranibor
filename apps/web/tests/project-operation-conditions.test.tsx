@@ -66,7 +66,8 @@ describe("the conditions of a project's operations (ADR 0250)", () => {
     const conditions = await screen.findByTestId("conditions-ledger-pay");
     expect(conditions).toHaveTextContent("conditional approval");
     expect(conditions).toHaveTextContent("The organisation's approval condition");
-    expect(conditions).toHaveTextContent("It reads: amount.");
+    expect(conditions).toHaveTextContent("amount is at least 5000");
+    expect(conditions).toHaveTextContent("A rule also holds when the call leaves its argument out");
     expect(conditions).toHaveTextContent("The project's approval condition");
     expect(conditions).toHaveTextContent("It reads: currency.");
     expect(within(conditions).getAllByText(/"minimum": 5000/)).toHaveLength(1);
@@ -78,7 +79,8 @@ describe("the conditions of a project's operations (ADR 0250)", () => {
       row("pay", { project_policy: "allowed", project_arguments: { properties: { to: { const: "ACME" } } } }),
     ]);
     const editor = await screen.findByTestId("project-condition-ledger-pay");
-    fireEvent.change(within(editor).getByRole("textbox"), { target: { value: '{"properties": {"amount": {"minimum": 100}}}' } });
+    fireEvent.change(within(editor).getByLabelText("Argument of rule 1"), { target: { value: "amount" } });
+    fireEvent.change(within(editor).getByLabelText("Value of rule 1"), { target: { value: "100" } });
     fireEvent.click(within(editor).getByRole("button", { name: "Set" }));
     await waitFor(() =>
       expect(api.tightenProjectOperation).toHaveBeenCalledWith("billing", "ledger", "pay", "allowed", {
@@ -98,5 +100,35 @@ describe("the conditions of a project's operations (ADR 0250)", () => {
     await waitFor(() => expect(api.relaxProjectOperation).toHaveBeenCalledWith("billing", "ledger", "pay"));
     expect(api.tightenProjectOperation).not.toHaveBeenCalled();
     expect(screen.queryByTestId("conditions-ledger-refund")).toBeNull();
+  });
+
+  it("clearing the condition removes the allowed rule that setting it wrote, not leaving an allowed line", async () => {
+    // What the API answers once a condition was set on an operation the project left as the organisation's.
+    show([
+      row("pay", { project_policy: "allowed", project_approval_when: { properties: { amount: { minimum: 100 } } } }),
+    ]);
+    const editor = await screen.findByTestId("project-condition-ledger-pay");
+    fireEvent.click(within(editor).getByRole("button", { name: "Clear the condition" }));
+    await waitFor(() => expect(api.relaxProjectOperation).toHaveBeenCalledWith("billing", "ledger", "pay"));
+    expect(api.tightenProjectOperation).not.toHaveBeenCalled();
+  });
+
+  it("clearing the condition of a rule that also constrains the arguments keeps the rule", async () => {
+    show([
+      row("pay", {
+        project_policy: "allowed",
+        project_arguments: { properties: { to: { const: "ACME" } } },
+        project_approval_when: { properties: { amount: { minimum: 100 } } },
+      }),
+    ]);
+    const editor = await screen.findByTestId("project-condition-ledger-pay");
+    fireEvent.click(within(editor).getByRole("button", { name: "Clear the condition" }));
+    await waitFor(() =>
+      expect(api.tightenProjectOperation).toHaveBeenCalledWith("billing", "ledger", "pay", "allowed", {
+        arguments: { properties: { to: { const: "ACME" } } },
+        approval_when: null,
+      }),
+    );
+    expect(api.relaxProjectOperation).not.toHaveBeenCalled();
   });
 });

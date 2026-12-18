@@ -1,6 +1,7 @@
 # 0041 — The release approval follows what the batch ships, and the train tells each work item
 
-- **Status**: accepted, 2026-10-07
+- **Status**: superseded by [ADR 0302](0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md): the
+  release train was removed (S58-30c). Accepted, 2026-10-07
 - **Concerns**: `choregos_core.dsl.trains`, `WorkflowInterpreter._run_train`, `ReleaseTrain`, the
   `finish_release` and `rollback` activities, the GitHub webhook; amends
   [ADR 0006](0006-three-production-locks.md)

@@ -6,18 +6,20 @@
 - **`payload_of`** is the one place a notice's words are built, for every channel: a closed title per kind, a
   line of references (the project's slug and the work item's key), a link on the organisation's console
   address. Never a step's question, a work item's title, an event's text; a marked work item (ADR 0114 §6)
-  gets `WITHHELD` as its line.
+  gets `WITHHELD` as its line. `shared_artifact_of` is the same for an artifact shared with the person
+  (`artifact_shared`, ADR 0295 §11): its line is a fixed sentence, never the artifact's title or content.
 - **`deliver_due`** is the API loop's: it claims the rows due (`FOR UPDATE SKIP LOCKED`), closes `moot` the
   ones whose thing no longer waits for the person, and tries the person's channels in their order. A channel
   answers `sent`, `not_reachable` (the next channel at once) or fails (retried with a growing delay, five
   attempts, then the next channel). A row no channel took is closed `undelivered`: recorded, never silent.
   More than `SEVERAL_ABOVE` rows due for one person in one pass become one message of kind `several`.
 
-Channels, to destinations nobody types: `slack` (a direct message to the Slack user id of the person's
-verified linked account of the connector's team), `email` (the person's own address, through the
-organisation's named `notify` e-mail connector), `web_push` (ADR 0194's sender, not built yet: always
-`not_reachable`). The organisation names which of its connectors carry notices in
-`organizations.settings["notice_connectors"]` (`{"slack": <chat connector>, "email": <notify connector>}`).
+A channel is `web_push`, the installation's own (ADR 0194's sender, not plugged in here: always
+`not_reachable`), or the name of one of the organisation's connectors whose type declares `notifies.person`
+(ADR 0294 §1, §2): no provider is named in this module. Nobody types a destination: it is the address the
+person signs in with, or the id of their VERIFIED linked account in the connector's own instance. The
+organisation lists the connectors it offers, in order, in `organizations.settings["notice_connectors"]`,
+written by `PUT /orgs/{org}/notice-connectors`; `offered` is what its members may put in their order.
 """
 
 from __future__ import annotations
@@ -31,9 +33,13 @@ from typing import Any, Final, Literal, Protocol
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_adapters import ConnectorTypeSpec, offered_connector_types, spec_of
+from tranibor_adapters.errors import NotReachableError
+from tranibor_adapters.notices import NoticeSpec, send_notice
 from tranibor_core import Message, utcnow
 from tranibor_core.restricted import WITHHELD, is_marked
 
+from ..config import get_settings
 from ..db.models import (
     HumanRequest,
     LinkedAccount,
@@ -43,6 +49,7 @@ from ..db.models import (
     OrgConnector,
     PersonalNotice,
     Project,
+    PushSubscription,
     User,
     WorkItem,
 )
@@ -59,18 +66,24 @@ log = get_logger("tranibor.personal_notices")
 #: title and its line here.
 HUMAN_STEP: Final = "human_step"
 HUMAN_STEP_REMINDER: Final = "human_step_reminder"
+#: An artifact shared with the person (S95-06, ADR 0295 §11): its reference is the artifact's id, so the
+#: same artifact shared with them again tells them once.
+ARTIFACT_SHARED: Final = "artifact_shared"
 SEVERAL: Final = "several"
-KINDS: Final = (HUMAN_STEP, HUMAN_STEP_REMINDER)
+KINDS: Final = (HUMAN_STEP, HUMAN_STEP_REMINDER, ARTIFACT_SHARED)
 
 TITLES: Final = {
     HUMAN_STEP: "A step is waiting for you",
     HUMAN_STEP_REMINDER: "A step is still waiting for you",
+    ARTIFACT_SHARED: "An artifact was shared with you",
     SEVERAL: "Several things are waiting for you",
 }
+#: The line of an `artifact_shared` notice: the same for every artifact, since nothing of it is said.
+ARTIFACT_SHARED_LINE: Final = "Open it in the console to read its published version."
 
-CHANNELS: Final = ("web_push", "slack", "email")
-#: The channel whose copy no third party keeps readable first (ADR 0246 §4).
-DEFAULT_ORDER: Final = CHANNELS
+#: The installation's own channel; a connector's name holds no underscore, so none can take it.
+WEB_PUSH: Final = "web_push"
+SETTING: Final = "notice_connectors"
 MAX_ATTEMPTS: Final = 5
 BACKOFF_S: Final = 60
 BATCH: Final = 200
@@ -102,12 +115,38 @@ def payload_of(
     }
 
 
+def shared_artifact_of(*, artifact_id: str, url: str) -> dict[str, Any]:
+    """The words of an `artifact_shared` notice (ADR 0295 §11): the closed title, a fixed line and a link.
+
+    It takes no content: the artifact's title, its owner's name and what it says have no parameter here.
+    `refs` holds the artifact's id, which the delivery reads to ask whether the person still reads it
+    (`_still_waits`)."""
+    return {
+        "kind": ARTIFACT_SHARED,
+        "title": TITLES[ARTIFACT_SHARED],
+        "line": ARTIFACT_SHARED_LINE,
+        "url": url,
+        "refs": {"artifact_id": artifact_id},
+    }
+
+
 def several_of(count: int, url: str) -> dict[str, Any]:
     """One message for what is due in numbers: it names the count and links to the console, nothing else."""
     return {
         "kind": SEVERAL,
         "title": TITLES[SEVERAL],
         "line": f"{count} things are waiting for you.",
+        "url": url,
+        "refs": {},
+    }
+
+
+def payload_of_test(url: str) -> dict[str, Any]:
+    """What an administrator sends themself to try a channel: no reference, nothing waits behind it."""
+    return {
+        "kind": "test",
+        "title": "Test notice",
+        "line": "Personal notices reach you on this channel.",
         "url": url,
         "refs": {},
     }
@@ -241,14 +280,11 @@ class Channel(Protocol):
     async def send(self, session: AsyncSession, who: Recipient, payload: dict[str, Any]) -> Outcome: ...
 
 
-class Notifier(Protocol):
-    async def send(self, channel: str, message: Message) -> None: ...
-
-
-#: For tests: `{channel name: Channel}` in place of the real channels, and a notifier factory in place of the
-#: adapters' (`(channel, configuration) -> Notifier`).
+#: What sends through a connector: `(kind, type, configuration, address, message)`.
+Sender = Callable[[str, str, dict[str, Any], str, Message], Awaitable[None]]
+#: For tests: `{channel name: Channel}` in place of the real channels, and a sender in place of the adapters'.
 _CHANNELS: dict[str, Channel] = {}
-_NOTIFIERS: list[Callable[[str, dict[str, Any]], Notifier]] = []
+_SENDERS: list[Sender] = []
 
 
 def set_channels(channels: dict[str, Channel] | None) -> None:
@@ -257,23 +293,10 @@ def set_channels(channels: dict[str, Channel] | None) -> None:
         _CHANNELS.update(channels)
 
 
-def set_notifier_factory(factory: Callable[[str, dict[str, Any]], Notifier] | None) -> None:
-    _NOTIFIERS.clear()
-    if factory is not None:
-        _NOTIFIERS.append(factory)
-
-
-def _notifier(channel: str, configuration: dict[str, Any]) -> Notifier:
-    if _NOTIFIERS:
-        return _NOTIFIERS[0](channel, configuration)
-    if channel == "slack":
-        from tranibor_adapters.notify.slack import SlackNotifier
-
-        return SlackNotifier(bot_token=str(configuration["bot_token"]))
-    from tranibor_adapters import build
-
-    notifier: Notifier = build("notify", "email", configuration)
-    return notifier
+def set_sender(sender: Sender | None) -> None:
+    _SENDERS.clear()
+    if sender is not None:
+        _SENDERS.append(sender)
 
 
 def _message(payload: dict[str, Any]) -> Message:
@@ -281,21 +304,100 @@ def _message(payload: dict[str, Any]) -> Message:
     return Message(title=str(payload["title"]), body=str(payload["line"]), url=str(payload["url"]))
 
 
-async def _connector(session: AsyncSession, organisation: Organization, channel: str) -> OrgConnector | None:
-    named = ((organisation.settings or {}).get("notice_connectors") or {}).get(channel)
-    if not isinstance(named, str) or not named:
+def named_connectors(organisation: Organization) -> list[str]:
+    """The connectors the organisation offers, in its order, whether or not they still exist."""
+    stored = (organisation.settings or {}).get(SETTING)
+    return [name for name in stored if isinstance(name, str)] if isinstance(stored, list) else []
+
+
+def provider_of(connector: OrgConnector) -> NoticeSpec | None:
+    """How the connector tells a person, or `None` when its type tells none."""
+    spec = spec_of(connector.kind, connector.type)
+    return spec.notifies if spec is not None and spec.notifies is not None and spec.notifies.person else None
+
+
+def providers() -> list[tuple[str, str, ConnectorTypeSpec, NoticeSpec]]:
+    """The connector types of this installation that tell a person, extensions' included."""
+    offered_types = offered_connector_types(get_settings().env)
+    return [
+        (k, t, s, s.notifies) for k, t, s in offered_types if s.notifies is not None and s.notifies.person
+    ]
+
+
+async def carriers(session: AsyncSession, organisation: Organization) -> dict[str, OrgConnector]:
+    """The organisation's connectors that can tell a person, by name."""
+    rows = await session.execute(
+        select(OrgConnector).where(OrgConnector.org_id == organisation.id).order_by(OrgConnector.name)
+    )
+    return {c.name: c for c in rows.scalars() if provider_of(c) is not None}
+
+
+def can_send(connector: OrgConnector) -> bool:
+    """Whether the connector holds the secret its type sends with (a Slack connector may only listen)."""
+    provider = provider_of(connector)
+    return provider is not None and (
+        provider.needs is None or provider.needs in (connector.secret_refs or {})
+    )
+
+
+async def _offered_connector(
+    session: AsyncSession, organisation: Organization, name: str
+) -> OrgConnector | None:
+    """The connector of a channel while the organisation offers it: withdrawn, it carries nothing more."""
+    if name not in named_connectors(organisation):
         return None
-    kind, type_name = ("chat", "slack") if channel == "slack" else ("notify", "email")
-    return (
+    return (await carriers(session, organisation)).get(name)
+
+
+async def offered(session: AsyncSession, organisation: Organization) -> list[str]:
+    """The channels the organisation's members may be told on, in the default order: `web_push` where the
+    installation sends it, then the connectors the organisation named that exist and can send."""
+    from .web_push import enabled as web_push_enabled
+
+    found = await carriers(session, organisation)
+    ready = [n for n in named_connectors(organisation) if n in found and can_send(found[n])]
+    return [WEB_PUSH, *ready] if web_push_enabled() else ready
+
+
+async def _address_of(session: AsyncSession, who: Recipient, connector: OrgConnector) -> str | None:
+    """Where the person is told through this connector: their own sign-in address, or the id of their
+    VERIFIED linked account in the connector's own instance. A declared account, or another team's or
+    directory's, is none."""
+    provider = provider_of(connector)
+    if provider is None:
+        return None
+    if provider.account_provider is None:
+        return who.user.email or None
+    instance = provider.instance(connector.config or {}) if provider.instance else None
+    if instance is None:
+        return None
+    account = (
         await session.execute(
-            select(OrgConnector).where(
-                OrgConnector.org_id == organisation.id,
-                OrgConnector.name == named,
-                OrgConnector.kind == kind,
-                OrgConnector.type == type_name,
+            select(LinkedAccount).where(
+                LinkedAccount.org_id == who.organisation.id,
+                LinkedAccount.user_id == who.user.id,
+                LinkedAccount.provider == provider.account_provider,
+                LinkedAccount.base_url == instance,
+                LinkedAccount.verified.is_(True),
             )
         )
     ).scalar_one_or_none()
+    return account.external_id if account is not None else None
+
+
+Reach = Literal["ready", "link_account", "no_device"]
+
+
+async def reach_of(session: AsyncSession, who: Recipient, channel: str) -> Reach:
+    """What an offered channel still needs from the person: nothing, their linked account, or a device."""
+    if channel == WEB_PUSH:
+        device = await session.execute(
+            select(PushSubscription.id).where(PushSubscription.user_id == who.user.id).limit(1)
+        )
+        return "ready" if device.first() is not None else "no_device"
+    connector = await _offered_connector(session, who.organisation, channel)
+    address = await _address_of(session, who, connector) if connector is not None else None
+    return "ready" if address is not None else "link_account"
 
 
 async def _resolved(session: AsyncSession, connector: OrgConnector) -> dict[str, Any] | None:
@@ -310,56 +412,30 @@ async def _resolved(session: AsyncSession, connector: OrgConnector) -> dict[str,
         return None
 
 
-class SlackChannel:
-    """A direct message from the organisation's Slack app to the Slack user id of the person's VERIFIED
-    linked account whose team is the connector's. A declared account, another team's, or a connector with no
-    bot token is `not_reachable`. Never through a project's `notify` connector."""
+class ConnectorChannel:
+    """A message to the person alone through one of the organisation's connectors. Never through a project's
+    `notify` connector, which posts to a place several people read."""
+
+    def __init__(self, name: str) -> None:
+        self._name = name
 
     async def send(self, session: AsyncSession, who: Recipient, payload: dict[str, Any]) -> Outcome:
-        connector = await _connector(session, who.organisation, "slack")
-        if connector is None:
+        """Raises `NotReachableError` when the tool refuses this person; `_walk` reads it as the answer."""
+        connector = await _offered_connector(session, who.organisation, self._name)
+        provider = provider_of(connector) if connector is not None else None
+        if connector is None or provider is None:
             return "not_reachable"
-        team = str((connector.config or {}).get("team_id") or "")
-        if not team:
-            return "not_reachable"
-        account = (
-            await session.execute(
-                select(LinkedAccount).where(
-                    LinkedAccount.org_id == who.organisation.id,
-                    LinkedAccount.user_id == who.user.id,
-                    LinkedAccount.provider == "slack",
-                    LinkedAccount.base_url == f"https://slack.com/{team}",
-                    LinkedAccount.verified.is_(True),
-                )
-            )
-        ).scalar_one_or_none()
-        if account is None:
+        address = await _address_of(session, who, connector)
+        if address is None:
             return "not_reachable"
         configuration = await _resolved(session, connector)
-        if not configuration or not configuration.get("bot_token"):
+        if configuration is None or (provider.needs and not configuration.get(provider.needs)):
             return "not_reachable"
         from .egress import egress_scope
 
+        sender = _SENDERS[0] if _SENDERS else send_notice
         async with egress_scope(session, who.organisation, "api", "personal.notice"):
-            await _notifier("slack", configuration).send(account.external_id, _message(payload))
-        return "sent"
-
-
-class EmailChannel:
-    """The person's own address as the platform knows it (`users.email`), through the `notify` e-mail
-    connector the organisation names for notices. No route takes an address."""
-
-    async def send(self, session: AsyncSession, who: Recipient, payload: dict[str, Any]) -> Outcome:
-        connector = await _connector(session, who.organisation, "email")
-        if connector is None or not who.user.email:
-            return "not_reachable"
-        configuration = await _resolved(session, connector)
-        if configuration is None:
-            return "not_reachable"
-        from .egress import egress_scope
-
-        async with egress_scope(session, who.organisation, "api", "personal.notice"):
-            await _notifier("email", configuration).send(who.user.email, _message(payload))
+            await sender(connector.kind, connector.type, configuration, address, _message(payload))
         return "sent"
 
 
@@ -370,27 +446,21 @@ class WebPushChannel:
         return "not_reachable"
 
 
-_DEFAULT_CHANNELS: Final[dict[str, Channel]] = {
-    "slack": SlackChannel(),
-    "email": EmailChannel(),
-    "web_push": WebPushChannel(),
-}
+def channel_named(name: str) -> Channel:
+    return _CHANNELS.get(name) or (WebPushChannel() if name == WEB_PUSH else ConnectorChannel(name))
 
 
-def _channel(name: str) -> Channel:
-    return _CHANNELS.get(name) or _DEFAULT_CHANNELS[name]
-
-
-async def order_of(session: AsyncSession, org_id: str, user_id: str) -> list[str]:
-    """The person's own order, or the default; an empty list tells them nothing outside the console."""
+async def order_of(session: AsyncSession, organisation: Organization, user_id: str) -> list[str]:
+    """The person's own order, or the organisation's; an empty list tells them nothing outside the console.
+    A name no longer offered stays in it: the delivery finds it `not_reachable`, and records that."""
     row = (
         await session.execute(
-            select(NoticeChannel).where(NoticeChannel.org_id == org_id, NoticeChannel.user_id == user_id)
+            select(NoticeChannel).where(
+                NoticeChannel.org_id == organisation.id, NoticeChannel.user_id == user_id
+            )
         )
     ).scalar_one_or_none()
-    if row is None:
-        return list(DEFAULT_ORDER)
-    return [c for c in row.channels if c in CHANNELS]
+    return list(row.channels) if row is not None else [WEB_PUSH, *named_connectors(organisation)]
 
 
 # ───────────────────────────────── delivery ─────────────────────────────────────
@@ -401,7 +471,10 @@ async def _still_waits(session: AsyncSession, notice: PersonalNotice, user: User
     decides it (`own_requests`): the request is undecided and still addressed to them. When it does and the
     work item has been marked since the notice was queued (ADR 0114 §6), the line is withheld now: the mark is
     read at delivery, not only at queue time."""
-    request_id = (notice.payload.get("refs") or {}).get("request_id")
+    refs = notice.payload.get("refs") or {}
+    if notice.kind == ARTIFACT_SHARED:
+        return await _still_reads(session, notice, user, str(refs.get("artifact_id") or ""))
+    request_id = refs.get("request_id")
     if not request_id:
         return True
     row = await session.get(HumanRequest, request_id)
@@ -415,6 +488,21 @@ async def _still_waits(session: AsyncSession, notice: PersonalNotice, user: User
     if waits and is_marked(item) and notice.payload.get("line") != WITHHELD:
         notice.payload = {**notice.payload, "line": WITHHELD}
     return waits
+
+
+async def _still_reads(session: AsyncSession, notice: PersonalNotice, user: User, artifact_id: str) -> bool:
+    """Whether the person would be handed the artifact NOW, by the door that hands it (ADR 0295 §8): a
+    share undone, an artifact unpublished or erased, a setting turned down, an owner or a reader who left
+    since the notice was queued, and nobody is sent a link that answers 404."""
+    from ..knowledge.on_behalf import principal_in_org
+    from . import person_artifacts
+
+    if not artifact_id or user.is_service or not user.email:
+        return False
+    principal = await principal_in_org(session, notice.org_id, user.email)
+    if principal is None or principal.user_id != user.id:
+        return False
+    return await person_artifacts.reads_now(session, principal, artifact_id)
 
 
 def _outcome(
@@ -445,7 +533,11 @@ async def _walk(
     while lead.channel_index < len(order):
         name = order[lead.channel_index]
         try:
-            outcome = await _channel(name).send(session, who, payload)
+            outcome = await channel_named(name).send(session, who, payload)
+        except NotReachableError:
+            # The tool will refuse this person until something is done there: the next channel at once, not
+            # five attempts.
+            outcome = "not_reachable"
         except Exception as error:  # a channel's failure is retried, never lost, and never reaches an act
             reason = type(error).__name__
             for notice in unit:
@@ -566,7 +658,7 @@ async def _serve_person(
             for notice in notices:
                 _close(notice, MOOT, now)
             return MOOT
-        holder["order"] = await order_of(session, notices[0].org_id, user_id)
+        holder["order"] = await order_of(session, holder["organisation"], user_id)
         holder["base"] = await org_base_url(holder["organisation"].slug)
         return "ready"
 

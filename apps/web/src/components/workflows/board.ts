@@ -28,7 +28,9 @@ export function columnsFromGraph(graph: WorkflowGraph | undefined, items: WorkIt
     terminal: Boolean(node.terminal),
   }));
   const byState = new Map<string, WorkItemDto[]>();
-  for (const item of items) byState.set(item.state, [...(byState.get(item.state) ?? []), item]);
+  // Paused tickets come last in their column: what moves is read first.
+  for (const item of [...items].sort((a, b) => Number(a.paused ?? false) - Number(b.paused ?? false)))
+    byState.set(item.state, [...(byState.get(item.state) ?? []), item]);
   const columns: Column[] = declared.map((entry) => ({ ...entry, items: byState.get(entry.state) ?? [] }));
   for (const [state, stateItems] of byState) {
     if (!columns.some((column) => column.state === state)) {
@@ -66,6 +68,18 @@ export function foldedItems(column: Column, expanded: boolean): { items: WorkIte
 function recency(item: WorkItemDto): number {
   const when = item.closed_at ?? item.created_at;
   return when ? Date.parse(when) : 0;
+}
+
+/** A paused ticket waits for nobody: whatever it asked, nothing moves until it is resumed. */
+export function waitsForAPerson(item: WorkItemDto): boolean {
+  return Boolean(item.pending_request) && !item.paused;
+}
+
+/** Filed without being started (ADR 0201 §7): nothing runs until a person starts it. */
+export function isNotStarted(item: WorkItemDto): boolean {
+  return (
+    item.temporal_wf_id === null && !item.paused && !item.closed_at && !item.imported && !item.redacted
+  );
 }
 
 /** The workflows a board shows: all of them, the default first, or the one `?workflow=` names. */

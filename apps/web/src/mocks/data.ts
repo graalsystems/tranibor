@@ -3,7 +3,7 @@
  * Fixtures of the demo mode (`NEXT_PUBLIC_API_MODE=mock`).
  *
  * They tell the story of a living project: a ticket being implemented, another one waiting for
- * validation, a train ready to leave, a finding to triage. The front end moves on without the
+ * validation, a finding to triage. The front end moves on without the
  * API, which is what section 3.4 of the plan asks for.
  */
 import devComplex from "./dev-complex.json";
@@ -40,6 +40,15 @@ import type {
   McpCatalogueInstall,
   McpServerProbe,
   OperationPatch,
+  NoticeChannels,
+  NoticeChannelsPut,
+  NoticeConnectors,
+  NoticeConnectorsPut,
+  NoticeConnectorTest,
+  NoticeOptions,
+  NoticeRecordList,
+  OrgNoticeRules,
+  OrgNoticeRulesPut,
   OrgConnector,
   SkillCatalogue,
   SkillCatalogueEntry,
@@ -77,7 +86,6 @@ import type {
   MemberProfile,
   Memory,
   ProjectPage,
-  ReleasePage,
   Run,
   ProjectRun,
   RunEventDto,
@@ -86,7 +94,6 @@ import type {
   RunContext,
   HandOff,
   TimelineEntry,
-  TrainStatus,
   WorkflowDef,
   WorkflowEditResult,
   WorkflowOperation,
@@ -97,7 +104,9 @@ import type {
   WorkItemCreate,
   WorkItemDto,
   WorkItemPage,
+  Trigger,
 } from "@/lib/types";
+import type { TriggerConfig } from "@/lib/triggers";
 import type { SearchGroup, SearchHit, SearchResults } from "@tranibor/contracts/api";
 import { normalizeSpec } from "@/lib/agent-diff";
 import { ApiError } from "@/lib/api";
@@ -118,6 +127,7 @@ import { readSandboxNetwork } from "@/lib/policy-network";
 import { journeyInProgress, journeyFinished, journeyOf } from "./journey";
 import { egressApi } from "./egress";
 import { mcpRequestsApi } from "./mcp-requests";
+import { lentSubscriptionsApi } from "./lent-subscriptions";
 import { providersApi } from "./providers";
 import { MOCK_INSTALLATIONS, activityApi } from "./activity";
 import { peopleOps, peopleOpsApi, peopleOpsFixtures } from "./joiners-leavers";
@@ -129,6 +139,7 @@ import skillCatalogueFile from "./skill-catalogue.json";
 import { proceduresApi } from "./procedures";
 import { mockPage } from "./paging";
 import { DECK, MEMO, WORKBOOK } from "./office-samples";
+import { artifactSharingApi, mySharesOf, SHARED_GUIDE, SHARED_SOURCE, type HeldArtifact } from "./artifact-sharing";
 
 export { peopleOpsFixtures };
 
@@ -169,16 +180,37 @@ export const projects: ProjectPage = {
       name: "Billing API",
       status: "active",
       template_ref: "github-tekton-argo-k8s@1.0.0",
-      config: projectConfig("billing-api"),
+      config: {
+        // One HTTP trigger (S56-02), in the contract's words; `ProjectDto["config"]` does not name it yet.
+        ...{
+          triggers: [
+            {
+              name: "incident",
+              title: "{/number} — {/short_description}",
+              key: "/sys_id",
+              labels: ["{/category}"],
+              fields: { number: "/number" },
+            },
+          ],
+        },
+        ...projectConfig("billing-api"),
+        notify: {
+          destinations: [
+            { name: "team", connector: "slack-acme", target: { channel: "#billing" } },
+            { name: "on-call", connector: "teams-release", target: {} },
+          ],
+          rules: [
+            { events: ["work_item.decision_needed", "work_item.decision_reminder"], to: ["team"] },
+            { events: ["finding.recorded"], min_severity: "critical", to: ["team", "on-call"] },
+          ],
+        },
+      },
       workflow_name: "default-simple",
       policy_name: "solo",
-      // Its workflows ship through the train (S30-07): the trains tab and counters show.
-      has_release_train: true,
       stats: {
         active_work_items: 3,
         cost_month_eur: 42.18,
         budget_month_eur: 150,
-        trains_pending: 1,
         first_pass_acceptance_rate: 0.72,
         cycle_time_p50_hours: 19.5,
       },
@@ -194,8 +226,7 @@ export const projects: ProjectPage = {
       config: projectConfig("checkout-web"),
       workflow_name: "advanced",
       policy_name: "team",
-      has_release_train: true,
-      stats: { active_work_items: 0, cost_month_eur: 0, trains_pending: 0 },
+      stats: { active_work_items: 0, cost_month_eur: 0 },
       created_at: iso(120),
       updated_at: iso(12),
     },
@@ -946,64 +977,6 @@ export const runEvents: RunEventDto[] = [
   { seq: 20, type: "run.result", ts: iso(30), payload: { status: "done", summary: "credit notes deducted from the total" } },
 ];
 
-export const trains: Record<string, TrainStatus> = {
-  prod: {
-    env: "prod",
-    status: "collecting",
-    batch_size: 2,
-    pending_items: ["acme/billing-api#125", "acme/billing-api#126"],
-    next_departure: new Date(now.getTime() + 45 * 60_000).toISOString(),
-    frozen: false,
-    window_open: true,
-  },
-  staging: {
-    env: "staging",
-    status: "verifying",
-    batch_size: 0,
-    pending_items: [],
-    frozen: false,
-    window_open: true,
-  },
-};
-
-export const releases: ReleasePage = {
-  items: [
-    {
-      id: "rel1",
-      project_slug: "billing-api",
-      env: "prod",
-      batch_no: 42,
-      status: "done",
-      items: [{ work_item_key: "acme/billing-api#120", sha: "a1b2c3", title: "Migrate to pydantic v2" }],
-      started_at: iso(60 * 26),
-      ended_at: iso(60 * 25),
-      approved_by: "marie@acme.dev",
-      verdict: { go: true },
-    },
-    {
-      id: "rel2",
-      project_slug: "billing-api",
-      env: "prod",
-      batch_no: 41,
-      status: "rolled_back",
-      items: [{ work_item_key: "acme/billing-api#118", sha: "d4e5f6" }],
-      started_at: iso(60 * 50),
-      ended_at: iso(60 * 49),
-      verdict: { go: false, reason: "canary analysis failed: 5xx > 1%" },
-    },
-    {
-      id: "rel3",
-      project_slug: "billing-api",
-      env: "prod",
-      batch_no: 43,
-      status: "awaiting_approval",
-      items: [{ work_item_key: "acme/billing-api#124", sha: "b7c8d9", title: "Idempotent refund endpoint" }],
-      started_at: iso(30),
-    },
-  ],
-  meta: { has_more: false },
-};
-
 export const findings: FindingPage = {
   items: [
     {
@@ -1473,7 +1446,7 @@ export const workflowCatalogue: WorkflowCatalogueEntry[] = [
     name: "default-simple",
     version: 1,
     title: "default-simple",
-    summary: "Refinement → human approval → implementation → verification → PR → merge → release train.",
+    summary: "Refinement → human approval → implementation → verification → PR → merge.",
     tags: [],
     requires: [
       requirement("tracker", "work items live in a tracker: the internal one unless you connect another"),
@@ -1545,7 +1518,8 @@ export const hotfix: WorkflowDef = {
 /**
  * A workflow of eighteen states (S21-07): thirteen on the nominal path, five beside it (scoping redone,
  * answers to the review, CI fix, human intervention, abandonment). It is the size at which the old
- * map no longer fitted: it must read without zooming.
+ * map no longer fitted: it must read without zooming. Its deployments are the release train's, as in a version
+ * published before the train was removed (ADR 0302): a stored map still draws them.
  */
 const LONG_STATES: [string, string, string][] = [
   ["inbox", "To triage", "agent"],
@@ -2720,6 +2694,7 @@ const githubRepoProperty = {
   type: "string",
   format: "github-repo",
   description: "The repository, as owner/repo; the Tranibor App must be installed on its owner.",
+  "x-from-project": "delivery.repo.url",
 };
 const objet = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties, required });
 export const connectorTypes: ConnectorType[] = [
@@ -2736,18 +2711,127 @@ export const connectorTypes: ConnectorType[] = [
     kind: "tracker",
     type: "github-issues",
     display: "GitHub Issues (App tranibor-bot)",
-    config_schema: objet({ repo: githubRepoProperty }, ["repo"]),
+    config_schema: objet({ repo: githubRepoProperty }),
     capabilities: ["tracker"],
     secret_fields: ["webhook_secret"],
   },
-  { kind: "scm", type: "github", display: "GitHub (App tranibor-bot)", config_schema: objet({ repo: githubRepoProperty }, ["repo"]), capabilities: ["scm"], secret_fields: [] },
+  { kind: "scm", type: "github", display: "GitHub (App tranibor-bot)", config_schema: objet({ repo: { ...githubRepoProperty, "x-covers": "delivery.repositories" } }), capabilities: ["scm"], secret_fields: [] },
   { kind: "ci", type: "tekton", display: "Tekton Pipelines", config_schema: objet({ namespace: { type: "string" } }), capabilities: ["ci"], secret_fields: [] },
-  { kind: "cd", type: "argocd", display: "Argo CD + Rollouts", config_schema: objet({ gitops_repo: { type: "string" } }, ["gitops_repo"]), capabilities: ["cd"], secret_fields: ["token"] },
+  { kind: "cd", type: "argocd", display: "Argo CD + Rollouts", config_schema: objet({"base_url": {"type": "string", "title": "Argo CD address", "description": "what you type in the browser to open Argo CD, without a path: https://argocd.example.com"}, "gitops_repo": {"type": "string", "title": "GitOps repository", "description": "owner/repo of the GitOps repository; blank: the project's", "x-from-project": "delivery.gitops.repo_url"}, "path_prefix": {"type": "string", "title": "Applications directory", "default": "apps", "description": "the directory of the GitOps repository that holds one folder per application; blank: apps"}, "app_pattern": {"type": "string", "title": "Application name pattern", "default": "{app}-{env}", "description": "leave it blank: not read yet, applications are looked up under the names the project lists"}}), capabilities: ["cd"], secret_fields: ["token"] },
   { kind: "cd", type: "demo", display: "Demo stand-in (simulated CD)", config_schema: objet({ url: { type: "string" } }), capabilities: ["cd"], secret_fields: [] },
   { kind: "runtime", type: "agent_sandbox", display: "Kubernetes · agent-sandbox (warm pool)", config_schema: objet({ runtime_class: { type: "string" } }), capabilities: ["runtime"], secret_fields: [] },
   { kind: "runtime", type: "k8s_job", display: "Kubernetes Job", config_schema: objet({ service_account: { type: "string" } }), capabilities: ["runtime"], secret_fields: [] },
   { kind: "gateway", type: "litellm", display: "LiteLLM", config_schema: objet({ base_url: { type: "string" } }), capabilities: ["gateway"], secret_fields: ["master_key"] },
   { kind: "notify", type: "slack", display: "Slack", config_schema: objet({ channel: { type: "string" } }), capabilities: ["notify"], secret_fields: ["webhook_url", "bot_token"] },
+  // The three that carry a personal notice, as the registry declares them (ADR 0246).
+  {
+    kind: "chat",
+    type: "slack",
+    display: "Slack events (a member's mentions and messages reach them)",
+    config_schema: {
+      type: "object",
+      properties: {
+        team_id: {
+          type: "string",
+          description: "the Slack team id this connector is bound to (T0123...)"
+        },
+        mode: {
+          type: "string",
+          enum: [
+            "events",
+            "socket"
+          ],
+          description: "`events`: Slack posts here; `socket`: the platform opens the socket"
+        }
+      },
+      required: [
+        "team_id"
+      ]
+    },
+    capabilities: [
+      "chat"
+    ],
+    secret_fields: [
+      "signing_secret",
+      "bot_token",
+      "app_token"
+    ]
+  },
+  {
+    kind: "chat",
+    type: "teams",
+    display: "Microsoft Teams bot (tells a member in person, or posts to a channel)",
+    config_schema: {
+      type: "object",
+      properties: {
+        app_id: {
+          type: "string",
+          description: "the bot's application (client) id, a GUID"
+        },
+        tenant_id: {
+          type: "string",
+          description: "the directory (tenant) id of the organisation, a GUID"
+        }
+      },
+      required: [
+        "app_id",
+        "tenant_id"
+      ]
+    },
+    capabilities: [
+      "chat"
+    ],
+    secret_fields: [
+      "client_secret"
+    ]
+  },
+  {
+    kind: "notify",
+    type: "email",
+    display: "E-mail (SMTP)",
+    config_schema: {
+      type: "object",
+      properties: {
+        host: {
+          type: "string"
+        },
+        port: {
+          type: "integer",
+          default: 587
+        },
+        username: {
+          type: "string"
+        },
+        from_address: {
+          type: "string"
+        },
+        to: {
+          type: "array",
+          items: {
+            type: "string"
+          }
+        },
+        starttls: {
+          type: "boolean",
+          default: true
+        },
+        use_ssl: {
+          type: "boolean",
+          default: false
+        }
+      },
+      required: [
+        "host",
+        "from_address"
+      ]
+    },
+    capabilities: [
+      "notify"
+    ],
+    secret_fields: [
+      "password"
+    ]
+  },
   { kind: "identity", type: "entra", display: "Microsoft Entra ID", config_schema: objet({ tenant: { type: "string" } }, ["tenant"]), capabilities: ["identity"], secret_fields: ["client_secret"] },
   {
     kind: "documents",
@@ -3123,7 +3207,7 @@ actions.push({
   journal: [],
 });
 
-/** What Billing API's workflows require: software, so a repository, a CI, a train. */
+/** What Billing API's workflows require: software, so a repository and a CI. */
 export const projectRequirements: ProjectRequirement[] = [
   {
     capability: "tracker",
@@ -3220,13 +3304,15 @@ const mockReadiness = (slug: string): ProjectReadiness => {
     { id: "connector-tracker", section: "connections", title: "Work tracker", state: "done", detail: "github-issues, connected.", fix: { by: "project_owner" } },
     { id: "connector-scm", section: "connections", title: "Source code", state: "done", detail: "github, connected.", fix: { by: "project_owner" } },
     { id: "connector-cd", section: "connections", title: "Deployment (CD)", state: "check", detail: "demo is a stand-in: nothing real is deployed.", fix: { href: `${settings}#connections`, by: "project_owner" } },
+    { id: "gitops-provider", section: "connections", title: "Argo CD connected", state: "todo", detail: "`advanced` deploys with Argo CD and this project reaches no such connector: an organisation administrator installs the plugin `gitops-argocd` and makes its connector available here.", fix: { href: "/library/plugins/gitops-argocd", by: "org_admin" } },
     { id: "connector-runtime", section: "connections", title: "Agent runtime", state: "done", detail: "Provided by the platform: agent_sandbox.", fix: { by: "platform_operator" } },
     { id: "backend", section: "agents", title: "Agent backend", state: "done", detail: `${config.agent?.default_backend ?? "claude-code"} is run by this deployment.`, fix: { by: "project_owner" } },
     { id: "budgets", section: "guardrails", title: "Budgets", state: "check", detail: "No daily project budget in the policy.", fix: { href: `${settings}#guardrails`, by: "project_owner" } },
-    { id: "people-release-captain", section: "people", title: "A release captain", state: "todo", detail: "The release train has no approver member.", fix: { href: `/p/${bare}/members`, by: "project_owner" } },
-    config.notify?.slack_channel
+    config.notify?.destinations?.length
+      ? { id: "notifications", section: "notifications", title: "Notifications", state: "done", detail: `Announcements go to ${config.notify.destinations.map((d) => d.name).join(", ")}.`, fix: { by: "project_owner" } }
+      : config.notify?.slack_channel
       ? { id: "notifications", section: "notifications", title: "Notifications", state: "done", detail: `Announcements go to ${config.notify.slack_channel}.`, fix: { by: "project_owner" } }
-      : { id: "notifications", section: "notifications", title: "Notifications", state: "todo", detail: "The release train announces itself, and no Slack channel is set.", fix: { href: `${settings}#notifications`, by: "project_owner" } },
+      : { id: "notifications", section: "notifications", title: "Notifications", state: "check", detail: "Findings and memory reviews announce themselves, and no Slack channel is set.", fix: { href: `${settings}#notifications`, by: "project_owner" } },
     { id: "tools", section: "tools", title: "Tools", state: "done", detail: "No catalogue tool opened.", fix: { by: "project_owner" } },
     { id: "first-item", section: "general", title: "A first request", state: "check", detail: "File one to see the workflow run end to end.", fix: { href: `/p/${bare}/board`, by: "project_owner" } },
   ];
@@ -3239,7 +3325,6 @@ const mockReadiness = (slug: string): ProjectReadiness => {
 const devRequirements: ProjectRequirement[] = [
   { capability: "tracker", reasons: ["default-simple: work items live in a tracker"], connector: devConnectors[0] as unknown as ConnectorDto, default_type: null },
   { capability: "scm", reasons: ["default-simple: the guarantee scope_respected on t-implement", "hotfix: the agent dev opens a pull request"], connector: devConnectors[1] as unknown as ConnectorDto, default_type: null },
-  { capability: "cd", reasons: ["hotfix: the release train deploys to prod"], connector: devConnectors[2] as unknown as ConnectorDto, default_type: null },
   { capability: "runtime", reasons: ["default-simple: the agent dev runs somewhere"], connector: null, default_type: "agent_sandbox" },
   { capability: "gateway", reasons: ["default-simple: the agent dev calls models"], connector: null, default_type: "litellm" },
 ];
@@ -3358,6 +3443,151 @@ function mockMemberProfile(org: string, userId: string): MemberProfile {
 const MOCK_MEMBER_SECRET_SPEC = { name: "user_token", title: "Your BoondManager user token", description: "In BoondManager, Settings > Security > API access." };
 const MOCK_MEMBER_SECRET_FIELD = { ...MOCK_MEMBER_SECRET_SPEC };
 let mockMemberSecretSetAt: string | null = null;
+
+/** The notice channels the demo's organisation offers (ADR 0294 §2): its Teams bot, then its mail relay. */
+const MOCK_NOTICE_PROVIDERS: NoticeConnectors["providers"] = [
+  { connector_type: "chat/slack", label: "Slack", needs: "bot_token", elsewhere: ["mode", "signing_secret", "app_token"], reaches: "account" },
+  { connector_type: "chat/teams", label: "Microsoft Teams", needs: "client_secret", elsewhere: [], reaches: "account" },
+  { connector_type: "notify/email", label: "E-mail", needs: null, elsewhere: ["to"], reaches: "email" },
+];
+const MOCK_NOTICE_TYPE: Record<string, string> = { "teams-bot": "chat/teams", "smtp-relay": "notify/email" };
+let mockNoticeConnectors: string[] = ["teams-bot", "smtp-relay"];
+let mockNoticeOrder: NoticeChannels["channels"] | null = null;
+
+function mockNoticeSetting(connector: string): NoticeConnectors["offered"][number] {
+  const type = MOCK_NOTICE_TYPE[connector] ?? mockOrgConnectorType(connector);
+  const provider = MOCK_NOTICE_PROVIDERS.find((p) => p.connector_type === type);
+  const account = provider?.reaches === "account";
+  return {
+    connector,
+    state: provider ? "ready" : "missing",
+    connector_type: provider?.connector_type ?? null,
+    label: provider?.label ?? null,
+    sign_in_type: account ? (type === "chat/teams" ? "chat_account/entra-oidc" : "chat_account/slack-oidc") : null,
+    members_can_link: account ? true : null,
+    package: type === "chat/teams" ? "tranibor-teams.zip" : null,
+  };
+}
+
+const MOCK_NOTICE_PLACES: NoticeOptions["connectors"] = [
+  {
+    connector: "slack-acme",
+    connector_type: "chat/slack",
+    label: "Slack",
+    target_schema: { type: "object", properties: { channel: { type: "string", title: "Channel" } }, required: ["channel"] },
+    ready: true,
+  },
+  {
+    connector: "smtp-relay",
+    connector_type: "notify/email",
+    label: "E-mail",
+    target_schema: { type: "object", properties: { to: { type: "array", title: "Addresses", items: { type: "string" } } }, required: ["to"] },
+    ready: true,
+  },
+  { connector: "teams-release", connector_type: "notify/teams", label: "Microsoft Teams", target_schema: { type: "object", properties: {} }, ready: true },
+];
+const MOCK_NOTICE_EVENTS: NoticeOptions["events"] = [
+  { name: "finding.false_positives", label: "Too many findings are judged irrelevant" },
+  { name: "finding.recorded", label: "An agent recorded a finding" },
+  { name: "release.approval_requested", label: "A release train asks for an approval" },
+  { name: "release.deployed", label: "A release train deployed" },
+  { name: "work_item.decision_needed", label: "A decision or a task is waiting for someone" },
+  { name: "work_item.decision_reminder", label: "A decision is still waiting" },
+];
+const MOCK_ORG_NOTICE_EVENTS: NoticeOptions["events"] = [
+  { name: "agent.budget", label: "An agent nears or reaches its monthly budget" },
+  { name: "memory.report", label: "The weekly report on the memory" },
+];
+let mockOrgNoticeRules: Pick<OrgNoticeRules, "destinations" | "rules"> = { destinations: [], rules: [] };
+
+const mockNotice = (
+  id: string,
+  event: string,
+  title: string,
+  line: string,
+  over: Partial<NoticeRecordList["items"][number]> = {},
+): NoticeRecordList["items"][number] => ({
+  id,
+  event,
+  title,
+  line,
+  url: "/p/billing-api/board",
+  destination: "team",
+  status: "sent",
+  attempts: 1,
+  outcome: "sent",
+  error: null,
+  created_at: "2026-12-12T09:20:00Z",
+  closed_at: "2026-12-12T09:20:04Z",
+  ...over,
+});
+
+function mockProjectNotices(slug: string): NoticeRecordList {
+  if (!mockProject(slug).config.notify?.destinations?.length) return { items: [] };
+  return {
+    items: [
+      mockNotice("n-4", "work_item.decision_needed", "BILL-142 waits for a review", "Retry a declined card once"),
+      mockNotice("n-3", "finding.recorded", "Critical finding recorded", "A token is written to the log", {
+        destination: "on-call",
+        status: "undelivered",
+        attempts: 5,
+        outcome: "failed",
+        error: "ConnectTimeout",
+      }),
+      mockNotice("n-2", "release.deployed", "Release 1.42 is in production", "", {
+        destination: "",
+        status: "unrouted",
+        attempts: 0,
+        outcome: null,
+      }),
+      mockNotice("n-1", "work_item.decision_reminder", "BILL-137 still waits for a review", "", { status: "moot", attempts: 0, outcome: null }),
+    ],
+  };
+}
+
+function orgNoticeRulesApi(method: string, body: unknown): OrgNoticeRules {
+  if (method === "PUT") {
+    const { destinations = [], rules = [] } = body as OrgNoticeRulesPut;
+    mockOrgNoticeRules = { destinations, rules };
+  }
+  return { ...mockOrgNoticeRules, events: MOCK_ORG_NOTICE_EVENTS, connectors: MOCK_NOTICE_PLACES };
+}
+
+/** The type of a connector a visitor of the demo has just set up. */
+function mockOrgConnectorType(name: string): string | undefined {
+  return MOCK_NOTICE_PROVIDERS.find((p) => name.startsWith(`notices-${p.connector_type.split("/")[1]}`))?.connector_type;
+}
+
+function noticeConnectorsApi(method: string, tried: string | undefined, body: unknown): NoticeConnectors | NoticeConnectorTest {
+  if (tried) return { outcome: "sent", detail: null };
+  if (method === "PUT") mockNoticeConnectors = [...(body as NoticeConnectorsPut).connectors];
+  return {
+    org: mockOrg.slug,
+    web_push: true,
+    offered: mockNoticeConnectors.map(mockNoticeSetting),
+    available: Object.keys(MOCK_NOTICE_TYPE).filter((n) => !mockNoticeConnectors.includes(n)).map(mockNoticeSetting),
+    providers: MOCK_NOTICE_PROVIDERS,
+  };
+}
+
+function myNoticeChannelsApi(method: string, body: unknown): NoticeChannels {
+  if (method === "PUT") mockNoticeOrder = (body as NoticeChannelsPut).channels;
+  const offered: NoticeChannels["offered"] = [
+    { channel: "web_push", label: null, reach: "no_device" },
+    ...mockNoticeConnectors.map(mockNoticeSetting).map(({ connector, label, sign_in_type }) => ({
+      channel: connector,
+      label,
+      reach: sign_in_type ? ("link_account" as const) : ("ready" as const),
+    })),
+  ];
+  const names = offered.map((o) => o.channel);
+  return {
+    org: mockOrg.slug,
+    channels: (mockNoticeOrder ?? names).filter((c) => names.includes(c)),
+    offered,
+    is_default: mockNoticeOrder === null,
+  };
+}
 
 const mockLinkedAccounts: LinkedAccount[] = [
   {
@@ -3586,11 +3816,8 @@ let mockPolicyYaml = [
   "budgets:",
   "  per_ticket_usd: 25",
   "delivery:",
-  "  release_train:",
-  "    prod:",
-  "      mode: train",
-  "    staging:",
-  "      mode: train",
+  "  scope:",
+  "    max_diff_files: 60",
   "sandbox:",
   "  network:",
   "    allow_domains:",
@@ -3739,24 +3966,21 @@ const mockNetworkActivity: NetworkActivity = {
   ],
 };
 
-const mockTriggers = [
-  {
-    name: "incident",
-    url: "https://tranibor.example/api/v1/webhooks/triggers/acme/billing-api/incident",
-    title: "{/number} — {/short_description}",
-    workflow: null,
-    key: "/sys_id",
-    labels: ["{/category}"],
-    fields: { number: "/number" },
-    when: {},
-    auth: "token",
+/** The project's triggers as its configuration declares them, so that the demo lists what a form just wrote. */
+const mockTriggers = (path: string): Trigger[] => {
+  const slug = decodeURIComponent(/^\/projects\/([^/]+)/.exec(path)?.[1] ?? "").split(":").at(-1) ?? "";
+  const declared = (mockProject(slug).config as { triggers?: TriggerConfig[] }).triggers ?? [];
+  return declared.map(({ body: _body, responsible: _responsible, connector, ...trigger }) => ({
+    ...trigger,
+    connector: connector ?? null,
+    url: connector ? null : `https://tranibor.example/api/v1/webhooks/triggers/acme/${slug}/${trigger.name}`,
     has_token: false,
     token_created_at: null,
-  },
-];
+  }));
+};
 const mockTriggerToken = {
   name: "incident",
-  url: mockTriggers[0]!.url,
+  url: "https://tranibor.example/api/v1/webhooks/triggers/acme/billing-api/incident",
   token: "chtrg_demo",
   signing_secret: "chsig_demo",
 };
@@ -3824,7 +4048,22 @@ function agentAccessFixture(agent: string, project: string): AgentAccess {
   };
 }
 
-/** What the demo's search finds: its projects, agents, skills, knowledge bases and connectors. */
+/**
+ * The artifacts the demo's search finds (S95-16), the latest first: those the person kept, by the title they have
+ * now, and the one shared with them, by the title it was published under, while the organisation lets it be shared.
+ */
+function mockArtifactHits(needle: string): Omit<SearchHit, "kind">[] {
+  const shared = (mockOrg as { artifacts_sharing?: string | null }).artifacts_sharing !== "off" ? [SHARED_GUIDE] : [];
+  return [
+    ...mockArtifacts.filter((a) => a.kept).map((a) => ({ key: a.id, title: a.title || a.name, detail: a.layout, layout: a.layout, at: a.updated_at })),
+    ...shared.map((a) => ({ key: a.id, title: a.title, detail: a.owner.display_name, layout: null, at: a.published_at ?? "" })),
+  ]
+    .filter((a) => a.title.toLowerCase().includes(needle))
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .map(({ key, title, detail, layout }) => ({ key, title, detail, layout }));
+}
+
+/** What the demo's search finds: its projects, artifacts, agents, skills, knowledge bases and connectors. */
 function mockSearch(q: string, limit: number): SearchResults {
   const needle = q.trim().toLowerCase();
   const hits = (kind: SearchHit["kind"], found: Omit<SearchHit, "kind">[]): SearchGroup[] => {
@@ -3836,6 +4075,7 @@ function mockSearch(q: string, limit: number): SearchResults {
     q,
     groups: [
       ...hits("project", projects.items.map((p) => ({ key: p.slug, title: p.name, detail: p.slug }))),
+      ...hits("artifact", mockArtifactHits(needle)),
       ...hits("agent", agents.map((a) => ({ key: a.slug, title: a.display_name, detail: a.description ?? null }))),
       ...hits("skill", skills.map((k) => ({ key: k.slug, title: k.slug, detail: k.description ?? null }))),
       ...hits("knowledge_base", knowledgeBases.map((b) => ({ key: b.slug, title: b.name, detail: b.description ?? null }))),
@@ -3871,6 +4111,149 @@ const mockDiscussions = [
   retention_days_left: 30,
   retention_days: 30,
 }));
+
+/**
+ * The artifact the demo's Ask wrote in `c-release-notes` (S95-03, ADR 0295): a Markdown document in two versions,
+ * the second from one edited passage. Its Office exports are the demo's sample files, not a layout of this text.
+ */
+const MOCK_NOTES_V1 = "# Release notes 0.31\n\n## What is new\n\n- Ask writes documents, previewed beside the discussion.\n- A work item's artifacts open in the same viewers.\n\n## Upgrading\n\nNo migration to run by hand.\n";
+const MOCK_NOTES_V2 = MOCK_NOTES_V1.replace("No migration to run by hand.", "One migration runs at start-up; nothing to do by hand.");
+const MOCK_NOTES_SOURCE: Record<number, string> = { 1: MOCK_NOTES_V1, 2: MOCK_NOTES_V2 };
+const MOCK_NOTES_ID = "a-release-notes";
+/** What its discussion had read when a version was written (S95-05): references and labels, never a content. */
+const MOCK_NOTES_PROVENANCE: Artifact["provenance"] = {
+  sources: [
+    { kind: "knowledge", ref: { base: "engineering-handbook", document: "d-release-policy", version: "3" }, label: "Release policy", restricted: false },
+    { kind: "connector", ref: { connector: "github", operation: "list_pull_requests" }, label: "github · list_pull_requests", restricted: false },
+    { kind: "web", ref: { host: "semver.org" }, label: "semver.org", restricted: false },
+  ],
+  truncated: false,
+  tainted: false,
+};
+const mockNotesVersion = (version: number, minutesAgo: number): Artifact => ({
+  ...artifactOf("release-notes-0-31", version, "markdown", "markdown", "text/markdown", MOCK_NOTES_SOURCE[version]!.length, "assistant:c-release-notes", "", minutesAgo),
+  produced_by: { run_id: "assistant:c-release-notes", stage: null, attempt: null, agent: null, agent_version: null },
+  provenance: MOCK_NOTES_PROVENANCE,
+  restricted: false,
+});
+const mockNotes = {
+  id: MOCK_NOTES_ID,
+  org: "acme",
+  name: "release-notes-0-31",
+  title: "Release notes 0.31",
+  layout: "document" as "document" | "slides" | "sheet",
+  origin: "c-release-notes",
+  origin_exists: true,
+  kept: true,
+  kept_at: iso(60 * 48) as string | null,
+  version: 2,
+  type: "markdown",
+  media_type: "text/markdown",
+  size: MOCK_NOTES_V2.length,
+  restricted: false,
+  // Shared with nobody until the demo person shares it (S95-07): the first share publishes a version.
+  shared: false,
+  published_version: null as number | null,
+  published_at: null as string | null,
+  created_at: iso(60 * 50),
+  updated_at: iso(60 * 49),
+  versions: { items: [mockNotesVersion(2, 60 * 49), mockNotesVersion(1, 60 * 50)], meta: { has_more: false } },
+  // The ticket's output it is a copy of (S95-11): none, an assistant wrote it.
+  source: null as HeldArtifact["source"],
+};
+/**
+ * A second kept artifact (S95-04): slides whose discussion was erased since, which only a kept one outlives. Its
+ * version is restricted (S95-05): its discussion had read a restricted base, so sharing it asks twice (S95-07).
+ */
+const MOCK_REVIEW_SOURCE = "# Quarterly review\n\nWhat shipped\n\n# Next quarter\n\n- Sharing an artifact with a colleague\n";
+const mockReview: typeof mockNotes = {
+  ...mockNotes,
+  id: "a-quarterly-review",
+  name: "quarterly-review",
+  title: "Quarterly review",
+  layout: "slides",
+  origin: "c-erased",
+  origin_exists: false,
+  kept_at: iso(60 * 24 * 20),
+  version: 1,
+  size: MOCK_REVIEW_SOURCE.length,
+  restricted: true,
+  created_at: iso(60 * 24 * 21),
+  updated_at: iso(60 * 24 * 21),
+  versions: {
+    items: [
+      {
+        ...mockNotesVersion(1, 60 * 24 * 21),
+        name: "quarterly-review",
+        size: MOCK_REVIEW_SOURCE.length,
+        produced_by: { run_id: "assistant:c-erased", stage: null, attempt: null, agent: null, agent_version: null },
+        restricted: true,
+        provenance: {
+          sources: [
+            { kind: "knowledge", ref: { base: "board-minutes", document: "d-q3", version: "1" }, label: "Board minutes", restricted: true },
+            { kind: "file", ref: { file: "f-roadmap" }, label: "roadmap.xlsx", restricted: false },
+          ],
+          truncated: false,
+          tainted: true,
+        },
+      },
+    ],
+    meta: { has_more: false },
+  },
+};
+/** The demo person's artifacts, and the Markdown of each version. */
+let mockArtifacts = [mockNotes, mockReview];
+/** A head as a listing gives it: without its versions. */
+const mockHeadOf = (artifact: typeof mockNotes) => Object.fromEntries(Object.entries(artifact).filter(([key]) => key !== "versions"));
+const MOCK_ARTIFACT_SOURCE: Record<string, Record<number, string>> = { [MOCK_NOTES_ID]: MOCK_NOTES_SOURCE, [mockReview.id]: { 1: MOCK_REVIEW_SOURCE } };
+/** A copy of an output of a ticket, held by the demo person from its first share (S95-11): no version copied yet. */
+function mockCopyOf(item: string, revision: Artifact): typeof mockNotes {
+  const ticket = ticketDetaille(item);
+  const id = `a-${item}-${revision.name}`.replaceAll("_", "-");
+  const copy: typeof mockNotes = {
+    ...mockNotes,
+    id,
+    name: revision.name,
+    title: revision.name,
+    origin: `work-item:${item}`,
+    origin_exists: false,
+    kept: true,
+    kept_at: iso(0),
+    version: 0,
+    type: revision.type,
+    media_type: revision.media_type,
+    size: revision.size,
+    created_at: iso(0),
+    updated_at: iso(0),
+    versions: { items: [], meta: { has_more: false } },
+    source: { output: revision.name, readable: true, work_item_id: item, key: ticket.tracker_key, title: ticket.title, project: ticket.project_slug, latest_version: null, version: null, published_version: null, suspended: false },
+  };
+  mockArtifacts = [copy, ...mockArtifacts];
+  return copy;
+}
+const mockNotesMessages = [
+  { role: "user", content: "Draft the release notes for 0.31 as a document." },
+  { role: "assistant", content: "The notes are written: what is new, and how to upgrade.", response: 1, artifacts: [{ id: MOCK_NOTES_ID, name: mockNotes.name, title: mockNotes.title, version: 1, layout: mockNotes.layout }] },
+  { role: "user", content: "Say that one migration runs at start-up." },
+  { role: "assistant", content: "Done: the Upgrading section now says so.", response: 2, artifacts: [{ id: MOCK_NOTES_ID, name: mockNotes.name, title: mockNotes.title, version: 2, layout: mockNotes.layout }] },
+];
+
+/** A version of the demo's artifact as a file: its Markdown for `md`, a sample Office file otherwise. */
+export async function mockArtifactExport(id: string, version: number, format?: string): Promise<Blob> {
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  // A copy of a ticket's output says what the ticket's version of the same digest says (S95-11).
+  const copied = mockArtifacts.find((each) => each.id === id && each.source)?.versions.items.find((each) => each.version === version)?.digest;
+  const ticket = copied && artifacts.find((each) => each.digest === copied);
+  const source = ticket ? String(ARTIFACT_CONTENT[`${ticket.name}@${ticket.version}`]?.[1]() ?? "") : (MOCK_ARTIFACT_SOURCE[id] ?? SHARED_SOURCE[id])?.[version];
+  if (source === undefined) {
+    const { ApiError } = await import("@/lib/api");
+    throw new ApiError(404, { title: "Not found", detail: `Artifact ${id}@${version}` });
+  }
+  if (format === "md") return new Blob([source], { type: "text/markdown" });
+  if (format === "pptx") return new Blob([fromBase64(DECK)], { type: PPTX_TYPE });
+  if (format === "xlsx") return new Blob([fromBase64(WORKBOOK)], { type: XLSX_TYPE });
+  return new Blob([fromBase64(MEMO)], { type: DOCX_TYPE });
+}
 
 export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<T> {
   const method = (init.method ?? "GET").toUpperCase();
@@ -3997,7 +4380,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   }
   if (method === "GET" && bare === "/me/conversations/sources") {
     return structuredClone({
-      items: [{ connector: "figures", title: "Group figures", identity: "user_exchange", state: "ready", connect_url: null, tools: 24 }],
+      items: [{ connector: "figures", title: "Group figures", identity: "user_exchange", state: "ready", connect_url: null, website_url: "https://figures.example.com", tools: 24 }],
     }) as T;
   }
   if (method === "GET" && bare === "/me/conversations") {
@@ -4006,7 +4389,53 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   const myDiscussion = /^\/me\/conversations\/([^/]+)$/.exec(bare);
   if (method === "GET" && myDiscussion) {
     const found = mockDiscussions.find((d) => d.id === myDiscussion[1]);
-    if (found) return structuredClone({ ...found, messages: [] }) as T;
+    if (found) return structuredClone({ ...found, messages: found.id === mockNotes.origin ? mockNotesMessages : [] }) as T;
+  }
+  // The artifacts the person holds (S95-03, S95-04): the list of those kept, a head with the versions the server
+  // numbered, keeping and erasing. Stopping to keep one whose discussion is gone is refused, as the API does.
+  if (method === "GET" && bare === "/me/artifacts") {
+    const kept = new URLSearchParams(path.split("?")[1] ?? "").get("kept");
+    const items = mockArtifacts.filter((a) => kept === null || String(a.kept) === kept).map(mockHeadOf);
+    return structuredClone({ items, meta: { has_more: false } }) as T;
+  }
+  // Sharing by grant (S95-07): who reads an artifact, the version they read, and what is shared with the person.
+  const sharing = artifactSharingApi(method, bare, body, mockArtifacts, {
+    sharing: () => (mockOrg as { artifacts_sharing?: "all" | "not_restricted" | "off" | null }).artifacts_sharing ?? "all",
+    org: mockOrg,
+    me: "u1",
+    members: memberships,
+    projects: projects.items,
+    now: () => iso(0),
+    outputs: (_item, output) => artifacts.filter((each) => each.name === output).reverse(),
+    hold: mockCopyOf,
+  });
+  if (sharing !== undefined) return structuredClone(sharing) as T;
+  // The demo declares no host for pages (`pages` in its edition): nothing runs, as the API answers it (S95-15).
+  if (method === "POST" && /^\/(artifacts\/[^/]+\/versions|work-items\/[^/]+\/artifacts)\/[^/]+\/page$/.test(bare)) {
+    throw new ApiError(409, { title: "The page does not run", detail: "this deployment declares no host for pages (TRANIBOR_CONTENT_ORIGIN)", code: "no_content_origin" });
+  }
+  const myArtifact = /^\/artifacts\/([^/]+)(\/keep)?$/.exec(bare);
+  const heldArtifact = myArtifact && mockArtifacts.find((a) => a.id === myArtifact[1]);
+  if (heldArtifact && myArtifact) {
+    if (method === "GET" && !myArtifact[2]) return structuredClone(heldArtifact) as T;
+    if (method === "DELETE" && !myArtifact[2]) {
+      mockArtifacts = mockArtifacts.filter((a) => a !== heldArtifact);
+      return undefined as T;
+    }
+    if (method === "DELETE" && heldArtifact.shared) {
+      // Others read it: it stays kept for them until its owner stops sharing it (S95-06).
+      throw new ApiError(409, { title: "State conflict", detail: "this artifact is shared: stop sharing it first", code: "shared" });
+    }
+    if (method === "DELETE" && heldArtifact.source) {
+      throw new ApiError(409, { title: "State conflict", detail: "this artifact is a copy of a ticket's output: it stays until you erase it", code: "from_a_work_item" });
+    }
+    if (method === "DELETE" && heldArtifact.kept && !heldArtifact.origin_exists) {
+      throw new ApiError(409, { title: "State conflict", detail: "the discussion that wrote this artifact no longer exists: it stays kept until you erase it", code: "discussion_gone" });
+    }
+    if (method === "PUT" && !heldArtifact.kept) heldArtifact.kept_at = iso(0);
+    if (method === "DELETE") heldArtifact.kept_at = null;
+    heldArtifact.kept = method === "PUT";
+    return structuredClone(mockHeadOf(heldArtifact)) as T;
   }
   // The secrets a plugin's server asks of each member (ADR 0278): the demo's server asks one, never shows it.
   if (method === "GET" && bare === "/me/connector-secrets") {
@@ -4038,6 +4467,16 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     }) as T;
   }
   if (method === "DELETE" && /^\/orgs\/[^/]+\/connectors\/[^/]+\/member-secrets\/[^/]+\/[^/]+$/.test(bare)) return undefined as T;
+  if (bare === "/me/notice-channels") return myNoticeChannelsApi(method, body) as T;
+  if (/\/notice-destinations\/[^/]+\/signing-key$/.test(bare)) return { key: "trnotice_demo", version: 1 } as T;
+  if (/^\/(projects|orgs)\/[^/]+\/notice-destinations\/[^/]+\/test$/.test(bare)) return { outcome: "sent", detail: null } as T;
+  const projectNotices = /^\/projects\/([^/]+)\/(notice-options|notices)$/.exec(bare);
+  if (projectNotices?.[2] === "notices") return mockProjectNotices(projectNotices[1]!) as T;
+  if (projectNotices) return { events: MOCK_NOTICE_EVENTS, connectors: MOCK_NOTICE_PLACES, own_connector: false } satisfies NoticeOptions as T;
+  if (/^\/orgs\/[^/]+\/notice-rules$/.test(bare)) return orgNoticeRulesApi(method, body) as T;
+  if (/^\/orgs\/[^/]+\/notices$/.test(bare)) return { items: [] } satisfies NoticeRecordList as T;
+  const notices = /^\/orgs\/([^/]+)\/notice-connectors(?:\/([^/]+)\/test)?$/.exec(bare);
+  if (notices) return noticeConnectorsApi(method, notices[2], body) as T;
   if (method === "GET" && bare === "/me/linked-accounts") {
     return structuredClone({ items: mockLinkedAccounts.filter((a) => a.user_id === "u1"), instances: [...mockForgeInstances] }) as T;
   }
@@ -4147,6 +4586,9 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   if (network !== undefined) return network as T;
   const mcpAsks = mcpRequestsApi(method, path.split("?")[0] ?? path, path.split("?")[1] ?? "", body);
   if (mcpAsks !== undefined) return mcpAsks as T;
+  // The person's own AI accounts (ADR 0303).
+  const lent = lentSubscriptionsApi(method, bare, body);
+  if (lent !== undefined) return lent as T;
   // The model providers of the organisation and of the platform (S91-23, ADR 0258).
   const providers = providersApi(method, path.split("?")[0] ?? path, body);
   if (providers !== undefined) return providers as T;
@@ -4835,6 +5277,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     if ("groups" in patch) operation.groups = patch.groups ?? [];
     if ("approver_group" in patch) operation.approver_group = patch.approver_group ?? null;
     if ("result_max_bytes" in patch) operation.result_max_bytes = patch.result_max_bytes ?? null;
+    if ("approval_when" in patch) operation.approval_when = patch.approval_when ?? null;
     return structuredClone(operation) as T;
   }
   // Connector secrets (ADR 0058): the mock keeps what the console may know — set, version, who — and,
@@ -4850,6 +5293,8 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       secret_values?: Record<string, string>;
       availability?: "all_projects" | "selected_projects";
       description?: string | null;
+      title?: string | null;
+      website_url?: string | null;
     };
     const maintenant = new Date().toISOString();
     const secretState = (field: string, version = 1): NonNullable<OrgConnector["secrets"]>[number] => ({
@@ -4907,6 +5352,14 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       if ("description" in reqBody) {
         target.description = reqBody.description?.trim() || null;
         target.description_source = target.description ? "organisation" : null;
+      }
+      if ("title" in reqBody) {
+        target.title = reqBody.title?.trim() || target.name;
+        target.title_source = reqBody.title?.trim() ? "organisation" : "name";
+      }
+      if ("website_url" in reqBody) {
+        target.website_url = reqBody.website_url?.trim() || null;
+        target.website_url_source = target.website_url ? "organisation" : null;
       }
       target.config = reqBody.config ?? target.config;
       if (reqBody.availability && reqBody.availability !== target.availability) {
@@ -5343,6 +5796,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
         licence: "Apache-2.0",
         edition_licence: null,
         build: { revision: "0123abc4567def890123abc4567def890123abc4" },
+        pages: { available: false, reason: "no_content_origin" },
       }],
     [
       /^\/integrations$/,
@@ -5415,6 +5869,18 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/orgs\/[^/]+\/scim\/settings$/, { enabled: true, default_role: "viewer" }],
     [/^\/orgs\/[^/]+\/scim\/tokens$/, { items: [{ id: "t1", name: "okta", created_at: iso(60 * 24 * 12) }] }],
     [/^\/orgs\/[^/]+\/members$/, membersOf(path)],
+    // The organisation's groups, which every group field of the console suggests.
+    [
+      /^\/orgs\/[^/]+\/groups$/,
+      {
+        items: [
+          ["hr", "Human resources", 4],
+          ["product-owners", "Product owners", 3],
+          ["release-captains", "Release captains", 2],
+          ["service-desk", "Service desk", 6],
+        ].map(([slug, name, member_count]) => ({ slug, name, member_count, source: "internal", created_at: iso(60 * 24 * 30) })),
+      },
+    ],
     [/^\/templates$/, [{ name: "github-tekton-argo-k8s", version: "1.0.0", display: "GitHub · Tekton · Argo CD · Kubernetes", is_published: true }]],
     [/^\/connectors\/types$/, connectorTypes],
     [/^\/projects\/(?:[^/]*:)?dev\/requirements$/, devRequirements],
@@ -5459,13 +5925,12 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
         name: "solo",
         version: 1,
         yaml: mockPolicyYaml,
-        // the trains page lists these environments (S26-05)
         json: {
           apiVersion: "tranibor/v1",
           kind: "Policy",
           metadata: { name: "solo", version: 1 },
           budgets: { per_ticket_usd: 25 },
-          delivery: { release_train: { prod: { mode: "train" }, staging: { mode: "train" } } },
+          delivery: { scope: { max_diff_files: 60 } },
           permissions: MOCK_PROJECT_PERMISSIONS,
         },
         is_active: true,
@@ -5495,9 +5960,6 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       },
     ],
     [/^\/projects\/[^/]+\/findings$/, findings],
-    [/^\/projects\/[^/]+\/releases$/, releases],
-    [/^\/projects\/[^/]+\/trains\/prod$/, trains.prod],
-    [/^\/projects\/[^/]+\/trains\/staging$/, trains.staging],
     [/^\/projects\/[^/]+\/costs$/, costs],
     [/^\/projects\/[^/]+\/metrics\/dora$/, dora],
     [/^\/projects\/[^/]+\/metrics\/cross-backend$/, crossBackend],
@@ -5515,7 +5977,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/projects\/[^/]+\/triggers\/[^/]+\/fire$/, mockTriggerAck],
     [
       /^\/projects\/[^/]+\/triggers$/,
-      pageOf(searched(mockTriggers, path, (t) => [t.name, t.title, t.workflow]), path.split("?")[1] ?? ""),
+      pageOf(searched(mockTriggers(path), path, (t) => [t.name, t.title, t.workflow]), path.split("?")[1] ?? ""),
     ],
     [/^\/workflows\/templates$/, [{ name: "default-simple", version: 1, display: "default-simple", description: "", yaml: workflow.yaml }]],
     [
@@ -5536,7 +5998,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/projects\/[^/]+\/memory\/pending$/, pageOf(pendingMemories, path.split("?")[1] ?? "")],
     [/^\/work-items\/[^/]+\/timeline$/, onePage(timeline)],
     [/^\/work-items\/[^/]+\/hand-offs$/, onePage(handOffs)],
-    [/^\/work-items\/[^/]+\/artifacts$/, onePage(artifacts)],
+    [/^\/work-items\/[^/]+\/artifacts$/, { ...onePage(artifacts), org: mockOrg.slug, my_shares: mySharesOf(mockArtifacts, /^\/work-items\/([^/]+)/.exec(route ?? "")?.[1] ?? "") }],
     [/^\/work-items\/[^/]+\/runs$/, onePage(runs)],
     // A project's runs, newest first, each with its work item (OR-1204A-project-runs).
     [/^\/projects\/[^/]+\/runs$/, onePage(projectRuns())],

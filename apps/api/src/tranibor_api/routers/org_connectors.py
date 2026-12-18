@@ -51,6 +51,7 @@ from ..schemas import (
 from ..secret_store import secret_states
 from ..services import connector_view, outpost_writes, plugin_servers
 from ..services.argument_grants import refuse_condition, refuse_constraint
+from ..services.ask_person_listing import declares as lists_per_person
 from ..services.catalogue_rights import (
     SELECTED_PROJECTS,
     CatalogueAction,
@@ -153,6 +154,8 @@ async def _dto(
     if plugins is None:
         plugins = await connector_view.plugin_descriptions(session, [instance])
     dto.description, dto.description_source = connector_view.description_of(instance, plugins)
+    dto.title, dto.title_source = connector_view.title_of(instance)
+    dto.website_url, dto.website_url_source = connector_view.website_of(instance)
     dto.version = connector_view.version_of(instance)
     dto.url = connector_view.url_of(instance)
     dto.auth_mode = connector_view.auth_mode_of(instance)
@@ -345,6 +348,8 @@ async def declare_org_connector(
         catalogue_entry=catalogue_entry,
         availability=body.availability,
         description=(body.description or "").strip() or None,
+        title=(body.title or "").strip() or None,
+        website_url=body.website_url or None,
         outpost_id=outpost.id if outpost is not None else None,
     )
     session.add(instance)
@@ -422,7 +427,9 @@ async def update_org_connector(
         )
     if "description" in body.model_fields_set:
         await _describe(session, principal, organisation, instance, body.description)
-    if body.model_fields_set <= {"description", "manager_groups", "user_groups"}:
+    if body.model_fields_set & {"title", "website_url"}:
+        await _name(session, principal, organisation, instance, body)
+    if body.model_fields_set <= {"description", "title", "website_url", "manager_groups", "user_groups"}:
         # Only its words or who manages and uses it change: its configuration, its secrets and its state
         # are not touched, and a plugin's server is not rolled.
         await _set_groups(session, principal, organisation, instance, body)
@@ -573,6 +580,36 @@ async def _set_groups(
         session,
         principal,
         "org.connector.groups",
+        org_id=organisation.id,
+        target_type="org_connector",
+        target_id=instance.id,
+        name=instance.name,
+        previous=before,
+        **after,
+    )
+
+
+async def _name(
+    session: AsyncSession,
+    principal: Me,
+    organisation: Organization,
+    instance: OrgConnector,
+    body: OrgConnectorUpdate,
+) -> None:
+    """Set the name people read and the link to the application (ADR 0292); an empty text clears either, and
+    what the server announces shows. `name` never changes: tool names, URLs, accounts and audits hold it."""
+    before = {"title": instance.title, "website_url": instance.website_url}
+    if "title" in body.model_fields_set:
+        instance.title = (body.title or "").strip() or None
+    if "website_url" in body.model_fields_set:
+        instance.website_url = body.website_url or None
+    after = {"title": instance.title, "website_url": instance.website_url}
+    if before == after:
+        return
+    await record(
+        session,
+        principal,
+        "org.connector.rename",
         org_id=organisation.id,
         target_type="org_connector",
         target_id=instance.id,
@@ -844,13 +881,22 @@ async def _discovery_client(
     response_model=ConnectorDiscovery,
     operation_id="discoverConnectorOperations",
 )
-async def discover_operations(org: str, name: Name, session: Db, principal: Me) -> ConnectorDiscovery:
+async def discover_operations(
+    org: str,
+    name: Name,
+    session: Db,
+    principal: Me,
+    remove_unlisted: Annotated[bool, Query()] = False,
+) -> ConnectorDiscovery:
     """Ask the server for its tools and derive the diff from them (ADR 0034).
 
     A NEW tool is born closed (`forbidden`): a server does not add a capability behind the
     administrator's back. A tool whose input schema DRIFTS is closed again: an `order_workstation`
     that suddenly accepts a quantity is no longer the operation that was opened. A tool the
-    server no longer offers disappears, along with what the projects tightened on it."""
+    server no longer offers disappears, along with what the projects tightened on it. A connector
+    discovered as a person keeps what that person's listing does not show (ADR 0288), unless
+    `remove_unlisted` says the listing is the server's whole list; refused on a connector whose server
+    lists per person (ADR 0288 §4)."""
     import httpx
     from tranibor_adapters.mcp import McpError
     from tranibor_core import utcnow
@@ -860,6 +906,11 @@ async def discover_operations(org: str, name: Name, session: Db, principal: Me) 
     organisation = await organisation_by_slug(session, org)
     instance = await _instance(session, organisation, name)
     require_connector_manager(principal, org, instance.manager_groups)
+    if remove_unlisted and lists_per_person(instance):
+        # One person's listing of a server that lists per person is not the server's list (ADR 0285, 0288 §4).
+        raise unprocessable(
+            f"`{name}` lists its tools per person: one person's listing cannot say which tools are gone"
+        )
     # ADR 0105, ADR 0149 §7: the route is judged before anything leaves; a refusal is a 409 and never
     # marks the connector `error` (the connector is fine, its route is not).
     try:
@@ -896,7 +947,9 @@ async def discover_operations(org: str, name: Name, session: Db, principal: Me) 
         # state, however, must stay: the screen says why it is down. Nothing follows this commit.
         await session.commit()
         raise upstream(instance.name, redact(str(failure))[:500]) from failure
-    listing = await apply_listing(session, organisation, instance, tools, told)
+    listing = await apply_listing(
+        session, organisation, instance, tools, told, remove_unlisted=remove_unlisted
+    )
     await record_listing(session, principal, organisation, instance, listing)
     return listing.diff
 

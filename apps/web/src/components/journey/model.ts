@@ -201,6 +201,8 @@ function actionOf(
   if (/opens the pull request/.test(text)) return t("workflow.journey.opensPr");
   if (/merges the pull request/.test(text))
     return t("workflow.journey.mergesPr");
+  // The governed effect of ADR 0302, named by the process in the sentence of its action.
+  if (text.includes("`gitops.sync`")) return t("workflow.journey.deploysWithArgo");
   if (edge.gates?.length)
     return t("workflow.journey.checks", {
       gates: edge.gates.map((g) => g.replace(/_/g, " ")).join(", "),

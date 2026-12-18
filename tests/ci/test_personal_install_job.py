@@ -91,11 +91,11 @@ def test_a_job_known_to_be_red_does_not_run_until_its_prerequisites_have_landed(
     assert not _job(CI).get("continue-on-error")
 
 
-def test_it_runs_when_the_installation_changes_on_main_and_in_the_merge_queue() -> None:
+def test_it_runs_when_the_installation_changes_and_in_every_full_run() -> None:
     workflow = _load(CI)
     condition = _job(CI)["if"]
     assert "needs.changes.outputs.personal-install == 'true'" in condition
-    assert "refs/heads/main" in condition and "merge_group" in condition
+    assert "needs.changes.outputs.full == 'true'" in condition and "refs/heads/main" not in condition
     assert workflow["jobs"]["changes"]["outputs"]["personal-install"]
     (filter_step,) = [s for s in workflow["jobs"]["changes"]["steps"] if s.get("id") == "filter"]
     paths = yaml.safe_load(filter_step["with"]["filters"])["personal-install"]
@@ -104,8 +104,14 @@ def test_it_runs_when_the_installation_changes_on_main_and_in_the_merge_queue() 
         "packages/cli/**",
         "packages/runner/**",
         "tools/personal_install_check.py",
+        "tools/cli_binary/**",
+        "apps/api/src/tranibor_api/personal_installation.py",
+        "apps/api/src/tranibor_api/outposts/**",
+        "apps/api/src/tranibor_api/migrations/**",
     ):
         assert path in paths, path
+    # About 29 min a run: the whole API and orchestrator sent it on almost every pull request.
+    assert not {"apps/api/**", "apps/orchestrator/**"} & set(paths)
 
 
 def test_it_runs_every_night_on_the_published_release_and_the_alert_reads_it() -> None:
@@ -117,7 +123,12 @@ def test_it_runs_every_night_on_the_published_release_and_the_alert_reads_it() -
     binary = re.search(r"--pattern (\S+)", download).group(1)  # type: ignore[union-attr]
     assert f'--tranibor "$RUNNER_TEMP/{binary}"' in text, "the night drives the binary it downloaded"
     assert '--data-dir "$TRANIBOR_DATA_DIR"' in text
-    assert "images --version" not in text, "the night runs what was published, it builds nothing"
+    assert "images --version" not in text, "the night runs what was published, it builds no image of its own"
+    # Only the scripted agent, over the release's runner image, before the run (#3011).
+    runs = _runs(job)
+    (scripted,) = [i for i, r in enumerate(runs) if "personal_install_check.py scripted-runner" in r]
+    assert scripted < next(i for i, r in enumerate(runs) if "personal_install_check.py run" in r)
+    assert '--version "${version#v}"' in runs[scripted] and "gh release view" in runs[scripted]
     assert any("cosign-installer" in str(s.get("uses", "")) for s in job["steps"]), (
         "the digests come from cosign"
     )
@@ -141,5 +152,8 @@ def test_the_gate_variable_is_named_where_a_forgotten_switch_would_hide_the_job(
     # job's row must not claim done before it has run green.
     for story in ("S89-31", "S89-32"):
         assert "PERSONAL_INSTALL_READY" in _status_row(story), story
+    # The two jobs that left that switch for their own (#3011) name theirs on their stories' rows.
+    assert "SCENARIO_ONE_READY" in _status_row("S89-47")
+    assert "DESKTOP_E2E_LINUX_READY" in _status_row("S89-49")
     row = _status_row("S89-32")
     assert "✅" not in row.split("|")[3], "S89-32 is not done until the job has run green"

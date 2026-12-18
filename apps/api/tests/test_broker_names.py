@@ -9,6 +9,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any, cast
 
+import pytest
 from tranibor_api.services import broker
 
 #: Computed from `identifiant_de_l_appel` as it was before the move (uuid5 of `run:tool:canonical JSON`).
@@ -55,3 +56,26 @@ def test_a_tool_under_approval_announces_the_approval_sentence() -> None:
 
     assert tool.needs_approval is True
     assert tool.announcement()["description"] == f"[supplier] Order a PC — {NEEDS_APPROVAL}"
+
+
+def test_a_model_is_shown_a_shorter_schema_and_the_call_is_checked_against_the_stored_one() -> None:
+    """S63-138: the generator's titles and nulls are not shown; a null the server accepts still passes."""
+    tool = _tool(needs_approval=False)
+    stored = {
+        "type": "object",
+        "title": "order_pcArguments",
+        "properties": {
+            "note": {"anyOf": [{"type": "string"}, {"type": "null"}], "title": "Note", "default": None}
+        },
+    }
+    tool.operation.input_schema = stored
+
+    assert tool.announcement()["inputSchema"] == {
+        "type": "object",
+        "properties": {"note": {"type": "string"}},
+    }
+    assert tool.operation.input_schema is stored
+    assert "title" in stored
+    broker.check_arguments(tool, {"note": None})
+    with pytest.raises(broker.ArgumentsRefused):
+        broker.check_arguments(tool, {"note": 3})

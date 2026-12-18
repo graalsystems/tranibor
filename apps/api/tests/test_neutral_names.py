@@ -40,8 +40,8 @@ def test_the_roles_are_the_five_neutral_ones_with_their_permissions_and_rank() -
         "viewer",
     ]
     assert set(ROLE_PERMISSIONS) == set(Role)
-    assert Permission.TRAIN_APPROVE in ROLE_PERMISSIONS[Role.APPROVER]
-    assert Permission.TRAIN_APPROVE not in ROLE_PERMISSIONS[Role.CONTRIBUTOR]
+    assert Permission.ITEM_DECIDE in ROLE_PERMISSIONS[Role.APPROVER]
+    assert ROLE_PERMISSIONS[Role.APPROVER] == ROLE_PERMISSIONS[Role.CONTRIBUTOR], "the rank tells them apart"
     ranks = [rank_of(role) for role in ("viewer", "contributor", "approver", "project_owner", "org_admin")]
     assert ranks == sorted(ranks) and len(set(ranks)) == 5
     assert rank_of("developer") == rank_of("release_captain") == rank_of(None) == -1

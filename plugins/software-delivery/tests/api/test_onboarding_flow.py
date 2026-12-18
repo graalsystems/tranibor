@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The GitHub webhook boards a merged work item into the train of ITS workflow (ADR 0041, S21-21).
-
-It used to board every merged work item into the prod train: a study that merges an ADR went to
-production, a careful delivery skipped its staging, and the approval the workflow requires never
-reached the train. The merge, the train and the workflows that board it are the `software-delivery`
-plugin's since round D of ADR 0181: this test moved from `apps/api/tests/` to the plugin's suite.
-"""
+"""A merge reaches its work item and boards no release train (ADR 0302, S58-30c), even where the work item's
+stored workflow still names one: the webhook used to board it, with the approval that workflow required (ADR
+0041)."""
 
 from __future__ import annotations
 
 import json
 from typing import Any
 
+import pytest
 from httpx import AsyncClient
-from tranibor_core.dsl import template_yaml
+from tranibor_testkit.delivery.train_templates import train_template
 
 STUDY = """apiVersion: tranibor/v1
 kind: Workflow
@@ -64,21 +61,23 @@ async def _merged_work_item(client: AsyncClient, number: int, labels: list[str])
     await _post(client, "pull_request", f"merge-{number}", merge)
 
 
-def _boardings() -> dict[str, list[dict[str, Any]]]:
+def _signalled() -> set[str]:
+    """The workflows the merges signalled or started with a signal."""
     from tranibor_api.temporal import get_temporal
 
-    trains: dict[str, list[dict[str, Any]]] = {}
-    for workflow_id, name, payload in get_temporal().signals:  # type: ignore[attr-defined]
-        if name == "merged":
-            trains.setdefault(workflow_id, []).append(payload)
-    return trains
+    return {
+        workflow_id
+        for workflow_id, _name, payload in get_temporal().signals  # type: ignore[attr-defined]
+        if payload.get("type") == "scm.pr.merged" or "work_item_key" in payload
+    }
 
 
-async def test_each_merged_work_item_boards_the_train_of_its_own_workflow(
+@pytest.mark.usefixtures("train_templates")
+async def test_a_merged_work_item_boards_no_train_whatever_its_workflow_says(
     client: AsyncClient, project: dict[str, Any]
 ) -> None:
     pid = project["id"]
-    careful_yaml = template_yaml("advanced").replace("name: advanced", "name: careful", 1)
+    careful_yaml = train_template("advanced").replace("name: advanced", "name: careful", 1)
     for name, text in (("study", STUDY), ("careful", careful_yaml)):
         published = await client.put(f"/api/v1/projects/{pid}/workflows/{name}", json={"yaml": text})
         assert published.status_code in {200, 201}, published.text
@@ -95,18 +94,5 @@ async def test_each_merged_work_item_boards_the_train_of_its_own_workflow(
     await _merged_work_item(client, 2, ["agent-ready", "adr"])
     await _merged_work_item(client, 3, ["agent-ready", "careful"])
 
-    trains = _boardings()
-    assert set(trains) == {"train-billing-api-prod", "train-billing-api-staging"}, trains
-    (prod,) = trains["train-billing-api-prod"]
-    assert prod["work_item_key"] == "northwind/billing-api#1"
-    assert prod["approval"] == {"required": True, "group": "release-captains"}, (
-        "the captain of default-simple"
-    )
-    (staging,) = trains["train-billing-api-staging"]
-    assert staging["work_item_key"] == "northwind/billing-api#3", (
-        "the careful delivery goes through staging first"
-    )
-    assert staging["approval"] == {"required": False, "group": None}
-    assert all(c["work_item_key"] != "northwind/billing-api#2" for cs in trains.values() for c in cs), (
-        "a study that merges an ADR goes nowhere"
-    )
+    interpreters = {f"wi-billing-api-northwind_billing-api-{number}" for number in (1, 2, 3)}
+    assert _signalled() == interpreters, "each work item's interpreter, and no train"

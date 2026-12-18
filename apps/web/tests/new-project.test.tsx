@@ -133,7 +133,7 @@ describe("the project creation wizard (S23-06)", () => {
     fireEvent.click(screen.getByLabelText(/^Software, from a code repository/));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     fireEvent.change(screen.getByLabelText("Identifier (slug)"), { target: { value: "billing-api" } });
-    fireEvent.change(screen.getByLabelText("Repository"), { target: { value: "acme/billing-api" } });
+    fireEvent.change(screen.getByLabelText("Repository"), { target: { value: "https://github.com/acme/billing-api.git" } });
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     fireEvent.change(screen.getByLabelText("GitOps repository (environments)"), {
       target: { value: "https://github.com/acme/gitops.git" },

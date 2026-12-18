@@ -38,6 +38,19 @@ async function embedOrigins(org: string, slug: string): Promise<string[]> {
   }
 }
 
+/** An origin as `TRANIBOR_CONTENT_ORIGIN` is written: the API refuses to start on anything else. */
+const CONTENT_ORIGIN = /^https?:\/\/[a-z0-9.-]+(:[0-9]{1,5})?$/i;
+
+/**
+ * The origin the pages a model writes are served from (ADR 0301 point 3), read when the request arrives:
+ * the image is built once, and each deployment declares its own. Undeclared, or not an origin, and the
+ * policy is what it was. The embedded component's page never gets it: a page is framed by the console alone.
+ */
+function contentOrigin(embed: boolean): string {
+  const declared = process.env.TRANIBOR_CONTENT_ORIGIN ?? "";
+  return !embed && CONTENT_ORIGIN.test(declared) ? ` ${declared}` : "";
+}
+
 /** Every page: framed by nobody. The embed page: framed by its installation's origins, resolved first. */
 export function proxy(request: NextRequest): NextResponse | Promise<NextResponse> {
   const embed = EMBED_PATH.exec(request.nextUrl.pathname);
@@ -60,7 +73,7 @@ function respond(request: NextRequest, frameAncestors: string, embed: boolean): 
     "font-src 'self'",
     // A video artifact plays, and a PDF one opens in the browser's viewer, from their bytes (S31-06).
     "media-src 'self' blob:",
-    "frame-src 'self' blob:",
+    `frame-src 'self' blob:${contentOrigin(embed)}`,
     // The notification-only service worker and the web manifest (ADR 0194 §7): `script-src` carries
     // `'strict-dynamic'`, which would otherwise refuse a worker registered from a page.
     "worker-src 'self'",

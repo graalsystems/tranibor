@@ -460,6 +460,94 @@ async def image_of(session: AsyncSession, conversation_id: str, file_id: str) ->
     return ServedImage(mime=str(row[0]), data=bytes(row[1]))
 
 
+@dataclass(frozen=True)
+class KeptFile:
+    """A document of the discussion as the person gave it: its id, its name and the bytes kept for it."""
+
+    id: str
+    filename: str
+    data: bytes
+
+
+async def kept_documents(
+    session: AsyncSession, conversation_id: str, ids: list[str] | None
+) -> list[KeptFile]:
+    """The discussion's ready documents (not its images, not a failed one), with the bytes the person gave:
+    the files a make hands to its run (S97-08, ADR 0309 §5). `ids` names some of them; one that is not a ready
+    document of THIS discussion is a 422. `None`: all of them. Read through the person's session: their base
+    of discussion files is theirs alone."""
+    ready = {
+        f.id: f
+        for f in await list_files(session, conversation_id)
+        if f.state == "ready" and f.kind == "document"
+    }
+    wanted = list(ready) if ids is None else list(dict.fromkeys(ids))
+    missing = [i for i in wanted if i not in ready]
+    if missing:
+        raise unprocessable(f"not ready documents of this discussion: {', '.join(missing)}")
+    kept: list[KeptFile] = []
+    for file_id in wanted:
+        data = (
+            await session.execute(select(KnowledgeDocument.content).where(KnowledgeDocument.id == file_id))
+        ).scalar_one_or_none()
+        if data:
+            kept.append(KeptFile(id=file_id, filename=ready[file_id].filename, data=bytes(data)))
+    return kept
+
+
+class InputGoneError(LookupError):
+    """A file a recipe read is no longer a ready document of its discussion (S97-11): its name."""
+
+
+class InputUnreadableError(PermissionError):
+    """A file a recipe read is in its discussion, and the person no longer reads it (S97-11): its name."""
+
+
+async def documents_now(
+    session: AsyncSession, principal: Principal, conversation: AgentSessionRecord, filenames: list[str]
+) -> list[KeptFile]:
+    """The CURRENT documents of the discussion that bear these names, with their bytes: for each name the
+    newest ready document the person gave under it, so that giving a file again under its name is its next
+    version (S97-11, ADR 0309 §5: a recipe runs again on the same inputs, as they are now). Raises
+    `InputGoneError` for a name no ready document bears any more, and `InputUnreadableError` for one whose
+    base the person no longer reads (`knowledge.access.visible_to`, asked with their rights now): a recipe is
+    refused, never run on fewer files."""
+    from ..knowledge.access import visible_to
+
+    newest: dict[str, DiscussionFile] = {}
+    for listed in await list_files(session, conversation.id):
+        if listed.state == "ready" and listed.kind == "document":
+            newest[listed.filename] = listed  # listed oldest first: the last one is the newest
+    organisation = await session.get(Organization, conversation.org_id)
+    kept: list[KeptFile] = []
+    for filename in filenames:
+        found = newest.get(filename)
+        row = (
+            (
+                await session.execute(
+                    select(KnowledgeDocument.knowledge_base_id, KnowledgeDocument.content).where(
+                        KnowledgeDocument.id == found.id
+                    )
+                )
+            ).first()
+            if found is not None
+            else None
+        )
+        if found is None or row is None or not row[1]:
+            raise InputGoneError(filename)
+        base_id, data = str(row[0]), bytes(row[1])
+        base = await session.get(KnowledgeBase, base_id)
+        grants = (
+            (await session.execute(select(KnowledgeGrant).where(KnowledgeGrant.knowledge_base_id == base_id)))
+            .scalars()
+            .all()
+        )
+        if base is None or organisation is None or not visible_to(principal, organisation.slug, base, grants):
+            raise InputUnreadableError(filename)
+        kept.append(KeptFile(id=found.id, filename=found.filename, data=data))
+    return kept
+
+
 async def own_ready_ids(session: AsyncSession, conversation_id: str, ids: list[str]) -> list[str]:
     """The ids the message names, checked against the discussion's own files; one that is not is a 422."""
     wanted = list(dict.fromkeys(ids))

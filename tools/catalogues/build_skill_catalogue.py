@@ -416,6 +416,94 @@ def bundled_tree(bundles: dict[str, dict[str, Any]]) -> dict[Path, bytes]:
     return tree
 
 
+#: What the manifest of the page libraries does not say of each: where its file comes from in its npm package,
+#: and what that file itself carries.
+PAGE_LIBRARIES = ROOT / "apps/api/src/tranibor_api/content/libs"
+PAGE_LIBRARY_NOTES = {
+    "chart.js": (
+        "`dist/chart.umd.min.js` of the npm package",
+        "Copyright (c) Chart.js Contributors",
+        "Carries `@kurkle/color` (MIT, Copyright (c) Jukka Kurkela).",
+    ),
+    "@mermaid-js/tiny": (
+        "`dist/mermaid.tiny.js` of the npm package",
+        "Copyright (c) Knut Sveidqvist",
+        "Carries DOMPurify (Apache-2.0 at our choice, Copyright (c) Cure53), Chevrotain (Apache-2.0), "
+        "D3 and its modules (ISC, Copyright Mike Bostock), and under MIT: dagre-d3-es, Day.js, es-toolkit, "
+        "khroma, Langium, Lodash, marked, Pele, Rough.js, sanitize-url, Stylis, ts-dedent, venn.js and "
+        "Iconify's utilities.",
+    ),
+    "kit": (
+        "the bundle `apps/web/scripts/page-kit.mts` makes with esbuild of `react`, `react-dom/client` "
+        "and `htm`",
+        "Copyright (c) Meta Platforms, Inc. and affiliates (React, ReactDOM, scheduler); "
+        "Copyright 2018 Google Inc. (htm)",
+        "React, ReactDOM and scheduler are under MIT, htm under Apache-2.0; both texts are in its licence "
+        "file.",
+    ),
+    "report": (
+        "the platform's own renderer of a report's page, `apps/web/page-report/`, bundled unminified by "
+        "`apps/web/scripts/page-kit.mts` with esbuild",
+        "Copyright 2026 GRAAL.SYSTEMS SAS",
+        "Not a third party's: listed because it is served beside them, under this repository's licence.",
+    ),
+    "@fontsource-variable/geist": (
+        "`files/geist-latin-wght-normal.woff2` of the npm package",
+        "Copyright 2024 The Geist Project Authors",
+        "Geist, the variable latin file, as `@graalsystems/fonts` ships it.",
+    ),
+    "@fontsource-variable/geist-mono": (
+        "`files/geist-mono-latin-wght-normal.woff2` of the npm package",
+        "Copyright 2024 The Geist Project Authors",
+        "Geist Mono, the variable latin file, as `@graalsystems/fonts` ships it.",
+    ),
+    "@graalsystems/outputs": (
+        "`dist/standalone.css` of the npm package",
+        "Copyright 2026 GRAAL.SYSTEMS SAS",
+        "The design system's standalone stylesheet: written in the pages the content host serves, not "
+        "served itself.",
+    ),
+}
+#: The page libraries that are the platform's own code, under the repository's licence: no third party's
+#: notice (the records library, S97-09d, ADR 0314 §4, built from `apps/web/scripts/page-libs/records.js`).
+OWN_PAGE_LIBRARIES = frozenset({"records"})
+
+
+def page_libraries_notice() -> list[str]:
+    """The scripts, fonts and stylesheet a page shown by the console receives, from their manifest (S95-15,
+    ADR 0301 point 7; S97-03, ADR 0309 §4)."""
+    manifest = json.loads((PAGE_LIBRARIES / "manifest.json").read_text("utf-8"))
+    listed = [
+        library
+        for library in [*manifest["libraries"], *manifest.get("stylesheets", [])]
+        if library["name"] not in OWN_PAGE_LIBRARIES
+    ]
+    lines = [
+        "## Libraries of the pages an assistant writes",
+        "",
+        "The API serves these scripts and fonts to the pages shown in the console's frame, and writes the",
+        "stylesheet in them",
+        "([ADR 0301](docs/adr/0301-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md),",  # noqa: E501
+        "[ADR 0309](docs/adr/0309-an-artifact-is-made-at-four-levels-dressed-by-the-design-system-and-checked-before-it-is-delivered.md)).",  # noqa: E501
+        "Each is the unmodified file of its npm package, but the page kit, a bundle of unmodified packages,",
+        "and the report's renderer, the platform's own;",
+        "the text of each licence is beside it in `apps/api/src/tranibor_api/content/libs/`.",
+        "",
+    ]
+    for library in listed:
+        source, copyright_, carries = PAGE_LIBRARY_NOTES[library["name"]]
+        lines += [
+            f"### {library['name']} {library['version']}",
+            "",
+            f"- Source: {source}, kept as `{library['file']}`",
+            f"- sha256: `{library['sha256']}`",
+            f"- Licence: {library['licence']}, {copyright_}",
+            f"- {carries}",
+            "",
+        ]
+    return lines
+
+
 PROVIDER_MARKS_NOTICE = [
     "## Providers' marks in the console",
     "",
@@ -465,6 +553,7 @@ def notices(document: dict[str, Any]) -> str:
             f"- Skills: {', '.join(f'`{e["id"]}`' for e in sorted(entries, key=lambda e: e['id']))}",
             "",
         ]
+    lines += page_libraries_notice()
     lines += PROVIDER_MARKS_NOTICE
     return "\n".join(lines)
 

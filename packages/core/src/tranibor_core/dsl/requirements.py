@@ -2,7 +2,7 @@
 """What a project's workflows require of its connectors (ADR 0034).
 
 The product review of 2026-10-05: the settings of an HR project showed `scm`, `ci`, `cd`, that is
-a repository, continuous integration and a train it does not have. What a project must connect is
+a repository, continuous integration and a deployment it does not have. What a project must connect is
 DEDUCED from what its workflows do:
 
 - a guarantee reads capabilities (`scope_respected` a diff; `ci_green` the PR's checks, through the
@@ -10,8 +10,6 @@ DEDUCED from what its workflows do:
 - an agent requires the connector kinds its `needs:` declares (ADR 0181 C1). A workflow stored before
   `needs:` existed declares none: for it, an agent whose role works in a repository (`implement`,
   `fix_ci`...) requires an `scm`, and one that checks production a `cd`, guessed from the role's name;
-- a release train, a production state (`production: true`, or `deployed_prod*` for a workflow
-  written before #175) or a check in prod require a `cd`;
 - a system transition that opens or merges a PR (`does`, or a `pr_*` / `merged*` state for a
   workflow written before #175) requires an `scm`;
 - agents run somewhere (`runtime`) and call models (`gateway`);
@@ -28,9 +26,8 @@ from dataclasses import dataclass
 from tranibor_contracts import SystemActor, Workflow
 from tranibor_contracts.enums import ActorType
 from tranibor_contracts.recorded import GUESSED_ROLES_IN_A_REPOSITORY, GUESSED_ROLES_IN_PRODUCTION
-from tranibor_contracts.workflow import is_production_state, transition_effect
+from tranibor_contracts.workflow import transition_effect
 
-from ..carriers import carrier_needs, carrier_of
 from ..gates import gate_needs
 from ..step_effects import step_effect_of
 
@@ -100,13 +97,6 @@ def _actors(workflow: Workflow, reasons: _Reasons) -> None:
 
 def _states_and_transitions(workflow: Workflow, reasons: _Reasons) -> None:
     name = workflow.metadata.name
-    # A production state is reached only through a carrier (the validator's lock): it needs what that
-    # carrier needs (the `software-delivery` plugin's train: a `cd`, ADR 0181 round D).
-    for state, spec in workflow.states.items():
-        if is_production_state(state, spec):
-            carried = {carrier_of(t) for t in workflow.transitions if t.to == state} - {None}
-            for capability in sorted({need for via in carried if via for need in carrier_needs(via)}):
-                reasons.require(capability, f"{name}: the state {state} is production")
     for transition in workflow.transitions:
         ident = transition.id or f"{transition.from_}->{transition.to}"
         # What the platform DOES when it crosses a system transition (`does`, #175), deduced from the
@@ -116,10 +106,6 @@ def _states_and_transitions(workflow: Workflow, reasons: _Reasons) -> None:
         if found is not None and isinstance(workflow.actors.get(transition.by or ""), SystemActor):
             for capability in sorted(found.needs):
                 reasons.require(capability, f"{name}: {ident} {found.gesture}")
-        via = carrier_of(transition)
-        if via is not None:
-            for capability in carrier_needs(via):
-                reasons.require(capability, f"{name}: {ident} goes through a release train")
         for guarantee in transition.gates:
             for capability in sorted(gate_needs(guarantee.name)):
                 reasons.require(capability, f"{name}: the guarantee {guarantee.name} on {ident}")

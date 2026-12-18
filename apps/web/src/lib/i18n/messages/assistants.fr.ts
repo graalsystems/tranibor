@@ -46,11 +46,13 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.installationMemory.title": "Mémoire de l'installation", // lang: fr-ok
   "assistants.installationMemory.eyebrow":
     "Partagée par tous ceux qu'il sert : vous décidez de ce qui reste", // lang: fr-ok
-  "assistants.memoryAdd.notObject": "Le profil doit être un objet JSON.", // lang: fr-ok
   "assistants.memoryAdd.nameSubject": "Indiquez le sujet concerné.", // lang: fr-ok
   "assistants.memoryAdd.subjectKey": "Clé du sujet", // lang: fr-ok
+  "assistants.memoryAdd.addProfile": "Ajouter un profil", // lang: fr-ok
+  "assistants.memoryAdd.editProfile": "Profil en vigueur", // lang: fr-ok
+  "assistants.memoryAdd.replaces": "Enregistrer écrit le profil entier : il remplace celui en vigueur.", // lang: fr-ok
+  "assistants.memoryAdd.save": "Enregistrer le profil", // lang: fr-ok
   "assistants.memoryAdd.addFact": "Ajouter un fait", // lang: fr-ok
-  "assistants.memoryAdd.addProfile": "Ajouter un profil (JSON)", // lang: fr-ok
   "assistants.audience.nobody": "Personne pour l'instant", // lang: fr-ok
   "assistants.audience.members": "Tous les membres", // lang: fr-ok
   "assistants.install.refused": "Installation refusée", // lang: fr-ok
@@ -64,8 +66,7 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.install.noAssistant": "Ce plugin ne fournit aucun assistant.", // lang: fr-ok
   "assistants.install.chooseAssistant": "Choisir un assistant", // lang: fr-ok
   "assistants.install.audienceGroups": "Groupes du public", // lang: fr-ok
-  "assistants.install.audienceHint":
-    "Qui peut lui parler, séparés par des virgules.", // lang: fr-ok
+  "assistants.install.audienceHint": "Qui peut lui parler.", // lang: fr-ok
   "assistants.install.ownerGroups": "Groupes propriétaires", // lang: fr-ok
   "assistants.install.ownerHint": "Qui le configure et le relie.", // lang: fr-ok
   "assistants.install.channel": "Canal", // lang: fr-ok
@@ -163,10 +164,10 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.workspace.unavailable":
     "Cet assistant ne vous est pas accessible.", // lang: fr-ok
   "assistants.workspace.eraseQuestion":
-    "Effacer toutes les conversations et tous les souvenirs que cet assistant détient sur vous ? Cette action est irréversible.", // lang: fr-ok
+    "Effacer toutes les conversations et tous les souvenirs que cet assistant détient sur vous, tous les artefacts qu'il a écrits pour vous, y compris ceux que vous avez conservés ou partagés, et toutes les sorties de tickets que vous avez partagées dans cette organisation, quel que soit l'assistant ? Les personnes avec qui vous les avez partagés ne pourront plus les ouvrir. Cette action est irréversible.", // lang: fr-ok
   "assistants.workspace.eraseConfirm": "Effacer mes données", // lang: fr-ok
   "assistants.workspace.erased":
-    "{conversations} conversations et {facts} faits mémorisés effacés.", // lang: fr-ok
+    "{conversations} conversations, {facts} faits mémorisés, {artifacts} artefacts et {copies} sorties de tickets partagées effacés.", // lang: fr-ok
   "assistants.workspace.erase": "Effacer tout ce qui me concerne", // lang: fr-ok
   "assistants.workspace.tabMemory": "Mémoire", // lang: fr-ok
   "assistants.workspace.tabAccounts": "Comptes connectés", // lang: fr-ok
@@ -297,8 +298,7 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.detail.bindNeed": "Relier {need}", // lang: fr-ok
   "assistants.detail.updateRefused": "Mise à jour refusée", // lang: fr-ok
   "assistants.detail.settingsTitle": "Paramètres", // lang: fr-ok
-  "assistants.detail.audienceHint":
-    "Actuellement : {audience}. Écrivez @members pour tous les membres de l'organisation.", // lang: fr-ok
+  "assistants.detail.audienceHint": "Actuellement : {audience}.", // lang: fr-ok
   "assistants.detail.ownerHint":
     "Changer les propriétaires revient à l'administrateur.", // lang: fr-ok
   "assistants.detail.perUser": "Par utilisateur, par mois (USD)", // lang: fr-ok
@@ -347,11 +347,26 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.detail.erase": "Effacer", // lang: fr-ok
   "assistants.detail.erased":
     "{memories} souvenirs effacés ; {redacted} conversations caviardées et {deleted} supprimées.", // lang: fr-ok
-  "assistants.detail.notJson": "Les assertions ne sont pas du JSON valide.", // lang: fr-ok
-  "assistants.detail.oneAssertion":
-    "Écrivez au moins une assertion (must_call, must_not_call, must_cite, must_not_contain, length, call_order).", // lang: fr-ok
   "assistants.detail.candidateEyebrow": "version {version} · {date}", // lang: fr-ok
-  "assistants.detail.assertions": "Assertions", // lang: fr-ok
+  "assistants.detail.notJson": "Les autres assertions ne sont pas un objet JSON.", // lang: fr-ok
+  "assistants.detail.oneAssertion":
+    "Écrivez au moins une vérification : un cas sans vérification réussit quoi que dise l'agent.", // lang: fr-ok
+  "assistants.detail.assertions": "Ce que les prochaines réponses doivent respecter", // lang: fr-ok
+  "assistants.detail.assert.notContain": "Phrases que la réponse ne doit pas contenir", // lang: fr-ok
+  "assistants.detail.assert.onePerLine": "Une par ligne.", // lang: fr-ok
+  "assistants.detail.assert.call": "Outils qu'il doit appeler", // lang: fr-ok
+  "assistants.detail.assert.notCall": "Outils qu'il ne doit pas appeler", // lang: fr-ok
+  "assistants.detail.assert.toolHint": "Sous la forme besoin__operation, par exemple ledger__list_payments.", // lang: fr-ok
+  "assistants.detail.assert.minWords": "Au moins, en mots", // lang: fr-ok
+  "assistants.detail.assert.maxWords": "Au plus, en mots", // lang: fr-ok
+  "assistants.detail.assert.notWords": "Une longueur est un nombre entier de mots, au moins 1 pour le maximum.", // lang: fr-ok
+  "assistants.detail.assert.others": "Autres assertions, en JSON (call_order, must_cite…)", // lang: fr-ok
+  "assistants.detail.assert.twice":
+    "La même assertion est écrite dans un champ et dans le JSON plus bas : gardez-en une.", // lang: fr-ok
+  "assistants.detail.candidate.asked": "Ce qui a été demandé", // lang: fr-ok
+  "assistants.detail.candidate.answered": "Ce que l'agent a répondu", // lang: fr-ok
+  "assistants.detail.candidate.tools": "Outils qu'il a appelés", // lang: fr-ok
+  "assistants.detail.candidate.comment": "Pourquoi ce n'était pas bon", // lang: fr-ok
   "assistants.detail.addToSuite": "Ajouter à la suite", // lang: fr-ok
   "assistants.detail.dismiss": "Écarter", // lang: fr-ok
   "assistants.detail.candidatesTitle": "Cas candidats issus des retours", // lang: fr-ok
@@ -821,6 +836,9 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.plugins.moved": "{name} est passé de {from} à {to}.", // lang: fr-ok
   "assistants.plugins.offered":
     " Modifiés par l'organisation, donc mise à jour proposée et non écrasée : {list}.", // lang: fr-ok
+  "assistants.plugins.heldTitle": "Pas en production ({count})", // lang: fr-ok
+  "assistants.plugins.held":
+    "{agent} : la version {version} est enregistrée, et la précédente répond toujours. Corrigez la cause, puis publiez la version depuis la page de l'agent. Raison : {reason}", // lang: fr-ok
   "assistants.plugins.checkedTitle": "Sources vérifiées", // lang: fr-ok
   "assistants.plugins.upToDate":
     "Chaque plugin installé est à la version la plus récente que propose sa source.", // lang: fr-ok

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { MemberPicker } from "@/components/pickers/directory";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
-import { Button, ErrorNote, Input } from "@/components/ui";
+import { Button, ErrorNote } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
 import { canReassignRequests } from "@/lib/memberships";
@@ -86,11 +87,14 @@ export function ResponsibleRow({ slug, item }: { slug: string; item: WorkItemDto
                 question={
                   <span className="flex flex-col gap-1">
                     <span>{t("workflow.responsible.handOverQuestion")}</span>
-                    <Input
+                    <MemberPicker
+                      org={project.data?.org ?? ""}
+                      by="email"
+                      free
                       aria-label={t("workflow.responsible.handOverTo")}
                       placeholder={t("workflow.responsible.handOverTo")}
                       value={to}
-                      onChange={(event) => setTo(event.target.value)}
+                      onChange={setTo}
                     />
                   </span>
                 }

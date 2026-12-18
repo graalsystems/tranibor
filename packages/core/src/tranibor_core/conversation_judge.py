@@ -8,10 +8,12 @@ provider SDK.
 
 The fixed prompt frames the transcript as DATA to score, never as instructions, and asks for one JSON
 object, `{"scores": [{"criterion": <text>, "score": <0..1>, "reason": <short>}]}`, with exactly one entry per
-criterion. The answer is validated. A refusal, a transport failure, an empty answer, malformed JSON, a score
-outside 0..1, a missing, repeated or unknown criterion is a FAILURE of the case, never a pass: a case with a
-rubric that nobody judged is not a case that passed (ADR 0020). A case fails when any criterion scores below
-its threshold.
+criterion. The transcript holds what each tool answered, since a criterion scores the answer against what
+was read. A gateway does not always hold the model to a JSON answer: a verdict written after some prose is
+read from the first JSON object that carries `scores`, and validated like any other. A refusal, a transport
+failure, an empty answer, malformed JSON, a score outside 0..1, a missing, repeated or unknown criterion is
+a FAILURE of the case, never a pass: a case with a rubric that nobody judged is not a case that passed
+(ADR 0020). A case fails when any criterion scores below its threshold.
 """
 
 from __future__ import annotations
@@ -30,6 +32,8 @@ PURPOSE = "conversation_judge"
 MAX_ANSWER_TOKENS = 1500
 #: The most of the transcript the judge reads.
 TRANSCRIPT_CHARS = 24_000
+#: The most of one tool's answer the transcript shows.
+RESULT_CHARS = 4_000
 _FENCE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL)
 
 INSTRUCTIONS = """You are a strict, impartial judge of an AI assistant's conversation.
@@ -53,10 +57,10 @@ def transcript_of(case: Mapping[str, Any], journal: Journal) -> str:
     for index, turn in enumerate(case.get("turns") or []):
         lines.append(f"PERSON: {turn}")
         if index == 0:
-            lines.extend(
-                f"TOOL CALL: {call.name} {json.dumps(call.arguments, sort_keys=True)}"
-                for call in journal.calls
-            )
+            for call in journal.calls:
+                lines.append(f"TOOL CALL: {call.name} {json.dumps(call.arguments, sort_keys=True)}")
+                if call.result:
+                    lines.append(f"TOOL RESULT: {call.result[:RESULT_CHARS]}")
         if index < len(journal.texts):
             lines.append(f"ASSISTANT: {journal.texts[index]}")
     return "\n".join(lines)[:TRANSCRIPT_CHARS]
@@ -71,6 +75,21 @@ def messages_for(case: Mapping[str, Any], journal: Journal) -> list[dict[str, An
     return [{"role": "system", "content": INSTRUCTIONS}, {"role": "user", "content": user}]
 
 
+def _verdict_in_prose(text: str) -> dict[str, Any] | None:
+    """The first JSON object of `text` that carries `scores`, when the judge wrote prose around it."""
+    decoder = json.JSONDecoder()
+    start = text.find("{")
+    while start != -1:
+        try:
+            found, _ = decoder.raw_decode(text, start)
+        except ValueError:
+            found = None
+        if isinstance(found, dict) and "scores" in found:
+            return found
+        start = text.find("{", start + 1)
+    return None
+
+
 def parse_scores(content: str, criteria: Sequence[str]) -> dict[str, tuple[float, str]]:
     """The judge's answer, validated: one `(score, reason)` per criterion, or `JudgeError`."""
     text = content.strip()
@@ -82,7 +101,9 @@ def parse_scores(content: str, criteria: Sequence[str]) -> dict[str, tuple[float
     try:
         parsed = json.loads(text)
     except ValueError as error:
-        raise JudgeError(f"the judge's answer is not JSON: {error}") from error
+        parsed = _verdict_in_prose(text)
+        if parsed is None:
+            raise JudgeError(f"the judge's answer is not JSON: {error}") from error
     entries = parsed.get("scores") if isinstance(parsed, dict) else None
     if not isinstance(entries, list):
         raise JudgeError("the judge's answer has no `scores` list")

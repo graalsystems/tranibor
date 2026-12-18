@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://tranibor.dev/schemas/policy.schema.json",
   "title": "Policy",
-  "description": "A project's policy: budgets, approvals, attempts, scope, sandbox, findings, release train.",
+  "description": "A project's policy: budgets, approvals, attempts, scope, sandbox, findings.",
   "type": "object",
   "required": ["apiVersion", "kind", "metadata"],
   "additionalProperties": false,
@@ -439,7 +439,7 @@
     },
     "delivery": {
       "x-plugin": "software-delivery",
-      "description": "The software-delivery plugin's section (ADR 0181 C2): the bounds on a diff, the approval of a merge and the release trains (configuration per environment, docs/plan/05 §5.2).",
+      "description": "The software-delivery plugin's section (ADR 0181 C2): the bounds on a diff and the approval of a merge.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -447,8 +447,21 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "max_diff_files": { "type": "integer", "minimum": 1, "default": 60 },
-            "max_diff_lines": { "type": "integer", "minimum": 1, "default": 3000 }
+            "max_diff_files": {
+              "description": "The most files a work item's diff may change: one number for every size, or one per size (`{S: 10, L: 60}`), read as `budgets.ticket_usd` is (a size left out, or a work item without one, takes `M`, else 60).",
+              "anyOf": [{ "type": "integer", "minimum": 1 }, { "$ref": "#/$defs/boundBySize" }],
+              "default": 60
+            },
+            "max_diff_lines": {
+              "description": "The most lines (added and removed) a work item's diff may change: one number for every size, or one per size (`{S: 800, L: 4000}`), read as `budgets.ticket_usd` is (a size left out, or a work item without one, takes `M`, else 3000).",
+              "anyOf": [{ "type": "integer", "minimum": 1 }, { "$ref": "#/$defs/boundBySize" }],
+              "default": 3000
+            },
+            "diff_exclude": {
+              "description": "Glob patterns of the files the diff's size does not count, in files or in lines (generated files). Absent: the platform's lock files (`**/*.lock`, `**/uv.lock`, `**/package-lock.json`, `**/pnpm-lock.yaml`, `**/yarn.lock`, `**/poetry.lock`, `**/Cargo.lock`, `**/go.sum`); `[]` counts every file.",
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 }
+            }
           }
         },
         "approvals": {
@@ -466,17 +479,23 @@
               ]
             }
           }
-        },
-        "release_train": {
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "#/$defs/trainEnv"
-          }
         }
       }
     }
   },
   "$defs": {
+    "boundBySize": {
+      "description": "A bound per work item size.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "S": { "type": "integer", "minimum": 1 },
+        "M": { "type": "integer", "minimum": 1 },
+        "L": { "type": "integer", "minimum": 1 },
+        "XL": { "type": "integer", "minimum": 1 }
+      }
+    },
     "permissionRule": {
       "oneOf": [
         {
@@ -516,68 +535,6 @@
         "sizes": { "type": "array", "items": { "type": "string", "enum": ["S", "M", "L", "XL"] } },
         "risks": { "type": "array", "items": { "type": "string", "enum": ["low", "medium", "high", "critical"] } },
         "timeout_hours": { "type": "integer", "minimum": 1 }
-      }
-    },
-    "trainEnv": {
-      "x-plugin": "software-delivery",
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "mode": { "type": "string", "enum": ["auto_sync", "train"], "default": "train" },
-        "schedule": { "type": "string", "description": "Cron (5 fields), in the project's time zone." },
-        "timezone": { "type": "string", "default": "Europe/Paris" },
-        "windows": { "type": "array", "items": { "type": "string" },
-          "description": "Allowed windows, e.g. 'Mon-Thu 09:00-18:00'." },
-        "batch_min": { "type": "integer", "minimum": 1, "default": 1 },
-        "batch_max": { "type": "integer", "minimum": 1, "default": 8 },
-        "soak_minutes": { "type": "integer", "minimum": 0, "default": 10 },
-        "approval": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "group": { "type": "string" },
-            "required": { "type": "boolean", "default": false },
-            "timeout_hours": { "type": "integer", "minimum": 1, "default": 4 }
-          }
-        },
-        "canary": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "steps": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 100 } },
-            "analysis": { "type": "string" },
-            "step_minutes": { "type": "array", "items": { "type": "integer", "minimum": 0 } }
-          }
-        },
-        "express_lane": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "label": { "type": "string", "default": "hotfix" },
-            "soak_minutes": { "type": "integer", "minimum": 0, "default": 5 },
-            "skip_schedule": { "type": "boolean", "default": true },
-            "approval": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "group": { "type": "string" },
-                "required": { "type": "boolean", "default": true },
-                "timeout_hours": { "type": "integer", "minimum": 1, "default": 4 }
-              }
-            }
-          }
-        },
-        "freeze": { "type": "boolean", "default": false },
-        "auto_rollback": { "type": "boolean", "default": true },
-        "freeze_on_rollback": { "type": "boolean", "default": true },
-        "terraform": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "via": { "type": "string", "enum": ["atlantis", "none"], "default": "none" },
-            "apply_requires_approval": { "type": "boolean", "default": true }
-          }
-        }
       }
     }
   }

@@ -71,7 +71,7 @@ def test_both_flavours_carry_exactly_the_same_alerts() -> None:
     victoria = _objets(_rendered("monitoring.flavour=victoriametrics"), "VMRule")[0]["spec"]["groups"]
     assert prometheus == victoria, "the rules diverged between the two flavours"
     names = [rule["alert"] for group in prometheus for rule in group["rules"]]
-    assert len(names) == 5, f"5 alertes attendues, {len(names)} rendues : {names}"
+    assert len(names) == 4, f"4 alertes attendues, {len(names)} rendues : {names}"
 
 
 def test_an_unknown_flavour_stops_the_render_and_names_itself() -> None:

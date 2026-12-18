@@ -60,9 +60,9 @@ def window_fields(fields: dict[str, Any], start: datetime) -> dict[str, Any]:
 
 
 def cron_due(schedule: str, now: datetime) -> bool:
-    """5-field cron, minute resolution: enough for a schedule's or a train's cadence (the `software-delivery`
-    plugin's train reads it too). Unlike `tranibor_core.cron`, a day matches when BOTH its day of month and
-    its day of week do."""
+    """5-field cron, minute resolution: enough for a schedule's cadence (a draining release train, the
+    `software-delivery` plugin's, reads it too). Unlike `tranibor_core.cron`, a day matches when BOTH its day
+    of month and its day of week do."""
     try:
         minute, hour, dom, month, dow = schedule.split()
     except ValueError:
@@ -152,6 +152,8 @@ async def fire_schedules(payload: dict[str, Any]) -> dict[str, Any]:
                     key=key,
                     initiated_by=initiator.initiator("schedule", schedule.name),
                 )
+                # Not held: the catch-up of this same pass is what starts it.
+                item.start_held = False
             except ApiError as erreur:
                 # Fields the workflow refuses, a workflow that does not exist: the schedule is wrong,
                 # every retry would be refused the same way, and the other schedules must still fire.

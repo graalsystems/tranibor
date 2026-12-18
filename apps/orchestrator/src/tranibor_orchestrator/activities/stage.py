@@ -86,7 +86,7 @@ from .images import named_image
 from .injection_guard import guard_against_injection
 from .job import NO_MODEL, prepare_job
 from .outcome import collect_spend, record_run_outcome
-from .placement import hold_the_holder, place_run, record_placement, subscription_resolver
+from .placement import StepAsks, hold_the_holder, record_placement, subscription_resolver
 from .plan import StagePlan
 from .remote import A2A_BACKEND, a2a_runtime, check_remote_agent, remote_budget, remote_call
 from .repositories import refuse_unclaimed_owners, scope_urls
@@ -108,6 +108,7 @@ from .stage_backend import (
     _require_backend_enabled,
     _reviewer_backend,
 )
+from .stage_placement import place_stage
 from .stage_playbook import _body_with_its_reporter, _render_playbook_text  # noqa: F401 - re-exported
 from .stage_refusals import (
     _admettre,
@@ -120,7 +121,7 @@ from .stage_refusals import (
     _run_id,
     _stage_cap,
 )
-from .stage_scope import _clones, _scope_section, _workspace_and_scope
+from .stage_scope import _clones, _scope_section, _workspace_and_scope, with_diff_bound
 from .stage_tools import (
     MEMORY_DISABLED,
     ResolvedMemories,
@@ -227,20 +228,18 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         # reserved, a hosted image without a digest or a build not ready (ADR 0080), and a scope of an
         # owner the organisation did not claim (ADR 0275 §8).
         code_runtime, remote_runtime, hosted = await _runtimes(session, bundle, agent, workspace, members)
-        backend = plan.backend or bundle.config.agent.default_backend
-        # Placement first, before the model and the money (ADR 0262 §7): where the run executes, on which
-        # credential, for whom; refused, never downgraded, when its work owner's runner cannot take it, a deny
-        # list that covers its provider's host included (ADR 0264 §9).
-        placement = await place_run(
+        # Placement first, before the model and the money (ADR 0262 §7): on which backend (ADR 0305), where
+        # the run executes, on which credential, for whom; refused, never downgraded, when its work owner's
+        # runner cannot take it, a deny list that covers its provider's host included (ADR 0264 §9).
+        backend, placement = await place_stage(
             session,
             bundle,
             item,
-            backend=backend,
-            remote=remote_runtime is not None,
-            hosted=hosted is not None,
-            environment=settings.env,
-            # The run's deny list: the instance's, the organisation's ceiling and the project's.
-            deny=run_network(bundle, None, settings).deny,
+            plan,
+            agent,
+            StepAsks(remote=remote_runtime is not None, hosted=hosted is not None),
+            settings=settings,
+            catalogue=await load_policy(session, bundle.project.org_id),
         )
         # An agent's daily and monthly budgets are what its runs spend on the organisation's gateway: a run
         # on its work owner's own subscription spends none of it, and no USD cap bounds it (ADR 0264 §7).
@@ -356,6 +355,8 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         delivery, repo = _scope_section(
             bundle, item, plan, workspace, members, remote=remote_runtime is not None, hosted=hosted
         )
+        # The bound `diff_size_max` will hold the change to, for the work item's size, told to the agent.
+        delivery = await with_diff_bound(session, bundle, item, plan, delivery)
         stage_input = StageInput(
             run_id=run_id,
             # The stage span's context, derived from the run id (ADR 0018): the runner's span hangs off it.
@@ -389,7 +390,7 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
                 **{"from": plan.from_state},
                 to=plan.to_state,
                 outputs=plan.outputs or [],
-                inputs=plan.inputs or [],
+                inputs=held_inputs(plan.inputs or [], item.documents or {}),
                 output_types=plan.output_types or {},
                 artifact_displays=await declared_artifact_displays(session, item, plan.outputs or []),
             ),
@@ -477,7 +478,11 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
             else forced_context(plan.eval_cell["context"], allowed_by_deployment=settings.context_reduction),
             # The run token is minted by `start_run`, for the run's Secret only: neither this row
             # nor a Temporal payload holds it (#519).
-            callbacks=Callbacks(api_url=f"{settings.callback_url}/api/v1/internal", run_token=REDACTED),
+            # A run placed on its work owner's runner calls back at a run door, from that person's network
+            # (ADR 0262 §12); every other run at the cluster's own address.
+            callbacks=Callbacks(
+                api_url=f"{_callback_url(settings, placement)}/api/v1/internal", run_token=REDACTED
+            ),
         )
 
         payload = stage_input_payload(stage_input)
@@ -572,6 +577,13 @@ def _stage_budget(engine: Any, plan: StagePlan, item: Any, resolved: Any) -> Bud
     if plan.max_minutes:
         budget = Budget(usd=budget.usd, max_turns=budget.max_turns, max_minutes=plan.max_minutes)
     return budget
+
+
+def _callback_url(settings: Any, placement: Placement) -> str:
+    """Where the run calls back, without the internal API suffix: the runner's run door for a run placed on a
+    person's runner (`TRANIBOR_RUNNER_API_URL`), the address the platform's pods call for every other: a run
+    on a lent subscription runs in one of them (ADR 0297)."""
+    return str(settings.runner_callback_url if placement.outpost_id else settings.callback_url)
 
 
 async def _model_resolver(session: Any, bundle: Any, settings: Any, placement: Placement) -> ModelResolver:
@@ -766,3 +778,15 @@ async def _plan_agent(session: Any, bundle: Any, plan: StagePlan) -> Any:
         agent_source=resolved.source,
     )
     return resolved
+
+
+def held_inputs(declared: list[str], documents: dict[str, Any]) -> list[str]:
+    """The step's declared inputs as its runner reads them. `merge_conflict` is listed only while the work
+    item holds one (ADR 0315): the runner merges the base branch into the work branch for a step whose
+    inputs name it, so a step that declares it merges only when a merge was refused on a conflict, not on
+    every pass (a fix of the CI that has nothing to do with the base branch)."""
+    from tranibor_core.dsl.flow import MERGE_CONFLICT_DOCUMENT
+
+    return [
+        name for name in declared if name != MERGE_CONFLICT_DOCUMENT or documents.get(MERGE_CONFLICT_DOCUMENT)
+    ]

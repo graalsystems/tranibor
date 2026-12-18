@@ -15,6 +15,7 @@ import { cn } from "@/lib/cn";
 import { duration, relative, shortDate, usd } from "@/lib/format";
 import { agentPlan } from "@/lib/agent-plan";
 import { useMessages, type MessageKey } from "@/lib/i18n";
+import { checkRows } from "@/lib/checks";
 import { DELIVERY_FACTS, evidenceValue } from "@/lib/neutral-names";
 import { evidenceProvenance } from "@/lib/provenance";
 import { useEventStream } from "@/lib/sse";
@@ -150,7 +151,7 @@ export function StepPanel({
                 className={cn(
                   "rounded-pill border px-2.5 py-0.5 text-xs pointer-coarse:min-h-11",
                   a.id === attempt?.id
-                    ? "border-accent-line bg-accent-soft text-accent-strong"
+                    ? "border-primary-line bg-primary-subtle text-primary-text"
                     : "border-line text-ink-muted hover:text-ink",
                 )}
               >
@@ -249,9 +250,12 @@ function EvidenceList({ evidence }: { evidence: Record<string, unknown> }) {
   const factEntries = Object.entries(
     (evidence.facts ?? {}) as Record<string, unknown>,
   ).filter(([k]) => !DELIVERY_FACTS.has(k));
+  // What the step checked comes first (ADR 0316); a runner's check replaces its former fact row.
+  const checks = checkRows(evidence, t);
   // [label, value, contract field]: the field says, through `measured`, who established it (ADR 0045).
   // The software's measures are named facts too (ADR 0181 C2), shown after the trade's own.
   const rows: [string, string, string][] = [
+    ...checks.rows,
     ...factEntries.map(
       ([k, v]) =>
         [
@@ -260,7 +264,8 @@ function EvidenceList({ evidence }: { evidence: Record<string, unknown> }) {
           `facts.${k}`,
         ] as [string, string, string],
     ),
-    ...(typeof evidenceValue(evidence, "tests_run") === "number"
+    ...(typeof evidenceValue(evidence, "tests_run") === "number" &&
+    !checks.shown.has("tests")
       ? [
           [
             t("workflow.stepPanel.tests"),
@@ -276,7 +281,7 @@ function EvidenceList({ evidence }: { evidence: Record<string, unknown> }) {
         ]
       : []),
     ...(["lint", "typecheck", "security_scan"] as const)
-      .filter((k) => evidenceValue(evidence, k))
+      .filter((k) => evidenceValue(evidence, k) && !checks.shown.has(k))
       .map(
         (k) =>
           [
@@ -306,7 +311,7 @@ function EvidenceList({ evidence }: { evidence: Record<string, unknown> }) {
     >
       {rows.map(([name, value, key]) => (
         <li
-          key={name}
+          key={key}
           className="flex items-baseline gap-1.5 border border-line px-1.5 py-0.5"
         >
           <span className="text-ink-muted">{name}</span> {value}
@@ -389,7 +394,7 @@ function AgentAttempt({
             className={cn(
               "-mb-px border-b-2 py-1.5",
               view === key
-                ? "border-accent font-medium text-ink"
+                ? "border-primary font-medium text-ink"
                 : "border-transparent text-ink-muted hover:text-ink",
             )}
           >
@@ -632,14 +637,15 @@ function ActionAttempt({
     <div className="space-y-3">
       <Facts attempt={attempt} />
       {attempt.summary && <p className="text-sm text-ink">{attempt.summary}</p>}
-      <Link
-        href={train ? `/p/${slug}/trains` : `/p/${slug}/actions/${attempt.id}`}
-        className="inline-block text-sm"
-      >
-        {train
-          ? t("workflow.stepPanel.openTrains")
-          : t("workflow.stepPanel.openAction")}
-      </Link>
+      {/* A train's departure is read from the journey alone: the release train was removed (ADR 0302). */}
+      {!train && (
+        <Link
+          href={`/p/${slug}/actions/${attempt.id}`}
+          className="inline-block text-sm"
+        >
+          {t("workflow.stepPanel.openAction")}
+        </Link>
+      )}
     </div>
   );
 }

@@ -81,17 +81,17 @@ def child_environment() -> dict[str, str]:
     return {key: os.environ[key] for key in _ENV_KEPT if key in os.environ}
 
 
-async def run_converter(
-    data: bytes, extension: str, *, timeout_s: float, max_bytes: int, rows_per_sheet: int | None = None
-) -> dict[str, Any]:
-    """Runs `knowledge.convert` in a child process; raises `ConversionError` on any failure."""
+async def run_child(
+    module: str, arguments: list[str], data: bytes, *, timeout_s: float, what: str = "conversion"
+) -> bytes:
+    """`python -m module arguments…` with `data` on stdin: a bare environment, a low priority, killed past
+    its timeout. What it wrote on stdout; its stderr is the `ConversionError` of a failure. The converter runs
+    here, and the writer of documents (`documents.render`, ADR 0293)."""
     process = await asyncio.create_subprocess_exec(
         sys.executable,
         "-m",
-        "tranibor_api.knowledge.convert",
-        extension,
-        # The cap travels by argv: the child's environment is bare by design (`child_environment`).
-        *([str(rows_per_sheet)] if rows_per_sheet else []),
+        module,
+        *arguments,
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
@@ -103,11 +103,21 @@ async def run_converter(
     except TimeoutError as exc:
         process.kill()
         await process.wait()
-        raise ConversionError(f"conversion took longer than {timeout_s:g} s and was stopped") from exc
+        raise ConversionError(f"{what} took longer than {timeout_s:g} s and was stopped") from exc
     if process.returncode != 0:
         raise ConversionError(
-            stderr.decode("utf-8", "replace").strip()[:1000] or f"converter exited {process.returncode}"
+            stderr.decode("utf-8", "replace").strip()[:1000] or f"{what} exited {process.returncode}"
         )
+    return stdout
+
+
+async def run_converter(
+    data: bytes, extension: str, *, timeout_s: float, max_bytes: int, rows_per_sheet: int | None = None
+) -> dict[str, Any]:
+    """Runs `knowledge.convert` in a child process; raises `ConversionError` on any failure."""
+    # The cap travels by argv: the child's environment is bare by design (`child_environment`).
+    arguments = [extension, *([str(rows_per_sheet)] if rows_per_sheet else [])]
+    stdout = await run_child("tranibor_api.knowledge.convert", arguments, data, timeout_s=timeout_s)
     # Up to `max_bytes` of JSON and UTF-8: decoded off the loop.
     return await asyncio.to_thread(_checked_answer, stdout, max_bytes)
 

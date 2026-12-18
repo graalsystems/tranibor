@@ -31,6 +31,10 @@ PULL_REQUEST_SECTIONS: tuple[tuple[str, str | None], ...] = (
 
 #: The document a person's rejection writes, read by the step the item goes back to.
 FEEDBACK_DOCUMENT = "human_feedback"
+#: The document the platform writes when the forge refuses a merge on a conflict with the base branch
+#: (ADR 0315): what conflicted, against which branch. A step that declares it among its `inputs` starts
+#: with the base branch merged into the work branch, its conflicts left for the agent to resolve.
+MERGE_CONFLICT_DOCUMENT = "merge_conflict"
 
 
 def _origin(
@@ -43,6 +47,8 @@ def _origin(
         return "feedback", rejecting
     if name == ATTACHMENTS_INPUT:
         return "attached", []
+    if name == MERGE_CONFLICT_DOCUMENT:
+        return "platform", []
     if name in fields:
         return "field", []
     return "missing", []
@@ -53,7 +59,8 @@ def artifact_flow(wf: Workflow) -> list[dict[str, Any]]:
 
     `origin` is `step` (a transition outputs it), `feedback` (`human_feedback`, written by a
     person's rejection), `field` (a property of `metadata.inputs`), `attached` (`attachments`: the
-    files handed to the work item, ADR 0201) or `missing` (read, but nothing produces it).
+    files handed to the work item, ADR 0201), `platform` (`merge_conflict`, written by a refused merge,
+    ADR 0315) or `missing` (read, but nothing produces it).
     Sorted by the YAML index of the first producer, then of the first reader, then by name:
     two calls give the same list.
     """

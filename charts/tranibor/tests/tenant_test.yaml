@@ -246,7 +246,7 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: TRANIBOR_INTERNAL_API_URL
-            value: http://tranibor-api:8000
+            value: http://tranibor-api:8001
 
   - it: the orchestrator receives the key that signs the run tokens
     template: charts/orchestrator/templates/deployments.yaml

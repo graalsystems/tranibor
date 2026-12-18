@@ -110,6 +110,55 @@ async def wait_state(handle: Any, state: str, *, timeout: int = 60) -> None:
     await wait_until(handle, f"state `{state}`", lambda s: s["state"] == state, timeout=timeout)
 
 
+async def idle_on_a_timer_after(handle: Any, activity: str, *, timeout: int = 60) -> None:
+    """Wait until `activity` completed and the workflow sleeps on a timer, no activity or task left.
+
+    `temporal_env.sleep` jumps the test server's clock at once and fires every timeout due in the
+    jump, those of an activity or a workflow task still in flight included. A jump taken while the
+    activities that follow the question, or the task recording them, are in flight times them out
+    under the worker's feet: the test server rejects the worker's completion ("invalid history
+    builder state for action") and the workflow stops answering queries (#492, #496: 2 failures
+    in 30 runs under CPU load before this wait, 0 in 60 after).
+    """
+    import asyncio
+
+    from temporalio.api.enums.v1 import EventType
+
+    # An empty workflow task may follow the timer: idle once it is completed.
+    idle_ends = (EventType.EVENT_TYPE_TIMER_STARTED, EventType.EVENT_TYPE_WORKFLOW_TASK_COMPLETED)
+    ended = (
+        EventType.EVENT_TYPE_ACTIVITY_TASK_COMPLETED,
+        EventType.EVENT_TYPE_ACTIVITY_TASK_FAILED,
+        EventType.EVENT_TYPE_ACTIVITY_TASK_TIMED_OUT,
+        EventType.EVENT_TYPE_ACTIVITY_TASK_CANCELED,
+    )
+    events: list[Any] = []
+    for _ in range(timeout * 10):
+        events = list((await handle.fetch_history()).events)
+        scheduled = [
+            e.event_id
+            for e in events
+            if e.event_type == EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED
+            and e.activity_task_scheduled_event_attributes.activity_type.name == activity
+        ]
+        done = [
+            i
+            for i, e in enumerate(events)
+            if e.event_type == EventType.EVENT_TYPE_ACTIVITY_TASK_COMPLETED
+            and e.activity_task_completed_event_attributes.scheduled_event_id in scheduled
+        ]
+        after = [e.event_type for e in events[done[0] + 1 :]] if done else []
+        if (
+            EventType.EVENT_TYPE_TIMER_STARTED in after
+            and after.count(EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED) == sum(map(after.count, ended))
+            and after[-1] in idle_ends
+        ):
+            return
+        await asyncio.sleep(0.1)
+    tail = [EventType.Name(e.event_type) for e in events[-6:]]
+    raise AssertionError(f"`{activity}` never completed with the workflow then idle on a timer: {tail}")
+
+
 async def ticket(setup: Fixture) -> Any:
     from tranibor_api.db.models import WorkItem
     from tranibor_api.db.session import session_scope
@@ -121,4 +170,14 @@ async def ticket(setup: Fixture) -> Any:
         return item
 
 
-__all__ = ["pr_ref", "query_status", "runs", "scripted", "start", "ticket", "wait_state", "wait_until"]
+__all__ = [
+    "idle_on_a_timer_after",
+    "pr_ref",
+    "query_status",
+    "runs",
+    "scripted",
+    "start",
+    "ticket",
+    "wait_state",
+    "wait_until",
+]

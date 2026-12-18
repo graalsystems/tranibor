@@ -21,6 +21,7 @@ from tranibor_adapters.errors import ConfigurationError
 from tranibor_api.db.models import AgentSessionRecord
 from tranibor_api.db.session import limit_to_organisations
 from tranibor_api.security import mint_run_token
+from tranibor_api.services.agent_sessions import close_session, journal, secret_name
 from tranibor_contracts import (
     AgentRef,
     Budget,
@@ -42,6 +43,7 @@ from ..org_egress import org_runner_hosts
 from .base import db, project_bundle
 from .execution import _runner_namespace, runner_environment, runtime_class
 from .run_network import network_permissions, run_network
+from .stage_backend import pulled_from_mirror
 
 #: The pod could not start on what the deployment or the version says: retrying changes nothing.
 POD_REFUSED = "session_pod_refused"
@@ -65,7 +67,6 @@ async def start_session_pod(payload: dict[str, Any]) -> dict[str, Any]:
     """The session's pod, started once: `{state, kind, name, namespace}` as the record keeps it."""
     from tranibor_api.secret_store import get_secret_store
     from tranibor_api.services.agent_hosted_sessions import session_run_id
-    from tranibor_api.services.agent_sessions import secret_name
     from tranibor_api.services.agents import AgentUnavailable, resolve_agent
     from tranibor_api.services.gateway import org_gateway_url
     from tranibor_api.services.hosted_builds import builds_for
@@ -159,7 +160,9 @@ async def start_session_pod(payload: dict[str, Any]) -> dict[str, Any]:
                 }
             ),
             # The runner serves the session's tools on its loopback MCP listener itself.
-            agent_container=agent_container(stage_input, mcp_servers=[SESSION_MCP]),
+            agent_container=pulled_from_mirror(
+                agent_container(stage_input, mcp_servers=[SESSION_MCP]), settings.hosted_image_mirrors
+            ),
             runner_command=["serve-session"],
             # No `agent_isolation` (ADR 0146): `serve-session` starts no agent of its own, and the
             # hosted container above already runs apart from the runner (ADR 0080).
@@ -172,7 +175,6 @@ async def start_session_pod(payload: dict[str, Any]) -> dict[str, Any]:
         except ConfigurationError as refusal:
             # A refusal that names itself (`hosted_unsupported_cluster`, S41-16) keeps its name.
             raise _refused(str(refusal), getattr(refusal, "code", POD_REFUSED)) from refusal
-        from tranibor_api.services.agent_sessions import journal
 
         record = await session.get(AgentSessionRecord, session_id)
         assert record is not None
@@ -186,7 +188,6 @@ async def stop_session_pod(payload: dict[str, Any]) -> dict[str, Any]:
     """Stops the pod (gone already is not an error), fails the turns still waiting, closes the
     session with `reason`. Replayable: a stopped pod and a closed session stay as they are."""
     from tranibor_api.services.agent_hosted_sessions import fail_open_turns, session_run_id
-    from tranibor_api.services.agent_sessions import close_session, journal
 
     session_id = str(payload["session_id"])
     reason = str(payload.get("reason") or "closed")

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
+from typing import Any
 from weakref import WeakKeyDictionary
 
 from sqlalchemy import func, select
@@ -15,7 +16,6 @@ from ...db.models import (
     Agent,
     AgentVersion,
     KnowledgeBase,
-    KnowledgeChunk,
     KnowledgeDocument,
     KnowledgeGrant,
     KnowledgeSource,
@@ -34,15 +34,19 @@ from ...knowledge.access import (
     decide,
     role_of,
 )
-from ...knowledge.index import search_mode
+from ...knowledge.backends import router as backends
+from ...knowledge.backends.configure import check_external, config_dict
 from ...schemas.knowledge import (
+    KnowledgeBaseCreate,
     KnowledgeBaseDto,
     KnowledgeBaseUser,
     KnowledgeDocumentDto,
     KnowledgeDocumentOkf,
     KnowledgeGrantDto,
+    KnowledgeIndexConfig,
     KnowledgePermissions,
     KnowledgeSourceDto,
+    ProjectKnowledgeBaseCreate,
 )
 from ...services.agent_governance import visible_clause
 from ...services.organisations import organisation_by_slug
@@ -58,6 +62,38 @@ def _member(principal: Me, org: str) -> None:
 def _manage(principal: Me, org: str) -> None:
     if not can_manage(principal, org):
         raise forbidden("curating a knowledge base needs the org_admin role")
+
+
+def _external_needs_admin(principal: Me, org: str, body: ProjectKnowledgeBaseCreate) -> None:
+    """Declaring an external base from a project is for the organisation administrator: its connector
+    holds a key that may read as any person (ADR 0291), which a project owner does not hold."""
+    if body.index_backend == "external" and not can_manage(principal, org):
+        raise forbidden(
+            "creating an external knowledge base needs the org_admin role: its connector holds a key "
+            f"that may read as any person. Ask an administrator, or create it from the knowledge page "
+            f"of {org} (/knowledge/new)"
+        )
+
+
+async def _declared_index(
+    session: AsyncSession, org_id: str, body: KnowledgeBaseCreate | ProjectKnowledgeBaseCreate
+) -> dict[str, Any] | None:
+    """What both creation routes validate the same way: an external base keeps its search language
+    `simple` and names a coherent connector and project (422 otherwise). Returns the stored `index_config`."""
+    index_config = config_dict(body.index_config)
+    if body.index_backend == "external" and body.language != "simple":
+        raise unprocessable(
+            "the search language belongs to a built-in knowledge base: the index decides here"
+        )
+    await check_external(
+        session,
+        org_id,
+        index_backend=body.index_backend,
+        serving_mode=body.serving_mode,
+        index_connector=body.index_connector,
+        index_config=index_config,
+    )
+    return index_config
 
 
 #: The grants of the bases loaded in this request, so `_require` never queries twice for one base.
@@ -214,6 +250,10 @@ async def _dto(
         projects=list(base.projects or []),
         groups=list(base.groups or []),
         serving_mode=base.serving_mode,
+        index_backend=base.index_backend,
+        index_connector=base.index_connector,
+        index_config=KnowledgeIndexConfig.model_validate(base.index_config) if base.index_config else None,
+        language=base.language or "simple",
         status=base.status,
         document_count=sum(counts.values()),
         documents_by_status=counts,
@@ -221,7 +261,9 @@ async def _dto(
         created_at=base.created_at,
         updated_at=base.updated_at,
         documents=documents,
-        index=await _index_state(session, base) if base.serving_mode == "index" else None,
+        index=await _index_state(session, base, live=with_documents)
+        if base.serving_mode == "index"
+        else None,
         eval_set=list(base.eval_set or []),
         eval_result=base.eval_result,
         sources=[await _source_dto(session, source) for source in await _sources(session, base)]
@@ -335,15 +377,12 @@ async def _source_dto(session: AsyncSession, source: KnowledgeSource) -> Knowled
     )
 
 
-async def _index_state(session: AsyncSession, base: KnowledgeBase) -> dict[str, object]:
-    chunks, documents = (
-        await session.execute(
-            select(
-                func.count(KnowledgeChunk.id), func.count(func.distinct(KnowledgeChunk.document_id))
-            ).where(KnowledgeChunk.knowledge_base_id == base.id)
-        )
-    ).one()
-    return {"chunks": int(chunks), "documents": int(documents), "mode": await search_mode(session)}
+async def _index_state(session: AsyncSession, base: KnowledgeBase, *, live: bool) -> dict[str, object]:
+    """What the base's index holds. An external index is asked only for the reading of ONE base (`live`): a
+    listing of many would make a call to an index per row, and one slow index would hold the page."""
+    if not live and backends.is_external(base):
+        return {"chunks": 0, "documents": 0, "mode": "external"}
+    return await backends.stats(session, base)
 
 
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")

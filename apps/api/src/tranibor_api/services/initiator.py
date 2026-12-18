@@ -8,7 +8,8 @@ every value here is built from what the API or the orchestrator already holds.
 The kinds: `person:<email>` (console, REST, API token), `mcp:<email>` (the MCP door),
 `a2a:<client>` (the inbound A2A door, S40-23), `machine:<address>` (an application under its own
 account, ADR 0131: no person stands behind it), `schedule:<name>`, `trigger:<name>` (an HTTP trigger
-called by another system, S56-01), `work_item:<key>` (a fan-out child), `tracker:<kind>` (a tracker
+called by another system, S56-01), `work_item:<key>` (a fan-out child, or an item
+an action of another project filed: only the first records its `PARENT`), `tracker:<kind>` (a tracker
 event or sync), `finding:<id>`, `eval`, `demo`, `trial:<email>`, `subscriber:<email>` (what a person's
 standing subscription or own rule started while they were not at the door: a task's schedule, poll or
 event, ADR 0273 §12; it names the person only under a valid standing delegation, `knowledge/on_behalf.py`),

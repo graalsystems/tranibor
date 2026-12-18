@@ -107,7 +107,9 @@ describe("a presentation (ADR 0129)", () => {
     const deck = (await readOffice("pptx", fixture("deck.pptx"))) as Presentation;
     expect(deck.slides[2]!.shapes.find((s) => s.image)!.image).toBe("blob:picture");
     const table = deck.slides[2]!.shapes.find((s) => s.table)!.table!;
-    expect(table[1]![1]![0]!.runs[0]!.text).toBe("120");
+    expect(table[1]![1]!.paragraphs[0]!.runs[0]!.text).toBe("120");
+    // White words on a coloured header read only if the colour is drawn too.
+    expect(table[0]![1]!.fill?.toLowerCase()).toBe("#0f766e");
   });
 
   it("is drawn as slides, positioned against the slide", async () => {
@@ -136,6 +138,41 @@ describe("a Word document (ADR 0129)", () => {
     expect(within(doc).getByRole("heading", { level: 1, name: "Board memo" })).toBeInTheDocument();
     expect(doc.querySelector("img")).toHaveAttribute("src", "blob:picture");
     expect(within(doc).getByRole("table")).toHaveTextContent("LeftRight");
+  });
+});
+
+describe("a Word document in the colours its file gives (S95-20)", () => {
+  // As the platform writes it: the heading's colour is in its style (through `basedOn`), the header cell is shaded.
+  const STYLES = `<w:styles xmlns:w="w">
+    <w:style w:type="paragraph" w:styleId="Accented"><w:name w:val="Accented"/><w:rPr><w:color w:val="DE2500"/></w:rPr></w:style>
+    <w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Accented"/></w:style>
+  </w:styles>`;
+  const BODY = `<w:document xmlns:w="w"><w:body>
+    <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Arrivals</w:t></w:r></w:p>
+    <w:p><w:r><w:t>Plain</w:t></w:r></w:p>
+    <w:tbl>
+      <w:tr><w:tc><w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="DE2500"/></w:tcPr><w:p><w:r><w:rPr><w:color w:val="FFFFFF"/></w:rPr><w:t>Engine</w:t></w:r></w:p></w:tc></w:tr>
+      <w:tr><w:tc><w:p><w:r><w:t>Strategy</w:t></w:r></w:p></w:tc></w:tr>
+    </w:tbl>
+  </w:body></w:document>`;
+  const file = () => zipOf({ "word/document.xml": BODY, "word/styles.xml": STYLES });
+
+  it("takes a heading's colour from its style, and a cell's background from its shading", async () => {
+    const doc = (await readOffice("docx", file())) as WordDocument;
+    const [heading, plain, table] = doc.blocks;
+    expect(heading).toMatchObject({ heading: 1, runs: [{ text: "Arrivals", color: "#DE2500" }] });
+    expect((plain as WordParagraph).runs[0]!.color).toBeUndefined();
+    expect(table).toMatchObject({ type: "table", fills: [["#DE2500"], [undefined]] });
+  });
+
+  it("draws them", async () => {
+    render(<OfficeView type="docx" blob={new Blob([file()])} fallback={null} />);
+    const doc = await screen.findByTestId("office-docx");
+    expect(within(doc).getByText("Arrivals")).toHaveStyle({ color: "#DE2500" });
+    const cells = within(doc).getAllByRole("cell");
+    expect(cells[0]).toHaveStyle({ backgroundColor: "#DE2500" });
+    expect(within(cells[0]!).getByText("Engine")).toHaveStyle({ color: "#FFFFFF" });
+    expect(cells[1]!.style.backgroundColor).toBe("");
   });
 });
 

@@ -6,23 +6,24 @@ import copy
 from typing import Any
 
 SAMPLE_THEME: dict[str, Any] = {
+    "schema_version": 1,
     "id": "sample",
     "product_name": "Sample",
     "default_mode": "light",
     "tokens": {
         "light": {
-            "accent": "#0b6e4f",
-            "accent-hover": "#095a40",
-            "accent-strong": "#0b6e4f",
-            "surface": "#f7f9f8",
+            "background": "#f7f9f8",
             "sidebar": "#eef2f0",
-            "focus": "#0b6e4f",
+            "primary": "#0b6e4f",
+            "primary-hover": "#095a40",
+            "primary-text": "#0b6e4f",
+            "ring": "#0b6e4f",
         },
         "dark": {
-            "accent": "#1f7a5a",
-            "accent-hover": "#18654a",
-            "accent-strong": "#5fd3a6",
-            "focus": "#5fd3a6",
+            "primary": "#1f7a5a",
+            "primary-hover": "#18654a",
+            "primary-text": "#5fd3a6",
+            "ring": "#5fd3a6",
         },
     },
     "radius": {"control": 2, "surface": 4, "pill": 0},
@@ -36,6 +37,28 @@ SAMPLE_THEME: dict[str, Any] = {
     "logo": "/api/v1/theme-assets/logo.svg",
     "favicon": "/api/v1/theme-assets/favicon.svg",
     "footer": {"text": "Operated by Sample"},
+}
+
+
+#: The same palette in the legacy `--tranibor-*` names (no `schema_version`), accepted until 0.34.0.
+LEGACY_SAMPLE_THEME: dict[str, Any] = {
+    **{k: v for k, v in SAMPLE_THEME.items() if k not in ("schema_version", "tokens")},
+    "tokens": {
+        "light": {
+            "surface": "#f7f9f8",
+            "sidebar": "#eef2f0",
+            "accent": "#0b6e4f",
+            "accent-hover": "#095a40",
+            "accent-strong": "#0b6e4f",
+            "focus": "#0b6e4f",
+        },
+        "dark": {
+            "accent": "#1f7a5a",
+            "accent-hover": "#18654a",
+            "accent-strong": "#5fd3a6",
+            "focus": "#5fd3a6",
+        },
+    },
 }
 
 

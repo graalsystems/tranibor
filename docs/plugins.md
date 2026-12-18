@@ -548,6 +548,11 @@ operations as `<connector>__<operation>`, at every turn, whoever the member is. 
   characters, or outside `[A-Za-z0-9_-]`) and the tools of a connector named `launch` are left out. Each
   connector's reads come before its writes in the round-robin. The
   administrator's page names every tool left out and why.
+- past `TRANIBOR_ASK_DIRECT_TOOL_TOKENS` (30000 tokens of definitions by default), or past the cap, the platform's
+  loop leaves none out: the model reads an **index** (each tool's name and the first sentence of its description)
+  and loads the definitions it needs with `load_tools`. So a server's first sentence is what gets its tool
+  chosen: say there what the tool answers
+  ([ADR 0296](adr/0296-past-a-size-ask-names-its-tools-in-an-index-and-loads-the-ones-it-needs.md));
 
 Ask's plugin 0.3.6 carries the instructions for using them. An older Ask is offered the tools too but does not
 know when to use them: upgrade the plugin. The runner of a person's own runner gets the same set as the
@@ -648,9 +653,33 @@ cases:
     rubric: [{ criterion: explains without recommending a purchase, threshold: 0.8 }]   # scored by the judge model
 ```
 
-`tranibor plugin validate` holds the file to the schema and refuses a suite for another agent than the
-assistant's, a duplicate case name, and a tool (in an assertion, a condition or `tool_results`) that is not
-a `<need>__<operation>` of the assistant's tools. `tranibor_core.conversation_evals` evaluates a journal
+A case may also assert on the artifacts the conversation wrote (S97-02): `must_write` lists artifacts, each
+matched by at least one written with `write_artifact` (an empty entry is any artifact), and read as it stands
+once every `edit_artifact` that followed is applied; `must_not_write: true` refuses any document call, a refused
+one included, and a `write_records` too (a turn that could not read its input must not deliver a document). The judge sees the content
+written, so a rubric can score the artifact too:
+
+```yaml
+    assert:
+      must_write:
+        - layout: page                       # document, slides, sheet, page, diagram
+          name: margins                      # a text_match on its name
+          contains: ["1 240", { regex: "var\\(--theme-" }]
+          lacks: [{ regex: "https?://" }]    # a page loads nothing from the network
+```
+
+A case need not script the document tools: when `tool_results` does not name them, the player answers as the
+platform does (`Wrote …`, `Edited …`, or `not created:` / `not edited:` / `not written:` with the reason) and
+keeps the artifacts in the journal; `write_records` (S97-09f, ADR 0314 §7) is checked against the manifest of the
+page the case wrote, its collection and each record's schema, and changes no artifact. The model is offered the
+chat's own definition of the three tools, as in an organisation that turned `artifacts.records` on (a case states
+no organisation): there `write_artifact` also teaches the records manifest and the page library. `tranibor plugin
+validate` holds
+the file to the schema and refuses a suite for another agent than the assistant's, a duplicate case name, and a
+tool (in an assertion, a condition or `tool_results`) that is not a `<need>__<operation>` of the assistant's
+tools, a tool its launches give it, one the platform offers to every conversation, or `write_artifact`,
+`edit_artifact` and `write_records` (offered to the house assistant only, the last where `artifacts.records` is
+on). `tranibor_core.conversation_evals` evaluates a journal
 (`evaluate_case`, `evaluate_suite`) and plays a case through the prompt loop on a scripted model
 (`play_case`, `play_suite`). A release to production of an agent version an assistant wraps carries the
 required check `conversation_suite`. A thumb down on an answer (`POST /orgs/{org}/agent-sessions/{id}/feedback`)
@@ -662,7 +691,10 @@ dismisses it (`…/dismiss`); both are final, and both are on the installation p
 The suites of an installed assistant reach the gate: the installation registers its manifest's eval files, read
 from the installed plugin, plus the accepted cases (`services/installed_suites.py`). A `SuitePlayer` plays them.
 Production is then refused below a suite's threshold, whether the revision is released explicitly (409) or
-saved with `on_publish: stable` (production stays where it is).
+saved with `on_publish: stable` (production stays where it is). A plugin's upgrade publishes its agents' new
+revisions, so it plays these suites too: those of the version being installed, never those it replaces. A revision
+they refuse is saved and the previous one still answers; the upgrade succeeds and says it (`held`: the agent, its
+version and the reason, also in the console). Once the cause is fixed, release the version from the agent's page.
 
 **The default player.** With no player registered (`set_suite_player`: tests and CI register `scripted_player`
 on a scripted model) the platform's own plays each case through the prompt loop on the platform's model gateway
@@ -684,7 +716,9 @@ setting `TRANIBOR_CONVERSATION_JUDGE_MODEL`; empty, it is `default_model_profile
 else `platform/standard`. Tests script it on `FakeModelServer` (`say_for("conversation_judge", ...)`).
 
 A task's workflow (`tasks[].workflow`) must be a valid workflow (the workflow schema and its static rules):
-`tranibor plugin validate` refuses a stub, naming the file.
+`tranibor plugin validate` refuses a stub, naming the file. It runs in a personal space, where a transition's
+`publish:` has nobody to share with. A template's workflow has no author: `publish: { report: { to: [project] } }` is
+the only audience it may name ([`publish`](site/reference/workflow-yaml.md#publish)).
 #### Writes in a conversation
 
 A write need with `approval: inline` is offered to the agent as `<need>__<operation>` (the agent's `mcp_servers`
@@ -860,7 +894,12 @@ row-level policy.
   memories in that installation, their standing delegations (revoked first), task subscriptions, the artifacts of
   their task runs (the work item stays as the trace; the bytes of a file artifact are deleted from the object store first, the row after: a store
   that refuses fails the erasure with a 502 and nothing is erased, the person asks again) and their connected accounts at the connectors the installation binds with `user_consent`
-  (revoked at the source when it offers it), and is written in the audit log. The person's journal lines stay as
+  (revoked at the source when it offers it), and is written in the audit log. The artifacts its conversations
+  wrote for the person go first, kept or shared included, bytes before rows, with their grants; so do the grants
+  that name the person on other people's artifacts of the installation, and their first-read marks (ADR 0295 §12),
+  and every copy of a ticket's output the person holds in the organisation, whichever assistant is asked (§14).
+  `others` in the answer counts them. Someone removed from the organisation may still ask it for what they left
+  there; anyone it holds nothing of is refused (403) in the same words whatever exists. The person's journal lines stay as
   the accountability record (ADR 0133 point 6 lists no deletion of it) but lose who: their `user_id` becomes
   `erased-user:<random>`, one token per erasure, not derived from the id.
 - **Erasure and export by subject.** `POST /api/v1/orgs/{org}/assistants/{slug}/erasure` with
@@ -868,7 +907,13 @@ row-level policy.
   `by_subject`. `export` returns every person's memory of the subject, the conversations where it was
   resolved and the artifacts (inline content, or the storage key of a file) of the task runs whose reads were about
   it; `erase` deletes those memories and redacts those conversations (`conversations: delete` deletes
-  them), and deletes the artifacts of the task runs whose reads (the reads journal) were about the subject.
+  them), and deletes the artifacts of the task runs whose reads (the reads journal) were about the subject, with the
+  copies people hold of them. It
+  also deletes the revisions of people's artifacts written in a conversation from its first read about the
+  subject on, whoever keeps or shares them (ADR 0295 §12): an artifact left with none goes, and one whose
+  published version went is published to nobody; one that stays loses its title and its layout, and is called by
+  its name. `export` gives their number and nothing else
+  (`person_artifact_revisions`): an artifact is its owner's alone.
   Delegations and connected accounts belong to a person, not a subject. Both are audited, the key as a digest.
 
 ## Pack and index

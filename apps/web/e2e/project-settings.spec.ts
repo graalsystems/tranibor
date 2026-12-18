@@ -55,13 +55,13 @@ test("the runtime lists only what the deployment runs", async ({ page }) => {
   expect(options).toEqual(["Kubernetes · agent-sandbox (warm pool)", "Kubernetes Job"]);
 });
 
-test("the readiness panel lists what is left, and setting a Slack channel and a test command turns two items done (S40-06c)", async ({ page }) => {
+test("the readiness panel lists what is left, and declaring a destination and a test command turns two items done (S40-06c)", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/p/dev/settings");
   const panel = page.getByTestId("readiness-panel");
   await expect(panel).toBeVisible();
   await expect(panel.getByTestId("readiness-summary")).toContainText("ready");
-  await expect(panel.getByTestId("readiness-item-notifications")).toHaveAttribute("data-state", "todo");
+  await expect(panel.getByTestId("readiness-item-notifications")).toHaveAttribute("data-state", "check");
   await expect(panel.getByTestId("readiness-item-repository-checks")).toHaveAttribute("data-state", "check");
   await expect(panel.getByTestId("readiness-item-connector-cd")).toHaveAttribute("data-state", "check");
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/after-readiness-before-fix.png`, fullPage: true });
@@ -75,9 +75,11 @@ test("the readiness panel lists what is left, and setting a Slack channel and a 
 
   await groups.getByRole("link", { name: "Connections" }).click();
   const notifications = page.getByTestId("section-notifications");
-  await notifications.getByLabel("Slack channel").fill("#tranibor-dev");
-  await notifications.getByRole("button", { name: "Save notification settings" }).click();
-  await expect(notifications.getByRole("status")).toHaveText("Notification settings saved");
+  await notifications.getByRole("button", { name: "Add a destination" }).click();
+  await notifications.getByLabel("Connector").selectOption("slack-acme");
+  await notifications.getByLabel("Channel").fill("#tranibor-dev");
+  await notifications.getByRole("button", { name: "Save destinations and rules" }).click();
+  await expect(notifications.getByRole("status")).toHaveText("Destinations and rules saved");
 
   await groups.getByRole("link", { name: "Overview" }).click();
   await expect(panel.getByTestId("readiness-item-repository-checks")).toHaveAttribute("data-state", "done");

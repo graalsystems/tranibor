@@ -25,7 +25,7 @@ organisations must assume **a member of one will try to read another**.
 | spending without limit | one virtual key per run with a hard cap, a budget per ticket, tool calls in the same ledger | ADR 0004, ADR 0014 |
 | a connector reaching a project that did not ask for it | an organisation connector is `all_projects` or `selected_projects`; a selected one reaches only the projects an owner or an administrator enabled, enforced in the broker, in the project policy behind governed actions and in the project's operations list (ADR 0074) | `services/catalogue_rights.py`, `apps/api/tests/test_connector_enablement.py` |
 | a connector's tools used by a person outside its groups, or a connector reconfigured by one | `org_connectors.user_groups` offers a connector's tools only to a run acting for a member of one of its groups or to a member's discussion (Ask's reach included), and to nobody when no person is behind the run (fail closed); `manager_groups` lets its members configure THAT connector only, while availability, both lists, egress, deletion, operation policies and `env:` keys stay the organisation administrator's; every list change is audited as `org.connector.groups` (ADR 0279) | `services/broker.py`, `services/connector_persons.py`, `services/org_connector_access.py`, `apps/api/tests/test_connector_groups.py` |
-| touching production | `prod.requires_train` in the DSL, release train, Argo windows, GitHub Environment | ADR 0006 |
+| touching production | `prod.requires_train` in the DSL (an action with a written `approval`), Argo windows, GitHub Environment | ADR 0006, ADR 0302 |
 | changing what an agent does | an agent has a scope — common, organisation, project or personal — and one server-side function decides who may publish, suspend or pin it, with the reason for every refusal: common and organisation agents are an `org_admin`'s, a project's agent its `project_owner`'s, a personal agent its owner's (and an `org_admin`'s); an agent you may not see is a 404; a personal agent or another project's agent can neither be pinned nor named in a workflow nor run in one (ADR 0061) | `services/agent_governance.py`, `routers/agents/`, `services/agents.py`, `apps/api/tests/test_agent_governance_matrix.py` |
 | changing its own configuration | the run directory `.tranibor/**` (and its former name `.choregos/**`, until 0.32.0) refused for writing (except `result.json` and `outputs/`) | `guardrails.py` |
 | the platform calling a host nobody opened | an **organisation egress allowlist** (`org_egress_rules`), decided in the console by the organisation's administrator and enforced by the platform's own outbound clients on every request, redirects included, **failing closed** when a call has no policy in context; a deployment **ceiling** per pod family refuses, before sending, a host the cluster's network does not open; every governed "add" opens its host first (ADR 0066) | `tranibor_core/egress.py`, `tranibor_adapters/http/egress.py`, `services/egress.py`, `routers/egress.py` |
@@ -45,15 +45,17 @@ organisations must assume **a member of one will try to read another**.
 | a governed action running without a kept approval, or an approval never run | its workflow starts only after the approval commits, a relay in every API replica starts an action left `approved` (every `TRANIBOR_ACTION_RELAY_INTERVAL_S`, 30 s by default; two API processes relaying it still run it once, S40-23j), and the workflow's first activity runs nothing for an action that is not `approved` (a failed commit, a hand-made start, a finished action); an audit row and an event commit with the change they record, or not at all ([ADR 0085](adr/0085-the-approved-row-is-the-outbox-of-a-governed-action.md)) | `db/session.py`, `services/action_relay.py`, `activities/actions.py` |
 | an imported demonstration action playing its effects | an action a demonstration history import proposed is marked `imported`; approving it records the decision and starts no `ActionWorkflow`, and the relay never starts one, so none of its effects is sent ([ADR 0216](adr/0216-a-demonstration-history-is-taken-in-through-the-api-and-marked-imported.md), point 14) | `services/actions.py` (`decide`), `services/action_relay.py`, `apps/api/tests/test_demo_history_actions.py` |
 | an extension running code in the console | an extension's screens are **data** — forms, tables, actions, secrets shown once — rendered by the console's own blocks; the CSP stays `script-src 'self'`; a section naming a path no route serves stops start-up | `extensions.py`, `routers/ui.py`, `main.py`, ADR 0032 |
+| the script of a page a model wrote reaching the console, its session or the API | such a page is served from a host of its own (`TRANIBOR_CONTENT_ORIGIN`, [ADR 0301](adr/0301-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md)), or not at all: without a declared origin nothing runs. Under that host the API's process answers the shell, the page and a closed list of libraries, before any other middleware, and a 404 to everything else; it reads no cookie, sets none and never redirects. No cookie of the platform has a `Domain`, so a browser does not send the session to it, sibling sub-domain or not. The chart and the API refuse a content host that is the console's, the API's or another name of the platform, whatever the port. The answers carry the policies of ADR 0301 points 4 and 5 (`sandbox`, `default-src 'none'`, `nosniff`, `no-referrer`, `no-store`). A page is opened by an address signed for one person, one browser session, one version and its digest, for five minutes, in a frame only, and everything that let it be made is asked again when it is opened ([below](#a-page-a-model-wrote-and-what-it-can-do)). A hostile page is played against these walls in three browsers by the `web-pages` job | `content/`, `services/artifact_pages.py`, `config.py`, `charts/tranibor/templates/content-origin.yaml`, `tests/architecture/test_no_cookie_has_a_domain.py`, `apps/web/e2e-pages/hostile-page.spec.ts` |
 | an organisation left without an administrator | the last `org_admin` of an organisation cannot be removed (409) | `routers/admin.py` |
 | keeping a role the identity provider withdrew | at each IdP sign-in, the organisation roles the IdP granted (`memberships.source = idp`) and no longer maps are removed and audited (`member.revoke`); the last `org_admin` is kept, with a warning. A tenant's sign-in revokes in its own organisation only. Roles granted by people stay, and are never converted. Rows that existed before this release are manual, so roles withdrawn at the IdP before the upgrade are not revoked. Bearer tokens and open sessions keep their roles until that sign-in (finding filed) (ADR 0100) | `routers/auth.py`, `db/models.py`, `apps/api/tests/test_idp_membership_revocation.py` |
 | logging in without an identity | OIDC with mandatory discovery (issuer checked, 503 otherwise, never cached), PKCE, a `nonce` and a signed single-use `state`; the ID token's `iss`, `aud`, `nonce` and `sub` (equal to userinfo's) are checked; the console identity is bound to the provider's `sub`, and an e-mail only links an unbound account the provider does not call unverified (ADR 0100); development login off by default and refused in staging/prod | `routers/auth.py`, `config.py` |
-| a page on another site acting with your console session | Origin guard on cookie-authenticated mutations: the `Origin` must be the console's or a listed CORS origin (compared lower-cased, without `:443`/`:80`), `null` is refused, an empty `Origin` counts as absent, only an `Authorization: Bearer` header exempts the request (any other scheme still falls back to the cookie), a cross-site or same-site fetch without `Origin` is refused; `SameSite=Lax` cookies; explicit CORS methods and headers, never `*` | `origin_guard.py`, `apps/api/tests/test_request_edge.py` |
+| a page on another site acting with your console session | Origin guard on cookie-authenticated mutations: the `Origin` must be the console's or a listed CORS origin (compared lower-cased, without `:443`/`:80`), `null` is refused, an empty `Origin` counts as absent, only an `Authorization: Bearer` header exempts the request (any other scheme still falls back to the cookie), a cross-site or same-site fetch without `Origin` is refused; `SameSite=Lax` cookies; explicit CORS methods and headers, never `*`. A `GET` is guarded when the browser makes it in advance (`Sec-Purpose: prefetch`, what Chromium sends for any page's `<link rel="prerender">`, with the cookie): `Sec-Fetch-Site` must say `same-origin` or `none`, or over plain http the `Referer` must be a console's | `origin_guard.py`, `apps/api/tests/test_request_edge.py`, `apps/web/e2e-pages/hostile-page.spec.ts` |
 | signing in to a personal installation from its relay, or as its owner without the owner key | a personal installation ([ADR 0242](adr/0242-a-personal-installation-is-one-person-s-production.md)) has no identity provider and no password: `/auth/login` and `/auth/callback` answer 404 there, and so do SAML's `/saml/{org}/metadata`, `/saml/{org}/login` and `/saml/{org}/acs`, a provider configured or not. The owner signs in on the computer with a ticket the owner key signs (`tranibor local open`: Ed25519, audience `tranibor-owner`, valid 60 seconds at most, carried in the URL's fragment), which `POST /auth/owner` checks against the public half (`TRANIBOR_OWNER_PUBLIC_KEY_FILE`; set and unreadable, the API does not start) and takes once (its `jti` under a unique constraint in `owner_tickets`, so on every replica); a ticket replayed, expired, too long, for another audience or signed by another key gets one 401 that does not say which. The door is `X-Tranibor-Door`, which the edge writes from the listener a request came through, never the `Host` a relay client chooses: a request without exactly one door is refused 421 (the probes excepted), the owner route answers 404 on the relay door and outside the posture, and the relay door gets 404 on `/outposts` and `/api/v1/internal`. Each door has its own session cookie, `tranibor_session` without `Secure` on loopback and `__Host-tranibor_session` with `Secure` through the relay, whose signed claims name the door: it is read on that door only, and the origin guard watches both (the loopback origin is `TRANIBOR_LOOPBACK_URL`) | `owner_sign_in.py`, `doors.py`, `routers/saml.py`, `packages/core/src/tranibor_core/owner_ticket.py`, `apps/api/tests/test_owner_sign_in.py`, `apps/web/src/lib/owner-sign-in.ts` |
 | a phone signing in to a personal installation without its owner's computer, or with a pairing link someone else saw | a phone is paired from the computer only ([ADR 0242](adr/0242-a-personal-installation-is-one-person-s-production.md) §4): `POST /me/device-pairings` answers 404 on the relay door and outside the posture, 401 to anything but the console's cookie (an API token, a surface's bearer), 401 `step_up_required` to a sign-in older than 10 minutes (answered by a new owner ticket, `tranibor local open`), asked before the installation's state, then 409 while the public URL is no https relay host. A new pairing revokes the person's earlier ones no phone has exchanged yet (status `revoked`, counted in the `device.pairing.create` audit row), so one link at most opens anything at a time. It writes a device authorization of the device flow's table, of its own kind `browser`, already approved, valid 5 minutes, with the creating sign-in's authentication time; its 256-bit code is answered once, in the fragment of `https://<relay host>/pair#<code>` (shown as a QR code, never as text), and only its SHA-256 is kept. `POST /auth/device/session` exchanges it on the relay door only (404 on loopback and outside the posture) by one conditional update (`approved` and unexpired to `consumed`): a second or late exchange, an unknown code and the loser of two at once get one 401 that does not say which. The session it opens is a recorded browser session (channel `pairing`, the phone's `User-Agent` as its name, its address), with the relay door's `__Host-` cookie and the creating sign-in's `auth_time`, never fresher; it is listed and ended under My account and audited `device.paired`. The device flow's poll and approval page never see a pairing, so its code is never a surface's bearer | `routers/device_sign_in.py`, `apps/api/tests/test_device_pairing.py`, `apps/web/src/app/pair/page.tsx`, `apps/web/src/app/account/devices/page.tsx` |
 | a passkey signing in someone else, a cloned or replayed authenticator, a passkey answered for another site, or a stale sign-in approving through the relay | a personal installation's passkeys ([ADR 0242](adr/0242-a-personal-installation-is-one-person-s-production.md) §4) are WebAuthn credentials whose RP ID is the relay's hostname: the host of `TRANIBOR_PUBLIC_URL` when it is https and names a host (an IP address is no RP ID); without one no passkey is offered, every passkey route answers 404 and `/auth/methods` does not name `passkey`. Registration (`POST /me/passkeys/options`, `POST /me/passkeys`) and sign-in (`POST /auth/passkey/options`, `POST /auth/passkey`) answer on the relay door only (404 on loopback, whose origin is not the RP ID's) and every passkey route 404 outside the posture; a passkey is registered from the installation's one person's own console session (401 to an API token, a surface's bearer or anyone else's session), authenticated less than 10 minutes ago, checked at the options and again at the registration: a passkey signs in afresh from anywhere and outlives the session that made it, so a stale session (a phone left unlocked, a cookie taken) gets 401 `step_up_required` and registers none. User verification is required at registration and at each assertion, and a passkey is discoverable, so a sign-in names no account. Each challenge is 256 bits, kept as its SHA-256 in `passkey_challenges` (forced RLS, platform scope only), valid 5 minutes and taken once by one conditional `DELETE`, by a ceremony that then does not verify too; a registration's is issued to one session and taken by that session only. py_webauthn checks the client data's type, challenge and origin (the relay's `https://host[:port]`), the RP ID's hash, the flags, the attestation and the signature; the API also refuses a `crossOrigin` ceremony, a credential id other than the one attested, an assertion without a user handle (a discoverable sign-in names no account otherwise) or with one other than the passkey's person, a passkey registered for another RP ID and a passkey of anyone but the one person, and writes the new signature counter by a conditional `UPDATE` that must go past the stored one (an authenticator without a counter stays at 0), so a cloned authenticator's counter and two assertions racing on one value are refused (the race is staged deterministically on SQLite and PostgreSQL, and run concurrently on PostgreSQL). A refused assertion gets one 401 that does not say why, audited `passkey.refused`; a refused registration one 422, audited `passkey.registration_refused`. A verified assertion opens a recorded session (channel `passkey`, the relay door's `__Host-` cookie, `auth_time` now) that names the passkey, or, with the cookie of a session of the same person that still holds (neither ended nor expired), re-authenticates that session and records the passkey on it (`user_sessions.reauth_passkey_id`): either is fresh for `approval_freshness_s`, a gesture's `step_up_minutes` and the sole member's decisions, and a `step_up_required` asked on the relay door names `POST /api/v1/auth/passkey` (on the loopback door, `tranibor local open`): the console follows the first to the sign-in page's passkey confirmation and shows the second, a command run on the computer, never sending either to the identity provider's route, which a personal installation does not have. Deleting a passkey takes a session authenticated less than 10 minutes ago too, and ends every session it opened or last re-authenticated, the request's own included, audited `passkey.delete`. Only what verifies an assertion is kept: the credential id, the COSE public key, the counter and the RP ID | `passkeys.py`, `routers/passkeys.py`, `freshness.py`, `apps/api/tests/test_passkeys.py`, `apps/api/tests/kits/webauthn_authenticator.py`, `apps/web/src/app/account/passkeys/page.tsx`, `apps/web/src/lib/passkeys.ts`, `apps/web/src/lib/api.ts`, `apps/web/tests/passkeys.test.tsx` |
 | a machine enrolled into a person's runner on a hosted deployment by someone else, or a session of the enrolment used for anything more | the daemon enrols through the device flow ([ADR 0248](adr/0248-a-responsible-person-s-step-runs-at-their-runner.md) §10, [ADR 0262](adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md) §2): `POST /auth/device` of kind `runner` must name its organisation and the fingerprint of the key the daemon made (422 otherwise, and 422 for a fingerprint on another kind; 404 where personal runners are off, and 404 on a personal installation, on either door, whose runner enrols with an owner ticket on its loopback door, so that a code started through the relay never enrols it). `/device` shows the person the machine's name and that fingerprint, to compare with what their machine printed; approving needs their own console session, membership of that organisation (and its identity provider, ADR 0108), then a sign-in less than 5 minutes old (401 `step_up_required`). The session the poll opens is of kind `runner`: 10 minutes from the poll, never renewed by use, carrying the approved fingerprint and organisation. Whatever route it presents its bearer to answers 403 `runner_session` at the principal's resolution, by the operation the router matched, but `createMyRunnerEnrolment` and `approveMyRunnerInstance`; it is not a person's credential for a decision (`credential` `runner`). It issues one enrolment token, in its organisation only (403, decided by a conditional update), approves only the instance that token enrolled (403) and only with the approved fingerprint, which the door must have recorded for that instance (409 `fingerprint_mismatch`); the approval ends it (`revoked_at`) and is audited `outpost.approve` with `via` `device_flow`. Nothing else enrols or approves a machine of a person's runner: an API token or a developer tool's session (`cli`, `editor`), whose `/device` page shows no fingerprint and asks for no fresh sign-in, meets 403 `enrolment_requires_session` on `createMyRunnerEnrolment` and 403 `approval_requires_session` on `approveMyRunnerInstance`. The daemon keeps its credential in memory only. A code can still be phished, as a phone's can: the fingerprint comparison is the person's, and `/me/runners` lists and revokes each machine | `routers/device_sign_in.py`, `routers/me_runners.py`, `deps.refuse_outside_the_runner_routes`, `apps/api/tests/test_device_runner_enrolment.py`, `packages/outpost/src/tranibor_outpost/personal.py`, `packages/outpost/tests/test_personal_enrol.py` |
 | a token of the run's API presented from outside the cluster | the run's API (`/api/v1/internal/*`: what a runner, a hosted session's pod, the per-run egress proxy and the outbound relay call, each with its own token) is guarded by the name a request arrives under ([ADR 0144](adr/0144-the-run-s-api-answers-only-where-runs-are.md)). With `TRANIBOR_INTERNAL_API_GUARD=enforce`, a request under a declared public hostname of the API (`Host`, or any `X-Forwarded-Host` entry, which the console's relay writes) gets the 404 of an unknown route before any token is read, unless the hostname is a run door (`TRANIBOR_RUN_DOOR_HOSTS`), which the chart routes to `/api/v1/internal` and nothing else; the in-cluster Service is served as before. `warn`, the default of the code and the chart, refuses nothing and logs `internal_api.would_refuse`; the shipped `staging` and `prod` presets set `enforce` (S80-03b); `enforce` is never applied to the address runs are sent to | `internal_api_guard.py`, `apps/api/tests/test_internal_api_guard.py`, `charts/tranibor/charts/api/templates/httproute.yaml`, `tests/charts/test_run_door.py` |
+| a runner pod spending a provider's webhook budget (or throttling sign-in) by writing its own `X-Forwarded-For` | the rate limit believes the `X-Forwarded-For` of every peer in `trustedProxyCidrs`, which by default is every private range, runner pods included. The run's API therefore has a listener of its own ([ADR 0319](adr/0319-the-run-s-api-has-a-listener-of-its-own.md), #1061): `TRANIBOR_INTERNAL_PORT` (chart `global.internalApiPort`, `8001`) serves `/api/v1/internal` and nothing else, answering every other path 404 before the limiter counts it, the public port refuses `/api/v1/internal`, `tranibor-runner-egress` opens the internal port and not the public one, `tranibor-api-ingress` admits runner pods to it alone, and every callback (`global.internalApiUrl`, the egress proxy, LiteLLM's, the run door's route) names it. **Not proved:** a cluster whose CNI enforces the policies (the tests render the chart and run the two listeners on real sockets); where policies are not enforced a runner still reaches the public port, as under S47-02. `internalListener.alsoOnPublicPort` (the upgrade's switch) reopens it while on; the compose installs keep one listener | `listener_split.py`, `serve.py`, `apps/api/tests/test_listener_split.py`, `tests/charts/test_internal_api_listener.py`, `tests/deploy/test_compose_keeps_one_listener.py` |
 | an MCP client administering the organisation, or an agent or token doing it in an administrator's place | the `admin_*` tools of the MCP door ([ADR 0271](adr/0271-an-administrator-administers-through-the-mcp-door-under-a-scope-of-its-own.md)) are announced only to a person's token of the scope `mcp:admin` (distinct from `mcp:write`) who is `org_admin` of the organisation, on the root door: an agent's, a machine account's, an outpost's or a project-bound token never sees them, and anyone else gets -32602 like an unknown tool, with the same words for an organisation that does not exist as for one they do not administer; each write calls the REST route's own function (same rights, validation, second-administrator gate and audit) and adds an `mcp.admin.write` row naming the client; the ADR 0231 waiver is closed for the door; a secret, an approval, removing the policy ceiling, granting or changing `org_admin` and inviting someone are refused with the console link; tests `test_mcp_admin_tools.py` |
 | an outside agent driving a workflow, or deciding in a person's place | the A2A door (ADR 0078) serves only the workflows that opted in (`a2a:`), to a token with the `a2a` scope (a `*` token is refused, and an `a2a` token is refused by the REST API); the caller acts with its person's rights, a resent message is the same work item (id derived from organisation, client and `messageId`), a waiting decision is answered `input-required` with the console's `decision_url` and a reply to a task is refused; every call is audited (`a2a.call`), rate-limited per token, counted in the daily write budget shared with the MCP door, and a message is capped (20 parts, 100,000 characters; file parts within the project's `a2a.max_file_bytes`, 10 MiB by default, each and together, in a media type the skill lists, never fetched by `uri`, stored as input artefacts before the work item exists and audited as `workitem.input_file`; the body the door reads is bounded by the organisation's largest project limit) | `a2a/door.py`, `mcp/appelant.py`, `apps/api/tests/test_a2a_inbound.py` |
 | an application acting under a person's name, or outliving its purpose | a machine account (ADR 0131) belongs to one project and is a `kind: machine` principal, which every gate asking for a person refuses; its tokens open the A2A door only, are bound to the project and expire within 365 days; it has no group, so no approval rule can name it, and the door takes no decision; the OAuth path refuses it; removing it ends its tokens at once | what the application does with a token it holds: a stolen token acts within the project's opted-in workflows until it is revoked or expires |
@@ -140,7 +142,7 @@ or another organisation.
 
 ## What is *not* a wall, and is said so
 
-- **The origin guard is a browser's wall only.** A request without `Origin` and `Sec-Fetch-Site` (a CLI) passes, and bearer tokens are not cookie-bound.
+- **The origin guard is a browser's wall only.** A request without `Origin` and `Sec-Fetch-Site` (a CLI) passes, and bearer tokens are not cookie-bound. A link to a `GET` followed from another site carries the cookie, as links do; so does what Chromium fetches for the speculation rules of a *sibling* site, which it announces as it does the address bar (`Sec-Fetch-Site: none`). No `GET` may change anything.
 - **The guard of the run's API is a wall only once it enforces, and only for the names the deployment
   declared.** The code's and the chart's default is `warn`; the shipped `staging` and `prod` presets
   enforce (S80-03b). Where it warns (`dev`, `local`, `single-node`, or values of one's own),
@@ -150,6 +152,13 @@ or another organisation.
   (`tranibor-api.publicHostnames`), and a proxy that rewrites `Host` without writing
   `X-Forwarded-Host` hides the public name. A run door is as public as its route: restrict it at the
   ingress ([deployment](deployment.md#the-runs-api-and-the-run-door)).
+- **The content host does not keep in what a page shows.** It separates a page written by a model from the
+  session, the console and the API; it does not stop a script that runs from sending out what the page itself
+  holds: no browser enforces a policy on WebRTC or on DNS hints today (ADR 0301, finding 5). Which pages may
+  run at all is the answer to that ([below](#a-page-a-model-wrote-and-what-it-can-do)). It also relies on the ingress
+  handing over `Host` unchanged, and on the cookies of your **other** applications: one set for all of
+  `example.com` reaches a content host under `example.com`, which another registrable domain avoids
+  ([deployment](deployment.md#the-content-host-where-a-page-written-by-a-model-runs-adr-0301)).
 - **The runner's guardrails are a net by default, a wall on request.** Claude Code's ACP
   does not send `kind`, so the nature of a request is *inferred* from the title and
   arguments, and the access card counts how many decisions were inferred. A request whose
@@ -292,6 +301,328 @@ it stays with the base's readers: its work item, runs and artefacts are read onl
 or restrict a base. A grant never crosses organisations. A source read with a service account (Confluence)
 mirrors everything that account sees, so restricting the base and granting roles is the confidentiality
 boundary, not the source's own permissions.
+
+## An artifact a person shares, and who reads it
+
+A person's artifact ([ADR 0295](adr/0295-an-artifact-belongs-to-a-work-item-or-to-a-person-keeps-its-source-and-is-shared-by-grant.md))
+is its owner's alone until they share it; an organisation administrator reads none of it, whatever their
+role. Sharing is by grant (`artifact_grants`: a member, a group, a project or the organisation; `viewer`
+only), and a reader reads the **one published version**: its content, its exports, its digest, its date,
+its provenance and its *restricted* mark, with the owner's name. Not the discussion that wrote it, not the
+other versions nor that they exist, not who else reads it. Everyone else is answered 404 on every route, as
+for an artifact that does not exist; so is a reader on every route that decides something (the grants,
+publishing, keeping, erasing).
+
+One function decides, at every request and before any cached export is looked at
+(`artifact_access.readable`): the caller is the owner, or a **person** (never a machine account), a member
+of the artifact's organisation now, named by a grant now, of an artifact that has a published version
+which the organisation's setting still lets be shared, and whose owner is still a member of that
+organisation. Nothing is cached between the grant and the read: a removed grant, a member who left, an
+erased artifact, a deleted group and a setting turned down all answer 404 at the next request.
+
+On PostgreSQL the database enforces part of this under forced row-level security, whatever the application
+does (`apps/api/tests/test_person_artifacts_sharing_postgres.py`, in plain SQL):
+
+| What | Enforced by the database | Enforced by the application only |
+|---|---|---|
+| A head (`artifact_heads`) | Selected by its owner, the platform scope, and a session that reads one of its grants while a version is published; written by its owner and the platform scope only | Which columns a reader is answered: the reader's view is built from named fields, and never holds `origin`, `kept_at` or the title and layout a later, unpublished version gave the head, which the row carries: a reader is answered `published_title` and `published_layout` |
+| A revision of a head (`artifacts`) | A reader's session selects the row whose `version` is the head's `published_version`, and no other; written by the head's owner only | — |
+| A grant (`artifact_grants`) | Selected by the head's owner and by a session whose stated subjects name it: a reader never selects the grants that name someone else. Written by the owner, on a head they own: nobody grants themselves a head | Who may be named (a member, a group of the organisation, a project the owner reads, never a personal space, at most 100) |
+| A first-read mark (`artifact_reads`) | Its reader's own row, written only for a version the session reads as the published one | — |
+| A schedule (`artifact_schedules`, S97-11) | Selected and written by the artifact's owner and the platform scope only (a restrictive policy as `task_subscriptions`'s; no PostgreSQL test reads it yet) | Each window runs as the owner with their rights at that moment, and stops when they left the organisation or the assistant's audience, or no longer read an input; what it makes is the owner's alone until they publish it (ADR 0295 §9) |
+| Who the caller is | — | The session's organisations, its user and, for a reader, the subjects it holds (`app.current_subjects`) are stated by the API, as `app.current_user` is: the database trusts them. A grant's subject is qualified by its organisation's id, so a subject held in one organisation opens nothing in another |
+| The organisation's setting (`artifacts.sharing`) | — | Read on every share, every publish and every read. No choice made reads as `all`; a stored value that is not one of the three, and an organisation that cannot be read, read as `off` |
+| A person, a member now | — | A machine account and a person who left hold no subject; an artifact whose owner left has no reader |
+
+The MCP door (`list_my_artifacts` and `read_my_artifact`; S95-09) is one more caller of the same
+functions, not a second rule: its session states the person the token belongs to, as a console request's
+does, and the reader's doors state their subjects. It answers every caller who may not read an artifact
+with the words it answers for an id that does not exist, hands a reader the published version and the
+labels of its sources (not their references), and writes nothing. It serves them on the root door only, to a
+token that is not bound to a project. Two risks are its own:
+
+- **one person's text reaches another person's agent.** The content, the title, the owner's name and the
+  labels are data inside a fence whose tags carry 64 random bits drawn for that answer
+  (`mcp/fence.py`, which a work item's `read_artifact` uses too): no text written before the answer can
+  close it. The fence says where the text ends; it does not stop a model from following what is inside;
+- **an agent would gain its person's documents unasked.** An external agent (ADR 0033) has the two tools
+  only when its version names each in full: a pattern, or a version that names no tool of the door, does
+  not give them (`Tool.named_only`). A person's own token has them with `mcp:read`, the tokens minted before
+  they existed included: it is that person's own reading.
+
+A session that states no subject, which is every request but a reader's read, selects no head, no revision
+and no grant of another person. SQLite, used by a personal installation and by the first run of the suites,
+has no row-level security: there the application's check is the only one, as for every other table.
+
+What sharing discloses, and to whom. A reader is given what the published version **says**, whatever their
+own rights at the sources it was made from: that is what the second confirmation of a restricted version
+says to the owner, and what `not_restricted` and `off` exist to forbid. A reader is also given the
+version's **provenance**: the labels and the references of its sources (a knowledge base's and a
+document's id, a connector's and an operation's name, a file's id, a web host). A reference is an
+identifier, not a capability: it opens nothing the reader could not already open, but it tells them that
+the source exists and what it is called. The notice a person receives holds a fixed sentence and a link,
+never the title, the owner or the content, on whatever channel it leaves by. Every share, unshare,
+publish, keep and erasure, and a reader's first read of each version, leaves one audit row that names the
+artifact and no content. An administrator therefore reads neither the artifact nor its grants through any
+route, but the audit log names them: a row `artifact.share` holds the artifact's id and its name (the
+short one its discussion uses), the subject and the version, so **an administrator who reads the audit log
+knows who shares what with whom**, not what it says.
+
+What ends takes its grants with it, each leaving its `artifact.unshare` row with a `reason`. An owner
+removed from the organisation, by an administrator or by a sign-in whose identity provider no longer maps
+it, could unshare nothing, and nobody else could: their artifacts there stop being shared
+(`owner_removed`) and stay, read by nobody, until the erasure of the person's data (a copy of a ticket's
+output, whose original the ticket keeps, for thirty days). A person removed is
+named by no grant any more (`member_removed`): added back, they do not find what was shared with them. A
+group deleted, or renamed by the identity provider that pushes it, leaves its name without a grant
+(`group_removed`), so a group that takes the name later inherits nothing. An edition that ends a
+membership or a group on a path of its own calls `artifact_grants.forget_member` or `forget_group`; for a
+membership, the read refuses even if it does not. Whatever changes an artifact locks its head first, all of
+those it changes at once and by their id, then its grants and revisions, then the discussion
+(`person_artifacts.lock_heads`); whatever touches the copies of a ticket's outputs locks the ticket before any
+of it (`work_item_access.hold_for_a_copy`, `hold_for_erasure`).
+
+How it is erased (ADR 0295 §12). The erasure by user and the erasure by subject of an assistant reach the
+artifacts its discussions wrote, kept and shared included; [plugins.md](plugins.md#data-protection) says what
+each takes. The files' bytes go before any row, and a store that refuses one fails the erasure with no row
+deleted, so no object is left that nothing names. The person's own session erases their heads; the grants and
+marks that name them on other people's artifacts, the erasure by subject and the erasure asked by someone
+removed from the organisation run at the platform scope, once the right to ask is established, and every
+statement names the installation, or the organisation for the copies of tickets' outputs, which belong to no
+installation. The grants that name the erased person leave their `artifact.unshare` row
+(`reader_erased`). An auditor who erases a subject is told how many revisions went, never what
+they said. An artifact that keeps its earlier revisions loses its title and its layout, its readers' too,
+since a write made after the read may have named the subject there; it is called by its name, which its first
+version gave it. That erasure's own `artifact.erase` rows hold the artifact's id and no name. The audit rows
+written before it stay as they are, since nothing rewrites the log: `artifact.write`, `artifact.edit`,
+`artifact.keep`, `artifact.unkeep`, `artifact.share`, `artifact.unshare`, `artifact.publish`, and the
+`artifact.erase` of any other erasure, keep the artifact's name until the audit log's own retention. A name
+is a title in lower-case letters and dashes, so it may hold the subject's. A deletion of a discussion reads
+whether an artifact is kept and holds it in one statement: one kept or shared at that moment stays. What the
+platform does not reach: an earlier version a versioned bucket keeps, a backup taken
+before, and what a reader downloaded. Nothing deletes a row of `users` or of `organizations`
+(`tests/architecture/test_nothing_deletes_a_person_or_an_organisation.py`): its cascade would leave the bytes.
+
+### An output of a ticket, shared outside its project
+
+A person who reads a ticket may share one of its outputs with people who do not (ADR 0295 §14). What is shared
+is a **copy the sharer owns**, at the version they chose: an artifact of theirs like any other, under
+everything above. The ticket's own artifact keeps its project's rights, and no right on the ticket is given.
+
+| Question | Answer |
+|---|---|
+| Who may share, and publish a later version | A person (a machine account is refused, 403 `not_a_person`) with a role in the organisation (403 `organisation_role_required`) who reads the ticket **at that request**, by the function that serves the ticket's artifacts: the project's rights, then the mark of a restricted base (ADR 0114). Anyone else gets that route's 404 or 403, which says nothing of the copies |
+| What a reader learns of the origin | That it is an output of a ticket, and the output's name, which its author chose. Not the ticket's id, key, title or project, and not the run or the agent that wrote it |
+| What the owner learns of other sharers | Nothing: the ticket's list says only what the caller shares |
+| The ticket becomes restricted after the share | Its readers get 404 at the next request, until the owner confirms the version again, which publishes it as restricted. An owner the mark closes the ticket to cannot confirm: their readers read nothing. Another base added to a mark that was already confirmed asks nothing again |
+| The owner no longer reads the ticket | The published version stays shared, and the owner may withdraw or erase it. Nothing more is shared or published from it (403 `source_not_readable`), and the owner is no longer told which ticket it was. **The owner keeps what they copied**: revoking a right on a project does not reach a copy made while it was held, as it does not reach a file downloaded then |
+| The owner asks an assistant to erase everything about them | Every copy they hold in the organisation goes, bytes first, **whichever assistant is asked**: a copy belongs to none. Its readers get 404, and the grants and first-read marks that name the owner on other people's copies go too. The answer counts the copies apart (`artifact_copies`) |
+| The owner leaves the organisation | The copies stop being shared at once. The owner may still erase them through any assistant of the organisation; the retention erases them in any case thirty days later (`artifact_heads.owner_left_at`), since an organisation with no assistant would otherwise keep a copy nobody can delete. Back within the thirty days, the owner finds them, shared with nobody, and shares again. The ticket keeps the original |
+| A subject is erased from an assistant | The copies of the outputs of the task runs that read about the subject go, whoever holds them, before those outputs; the audit rows name no output |
+| The ticket or its project is deleted, or its artifacts erased | The copies go: by foreign key in the database, and through `person_artifacts.erase_copies`, bytes first, on the erasures the platform performs. A share and an erasure of the same ticket happen one after the other, so that a share made at that instant leaves no copy. A row deleted directly in the database leaves the copy's bytes in the object store, unnamed and unreadable through the API |
+
+The database enforces what it enforces for every artifact a person holds. The mark of the ticket, and the right to
+share from it, are **the application's alone**: a session that states a reader's subjects in plain SQL still
+selects the published copy of a ticket marked since. Each share and publication names the ticket in its audit
+row.
+
+### An output a workflow publishes by itself
+
+A workflow may declare that an output is published to an audience when its step is accepted (`publish:` on a
+transition, ADR 0295 §14). It is the share above, **made in a person's name** and refused wherever theirs would be:
+
+| Question | Answer |
+|---|---|
+| Who is acting | The owner of the copy the workflow already publishes through, else the ticket's responsible person once they **accepted** it, else the person who started the ticket; each only while they hold a role in the organisation and read the ticket **at that step**. Otherwise nobody, and nothing is published. Never a machine account, the workflow's author or the platform |
+| To whom | The workflow's project, a group, or the organisation: the contract has no word for a person, nor for anyone outside. A workflow that names a group or the organisation is refused (422 `publish.*`) when whoever saves it could not share with them by hand; a machine account and a template name the project alone. The audience, the group and `artifacts.sharing` are asked again at every step, for the person acted for |
+| Which version | The one that was accepted, recorded with the run or with the person's decision, whatever is written before the publication runs or is tried again. Once it is gone or restricted, none is published in its place. A version the owner published by hand is given to no other audience |
+| Restricted content | Never published: confirming it is a person's, by hand |
+| The owner took it back | A subject they stopped sharing with, or a copy they unshared altogether or erased, alone or with all their data in an assistant, stays so until they share again by hand, however the workflow spells the group (`output_publications`, one row per ticket, output and owner, which only its owner's session and the platform's select; an erasure leaves that row, which holds no content). No other person is made to share it instead while they qualify |
+| What tells | `artifact.share` and `artifact.publish` in the audit log, with no actor and, in their detail, the workflow, its version, the transition and whom it acted for; the event `tranibor.workitem.output_published`, or `output_not_published` with the reason, which the ticket's timeline writes as a sentence |
+
+**Whoever may write a project's workflow may therefore publish its tickets' outputs in the name of those who accept or
+start them**, to audiences the writer and that person could both share with. Each person finds what was published for
+them on their Artifacts page. The orchestrator's worker copies a published file, so the chart's embedded object store
+admits the orchestrator's pods beside the API's. A person who reads the copy because its owner shared it by hand reads the versions the
+workflow publishes after it too: a head has one published version.
+
+## A page a model wrote, and what it can do
+
+Ask and the steps of a workflow write pages (`html`) and diagrams (`mermaid`)
+([ADR 0301](adr/0301-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md)). Their script is
+hostile until proven otherwise: a model that read a hostile document writes what that document asked for.
+
+**What is guaranteed**, and played in Chromium, Firefox and WebKit by `apps/web/e2e-pages/hostile-page.spec.ts`,
+which counts what other servers received and first checks that they hear the same script when nothing holds it:
+
+- it reads no cookie, no storage, no clipboard and nothing of the console's page, and opens no window, dialog,
+  download, camera or notification; once the person pressed in it, still no window, full screen or clipboard;
+- none of the requests its policy governs reaches another server, the console or the API;
+- it navigates nowhere but to the content host, and sends the console to no address of its choice;
+- its address opens nothing in a browser's tab, nor in another site's frame;
+- a diagram is text: its labels hold no HTML and its drawing no link, whatever its own text asks for.
+
+**The keyboard.** A page can ask for the focus in a loop, and the browsers give it: what the person types next, in Ask's
+box beside it, would go to the page. So the console takes the focus back (`apps/web/src/lib/kept-focus.ts`). A page has
+the keyboard after the person pressed **Use the page** or entered it with the Tab key, and no longer once they went back
+to the console; one that takes it three times is stopped, and the console says so. This is a correction after the
+fact, ten times a second at the latest, not a wall: **a letter typed while the page takes the focus may reach it.** The
+suite types 38 characters in Ask's box in four situations and loses none in three. After a press in a page that keeps
+its process busy, some runs lost one letter in Chromium and in WebKit; none did in Firefox. With a screen reader, press
+**Use the page** before reading the page's content.
+
+**What is not guaranteed, and cannot be.** A page that runs can send out what it shows. No
+browser asks a policy before an `RTCPeerConnection`, nor before the hints that open a connection in advance (Chromium,
+WebKit) or resolve a name (the same two; Firefox obeys the content host's `X-DNS-Prefetch-Control: off`), nor, in
+Chromium, before `<link rel="prerender">`: the job records what got out, it does not claim it stopped. Sent to the API, that last hint carries the reader's cookie, and the API refuses it, from a page as from any
+other site (issue #3139). A page also shows what it likes inside its frame, a false
+figure or a false sign-in form included: the console writes the producer, the provenance and a warning around the
+frame, and no form in it can post. And four things a page that runs can do to its reader:
+
+- **send the console back in its history** (Firefox, WebKit): the frame's history is the tab's. Ask's box keeps what was
+  typed and not sent for the tab, and gives it back; another form of the console does not;
+- **write the clipboard once the person pressed in it** (the three engines): no policy covers the old `copy` command.
+  Read what you paste. In Firefox it can also make the browser show its own **Paste** button, which gives the page the
+  clipboard if the person presses it;
+- **freeze the console with an endless loop** (Firefox, WebKit), until the browser offers to stop it or the tab is
+  closed;
+- **be opened again by a client that is not a browser**, for five minutes: a browser writes `Sec-Fetch-Dest` itself, a
+  script forges it. Whoever holds the address can read that one version while the person's session lives and their right
+  holds. The address says nothing by itself: the token is sealed.
+
+**So what decides is which pages run** (`services/artifact_pages.py`), since a page opens a way out that the discussion did
+not have: the web tools read only an address a search returned, and an organisation may have closed them. The
+organisation's setting `artifacts.pages` says how far, and is read again each time an address is opened:
+
+| Value | What runs |
+| :-- | :-- |
+| `off`, or a value that is not understood | nothing: a page is a download, a diagram is text |
+| `not_sourced`, the default | a page whose recorded provenance names no outside source: no connector, knowledge base, web, platform read, ticket, run or file. The person's words and the model only |
+| `all` | pages made from such sources as well, what a workflow's step wrote included. **Such a page can send out what it shows** |
+
+Whatever the value, these never run: a restricted version, or one written from a restricted source; one written in a
+discussion that read a file or something restricted; one whose provenance is missing, cut short or not understood, which
+includes every version written before provenance was recorded; an output of a restricted ticket, or of a ticket that
+holds a file handed to it or was fanned out from one that does, since a step may have written that file back; a page over
+2 MiB. A person's copy of a ticket's output runs only where that output would: the ticket is asked as it is when the page
+is opened. In a person's own space, the retention that erases a handed file leaves nothing that says it was there: a
+page written from it and not yet erased itself may run from then on, under `all`.
+
+The rule reads what was recorded as a source. It does not see the assistant's own instructions, nor what it remembers of
+the person; and what a step wrote, read in a discussion from a ticket that holds a handed file, counts there as a source
+and not as a file: under `all`, a page made from it runs.
+
+| When | What is asked |
+| :-- | :-- |
+| The console asks for an address (`POST /artifacts/{id}/versions/{n}/page`, `POST /work-items/{id}/artifacts/{ref}/page`) | the caller is a person signed in to the console with a browser session (not an API token, an embedded page or a run), reads that version today, and the rule above holds; the stored bytes are those of the recorded digest |
+| The browser opens it (`/s/…`, `/p/…`) | the request is a frame's; the token is the platform's, unexpired and of this purpose; the browser session still lives and the person still reads that version (a grant removed, another version published, a member who left, a role withdrawn); the digest is the one sealed in it; the organisation's setting and the rule above still hold; for `/p/`, the bytes match the digest again |
+
+Each refusal of the first row has a code (`no_content_origin`, `pages_off`, `restricted`, `tainted`,
+`provenance_unknown`, `handed_file`, `sourced`, `too_large`, `too_many`, `no_browser_session`, `altered`, `not_a_page`)
+and the console a sentence for it; for `sourced` and `pages_off` it shows an administrator where the choice is. A
+browser session is issued at most 30 addresses a minute and its addresses are opened at most 120 times a minute, on
+each replica of the API. Every refusal of the second row is the same 404: an address tells nothing about why it is closed.
+
+A page already open keeps running until the person closes it: ending a session, removing a grant or turning the
+setting off closes the address, not the document a browser already holds.
+
+The only scripts a page may load are those the platform ships (`content/libs/`): Chart.js, Mermaid and the page kit
+(React and `htm` in one script, `kit-<version>.js`; ADR 0309 §4), in the versions of `manifest.json`, whose digests
+are checked at start-up. An old version stays served after an upgrade, since the pages written with it name it. The
+only fonts it may load are Geist and Geist Mono from the same place (`font-src data: <content origin>/libs/`): a
+font holds no script and reaches nothing. The design system's stylesheet and the organisation's theme, as `--g-*`
+variables (`--theme-*` stays as their alias), are written by the content host after the page's doctype in what it
+serves, never in what is kept: a version's bytes and digest do not change, and a page still links no stylesheet
+(`style-src 'unsafe-inline'`). The kit, the fonts and the stylesheet are made from the console's own dependencies by
+`pnpm page:kit` (`apps/web/scripts/page-kit.mts`); a test fails when the committed files differ from what it makes.
+
+## A report's page, drawn by the platform (S97-06)
+
+A `report` is JSON a model wrote: typed blocks over named datasets ([ADR 0309](adr/0309-an-artifact-is-made-at-four-levels-dressed-by-the-design-system-and-checked-before-it-is-delivered.md)
+§2). Its page is the platform's, and **it runs whatever the report was made from** (§3): `artifacts.pages`, the
+provenance, the taint and a handed file decide nothing for it, and whoever may read the version may open it (ADR 0295
+§8 decides who that is). That is safe only if nothing the model wrote can act. This section is the security review
+point 3 waits for: the author's, then **an independent review of 2026-12-18** (below), whose findings are fixed in the
+same pull request, and the owner's go.
+
+**What an attacker controls.** Every field of the report: its title, every heading, text, callout, label, column
+name, unit, series and figure label, every block's choices, and every value of every dataset, numbers included,
+whether a model wrote them or read them in a hostile document. The attacker wants a script to run in the page, the
+page to reach anything but the content host's `/libs/`, the reader to be sent somewhere, the console to be read, or the
+API to spend what it does not have.
+
+**What the content host serves** (`content/report.py`). The report is resolved by `tranibor_core.report.resolve_report`
+(the S97-05 checker first), and the page holds three things, all the platform's: the resolved figures as JSON in
+`<script type="application/json" id="report-data">`, with `<`, `>` and `&` escaped so no HTML parser ends that element;
+the title, HTML-escaped; and `<script src="/libs/report-<version>.js">`. Each value carries its exact decimal and the
+text a person reads, written once by the API: the renderer computes where to draw, never a figure.
+
+**The walls, and what proves each.**
+
+| Wall | Proved by |
+| :-- | :-- |
+| The policy runs one script, the renderer's file by name: `script-src <content origin>/libs/report-1.0.0.js`, no `'unsafe-inline'`, no `'unsafe-eval'`; `img-src`, `media-src`, `connect-src`, `frame-src`, `worker-src`, `object-src`, `form-action` and `base-uri` are `'none'`; fonts only from `/libs/`; `require-trusted-types-for 'script'; trusted-types 'none'` (Chromium refuses any HTML sink outright); `sandbox allow-scripts`, so the page's origin is opaque and holds no storage; the frame ancestors are the content host and the console | `test_content_host.py::test_a_reports_policy_runs_its_renderer_and_nothing_else` (the exact policy, and a renderer name that would widen it is refused); `test_report_page.py` (each corpus page served under it, with two scripts and no third) |
+| No script of the report: the data is inert JSON, never markup | `test_report_page.py::test_a_hostile_text_stays_data_in_the_page`, `::test_inert_json_has_no_character_that_ends_its_element`; the browsers count two scripts |
+| Text is text: the renderer writes every string with `textContent` or a text node; it creates elements and sets attributes only by names written in its source (an SVG attribute is one of a closed type), so no `on*` handler, `href`, `src` or `style` attribute comes from the data; a tone or a chart kind it does not know is ignored, never written | `apps/web/tests/page-report.test.ts` ("text is text": a label `</script><img src=x onerror=…>`, a cell holding HTML, a title with `javascript:`, in every block, and no element made of them); a mutation that writes through `innerHTML` turns two of its tests red |
+| Markdown is a tiny subset parsed into elements: paragraphs, lists, bold, italic, code. A link, an image or HTML stays text | `page-report.test.ts` ("knows a tiny Markdown") |
+| No `eval`, no `Function`, no timer given a string, no network, no storage, no link, no image, no HTML sink in the renderer's source or in the built file | `page-report.test.ts` ("its source"); `page-kit-drift.test.ts` (the built file, unminified so it can be read); `test_content_host.py::test_a_renderer_once_served_is_served_with_the_same_bytes_and_calls_no_sink` |
+| The renderer is pinned: built by `pnpm page:kit`, committed, listed with its digest in `manifest.json` (checked at start-up); a served version's bytes are pinned in a test and the build refuses to rewrite them; an older version stays served | `test_content_host.py::test_a_renderer_once_served_…` (the sha-256 of `report-1.0.0.js`), `page-kit-drift.test.ts` |
+| In the three engines: the figures are the resolved ones, one SVG mark per value, the total row, light and dark, no violation of the policy reported, and every attack shown as text with nothing run (no handler, no `window.pwned`) | `apps/web/e2e-pages/report-page.spec.ts`, played in Chromium locally and in Firefox and WebKit in `mcr.microsoft.com/playwright:v1.65.2-noble` |
+| A report that cannot be drawn gets no address, and its sentences say why (`invalid_report`); one that stops resolving opens the content host's one refusal | `test_report_page.py` (`…fails_its_check…`, `…no_longer_resolves…`); `apps/web/tests/page-frame.test.tsx` |
+
+**What the review found, and fixed in the same pull request.**
+
+- **The API could be made to compute without bound.** The schema bounds each part of a report, not what they multiply
+  to: eight datasets of 500 rows united, tabled by four blocks of 64 columns, are 18 kB that resolved to 30 MB of page
+  in 43 seconds, on the API's event loop; the schema's own maxima multiply to hundreds of millions of values. A report
+  is now weighed before it is resolved (every row each block reads, every cell of every dataset) and refused above
+  250,000 values with a sentence that says so; the corpus weighs a few hundred. The independent review below found
+  that this weight still bounded neither the bytes nor the time: see its findings 1 and 2 for what it counts now.
+- **A value no page writes was a server error.** Python's reader accepts `NaN` and `Infinity`, reads `1e400` as
+  infinite, and a 39-digit number broke the formatting: each is now the report's refusal (`not JSON`, `more than 24
+  digits`), and a tiny value is written as its exponent rather than as hundreds of zeros.
+
+**What is not guaranteed.**
+
+- **A report says what its author wrote.** Its figures are the platform's, computed from its datasets; its prose is not:
+  a text block may state a number no dataset holds, or a sentence that misleads. The console writes the producer and
+  the provenance around the frame, and nothing in the page can link, post or navigate.
+- **A dataset's values are shown to whoever may read the version.** That is point 3's choice: a report made from a
+  restricted base runs, for those who may read it. What decides is who may read it, as for any artifact.
+- **Trusted Types are a second wall in Chromium only**; in Firefox and WebKit the first wall (no sink in the
+  renderer, checked in its source) is the one. Chromium reports the `webrtc 'block'` directive as unknown, and the
+  renderer opens no connection anyway: no script of the report runs to open one.
+- **The renderer itself is trusted.** A flaw in it is a flaw in every report: that is why it is unminified, pinned and
+  scanned, and why a change of it is a new version, never the same file rewritten.
+- **The bounds are a machine's**: 250,000 values, 1,000,000 operations, 8 MiB of page, two threads. They are measured
+  on one workstation; a slower replica takes longer for the same report, and it is the operations, not seconds,
+  that are counted.
+
+**The independent review of 2026-12-18.** A reviewer who did not write the page read the renderer's built file, the
+content host and the core, and played repros against them (a 2 MB report generator, a jsdom render, a fuzzer of the
+renderer's `ticks()`, an event-loop probe). Each finding, its fix and the test that fails without it (measured on the
+same workstation, before and after):
+
+| # | Finding | Fix | Test | Before → after |
+| :-- | :-- | :-- | :-- | :-- |
+| 1 | **Blocking. The page's size had no bound.** The weight counted values, not bytes, and a text cell had no length: one cell of 200,000 characters, united eight times and tabled by many `columns` blocks, is a 213 KB report of weight 1,929 that made a 384 MB page and a 769 MB peak. Chart categories and timeline texts did the same. | A text cell is at most 1,000 characters (`report.schema.json` and `Cell`, a `contract(schemas)` commit); the weight counts the bytes of text each block writes from its dataset, one value for 8 bytes; a page is refused past 8 MiB, counted on its data before it is serialised (`content.report.page_bytes`). | `test_report_contract.py::test_a_text_cell_is_at_most_a_thousand_characters_for_both`, `packages/core/tests/test_report.py::test_the_text_a_block_writes_is_weighed`, `test_report_page.py::test_a_page_over_its_bound_in_mib_is_refused_before_it_is_written` | 384 MB page, 769 MB peak, 1.85 s → refused by the schema; with cells of 1,000 characters, the same shape of three blocks is a 1.98 MB page (5 MB peak, 0.10 s) and of five is refused, weight 403,209, in 0.01 s |
+| 2 | **Blocking. The weight did not bound the time.** An 86 KB report of weight 235,000 took 183 s (a measure of 71 `sum(a)`, 5 bar charts of 8 series ordered `value_desc` over 5,000 groups); a 23 KB report of weight 238,501 took 44 s (32 computed columns of 500-character expressions over a union of eight). `measure_value` reparsed its expression at every call, `ordered()` computed a group's first value three times, and the weight ignored expressions. | The bound moved into `tranibor_core.report` (`bound.py`), so the page and the Office exports (`documents.report.export_report`) are bounded alike: a computed column weighs rows × the nodes of its expression, a measure rows × its nodes and aggregate calls, with the ordering by value; a file's rows are weighed once read; a budget of 1,000,000 operations (a node evaluated, a row an aggregate reads) stops a resolution whatever its weight said; `parse` is cached; a group's first value is computed once. The page is made in its own executor of two threads (`artifact_pages._REPORTS`), kept by revision digest and renderer (64 entries, 64 MiB), made when the page is asked and never for its shell, and the one made when the address was asked is the one served. | `test_report.py::test_a_measure_s_aggregates_and_its_charts_are_weighed_and_refused_before_anything_is_computed`, `::test_a_computed_column_is_weighed_by_the_nodes_of_its_expression_on_every_row`, `::test_a_report_under_its_weight_that_computes_too_much_is_stopped_by_the_operation_budget`, `::test_a_group_s_first_value_is_computed_once_and_an_expression_parsed_once`; `test_report_export.py::test_a_report_that_would_compute_too_much_is_refused_before_it_is_computed_and_no_file_written`, `::test_the_child_process_refuses_…`, `::test_a_file_s_rows_are_weighed_once_read`; `test_report_page.py::test_a_report_s_page_is_made_once_in_its_own_threads_and_only_when_the_page_is_asked`, `::test_a_refusal_is_kept_too_and_says_the_same` | 183 s (the reviewer's measure, not played again) → refused in 0.01 s (weight 63,724,932); 44 s (47 s here) → refused in 0.01 s (weight 114,056,101); with the weight lifted, the budget stops 2.4 million operations in 0.8 s; 5,000 rows of ten columns, tabled and charted, still draw (weight 129,688, 0.4 s, 1.9 MB) |
+| 3 | **Should fix. A title of `@DATA@` copied the data into the page.** The escaped title went in first, then `replace("@DATA@", …)` replaced the marks in `<title>` too. | The page is written in one pass, by concatenation. | `test_report_page.py::test_a_title_of_marks_is_written_once_and_the_data_once` | 102 KB → 3.46 MB; now 102 KB |
+| 4 | **Should fix. Hostile numbers were still a 500 at the address.** `OverflowError` in `cell_problem` for an integer `1e400`; `InvalidOperation` on summing ±1e400, on `a - a` and `a * 0` with 1e400, and on `round(a, 6)` with 1e23; `decimal.Overflow` on chained products; `RecursionError` on a JSON array 10,000 deep. | `cell_problem` refuses a number that is not finite or of more than 24 digits before its decimal point, before reading it as an integer, and so does the check of a parameter; `round` runs with 60 digits; `resolve_report` and `read_report` turn any `ArithmeticError` and `RecursionError` into the report's refusal. | `test_report.py::test_a_hostile_number_is_refused_with_a_sentence` (eight cases), `::test_a_parameter_that_is_not_a_bounded_number_is_refused`, `::test_round_has_the_digits_of_the_largest_cell`; `test_report_page.py::test_a_hostile_number_or_nesting_is_a_422_and_never_a_500` | each an error of the server → each a 422 `invalid_report` with a sentence; `round(a, 6)` on 1e23 resolves |
+| 5 | **Note. The `invalid_report` detail was unbounded**: `_check_rows` quoted a whole cell. | A refusal quotes at most 80 characters of a value (`check.echoed`). | `test_report.py::test_a_refusal_quotes_at_most_eighty_characters_of_a_cell` | a 1,000-character cell quoted whole → cut at 80 |
+| 6 | **Note. An A2A file part of media type `application/vnd.tranibor.report+json` became a report.** | Dropped: ADR 0309 §3 makes a report a run's declared output or a person's revision, never a stranger's file; such a file takes its extension's type (`a2a/door.py`, `_NEVER_SENT`). | `test_a2a_inbound.py::test_a_file_sent_as_a_report_is_a_file_never_a_report` | `report` → `json` (or `file` without an extension) |
+| 7 | **Note. `artifacts.pages: off` no longer stops a report's frame**, as documented, but the organisation's card did not say it. | The "Web pages and diagrams" card says that a report opens whatever is chosen there, in English and French. | `apps/web/tests/org-artifacts-pages.test.tsx` ("says that a report opens whatever is chosen") | — |
+
+**The walls it tested that held.** The data is inert JSON (`<`, `>` and `&` escaped, a `script` of type
+`application/json`); a jsdom render of a hostile report, every field an attack, made 454 elements, every tag one the
+renderer's source names, no `on*`, `href` or `style` attribute from the data, no `img`, `a`, `iframe` or `form`, and
+nothing ran after every button and filter was used (played again on this tree: the same 454 elements); the enums
+(tone, chart kind, layout, format) are closed in the schema and ignored when unknown by the renderer; the renderer's
+and the grammar's regular expressions are linear; `ticks()` fuzzed on two million pairs from 5e-324 to 1e24 never
+ran away (at most 8 ticks); the policy is the one above, word for word; the grammar's caps (500 characters, 32 levels
+of nesting, an aggregate only in a measure, no constant in a measure) hold; who opens a report is decided by the door
+of every read (ADR 0295 §8) and the address is the person's, the session's and the revision's; and the decimal
+formatting writes the value `resolve_report` computed, rounded half up, never a float's.
 
 ## Agents written in code
 
@@ -613,8 +944,9 @@ project's memory is not sent to a remote agent.
 A work item records who started it, `<kind>:<subject>`, written once by the door it came through and
 never by an agent ([ADR 0077](adr/0077-delegated-identity-between-steps.md) §2): `person:<email>`
 (console, REST, API token), `mcp:<email>`, `a2a:<client>`, `schedule:<name>`, `work_item:<key>` (a
-fan-out child), `tracker:<kind>`, `finding:<id>`, `eval`, `demo`, `trial:<email>`, `subscriber:<email>`
-(a person's standing task or rule, run while they were away: it acts for that person only under the
+fan-out child, or a work item an action of another project filed; only the child, which records its
+parent, acts for that parent's initiator), `tracker:<kind>`, `finding:<id>`, `eval`, `demo`,
+`trial:<email>`, `subscriber:<email>` (a person's standing task or rule, run while they were away: it acts for that person only under the
 task's valid standing delegation,
 [ADR 0273](adr/0273-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §12), or
 `system`. At stage start the orchestrator copies it onto the run and records `inputs_from`: the runs
@@ -1034,6 +1366,7 @@ proves it was done.
 | Discussions and messages | The text of the person's questions and the answers | **90 days by default** for the house assistant, shown to the person in `/ask`; the person may delete a discussion at any time |
 | Discussion files ([ADR 0237](adr/0237-a-file-dropped-into-a-discussion-is-that-discussions-private-source.md)) | The file's text, chunks and embeddings in a private `personal` base; one audit row per file (name, size, never content) | **Private to the person and invisible to administrators** (404); erased with the discussion and by the retention; 10 MiB each, 20 per discussion |
 | Knowledge read as the person ([ADR 0238](adr/0238-the-house-assistant-reads-what-its-person-may-read-and-the-web-when-allowed.md)) | Reads journal as above | Limit: permissions are per base, not per document; bases must be configured per audience before enabling; administrators see each base's audience on "What Ask can read", whether Ask searches it (an Ask that does not read the bases is named there, with a link to its installation's readiness), and may hide a base from Ask |
+| Artifacts a person shares ([ADR 0295](adr/0295-an-artifact-belongs-to-a-work-item-or-to-a-person-keeps-its-source-and-is-shared-by-grant.md) §7 to §11) | Who shared which artifact with whom, which version is published, and each reader's first read of a version (`artifact_grants`, `artifact_reads`, the audit log); **never the content** | The grants and the read marks are erased with the artifact; a shared artifact is kept until its owner erases it; what a reader was shown is what the owner published. An administrator reads neither the artifact nor its grants, but the audit log, which they do read, names the artifact and the subject of each share: they know who an artifact is shared with, not what it says |
 | Web queries | Each query is **fingerprinted** in the ledger, not stored in clear, and shown to the person as a step; redacted queries are refused | Only when the organisation's `PolicyCeiling.web_search` allows it (born closed, off under `regulated`); withdrawn for the rest of a discussion after a restricted or file read |
 
 What the platform does not settle: the controller's legal basis, the information given to people, the
@@ -1345,8 +1678,11 @@ The runner keeps it on its side (`packages/runner/src/tranibor_runner/subscripti
 personal outpost's daemon started with `TRANIBOR_RUN_CREDENTIAL=subscription`, the provider in
 `TRANIBOR_RUN_PROVIDER` and the token in the runner's environment (`CLAUDE_CODE_OAUTH_TOKEN`):
 
-- **Only at an outpost.** Without `TRANIBOR_RUN_PLACE=outpost:<id>` the run stops before anything of it starts,
-  with exit code 75 (`SUBSCRIPTION_OFF_RUNNER`) and `run.failed` at the phase `credential`.
+- **Only at an outpost, or on the platform when lent to it.** Without `TRANIBOR_RUN_PLACE=outpost:<id>`, or
+  `platform` (exactly), which the platform's executor says for a run whose work owner lent their subscription
+  ([ADR 0297](adr/0297-a-person-may-lend-their-own-subscription-to-the-platform-s-executors-for-their-own-runs.md) §7), the run stops before anything of it starts, with exit code 75
+  (`SUBSCRIPTION_OFF_RUNNER`) and `run.failed` at the phase `credential`. Everything below holds at either
+  place.
 - **No gateway.** The agent gets no model listener, and none of `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`,
   `ANTHROPIC_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `GEMINI_API_KEY` and `GOOGLE_GEMINI_BASE_URL`,
   even when the runner's own environment has them: an API key would silently outrank the subscription. A gateway
@@ -1459,6 +1795,109 @@ turn reopens that session only when the platform's history matches, and recaps i
 as numbered deltas, scrubbed of the token, with the end of the text held back until the turn ends so that no copy of
 the token is cut between two of them. Test: `packages/runner/tests/test_serve_turn.py`.
 
+### A subscription a person lends to the platform's executors ([ADR 0297](adr/0297-a-person-may-lend-their-own-subscription-to-the-platform-s-executors-for-their-own-runs.md))
+
+Off unless the operator turns it on (`TRANIBOR_LENT_SUBSCRIPTIONS`, off by default in every posture). On, a
+person may paste what `claude setup-token` printed on a machine of theirs in *My account, My AI accounts*,
+so that the runs they are the work owner of may run on the platform's executors with it. The account's side
+is S89-91: it seals the token and opens it for nothing. S89-92, the run's side, opens it: placement, the
+start of a run of that person's, the executors. What holds the token, and what does not:
+
+- **Five routes, the person's own** (`apps/api/src/tranibor_api/routers/lent_subscriptions.py`):
+  `GET /me/lent-subscriptions?org=`, `PUT`, `PATCH` and `DELETE /me/lent-subscriptions/{provider}?org=`, and
+  `POST .../{provider}/check`. While the switch is off `PUT`, `PATCH` and the check answer 404, and so do the two others for whoever has nothing sealed; a person whose
+  token was sealed while it was on sees it (`open: false`) and withdraws it, no operator needed. Lending, choosing, checking and withdrawing take a person's session (403
+  `decision_requires_session` for an API token; a machine account is never a person in a session), and lending
+  an authentication less than 15 minutes old (401 `step_up_required`). An organisation the caller is not a
+  member of is a 404, and so is a provider whose token cannot be lent (`LENT_TOKEN_SHAPES`: `anthropic` only).
+- **A whole token of that provider, and nothing else** (`is_lent_token`). A refresh token, a credentials
+  file, a provider API key, another provider's token, two tokens, and a token with a space or a line end
+  around it are a 422 that names the provider and never repeats what was sent; a body that is not the
+  contract's is a 422 that names the field, never its value.
+- **Sealed under the person's own name, by one write.** `SecretStore.put_lent_subscription` seals it in
+  `org_secrets` (the envelope encryption of [ADR 0058](adr/0058-connector-secrets-are-write-only-values.md),
+  `TRANIBOR_SECRETS_KEKS`) as `user/<user id>/subscription/<provider>`; without a secrets key it is a 409 and
+  nothing is kept. `put` goes on refusing every subscription shape under every name, that one included, so a
+  connector's secret, a member's secret or any other write still cannot hold one.
+- **Never returned, logged or audited by value.** The answers say `lent` and `updated_at`; the audit entries
+  (`subscription.lent` with the provider and the version, `subscription.withdrawn`) name the provider; the
+  request body's model leaves the value out of its representation.
+- **Never someone else's.** The routes read and write under the caller's own id: no route says who lent one,
+  and neither a teammate nor an administrator can list or withdraw another person's. The one read of the
+  value, `services.lent_subscriptions.token_for(org, user, provider)`, is for the start of a run of that
+  user's, or of a check they asked for, and answers nothing while the switch is off, for another user, for another provider and for another
+  organisation; `lent_choices` reads the store's metadata and the person's choice, never a value.
+- **Withdrawn at once.** `DELETE` removes the sealed row; a second one is a 404.
+- **Placed by its person's choice, for the work owner alone** (S89-92, S89-93, `tranibor_core.placement.decide`;
+  [ADR 0303](adr/0303-a-person-chooses-where-the-subscription-they-lent-serves.md) §2). A run that
+  stays on the platform goes on its work owner's lent subscription where that person chose it for the project
+  (`lent_accounts`, a table only its owner reads under row-level security); placement is told what that person lent
+  and chose, never the initiator's or a teammate's. Their own space is all an account serves until they choose more.
+  Where the switch is off placement reads nothing of it.
+- **In a project, only where the organisation's administrator said so, and unmasked knowingly** (ADR 0303 §3). Such a
+  run's model calls do not cross the gateway: its secrets are not masked (ADR 0084), its personal data neither masked nor blocked by the gateway
+  (`content.pii`, ADR 0257 §7), and it costs the organisation nothing: only its tokens are counted.
+  `project_subscriptions` is off by default; `unmasked_projects` leaves every project that masks on the gateway, and
+  `every_project` gives the masking up for these runs. A policy ceiling that requires either (`guardrails.secret_masking`,
+  `content.secrets: mask`, `content.pii`) keeps every run on the gateway, in personal spaces too, whatever the person and the switch say. Writing the switch
+  takes an organisation administrator (403 otherwise) and is audited.
+- **Opened by the activity that starts the run, for its executor only.** `start_run` reads the token by the
+  run's recorded work owner and puts it in `StageJobSpec.subscription_token`, a field left out of every dump
+  and print of the specification: it is in no workflow or activity payload, not in `StageInput`, not on the
+  `runs` row, not in the specification's variables. No gateway key is minted beside it. Withdrawn, or the
+  switch turned off, since the run was placed, the start is refused (`lent_subscription_withdrawn`,
+  `lent_subscriptions_off`) and the run is not moved to the organisation's gateway. A run that started and was then
+  stopped by the vendor (its limit, a token refused) is followed by one on the gateway only where its person chose that
+  (`on_stop: organisation`, ADR 0303 §4).
+- **In the run's own Secret, for that run's runner.** Each executor writes it where it writes the run token
+  (`lent-subscription` in the run's Kubernetes Secret for `k8s_job`, `tekton` and `agent_sandbox`, which seals
+  it to the pod's key; a job secret for `aca`; docker's own environment for `local_docker`) and names
+  `CLAUDE_CODE_OAUTH_TOKEN` for that run's runner container, by reference: the value is in no pod, Job,
+  PipelineRun or claim, and on no command line. A run without a lent subscription names no such variable.
+  The Secret goes with the run.
+- **What its use says of the person's plan is theirs** ([ADR 0304](adr/0304-a-subscription-run-s-tokens-and-its-plan-s-windows-come-from-the-vendor-s-cli.md)). The runner asks the
+  vendor's CLI for two of its messages and journals numbers only: the tokens by model, and each usage window's share and
+  reset. The stored journal, which the project's members read, keeps the tokens and not the
+  windows. Those are on the account, read by its owner alone, written only by
+  a run on that person's current token, and is dropped when the token is replaced or withdrawn. A run's own figures
+  can only move where that person's next runs go, and for eight days at most.
+- **A check is its person's, and opens less than a run** ([ADR 0306](adr/0306-a-person-asks-whether-the-account-they-lent-answers.md)).
+  Its pod is handed the token as a run's is, and its own run token is for `check-{id}`: the vendor's hosts, less what the
+  instance, the organisation or the person's space denies, and `POST /internal/account-checks/{id}`, which takes a
+  verdict and the plan's windows, once, while the check is the account's. No run's route answers it. The CLI gets one
+  fixed sentence and no tool; what the model said is neither posted nor logged. It is audited (`subscription.checked`).
+- **A turn in Ask is its person's, and masked by the platform** ([ADR 0307](adr/0307-ask-answers-a-person-on-the-ai-account-they-lent.md)).
+  Off until the person ticks it, and only for their own discussions. The turn's pod speaks as `turn-{conversation}-{n}`, on
+  the routes of a turn on a person's machine: its network (the vendor's hosts, less what is denied), its input, its tools,
+  its words and its result, while that turn runs. The worker reads the token for that pod alone; it is in no payload, row
+  or log. No gateway sees these calls, so the API runs the gateway's own detectors (`tranibor_core.text_guard`) on the
+  instructions, the history, the message and each tool's answer, where the project's policy masks; a lost setting masks
+  secrets. A policy that refuses personal data (`content.pii: block`) keeps the discussion on the gateway. The CLI has no
+  tool but the platform's, which answer with the person's own rights.
+- **Then the runner's own rules.** With `TRANIBOR_RUN_PLACE=platform` the runner does what it does at an
+  outpost (the bullets of the section above): no gateway variable, the token by name to the vendor's CLI and
+  to nothing else, everything it sends scrubbed by the exact value.
+
+Test: `apps/api/tests/test_lent_subscriptions.py`; its use, `apps/api/tests/test_lent_subscription_usage.py` and
+`packages/runner/tests/test_subscription_usage_journal.py`; a check, `apps/api/tests/test_lent_account_checks.py`,
+`apps/orchestrator/tests/test_account_check.py` and `packages/runner/tests/test_check_subscription.py`; a turn in Ask,
+`packages/core/tests/test_text_guard.py`, `apps/api/tests/test_ask_on_a_lent_account.py`,
+`apps/orchestrator/tests/test_lent_turn.py` and `packages/runner/tests/test_serve_turn_on_the_platform.py`; the page's card,
+`apps/web/tests/my-lent-subscription.test.tsx`; the administrator's, `apps/web/tests/org-personal-ai-accounts.test.tsx`;
+the table's row-level security, `apps/api/tests/test_rls_postgres.py`; the run's side,
+`packages/core/tests/test_placement_lent.py`, `apps/orchestrator/tests/test_lent_subscription_runs.py`,
+`packages/adapters/tests/test_lent_subscription_executors.py`,
+`packages/runner/tests/test_subscription_run.py::test_a_lent_run_runs_at_the_platform_s_executor_on_its_person_s_token`.
+
+Not covered: whoever holds `TRANIBOR_SECRETS_KEKS` and the database opens a lent token, as every sealed
+secret, and whoever reads the Secrets of the runners' namespace reads it while a run of its owner lives, as
+they read that run's token and gateway key. No run on a real cluster, and no real token, proved the path. Nothing checks that the token is of an account of the person who pasted it; whether it still
+answers is known from a check its person asks for, or from a run. A switch turned off again leaves the sealed rows in `org_secrets`, unread
+(`token_for` answers nothing) and out of their owners' reach (the routes are 404) until it is turned on again
+or an operator deletes the rows named `user/%/subscription/%`. The vendor's terms are read, not proven
+(ADR 0297, "Recorded, and not prevented"): the operator who turns the switch on has read them for their
+deployment.
+
 ## Temporal: TLS and encrypted payloads ([ADR 0183](adr/0183-temporal-over-tls-payloads-encrypted.md))
 
 Temporal's histories hold what the workflows carry: ticket text, agents' results, people's decisions, on an
@@ -1509,7 +1948,7 @@ What it does **not** protect, and is said so:
   their next task: terminate them first. Deleting an organisation deletes its key rows (cascade).
 - **Which workflows carry an organisation**: every start that knows its organisation is scoped (the
   interpreter, actions, trials, provisioning, run cancellations, hosted builds, session pods, knowledge syncs
-  and distillations, catch-up and memory loops, findings triage, the release train, child interpreters started
+  and distillations, catch-up and memory loops, findings triage, child interpreters started
   by an activity), guarded by `tests/architecture/test_workflow_starts_are_organisation_scoped.py`. A child
   started from workflow code (`FindingsTriage`'s interpreters) cannot be, and starts under the master key.
 - Workflow ids (which carry a ticket's key, never its text), search attributes, type and queue names,

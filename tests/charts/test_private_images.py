@@ -12,6 +12,7 @@ without the helper will turn this test red.
 
 from __future__ import annotations
 
+import json
 import pathlib
 import shutil
 import subprocess
@@ -127,3 +128,16 @@ def test_every_worker_hands_the_pull_secrets_to_the_runner_pods_it_creates() -> 
         assert env.get("TRANIBOR_RUNNER_IMAGE_PULL_SECRETS") == "harbor-prive,ghcr-entreprise", name
     for name, env in _worker_envs(_rendered()).items():
         assert env.get("TRANIBOR_RUNNER_IMAGE_PULL_SECRETS") == "", name
+
+
+def test_every_worker_hands_the_hosted_image_mirrors_to_the_pods_it_creates(tmp_path: pathlib.Path) -> None:
+    """A hosted agent's pod is made by the worker, not the chart: the worker gets the mirrors."""
+    values = tmp_path / "mirrors.yaml"
+    mirror = {"ghcr.io/acme": "harbor.example/ghcr-proxy/acme"}
+    values.write_text(yaml.safe_dump({"global": {"images": {"hostedImageMirrors": mirror}}}))
+    envs = _worker_envs(_rendered(_file=values))
+    assert envs, "no orchestrator worker rendered: the test no longer checks anything"
+    for name, env in envs.items():
+        assert json.loads(env["TRANIBOR_HOSTED_IMAGE_MIRRORS"]) == mirror, name
+    for name, env in _worker_envs(_rendered()).items():
+        assert "TRANIBOR_HOSTED_IMAGE_MIRRORS" not in env, name

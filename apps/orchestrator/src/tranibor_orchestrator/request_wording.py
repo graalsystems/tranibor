@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from tranibor_contracts import Transition, Workflow
+    from tranibor_contracts import Question, StageResult, Transition, Workflow
 
 
 def state_name(wf: Workflow, state: str) -> str:
@@ -49,3 +49,39 @@ def approval_payload(wf: Workflow, transition: Transition) -> dict[str, object]:
 def task_summary(wf: Workflow, transition: Transition) -> str:
     """The summary of a task with no title: the state it leads to, by its `display` name."""
     return f"Task before {state_name(wf, transition.to)}"
+
+
+def question_payload(result: StageResult) -> dict[str, object]:
+    """What a step that ended `needs_human` asks the person.
+
+    One question keeps its options beside it. Several are asked together, numbered, each with its options
+    under it: the request carried the first alone, the person answered that one, and the agent resumed
+    without the others (FON-346's asked three)."""
+    questions = result.questions
+    if len(questions) < 2:
+        payload: dict[str, object] = {
+            "question": questions[0].text if questions else result.summary,
+            "options": list(questions[0].options) if questions else [],
+        }
+        # The option the agent would pick and why, beside the options: a screen marks it and shows the
+        # reason, so the person weighs a recommendation instead of redoing the analysis.
+        if questions and questions[0].recommended is not None:
+            payload["recommended"] = questions[0].recommended
+            payload["reason"] = questions[0].reason
+        return payload
+    asked = [
+        "\n".join(
+            [
+                f"{number}. {question.text}",
+                *(f"   - {_option_line(question, option)}" for option in question.options),
+                *([f"   Why: {question.reason}"] if question.recommended is not None else []),
+            ]
+        )
+        for number, question in enumerate(questions, 1)
+    ]
+    return {"question": "\n\n".join(asked), "options": []}
+
+
+def _option_line(question: Question, option: str) -> str:
+    """An option as listed under its question, the recommended one marked."""
+    return f"{option} **(recommended)**" if option == question.recommended else option

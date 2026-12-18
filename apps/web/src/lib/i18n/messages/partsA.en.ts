@@ -44,6 +44,10 @@ export const partsA = {
   "partsA.artifacts.tabs": "artifacts",
   "partsA.artifacts.revision": "revision",
   "partsA.artifacts.download": "download {filename}",
+  "partsA.artifacts.export": "Export {name} to {format}",
+  "partsA.artifacts.exportFormat.docx": "Word",
+  "partsA.artifacts.exportFormat.pptx": "PowerPoint",
+  "partsA.artifacts.exportFormat.xlsx": "Excel",
   "partsA.artifacts.producedBy": "Produced by",
   "partsA.artifacts.aStep": "a step",
   "partsA.artifacts.readBy": "read by",
@@ -271,6 +275,7 @@ export const partsA = {
   "partsA.githubRepo.public": "public",
   "partsA.githubRepo.noMatch": "No repository matches.",
   "partsA.githubRepo.typeInstead": "Type it instead",
+  "partsA.githubRepo.typeUrl": "Enter a URL (GitLab, Azure DevOps…)",
   "partsA.githubRepo.anotherAccount": "Install on another account",
   "partsA.glossary.agent.term": "Agent",
   "partsA.glossary.agent.definition":
@@ -341,17 +346,13 @@ export const partsA = {
   "partsA.knowledgeAccess.kind.email": "an e-mail",
   "partsA.knowledgeAccess.kind.group": "a group",
   "partsA.knowledgeAccess.kind.project": "a project",
-  "partsA.knowledgeAccess.searchMembers": "Search members",
-  "partsA.knowledgeAccess.searchByEmail": "Search by e-mail",
   "partsA.knowledgeAccess.member": "Member",
-  "partsA.knowledgeAccess.chooseMemberNarrow":
-    "Choose a member (type to narrow the list)",
   "partsA.knowledgeAccess.chooseMember": "Choose a member",
   "partsA.knowledgeAccess.project": "Project",
   "partsA.knowledgeAccess.chooseProject": "Choose a project",
   "partsA.knowledgeAccess.email": "E-mail",
   "partsA.knowledgeAccess.group": "Group",
-  "partsA.knowledgeAccess.idpGroup": "IdP group",
+  "partsA.knowledgeAccess.chooseGroup": "Choose a group",
   "partsA.knowledgeAccess.save": "Save access",
   "partsA.knowledgeAccess.projectGrant":
     "A project grant covers that project's own members, not everyone with an organisation role. An e-mail with no member yet waits for that person.",
@@ -608,4 +609,60 @@ export const partsA = {
   "partsA.knowledgeSources.headersLabel": "http headers",
   "partsA.knowledgeSources.secretHeader":
     "{names} looks like a credential: it would be stored in the clear, so the API refuses it here. Put it in a login connector.",
+  "partsA.knowledgeExternal.title": "External index",
+  "partsA.knowledgeExternal.intro":
+    "This base is a window on an index your organisation runs. The platform holds none of its documents and never writes to the index; the index decides, document by document, what each person sees.",
+  "partsA.knowledgeExternal.noControls":
+    "There is nothing to upload, sync, reindex, distil or evaluate here: the index is filled elsewhere.",
+  "partsA.knowledgeExternal.whereTitle": "Where it points",
+  "partsA.knowledgeExternal.connector": "Connector",
+  "partsA.knowledgeExternal.project": "Project in the index",
+  "partsA.knowledgeExternal.sources": "Sources",
+  "partsA.knowledgeExternal.containers": "Containers",
+  "partsA.knowledgeExternal.everyone": "Everyone principal",
+  "partsA.knowledgeExternal.all": "all",
+  "partsA.knowledgeExternal.none": "none",
+  "partsA.knowledgeExternal.statsTitle": "What the index holds",
+  "partsA.knowledgeExternal.documents": "Documents",
+  "partsA.knowledgeExternal.sections": "Sections",
+  "partsA.knowledgeExternal.restricted": "Restricted documents",
+  "partsA.knowledgeExternal.lastIngest": "Last ingest",
+  "partsA.knowledgeExternal.never": "never",
+  "partsA.knowledgeExternal.unknown": "not reported",
+  "partsA.knowledgeExternal.error":
+    "The index did not answer as it should: {error}",
+  "partsA.knowledgeExternal.editTitle": "Change what it points at",
+  "partsA.knowledgeExternal.save": "Save",
+  "partsA.knowledgeExternal.saved": "Saved.",
+  "partsA.knowledgeExternal.readOnly":
+    "Only someone who may widen the base's reach can change where it points.",
+  "partsA.knowledgeExternal.badge": "External index",
+  "partsA.knowledgeExternal.connectorDeleted":
+    "{name} (not found among the connectors)",
+  "partsA.knowledgeIndex.unavailable":
+    "Incomplete result: the index of {bases} did not answer, so its passages are missing. This is not proof that the knowledge is silent. Try again later.",
+  "partsA.knowledgeIndex.atSource": "Open at the source",
+  "partsA.knowledgeIndex.sourceAddress": "Source: {url}",
+  "partsA.knowledgeIndex.language": "Search language",
+  "partsA.knowledgeIndex.languageHelp":
+    "A built-in base finds other forms of a word in its language. Changing it re-indexes the base's passages in the background.",
+  "partsA.knowledgeIndex.languageSave": "Change language",
+  "partsA.knowledgeIndex.languageReindex":
+    "Re-indexing in the background: results may change for a moment.",
+  "partsA.picker.suggestions": "Suggestions",
+  "partsA.picker.loading": "Loading…",
+  "partsA.picker.failed": "The list could not be read.",
+  "partsA.picker.nothing": "Nothing matches.",
+  "partsA.picker.more": "More matches exist: type to narrow the list.",
+  "partsA.picker.useTyped": "Use “{text}”",
+  "partsA.picker.remove": "Remove {name}",
+  "partsA.picker.unknownGroup":
+    "Not a group of the organisation. Keep it only if your identity provider sends it.",
+  "partsA.picker.noGroup":
+    "The organisation has no group yet. Type one that your identity provider sends.",
+  "partsA.picker.unknownMember": "Not a member of the organisation",
+  "partsA.picker.noProjectHasGroup":
+    "No project has this group: the operation would be closed to every project.",
+  "partsA.picker.noProjectGroup":
+    "No project has a group yet. Leave empty to open it to every project.",
 } as const;

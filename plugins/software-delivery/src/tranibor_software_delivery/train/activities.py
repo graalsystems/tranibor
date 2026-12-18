@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Release train activities: windows, GitOps promotion, soak, canary, rollback, notes.
+"""The activities of a release train that drains (ADR 0302): windows, GitOps promotion, soak, canary,
+rollback, notes.
 
 The `software-delivery` plugin's since round D of ADR 0181, registered on the orchestrator's workers through
 the worker seam under the names every recorded history carries (`load_train_config`, `check_window` ...).
@@ -17,13 +18,11 @@ from temporalio import activity
 from tranibor_api.db.models import Deployment, Finding, Project, Release, WorkItem
 from tranibor_api.logging import get_logger
 from tranibor_api.services import persist_event
-from tranibor_core import Change, Message, PrRef, utcnow
+from tranibor_core import Change, PrRef, utcnow
 from tranibor_orchestrator.activities.base import (
-    console_base,
     db,
-    notification_target,
     project_bundle,
-    send_courtesy,
+    tell_project,
 )
 from tranibor_orchestrator.activities.schedules import cron_due
 from tranibor_orchestrator.config import get_settings
@@ -31,24 +30,13 @@ from tranibor_orchestrator.wire_names import read_key
 
 from ..connectors import cd_of, scm_of
 from ..names import ReleaseEvent
+from ..notices import APPROVAL_REQUESTED, DEPLOYED, ROLLED_BACK, TERRAFORM_FAILED
 
 logger = get_logger("choregos.train")
 
 
-async def _courtesy(bundle: Any, message: Message) -> bool:
-    """Notify the project's channel, never making the train step that notifies fail.
-
-    As for human requests (`tracker.py`, 2026-09-27): the notification is a courtesy, not the act.
-    On the dev tenant, on 10/10, without Slack, `finish_release` raised "[slack] neither
-    `bot_token` nor `webhook_url` configured" AFTER the promotion and the verification: the
-    transaction was rolled back (release never closed, work items never notified) and both trains
-    died with their delivery done (S22-26). The silence is said in the log and in the return value."""
-    return await _send(bundle.adapters.notify, notification_target(bundle), message)
-
-
-async def _send(notify: Any, channel: str, message: Message) -> bool:
-    # The shared best-effort send (#497): no notifier failure may kill a train.
-    return await send_courtesy(notify, channel, message)
+def _batch(release: Release) -> str:
+    return f"Batch {release.batch_no}: {len(release.items)} work item(s)."
 
 
 WEEKDAYS = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6}
@@ -65,17 +53,37 @@ async def _observe(seconds: float) -> None:
     await asyncio.sleep(min(seconds, 30.0))
 
 
+#: What a train's policy meant where it said nothing: the defaults of the contract it had (ADR 0302 removed
+#: it), for a train that relays while it drains.
+TRAIN_DEFAULTS: dict[str, Any] = {
+    "mode": "train",
+    "batch_min": 1,
+    "batch_max": 8,
+    "soak_minutes": 10,
+    "auto_rollback": True,
+    "freeze_on_rollback": True,
+}
+EXPRESS_SOAK_MINUTES = 5
+
+
+def _stored_train(bundle: Any, env: str) -> dict[str, Any] | None:
+    """What the project's stored policy says of the train of `env`: the contract has no model of it any more
+    (`PolicyDelivery.release_train`), so it is read as it was written."""
+    stored = bundle.policy.delivery.release_train.get(env)
+    return dict(stored) if isinstance(stored, dict) else None
+
+
 @activity.defn(name="load_train_config")
 async def load_train_config(payload: dict[str, Any]) -> dict[str, Any]:
     async with db() as session:
         bundle = await project_bundle(session, payload["project_slug"])
-        env_policy = bundle.policy.delivery.release_train.get(payload["env"])
-        if env_policy is None:
+        stored = _stored_train(bundle, payload["env"])
+        if stored is None:
             return {"mode": "auto_sync"}
-        config = env_policy.model_dump(mode="json", exclude_none=True)
-        express = env_policy.express_lane
-        if express is not None:
-            config["express_soak_minutes"] = express.soak_minutes
+        config = {**TRAIN_DEFAULTS, **{key: value for key, value in stored.items() if value is not None}}
+        express = config.get("express_lane")
+        if isinstance(express, dict):
+            config["express_soak_minutes"] = express.get("soak_minutes", EXPRESS_SOAK_MINUTES)
         config["project_id"] = bundle.project.id
         config["apps"] = (
             list(bundle.config.delivery_section.gitops.apps)
@@ -280,14 +288,14 @@ async def request_approval(payload: dict[str, Any]) -> dict[str, Any]:
         if release is None:
             return {"requested": False}
         release.status = "awaiting_approval"
-        notified = await _courtesy(
+        notified = await tell_project(
+            session,
             bundle,
-            Message(
-                title=f"Approval requested — {bundle.slug} → {payload['env']}",
-                body=f"Batch {release.batch_no}: {len(release.items)} work item(s).",
-                url=f"{await console_base(bundle)}/p/{bundle.slug}/trains",
-                severity="warning",
-            ),
+            APPROVAL_REQUESTED,
+            f"{release.id}:{payload.get('group') or ''}",
+            title=f"Approval requested — {bundle.slug} → {payload['env']}",
+            line=_batch(release),
+            severity="warning",
         )
         await persist_event(
             session,
@@ -375,13 +383,14 @@ async def finish_release(payload: dict[str, Any]) -> dict[str, Any]:
             env=release.env,
             items=len(release.items),
         )
-        notified = await _courtesy(
+        notified = await tell_project(
+            session,
             bundle,
-            Message(
-                title=f"Deployed — {bundle.slug} → {release.env} (batch {release.batch_no})",
-                body=notes,
-                severity="success",
-            ),
+            DEPLOYED,
+            release.id,
+            title=f"Deployed — {bundle.slug} → {release.env}",
+            line=_batch(release),
+            severity="success",
         )
         to_notify = _recipients(bundle.slug, tickets)
         env = release.env
@@ -533,13 +542,15 @@ async def rollback(payload: dict[str, Any]) -> dict[str, Any]:
                     provenance=Provenance(source="cd", ref=payload.get("release_id")),
                 ),
             )
-        notified = await _courtesy(
+        notified = await tell_project(
+            session,
             bundle,
-            Message(
-                title=f"Rollback — {bundle.slug} → {payload['env']}",
-                body=str(payload.get("reason", "")),
-                severity="error",
-            ),
+            ROLLED_BACK,
+            str(payload["release_id"]),
+            title=f"Rollback — {bundle.slug} → {payload['env']}",
+            # The reason is the tool's own text: it is on the release, behind the link.
+            line=_batch(release) if release is not None else "",
+            severity="error",
         )
     # The work item waited for its train until the timeout, then ended with a human not knowing why.
     await _notify_work_items(to_notify, "cd.rollout.aborted", payload["release_id"], payload["env"])
@@ -589,8 +600,8 @@ async def apply_terraform(payload: dict[str, Any]) -> dict[str, Any]:
     """
     async with db() as session:
         bundle = await project_bundle(session, payload["project_slug"])
-        spec = getattr(bundle.engine.train(payload["env"]), "terraform", None)
-        if spec is None or str(getattr(spec, "via", "none")) != "atlantis":
+        spec = (_stored_train(bundle, payload["env"]) or {}).get("terraform")
+        if not isinstance(spec, dict) or spec.get("via") != "atlantis":
             return {"applied": [], "skipped": "Atlantis is not configured for this environment"}
         release = await session.get(Release, payload["release_id"])
         if release is None:
@@ -602,8 +613,6 @@ async def apply_terraform(payload: dict[str, Any]) -> dict[str, Any]:
         ]
         scm = scm_of(bundle.adapters)
         slug = bundle.slug
-        channel = notification_target(bundle)
-        notify = bundle.adapters.notify
 
     if not prs:
         return {"applied": [], "skipped": "no infrastructure pull request in this batch"}
@@ -616,15 +625,17 @@ async def apply_terraform(payload: dict[str, Any]) -> dict[str, Any]:
         await scm.comment_pr(ref, "atlantis apply")
         verdict = await _await_atlantis(scm, ref, int(payload.get("timeout_minutes", 30)))
         if verdict != "success":
-            await _send(
-                notify,
-                channel,
-                Message(
+            async with db() as session:
+                await tell_project(
+                    session,
+                    bundle,
+                    TERRAFORM_FAILED,
+                    f"{payload['release_id']}:{key}",
                     title=f"Terraform apply failed — {slug} → {payload['env']}",
-                    body=f"{key} · {url} : {verdict}",
+                    line=f"{key}: {verdict}",
+                    url=url,
                     severity="error",
-                ),
-            )
+                )
             return {"applied": applied, "ok": False, "reason": f"apply {verdict} on {url}"}
         applied.append(url)
     return {"applied": applied, "ok": True}

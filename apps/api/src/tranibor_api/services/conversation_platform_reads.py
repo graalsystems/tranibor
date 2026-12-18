@@ -31,14 +31,27 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core.prompt_cache import append_to_system, content_text
 from tranibor_core.prompt_loop import LoopTool
 
-from ..db.models import AgentSessionRecord, HumanRequest, Organization, WorkItem
+from ..db.models import AgentSessionRecord, HumanRequest, Organization, Run, WorkItem
 from ..errors import ApiError
 from ..mcp.caller import Caller
-from ..mcp.tools import TITLES_ARE_DATA, WORK_ITEM_IS_DATA, Context, Tool, ToolRefused, core_tools
+from ..mcp.tools import (
+    TITLES_ARE_DATA,
+    WORK_ITEM_IS_DATA,
+    Context,
+    Tool,
+    ToolRefused,
+    core_tools,
+    project_schema,
+)
 from ..tenant_host import org_base_url
+from .artifacts import SENT_BY_A2A, SENT_BY_PERSON
+from .conversation_code import CODE_READERS, CODE_SOURCES
+from .conversation_code import available as code_available
+from .conversation_code import tools as code_tools
 from .conversation_launches import person_of
 from .conversation_steps import TurnObserver, current, numbered
 from .human_assignee import assignee_of_the_request
+from .project_notes import kept_inside
 
 PREFIX = "platform_"
 #: The door's readers a discussion is offered, by the door's tool name (a name the door does not have yet is
@@ -55,6 +68,7 @@ READERS = (
     "get_pending_decision",
     "describe_workflow",
     "list_workflows",
+    *CODE_READERS,
 )
 #: What one call hands the model back, at most (characters).
 RESULT_MAX = 12_000
@@ -83,6 +97,11 @@ async def _context(session: AsyncSession, record: AgentSessionRecord) -> Context
         return None
     caller = Caller(person, None, frozenset({"mcp:read"}))
     return Context(session, caller, None, organisation.slug, await org_base_url(organisation.slug))
+
+
+def _readers(ctx: Context) -> list[Tool]:
+    """The door's readers, and those of the project's code, which the door has not (ADR 0300)."""
+    return [t for t in [*core_tools(ctx), *code_tools(project_schema(ctx))] if t.name in READERS]
 
 
 def _defaults(record: AgentSessionRecord, tool: Tool, project_id: str | None) -> dict[str, str]:
@@ -125,8 +144,9 @@ async def offered_with_titles(
     project_id = await _scope_project_id(session, record)
     tools: dict[str, LoopTool] = {}
     titles: dict[str, str] = {}
-    for tool in core_tools(ctx):
-        if tool.name not in READERS:
+    with_code = await code_available(ctx)
+    for tool in _readers(ctx):
+        if tool.name in CODE_READERS and not with_code:
             continue
         titles[PREFIX + tool.name] = tool.title
         schema = dict(tool.schema)
@@ -158,7 +178,7 @@ async def call(
     ctx = await _context(session, record)
     if ctx is None:
         return "error: you can no longer read this organisation's platform"
-    tool = next((t for t in core_tools(ctx) if PREFIX + t.name == name and t.name in READERS), None)
+    tool = next((t for t in _readers(ctx) if PREFIX + t.name == name), None)
     if tool is None:
         return f"error: unknown tool `{name}`"
     arguments = {**_defaults(record, tool, await _scope_project_id(session, record)), **arguments}
@@ -167,6 +187,9 @@ async def call(
     except (ToolRefused, ApiError) as refused:
         return f"error: {refused}"
     text = _in_plain_words(tool.name, _without_restricted(text, structured), structured)
+    # Only the overview carries the notes of the project's owners: anywhere else their fence is a copy.
+    notes = structured.get("notes") if tool.name == "project_overview" and structured else None
+    text = kept_inside(text, notes)
     await _taint_if_marked(session, record, structured)
     if len(text) > RESULT_MAX:
         text = text[:RESULT_MAX]
@@ -178,17 +201,47 @@ async def call(
     return numbered(n, wrapped) if n is not None else wrapped
 
 
+async def _items_served(session: AsyncSession, structured: Any) -> set[str]:
+    """The ids of the work items whose content a read served: the one it was about, its run's, those of the
+    changes it detailed and those whose question it quoted among what waits. A change without a detail, or a
+    wait told by the item's title, says what any list says: the key, the title and the state."""
+    if not isinstance(structured, dict):
+        return set()
+    found = {structured.get("work_item")}
+    if isinstance(run_id := structured.get("run"), str) and run_id:
+        run = await session.get(Run, run_id)
+        found.add(run.work_item_id if run is not None else None)
+    changes = structured.get("changes")
+    for change in changes if isinstance(changes, list) else []:
+        if isinstance(change, dict) and change.get("detail"):
+            found.add(change.get("work_item_id"))
+    waiting = structured.get("waiting")
+    rows = [w for w in waiting if isinstance(w, dict)] if isinstance(waiting, list) else []
+    if said := {(w["work_item_id"], w.get("what")) for w in rows if w.get("work_item_id")}:
+        titles = await session.execute(
+            select(WorkItem.id, WorkItem.title).where(WorkItem.id.in_({i for i, _ in said}))
+        )
+        found |= {i for i, _ in said - {(row.id, row.title) for row in titles}}
+    return {i for i in found if isinstance(i, str) and i}
+
+
 async def _taint_if_marked(session: AsyncSession, record: AgentSessionRecord, structured: Any) -> None:
     """A read that served a work item marked by a restricted base (ADR 0114, S63-71) taints the discussion:
-    the web is withdrawn from it from now on (ADR 0238, S63-72)."""
-    work_item = structured.get("work_item") if isinstance(structured, dict) else None
-    if not isinstance(work_item, str) or not work_item:
-        return
-    item = await session.get(WorkItem, work_item)
-    if item is not None and item.restricted_knowledge:
-        from .conversation_web import taint
+    the web is withdrawn from it from now on (ADR 0238, S63-72), and what it proposes takes the same mark. So
+    does a file a person or an application handed to a work item (`read_artifact`, whose `run` is then who
+    sent it), as one dropped in the discussion does."""
+    from .conversation_web import FILE_REASON, taint
 
-        taint(record, "marked_work_item")
+    sent = structured.get("run") if isinstance(structured, dict) else None
+    if isinstance(sent, str) and sent.startswith((SENT_BY_PERSON, SENT_BY_A2A)):
+        taint(record, FILE_REASON)
+    served = await _items_served(session, structured)
+    if not served:
+        return
+    rows = await session.execute(select(WorkItem.restricted_knowledge).where(WorkItem.id.in_(served)))
+    marks = {slug for found in rows.scalars() for slug in found or []}
+    if marks:
+        taint(record, "marked_work_item", marks)
 
 
 def _numbered(tool: str, structured: Any, arguments: Mapping[str, Any], console: str = "") -> int | None:
@@ -223,7 +276,32 @@ def _numbered(tool: str, structured: Any, arguments: Mapping[str, Any], console:
         return turn.number(
             "run", str(structured["run"]), title, _path(structured), title_key=phrase, params=params
         )
+    if tool in CODE_READERS and structured.get("repository"):
+        return _numbered_code(turn, tool, structured, arguments)
     return _numbered_list(turn, tool, structured, arguments, console.rstrip("/"))
+
+
+def _numbered_code(
+    turn: TurnObserver, tool: str, structured: dict[str, Any], arguments: Mapping[str, Any]
+) -> int:
+    """A file read is a source by its path, opened on the forge (the same file keeps its number); a search and
+    a listing are sources as the reads they were, without the words searched (ADR 0235 §5, ADR 0300)."""
+    repository = str(structured["repository"])
+    if tool == "read_code":
+        path = str(structured["path"])
+        shown = {"repository": repository.rsplit("/", 1)[-1], "path": path}
+        title = SOURCE_PHRASES[CODE_READ].format(**shown)
+        address = str(structured.get("url") or "")
+        return turn.number(
+            "document", f"code:{repository}:{path}", title, address, title_key=CODE_READ, params=shown
+        )
+    phrase = "ask.source.code_searched" if tool == "search_code" else "ask.source.code_listed"
+    params = {"repository": repository}
+    key = f"{tool}:{json.dumps(dict(arguments), sort_keys=True, default=str)}"
+    title = SOURCE_PHRASES[phrase].format(**params)
+    return turn.number(
+        "document", key, title, _path(structured), counted=False, title_key=phrase, params=params
+    )
 
 
 def _numbered_list(
@@ -256,17 +334,32 @@ def _numbered_list(
     return turn.number("work_item", key, title, url, counted=False, title_key=phrase, params=params)
 
 
+#: A file of a project's code. The three keys of code share `CODE_SOURCES`, by which what a document was made
+#: from names them (`artifact_provenance`).
+CODE_READ = f"{CODE_SOURCES}read"
+
 #: Key -> English text of every source title the server words itself (S63-94). The console's two catalogues
 #: must hold each one (`tests/test_source_title_keys.py`); `title` is built from these, so they cannot drift.
 SOURCE_PHRASES: dict[str, str] = {
     "ask.source.whats_waiting": "What waits for you",
     "ask.source.decisions_waiting": "Decisions waiting for you",
     "ask.source.tickets_found": "Tickets found",
+    "ask.source.tickets_found_in": "Tickets found in {project}",
+    "ask.source.ticket_found": "Ticket found: {key}",
+    "ask.source.no_ticket_found": "No ticket found",
+    "ask.source.no_ticket_found_in": "No ticket found in {project}",
     "ask.source.tickets_waiting": "Tickets waiting for a person",
+    "ask.source.tickets_waiting_in": "Tickets waiting for a person in {project}",
     "ask.source.projects": "Your projects",
     "ask.source.workflows_found": "Workflows found",
+    "ask.source.workflows_in": "Workflows of {project}",
+    "ask.source.workflow_found": "Workflow {workflow} of {project}",
+    "ask.source.no_workflow_found": "No workflow found",
     "ask.source.project": "Project {project}",
     "ask.source.workflow_of": "How {project} works",
+    CODE_READ: "File {path} of {repository}",
+    "ask.source.code_searched": "Code search in {repository}",
+    "ask.source.code_listed": "Files of {repository}",
     "ask.source.changes_since": "What changed since {since}",
     "ask.source.changes": "What changed",
     # A run read by `summarize_run` (S63-113): `status` is the run's code (`succeeded`); the console says
@@ -285,24 +378,58 @@ def _run_title(structured: dict[str, Any]) -> tuple[str, dict[str, str]]:
     return "ask.source.run_no_stage", {"status": status}
 
 
+def _tickets_title(
+    structured: dict[str, Any], waiting: bool, projects: str
+) -> tuple[str, dict[str, str], str]:
+    """A ticket search's source: what it found and where, never the words searched. The source is journaled
+    (`turn.source`) and a journal row holds labels, never the words of the person's question (ADR 0235 §5,
+    ADR 0236 §3), which may carry an address or a secret. It opens the one ticket found, else the searched
+    project's tickets, else the projects (S63-144)."""
+    found = [r for r in structured.get("work_items") or [] if isinstance(r, dict) and not r.get("restricted")]
+    project = str(structured.get("project_name") or "")
+    where = {"project": project} if project else {}
+    suffix = "_in" if project else ""
+    url = _path(structured) or projects
+    if waiting:
+        return f"ask.source.tickets_waiting{suffix}", where, url
+    if not found:
+        return f"ask.source.no_ticket_found{suffix}", where, url
+    if len(found) == 1 and found[0].get("key"):
+        return "ask.source.ticket_found", {"key": str(found[0]["key"])}, _path(found[0]) or url
+    return f"ask.source.tickets_found{suffix}", where, url
+
+
+def _workflows_title(structured: dict[str, Any], projects: str) -> tuple[str, dict[str, str], str]:
+    """A workflow search's source (S63-103), without its words for the same reason: it opens the one workflow
+    found, else the workflows of the project they all belong to, else the projects (S63-144)."""
+    found = [w for w in structured.get("workflows") or [] if isinstance(w, dict)]
+    if not found:
+        phrase = "workflows_found" if structured.get("templates") else "no_workflow_found"
+        return f"ask.source.{phrase}", {}, projects
+    project, url = str(found[0].get("project_name") or ""), _path(found[0])
+    if project and len(found) == 1:
+        return "ask.source.workflow_found", {"workflow": str(found[0]["name"]), "project": project}, url
+    if project and len({w.get("project") for w in found}) == 1:
+        return "ask.source.workflows_in", {"project": project}, url.rpartition("/")[0]
+    return "ask.source.workflows_found", {}, projects
+
+
 def _list_title(
     tool: str, structured: dict[str, Any], arguments: Mapping[str, Any], console: str
 ) -> tuple[str, dict[str, str], str] | None:
     """The source line of a list read, in words a person knows, as a catalogue key and what fills it, and the
     console page that shows the same."""
+    projects = f"{console}/projects" if console else ""
     if tool == "whats_waiting":
         return "ask.source.whats_waiting", {}, f"{console}/inbox" if console else ""
     if tool == "get_pending_decision":  # the list form: the single one is a ticket's own source
         return "ask.source.decisions_waiting", {}, f"{console}/inbox" if console else ""
     if tool == "search_work_items":
-        # A fixed title: the source is journaled (`turn.source`) and a journal row holds labels, never the
-        # words of the person's question (ADR 0235 §5, ADR 0236 §3), which may carry an address or a secret.
-        waiting = arguments.get("waiting_for_human")
-        return ("ask.source.tickets_waiting" if waiting else "ask.source.tickets_found"), {}, ""
+        return _tickets_title(structured, bool(arguments.get("waiting_for_human")), projects)
     if tool == "list_projects":
-        return "ask.source.projects", {}, f"{console}/projects" if console else ""
-    if tool == "list_workflows":  # S63-103's reader; fixed title, for the same reason as a ticket search
-        return "ask.source.workflows_found", {}, ""
+        return "ask.source.projects", {}, projects
+    if tool == "list_workflows":
+        return _workflows_title(structured, projects)
     project = structured.get("project_name") or structured.get("project")  # the slug only without a name
     if tool == "project_overview" and project:
         return "ask.source.project", {"project": str(project)}, _path(structured)
@@ -310,7 +437,10 @@ def _list_title(
         return "ask.source.workflow_of", {"project": str(project)}, _path(structured)
     if tool == "whats_changed":
         since = str(structured.get("since") or "")[:10]
-        return ("ask.source.changes_since", {"since": since}, "") if since else ("ask.source.changes", {}, "")
+        url = _path(structured) or projects
+        return (
+            ("ask.source.changes_since", {"since": since}, url) if since else ("ask.source.changes", {}, url)
+        )
     return None
 
 
@@ -690,6 +820,7 @@ async def focus_card(session: AsyncSession, record: AgentSessionRecord) -> str |
     body = "\n".join(lines)
     if len(body) > FOCUS_MAX:
         body = body[:FOCUS_MAX] + "\n[truncated]"
+    body = kept_inside(body)  # titles and names people wrote
     if notes:
         body += "\n" + notes
     return (

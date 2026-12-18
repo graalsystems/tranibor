@@ -26,14 +26,16 @@ function systeme(enClair: boolean) {
 }
 
 function runScript() {
+  delete document.documentElement.dataset.mode;
   delete document.documentElement.dataset.theme;
   new Function(SCRIPT_DES_PREFERENCES)();
-  return document.documentElement.dataset.theme;
+  expect(document.documentElement.dataset.theme, "the head script sets the mode, not the brand").toBeUndefined();
+  return document.documentElement.dataset.mode;
 }
 
 afterEach(() => {
   window.localStorage.clear();
-  delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.mode;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -122,7 +124,9 @@ describe("the theme choice", () => {
     );
     expect(screen.getByRole("radio", { name: "Dark" })).toBeChecked();
     fireEvent.click(screen.getByRole("radio", { name: "Light" }));
-    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(document.documentElement.dataset.mode).toBe("light");
+    // `data-theme` is the design system's word for the brand (`graal`, a theme's id): the mode never lands there.
+    expect(document.documentElement.dataset.theme).toBeUndefined();
     expect(window.localStorage.getItem(THEME_KEY)).toBe("light");
     expect(screen.getByRole("radio", { name: "Light" })).toBeChecked();
   });
@@ -135,9 +139,9 @@ describe("the theme choice", () => {
       </ThemeProvider>,
     );
     fireEvent.click(screen.getByRole("radio", { name: "System" }));
-    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(document.documentElement.dataset.mode).toBe("dark");
     act(() => os.basculer(true));
-    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(document.documentElement.dataset.mode).toBe("light");
   });
 
   it("a choice made in another tab applies here too", () => {
@@ -151,7 +155,7 @@ describe("the theme choice", () => {
       window.localStorage.setItem(THEME_KEY, "light");
       window.dispatchEvent(new StorageEvent("storage", { key: THEME_KEY }));
     });
-    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(document.documentElement.dataset.mode).toBe("light");
     expect(screen.getByRole("radio", { name: "Light" })).toBeChecked();
   });
 });

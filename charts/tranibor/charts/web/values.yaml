@@ -4,6 +4,9 @@ image:
   repository: tranibor-web
   tag: ""
   digest: ""
+# Where the console's server calls the API. Empty: this release's in-cluster Service
+# (`http://tranibor-api:8000`). Set it only for an API outside this release, and open the way there.
+apiUrl: ""
 service:
   port: 3000
 resources:

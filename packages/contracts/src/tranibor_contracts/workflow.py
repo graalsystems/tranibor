@@ -356,7 +356,8 @@ class State(Strict):
     #: How a terminal state ends the work item: `success` (the default), `declined` or `cancelled`.
     #: Only a terminal state may declare another outcome than the default.
     outcome: StateOutcome = StateOutcome.SUCCESS
-    #: A PRODUCTION state: it is only reached through a release train (`via: release_train`).
+    #: A PRODUCTION state: it is only reached by a governed action with an `approval` (ADR 0302), or
+    #: through a release train (`via: release_train`).
     #: It used to be the prefix of its name (`deployed_prod`): a rename lifted the lock (#175).
     production: bool = False
 
@@ -384,6 +385,8 @@ class GateSpec(Strict):
 
 
 class TrainSpec(Strict):
+    """Where a stored `via: release_train` transition deployed (see `Transition.via`): read, never written."""
+
     env: str
     approval: Identifier | None = None
     auto_sync: bool = False
@@ -544,11 +547,31 @@ class PullRequestSpec(Strict):
     draft: bool = False
 
 
+class PublicationGroup(Strict):
+    """A group of the organisation an output is published to (S95-12); `{project}` is the project's slug."""
+
+    group: str = Field(min_length=1, max_length=200)
+
+
+#: Whom an output is published to: the workflow's own project, the whole organisation, or a group of it. Never
+#: a person, never anyone outside the organisation (ADR 0295 §14).
+PublicationAudience = Literal["project", "organisation"] | PublicationGroup
+
+
+class Publication(Strict):
+    """The audience of one output, shared once its step is accepted (S95-12)."""
+
+    to: list[PublicationAudience] = Field(min_length=1, max_length=10)
+
+
 class Transition(Strict):
     id: Identifier | None = None
     from_: str = Field(alias="from")
     to: Identifier
     by: Identifier | None = None
+    #: The release train left the contract (ADR 0302, S58-30c): `workflow.schema.json` has neither field, and
+    #: no version that carries one is published. They are read here because a version already stored is never
+    #: rewritten, and a running work item's Temporal history carries its definition (`recorded.py`).
     via: Literal["release_train"] | None = None
     train: TrainSpec | None = None
     gates: list[GateSpec] = Field(default_factory=list)
@@ -561,6 +584,10 @@ class Transition(Strict):
     #: The type of each declared output (ADR 0049): `deck: pptx` is a file the agent writes in
     #: `.tranibor/outputs/`; an output not listed is an inline value (markdown or JSON), as before.
     output_types: dict[str, str] = Field(default_factory=dict)
+    #: The outputs the platform shares with an audience once this step is accepted (S95-12, ADR 0295 §14):
+    #: `{"report": {"to": ["project", {"group": "finance-readers"}]}}`. An agent's or a job's step names its
+    #: own outputs; a person's step names outputs produced before it, shared once the person approved.
+    publish: dict[str, Publication] | None = Field(default=None, min_length=1, max_length=10)
     on_fail: Retry | None = None
     on_reject: Identifier | None = None
     on_changes_requested: Retry | None = None
@@ -614,7 +641,7 @@ class Transition(Strict):
             if self.train is None:
                 raise ValueError("a `via: release_train` transition needs `train: { env: … }`")
         elif self.by is None:
-            raise ValueError("a transition needs `by: <actor>` or `via: release_train`")
+            raise ValueError("a transition needs `by: <actor>`")
         return self
 
     @property

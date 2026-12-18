@@ -18,8 +18,11 @@ from alembic import command
 from httpx import ASGITransport, AsyncClient
 from tranibor_core.publishing import PUBLISHING
 
+from .kept_routes import keep_routes
+from .postgres import drop_public_schema, empty_every_table
 from .sqlite import copy_schema_to
 
+keep_routes()
 os.environ.setdefault("TRANIBOR_ENV", "test")
 os.environ.setdefault("TRANIBOR_FAKES", "1")
 # The egress allowlist (S39-22) only warns in the suites: the tests that prove it ask for `enforce`.
@@ -184,9 +187,9 @@ async def _administer(url: str, *statements: str) -> None:
 
 async def _prepare_postgres() -> None:
     """Empty schema, NON-superuser application role, and the URL that names it."""
+    await drop_public_schema(PG_URL)
     await _administer(
         PG_URL,
-        "DROP SCHEMA public CASCADE",
         "CREATE SCHEMA public",
         f"DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{APP_ROLE}') THEN "
         f"CREATE ROLE {APP_ROLE} LOGIN PASSWORD '{APP_PASSWORD}' NOSUPERUSER; END IF; "
@@ -235,16 +238,6 @@ DO $$ DECLARE name text; found boolean; BEGIN
 END $$
 """
 
-#: Every table but `alembic_version` emptied, sequences restarted: what dropping the schema and
-#: migrating again leaves, in one round trip instead of ninety-five migrations.
-_EMPTY_EVERY_TABLE = """
-DO $$ DECLARE tables text; BEGIN
-    SELECT string_agg(format('%I.%I', schemaname, tablename), ', ') INTO tables
-        FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'alembic_version';
-    IF tables IS NOT NULL THEN EXECUTE 'TRUNCATE ' || tables || ' RESTART IDENTITY CASCADE'; END IF;
-END $$
-"""
-
 #: Empty until this process has built the schema once; `False` when a migration seeds rows, which
 #: emptying the tables would remove: every test then rebuilds the schema, as it did before.
 _built: dict[str, str | bool] = {}
@@ -285,7 +278,7 @@ async def _fresh_postgres() -> None:
         except Exception:  # schema dropped: no `alembic_version`
             current = None
         if current == fingerprint:
-            await _administer(PG_URL, _EMPTY_EVERY_TABLE)
+            await empty_every_table(PG_URL)
             return
     await _prepare_postgres()
     from tranibor_api.config import reset_settings_cache

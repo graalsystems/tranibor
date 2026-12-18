@@ -13,6 +13,9 @@ from typing import Any, Final, Literal, Protocol, runtime_checkable
 
 from tranibor_contracts import ContextPack, InboundEvent, ProjectConfig
 from tranibor_core.domain import (
+    CodeEntry,
+    CodeFile,
+    CodeMatch,
     ExecRef,
     ExecStatus,
     Fact,
@@ -266,6 +269,31 @@ class GatewayAdapter(Protocol):
 
 
 LlmGateway = GatewayAdapter
+
+
+class CodeNotIndexed(Exception):  # noqa: N818 - an answer of the forge, not a failure
+    """The forge's code search does not cover the repository: it answered nothing and said its answer was
+    incomplete (GitHub's `incomplete_results`). `paths` are the repository's files under the searched
+    directory, as the forge lists them, so a caller can still say where to look; `truncated` when the forge
+    cut that list."""
+
+    def __init__(self, paths: list[str], *, truncated: bool = False) -> None:
+        super().__init__("the forge's code search does not cover this repository")
+        self.paths, self.truncated = paths, truncated
+
+
+@runtime_checkable
+class CodeReader(Protocol):
+    """What a source control that declares `read_code` answers (ADR 0300): the default branch of one
+    repository, read only. `None` is an absence; any other failure is raised, an outage is not an absence.
+    `search_code` is called only on an adapter that declares that capability too; it raises `CodeNotIndexed`
+    when the forge says its search does not cover the repository, rather than answer an empty list."""
+
+    capabilities: frozenset[str]
+
+    async def read_code(self, repo: str, path: str) -> CodeFile | None: ...
+    async def list_code(self, repo: str, path: str) -> list[CodeEntry] | None: ...
+    async def search_code(self, repo: str, text: str, path: str) -> list[CodeMatch]: ...
 
 
 @runtime_checkable

@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 import yaml
-from tranibor_core import parse_workflow
+from tranibor_core import ValidationError, parse_workflow
 from tranibor_core.dsl import TEMPLATE_NAMES, template_yaml
 from tranibor_core.dsl.edition import EditRefused, edit
 from tranibor_core.dsl.validator import deployment_issues
@@ -340,7 +340,8 @@ def test_renaming_a_state_with_an_effect_writes_its_effect_first() -> None:
 
 def test_renaming_production_does_not_lift_the_lock() -> None:
     edition = edit(FORMER, [{"op": "rename_state", "from": "deployed_prod", "to": "in_service"}])
-    after, report = parse_workflow(edition.yaml, strict=False)
+    # A version stored before the train was retired (S58-30b).
+    after, report = parse_workflow(edition.yaml, strict=False, stored=True)
     assert after.states["in_service"].production is True
     # Valid in this deployment: where the `software-delivery` extension is absent, `via: release_train`
     # is refused for that alone, at publication (ADR 0181, round D); with it, valid outright.
@@ -352,6 +353,19 @@ def test_renaming_production_does_not_lift_the_lock() -> None:
     )
     _, refusal = parse_workflow(without_train, strict=False)
     assert any(e.code == "prod.requires_train" for e in refusal.errors)
+
+
+def test_leaving_a_train_takes_an_actor_in_the_same_gesture() -> None:
+    """What the console sends to take a transition off the retired train (S58-30b): a transition names an
+    actor or a train, so dropping the train alone is no document."""
+    off = [{"op": "set_transition", "id": "t-deploy", "field": f, "unset": True} for f in ("via", "train")]
+    with pytest.raises(ValidationError, match="needs `by"):
+        parse_workflow(edit(FORMER, off).yaml, strict=False)
+    by = {"op": "set_transition", "id": "t-deploy", "field": "by", "value": "ci", "style": "flow"}
+    after, report = parse_workflow(edit(FORMER, [*off, by]).yaml, strict=False)
+    (left,) = [t for t in after.transitions if t.id == "t-deploy"]
+    assert (left.by, left.via, left.train) == ("ci", None, None)
+    assert "workflow.release_train_retired" not in [e.code for e in report.errors]
 
 
 def test_a_written_effect_is_read_and_a_deduced_effect_announces_itself() -> None:

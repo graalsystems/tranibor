@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { GroupsPicker } from "@/components/pickers/directory";
 import {
   useInfiniteQuery,
   useQuery,
@@ -10,14 +11,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
+  MEMBERS,
   audienceLabel,
-  groupsOf,
 } from "@/components/assistants/install-assistant";
 import {
   TaskEventJournal,
   TaskEventKeyCard,
   TeamsDeliveryCard,
 } from "@/components/assistants/installation-task-events";
+import { AssertionFields, CandidateView, NO_ASSERTION, assertionsOf } from "@/components/assistants/candidate-assertions";
 import { InstallationLaunches } from "@/components/assistants/installation-launches";
 import { InstallationMadeOf } from "@/components/assistants/installation-made-of";
 import { InstallationMemory } from "@/components/assistants/installation-memory";
@@ -487,10 +489,8 @@ function Settings({
   const [config, setConfig] = useState<Record<string, unknown>>(
     assistant.config,
   );
-  const [audience, setAudience] = useState(
-    assistant.audience_groups.join(", "),
-  );
-  const [owners, setOwners] = useState(assistant.owner_groups.join(", "));
+  const [audience, setAudience] = useState(assistant.audience_groups);
+  const [owners, setOwners] = useState(assistant.owner_groups);
   const [channel, setChannel] = useState(assistant.channel);
   const [caps, setCaps] = useState({
     per_user_month_usd: budget.per_user_month_usd?.toString() ?? "",
@@ -511,8 +511,8 @@ function Settings({
     try {
       await assistantsApi.update(org, slug, {
         config,
-        audience_groups: groupsOf(audience),
-        owner_groups: groupsOf(owners),
+        audience_groups: audience,
+        owner_groups: owners,
         channel,
         policy_overrides: { ...assistant.policy_overrides, budget: limits },
       });
@@ -542,14 +542,16 @@ function Settings({
           <Field
             label={t("assistants.install.audienceGroups")}
             hint={t("assistants.detail.audienceHint", {
-              audience: audienceLabel(groupsOf(audience), t),
+              audience: audienceLabel(audience, t),
             })}
           >
             {(p) => (
-              <Input
+              <GroupsPicker
                 {...p}
+                org={org}
                 value={audience}
-                onChange={(e) => setAudience(e.target.value)}
+                onChange={setAudience}
+                extra={[{ value: MEMBERS, label: t("assistants.audience.members") }]}
               />
             )}
           </Field>
@@ -558,10 +560,11 @@ function Settings({
             hint={t("assistants.detail.ownerHint")}
           >
             {(p) => (
-              <Input
+              <GroupsPicker
                 {...p}
+                org={org}
                 value={owners}
-                onChange={(e) => setOwners(e.target.value)}
+                onChange={setOwners}
               />
             )}
           </Field>
@@ -1005,9 +1008,7 @@ function CandidateCard({
   onDecided: () => void;
 }) {
   const { t } = useMessages();
-  const [assertions, setAssertions] = useState(
-    '{\n  "must_not_contain": []\n}',
-  );
+  const [assertions, setAssertions] = useState(NO_ASSERTION);
   const [error, setError] = useState<string | null>(null);
   async function decide(kind: "accept" | "dismiss") {
     setError(null);
@@ -1015,24 +1016,13 @@ function CandidateCard({
       if (kind === "dismiss") {
         await assistantsApi.dismissCandidate(org, agent, candidate.id);
       } else {
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(assertions);
-        } catch {
-          setError(t("assistants.detail.notJson"));
-          return;
-        }
-        if (
-          typeof parsed !== "object" ||
-          parsed === null ||
-          Array.isArray(parsed) ||
-          Object.keys(parsed).length === 0
-        ) {
-          setError(t("assistants.detail.oneAssertion"));
+        const read = assertionsOf(assertions);
+        if ("error" in read) {
+          setError(t(read.error));
           return;
         }
         await assistantsApi.acceptCandidate(org, agent, candidate.id, {
-          assertions: parsed as Record<string, unknown>,
+          assertions: read.value,
         });
       }
       onDecided();
@@ -1050,17 +1040,9 @@ function CandidateCard({
         date: shortDate(candidate.created_at),
       })}
     >
-      <pre className="overflow-x-auto text-xs">
-        {JSON.stringify(candidate.candidate, null, 2)}
-      </pre>
+      <CandidateView candidate={candidate.candidate} />
       <div className="mt-2 space-y-2">
-        <Textarea
-          aria-label={t("assistants.detail.assertions")}
-          className="font-mono text-xs"
-          rows={4}
-          value={assertions}
-          onChange={(e) => setAssertions(e.target.value)}
-        />
+        <AssertionFields candidate={candidate.candidate} value={assertions} onChange={setAssertions} />
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="flex gap-2">
           <Button

@@ -5,6 +5,7 @@ import { EvalSuiteEditor } from "@/components/agents/trial";
 import { LiveEvaluation, ReleasePipeline } from "@/components/agents/releases";
 import { api } from "@/lib/api";
 import type { Agent, AgentEvaluation } from "@/lib/types";
+import { pick } from "./pick";
 
 /** The live evaluation in the console (S40-02d): the button, its cost estimate, the score. */
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme", me: { email: "lea@acme.dev", memberships: [] } }) }));
@@ -15,6 +16,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     api: {
       ...real.api,
       projects: vi.fn().mockResolvedValue({ items: [{ slug: "dev" }, { slug: "ops" }], meta: { has_more: false } }),
+      allProjects: vi.fn().mockResolvedValue([{ slug: "dev" }, { slug: "ops" }]),
       agentEvaluations: vi.fn(),
       startAgentEvaluation: vi.fn(),
       agentExposure: vi.fn().mockResolvedValue({ projects: [] }),
@@ -79,8 +81,7 @@ describe("the live evaluation", () => {
     expect(screen.getByTestId("live-estimate")).toHaveTextContent("$0.65");
     expect(screen.getByTestId("live-evaluation")).toHaveTextContent("2 live cases");
     const project = await screen.findByLabelText("Project");
-    await waitFor(() => expect(within(project).getByRole("option", { name: "ops" })).toBeInTheDocument());
-    fireEvent.change(project, { target: { value: "ops" } });
+    await pick(project, "ops");
     vi.mocked(api.agentEvaluations).mockResolvedValue({ items: [evaluation()], meta: { has_more: false } } as never);
     fireEvent.click(screen.getByRole("button", { name: "Run live evaluation" }));
     await waitFor(() => expect(api.startAgentEvaluation).toHaveBeenCalledWith("acme", "reviewer", 2, "ops"));

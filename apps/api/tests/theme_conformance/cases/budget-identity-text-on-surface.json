@@ -1,0 +1,18 @@
+{
+  "name": "budget-identity-text-on-surface",
+  "description": "Categorical text is unreadable on the surfaces",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "case",
+        "tokens": {
+          "dark": {
+            "cat-3-text": "#202020"
+          }
+        }
+      }
+    }
+  ]
+}

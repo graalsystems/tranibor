@@ -397,7 +397,7 @@ export function GitImport({
                     </span>
                   </label>
                   {candidateProblem(candidate) ? (
-                    <p className="text-xs text-danger">
+                    <p className="text-xs text-danger-text">
                       {candidateProblem(candidate)}
                     </p>
                   ) : (

@@ -12,7 +12,8 @@ their own runner. The platform pays nothing for it and measures none of it:
 - `start_run` mints no gateway key: the executor that offers it to the runner gets none, and the run's row
   names none;
 - `book_spend` reads no spend at a gateway and prices nothing: it books one ledger line of kind
-  `subscription`, at 0, unmeasured, with the provider and the model marked `(subscription)`. That line raises
+  `subscription`, at 0, with the tokens its runner journaled (ADR 0304 §1; unmeasured when it journaled none),
+  the provider and the model marked `(subscription)`. That line raises
   no budget alert and suspends no agent, however far past its monthly cap the agent's gateway runs left it
   (nor do the run's free tool calls: `apps/api/tests/test_subscription_tool_calls.py`);
 - the interpreter leaves the result of a subscription run alone on a work item that earlier gateway runs left
@@ -333,6 +334,53 @@ async def test_a_subscription_line_spares_the_project_day(
     item = await _work_item(setup)
     assert "requests" not in item.totals, "the work item's model calls are unknown from now on"
     assert item.totals["runs"] == 2 and item.totals["duration_s"] > 5.0, item.totals
+
+
+async def _journaled(run_id: str, *payloads: dict[str, Any]) -> None:
+    from tranibor_api.db.models import RunEvent
+    from tranibor_api.db.session import session_scope
+    from tranibor_core import utcnow
+
+    async with session_scope() as session:
+        for seq, payload in enumerate(payloads, start=900):
+            session.add(RunEvent(run_id=run_id, seq=seq, type="model.usage", payload=payload, ts=utcnow()))
+
+
+async def test_the_tokens_the_vendor_s_cli_counted_are_booked_and_cost_nothing(
+    setup: Fixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The runner journaled two turns: the ledger line, the run and the work item hold their sum, once, and
+    still no money. The run is measured; its model calls stay unknown (ADR 0304 §1-§2)."""
+    _a_fixed_clock(monkeypatch)
+    await _scene(setup, ada_runner="online", personal_runner=REQUIRED)
+    run = await _prepared(setup)
+    _offered_on(setup)
+    await _start(setup, run)
+    await _work_item_totals(setup, {"requests": 7, "runs": 1, "tokens_in": 10, "tokens_out": 1})
+    before = await _spent(setup)
+    sonnet = {"tokens_in": 1500, "tokens_out": 90, "tokens_cached": 1200, "tokens_cache_write": 250}
+    await _journaled(
+        run.id,
+        {"models": {"claude-sonnet-5-5": sonnet, "claude-haiku-5-5": {"tokens_in": 40, "tokens_out": 3}}},
+        {"models": {"claude-sonnet-5-5": {"tokens_in": 60, "tokens_out": 7, "tokens_cached": 50}}},
+    )
+
+    booked = await _collect(setup, run.id)
+    await _collect(setup, run.id)  # counted once
+
+    counted = (1600, 100, 1250, 250)
+    [line] = await _ledger(run.id)
+    assert (line.tokens_in, line.tokens_out, line.tokens_cached, line.tokens_cache_write) == counted
+    assert (line.kind, line.cost_usd, line.cost_eur) == ("subscription", 0, 0)
+    assert await _spent(setup) == before, "no USD cap counts it"
+    spent = await _run(run.id)
+    names = ("tokens_in", "tokens_out", "tokens_cached", "tokens_cache_write")
+    assert tuple(spent.tokens[name] for name in names) == counted
+    assert spent.tokens["unmeasured"] is False and spent.tokens["priced_by"] == "none"
+    assert "requests" not in spent.tokens
+    assert tuple(booked[name] for name in names) == counted and booked["cost_usd"] == 0
+    item = await _work_item(setup)
+    assert (item.totals["tokens_in"], item.totals["tokens_out"]) == (1610, 101), "added, once"
 
 
 async def test_a_subscription_line_suspends_no_agent(setup: Fixture) -> None:

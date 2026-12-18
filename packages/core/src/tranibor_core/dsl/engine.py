@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from tranibor_contracts import (
@@ -39,6 +39,10 @@ class Decision:
     retried: bool = False
     escalated: bool = False
     reason: str = ""
+    #: The step did what it was for: its result was accepted, or the person approved. `next_state` alone does
+    #: not say it: a question, a timeout or an escalation may lead to the same state. Out of the comparison:
+    #: two decisions are the same when they lead to the same place for the same reason.
+    accepted: bool = field(default=False, compare=False)
 
     def __str__(self) -> str:
         suffix = " (escalade)" if self.escalated else (" (nouvelle tentative)" if self.retried else "")
@@ -331,7 +335,7 @@ class WorkflowEngine:
         if pending:
             names = ", ".join(g.name for g in pending)
             return Decision(transition.from_, reason=f"pending gates: {names}")
-        return Decision(transition.to, reason=result.summary[:200])
+        return Decision(transition.to, reason=result.summary[:200], accepted=True)
 
     def after_budget_exceeded(self, transition: Transition, detail: str = "") -> Decision:
         """A stage stopped on budget goes to a person, **never** to a retry (ADR 0047).
@@ -375,6 +379,17 @@ class WorkflowEngine:
         target = self._default_state("on_question") or escalation or transition.from_
         return Decision(target, escalated=True, reason=reason)
 
+    def after_subscription_handed_over(self, transition: Transition, reason: str) -> Decision:
+        """A run its person's lent subscription stopped, where that person chose the organisation's gateway
+        then (ADR 0303 §4): the stage runs again from where it started, not as a failed attempt. Placement
+        reads the stop on the person's account and puts that run on the gateway."""
+        return Decision(transition.from_, retried=True, reason=reason)
+
+    def after_platform_error(self, transition: Transition, reason: str) -> Decision:
+        """A run the platform failed before its agent started (#3233): the stage runs again from where it
+        started, not as a failed attempt. The interpreter bounds how many times."""
+        return Decision(transition.from_, retried=True, reason=reason)
+
     def _runs_by_itself(self, state: str) -> bool:
         """Whether a step a runner executes, an agent's or a job's, leaves `state`: a work item there starts
         it with nobody asked."""
@@ -385,22 +400,19 @@ class WorkflowEngine:
 
     def after_human(self, transition: Transition, approved: bool, reason: str = "") -> Decision:
         if approved:
-            return Decision(transition.to, reason=reason or "human decision: approved")
+            return Decision(transition.to, reason=reason or "human decision: approved", accepted=True)
         if transition.on_reject:
             return Decision(transition.on_reject, reason=reason or "human decision: sent back")
         return Decision(transition.from_, reason=reason or "human decision: sent back (to the current state)")
 
     def after_carrier(self, transition: Transition, ok: bool, rollback_state: str | None = None) -> Decision:
-        """What follows a transition a carrier took (`via:`, ADR 0181 round D): its target once the carrier
-        says it delivered, else the rollback state it names, `on_question`, or where it started, escalated.
-        The reasons are the ones every history of the release train recorded."""
+        """What follows a transition the release train took, for a work item that boarded one before it was
+        removed (ADR 0302): its target once the train says it delivered, else the rollback state it names,
+        `on_question`, or where it started, escalated. The reasons are the ones the histories recorded."""
         if ok:
             return Decision(transition.to, reason="deployment verified")
         target = rollback_state or self._default_state("on_question") or transition.from_
         return Decision(target, escalated=True, reason="deployment failed or aborted")
-
-    #: The former name, for code written before round D (the enterprise edition's, a plugin's).
-    after_train = after_carrier
 
     def after_gates(self, transition: Transition, outcomes: list[GateOutcome], attempts: int) -> Decision:
         """What follows a `system` transition: gates only."""

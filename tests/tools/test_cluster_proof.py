@@ -40,7 +40,10 @@ KUBECTL = (
   *"get deploy tranibor-api -o jsonpath"*) echo API_IMAGE ;;
   *"get deploy,statefulset -o name"*) echo deployment.apps/tranibor-api ;;
   *"get pod probe-"*)
-    case "$args" in *postgresql* | *temporal* | *objectstore*) echo Failed ;; *) echo Succeeded ;; esac ;;
+    case "$args" in
+      *postgresql* | *temporal* | *objectstore* | *tranibor-api-8000*) echo Failed ;;
+      *) echo Succeeded ;;
+    esac ;;
   *"get pod -l job-name="*"status.phase"*) echo Succeeded ;;
   *"logs job/proof-"*"-c runner"*) echo '{"first": "closed", "open": 0, "attempts": 9}' ;;
   *"logs job/proof-gated -c egress-gate"*) echo '{"outcome": "closed"}' ;;
@@ -123,6 +126,9 @@ def test_every_step_runs_and_the_release_is_removed_after_a_proof_that_held(tmp_
         assert step in steps, step
     # The object store: walled off from an agent pod, and used by the API with its own settings.
     assert any(" run probe-tranibor-objectstore-9000 " in c for c in calls)
+    # The API's public port is walled off from an agent pod; runs call their API on its own port (ADR 0319).
+    assert any(" run probe-tranibor-api-8000 " in c for c in calls)
+    assert any(" run probe-tranibor-api-8001 " in c for c in calls)
     assert "agent pod -> tranibor-objectstore:9000: closed (expected closed)" in steps
     assert any(
         "exec deploy/tranibor-api -- python -c" in c and "tranibor_api.object_store" in c for c in calls

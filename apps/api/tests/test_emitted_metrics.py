@@ -17,6 +17,7 @@ import pathlib
 import re
 from typing import Any
 
+import pytest
 from httpx import AsyncClient
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
@@ -36,11 +37,8 @@ def _base(name: str) -> str:
 
 
 def test_the_dashboards_and_the_alerts_only_cite_emitted_metrics() -> None:
-    from tranibor_api.metrics import NAMES, PLUGIN_SERIES
+    from tranibor_api.metrics import NAMES
 
-    # A plugin's series (the release train's, ADR 0181 round D) is emitted where its extension is installed,
-    # which the published images do: the core knows it by name.
-    NAMES = NAMES | set(PLUGIN_SERIES)  # noqa: N806 - the inventory, plugins' series included
     cited: dict[str, set[str]] = {}
     for file in sorted(DASHBOARDS.glob("*.json")):
         queries = [
@@ -157,3 +155,21 @@ async def test_every_response_carries_a_request_identifier(client: AsyncClient) 
     assert len(without.headers["x-request-id"]) >= 12
     with_one = await client.get("/healthz", headers={"X-Request-Id": "req-from-the-front-42"})
     assert with_one.headers["x-request-id"] == "req-from-the-front-42"
+
+
+def test_an_extension_declares_its_series_and_none_that_is_taken() -> None:
+    """The seam of ADR 0181 round D: a plugin's series beside the core's, one owner each."""
+    from tranibor_api import metric_series
+
+    async def none(slugs: list[str]) -> list[object]:
+        return []
+
+    try:
+        metric_series.declare_series("itsm", ["tranibor_itsm_tickets"], none)
+        assert {"tranibor_itsm_tickets", "choregos_itsm_tickets"} <= metric_series.emitted_names()
+        with pytest.raises(ValueError, match="core already emits"):
+            metric_series.declare_series("itsm", ["tranibor_runs_active"], none)
+        with pytest.raises(ValueError, match="already emitted by the plugin"):
+            metric_series.declare_series("crm", ["choregos_itsm_tickets"], none)
+    finally:
+        metric_series.forget_series("itsm")

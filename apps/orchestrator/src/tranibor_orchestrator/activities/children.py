@@ -27,14 +27,14 @@ from tranibor_api.db.models import WorkItem
 from tranibor_api.errors import ApiError
 from tranibor_api.logging import get_logger
 from tranibor_contracts import SpawnSpec
+from tranibor_core.domain import PARENT
 from tranibor_core.temporal_connection import ORG_MEMO, organisation_scope
 
 from .base import db, load_work_item, project_bundle
 
 logger = get_logger("choregos.children")
 
-#: The document a child keeps of its parent, and the one the join writes on the parent.
-PARENT = "parent"
+#: The document the join writes on the parent (a child keeps its parent under `PARENT`).
 CHILDREN = "children"
 
 

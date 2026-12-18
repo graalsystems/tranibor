@@ -50,17 +50,11 @@ const YamlEditor = dynamic(
 export function policySummary(json: unknown, t: Translate = english): string {
   const policy = (json ?? {}) as {
     budgets?: Record<string, unknown>;
-    delivery?: { release_train?: Record<string, { mode?: string }> } | null;
   };
   const parts: string[] = [];
   const budget = policy.budgets?.per_ticket_usd;
   if (typeof budget === "number")
     parts.push(t("project.guardrails.budget", { amount: budget }));
-  const trains = Object.entries(policy.delivery?.release_train ?? {}).map(
-    ([env, value]) => `${env}: ${value?.mode ?? "direct"}`,
-  );
-  if (trains.length > 0)
-    parts.push(t("project.guardrails.release", { trains: trains.join(", ") }));
   return parts.join(" · ") || t("project.guardrails.defaults");
 }
 
@@ -222,8 +216,7 @@ function PolicyEditor({
         {rich(t("project.guardrails.withoutGuards"), {
           approvals: <code>approvals</code>,
           risk: <code>review.require_human_for_risk</code>,
-          train: <code>train.approval</code>,
-          release: <code>delivery.release_train.&lt;env&gt;.approval</code>,
+          approval: <code>approval</code>,
         })}
       </p>
     </div>

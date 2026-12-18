@@ -36,6 +36,12 @@ class OrchestratorSettings(BaseSettings):
     # message naming the URL. It had existed here from the start and was read nowhere: the
     # callbacks took `api_url`.
     internal_api_url: str = "http://localhost:8000"
+    #: Where a run placed on a person's own runner calls back (`TRANIBOR_RUNNER_API_URL`, ADR 0262 §12): a
+    #: run door, reached from that person's network. A hosted deployment that serves personal runners sets
+    #: it (the chart's `global.outposts.personalRunners`), so that the cluster's own address above stays what
+    #: the platform's pods call and is never offered to a laptop. Empty: the address above, which is right
+    #: where the two are one (a personal installation's `runs` network, ADR 0242).
+    runner_api_url: str = ""
     gateway_url: str = "http://localhost:4000"
     gateway_type: str = "litellm"
     #: The memory (Ecphoria). The chart has always passed it (`TRANIBOR_MEMORY_URL` of
@@ -59,6 +65,11 @@ class OrchestratorSettings(BaseSettings):
     #: The images an agent written in code may name (ADR 0063), as JSON in `TRANIBOR_AGENT_IMAGES`:
     #: same rules as `job_images`, and the same variable the API validates a version against.
     agent_images: dict[str, str] = {}
+    #: Where a hosted agent's pod pulls its image from (ADR 0080), as JSON in `TRANIBOR_HOSTED_IMAGE_MIRRORS`:
+    #: registry or repository prefix -> its mirror, the plugin servers' rule (S80-20). The publication's
+    #: checks (allowlist, digest, signature) stay on the declared reference; only the pull is mirrored,
+    #: and the digest pins it. For a cluster that admits only its own registry.
+    hosted_image_mirrors: dict[str, str] = {}
     #: A reference without `@sha256:` stops the worker at start-up (`TRANIBOR_REQUIRE_IMAGE_DIGEST`).
     require_image_digest: bool = False
     executor_kind: str = "agent_sandbox"
@@ -129,6 +140,17 @@ class OrchestratorSettings(BaseSettings):
         check_image_map("TRANIBOR_AGENT_IMAGES", self.agent_images, require_digest=self.require_image_digest)
         return self
 
+    @model_validator(mode="after")
+    def _hosted_image_mirrors_are_prefixes(self) -> OrchestratorSettings:
+        """A mirror that is not a prefix would lose the digest: refused at start-up, not at the first step."""
+        from tranibor_adapters.oci.registry import RegistryError, check_mirrors
+
+        try:
+            check_mirrors(self.hosted_image_mirrors)
+        except RegistryError as exc:
+            raise ValueError(f"TRANIBOR_HOSTED_IMAGE_MIRRORS: {exc}") from exc
+        return self
+
     def refuse_fakes_in_production(self) -> None:
         """The workers do not start on the fakes in staging and prod, nor hand them to every run
         through `TRANIBOR_RUNNER_ENV` (S80-03)."""
@@ -143,6 +165,12 @@ class OrchestratorSettings(BaseSettings):
     def callback_url(self) -> str:
         """What the runner receives in `callbacks.api_url`, without the internal API suffix."""
         return (self.internal_api_url or self.api_url).rstrip("/").removesuffix("/api/v1/internal")
+
+    @property
+    def runner_callback_url(self) -> str:
+        """What a run placed on a person's runner receives in `callbacks.api_url`, without the internal API
+        suffix: the run door of `runner_api_url`, else `callback_url`."""
+        return self.runner_api_url.rstrip("/").removesuffix("/api/v1/internal") or self.callback_url
 
     @property
     def tools_sidecar_url(self) -> str:

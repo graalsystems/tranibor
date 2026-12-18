@@ -70,7 +70,7 @@ A person belongs to the organisation with a role, and may have a role on a proje
 | :-- | :-- |
 | **Viewer** | Read the project: its board, work items, runs and costs |
 | **Developer** | Decide the human steps addressed to them, pause, resume, stop or replay work, triage findings, keep personal agents |
-| **Release captain** | What a developer does, plus operate release trains and approve a production departure |
+| **Release captain** | What a developer does; the rules that ask for the approver role are answered from here up |
 | **Project owner** | What a developer does, plus change the project: its settings, connectors, workflows, policy, models, members, its own agents and knowledge bases |
 | **Organisation admin** | Everything, in every project: create projects, manage organisation agents, skills, connectors, models, the network and the audit log |
 
@@ -244,7 +244,7 @@ its work item's budget, its project's day and its organisation's month. When the
 run stops and a person decides; a stage stopped on budget is never retried on its own.
 
 A project's **policy** bounds what its agents may do: budgets by work item size, the paths no run may
-write, forbidden commands, the hosts a run may reach, release trains. An organisation sets a
+write, forbidden commands, the hosts a run may reach. An organisation sets a
 **ceiling** that every project policy can only tighten. See
 [Budgets and policies](use/budgets-and-policies.md).
 

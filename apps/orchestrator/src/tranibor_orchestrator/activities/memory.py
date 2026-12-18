@@ -11,17 +11,18 @@ from temporalio import activity
 from tranibor_api.db.models import (
     Finding,
     MemoryIngestionRecord,
+    MemoryStore,
     Organization,
     Project,
     Release,
     Run,
     WorkItem,
 )
-from tranibor_core import Fact, Message, Provenance, memory_namespace, utcnow
+from tranibor_core import Fact, Provenance, memory_namespace, notice_events, utcnow
 from tranibor_core.memory_scope import parse_namespace
 from tranibor_core.restricted import is_marked
 
-from .base import db, notification_target, org_memory, project_bundle, send_courtesy
+from .base import console_base, db, org_memory, project_bundle, tell_organisation
 
 
 def _write_target(project: str, run: Any) -> tuple[str | None, bool]:
@@ -88,6 +89,67 @@ async def _marked_items(session: Any, ids: set[str | None]) -> set[str]:
         return set()
     rows = await session.execute(select(WorkItem).where(WorkItem.id.in_(wanted)))
     return {item.id for item in rows.scalars() if is_marked(item)}
+
+
+async def _deployment_events(session: Any, bundle: Any) -> list[dict[str, Any]]:
+    """The deployments that ended: a train's batches, and those an approved action made (batch 0)."""
+    releases = (
+        (
+            await session.execute(
+                select(Release).where(
+                    Release.project_id == bundle.project.id,
+                    Release.status.in_(["done", "rolled_back", "failed"]),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    carried: set[str | None] = {
+        str(i["work_item_id"]) for r in releases for i in r.items if i.get("work_item_id")
+    }
+    marked = await _marked_items(session, carried)
+    return [
+        _deployed_by_a_train(bundle.slug, release)
+        if release.batch_no
+        else _deployed_by_an_action(bundle.slug, release, marked)
+        for release in releases
+    ]
+
+
+def _deployed_by_a_train(project: str, release: Any) -> dict[str, Any]:
+    kind = "incident" if release.status == "rolled_back" else "ticket_summary"
+    return {
+        "external_id": f"release:{release.id}",
+        "kind": kind,
+        "subject": f"{kind}:{project}:{release.env}:{release.batch_no}",
+        "content": (
+            f"Lot {release.batch_no} sur {release.env} : {release.status} "
+            f"({len(release.items)} ticket(s)). {release.notes or ''}"
+        ).strip(),
+        "source": "cd",
+    }
+
+
+def _deployed_by_an_action(project: str, release: Any, marked: set[str]) -> dict[str, Any]:
+    """The deployment an approved action made (ADR 0302), as an ingestion event. What the provider said of a
+    failure is withheld when the work item is marked (ADR 0114)."""
+    failed = release.status == "failed"
+    kind = "incident" if failed else "ticket_summary"
+    keys = ", ".join(str(item.get("work_item_key")) for item in release.items)
+    content = f"{keys} deployed to {release.env}: the applications run it and are healthy."
+    if failed:
+        hidden = any(str(item.get("work_item_id")) in marked for item in release.items)
+        content = f"The deployment of {keys} to {release.env} failed" + (
+            "." if hidden or not release.notes else f": {release.notes}"
+        )
+    return {
+        "external_id": f"release:{release.id}:{release.status}",
+        "kind": kind,
+        "subject": f"{kind}:{project}:{release.env}:{release.id}",
+        "content": content,
+        "source": "cd",
+    }
 
 
 def _failed_run_lesson(project: str, run: Any) -> dict[str, Any]:
@@ -275,32 +337,7 @@ async def _ingest_sources(payload: dict[str, Any]) -> dict[str, Any]:
             events += [_failed_run_lesson(bundle.slug, r) for r in runs if r.work_item_id not in marked]
 
         if "deployments" in sources:
-            releases = (
-                (
-                    await session.execute(
-                        select(Release).where(
-                            Release.project_id == bundle.project.id,
-                            Release.status.in_(["done", "rolled_back"]),
-                        )
-                    )
-                )
-                .scalars()
-                .all()
-            )
-            for release in releases:
-                kind = "incident" if release.status == "rolled_back" else "ticket_summary"
-                events.append(
-                    {
-                        "external_id": f"release:{release.id}",
-                        "kind": kind,
-                        "subject": f"{kind}:{bundle.slug}:{release.env}:{release.batch_no}",
-                        "content": (
-                            f"Lot {release.batch_no} sur {release.env} : {release.status} "
-                            f"({len(release.items)} ticket(s)). {release.notes or ''}"
-                        ).strip(),
-                        "source": "cd",
-                    }
-                )
+            events += await _deployment_events(session, bundle)
 
         if "findings" in sources:
             findings = (
@@ -403,8 +440,6 @@ async def write_run_lesson(payload: dict[str, Any]) -> dict[str, Any]:
 async def _project_namespaces(session: Any, bundle: Any) -> list[str]:
     """The namespaces a project's pending facts can be in: its shared memory, the own memory of every
     agent that ran in it, and its named memories. Never a global memory: an administrator decides those."""
-    from tranibor_api.db.models import MemoryStore
-
     agents = (
         await session.execute(
             select(Run.agent_slug)
@@ -478,16 +513,16 @@ async def memory_ab_report(payload: dict[str, Any]) -> dict[str, Any]:
     ]
     if payload.get("notify") and projects:
         async with db() as session:
+            # The organisation's, whole: it goes to its own destinations, not to the first project's.
             bundle = await project_bundle(session, projects[0])
-            report["notified"] = await send_courtesy(
-                bundle.adapters.notify,
-                notification_target(bundle),
-                Message(
-                    title=f"Memory: A/B report over {report['weeks']} weeks — {report['verdict']}",
-                    body=str(report["detail"]),
-                    severity="warning"
-                    if report["verdict"] == "memory does not pay off" or starved
-                    else "info",
-                ),
+            report["notified"] = await tell_organisation(
+                session,
+                bundle.project.org_id,
+                notice_events.MEMORY_REPORT,
+                str(payload.get("period") or f"{utcnow():%G-W%V}"),
+                title=f"Memory: A/B report over {report['weeks']} weeks — {report['verdict']}",
+                line=str(report["detail"]),
+                url=f"{await console_base(bundle)}/memories",
+                severity="warning" if report["verdict"] == "memory does not pay off" or starved else "info",
             )
     return report

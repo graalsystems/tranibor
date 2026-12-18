@@ -292,6 +292,7 @@ describe("a plugin's page", () => {
       plugin: { ...TRIAGE, version: "1.2.0", latest: null },
       previous_version: "1.0.0",
       offered: ["triage-lead"],
+      held: [{ agent: "triage-helper", version: 4, reason: "78% of cases pass" }],
     });
     await pluginPage("triage");
     const card = await screen.findByTestId("installed-triage");
@@ -306,6 +307,10 @@ describe("a plugin's page", () => {
     expect(
       await screen.findByText(/moved from 1\.0\.0 to 1\.2\.0/),
     ).toHaveTextContent("not overwritten: triage-lead");
+    const held = screen.getByTestId("plugins-held");
+    expect(held).toHaveTextContent("Not in production (1)");
+    expect(held).toHaveTextContent("triage-helper: version 4 is saved");
+    expect(held).toHaveTextContent("78% of cases pass");
   });
 
   it("an upgrade answered 202 waits too", async () => {

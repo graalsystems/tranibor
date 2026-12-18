@@ -99,13 +99,6 @@ test("run: ACP log with refused permissions highlighted", async ({ page }) => {
   await expect(page.getByPlaceholder("Filter")).toBeVisible();
 });
 
-test("trains : gel impossible sans motif", async ({ page }) => {
-  await page.goto("/p/billing-api/trains");
-  await expect(page.getByText("Environment prod")).toBeVisible();
-  await page.getByRole("button", { name: "Freeze" }).first().click();
-  await expect(page.getByText("A reason for the freeze is required")).toBeVisible();
-});
-
 test("findings : triage disponible", async ({ page }) => {
   await page.goto("/p/billing-api/findings");
   await expect(page.getByText("N+1 query when loading order lines")).toBeVisible();
@@ -171,7 +164,11 @@ test("members: a person appears once; a project has its members; org_admin is no
   // The scope of an invitation is picked among the projects; a project leaves org_admin out. Inviting has
   // its own page since OR-1204-14.
   await page.goto("/admin/members/new");
-  await page.getByLabel("Scope").selectOption("billing-api");
+  // Picked with autocompletion, like every project, group or person of a form (OR-1213-01).
+  const scope = page.getByRole("combobox", { name: "Scope" });
+  await scope.fill("billing");
+  await page.getByRole("option", { name: /billing-api/ }).click();
+  await expect(scope).toHaveValue("Billing API");
   await expect(page.getByLabel("Role", { exact: true }).locator("option[value=org_admin]")).toHaveCount(0);
 
   await page.goto("/p/billing-api/members");
@@ -582,7 +579,8 @@ test("organisation connectors: every operation carries its policy; a project can
   await expect(policy.getByRole("radio", { name: "Approval" })).toBeChecked();
   await expect(operations.getByTestId("customised-create_account")).toBeVisible();
   await operations.getByRole("button", { name: "Settings of create_account" }).click();
-  await expect(page.getByLabel("Project groups of create_account")).toHaveValue("hr");
+  await expect(page.getByLabel("Project groups of create_account")).toBeVisible();
+  await expect(operations.locator('[data-testid=picked][data-value="hr"]')).toBeVisible();
 
   await page.goto("/p/billing-api/settings/security");
   const projectBox = page.getByTestId("project-operations");
@@ -688,7 +686,7 @@ test("getting started: a new project says what it lacks; a running project says 
   await expect(checklist).toBeVisible();
   await expect(page.getByTestId("step-provisioned")).toContainText("Project provisioned");
   await expect(page.getByTestId("step-connector-cd")).toContainText("demo is a stand-in");
-  await expect(page.getByTestId("step-people-release-captain")).toContainText("(to do)");
+  await expect(page.getByTestId("step-gitops-provider")).toContainText("(to do)");
   await page.getByTestId("step-connector-cd").getByRole("link", { name: "Fix" }).click();
   await expect(page).toHaveURL(/\/p\/checkout-web\/settings\/connections#connections$/);
 

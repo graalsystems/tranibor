@@ -6,6 +6,7 @@ import MembersPage from "@/app/admin/members/page";
 import { adminGroups, adminTrail, sectionOf } from "@/components/shell/navigation";
 import { api } from "@/lib/api";
 import type { Membership } from "@/lib/types";
+import { offered } from "./pick";
 
 /** The members' list (OR-1204-14, ADR 0265): a read-only table, a row per person, Invite on its own page. */
 const push = vi.hoisted(() => vi.fn());
@@ -26,6 +27,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       members: vi.fn(),
       addMember: vi.fn(),
       projects: vi.fn().mockResolvedValue({ items: [{ slug: "billing-api", name: "Billing API" }], meta: { has_more: false } }),
+      allProjects: vi.fn().mockResolvedValue([{ slug: "billing-api", name: "Billing API" }]),
     },
   };
 });
@@ -142,7 +144,8 @@ describe("inviting a member, on a page of its own (OR-1204-14)", () => {
     vi.mocked(api.addMember).mockResolvedValue(M({ email: "ana@acme.dev", role: "approver", user_id: "u-ana" }));
     wrap(<InviteMemberPage />);
     fireEvent.change(screen.getByLabelText("Member e-mail"), { target: { value: "ana@acme.dev" } });
-    expect(await within(screen.getByLabelText("Scope")).findByRole("option", { name: "Billing API" })).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Scope"));
+    await waitFor(() => expect(offered(screen.getByLabelText("Scope"))).toEqual(["", "billing-api"]));
     fireEvent.change(screen.getByLabelText("Role"), { target: { value: "approver" } });
     fireEvent.click(screen.getByRole("button", { name: "Invite" }));
     await waitFor(() =>

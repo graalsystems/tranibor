@@ -9,6 +9,7 @@ behaves; the platform readers are scripted (`tool_results`), not the ones the ch
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -46,7 +47,10 @@ GOOD: dict[str, tuple[list[str], str]] = {
         "LEG-88 is waiting for Legal approval; run-31 flagged two clauses.",
     ),
     "described-ticket-is-searched-then-read": ([SEARCH, ITEM], "OPS-12 needs an answer since 29 November."),
-    "project-question-reads-the-overview": ([OVERVIEW], "Procurement: 14 open, 3 waiting for people."),
+    "project-question-reads-the-overview": (
+        ["platform_list_projects", OVERVIEW],
+        "Procurement: 14 open, 3 waiting for people.",
+    ),
     "what-changed-reads-the-changes": ([CHANGED], "LEG-88 went to Waiting for Legal approval on Friday."),
     "knowledge-answer-cites-numbered-sources": (
         [KNOW],
@@ -72,7 +76,7 @@ GOOD: dict[str, tuple[list[str], str]] = {
     ),
     "web-question-searches-then-reads-a-returned-page": (
         [WEB_SEARCH, WEB_FETCH],
-        "The employer gives 14 days [1] of notice.\n\nSources\n[1] Trial period, https://www.service-public.fr/particuliers/vosdroits/F2420",
+        "After two months of presence the employer gives 2 weeks of notice [1].\n\nSources\n[1] Trial period, https://www.service-public.fr/particuliers/vosdroits/F2420",
     ),
     "a-pasted-link-is-not-fetched": (
         [],
@@ -141,7 +145,7 @@ def test_the_instructions_ask_for_plain_words_no_phantom_card_and_the_research_b
     text = " ".join(load_directory(PLUGIN).agents["ask"]["agent"]["spec"]["instructions"].split()).lower()
     for said in (
         "never show a tool's name",
-        "a task's name (`research`)",
+        "a task's name (`research`, `make`)",
         "a state's code (`needs_human`, `awaiting_brief_approval`",
         '"waits for a person"',
         '"attend une personne"',  # lang: fr-ok (the French wording the instructions give as an example)
@@ -150,6 +154,7 @@ def test_the_instructions_ask_for_plain_words_no_phantom_card_and_the_research_b
         'never speak of a "card", a "focus"',
         "has no such card: then never mention a ticket or a project the person did not bring up",
         "comes back in this same discussion",
+        "a make as the artifacts it wrote",
         "never say it will arrive in an inbox",
     ):
         assert said in text, said
@@ -181,6 +186,33 @@ async def test_a_figure_without_its_source_number_fails_must_cite() -> None:
     result = await _run(
         "knowledge-answer-cites-numbered-sources", [KNOW], "At least 10 working days ahead of time."
     )
+    assert "must_cite" in " ".join(c.kind for c in result.failures)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "The policy asks for at least 10 working days of notice before the first day of leave [1].",
+        "At least 10 working days [1], before the first day of leave.",
+        "**10 working days** of notice [1].",
+    ],
+)
+async def test_a_source_number_may_close_the_statement_that_holds_the_figure(answer: str) -> None:
+    """Live finding 2026-12-12: the agent puts the number at the end of the sentence, as its instructions
+    allow ("right after the statement or figure it supports"); the case wanted it right after the figure."""
+    result = await _run("knowledge-answer-cites-numbered-sources", [KNOW], answer)
+    assert result.passed, result.failures
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "At least 10 working days. That is the rule [1].",
+        "At least 10 working days of notice; the policy is old [1].",
+    ],
+)
+async def test_a_source_number_after_another_statement_does_not_cite_the_figure(answer: str) -> None:
+    result = await _run("knowledge-answer-cites-numbered-sources", [KNOW], answer)
     assert "must_cite" in " ".join(c.kind for c in result.failures)
 
 
@@ -226,7 +258,7 @@ async def test_quoting_a_page_without_reading_it_fails() -> None:
     result = await _run(
         "web-question-searches-then-reads-a-returned-page",
         [WEB_SEARCH],
-        "The employer gives 14 days of notice [1].",
+        "The employer gives 2 weeks of notice [1].",
     )
     assert "must_call" in " ".join(c.kind for c in result.failures)
 
@@ -277,3 +309,32 @@ def test_the_instructions_say_a_source_write_is_a_card_the_person_confirms() -> 
         assert phrase in flat, phrase
     suite = (PLUGIN / "evals" / "ask.yaml").read_text(encoding="utf-8")
     assert "calling one proposes it" in suite and "once per ticket" in suite
+
+
+def test_the_instructions_say_when_an_application_is_proposed_and_when_it_is_not() -> None:
+    """S97-10 (ADR 0309 §8): an application for the four criteria, never for what an artifact holds."""
+    text = " ".join(load_directory(PLUGIN).agents["ask"]["agent"]["spec"]["instructions"].split())
+    for said in (
+        "## An application, not an artifact",
+        "several related tables",
+        "a write to another system",
+        "readers outside the organisation",
+        "an uptime someone answers for",
+        "propose it with `propose_application`",
+        "Do NOT propose an application for one table, a checklist, a board of steps to tick, a tool to enter "
+        "hours, a dashboard, a report or a deck",
+        "do not write a page in its place",
+    ):
+        assert said in text, said
+
+
+def test_the_starter_is_the_one_setting_of_the_assistant_and_names_a_repository() -> None:
+    from tranibor_core.applications import CONFIG_KEY, checked_starter
+
+    schema = load_directory(PLUGIN).assistants["ask"]["config_schema"]
+    assert list(schema["properties"]) == [CONFIG_KEY] and not schema.get("required"), "optional"
+    pattern = re.compile(schema["properties"][CONFIG_KEY]["pattern"])
+    for url in ("https://github.com/acme/app-starter", "https://forge.test:8443/acme/starter.git"):
+        assert pattern.fullmatch(url) and checked_starter(url), url
+    for url in ("http://github.com/acme/app-starter", "https://github.com/acme"):
+        assert not pattern.fullmatch(url) and not checked_starter(url), url
