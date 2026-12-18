@@ -52,6 +52,22 @@ class HeadMovedError(UpstreamError):
         self.actual = actual
 
 
+class MergeConflictError(UpstreamError):
+    """The forge will not merge the pull request: its branch conflicts with the base branch. Nothing was
+    merged. The same merge would be refused the same way until the base branch is merged into the work
+    branch and the conflicts are resolved: the caller routes the work item back, it does not retry."""
+
+    def __init__(self, service: str, *, base: str | None = None, detail: str = "") -> None:
+        against = f"the base branch `{base}`" if base else "its base branch"
+        super().__init__(
+            service,
+            f"the pull request conflicts with {against}: nothing was merged"
+            + (f" ({detail})" if detail else ""),
+            status_code=405,
+        )
+        self.base = base
+
+
 class ConfigurationError(AdapterError):
     """A connector configuration that is incomplete or inconsistent."""
 

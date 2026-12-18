@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { translate } from "@/lib/i18n";
 import type { Translate } from "@/lib/next-step";
+import { humanUserLabel } from "@/lib/human-user";
 import type {
   Workflow,
   WorkflowActor,
@@ -123,13 +124,25 @@ export function describeActor(
           ? t("workflow.actor.effort", { effort: String(a.effort) })
           : "")
       );
-    case "human":
-      return a.sla_hours
-        ? t("workflow.actor.humanWithin", {
-            group: String(a.group),
-            hours: String(a.sla_hours),
-          })
-        : t("workflow.actor.human", { group: String(a.group) });
+    case "human": {
+      // A person first, a group, or both (ADR 0153); `user` may be the responsible template (ADR 0247 §9).
+      const user = typeof a.user === "string" && a.user ? humanUserLabel(a.user, t) : null;
+      if (!user)
+        return a.sla_hours
+          ? t("workflow.actor.humanWithin", {
+              group: String(a.group),
+              hours: String(a.sla_hours),
+            })
+          : t("workflow.actor.human", { group: String(a.group) });
+      return (
+        (a.group
+          ? t("workflow.actor.humanUserFirst", { user, group: String(a.group) })
+          : user) +
+        (a.sla_hours
+          ? t("workflow.mapView.within", { hours: String(a.sla_hours) })
+          : "")
+      );
+    }
     case "job":
       return a.image
         ? t("workflow.actor.jobOn", {

@@ -9,7 +9,7 @@ from __future__ import annotations
 import httpx
 import pytest
 from tranibor_adapters.azure_devops import azure_client
-from tranibor_adapters.errors import ConfigurationError, HeadMovedError, UpstreamError
+from tranibor_adapters.errors import ConfigurationError, HeadMovedError, MergeConflictError, UpstreamError
 from tranibor_core.domain import PrRef
 from tranibor_software_delivery.connectors.fakes.azure_devops import (
     BUILD_POLICY,
@@ -288,7 +288,7 @@ async def test_completion_is_awaited_a_few_polls_and_then_left(server: FakeAzure
     assert never.prs[1]["status"] == "active"
 
 
-async def test_a_conflicting_merge_is_an_error(server: FakeAzureDevOpsServer) -> None:
+async def test_a_conflicting_merge_is_a_conflict_with_the_base_branch(server: FakeAzureDevOpsServer) -> None:
     scm = build(server)
     await scm.ensure_branch("r", "work", "main")
     head = await scm.commit_files("r", "work", {"a": "1"}, "m")
@@ -296,7 +296,7 @@ async def test_a_conflicting_merge_is_an_error(server: FakeAzureDevOpsServer) ->
     server.prs[1]["mergeStatus"] = "conflicts"
     server.prs[1]["_completing"] = False
     server.completion_polls_needed = 99
-    with pytest.raises(UpstreamError, match="conflicts"):
+    with pytest.raises(MergeConflictError, match="conflicts with the base branch `main`"):
         await scm.enqueue_merge(ref, head)
     assert (await scm.get_pr(ref)).mergeable is False
 

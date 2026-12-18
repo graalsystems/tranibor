@@ -25,7 +25,7 @@ from tranibor_adapters import (
 )
 from tranibor_adapters.project_repository import with_project_repository
 from tranibor_adapters.registry import default_memory_type
-from tranibor_api.adapter_wiring import attach_lexical_memory, attach_outposts
+from tranibor_api.adapter_wiring import attach_dependencies, attach_lexical_memory, attach_outposts
 from tranibor_api.db.models import Connector, Organization, OrgConnector, PolicyDef, Project, WorkItem
 from tranibor_api.db.session import ALL_ORGS, session_scope, wait_for_a_connection_up_to
 from tranibor_api.services import default_workflow, org_base_url, place_notices, policy_model, workflow_model
@@ -182,6 +182,9 @@ async def load_project(session: AsyncSession, project_id: str) -> ProjectBundle:
         specs["gateway"] = own
     # The key is minted on the gateway built here: the project's, else the organisation's (ADR 0109).
     gateway_url = str((specs.get("gateway") or {}).get("config", {}).get("base_url") or "") or None
+    adapters = AdapterSet.from_connectors(specs)
+    # The internal tracker's `blocks` link is recorded in the platform's database (ADR 0308 §1).
+    attach_dependencies(adapters, project.id)
     return ProjectBundle(
         project=project,
         org_slug=org.slug if org else "",
@@ -192,7 +195,7 @@ async def load_project(session: AsyncSession, project_id: str) -> ProjectBundle:
         # The policy that runs: the project's, brought down to its organisation's ceiling (S27-05).
         policy=clamp(policy_model(policy_row), ceiling_of(org))[0],
         ceiling=ceiling_of(org),
-        adapters=AdapterSet.from_connectors(specs),
+        adapters=adapters,
         gateway_url=gateway_url,
         tracker_via=tracker_via_of(connectors),
         org_tool_scripts=org_tool_scripts(org.settings if org else None),
