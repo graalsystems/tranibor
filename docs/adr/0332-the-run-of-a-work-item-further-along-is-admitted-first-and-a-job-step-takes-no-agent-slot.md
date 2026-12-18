@@ -1,4 +1,4 @@
-# 0327 — The run of a work item further along is admitted first, and a job step takes no agent slot
+# 0332 — The run of a work item further along is admitted first, and a job step takes no agent slot
 
 - **Status**: proposed, 2026-12-18 (S101-02; the lead-time review of a production work item on 2026-12-17,
   [the plan](../plan/PLAN-2026-12-18-ticket-lead-time.md))

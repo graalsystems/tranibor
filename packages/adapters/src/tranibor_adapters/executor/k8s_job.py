@@ -9,11 +9,11 @@ tickets that start together make ten pods pulling the same image at the same tim
 namespace quota that refuses the eleventh with nothing to explain it. The answer here is
 Kubernetes' own: `spec.suspend`. A Job created **suspended** has no pod; it waits its turn,
 visible, ordered, consuming nothing. Admission happens as the state polls come in (the
-orchestrator already polls every run), in the order of ADR 0327: the class the orchestrator gave the run
+orchestrator already polls every run), in the order of ADR 0332: the class the orchestrator gave the run
 first (a work item further along, then the others, then the findings agents opened), arrival order within
 a class. A Job admitted is never suspended again: nothing is preempted.
 
-A `job` step (ADR 0056) counts against `max_active_jobs`, not `max_active` (ADR 0327): it waits behind
+A `job` step (ADR 0056) counts against `max_active_jobs`, not `max_active` (ADR 0332): it waits behind
 other jobs only, and an agent never waits behind it. 0 is no ceiling for that slot.
 
 This is not a scheduler: the ceiling is SOFT. Two runs can be admitted in the same window and
@@ -115,7 +115,7 @@ class KubernetesJobExecutor:
         # The number of runs that may run AT THE SAME TIME in a namespace. 0 = no ceiling, the
         # former behaviour: a deployment that says nothing does not change regime overnight.
         self.max_active = max(0, int(max_active))
-        # The `job` steps' own cap (ADR 0327): they never take an agent's slot. 0 = no ceiling.
+        # The `job` steps' own cap (ADR 0332): they never take an agent's slot. 0 = no ceiling.
         self.max_active_jobs = max(0, int(max_active_jobs))
         #: The pull secrets of the runner's pod (S51-09), by name: a job step's named image, or a
         #: hosted agent's, may sit in a private registry project the runner image is not in.
@@ -176,7 +176,7 @@ class KubernetesJobExecutor:
         cap = self._cap(spec.slot)
         if cap:
             active, waiting = await self._queue_state(spec.namespace, spec.slot)
-            # The runs already waiting that rank before this one (ADR 0327): of a better class, or of
+            # The runs already waiting that rank before this one (ADR 0332): of a better class, or of
             # its class and older. A free place goes to them first.
             if active + ranked_before(waiting, spec) >= cap:
                 # Suspended: no pod, no image pulled, no place taken in the quota. Its turn will
@@ -227,7 +227,7 @@ class KubernetesJobExecutor:
                 await self.client.request("DELETE", f"{CORE_API}/namespaces/{namespace}/secrets/{name}")
 
     def _cap(self, slot: Slot) -> int:
-        """The cap of a slot (ADR 0327): the agents' `max_active`, the jobs' `max_active_jobs`."""
+        """The cap of a slot (ADR 0332): the agents' `max_active`, the jobs' `max_active_jobs`."""
         return self.max_active_jobs if slot == Slot.JOB else self.max_active
 
     async def _queue_state(self, namespace: str, slot: Slot) -> tuple[int, list[dict[str, Any]]]:
@@ -252,7 +252,7 @@ class KubernetesJobExecutor:
 
     async def _admit(self, ref: ExecRef, job: dict[str, Any]) -> bool:
         """Wakes this Job if a place of its slot has freed up AND it is next on the list; at once when its
-        slot has no ceiling (ADR 0327).
+        slot has no ceiling (ADR 0332).
 
         Order matters: without it, the last ticket laid down would go ahead of the others at every poll,
         and an unlucky run would wait indefinitely. The order is the class first, then arrival.
@@ -406,7 +406,7 @@ class KubernetesJobExecutor:
                             **spec.labels,
                         }
                     ),
-                    # What the queue is ordered and counted by (ADR 0327).
+                    # What the queue is ordered and counted by (ADR 0332).
                     **queue_labels(spec),
                 },
             },

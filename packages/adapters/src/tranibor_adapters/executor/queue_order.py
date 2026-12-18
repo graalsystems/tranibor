@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What the queuing executors (`agent_sandbox`, `k8s_job`) read to order their queue (ADR 0327).
+"""What the queuing executors (`agent_sandbox`, `k8s_job`) read to order their queue (ADR 0332).
 
 The orchestrator sets a run's class and slot (`tranibor_core.admission_order`) on its specification; the
 executor writes them as two labels on the objects its queue is read from (the run's Secret and its claim,
@@ -38,7 +38,7 @@ def slot_label(obj: Any) -> Slot:
 
 
 def admission_key(item: dict[str, Any]) -> tuple[int, str]:
-    """THE key the queue is ordered by (ADR 0327): the rank of the run's class, then its queued time, the
+    """THE key the queue is ordered by (ADR 0332): the rank of the run's class, then its queued time, the
     object's `creationTimestamp` (which a replayed start keeps: it rewrites the object, it does not make it
     again). Every ordering of a waiting run goes through it. A rule that bounds what may be admitted (a
     quota) filters the waiting runs before `next_in_line`; it does not change this key."""

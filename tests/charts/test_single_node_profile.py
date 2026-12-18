@@ -91,7 +91,7 @@ def test_the_volumes_are_on_local_path_and_the_dependencies_are_embedded() -> No
 
 def test_the_requests_fit_the_stated_machine() -> None:
     """8 vCPU and 32 GiB (the profile's header): the platform's requests leave room for 4 runner pods: 3 agent
-    runs and one job step beside them (`runner.maxActiveJobs`, ADR 0327)."""
+    runs and one job step beside them (`runner.maxActiveJobs`, ADR 0332)."""
     cpu = memory = 0.0
     documents = _documents()
     for document in documents:

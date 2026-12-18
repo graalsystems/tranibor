@@ -632,7 +632,7 @@ def _own_resources(raw: str, key: str) -> dict[str, str] | None:
 
 
 def _max_active_jobs() -> int:
-    """`TRANIBOR_RUNNER_MAX_ACTIVE_JOBS` (ADR 0327): how many `job` steps run at once in a namespace, apart
+    """`TRANIBOR_RUNNER_MAX_ACTIVE_JOBS` (ADR 0332): how many `job` steps run at once in a namespace, apart
     from the agents' `TRANIBOR_RUNNER_MAX_ACTIVE`. Empty or absent: 0, no ceiling."""
     return max(0, int(os.environ.get("TRANIBOR_RUNNER_MAX_ACTIVE_JOBS", "") or 0))
 
@@ -670,7 +670,7 @@ def _register_runtimes() -> None:
             env_from_secrets=_names(os.environ.get("TRANIBOR_RUNNER_ENV_SECRETS", "")),
             # How many runs run at the same time in the namespace. 0 = no ceiling.
             max_active=int(cfg.get("max_active", os.environ.get("TRANIBOR_RUNNER_MAX_ACTIVE", "") or 0)),
-            # How many `job` steps (ADR 0056) run at the same time, apart from the agents (ADR 0327): the
+            # How many `job` steps (ADR 0056) run at the same time, apart from the agents (ADR 0332): the
             # deployment's (`runner.maxActiveJobs`), never a connector's. 0 = no ceiling.
             max_active_jobs=_max_active_jobs(),
             # The chart's `global.imagePullSecrets` (S51-09): a step's own image may be private.
@@ -698,7 +698,7 @@ def _register_runtimes() -> None:
             # from the same value: a run asking for another image cannot be honoured.
             pool_image=cfg.get("pool_image", os.environ.get("TRANIBOR_RUNNER_IMAGE", "")) or None,
             max_active=int(cfg.get("max_active", os.environ.get("TRANIBOR_RUNNER_MAX_ACTIVE", "") or 0)),
-            # The `job` steps' own cap (ADR 0327), the chart's `runner.maxActiveJobs`. 0 = no ceiling.
+            # The `job` steps' own cap (ADR 0332), the chart's `runner.maxActiveJobs`. 0 = no ceiling.
             max_active_jobs=_max_active_jobs(),
             # The deployment's, never a connector's (S65-03): the chart's `runner.envFromSecrets`.
             env_from_secrets=_names(os.environ.get("TRANIBOR_RUNNER_ENV_SECRETS", "")),
