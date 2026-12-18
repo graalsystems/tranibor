@@ -493,6 +493,7 @@ export default function WorkItemPage({
             slug={slug}
             itemId={id}
             decisionAnchor={data.pending_request ? "decision" : undefined}
+            responsible={data.responsible}
             onDecided={() => {
               void queryClient.invalidateQueries({ queryKey: ["journey", id] });
               void queryClient.invalidateQueries({ queryKey: ["item", id] });

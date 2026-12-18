@@ -8,7 +8,7 @@ import json
 from collections.abc import Mapping
 from typing import Any
 
-from tranibor_adapters.errors import HeadMovedError
+from tranibor_adapters.errors import HeadMovedError, MergeConflictError
 from tranibor_contracts import InboundEvent
 from tranibor_core.domain import (
     CheckRun,
@@ -248,6 +248,9 @@ class FakeScm:
             raise HeadMovedError("fake", expected=sha, actual=head)
         if key in self.merged_at:
             return
+        pr = self.prs[key]
+        if pr.mergeable is False:
+            raise MergeConflictError("fake", base=pr.ref.base or None)
         self.merged_at[key] = sha
         self.merge_queue.append(ref)
 
