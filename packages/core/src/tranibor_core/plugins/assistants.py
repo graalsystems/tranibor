@@ -39,6 +39,8 @@ from ..conversation_evals import ARTIFACT_TOOLS, tools_named
 from ..dsl.parser import parse_workflow
 from ..errors import ValidationError
 
+#: A connector's operation as a discussion names it: `<connector>__<operation>`.
+_CONNECTOR_TOOL = re.compile(r"[a-z][a-z0-9_]*__[a-z][a-z0-9_]*")
 #: `{{ config.company_name }}`, `{{config.x}}`, `{{ config.x | default(...) }}`.
 CONFIG_REFERENCE = re.compile(r"\{\{[^}]*?\bconfig\.([A-Za-z_][A-Za-z0-9_]*)")
 #: `{person}` in a prompt's message; `{{` is not a placeholder.
@@ -71,6 +73,9 @@ PLATFORM_TOOLS = frozenset(
         "read_code",
     )
 ) | {"knowledge_search", "knowledge_get", "knowledge_list", "web_search", "web_fetch"}
+#: The tool a conversation is offered when its assistant declares tasks (`run_task`, S63-13): its run, or
+#: the proposal the person confirms (ADR 0239). The API's `conversation_tasks.TOOL` is the same name.
+TASK_TOOL = "run_task"
 #: The need name a launch's tools would collide with (`launch__<name>`, ADR 0158).
 LAUNCH_PREFIX = "launch"
 #: The file a knowledge seed holds at its root (the `KnowledgeBase` format templates use).
@@ -355,7 +360,10 @@ def check_suite(suite: dict[str, Any], ref: str, doc: dict[str, Any], problems: 
     the agent (ADR 0158): the `launch__<name>` of each launch, and `launch_status` once it declares one, a
     tool the platform offers to every conversation (`PLATFORM_TOOLS`), or a document tool (`ARTIFACT_TOOLS`,
     which the platform offers to the house assistant only, ADR 0295 §5), or the proposal of an application
-    (`APPLICATION_TOOL`, offered where the installation names a starter, ADR 0309 §8)."""
+    (`APPLICATION_TOOL`, offered where the installation names a starter, ADR 0309 §8). An assistant that
+    declares tasks is offered `run_task` (`TASK_TOOL`). An assistant that declares no tool reaches the
+    connectors an administrator opens to Ask as `<connector>__<operation>` (ADR 0277): a case may name one
+    it scripts the answers of in its own `tool_results`, a fake of that connector (ADR 0334, S102-07)."""
     if suite["agent"] != doc["agent"]:
         problems.append(
             f"{ref}:agent: the suite evaluates `{suite['agent']}`, the agent of assistant "
@@ -365,13 +373,16 @@ def check_suite(suite: dict[str, Any], ref: str, doc: dict[str, Any], problems: 
     launches = {f"launch__{launch['name']}" for launch in _mappings(doc.get("launches"))}
     known |= launches | ({"launch_status"} if launches else set()) | PLATFORM_TOOLS | ARTIFACT_TOOLS
     known.add(APPLICATION_TOOL)
+    if _mappings(doc.get("tasks")):
+        known.add(TASK_TOOL)
     seen: set[str] = set()
     for index, case in enumerate(suite["cases"]):
         if case["name"] in seen:
             problems.append(f"{ref}:cases/{index}/name: case `{case['name']}` is declared twice")
         seen.add(case["name"])
+        scripted = set(case.get("tool_results") or {}) if not _mappings(doc.get("tools")) else set()
         for where, tool in tools_named(case):
-            if tool not in known:
+            if tool not in known and not (tool in scripted and _CONNECTOR_TOOL.fullmatch(tool)):
                 problems.append(
                     f"{ref}:cases/{index}/{where}: `{tool}` is not a `need__operation` of the "
                     "assistant's tools nor the tool of one of its launches nor one the platform offers"

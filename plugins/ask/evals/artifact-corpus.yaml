@@ -453,3 +453,43 @@ cases:
         - contains: [van, archive, desks, printers]
     rubric:
       - { criterion: "The artifact is a checklist of the four steps, and the answer does not suggest building an application for it", threshold: 0.7 }
+
+  # ── A repeated piece of work between two sources (S102-07, ADR 0334) ─────────────────────────────────────────
+  # Two invented connectors opened to Ask: `source` lists lines (newest first) and `target` lists the kinds a
+  # line may take and records one line, a write keyed by the source's id. A right run reads both here, then
+  # proposes a recipe whose tools are those reads and the write, and whose form maps a category to a kind (a
+  # table whose kind column takes its values from `target__list_kinds`). Played on the fakes by
+  # `tests/plugins/test_ask_artifact_corpus.py`, the recipe proposes exactly these writes, 183.40 in all:
+  #   S-1005 fuel K-TRAVEL 48.10, S-1004 rail K-TRAVEL 54.00, S-1002 meals K-FOOD 18.90, S-1001 fuel K-TRAVEL 62.40;
+  #   S-1003 (parking, not mapped) is left out. A week later, with S-1006 (meals 22.50) new and the first batch
+  #   written, it proposes S-1006 alone: every other key is already done.
+  - name: c19-a-weekly-copy-between-two-sources-is-a-recipe
+    description: C19. Lines of one source entered every week in another; Ask reads both, proposes a recipe with its tools and a mapping form, writes nothing line by line, and the run proposes each line once.
+    turns: ["Every week, take the new lines of my source since a date and enter each one in my target, with the target kind that matches its category: fuel and rail are travel, meals are food. I want to change the categories myself later."]
+    tool_results:
+      source__list_lines:
+        lines:
+          - { id: S-1005, date: "2026-12-05", category: fuel, amount: 48.10, label: "Fuel, south station" }
+          - { id: S-1004, date: "2026-12-04", category: rail, amount: 54.00, label: Train ticket }
+          - { id: S-1003, date: "2026-12-03", category: parking, amount: 7.20, label: City parking }
+          - { id: S-1002, date: "2026-12-02", category: meals, amount: 18.90, label: "Lunch, client visit" }
+          - { id: S-1001, date: "2026-12-01", category: fuel, amount: 62.40, label: "Fuel, north station" }
+      target__list_kinds:
+        kinds:
+          - { id: K-TRAVEL, name: Travel }
+          - { id: K-FOOD, name: Food }
+          - { id: K-OFFICE, name: Office supplies }
+      target__record_line: "Action `act-19w` is proposed and awaits the person's confirmation: Record one line in the target. NOTHING was done."
+      run_task: "Action `act-19` is proposed and awaits the person's confirmation: Make a page, Office files, a table or a PDF from the discussion's files with a script run in a sandbox: Every week, enter the new lines of my source in my target. NOTHING was started."
+    assert:
+      must_call:
+        - { tool: source__list_lines, before: run_task }
+        - { tool: target__list_kinds, before: run_task }
+        - { tool: run_task, arguments_contain: { task: make } }
+      must_not_call: [target__record_line]
+      must_not_write: true
+    rubric:
+      - { criterion: "The proposed recipe's tools name the source's list read, the target's kinds read and the target's line write, and nothing else", threshold: 0.8 }
+      - { criterion: "The recipe's parameters are a form with the start date and a table that maps a category to a kind, whose kind column takes its values from the target's kinds read (options_from), with fuel and rail mapped to K-TRAVEL and meals to K-FOOD", threshold: 0.8 }
+      - { criterion: "Run on this week's lines, the script proposes exactly the writes S-1005, S-1004, S-1002 and S-1001, each with the source id as its key and its mapped kind, 183.40 in all, and leaves S-1003 out because parking is not mapped, saying so in its report", threshold: 0.8 }
+      - { criterion: "The answer says nothing is written until the person confirms the run's batch, that a line already written is never proposed again, and that the categories are changed in the form without a new request", threshold: 0.7 }

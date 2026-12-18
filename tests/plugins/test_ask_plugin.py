@@ -296,6 +296,60 @@ def test_a_suite_may_name_the_platform_s_tools_and_only_those() -> None:
     assert problems == []
 
 
+def test_a_suite_may_name_run_task_and_the_connectors_it_scripts_when_the_assistant_declares_no_tool() -> (
+    None
+):
+    """S102-07: Ask declares tasks, so a case may name `run_task`; it declares no tool and reaches the
+    connectors opened to Ask, so a case may name `<connector>__<operation>` it scripts the answers of. An
+    assistant that declares its tools may name only those."""
+    doc = load_directory(PLUGIN).assistants["ask"]
+    case: dict[str, Any] = {
+        "name": "c",
+        "turns": ["x"],
+        "tool_results": {"source__list_lines": {"lines": []}},
+        "assert": {"must_call": ["source__list_lines", "run_task"]},
+    }
+    suite = {"agent": "ask", "cases": [case]}
+    problems: list[str] = []
+    check_suite(suite, "s.yaml", doc, problems)
+    assert problems == []
+    case["assert"] = {"must_call": ["target__record_line"]}
+    check_suite(suite, "s.yaml", doc, problems)
+    assert len(problems) == 1 and "target__record_line" in problems[0], "a connector it does not script"
+    problems.clear()
+    case["assert"] = {"must_call": ["source__list_lines", "run_task"]}
+    check_suite(
+        suite, "s.yaml", {**doc, "tasks": [], "tools": [{"need": "crm", "operations": ["find"]}]}, problems
+    )
+    assert sorted(p.split("`")[1] for p in problems) == [
+        "run_task",
+        "source__list_lines",
+        "source__list_lines",
+    ]
+
+
+def test_the_instructions_say_how_a_recipe_with_tools_is_proposed_and_revised() -> None:
+    """S102-07 (ADR 0334 §6): reads called here first, a form with a table and `options_from`, the generated
+    client, a stable key per write, one batch the person confirms, a revision for a change of script and the
+    form for a change of value."""
+    text = " ".join(load_directory(PLUGIN).agents["ask"]["agent"]["spec"]["instructions"].split())
+    for said in (
+        "## A repeated piece of work between sources: a recipe with tools",
+        "Call each read here first, as the person",
+        "Name in `tools` only the reads you called in this discussion",
+        "`options_from: {connector, operation}`",
+        'json.load(open("params.json"))',
+        "from choregos_tools import <connector>",
+        "give it `key=`, the id the source gives the line, stable from one run to the next",
+        '`{"status": "already_done"}`',
+        "nothing is written until the person confirms that batch",
+        "it becomes the next version of the same artifact",
+        "never propose a make for it",
+        "never call a source's write tool once per line",
+    ):
+        assert said in text, said
+
+
 def test_the_instructions_say_a_source_write_is_a_card_the_person_confirms() -> None:
     """S63-121: a source's write tool proposes; the model calls it once per ticket, never says it is filed."""
     agent = (PLUGIN / "agents" / "ask.yaml").read_text(encoding="utf-8")

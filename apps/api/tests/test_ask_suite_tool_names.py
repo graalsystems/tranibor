@@ -67,3 +67,11 @@ def test_a_suite_names_the_proposal_of_an_application_as_the_chat_does_and_plays
         "outside_readers",
         "uptime",
     ]
+
+
+def test_a_suite_names_the_task_tool_as_the_chat_does() -> None:
+    """S102-07: a case asserting that Ask proposes a recipe names the chat's task tool."""
+    from tranibor_api.services.conversation_tasks import TOOL
+    from tranibor_core.plugins.assistants import TASK_TOOL
+
+    assert TASK_TOOL == TOOL

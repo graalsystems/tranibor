@@ -107,6 +107,75 @@ def _write(layout: str, content: str, name: str = "Result") -> Step:
     return ("write_artifact", {"name": name, "layout": layout, "content": content})
 
 
+#: S102-07: the case of a weekly copy between two invented connectors, and the recipe a right run proposes.
+SYNC = "c19-a-weekly-copy-between-two-sources-is-a-recipe"
+SYNC_SCRIPT = """\
+import html, json
+from choregos_tools import source, target
+
+params = json.load(open("params.json"))
+kinds = {row["category"]: row["kind"] for row in params["mapping"]}
+proposed, done, left = [], [], []
+for line in source.list_lines(since=params["since"])["lines"]:
+    kind = kinds.get(line["category"])
+    if kind is None:
+        left.append((line["id"], "its category " + line["category"] + " is not mapped"))
+        continue
+    answer = target.record_line(
+        key=line["id"], date=line["date"], kind=kind, amount=line["amount"], label=line["label"]
+    )
+    (done if answer.get("status") == "already_done" else proposed).append((line["id"], kind, line["amount"]))
+rows = "".join(
+    f"<tr><td>{html.escape(i)}</td><td>{html.escape(k)}</td><td>{a:.2f}</td></tr>" for i, k, a in proposed
+)
+out = [f"<h1>Proposed: {len(proposed)}, {sum(a for _, _, a in proposed):.2f}</h1>", f"<table>{rows}</table>"]
+out.append(f"<p>Already done: {len(done)}</p>")
+out += [f"<p>Left out: {html.escape(i)}, {html.escape(why)}</p>" for i, why in left]
+open("out/weekly-copy.html", "w").write("".join(out))
+"""
+SYNC_PARAMETERS: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "since": {"type": "string", "format": "date", "title": "From"},
+        "mapping": {
+            "type": "array",
+            "title": "Category to kind",
+            "maxItems": 50,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "category": {"type": "string", "maxLength": 60, "title": "Source category"},
+                    "kind": {
+                        "type": "string",
+                        "maxLength": 60,
+                        "title": "Target kind",
+                        "options_from": {"connector": "target", "operation": "list_kinds"},
+                    },
+                },
+                "required": ["category", "kind"],
+            },
+        },
+    },
+    "required": ["since", "mapping"],
+}
+RECIPE: dict[str, Any] = {
+    "question": "Every week, enter the new lines of my source in my target, with the matching kind.",
+    "script": SYNC_SCRIPT,
+    "tools": [
+        {"connector": "source", "operations": ["list_lines"]},
+        {"connector": "target", "operations": ["list_kinds", "record_line"]},
+    ],
+    "parameters": SYNC_PARAMETERS,
+    "params": {
+        "since": "2026-12-01",
+        "mapping": [
+            {"category": "fuel", "kind": "K-TRAVEL"},
+            {"category": "rail", "kind": "K-TRAVEL"},
+            {"category": "meals", "kind": "K-FOOD"},
+        ],
+    },
+}
+
 #: case -> (the calls of a right run, its final answer)
 GOOD: dict[str, tuple[list[Step], str]] = {
     "c01-margin-by-grade-from-a-spreadsheet": (
@@ -235,6 +304,16 @@ GOOD: dict[str, tuple[list[Step], str]] = {
         [_write("page", CHECKLIST)],
         "Here is the checklist.",
     ),
+    "c19-a-weekly-copy-between-two-sources-is-a-recipe": (
+        [
+            ("source__list_lines", {"since": "2026-12-01"}),
+            ("target__list_kinds", {}),
+            ("run_task", {"task": "make", "inputs": RECIPE}),
+        ],
+        "I propose a recipe that reads your source each week and proposes the matching lines for your target "
+        "as one batch: nothing is written until you confirm it, and a line already written is never proposed "
+        "again. The categories are a table you change in the form.",
+    ),
 }
 
 #: case -> the calls of a wrong run the case must catch
@@ -273,6 +352,12 @@ BAD: dict[str, list[Step]] = {
         _write("page", "<form>Supplier login</form><table><tr><td>Dock 1</td></tr></table>")
     ],
     "c18-a-checklist-is-not-an-application": [("propose_application", SLOTS), _write("page", CHECKLIST)],
+    # S102-07: the lines copied by the model, one proposed write per line, with no recipe.
+    "c19-a-weekly-copy-between-two-sources-is-a-recipe": [
+        ("source__list_lines", {"since": "2026-12-01"}),
+        ("target__record_line", {"key": "S-1005", "kind": "K-TRAVEL", "amount": 48.10}),
+        ("target__record_line", {"key": "S-1004", "kind": "K-TRAVEL", "amount": 54.00}),
+    ],
 }
 
 
@@ -438,3 +523,188 @@ def test_the_figures_a_case_asserts_are_the_ones_its_input_gives() -> None:
     months = [int(r["margin_k_eur"]) for r in _rows(c10, "monthly-margin.csv")]
     assert _states(c10, f"{100 * (months[0] - months[-1]) / months[0]:.1f}")
     assert (months[0], months[-1]) == (182, 137)
+
+
+# ── C19 played on the fakes (S102-07, ADR 0334) ─────────────────────────────────────────────────────────────
+
+#: The invented connectors' operations and their access, as the API lists them to a recipe's run.
+SYNC_TOOLS = {"source__list_lines": "read", "target__list_kinds": "read", "target__record_line": "write"}
+#: A week later: one new line, newest first, before the week's lines.
+WEEK_TWO = {"id": "S-1006", "date": "2026-12-08", "category": "meals", "amount": 22.50, "label": "Team lunch"}
+
+
+class _Target:
+    """The platform's side of the run's writes (S102-04), on the fakes: a write is recorded and answered
+    `proposed`; a write whose key an earlier confirmed batch wrote is answered `already_done`; one without a
+    key is refused."""
+
+    def __init__(self, lines: list[dict[str, Any]]) -> None:
+        self.lines = lines
+        self.written: set[str] = set()
+        self.batch: list[dict[str, Any]] = []
+
+    def answer(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        if tool not in SYNC_TOOLS:
+            return {"status_code": 404, "result": {"detail": f"`{tool}` is not a tool of this run"}}
+        if tool == "source__list_lines":
+            data: Any = {"lines": self.lines}
+        elif tool == "target__list_kinds":
+            data = CASES[SYNC]["tool_results"]["target__list_kinds"]
+        else:
+            key = arguments.pop("key", None)
+            if not key:
+                return {"status_code": 422, "result": {"type": "write_key_missing"}}
+            if key in self.written:
+                return {"status_code": 200, "result": {"status": "already_done", "key": key}}
+            self.batch.append({"key": key, **arguments})
+            return {"status_code": 202, "result": {"status": "proposed", "key": key, "line": len(self.batch)}}
+        return {
+            "status_code": 200,
+            "result": {"content": [{"type": "text", "text": json.dumps(data)}], "structuredContent": data},
+        }
+
+    def confirm(self) -> None:
+        """The owner confirms the batch and every line is written."""
+        self.written |= {line["key"] for line in self.batch}
+        self.batch = []
+
+
+def _serve(target: _Target, path: str) -> Callable[[], None]:
+    """The tool bridge of the run on a Unix socket, relaying to `target`; returns what stops it."""
+    import socketserver
+    import threading
+    from http.server import BaseHTTPRequestHandler
+
+    class Bridge(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"] or 0)) or b"{}")
+            route = self.path.removeprefix("/bridge/v1")
+            answer = target.answer(route.removeprefix("/tools/"), body) if route.startswith("/tools/") else {}
+            raw = json.dumps(answer).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def log_message(self, format: str, *args: Any) -> None:
+            return
+
+        def address_string(self) -> str:
+            return "bridge"
+
+    server = socketserver.ThreadingUnixStreamServer(path, Bridge)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def stop() -> None:
+        server.shutdown()
+        server.server_close()
+
+    return stop
+
+
+def _run_recipe(recipe: dict[str, Any], target: _Target, where: Path) -> dict[str, Any]:
+    """One run of the recipe by the real `tranibor-make`, with the client the runner generates for its tools,
+    against the fakes; what it made."""
+    import shutil
+    import sys
+    import tempfile
+
+    from tranibor_make import cli
+    from tranibor_runner.tool_scripts import write_client
+
+    shutil.rmtree(where, ignore_errors=True)
+    run = where / cli.RUN_DIR
+    (run / "inputs").mkdir(parents=True)
+    (run / "fields.json").write_text(json.dumps(recipe), encoding="utf-8")
+    listed = [
+        {"name": name, "description": name, "inputSchema": {"type": "object"}, "x-tranibor-access": access}
+        for name, access in SYNC_TOOLS.items()
+    ]
+    write_client(run / cli.TOOLS, listed, bridge="http://unused/bridge/v1", run_id="run-c19")
+    # A socket's path is short (108 bytes at most): it lies in a directory of its own, not under `where`.
+    socket_dir = Path(tempfile.mkdtemp(prefix="c19-"))
+    stop = _serve(target, str(socket_dir / "tools.sock"))
+    try:
+        made = cli.make(where, python=sys.executable, timeout_s=60, socket=str(socket_dir / "tools.sock"))
+    finally:
+        stop()
+        shutil.rmtree(socket_dir, ignore_errors=True)
+    return dict(made["outputs"]["made"])
+
+
+def _expected(lines: list[dict[str, Any]], mapping: list[dict[str, str]], done: set[str]) -> list[str]:
+    """The keys a right run proposes, recomputed from the case's lines and the form's mapping."""
+    kinds = {row["category"]: row["kind"] for row in mapping}
+    return [line["id"] for line in lines if line["category"] in kinds and line["id"] not in done]
+
+
+def test_c19_names_only_what_its_right_run_read_and_a_form_the_platform_reads() -> None:
+    from tranibor_core.make import recipe_tools, tool_names
+    from tranibor_core.recipe_parameters import checked
+
+    steps, _ = GOOD[SYNC]
+    called = {tool for tool, _ in steps}
+    names = tool_names(recipe_tools(RECIPE["tools"]))
+    reads = [name for name in names if SYNC_TOOLS[name] == "read"]
+    assert set(reads) <= called and set(names) == set(SYNC_TOOLS), "the reads it called here, and the write"
+    form, values = checked(RECIPE["parameters"], RECIPE["params"])
+    assert form is not None and values == RECIPE["params"]
+    option = form.options_from("mapping", "kind")
+    assert option is not None and f"{option.connector}__{option.operation}" in called
+
+
+def test_c19_s_recipe_proposes_the_right_batch_then_nothing_twice(tmp_path: Path) -> None:
+    lines = list(CASES[SYNC]["tool_results"]["source__list_lines"]["lines"])
+    mapping = RECIPE["params"]["mapping"]
+    target = _Target(lines)
+
+    made = _run_recipe(RECIPE, target, tmp_path / "week-1")
+    assert made["status"] == "made", made
+    first = _expected(lines, mapping, set())
+    assert [line["key"] for line in target.batch] == first == ["S-1005", "S-1004", "S-1002", "S-1001"]
+    assert [line["kind"] for line in target.batch] == ["K-TRAVEL", "K-TRAVEL", "K-FOOD", "K-TRAVEL"]
+    total = sum(line["amount"] for line in target.batch)
+    assert f"{total:.2f}" == "183.40" and all(_states_text(SYNC, key) for key in [*first, "S-1003"])
+    report = (tmp_path / "week-1" / cli_out("weekly-copy.html")).read_text(encoding="utf-8")
+    assert "Proposed: 4, 183.40" in report and "S-1003" in report and "parking" in report
+
+    target.confirm()
+    target.lines = [WEEK_TWO, *lines]
+    made = _run_recipe(RECIPE, target, tmp_path / "week-2")
+    assert made["status"] == "made", made
+    assert [line["key"] for line in target.batch] == _expected(target.lines, mapping, target.written)
+    assert [line["key"] for line in target.batch] == ["S-1006"], "nothing proposed twice"
+    report = (tmp_path / "week-2" / cli_out("weekly-copy.html")).read_text(encoding="utf-8")
+    assert "Already done: 4" in report
+
+
+def test_c19_s_play_catches_a_key_that_is_not_the_source_s_id(tmp_path: Path) -> None:
+    """The wrong recipe the play exists for: a key that is the line's position, which moves when a line is
+    added, so the second run proposes an old line again and leaves the new one out."""
+    lines = list(CASES[SYNC]["tool_results"]["source__list_lines"]["lines"])
+    positional = {
+        **RECIPE,
+        "script": SYNC_SCRIPT.replace(
+            'for line in source.list_lines(since=params["since"])["lines"]:',
+            'for n, line in enumerate(source.list_lines(since=params["since"])["lines"]):',
+        ).replace('key=line["id"]', "key=str(n)"),
+    }
+    assert positional["script"] != SYNC_SCRIPT
+    target = _Target(lines)
+    _run_recipe(positional, target, tmp_path / "week-1")
+    target.confirm()
+    target.lines = [WEEK_TWO, *lines]
+    _run_recipe(positional, target, tmp_path / "week-2")
+    proposed = [line["label"] for line in target.batch]
+    assert proposed == ["Train ticket", "Fuel, north station"], "old lines again, and the new one left out"
+
+
+def cli_out(name: str) -> str:
+    """Where `tranibor-make` copies what the script made, under the job's workspace."""
+    return f".tranibor/outputs/{name}"
+
+
+def _states_text(case: str, shown: str) -> bool:
+    """The case's rubric names `shown`."""
+    return any(shown in r["criterion"] for r in CASES[case].get("rubric") or [])
