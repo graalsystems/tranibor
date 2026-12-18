@@ -508,8 +508,7 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         run.agent_slug, run.agent_version = (agent.agent.slug, agent.version) if registre else (None, None)
         run.allowed_paths = allowed_paths
         # Queued now (ADR 0320): its admission, its runner's first call and its settling are this run's own.
-        run.started_at = utcnow()
-        run.admitted_at = run.ready_at = run.settled_at = None
+        run.started_at, run.admitted_at, run.ready_at, run.settled_at = utcnow(), None, None, None
         if existing is None:
             session.add(run)
         # This run takes the place of the work item's runs that are over: their outcome was applied.
