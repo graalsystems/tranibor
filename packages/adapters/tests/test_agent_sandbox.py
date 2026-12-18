@@ -319,6 +319,87 @@ async def test_past_the_bound_there_is_nothing_to_resume() -> None:
     assert await executor.resume(ref, "second", datetime(2026, 10, 14, 1, tzinfo=UTC)) is False
 
 
+async def _suspended(cluster: FakeSandboxCluster, executor: AgentSandboxExecutor, run_id: str) -> ExecRef:
+    """A run admitted, pushed, whose agent asked a question: its sandbox is suspended, no pod."""
+    ref = await executor.start(_spec(run_id, token="first"))
+    cluster.reconcile()
+    assert (await executor.status(ref)).state == "running"
+    cluster.finish(run_id)
+    assert await executor.suspend(ref, datetime(2026, 12, 18, tzinfo=UTC)) is True
+    assert cluster.pod_of(run_id) is None
+    return ref
+
+
+async def test_suspended_sandboxes_take_no_slot() -> None:
+    """#3298: three runs waiting for answers held the three slots of a production instance for
+    4 h 30, and six runs queued behind them beside idle warm sandboxes. The cap is about pods."""
+    cluster = FakeSandboxCluster()
+    cluster.warm(4)
+    executor = _executor(cluster, max_active=2)
+    await _suspended(cluster, executor, "r-1")
+    await _suspended(cluster, executor, "r-2")
+
+    await executor.start(_spec("r-3"))
+    assert "run-r-3" in cluster.claims, "two suspended sandboxes, no pod: the next run is not queued"
+    cluster.reconcile()
+    assert (await executor.status(_ref("r-3"))).state == "running"
+
+
+async def test_a_queued_run_is_admitted_once_the_running_one_is_suspended() -> None:
+    cluster = FakeSandboxCluster()
+    cluster.warm(3)
+    executor = _executor(cluster, max_active=1)
+    first = await executor.start(_spec("r-1", token="first"))
+    cluster.reconcile()
+    await executor.status(first)
+    second = await executor.start(_spec("r-2"))
+    waiting = await executor.status(second)
+    assert waiting.state == "pending"
+    assert waiting.message == "waiting for a slot (1 of 1 runner slots taken in the namespace)"
+
+    cluster.finish("r-1")
+    await executor.suspend(first, datetime(2026, 12, 18, tzinfo=UTC))
+    admitted = await executor.status(second)
+    assert admitted.state == "pending" and not admitted.message
+    assert "run-r-2" in cluster.claims
+
+    third = await executor.start(_spec("r-3"))
+    fourth = await executor.start(_spec("r-4"))
+    said = (await executor.status(fourth)).message
+    assert said == (
+        "waiting for a slot (1 of 1 runner slots taken in the namespace; 1 queued before it; "
+        "1 suspended, waiting for an answer, take none)"
+    ), "the waiting run says why it waits"
+    assert "run-r-3" not in cluster.claims and third.name == "run-r-3"
+
+
+async def test_a_resumed_sandbox_gets_its_pod_back_even_when_every_slot_is_taken() -> None:
+    """The person answered: the run does not wait behind the queue. The soft cap is exceeded until
+    a run ends, and the queue admits nothing more until the pods are back under it."""
+    cluster = FakeSandboxCluster()
+    cluster.warm(3)
+    executor = _executor(cluster, max_active=1)
+    asked = await _suspended(cluster, executor, "r-1")
+    other = await executor.start(_spec("r-2"))
+    cluster.reconcile()
+    assert (await executor.status(other)).state == "running", "the freed slot went to the next run"
+    later = await executor.start(_spec("r-3"))
+    assert "run-r-3" not in cluster.claims
+
+    assert await executor.resume(asked, "second", datetime(2026, 12, 18, 1, tzinfo=UTC)) is True
+    cluster.reconcile()
+    assert (await executor.status(asked)).state == "running", "answered: back at once, not queued"
+    assert [a["run_token"] for a in cluster.sandbox_of("r-1").pods[-1].assignments] == ["second"]  # type: ignore[union-attr]
+    assert "2 of 1 runner slots taken" in (await executor.status(later)).message
+
+    cluster.finish("r-2")
+    assert "1 of 1 runner slots taken" in (await executor.status(later)).message, "still over the cap"
+    cluster.finish("r-1")
+    admitted = await executor.status(later)
+    assert admitted.state == "pending" and not admitted.message
+    assert "run-r-3" in cluster.claims
+
+
 async def test_logs_are_the_runner_pod_log() -> None:
     cluster = FakeSandboxCluster()
     cluster.warm(1)

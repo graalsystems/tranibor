@@ -209,3 +209,35 @@ async def test_a_cluster_from_1_29_runs_the_hosted_step(setup: Fixture, version:
     await _agent(setup, _hosted())
     spec = await _start(setup, await stage_activities.prepare_stage(_plan(setup)))
     assert spec.agent_container is not None
+
+
+async def test_a_mirror_moves_the_pull_and_keeps_the_digest(
+    setup: Fixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A cluster whose admission takes only its own registry pulls the image through its
+    mirror: the pod names the mirror, the same repository path and digest; the step input keeps the
+    declared image, the one publication checked."""
+    from tranibor_orchestrator.config import reset_settings_cache
+
+    mirror = "harbor.example/ghcr-proxy/acme"
+    monkeypatch.setenv("TRANIBOR_HOSTED_IMAGE_MIRRORS", f'{{"ghcr.io/acme": "{mirror}"}}')
+    reset_settings_cache()
+    try:
+        await _agent(setup, _hosted())
+        prepared = await stage_activities.prepare_stage(_plan(setup))
+        spec = await _start(setup, prepared)
+    finally:
+        monkeypatch.delenv("TRANIBOR_HOSTED_IMAGE_MIRRORS")
+        reset_settings_cache()
+    assert spec.agent_container is not None
+    assert spec.agent_container.image == f"{mirror}/triager:1@{DIGEST}"
+    assert prepared["stage_input"]["hosted"]["image"] == PINNED
+
+
+def test_a_mirror_that_would_lose_the_digest_stops_the_worker(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pydantic import ValidationError
+    from tranibor_orchestrator.config import OrchestratorSettings
+
+    monkeypatch.setenv("TRANIBOR_HOSTED_IMAGE_MIRRORS", '{"ghcr.io/acme": "harbor.example/acme:1"}')
+    with pytest.raises(ValidationError, match="TRANIBOR_HOSTED_IMAGE_MIRRORS"):
+        OrchestratorSettings()

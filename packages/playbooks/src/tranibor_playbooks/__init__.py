@@ -316,12 +316,17 @@ OUTPUT_CONTRACT = """Write `.tranibor/result.json` — exactly this shape (the r
       "severity": "low | medium | high | critical", "evidence": "path:line or output" }
   ],
   "scope_changes_requested": [ { "paths": ["…"], "justification": "…" } ],
-  "questions": [ { "text": "the question, in one sentence", "options": ["…"] } ]
+  "questions": [ { "text": "the question, in one sentence", "options": ["…"],
+                   "recommended": "one of options, word for word", "reason": "why that one" } ]
 }
 ```
 
 `questions`, `findings` and `scope_changes_requested` are lists of OBJECTS, never of
-strings. An empty list is `[]`."""
+strings. An empty list is `[]`.
+
+A question with options names the one you would pick in `recommended`, copied word for word
+from `options`, and says why in `reason`: what it rests on, and what the others would cost.
+Never mark it inside an option's label ("(default)", "(recommended)")."""
 
 __all__ = [
     "INVARIANTS",
