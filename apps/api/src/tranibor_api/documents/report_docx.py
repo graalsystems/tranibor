@@ -153,7 +153,7 @@ def _text(document: Any, resolved: ResolvedText, accent: str) -> None:
         paragraph = document.add_paragraph(style=style)
         _run(paragraph, block.text, bold=style is None)
     elif block.type == "text":
-        # A table in a report's text is drawn as its tables are, in the accent.
+        # The report's own grids are drawn in the accent, so are the tables its text writes.
         add_blocks(document, parse(block.markdown), accent)
     elif block.type == "callout":
         _callout(document, block.tone, block.title, block.markdown)

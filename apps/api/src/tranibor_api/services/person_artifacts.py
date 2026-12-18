@@ -1297,6 +1297,46 @@ async def revision_of(session: AsyncSession, head: ArtifactHead, version: int) -
     return row
 
 
+# -- the render check (S97-04) ------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Checked:
+    """A revision a render check opens, with what of its head the check reads (ADR 0309 §6): the layout says
+    whether a Markdown revision is drawn as an Office file, the title names that file."""
+
+    revision: ArtifactRecord
+    layout: str | None
+    title: str
+
+
+async def checked_revision(session: AsyncSession, revision_id: str, *, lock: bool = False) -> Checked | None:
+    """A person's revision by its id, for the render check that opens it: its id is the one the check's pod's
+    run token names, and the platform's own write is the only other caller, so no person reads through it.
+    None for a work item's revision, or none at all. `lock` holds the row while what it showed is written."""
+    row = await session.get(ArtifactRecord, revision_id, with_for_update=lock or None, populate_existing=lock)
+    if row is None or row.head_id is None:
+        return None
+    head = await session.get(ArtifactHead, row.head_id)
+    if head is None:
+        return None
+    return Checked(revision=row, layout=head.layout, title=head.title or head.name)
+
+
+async def revision_before(session: AsyncSession, row: ArtifactRecord) -> ArtifactRecord | None:
+    """The revision of the same head just before the one it is handed: what its render check said counts the
+    rewrites already asked in the same response."""
+    if row.head_id is None or row.version <= 1:
+        return None
+    return (
+        await session.execute(
+            select(ArtifactRecord).where(
+                ArtifactRecord.head_id == row.head_id, ArtifactRecord.version == row.version - 1
+            )
+        )
+    ).scalar_one_or_none()
+
+
 # -- keeping ------------------------------------------------------------------------------------------------
 
 

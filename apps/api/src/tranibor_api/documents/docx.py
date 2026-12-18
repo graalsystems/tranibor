@@ -83,7 +83,7 @@ def write(blocks: list[Block], title: str, accent: str, template: bytes | None =
 
 
 def add_blocks(document: Any, blocks: list[Block], table_accent: str | None) -> None:
-    """The blocks, at the end of the document (a report's text is written by the same hand, S97-07). A table's
+    """The blocks, at the end of the document (a report's text is written by the same hand, S97-07); a table's
     header is drawn in `table_accent`, or left to the document's table style when it is `None`."""
     for block in blocks:
         if block.kind == "heading":

@@ -20,6 +20,7 @@ import { useSession } from "@/lib/session";
 import { isPage, PAGE_EXTENSION } from "@/lib/pages";
 import { formatOf, formatsOf, shownOf, titleOf, typeOf } from "./artifact-cards";
 import { artifactKey, MY_ARTIFACTS_KEY } from "./artifact-keys";
+import { RenderFindings } from "./render-findings";
 
 export { artifactKey, MY_ARTIFACTS_KEY } from "./artifact-keys";
 
@@ -59,7 +60,7 @@ export function ArtifactVersionView({
   /** The version in view. */
   version: number;
   /** What the server said of that version, once it answered. */
-  revision: Pick<Artifact, "type" | "kind" | "media_type" | "restricted" | "provenance"> | undefined;
+  revision: Pick<Artifact, "type" | "kind" | "media_type" | "restricted" | "provenance" | "checks"> | undefined;
   /** The organisation the artifact belongs to, when the caller knows it. */
   org?: string;
   /** The caller already shows what the version was made from. */
@@ -132,6 +133,7 @@ export function ArtifactVersionView({
             {t("ask.artifactRestricted")}
           </Badge>
         )}
+        {revision?.checks?.status !== "failed" && <RenderFindings checks={revision?.checks} />}
         {markdown ? (
           <ExportLinks
             className="ml-auto"
@@ -153,6 +155,7 @@ export function ArtifactVersionView({
           </span>
         )}
       </div>
+      {revision?.checks?.status === "failed" && <RenderFindings checks={revision.checks} />}
       {children}
       {markdown || page ? (
         <>

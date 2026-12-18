@@ -3120,6 +3120,13 @@
     "type": "Integer()"
    },
    {
+    "default": null,
+    "name": "checks",
+    "nullable": true,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
     "default": "<function uuid7>",
     "name": "id",
     "nullable": false,

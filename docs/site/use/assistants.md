@@ -113,6 +113,26 @@ Some pages do not run. The console then says why and shows the source, which you
 | A page over 2 MiB does not run | ask for a smaller one |
 | The page did not open, or was closed | its address lasts five minutes: press **Try again** |
 
+#### Checked before you get it
+
+Before a page, a deck, a document or a sheet that Ask wrote reaches you, the platform opens it apart, with no
+network: a page in light and dark mode, at a desktop and a phone width; a deck, a document or a sheet as the file
+you download, drawn by an office suite. It looks for:
+
+- a script error, or something the page tried that its rules refuse (reaching another site, for instance);
+- a page wider than its window;
+- a chart with nothing in it;
+- text whose contrast with its background is too low to read comfortably (the WCAG AA level: 4.5 to 1, or 3 to 1
+  for large text);
+- shapes that overlap on a slide;
+- a file that could not be drawn at all.
+
+What it finds goes back to Ask, which corrects the artifact and writes it again, at most twice. The preview of each
+version says what was seen: **Opened before delivery** when nothing was, or the list of findings when something
+was. A version is never hidden for its findings: it is delivered with them, and you decide. **Not opened before
+delivery** means the check could not run (your platform may not offer it): read the artifact with care. A diagram
+is the platform's own drawing and is not checked; neither is a ticket's output.
+
 A page or a diagram that a workflow left on a ticket opens the same way, in the ticket's artifacts, when your
 organisation runs pages made from outside sources. It never runs when the ticket is restricted, or when somebody handed
 a file to the ticket: a step may have copied that file into it.

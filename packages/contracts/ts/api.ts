@@ -1314,6 +1314,28 @@ export type LentSubscriptionCheck = {
   at: string;
 };
 
+export type RenderCheck = S.RenderCheck;
+
+/** What the pod of a render check opens (ADR 0309 §6): a page, its Office exports, or both. */
+export type RenderCheckInput = {
+  page: null | {
+    /** The sandbox's own origin, which names no host of the platform. */
+    origin: string;
+    /** The page's headers, as the content host answers them (ADR 0301 point 5). */
+    headers: {
+      [key: string]: string;
+    };
+    /** The document served in light mode. */
+    light: string;
+    /** The document served in dark mode. */
+    dark: string;
+  };
+  exports: Array<{
+    format: "pptx" | "docx" | "xlsx";
+    content: string;
+  }>;
+};
+
 /** What the pod of an account check says (ADR 0306). */
 export type AccountCheckResult = {
   verdict: "ok" | "signed_out" | "limited" | "failed";
@@ -9865,6 +9887,7 @@ export interface Operations {
   getProvisionStatus: { method: "GET"; path: "/projects/{id}/provision"; body: never; response: ProvisionStatus };
   getRelayOutboundProxy: { method: "GET"; path: "/internal/orgs/{org}/outbound-proxy/{kind}"; body: never; response: RelayOutboundProxy };
   getRelinkPlan: { method: "GET"; path: "/platform/identity/relink"; body: never; response: RelinkPlan };
+  getRenderCheckInput: { method: "GET"; path: "/internal/render-checks/{id}"; body: never; response: RenderCheckInput };
   getRoutingCalibration: { method: "GET"; path: "/projects/{id}/workflow-routing/calibration"; body: never; response: RoutingCalibration };
   getRun: { method: "GET"; path: "/runs/{id}"; body: never; response: Run };
   getRunAccess: { method: "GET"; path: "/runs/{id}/access"; body: never; response: {
@@ -10115,6 +10138,9 @@ export interface Operations {
 } };
   postDecision: { method: "POST"; path: "/work-items/{id}/decisions"; body: DecisionRequest; response: HumanRequest };
   postFindingAction: { method: "POST"; path: "/findings/{id}/actions"; body: FindingAction; response: FindingRecord };
+  postRenderCheck: { method: "POST"; path: "/internal/render-checks/{id}"; body: RenderCheck; response: {
+  status: "recorded" | "already_over";
+} };
   postRunCapability: { method: "POST"; path: "/internal/runs/{id}/capability"; body: CapabilityRequest; response: CapabilityDecision };
   postRunEgressToken: { method: "POST"; path: "/internal/runs/{id}/egress-token"; body: never; response: EgressToken };
   postRunEvents: { method: "POST"; path: "/internal/runs/{id}/events"; body: {

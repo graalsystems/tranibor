@@ -924,6 +924,14 @@ plugin's job steps then fail without a retry on the unknown image name, and the 
 version that names it, while everything else keeps working. Never map it to an image built from another
 release's runner.
 
+The render check ([ADR 0309](adr/0309-an-artifact-is-made-at-four-levels-dressed-by-the-design-system-and-checked-before-it-is-delivered.md)
+§6, S97-04) opens a page or an Office file Ask wrote before it is delivered, in a pod of its own with no
+network, never in the API. Its image is the job image named `render-check`: the same release's runner, a
+headless Chromium, LibreOffice and Poppler, built with `packages/render-check/Dockerfile`
+(`--build-arg RUNNER_IMAGE=<the runner's digest>`). A release does not publish it yet: build it, push it
+to your registry and map `render-check` to its digest. Without that key nothing is opened, and every page
+or Office file Ask writes is delivered as **not opened before delivery**, which the person sees.
+
 Each image is built **from** the runner image: the runner is the entrypoint, the agent is a
 subprocess. `requireDigest: false` is for a bench only. The `agent_sandbox` executor claims from one
 warm pool built from the runner image: use `k8s_job` for steps that name their own image.

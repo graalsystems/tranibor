@@ -115,10 +115,11 @@ def _dto(listed: person_artifacts.Listed, source: shared_outputs.SourceNow | Non
 def _as_read(row: ArtifactRecord) -> Artifact:
     """A revision as a READER reads it: what it is, its digest, its date, what it was made from and whether
     it is restricted. Not the discussion that wrote it (the producer is `assistant`, without its id), nor the
-    ticket it was copied from (`work-item`, without its id), and not where its bytes are kept."""
+    ticket it was copied from (`work-item`, without its id), not where its bytes are kept, and not what its
+    render check showed, which was told to its owner and the model that wrote it (S97-04)."""
     producer = BY_AN_ASSISTANT if row.source_version is None else BY_A_WORK_ITEM
     return to_contract(row).model_copy(
-        update={"produced_by": ArtifactProducer(run_id=producer), "storage_url": None}
+        update={"produced_by": ArtifactProducer(run_id=producer), "storage_url": None, "checks": None}
     )
 
 

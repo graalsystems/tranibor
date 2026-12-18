@@ -330,6 +330,8 @@ export type Artifact = {
   provenance?: null | ArtifactProvenance;
   /** Whether the discussion had made a restricted read (ADR 0114) when a person's revision was written. Always false for a work item's revision: its restriction is its work item's mark. */
   restricted?: boolean;
+  /** What the revision showed when the platform opened it before delivering it (ADR 0309 §6, S97-04); null for a revision nothing checks: a work item's, a diagram, one written before S97-04. */
+  checks?: null | RenderCheck;
 };
 
 /** English snake_case: lower-case letters and digits, single underscores (a double underscore separates a need from its operation) */
@@ -2133,6 +2135,56 @@ export type RelayPairingRequest = {
   signing_key: string;
 };
 
+export type RenderCheckFinding = {
+  /** `script_error`: an exception, an error the page logged, or a page that did not settle; `policy_refusal`: something the page's policy refused (a request, an inline handler); `overflow`: the page wider than its window; `empty_chart`: a chart with no data point, a canvas with nothing drawn, a drawing with no mark; `low_contrast`: text under WCAG AA (4.5:1, or 3:1 for large text); `overlap`: two shapes of a slide over each other; `render_failed`: an export LibreOffice or Poppler could not draw. */
+  kind: "script_error" | "policy_refusal" | "overflow" | "empty_chart" | "low_contrast" | "overlap" | "render_failed";
+  /** One sentence, in English: what was seen. */
+  message: string;
+  /** The mode of the render it was seen in; null in both, or for an export. */
+  mode?: "light" | "dark" | null;
+  /** The window's width, in CSS pixels; null at every width, or for an export. */
+  width?: number | null;
+  /** The slide or the page of an export, from 1. */
+  slide?: number | null;
+  /** The export it was seen in; null for a page. */
+  format?: "pptx" | "docx" | "xlsx" | null;
+  /** What it was seen on: an element (`p#footnote`), or two shapes (`Title 1 / Picture 3`). */
+  target?: string | null;
+  /** The value measured: a contrast ratio, a document's width, the share of a shape covered. */
+  measured?: number | null;
+  /** The value it should have reached, or not passed. */
+  expected?: number | null;
+};
+
+export type RenderCheckImage = {
+  name: string;
+  digest: string;
+  width: number;
+  height: number;
+  mode?: "light" | "dark" | null;
+  /** The window's width a page was drawn at. */
+  viewport?: number | null;
+  slide?: number | null;
+  format?: "pptx" | "docx" | "xlsx" | null;
+};
+
+/** What a revision showed when the platform opened it before delivering it (ADR 0309 §6, S97-04): a page in a headless browser with no network, in light and dark mode, at a desktop and a phone width; an Office export drawn by LibreOffice, then Poppler. Recorded once on the revision, outside its digest. A revision that failed is delivered with its findings. */
+export type RenderCheck = {
+  /** `running` while its sandbox works; `passed` with no finding, `failed` with at least one; `not_checked` when no sandbox could open it (`reason` says why). */
+  status: "running" | "passed" | "failed" | "not_checked";
+  /** Why a revision was not checked: no render checker in this deployment, a sandbox that did not start or said nothing in its time, an input the checker could not read. */
+  reason?: string | null;
+  /** How many times the model had already written this artifact again, on findings, in the same response: at most twice, then the revision is delivered with its findings. */
+  attempt?: number;
+  /** The discussion's response the revision was written in: rewrites are counted within one response. */
+  turn?: number | null;
+  checked_at?: string | null;
+  /** What the check saw, each once: the same finding in several renders is one, whose `mode` or `width` is then null. */
+  findings?: Array<RenderCheckFinding>;
+  /** The images the check drew, as evidence: their names and digests; the bytes are not kept by this version. */
+  images?: Array<RenderCheckImage>;
+};
+
 /** A name an expression or a block can say without quoting: lower case, digits and underscores. */
 export type ReportName = string;
 
@@ -3321,6 +3373,7 @@ export type ChoregosContract =
   | RelayOpenStream
   | RelayPairingAnswer
   | RelayPairingRequest
+  | RenderCheck
   | Report
   | StageInput
   | StageResult

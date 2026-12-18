@@ -167,6 +167,10 @@ INTERNAL: dict[str, dict[str, str]] = {
         "purge_kept": "the retention's: what people kept, past the time an extension says; a count",
         "copies_held_for_their_owner": "ids of the copies of whoever leaves the organisation, held; no head",
         "owner_left": "writes a date by ids at the platform scope, when a membership ends",
+        # S97-04: the render check opens the revision the platform just wrote, in a pod that speaks as that id
+        "checked_revision": "the revision the platform's write or a render check's run token names; no "
+        "person reads through it",
+        "revision_before": "the revision before the one it is handed, of the same head: what its check said",
     },
     "services/artifact_grants.py": {
         "restricted_sources": "labels of the revision it is handed",
@@ -253,6 +257,8 @@ USES: dict[str, dict[str, frozenset[str]]] = {
             {"ArtifactRefusedError", "LAYOUTS", "heads_of_conversation", "latest_of", "write_revision"}
         ),
         "services/conversation_steps.py": frozenset({"LAYOUTS", "heads_of_conversation"}),
+        # S97-04: the revision a render check opens, by the id the write or the check's pod names
+        "services/render_checks.py": frozenset({"Checked", "checked_revision", "revision_before"}),
         "services/conversations.py": frozenset({"erase_of_conversation"}),
         # S95-16: the search's own door, and no other read of a head
         "services/global_search.py": frozenset({"search_heads"}),

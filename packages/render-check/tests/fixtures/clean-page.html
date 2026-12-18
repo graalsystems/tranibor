@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Opening hours of the Northwind bakery</title>
+<style>
+  body { margin: 0; padding: 16px; font: 16px/1.4 sans-serif; background: var(--theme-background, #ffffff); color: var(--theme-foreground, #111111); }
+  .card { max-width: 100%; box-sizing: border-box; padding: 12px; border: 1px solid var(--theme-border, #dddddd); }
+</style>
+</head>
+<body>
+<h1>Opening hours</h1>
+<div class="card"><p>Monday to Friday, from seven to seven.</p><p>Saturday, from eight to one.</p></div>
+<canvas id="visits" width="300" height="150"></canvas>
+<script src="/libs/chart-4.6.3.min.js"></script>
+<script>
+  new Chart(document.getElementById("visits"), { type: "bar", options: { animation: false, responsive: false },
+    data: { labels: ["Mon", "Tue", "Wed"], datasets: [{ label: "Visits", data: [12, 19, 7] }] } });
+</script>
+</body>
+</html>

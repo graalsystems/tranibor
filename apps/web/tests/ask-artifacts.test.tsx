@@ -192,6 +192,43 @@ describe("the artifacts an answer wrote", () => {
     await waitFor(() => expect(within(opened).queryByText("Restricted")).not.toBeInTheDocument());
   });
 
+  it("show what opening a version before delivery showed: its findings when it failed, a mark when it passed", async () => {
+    // S97-04: version 2 was delivered with its findings after the two rewrites; version 1 passed.
+    const failed = {
+      status: "failed",
+      attempt: 2,
+      findings: [
+        { kind: "low_contrast", message: "“Opening hours” has a contrast of 1.98:1, under 4.5:1", target: "p.faint" },
+        { kind: "overflow", message: "The page is 336 px wider than a 390 px window", width: 390 },
+        { kind: "overlap", message: "On slide 2, `Title` and `Chart` overlap", slide: 2, mode: "dark" },
+      ],
+    };
+    mocks.conversation.mockResolvedValue(discussion(answer(written("a1", 2))));
+    mocks.artifact.mockImplementation(async (id: string) => {
+      const held = head(id, 2, 1);
+      const checks = (v: number) => (v === 2 ? failed : { status: "passed", findings: [] });
+      return { ...held, versions: { ...held.versions, items: held.versions.items.map((v) => ({ ...v, checks: checks(v.version) })) } };
+    });
+    view();
+    fireEvent.click(await screen.findByRole("button", { name: "Preview Plan, version 2" }));
+    const opened = await panel();
+    const note = await within(opened).findByRole("note", { name: "What opening it showed" });
+    expect(note).toHaveTextContent("Delivered with what opening it before delivery showed (3):");
+    const items = within(note).getAllByRole("listitem").map((item) => item.textContent);
+    expect(items).toEqual([
+      "Low contrast: “Opening hours” has a contrast of 1.98:1, under 4.5:1",
+      "Wider than the window (390 px wide): The page is 336 px wider than a 390 px window",
+      "Overlapping shapes (dark mode, slide 2): On slide 2, `Title` and `Chart` overlap",
+    ]);
+    expect(await within(opened).findByTestId("office-docx")).toBeInTheDocument();
+    fireEvent.change(within(opened).getByLabelText("Version"), { target: { value: "1" } });
+    await waitFor(() => expect(within(opened).queryByRole("note", { name: "What opening it showed" })).not.toBeInTheDocument());
+    expect(within(opened).getByText("Opened before delivery")).toHaveAttribute(
+      "title",
+      "The platform opened this version in a sandbox before delivering it and saw nothing wrong.",
+    );
+  });
+
   it("show the source in a second tab and offer the downloads of the version in view", async () => {
     mocks.conversation.mockResolvedValue(discussion(answer(written("a1", 2, "Deck", "slides"))));
     view();

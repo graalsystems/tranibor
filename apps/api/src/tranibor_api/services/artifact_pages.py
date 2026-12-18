@@ -335,6 +335,13 @@ async def _theme_of(org_id: str) -> dict[str, Any]:
         return DEFAULT_THEME
 
 
+async def served(data: bytes, org_id: str, mode: Mode | None) -> bytes:
+    """A page's document as the content host serves it in `mode`: the organisation's colours after its
+    doctype. The render check opens exactly this (S97-04), so that what it judges is what a reader is
+    shown."""
+    return look.dressed(data, look.style(await _theme_of(org_id), mode))
+
+
 def _report_page(data: bytes, renderer: str) -> bytes:
     """A report's page, resolved: run in `_REPORTS`, off the event loop."""
     return report_document(read_report(data), renderer)
@@ -416,6 +423,6 @@ async def resolve(token: str) -> ContentPage | None:
                 page = await report_page(digest, stored, drawn_by)
             except ReportRefusedError:
                 return None
-        return look.dressed(page, look.style(await _theme_of(org_id), mode))
+        return await served(page, org_id, mode)
 
     return ContentPage(console_origin=console, document=document, renderer=renderer)

@@ -390,6 +390,23 @@ export const fr: Messages = {
   "ask.artifactVersionLatest": "Version {n} (la dernière)", // lang: fr-ok
   "ask.artifactRestricted": "Restreint", // lang: fr-ok
   "ask.artifactRestrictedWhy": "Cette version a été écrite après la lecture de contenu restreint par la discussion.", // lang: fr-ok
+  "ask.renderCheck.passed": "Ouvert avant la livraison", // lang: fr-ok
+  "ask.renderCheck.passedWhy": "La plateforme a ouvert cette version dans un bac à sable avant de la livrer et n'y a rien vu d'anormal.", // lang: fr-ok
+  "ask.renderCheck.running": "Ouverture en cours…", // lang: fr-ok
+  "ask.renderCheck.notChecked": "Non ouvert avant la livraison", // lang: fr-ok
+  "ask.renderCheck.findings": "Ce que l'ouverture a montré", // lang: fr-ok
+  "ask.renderCheck.failed": "Livré avec ce que l'ouverture avant la livraison a montré ({n}) :", // lang: fr-ok
+  "ask.renderCheck.kind.script_error": "Erreur de script", // lang: fr-ok
+  "ask.renderCheck.kind.policy_refusal": "Refusé par la politique de la page", // lang: fr-ok
+  "ask.renderCheck.kind.overflow": "Plus large que la fenêtre", // lang: fr-ok
+  "ask.renderCheck.kind.empty_chart": "Graphique vide", // lang: fr-ok
+  "ask.renderCheck.kind.low_contrast": "Contraste insuffisant", // lang: fr-ok
+  "ask.renderCheck.kind.overlap": "Formes qui se chevauchent", // lang: fr-ok
+  "ask.renderCheck.kind.render_failed": "Non dessiné", // lang: fr-ok
+  "ask.renderCheck.light": "mode clair", // lang: fr-ok
+  "ask.renderCheck.dark": "mode sombre", // lang: fr-ok
+  "ask.renderCheck.width": "{width} px de large", // lang: fr-ok
+  "ask.renderCheck.slide": "diapositive {n}", // lang: fr-ok
   "ask.artifactTabs": "Ce qui est affiché", // lang: fr-ok
   "ask.artifactTab.preview": "Aperçu", // lang: fr-ok
   "ask.artifactTab.source": "Source", // lang: fr-ok

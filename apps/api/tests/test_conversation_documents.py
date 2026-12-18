@@ -29,7 +29,7 @@ from tranibor_adapters.fakes import FakeObjectStore
 
 from .agent_scopes_kit import as_user
 from .conftest import SUITE_ON_POSTGRES
-from .kits.ask_sources import _ask_turn, _told
+from .kits.ask_sources import _again, _ask_turn, _told
 from .kits.conversations import ME, _events, _record
 from .kits.discussion_files import rows, upload
 from .kits.discussion_offers import ADMIN, MEMBER, _house, _offered, plugins  # noqa: F401
@@ -84,17 +84,6 @@ async def _answer(client: AsyncClient, conversation: str, index: int = -1) -> di
     read = await client.get(f"{ME}/{conversation}")
     assert read.status_code == 200, read.text
     return [m for m in read.json()["messages"] if m["role"] == "assistant"][index]
-
-
-async def _again(
-    client: AsyncClient, upstream: Upstream, conversation: str, *calls: tuple[str, dict[str, Any]]
-) -> None:
-    script = upstream.model
-    for tool, arguments in calls:
-        script = script.call(tool, arguments)
-    script.say("Done again.")
-    said = await client.post(f"{ME}/{conversation}/messages", json={"input": "Change it"})
-    assert said.status_code == 200, said.text
 
 
 async def _versions(client: AsyncClient, artifact: str) -> list[int]:
