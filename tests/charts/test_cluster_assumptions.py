@@ -236,16 +236,39 @@ def reachable_cluster() -> None:
     discovery (to map each object to a kind): it needs a cluster, which CI does not have. Without one the
     test says so and skips; `test_the_monitoring_objects_follow_what_the_cluster_serves` holds the
     same rule offline, on the render."""
-    probe = subprocess.run(
-        ["kubectl", "version", "-o", "json"], capture_output=True, text=True, check=False, timeout=30
-    )
+    try:
+        probe = subprocess.run(
+            ["kubectl", "version", "-o", "json", "--request-timeout=10s"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+    except subprocess.TimeoutExpired:  # an address that never answers: no cluster either
+        pytest.skip("the current kube context's cluster does not answer: helm's dry-run needs its discovery")
     if probe.returncode != 0 or '"serverVersion"' not in probe.stdout:
         pytest.skip(
             "no reachable cluster in the current kube context: helm's client dry-run needs its discovery"
         )
 
 
-@pytest.mark.usefixtures("reachable_cluster")
+@pytest.fixture
+def cluster_without_the_operator(reachable_cluster: None) -> None:
+    """The cluster of the current kube context, when it does not serve the Prometheus operator's
+    `ServiceMonitor`: on one that does (a team's real cluster), the install is no proof of a bare cluster,
+    and the test says so and skips rather than fail."""
+    served = subprocess.run(
+        ["kubectl", "api-resources", "--api-group=monitoring.coreos.com", "-o", "name"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    if served.returncode == 0 and "servicemonitors" in served.stdout:
+        pytest.skip("the cluster of the current kube context serves ServiceMonitor: it is not a bare cluster")
+
+
+@pytest.mark.usefixtures("cluster_without_the_operator")
 def test_an_install_on_a_cluster_without_the_operator_goes_through_and_says_so() -> None:
     """`helm install --dry-run=client` maps every object against the kinds a bare cluster serves,
     as the API server would: the default monitoring no longer stops the install, and the notes say
