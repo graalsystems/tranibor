@@ -6,7 +6,7 @@ when the pod said nothing, outside the revision's digest. Null on every existing
 revision and on a diagram's: nothing checked them.
 
 Revision ID: 8c41e7a2d5f0
-Revises: 5d2f9c40b7e1
+Revises: 3c7b1e9a5d40
 Create Date: 2026-12-17 12:00:00+00:00
 """
 
@@ -19,7 +19,7 @@ from alembic import op
 from tranibor_api.db.base import Json
 
 revision: str = "8c41e7a2d5f0"
-down_revision: str | None = "5d2f9c40b7e1"
+down_revision: str | None = "3c7b1e9a5d40"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
