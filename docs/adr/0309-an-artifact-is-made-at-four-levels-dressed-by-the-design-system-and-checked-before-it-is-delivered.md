@@ -405,12 +405,38 @@ Point 8 is built with these choices and limits.
   creates none. `docs/deployment.md` ("Ask's applications: the starter") says what one must hold. The repository
   starter has only its fake (`FakeRepositoryStarter`, ADR 0005), which answers a sibling of the starter under the
   same owner; outside fakes the work item and the link say the repository is to be started from the starter by a
-  person, and no forge is written to.
-- **Not covered.** A forge's implementation of the repository starter (no adapter has a create-from-template
-  call); adding the new repository to the project's repositories, so that the work item can target it
-  (`fields.repository`, ADR 0124); the platform that runs applications; a live model measured on the corpus's two
-  cases (c17, an application; c18, a checklist that is not one); a card of its own in the console, which shows the
-  generic preview lines.
+  person, and no forge is written to. Superseded on GitHub by the note of 2026-12-18 below.
+- **Not covered.** Adding the new repository to the project's repositories, so that the work item can target it
+  (`fields.repository`, ADR 0124): that changes the project's configuration, a `project:write` gesture the
+  confirming person (`item:control`) does not hold, so a project administrator still adds it; the platform that
+  runs applications; a live model measured on the corpus's two cases (c17, an application; c18, a checklist that
+  is not one); a card of its own in the console, which shows the generic preview lines.
+- **2026-12-18: a starter exists, and GitHub starts the repository.** The example starter is
+  `graalsystems/tranibor-app-starter` (public, Apache-2.0, a template repository): a page in the design system's
+  published packages, an API with OpenID Connect sign-in configured by environment variables, SQLite with
+  migrations run at start, a Helm chart with readiness and liveness probes, a Dockerfile, an `AGENTS.md` naming
+  the build, test, lint and type-check commands, and a CI that runs them on pull requests. It is an example, not
+  a default: the installation still names its own starter. GitHub's repository starter
+  (`tranibor_adapters.github.repository_starter`) calls `POST /repos/{owner}/{starter}/generate` under the
+  starter's owner, private, the default branch only. Idempotence (ADR 0008): GitHub keeps no key, so the name the
+  proposal fixed is the key; a repository of that name generated from the same template (`template_repository` of
+  `GET /repos/{owner}/{name}`) is answered as started (`created` false), one that was not is refused
+  (`repository_name_taken`), and two starts racing on the name end on the same repository. **The credential**
+  is the platform's GitHub App, through the installation the organisation claimed on the starter's owner (ADR
+  0073): the one whose tokens the delivery's runs clone and push with (`git_grants`), never discovered and never
+  another organisation's. It is used only when the project's own source control is that App (its `scm`
+  connector is GitHub's on github.com), so the delivery reaches the repository it starts. Its token is narrowed to
+  `STARTER_PERMISSIONS` (`administration: write`, `contents: read`, `metadata: read`) and names no repository
+  (the new one has no name to list yet), so it is issued for one start and revoked right after
+  (`DELETE /installation/token`); it is never logged nor carried by a refusal. Administration is not added to
+  `APP_PERMISSIONS`: an administrator grants it where Ask's applications are started. A person's lent
+  subscription is never a credential here. A start the credential cannot make is a 502 whose `code` says why
+  (`starter_forge_not_connected`, `starter_owner_unclaimed`, `starter_not_permitted`, `starter_unreadable`,
+  `repository_name_taken`, `forge_unreachable`), and nothing is created. A starter on another forge, or a
+  deployment without an App, keeps the earlier path: no forge is written to, and the work item says a person
+  starts it. Not proven: a start against GitHub itself (the tests script GitHub's answers); whether a token that
+  names no repository may create one on an installation limited to selected repositories, and whether GitHub then
+  adds the new repository to that installation (the documentation does not say).
 
 ## As built (S97-11): a recipe made again
 

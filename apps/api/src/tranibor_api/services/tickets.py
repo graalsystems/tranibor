@@ -70,6 +70,7 @@ from .initiator import of_principal
 from .pending_requests import by_default
 from .responsibility import Birth, birth_holder, record_birth
 from .routing import WorkItemBirth, new_work_item, verify_birth
+from .run_phases import phases_dto
 from .work_item_dependencies import (
     START,
     blockers_of,
@@ -152,7 +153,12 @@ def run_dto(run: Run, project_slug: str, tool_connectors: list[ToolConnector] | 
         actor=run.actor,
         executor_kind=run.executor_kind,
         executor_ref=run.executor_ref,
+        queued_at=run.started_at,
+        admitted_at=run.admitted_at,
+        ready_at=run.ready_at,
         ended_at=run.ended_at,
+        settled_at=run.settled_at,
+        phases=phases_dto(run),
         tokens=totals_from(run.tokens),
         gateway_key_id=run.gateway_key_id,
         result=result,
@@ -906,6 +912,7 @@ def _run_entry(run: Run) -> TimelineEntry:
         actor_kind="agent",
         ref_id=run.id,
         cost_usd=run.cost_usd,
+        phases=phases_dto(run),
     )
 
 
@@ -1077,13 +1084,20 @@ def _wait_entry(event: Event) -> TimelineEntry:
             else "its responsible person was told; start it by hand or change what it waits for"
         ),
     }
+    if by == "platform":
+        # A finding's work item held by the platform until the work item it was found in ends (ADR 0308 §8).
+        titles["started"] = f"started: {blocker} ended" if outcome != "success" else titles["started"]
+        details = {
+            "asked": "a finding waits for the work item it was found in, and starts by itself once it ends",
+            "started": "by the platform: the finding waited for the work item it was found in",
+        }
     return TimelineEntry(
         ts=event.ts,
         kind="state_change",
         title=titles.get(step, step),
         detail=details.get(step, ""),
         actor=by or "the platform",
-        actor_kind="user" if step == "asked" else "system",
+        actor_kind="user" if step == "asked" and by != "platform" else "system",
     )
 
 

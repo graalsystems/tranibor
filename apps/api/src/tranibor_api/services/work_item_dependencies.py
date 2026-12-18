@@ -10,6 +10,9 @@ reads its blockers in one query (#2285).
 A blocked work item does not start (ADR 0308 §2): a start or a resume asked while one of its blockers is open
 is refused and remembered (`remember_start`), and `release_dependents` makes it once the last blocker closes
 as done, or drops it and tells the work item's responsible person when a blocker ends otherwise.
+
+A finding's work item waits for the open work item it was found in (ADR 0308 §8, `hold_for_origin`): its start
+is the platform's, made once that work item closes, whatever its end.
 """
 
 from __future__ import annotations
@@ -253,6 +256,8 @@ RESUME: Final = "resume"
 DONE: Final = "success"
 #: What a work item's timeline is told of a start that waits: asked, then started, resumed or dropped.
 ASKED, STARTED, RESUMED, DROPPED = "asked", "started", "resumed", "dropped"
+#: Who asked a start the platform remembered by itself (`hold_for_origin`): no person is behind it.
+BY_PLATFORM: Final = "platform"
 
 
 async def open_blockers(session: AsyncSession, item: WorkItem) -> list[WorkItem]:
@@ -326,6 +331,36 @@ async def remember_start(
     )
 
 
+async def hold_for_origin(
+    session: AsyncSession, project: Project, item: WorkItem, origin: WorkItem, *, by: str
+) -> bool:
+    """`item`, a finding's work item just filed, waits for `origin`, the work item it was found in, while
+    `origin` is open (ADR 0308 §8): its start is held and remembered as the platform's, and made once `origin`
+    closes. `False`, and nothing written, when `origin` is closed or of another project.
+
+    A finding often points at code that only `origin`'s branch holds: started at once, the finding's agents
+    read a main where that code is not, and ask a person where to read it (2026-12-18)."""
+    if origin.closed_at is not None or origin.project_id != project.id or origin.id == item.id:
+        return False
+    await add_blocker(session, project, item, origin, by=by)
+    item.start_when_unblocked = {"action": START, "by": BY_PLATFORM, "at": utcnow().isoformat()}
+    if item.temporal_wf_id is None:
+        item.start_held = True
+    await persist_event(
+        session,
+        EventType.WORKITEM_START_WHEN_UNBLOCKED,
+        project_id=project.id,
+        work_item_id=item.id,
+        project_slug=project.slug,
+        subject=item.tracker_key,
+        step=ASKED,
+        action=START,
+        by=BY_PLATFORM,
+        blocked_by=[origin.tracker_key],
+    )
+    return True
+
+
 async def record_forced(
     session: AsyncSession,
     principal: Principal,
@@ -367,6 +402,7 @@ async def release_dependents(session: AsyncSession, blocker: WorkItem, outcome: 
     (`start_when_unblocked`) is started or resumed once its last blocker is closed and this one is done, as
     the person who asked (audited under them, said on its timeline). A blocker that ends otherwise drops the
     start and tells the waiting work item's responsible person, or the asker when nobody holds it (ADR 0246).
+    A start the platform asked (`hold_for_origin`) is made whatever the blocker's end: it only came after it.
 
     Idempotent: what it releases or drops loses its `start_when_unblocked` in the caller's transaction, and a
     replay finds nothing to do. The Temporal side is the caller's, before it commits."""
@@ -399,7 +435,8 @@ async def release_dependents(session: AsyncSession, blocker: WorkItem, outcome: 
             continue
         action = str(asked.get("action") or START)
         email = str(asked.get("email") or "")
-        if outcome != DONE:
+        by_platform = asked.get("by") == BY_PLATFORM
+        if outcome != DONE and not by_platform:
             item.start_when_unblocked = None
             await _tell_dropped(session, project, item, blocker, asked)
             await _said(session, project, item, DROPPED, action, email, blocker, outcome)
@@ -407,8 +444,9 @@ async def release_dependents(session: AsyncSession, blocker: WorkItem, outcome: 
         if await open_blockers(session, item):
             continue  # another one is still open: the last to close releases it
         principal = await principal_in_org(session, project.org_id, email) if email else None
-        if principal is None or not principal.can(
-            Permission.ITEM_CONTROL, await _org_slug(session, project), project.slug
+        if not by_platform and (
+            principal is None
+            or not principal.can(Permission.ITEM_CONTROL, await _org_slug(session, project), project.slug)
         ):
             # The person who asked may no longer control it: nothing is made in their name.
             item.start_when_unblocked = None
@@ -417,10 +455,11 @@ async def release_dependents(session: AsyncSession, blocker: WorkItem, outcome: 
             )
             continue
         item.start_when_unblocked = None
+        by = principal.email if principal is not None else BY_PLATFORM
         workflow_id = interpreter_id(project.slug, item.tracker_key)
         if action == RESUME and item.temporal_wf_id is not None:
             item.paused = False
-            control = Control(action="resume", reason=f"{blocker.tracker_key} is done", by=principal.email)
+            control = Control(action="resume", reason=f"{blocker.tracker_key} is done", by=by)
             released.resumes.append(
                 {"id": workflow_id, "control": control.model_dump(mode="json"), "org_id": project.org_id}
             )
@@ -448,10 +487,12 @@ async def release_dependents(session: AsyncSession, blocker: WorkItem, outcome: 
             org_id=project.org_id,
             target_type="work_item",
             target_id=item.id,
-            reason=f"unblocked: {blocker.tracker_key} is done",
+            reason=f"unblocked: {blocker.tracker_key} is done"
+            if outcome == DONE
+            else f"{blocker.tracker_key} ended",
             by_platform=True,
         )
-        await _said(session, project, item, step, action, principal.email, blocker, outcome)
+        await _said(session, project, item, step, action, by, blocker, outcome)
     return released
 
 

@@ -329,3 +329,41 @@ async def test_a_finding_from_a_fan_out_child_writes_nothing_on_the_child_in_an_
     tracker = setup.adapters.tracker
     assert not tracker.links, "nothing linked to a key the tracker never heard of"
     assert not [c for c in tracker.calls if c[0] == "comment" and c[1] == child_key]
+
+
+async def test_a_finding_waits_for_the_open_work_item_it_was_found_in(setup: Fixture) -> None:
+    """A finding pointed at code only its origin's branch held; started at once, its
+    agent read a main without that code and asked a person where to read it. Its work item now waits for the
+    origin (ADR 0308 §8): held, the start remembered as the platform's, never started by `FindingsTriage`."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import WorkItem, WorkItemDependency
+    from tranibor_api.db.session import session_scope
+    from tranibor_orchestrator.activities import findings as findings_activities
+
+    finding_id = await _add_finding(setup, "Disk error read as a bad archive", "src/upload.py:27")
+    payload = {"project_slug": setup.project_slug, "finding_id": finding_id}
+    outcome = await findings_activities.triage_finding(payload)
+    assert outcome["status"] == "created", outcome
+    async with session_scope() as session:
+        origin = await session.get(WorkItem, setup.work_item_id)
+        assert origin is not None and origin.closed_at is None
+        assert outcome["waits_for"] == origin.tracker_key
+        assert outcome["agent_ready"] is False, "the platform starts it once its origin closes"
+        created = await session.get(WorkItem, outcome["work_item_id"])
+        assert created is not None and created.start_held is True
+        assert created.start_when_unblocked is not None and created.start_when_unblocked["by"] == "platform"
+        edges = (
+            (
+                await session.execute(
+                    select(WorkItemDependency.blocked_by_id).where(
+                        WorkItemDependency.work_item_id == created.id
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert list(edges) == [origin.id]
+
+    again = await findings_activities.triage_finding(payload)
+    assert again["reused"] is True and again["agent_ready"] is False, again

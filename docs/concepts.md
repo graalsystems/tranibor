@@ -560,6 +560,29 @@ told: a run booked before S57-01, a remote agent, a gateway that cannot read a s
 item one such run belongs to. `tools/report_round_trips.py` reports them per agent and backend over a
 window, beside the platform and agent tool calls, tokens, cost and wall time, through the API with an
 operator token, or as one read-only SQL query (`--sql`) ([ADR 0122](adr/0122-an-agent-may-call-its-run-s-tools-from-a-script.md)).
+A run on a subscription its person lent has no gateway: its `requests` are the round trips its vendor's CLI
+counted for each turn (`num_turns`), and its tokens those the CLI totalled, both journaled by the runner
+(`model.usage`, ADR 0304 §1); its cost stays 0. A run whose CLI said neither keeps them unknown
+([ADR 0326](adr/0326-a-run-s-phases-are-measured.md)).
+
+**A run's phases** ([ADR 0326](adr/0326-a-run-s-phases-are-measured.md)). `GET /runs/{id}`, the lists of runs and
+the timeline's run entries tell where a run's time went, because a run's `started_at` is its creation, before an
+executor with a queue (`max_active`) gives it a slot:
+
+| Instant | Written when | By |
+|:--|:--|:--|
+| `queued_at` | the run is created (the same instant as `started_at`, which keeps that meaning) | the orchestrator, preparing the stage |
+| `admitted_at` | the executor gives it a slot: its claim made (`agent_sandbox`), its Job started or resumed (`k8s_job`), its offer claimed (a person's runner); `queued_at` for an executor without a queue | the orchestrator, from the executor's status |
+| `ready_at` | its runner first calls the platform (its egress token, or its input) | the API |
+| `ended_at` | the run ends | the orchestrator or the result |
+| `settled_at` | its outcome is applied to its work item: the state it moved it to, the next attempt that replaced it, or the interpreter's failure recorded | the orchestrator |
+
+`phases` gives the durations between them, in seconds: `waited_s` (a slot), `start_s` (sandbox, image, the
+runner's start), `work_s` (the agent's or the job's own time), `settle_s` (the interpreter applying the outcome).
+Each is `null` when one of its two instants is unknown: a run from before S101-01, an imported one, or an
+instant not reached yet. The run's page and the work item's timeline say them in a line ("waited 12 min for a
+runner slot · started in 20 s · worked 3 min · settled in 45 s"). A work item's `totals.duration_s` still sums
+`started_at` → `ended_at`, the wait included.
 
 A work item can be given its own budget, which only **tightens** the others: `budget_usd` when it
 is created (API, MCP door, the board's form), or a workflow's `budget: {ticket_usd, on_exceeded}`
