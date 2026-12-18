@@ -69,7 +69,7 @@ C15 stands for a data-entry tool, a kind of deliverable not among the three read
 | The artifact's content holds or lacks a pattern (a figure, a forbidden URL) | `must_write` (`contains`, `lacks`), read once the edits are applied | **exists** (S97-02) |
 | The page renders without error and without a refused request (render check) | — | **missing** (S97-04) |
 | Each figure of a report traces to the input (numbers check) | — | **missing** (S97-05) |
-| A template without placeholders is accepted (C08) | refused by the template check | **missing** (S97-07) |
+| A template without placeholders is accepted (C08) | accepted: its layouts are the backgrounds, the title and the text go where its slides put them (S97-07, first half; a synthetic template, not the real deck) | **exists** |
 | A level-3 case runs (C05, C06, C15) | `must_write` asserts the records manifest and, for C06, its `shared` scope; the rubric asks where the records live (ADR 0314) | **asserted** (S97-09h); the page's relay to its records is S97-09d |
 
 The cases are written in `plugins/ask/evals/artifact-corpus.yaml`, outside Ask's release gate (its manifest does

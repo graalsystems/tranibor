@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "layout": "document",
+  "title": "Margin by grade, fourth quarter",
+  "datasets": [
+    {
+      "name": "people",
+      "label": "margins-q4.csv",
+      "columns": [
+        { "name": "name", "type": "text", "label": "Person" },
+        { "name": "grade", "type": "text", "label": "Grade" },
+        { "name": "day_rate", "type": "number", "unit": "EUR", "label": "Day rate" },
+        { "name": "daily_cost", "type": "number", "unit": "EUR", "label": "Daily cost" },
+        { "name": "days_billed", "type": "integer", "unit": "days", "label": "Days billed" }
+      ],
+      "rows": [
+        ["Ada Lund", "Junior", 520, 360, 58],
+        ["Bram Okoro", "Junior", 540, 370, 61],
+        ["Chloe Lindqvist", "Junior", 500, 350, 44],
+        ["Dmitri Sato", "Confirmed", 680, 450, 60],
+        ["Elif Moreau", "Confirmed", 700, 470, 63],
+        ["Femi Ito", "Confirmed", 650, 455, 52],
+        ["Greta Nunes", "Senior", 880, 600, 57],
+        ["Hugo Brandt", "Senior", 920, 640, 62],
+        ["Ines Kowal", "Senior", 860, 610, 49],
+        ["Jonas Weller", "Manager", 1100, 820, 40]
+      ],
+      "computed": [
+        { "name": "revenue", "unit": "EUR", "label": "Revenue", "expression": "day_rate * days_billed" },
+        { "name": "margin", "unit": "EUR", "label": "Margin", "expression": "(day_rate - daily_cost) * days_billed" }
+      ],
+      "measures": [
+        { "name": "margin_rate", "label": "Margin rate", "format": "percent", "expression": "sum(margin) / sum(revenue)" }
+      ]
+    }
+  ],
+  "blocks": [
+    { "type": "heading", "level": 1, "text": "Margin by grade, fourth quarter" },
+    {
+      "type": "figures",
+      "dataset": "people",
+      "items": [
+        { "label": "Total margin", "value": { "aggregate": "sum", "column": "margin" }, "decimals": 0 },
+        { "label": "Revenue", "value": { "aggregate": "sum", "column": "revenue" }, "decimals": 0 },
+        { "label": "Margin rate", "value": { "measure": "margin_rate" }, "decimals": 1 },
+        { "label": "People", "value": { "aggregate": "count" } }
+      ]
+    },
+    {
+      "type": "chart",
+      "kind": "bar",
+      "dataset": "people",
+      "title": "Margin by grade",
+      "x": "grade",
+      "series": [{ "label": "Margin", "value": { "aggregate": "sum", "column": "margin" } }],
+      "show_table": true
+    },
+    {
+      "type": "table",
+      "dataset": "people",
+      "title": "By grade",
+      "group_by": "grade",
+      "values": [
+        { "label": "Revenue", "value": { "aggregate": "sum", "column": "revenue" } },
+        { "label": "Margin", "value": { "aggregate": "sum", "column": "margin" } },
+        { "label": "Margin rate", "value": { "measure": "margin_rate" }, "decimals": 1 }
+      ],
+      "totals": true
+    },
+    { "type": "text", "markdown": "The margin of a person is their day rate less their daily cost, times the days billed; the rate is the total margin over the total revenue." }
+  ]
+}
