@@ -30,7 +30,8 @@ by one conditional update of `last_window`, and the work item's key carries the 
 window makes one run and one version whatever the passes and the replicas (ADR 0008). Each window runs as the
 owner, with their rights at that moment (`deps.principal_for_user`): an owner who left the organisation, lost
 the assistant, or no longer reads an input, or an input that is gone, STOPS the schedule (`stopped`, said in
-the discussion); a budget spent or an assistant not ready skips that window only (`last_refusal`). The
+the discussion); a budget spent or an assistant not ready skips that window only (`last_refusal`). A call of
+the run that would need a person stops it too, at the call (`stop_for`, ADR 0334 §3, `task_reads`). The
 schedule is the owner's standing confirmation of a script they confirmed once, so the task's `confirm:
 proposal` is met by it and nobody rewrites the script in between; its run's initiator is `subscriber:<email>`
 (ADR 0273 §12).
@@ -378,6 +379,25 @@ async def _say_stopped(session: AsyncSession, found: ArtifactSchedule, reason: s
         record.messages = [*(record.messages or []), {"role": "assistant", "content": notice}]
 
 
+async def stop_for(session: AsyncSession, item: WorkItem, reason: str) -> bool:
+    """The schedule that started `item` stops and says why (ADR 0334 §3: a scheduled run's call needed a
+    person): `enabled` false, `stopped` the sentence, told in the discussion. Only the schedule whose latest
+    run `item` is, and only while it is on; False when there is none. Read in the platform scope: the run's
+    own door is the organisation's, and a schedule is its owner's alone."""
+    from ..db.session import in_platform_scope
+
+    again = make_jobs.again_of(item)
+    if again is None or again.by != make_jobs.ON_SCHEDULE:
+        return False
+    async with in_platform_scope(session):
+        found = await schedule_of(session, again.artifact)
+        if found is None or not found.enabled or found.last_work_item_id != item.id:
+            return False
+        await _say_stopped(session, found, reason)
+        await session.flush()
+    return True
+
+
 async def _held(session: AsyncSession, found: ArtifactSchedule) -> tuple[str, str] | None:
     """The discussion and the name of the artifact, read through its owner's door: `None` once they no
     longer hold it."""
@@ -480,4 +500,5 @@ __all__ = [
     "put_schedule",
     "run_due",
     "schedule_of",
+    "stop_for",
 ]

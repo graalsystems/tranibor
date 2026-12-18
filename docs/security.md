@@ -330,7 +330,7 @@ does (`apps/api/tests/test_person_artifacts_sharing_postgres.py`, in plain SQL):
 | A revision of a head (`artifacts`) | A reader's session selects the row whose `version` is the head's `published_version`, and no other; written by the head's owner only | — |
 | A grant (`artifact_grants`) | Selected by the head's owner and by a session whose stated subjects name it: a reader never selects the grants that name someone else. Written by the owner, on a head they own: nobody grants themselves a head | Who may be named (a member, a group of the organisation, a project the owner reads, never a personal space, at most 100) |
 | A first-read mark (`artifact_reads`) | Its reader's own row, written only for a version the session reads as the published one | — |
-| A schedule (`artifact_schedules`, S97-11) | Selected and written by the artifact's owner and the platform scope only (a restrictive policy as `task_subscriptions`'s; no PostgreSQL test reads it yet) | Each window runs as the owner with their rights at that moment, and stops when they left the organisation or the assistant's audience, or no longer read an input; what it makes is the owner's alone until they publish it (ADR 0295 §9) |
+| A schedule (`artifact_schedules`, S97-11) | Selected and written by the artifact's owner and the platform scope only (a restrictive policy as `task_subscriptions`'s; no PostgreSQL test reads it yet) | Each window runs as the owner with their rights at that moment, and stops when they left the organisation or the assistant's audience, or no longer read an input; it also stops when its run calls an operation that needs a person (ADR 0334 §3, below); what it makes is the owner's alone until they publish it (ADR 0295 §9) |
 | Who the caller is | — | The session's organisations, its user and, for a reader, the subjects it holds (`app.current_subjects`) are stated by the API, as `app.current_user` is: the database trusts them. A grant's subject is qualified by its organisation's id, so a subject held in one organisation opens nothing in another |
 | The organisation's setting (`artifacts.sharing`) | — | Read on every share, every publish and every read. No choice made reads as `all`; a stored value that is not one of the three, and an organisation that cannot be read, read as `off` |
 | A person, a member now | — | A machine account and a person who left hold no subject; an artifact whose owner left has no reader |
@@ -1181,6 +1181,34 @@ only client the offline token is bound to and its audiences are limited to the c
 sealed-store keyring and its rotation; and the `max_days` the organisation sets. The tests prove the platform's
 side against a fake provider, not a real provider's offline-session behaviour.
 
+### A recipe's calls (ADR 0334 §3-4, S102-03)
+
+A run of a recipe (a work item of the `make` task, S97-08 and S97-11) calls a connector with the identity of
+whoever stands behind it, judged at each call by `task_reads.acting_for_read`
+(`apps/api/tests/test_recipe_identity.py`):
+
+- **Started by its owner's gesture** (`person:<email>` of a member): a connector bound to a need reads as its
+  binding says; a connector reached by no need is called in its own identity when it declares one, carrying the
+  owner's member secrets (ADR 0278), and as the owner, in the person's mode Ask would use (`user_consent`, else
+  `user_exchange`), when it declares none. Never under an identity the connector does not declare.
+- **Started by its schedule** (`subscriber:<email>`, or any start that names no member): it reaches only what
+  needs no person, which is a call in the connector's own identity to a server that asks no member secret, or a
+  call a valid standing delegation of the owner covers (ADR 0137, `guard_read`). Any other call, whether a
+  person's mode with no delegation or a server that declares `member_secret_fields` called with no person
+  behind it, is answered with the tool error `identity_unavailable`, status **422** (the broker's own for an
+  identity it cannot have). Nothing reaches the server, and the call is **never** made under the connector's
+  own identity instead. The schedule that started the run (the `artifact_schedules` row whose latest run it
+  is) **stops**: `enabled` becomes `false` and `stopped` says which operation was refused and why, in a
+  sentence the owner reads on `GET /artifacts/{id}/schedule` and in the artifact's discussion. It stays off
+  until the owner sets it again.
+- **A confirmed write plays as its confirmer** (ADR 0334 §4): the member secrets an approved action sends are
+  those of the person whose decision confirmed it for themself (a decision carrying `"confirms": true`), not
+  those of the action's initiator. A confirmer who is no longer a member sends nothing, and the initiator's
+  secrets are never sent in their place. An approver's decision, which has no such mark, keeps the initiator
+  as before.
+
+Not covered here: the run itself is not ended by the refusal (its script reads the error), and a write a
+scheduled run calls is the batch proposal's (S102-04).
 
 ### The sign-in as the connection, and what Ask can reach (ADR 0277, S63-118)
 
@@ -1315,7 +1343,8 @@ user token), beside the organisation's `secret_fields`. The rules, each with the
   accepts a trailing newline).
 - **Only the member's own, only with a person.** The values sent are those of the person the call is made for
   (`user_exchange` or `user_consent`, the person of a conversation, the `person:` or `mcp:` initiator of a run
-  or action); a schedule, a trigger, a machine and a `subscriber:` start send nothing, and a member who has set
+  or action, the person who confirmed an action for themself, ADR 0334 §4); a schedule, a trigger, a machine and
+  a `subscriber:` start send nothing (a recipe's scheduled run is refused such a call, above), and a member who has set
   nothing sends nothing (`test_no_person_or_no_link_sends_nothing_and_the_server_decides`). Never another
   member's, never the organisation's in their place (`test_a_member_has_their_own_secret_and_no_one_elses`).
 - **Never kept, never shown.** Opened for the one call, sent in `X-Tranibor-Member-Secret-<field>` to the plugin's

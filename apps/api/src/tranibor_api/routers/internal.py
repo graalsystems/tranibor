@@ -1827,7 +1827,8 @@ async def _read_by_the_broker(
     try:
         acting, task_run, need = await acting_for_read(session, run, tool)
     except DelegationRefused as refused:
-        return 403, {"error": str(refused), "type": refused.code}, []
+        # A recipe's run with nobody behind it is `identity_unavailable` (422, ADR 0334 §3), as the broker's.
+        return refused.status, {"error": str(refused), "type": refused.code}, []
     code, result_body = await call(session, tool, arguments, run=run, project=project, acting=acting)
     if code == 200 and task_run is not None:
         await journal_run_read(session, task_run, need, tool, result_body)

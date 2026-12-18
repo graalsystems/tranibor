@@ -1167,9 +1167,12 @@ it for the server, it sends it with the call.
   of another person carries that person's. A call is made for a person when it is made in `user_exchange` or
   `user_consent` (ADR 0135), when a conversation calls it (whichever identity mode the need picked), or when a
   run, or the action of a run, was started by a person (`person:` or `mcp:` initiator, ADR 0077 §2) who belongs
-  to the organisation. A schedule, a trigger, a tracker event, a machine, a start by `subscriber:` and a
+  to the organisation. An action a person confirmed for themself (ADR 0334 §4) is made for that person, not
+  for its initiator. A schedule, a trigger, a tracker event, a machine, a start by `subscriber:` and a
   discovery or a health check have no person: **nothing is sent**, and nothing is sent for a person who has set
-  nothing. The platform never substitutes the organisation's value or another member's.
+  nothing. The platform never substitutes the organisation's value or another member's. A recipe's scheduled
+  run does not call such a server at all: the call is `identity_unavailable` and its schedule stops
+  (ADR 0334 §3, [security](security.md#a-recipes-calls-adr-0334-3-4-s102-03)).
 - **What the server does without one.** It decides. Answer the tool call with an error that says what is
   missing and where to set it (`not linked: open My account > <connector>`): the platform surfaces the server's own
   error text to the agent and the person and adds none, since only the server knows whether it needed the value.
