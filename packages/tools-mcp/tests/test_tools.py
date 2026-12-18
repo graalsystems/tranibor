@@ -48,8 +48,8 @@ class StubClient:
         self.capabilities.append({"kind": kind, "name": name, "reason": reason, "arguments": arguments})
         return self.capability_decision
 
-    async def ask_human(self, text: str, options: list[str] | None = None) -> dict[str, Any]:
-        self.questions.append({"text": text, "options": options or []})
+    async def ask_human(self, text: str, options: list[str] | None = None, **_: Any) -> dict[str, Any]:
+        self.questions.append({"text": text, "options": options or [], **_})
         return {"status": "accepted"}
 
     async def fetch_ticket(self) -> dict[str, Any]:
@@ -146,9 +146,42 @@ async def test_request_capability_granted_pending_refused(server: tuple[McpServe
 
 async def test_ask_human_tells_the_agent_to_stop(server: tuple[McpServer, StubClient]) -> None:
     mcp, client = server
-    result = await call(mcp, "ask_human", {"question": "Which currency?", "options": ["EUR", "USD"]})
+    asked = {
+        "question": "Which currency?",
+        "options": ["EUR", "USD"],
+        "recommended": "EUR",
+        "reason": "the ledger",
+    }
+    result = await call(mcp, "ask_human", asked)
     assert "needs_human" in result["content"][0]["text"]
-    assert client.questions[0]["options"] == ["EUR", "USD"]
+    assert client.questions[0] == {
+        "text": "Which currency?",
+        "options": ["EUR", "USD"],
+        "recommended": "EUR",
+        "reason": "the ledger",
+    }
+
+
+async def test_ask_human_refuses_a_choice_without_its_recommendation(
+    server: tuple[McpServer, StubClient],
+) -> None:
+    """LEARNING-49: a choice without the agent's pick, or a pick without its reason, is not sent."""
+    mcp, client = server
+    bare = await call(mcp, "ask_human", {"question": "Which currency?", "options": ["EUR", "USD"]})
+    assert bare["isError"] and "`recommended`" in bare["content"][0]["text"]
+    unjustified = await call(
+        mcp, "ask_human", {"question": "Which?", "options": ["EUR", "USD"], "recommended": "EUR"}
+    )
+    assert unjustified["isError"] and "reason" in unjustified["content"][0]["text"]
+    foreign = await call(
+        mcp,
+        "ask_human",
+        {"question": "Which?", "options": ["EUR", "USD"], "recommended": "GBP", "reason": "x"},
+    )
+    assert foreign["isError"]
+    assert client.questions == []
+    open_question = await call(mcp, "ask_human", {"question": "Which table?"})
+    assert not open_question.get("isError")
 
 
 async def test_read_only_tools(server: tuple[McpServer, StubClient]) -> None:

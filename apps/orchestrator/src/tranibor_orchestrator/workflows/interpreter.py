@@ -212,6 +212,13 @@ FAILED_STEP_HOLDS = "failed-step-holds-where-it-started"
 #: A work item of one repository never meets either, and asks nothing: its history is the one it was.
 CHANGE_SET_MERGE = "change-set-merge"
 
+#: The forge refused a work item's merge because its branch conflicts with the base branch (ADR 0315):
+#: `enqueue_merge` raises a typed `MergeConflict`, judged as a failing `mergeable` guarantee, so the work
+#: item follows its merge transition's `on_fail` (attempts counted, `escalate_to` once spent). Before this
+#: marker the error failed the interpreter: the work item stood "dead" until a person restarted it
+#: (LEARNING-40, 17/12). Asked only when that error is raised: no history before it holds one.
+MERGE_CONFLICT_FOLLOWS_ON_FAIL = "merge-conflict-follows-on-fail"
+
 #: A transition that declares `publish:` publishes its outputs once its result is accepted, or once its
 #: person approved (S95-12, ADR 0295 §14): one `publish_step_output` each, after the state is written. Asked
 #: only where the transition declares it: the history of a workflow that does not is the one it was.

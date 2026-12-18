@@ -139,6 +139,9 @@ LISTED = frozenset(
         "closed_at",
         "restricted_knowledge",
         "initiated_by",
+        # What it waits for (ADR 0308 §1): the board orders and marks every card, a redacted one too.
+        "blocked_by",
+        "blocked",
     }
 )
 

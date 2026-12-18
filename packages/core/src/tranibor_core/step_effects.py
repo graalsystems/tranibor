@@ -53,6 +53,11 @@ NO_BRANCH = "NoBranch"
 #: naming what merged and what did not. Non-retryable. A wire value.
 PARTIALLY_MERGED = "PartiallyMerged"
 
+#: The error type `enqueue_merge` raises when the forge will not merge the pull request because its branch
+#: conflicts with the base branch (ADR 0315): nothing merged. Non-retryable; the interpreter judges it as
+#: a failing `mergeable` guarantee, so the work item follows its merge transition's `on_fail`. A wire value.
+MERGE_CONFLICT = "MergeConflict"
+
 #: The effects a plugin serves once its extension is installed, by name: what the core can say of an
 #: effect it does not know, so that a workflow naming one is refused at publication naming the plugin
 #: to install (ADR 0181, round C2), as `gates.PLUGIN_GATES` does for gates.
