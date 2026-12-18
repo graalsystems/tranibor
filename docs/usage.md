@@ -5188,7 +5188,7 @@ answer carries a *Connect* link. *Memory, accounts and tasks* (one page per assi
 - *Connected accounts*: connect through the source's own consent page, or revoke;
 - *Tasks*: subscribe to a task on a cron and a time zone, run it now, pause or unsubscribe;
 - *Inbox*: what your tasks delivered. A task you subscribed to also keeps what it delivers (its
-  `deliver_outputs`, else its `report`) in **one artifact of yours** (ADR 0334): each run that ends in success
+  `deliver_outputs`, else its `report`) in **one artifact of yours** (ADR 0335): each run that ends in success
   writes its next version (the same content makes none), runs started from a discussion excepted. Share it once
   (*Share* on the artifact's page): its readers keep the version you published, you get a notice when a newer one
   is ready, and *Publish version N* on the artifact's page gives it to them, at the same address. Unsubscribing

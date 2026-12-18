@@ -285,7 +285,7 @@ class ArtifactHead(Base, PkMixin, TimestampMixin):
     the organisation, null while nobody saw them without one: the retention erases the copy once that is old
     enough (`person_artifacts.purge_left_copies`). It says nothing while the owner holds a role.
 
-    `source_subscription_id` is set on the head a task subscription writes (S103-01, ADR 0334): each run of
+    `source_subscription_id` is set on the head a task subscription writes (S103-01, ADR 0335): each run of
     the task that ends in success copies its output there as the next revision. One head per owner,
     subscription and name; no foreign key, so that it outlives the subscription, which then writes no more."""
 

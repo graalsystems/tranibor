@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A task's output keeps one address: `artifact_heads.source_subscription_id` (S103-01, ADR 0334)
+"""A task's output keeps one address: `artifact_heads.source_subscription_id` (S103-01, ADR 0335)
 
 The output a task subscription delivers has one head owned by the subscriber: each run of the task that ends in
 success copies its output there as the head's next revision. `source_subscription_id` names the subscription,
