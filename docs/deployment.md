@@ -860,9 +860,9 @@ tranibor-orchestrator:
     namespacePattern: "proj-{slug}-runners"
     # Concurrent agent runs per namespace. Beyond it, the Job is created SUSPENDED: no pod,
     # no image pull, no quota taken, and it is admitted by class, then in arrival order
-    # (ADR 0326). 0 = no cap.
+    # (ADR 0327). 0 = no cap.
     maxActive: 0
-    # Concurrent `job` steps per namespace, apart from `maxActive` (ADR 0326). 0 = no cap.
+    # Concurrent `job` steps per namespace, apart from `maxActive` (ADR 0327). 0 = no cap.
     maxActiveJobs: 0
     limits: { cpu: "2", memory: 4Gi }
     envFromSecrets: [agent-credentials]   # mounted by reference into each agent pod
@@ -873,7 +873,7 @@ tranibor-orchestrator:
 [ADR 0013](adr/0013-agent-task-density.md) for the density reasoning (its "no warm pool" is
 superseded by [ADR 0072](adr/0072-agent-sandbox-is-the-runtime-of-a-real-deployment.md)).
 
-**The order of the queue** ([ADR 0326](adr/0326-the-run-of-a-work-item-further-along-is-admitted-first-and-a-job-step-takes-no-agent-slot.md)).
+**The order of the queue** ([ADR 0327](adr/0327-the-run-of-a-work-item-further-along-is-admitted-first-and-a-job-step-takes-no-agent-slot.md)).
 The orchestrator gives each run a class when it starts it, and the executor admits the first class
 first, first come first served within a class: `further-along` (a person approved something of the work
 item, an `approval` or a `task` in its current pass, or a run of it already succeeded), then `other` (a work
@@ -888,7 +888,7 @@ counts against `runner.maxActiveJobs` (`TRANIBOR_RUNNER_MAX_ACTIVE_JOBS` on ever
 job`). The default, `0`, is no ceiling: a job is short and holds no model session. Bound it when jobs are
 heavy (a make's pod asks for more than a step's default), and size the namespace's quota for
 `maxActive + maxActiveJobs` pods of `runner.limits`. The `single-node` and `all-in-one` profiles keep their
-four runner pods: `maxActive: 3` and `maxActiveJobs: 1` (before ADR 0326 they ran `maxActive: 4`, jobs included).
+four runner pods: `maxActive: 3` and `maxActiveJobs: 1` (before ADR 0327 they ran `maxActive: 4`, jobs included).
 Both caps are the deployment's: a `runtime` connector's `max_active` overrides the agents' cap for its
 project, nothing overrides the jobs'.
 
@@ -1128,7 +1128,7 @@ the claim (or cold-starts one from the template when the pool is empty); once it
 executor reads the public key the pod printed at boot (through the API server, `pods/log`), seals
 the token and the run's environment to it, and pushes only that ciphertext; the pod opens it,
 drops its key, and serves that one run for its whole life. Beyond `maxActive`, a run waits as its Secret alone, with no claim and no pod, and
-is admitted by class, then in arrival order (ADR 0326, above); a `job` step in the pool's image waits for
+is admitted by class, then in arrival order (ADR 0327, above); a `job` step in the pool's image waits for
 `maxActiveJobs` instead. A policy that asks for a RuntimeClass the pool was not made with
 is refused, never run without it. The same goes for the image: a pool's pods are made from one
 image (`TRANIBOR_RUNNER_IMAGE`, or `pool_image` in the connector), so a step that names its own

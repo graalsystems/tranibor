@@ -322,13 +322,13 @@ async def _lent_subscription(
     }
 
 
-#: The requests whose approval moves a work item further along (ADR 0326): a person approved what an agent
+#: The requests whose approval moves a work item further along (ADR 0327): a person approved what an agent
 #: made, or did and attested a task. A question answered or a capability granted does not.
 _PERSON_APPROVES = (HumanRequestKind.APPROVAL.value, HumanRequestKind.TASK.value)
 
 
 async def admission_of(session: Any, run: Run | None, stage_input: StageInput) -> dict[str, Any]:
-    """The run's admission class and slot (ADR 0326), from its work item's CURRENT pass (`recurred_at`):
+    """The run's admission class and slot (ADR 0327), from its work item's CURRENT pass (`recurred_at`):
     whether a person approved something of it, whether a run of it already succeeded, and whether an agent
     opened it as a finding. A job step counts against the jobs' cap. A run without a row is `other`."""
     slot = Slot.JOB if stage_input.job is not None else Slot.AGENT
@@ -491,7 +491,7 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
         mode = await placed_mode(session, run.id) if run is not None and placed_on_a_runner(run) else None
         spec = spec.model_copy(update=start_facts(run, bundle, settings.env, queue_bound, mode))
         # The order the executor admits it in when it waits for a slot, and which cap it counts against
-        # (ADR 0326): a fact of this moment, carried on the run's objects in the cluster.
+        # (ADR 0327): a fact of this moment, carried on the run's objects in the cluster.
         spec = spec.model_copy(update=await admission_of(session, run, stage_input))
         try:
             # Where it was placed or not at all, before any key is minted (ADR 0262 §9, ADR 0264 §2).

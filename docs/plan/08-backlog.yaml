@@ -10052,7 +10052,7 @@ stories:
       - "Queued runs are admitted by the priority the orchestrator sets, first come first served within a class"
       - "A run of a work item an agent opened as a finding is admitted after the others"
       - "A job step has its own cap and never waits behind agent runs"
-    notes: "ADR 0326 (0321 was taken meanwhile)."
+    notes: "ADR 0327 (0321 and 0326 were taken meanwhile)."
   - id: S101-03
     title: "fix(orchestrator): a run's outcome reaches the work item within seconds"
     stream: S101

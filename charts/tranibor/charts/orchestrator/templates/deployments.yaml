@@ -135,7 +135,7 @@ spec:
             # 0 = no ceiling, the previous behavior.
             - name: TRANIBOR_RUNNER_MAX_ACTIVE
               value: {{ $root.Values.runner.maxActive | default 0 | quote }}
-            # Simultaneous `job` steps, apart from the agents' ceiling above (ADR 0326). 0 = no ceiling.
+            # Simultaneous `job` steps, apart from the agents' ceiling above (ADR 0327). 0 = no ceiling.
             - name: TRANIBOR_RUNNER_MAX_ACTIVE_JOBS
               value: {{ $root.Values.runner.maxActiveJobs | default 0 | quote }}
             # The pull secrets of a runner pod the executor creates (S51-09): the `k8s_job` pod of a

@@ -83,7 +83,7 @@ async def _render() -> dict[str, Any]:
     return out
 
 
-#: The labels born after ADR 0226 (ADR 0326: the queue's class and slot): no former twin, set aside too.
+#: The labels born after ADR 0226 (ADR 0327: the queue's class and slot): no former twin, set aside too.
 _NEW_ONLY = {ADMISSION, SLOT}
 
 

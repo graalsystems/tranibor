@@ -53,7 +53,7 @@ records the requests and tokens its agent reports. ADR 0320.
 
 The executor admits queued runs by a priority the orchestrator sets: a work item past a human approval
 before one being triaged, a work item an agent opened as a finding last, first come first served
-within a class. A `job` step (ADR 0056) has its own cap and never waits behind agents. ADR 0326 (0321 was taken meanwhile).
+within a class. A `job` step (ADR 0056) has its own cap and never waits behind agents. ADR 0327 (0321 and 0326 were taken meanwhile).
 
 ### S101-03 · fix(orchestrator): a run's outcome reaches the work item within seconds
 

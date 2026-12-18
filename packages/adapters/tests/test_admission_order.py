@@ -1,5 +1,5 @@
 """The queue admits a work item further along first, a finding an agent opened last, and a job step has a cap
-of its own (ADR 0326, S101-02), on both queuing executors, against their fakes.
+of its own (ADR 0327, S101-02), on both queuing executors, against their fakes.
 
 Found on a production instance on 2026-12-17: three agent slots, fifteen runs of one project in flight, and a
 ticket's release notes waited behind the triage and the plan of six findings the agents had opened. A
@@ -44,7 +44,7 @@ def test_the_class_of_a_run() -> None:
 
 
 def test_a_run_without_labels_is_an_agents_run_of_class_other() -> None:
-    """An object a release before ADR 0326 wrote has neither label."""
+    """An object a release before ADR 0327 wrote has neither label."""
     assert admission_rank(None) == admission_rank("other") == admission_rank("nonsense")
     assert admission_rank("further-along") < admission_rank("other") < admission_rank("finding")
     assert slot_of(None) == slot_of("agent") == slot_of("nonsense") == Slot.AGENT
@@ -207,7 +207,7 @@ async def test_sandbox_without_a_jobs_cap_a_job_never_waits() -> None:
     assert cluster.secrets["run-r-job-1"]["metadata"]["labels"]["tranibor/queued"] == "false"
 
 
-async def test_sandbox_a_claim_written_before_adr_0326_counts_as_an_agent() -> None:
+async def test_sandbox_a_claim_written_before_adr_0327_counts_as_an_agent() -> None:
     cluster = FakeSandboxCluster()
     cluster.warm(3)
     executor = _executor(cluster, max_active=1, max_active_jobs=1)
