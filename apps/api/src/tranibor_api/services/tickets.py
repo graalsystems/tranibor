@@ -1077,13 +1077,20 @@ def _wait_entry(event: Event) -> TimelineEntry:
             else "its responsible person was told; start it by hand or change what it waits for"
         ),
     }
+    if by == "platform":
+        # A finding's work item held by the platform until the work item it was found in ends (ADR 0308 §8).
+        titles["started"] = f"started: {blocker} ended" if outcome != "success" else titles["started"]
+        details = {
+            "asked": "a finding waits for the work item it was found in, and starts by itself once it ends",
+            "started": "by the platform: the finding waited for the work item it was found in",
+        }
     return TimelineEntry(
         ts=event.ts,
         kind="state_change",
         title=titles.get(step, step),
         detail=details.get(step, ""),
         actor=by or "the platform",
-        actor_kind="user" if step == "asked" else "system",
+        actor_kind="user" if step == "asked" and by != "platform" else "system",
     )
 
 
