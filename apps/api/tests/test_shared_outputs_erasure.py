@@ -203,6 +203,8 @@ async def _erased_with_their_owner(
         "artifact_grants": 2,
         "artifact_grants_received": 1,
         "artifact_reads": 1,
+        "artifact_records": 0,
+        "artifact_records_pseudonymised": 0,
     }
 
     # The copies are gone with their bytes, and their readers read nothing.

@@ -6,7 +6,8 @@ Behind the reader's rights on the artifact (ADR 0295 §8): whoever may not read 
 artifact that does not exist. Checked against the manifest of the caller's revision of the page, with a
 version on each record. Everything is decided by `services.artifact_records`; these routes only translate.
 Only the console calls them for now: a page reaches them through the console's relay (S97-09d), never by
-itself.
+itself. `GET /artifacts/{id}/record-exports/{collection}` is the console's export of a collection (S97-09g,
+ADR 0314 §8): a CSV or an xlsx of values, built from the records and never from the page.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from fastapi import APIRouter, Query, Response, status
 from ..deps import Db, Me, Pagination
 from ..object_store import object_store
 from ..schemas.artifact_records import ArtifactDataRecordDto, ArtifactDataRecords, ArtifactDataRecordWrite
-from ..services import artifact_records
+from ..services import artifact_record_exports, artifact_records
 
 router = APIRouter(tags=["agents"])
 
@@ -112,3 +113,33 @@ async def delete_artifact_record(
         session, object_store(), principal, id, collection, record, version=version
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get(
+    "/artifacts/{id}/record-exports/{collection}",
+    operation_id="exportArtifactRecords",
+    response_class=Response,
+    responses={
+        200: {
+            "content": {
+                "text/csv": {},
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {},
+            }
+        }
+    },
+)
+async def export_artifact_records(
+    id: str,
+    collection: str,
+    session: Db,
+    principal: Me,
+    format: Annotated[
+        artifact_record_exports.ExportFormat, Query(description="`csv` (the default) or `xlsx`.")
+    ] = "csv",
+) -> Response:
+    """The collection's records the caller reads as a file of values: the record's id and its properties,
+    never a formula and never who wrote it. Always a download."""
+    exported = await artifact_record_exports.export(
+        session, object_store(), principal, id, collection, format
+    )
+    return Response(content=exported.data, media_type=exported.media_type, headers=exported.headers)

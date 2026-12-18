@@ -299,6 +299,8 @@ export const en = {
   "ask.step.write_artifact.done": "Wrote {what}",
   "ask.step.edit_artifact.doing": "Editing {what}",
   "ask.step.edit_artifact.done": "Edited {what}",
+  "ask.step.write_records.doing": "Working on the records of {what}",
+  "ask.step.write_records.done": "Worked on the records of {what}",
   "ask.step.run_task.doing": "Starting the task",
   "ask.step.run_task.done": "Started the task",
   "ask.step.launch_status.doing": "Checking what was started",

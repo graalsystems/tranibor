@@ -266,6 +266,8 @@ export const fr: Messages = {
   "ask.step.write_artifact.done": "{what} : rédigé", // lang: fr-ok
   "ask.step.edit_artifact.doing": "Modification de {what}", // lang: fr-ok
   "ask.step.edit_artifact.done": "{what} : modifié", // lang: fr-ok
+  "ask.step.write_records.doing": "Travail sur les enregistrements de {what}", // lang: fr-ok
+  "ask.step.write_records.done": "{what} : enregistrements traités", // lang: fr-ok
   "ask.step.run_task.doing": "Démarrage de la tâche", // lang: fr-ok
   "ask.step.run_task.done": "Tâche lancée", // lang: fr-ok
   "ask.step.launch_status.doing": "Vérification de ce qui a été lancé", // lang: fr-ok

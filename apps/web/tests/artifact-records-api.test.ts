@@ -51,4 +51,15 @@ describe("the client of an artifact's records", () => {
     expect(refused).toBeInstanceOf(ApiError);
     expect((refused as InstanceType<typeof ApiError>).problem).toMatchObject({ code: "stale_version", current_version: 4 });
   });
+
+  it("exports a collection as a file of values, CSV by default", async () => {
+    const fetched = vi.fn(async (_url: string, _init?: RequestInit) => new Response("record id,label\r\n", { status: 200 }));
+    vi.stubGlobal("fetch", fetched);
+    const { artifactRecordsApi } = await import("@/lib/artifact-records");
+    expect(artifactRecordsApi.exportUrl("h 1", "steps")).toBe("/api/v1/artifacts/h%201/record-exports/steps?format=csv");
+    const file = await artifactRecordsApi.exportFile("h1", "steps", "xlsx");
+    expect(await file.text()).toBe("record id,label\r\n");
+    const [url, init] = fetched.mock.calls[0]!;
+    expect([init?.method ?? "GET", url]).toEqual(["GET", "/api/v1/artifacts/h1/record-exports/steps?format=xlsx"]);
+  });
 });
