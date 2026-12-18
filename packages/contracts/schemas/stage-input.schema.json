@@ -1050,6 +1050,18 @@
               "type": "integer",
               "minimum": 1,
               "default": 50
+            },
+            "lfs_fetch": {
+              "description": "The Git LFS objects the runner downloads into the workspace (#3254): path patterns as `git lfs fetch --include` reads them, `*` for every one. Absent: none; the LFS files stay pointers, and the agent's task lists them. Fetched with the run's git token when the runner's image has `git-lfs`; their content is never committed by the runner.",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 50,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "pattern": "^[^,]+$"
+              }
             }
           }
         },
@@ -1082,6 +1094,18 @@
                 "type": "integer",
                 "minimum": 1,
                 "default": 50
+              },
+              "lfs_fetch": {
+                "description": "The Git LFS objects the runner downloads into the workspace (#3254): path patterns as `git lfs fetch --include` reads them, `*` for every one. Absent: none; the LFS files stay pointers, and the agent's task lists them. Fetched with the run's git token when the runner's image has `git-lfs`; their content is never committed by the runner.",
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "pattern": "^[^,]+$"
+                }
               },
               "name": {
                 "description": "The repository's name in its project (ADR 0124).",
@@ -1127,6 +1151,18 @@
                 "null"
               ]
             }
+          }
+        },
+        "diff_bound": {
+          "description": "The bound on the work item's diff the agent is told: the files and lines `diff_size_max` holds the whole change to, for the work item's size, and the files it does not count. Absent when the workflow declares no such bound or the step clones nothing.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["files", "lines"],
+          "properties": {
+            "files": { "type": "integer", "minimum": 0 },
+            "lines": { "type": "integer", "minimum": 0 },
+            "size": { "type": "string", "enum": ["S", "M", "L", "XL"] },
+            "exclude": { "type": "array", "items": { "type": "string" } }
           }
         }
       }

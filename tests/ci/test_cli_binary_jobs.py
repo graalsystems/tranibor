@@ -249,7 +249,7 @@ def test_the_api_dockerfile_copies_the_binaries_only_when_given() -> None:
 def test_the_ci_builds_and_smoke_tests_the_linux_binary_on_pull_requests() -> None:
     jobs = _jobs(CI)
     job = jobs["cli-binary"]
-    assert job["if"] == "needs.changes.outputs.cli-binary == 'true' || github.ref == 'refs/heads/main'"
+    assert job["if"] == "needs.changes.outputs.cli-binary == 'true' || needs.changes.outputs.full == 'true'"
     runs = _runs(job)
     assert "python3 tools/cli_binary/build.py --manylinux" in runs
     assert "tools/cli_binary/smoke.py dist/cli/tranibor-linux-x86_64" in runs
@@ -259,9 +259,11 @@ def test_the_ci_builds_and_smoke_tests_the_linux_binary_on_pull_requests() -> No
     filters = yaml.safe_load(
         next(s for s in jobs["changes"]["steps"] if s.get("id") == "filter")["with"]["filters"]
     )
-    assert {"packages/cli/**", "packages/core/**", "packages/contracts/**", "tools/cli_binary/**"} <= set(
-        filters["cli-binary"]
-    )
+    paths = set(filters["cli-binary"])
+    assert {"packages/cli/**", "packages/outpost/**", "packages/runner/**", "tools/cli_binary/**"} <= paths
+    assert {"uv.lock", "pyproject.toml", "packages/*/pyproject.toml"} <= paths, "what decides the closure"
+    # About 20 min a run: the libraries' every line sent it on most pull requests; the full run covers them.
+    assert not {"packages/core/**", "packages/contracts/**", "packages/adapters/**"} & paths
     assert "cli-binary" in jobs["ci-ok"]["needs"]
 
 

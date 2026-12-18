@@ -3,13 +3,15 @@
  * The page kit (S97-03, ADR 0309 §4) is made of the console's own dependencies by `pnpm page:kit` and committed beside
  * the API's page libraries. These are COPIES and a BUILD: if someone bumps React, `htm`, esbuild or a design-system
  * package and forgets to run it, the API would dress pages with what the console no longer ships. And a kit version
- * once served is never rewritten: other bytes need a higher KIT_VERSION. The records library (S97-09d, ADR 0314 §4) is
- * the platform's own source, built the same way and versioned the same way (RECORDS_VERSION).
+ * once served is never rewritten: other bytes need a higher KIT_VERSION. The same holds for the report's renderer
+ * (S97-06), made of `page-report/`: its bytes are what the security review read, so other bytes need a higher
+ * REPORT_VERSION. The records library (S97-09d, ADR 0314 §4) is the platform's own source, built the same way and
+ * versioned the same way (RECORDS_VERSION).
  */
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { KIT, KIT_VERSION, LIBS, manifestText, merged, plannedKit, readManifest, RECORDS, RECORDS_VERSION } from "../scripts/page-kit.mts";
+import { KIT, KIT_VERSION, LIBS, manifestText, merged, plannedKit, readManifest, RECORDS, RECORDS_VERSION, REPORT, REPORT_VERSION } from "../scripts/page-kit.mts";
 
 it("every file of the kit is what the installed packages make (run `pnpm page:kit`; the kit's bytes need a new KIT_VERSION)", async () => {
   const planned = await plannedKit();
@@ -22,7 +24,19 @@ it("the manifest lists them with their digest, the current kit first among the k
   const manifest = readManifest();
   expect(manifestText(merged(manifest, planned).manifest)).toBe(readFileSync(join(LIBS, "manifest.json"), "utf-8"));
   expect(manifest.libraries.find((entry) => entry.name === KIT)?.file).toBe(`${KIT}-${KIT_VERSION}.js`);
+  expect(manifest.libraries.find((entry) => entry.name === REPORT)?.file).toBe(`${REPORT}-${REPORT_VERSION}.js`);
 }, 60_000);
+
+it("a former renderer stays listed when a new one is added, before it", () => {
+  const entry = (name: string, version: string, file: string) => ({ name, version, file, sha256: "0", licence: "MIT" });
+  const current = { libraries: [entry(KIT, "1.0.0", "kit-1.0.0.js"), entry(REPORT, "1.0.0", "report-1.0.0.js")], stylesheets: [] };
+  const planned = { files: new Map(), libraries: [entry(KIT, "1.0.0", "kit-1.0.0.js"), entry(REPORT, "1.1.0", "report-1.1.0.js")], stylesheets: [] };
+  const { manifest, removed } = merged(current, planned);
+  const files = manifest.libraries.map((library) => library.file);
+  expect(files.filter((file) => file.startsWith("report-"))).toEqual(["report-1.1.0.js", "report-1.0.0.js"]);
+  expect(files).toContain("kit-1.0.0.js");
+  expect(removed).toEqual([]);
+});
 
 it("a former kit stays listed when a new one is added, and a font's former version goes", () => {
   const entry = (name: string, version: string, file: string) => ({ name, version, file, sha256: "0", licence: "MIT" });
@@ -43,6 +57,17 @@ it("the kit is one script that sets `Kit` and calls neither eval nor Function", 
     const text = readFileSync(join(LIBS, file), "utf-8");
     expect(text).toContain("globalThis.Kit=Object.freeze(");
     expect(text).not.toMatch(/\beval\(|\bFunction\(|importScripts/);
+  }
+});
+
+it("the renderer is one readable script that calls no eval and no HTML sink, and loads nothing", () => {
+  const renderers = readdirSync(LIBS).filter((file) => /^report-.*\.js$/.test(file));
+  expect(renderers).toContain(`${REPORT}-${REPORT_VERSION}.js`);
+  for (const file of renderers) {
+    const text = readFileSync(join(LIBS, file), "utf-8");
+    // Not minified: a reviewer reads what a browser runs.
+    expect(text.split("\n").length).toBeGreaterThan(300);
+    expect(text).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|DOMParser|createContextualFragment|\beval\(|\bFunction\(|setTimeout|setInterval|importScripts|fetch\(|XMLHttpRequest|WebSocket|sendBeacon|localStorage|\.href\b|\.src\b|location/);
   }
 });
 

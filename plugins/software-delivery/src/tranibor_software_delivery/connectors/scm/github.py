@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from typing import Any
 from urllib.parse import quote
 
+from tranibor_adapters.base import CodeNotIndexed
 from tranibor_adapters.errors import HeadMovedError, MergeConflictError, UpstreamError
 from tranibor_adapters.github.auth import RUNNER_PERMISSIONS
 from tranibor_adapters.github.changes import GitHubChanges
@@ -103,7 +104,12 @@ class GitHubScm(GitHubChanges):
 
     async def search_code(self, repo: str, text: str, path: str) -> list[CodeMatch]:
         """GitHub's code search, held to `repo`: the text goes quoted, so a `repo:` or an `org:` written in
-        it is text, and a result of another repository is dropped."""
+        it is text, and a result of another repository is dropped.
+
+        GitHub's REST search does not index every repository: for one it does not cover it answers no result
+        with `incomplete_results`, whatever the text (seen on 2026-12-17 on two private repositories of the
+        organisation, while a third answered). That is raised as `CodeNotIndexed`, with the repository's files
+        from its tree (one call), so the reader is told the contents were not searched."""
         words = " ".join(text.replace('"', " ").replace("\\", " ").split())
         place = f' path:"{path}"' if path else ""
         found = await self.client.request(
@@ -113,15 +119,31 @@ class GitHubScm(GitHubChanges):
             params={"q": f'"{words}" repo:{repo}{place}', "per_page": 20},
             accept="application/vnd.github.text-match+json",
         )
+        items = (found or {}).get("items") or []
+        if not items and (found or {}).get("incomplete_results"):
+            raise await self._not_indexed(repo, path)
         return [
             CodeMatch(
                 path=str(item["path"]),
                 url=str(item.get("html_url") or ""),
                 excerpts=[str(m.get("fragment") or "") for m in item.get("text_matches") or []],
             )
-            for item in (found or {}).get("items", [])
+            for item in items
             if str((item.get("repository") or {}).get("full_name") or "").lower() == repo.lower()
         ]
+
+    async def _not_indexed(self, repo: str, path: str) -> CodeNotIndexed:
+        """The files of the default branch under `path`, from its recursive tree."""
+        tree = await self.client.request(
+            "GET", f"/repos/{repo}/git/trees/HEAD", repo=repo, params={"recursive": "1"}
+        )
+        prefix = f"{path.strip('/')}/" if path.strip("/") else ""
+        paths = sorted(
+            str(entry["path"])
+            for entry in (tree or {}).get("tree") or []
+            if entry.get("type") == "blob" and str(entry.get("path") or "").startswith(prefix)
+        )
+        return CodeNotIndexed(paths, truncated=bool((tree or {}).get("truncated")))
 
     async def branch_exists(self, repo: str, name: str) -> bool:
         """True when `name` is a branch of `repo`. Only a 404 means absent: any other error (403,

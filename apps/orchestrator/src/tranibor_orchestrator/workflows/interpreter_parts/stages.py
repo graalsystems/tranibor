@@ -19,6 +19,7 @@ with workflow.unsafe.imports_passed_through():
     from tranibor_contracts.enums import RunCredential
     from tranibor_core import WorkflowEngine
     from tranibor_core.decision_ledger import declares_a_confidence
+    from tranibor_core.exit_codes import PLATFORM_ERROR
     from tranibor_core.gates import unchanged_run
     from tranibor_core.lent_choice import ORGANISATION
     from tranibor_core.run_stop import STOPPED_BY_A_PERSON, stopped_by_a_person
@@ -40,6 +41,8 @@ from ..interpreter import (
     DECLARED_OUTPUTS_REQUIRED,
     DIFF_BESIDE_THE_SPEND,
     IDENTICAL_FAILURE_ESCALATES,
+    PLATFORM_ERROR_GIVES_THE_ATTEMPT_BACK,
+    PLATFORM_RETRIES,
     RUN_STOPPED_GOES_TO_A_PERSON,
     STORED_DOCUMENT,
     SUBSCRIPTION_HANDS_OVER,
@@ -51,6 +54,9 @@ from ..interpreter import (
 )
 from .base import InterpreterBase
 from .helpers import DEFAULT_RETRY, NO_RETRY, POLL_RETRY, InterpreterInput
+
+#: What `_not_an_attempt` answers for a run its stage decides on.
+GOES_ON = object()
 
 
 class StagesMixin(InterpreterBase):
@@ -156,20 +162,20 @@ class StagesMixin(InterpreterBase):
         # holding a plugin's finding type replays without the plugin.
         result = StageResult.model_validate(awaited["result"], context=STORED_DOCUMENT)
         # The run's diff is collected beside its spend and outcome (S101-03, ADR 0325): two queues, two
-        # workers, and nothing one writes is read by the other. A stopped run's diff is never collected.
-        # The condition first, `patched` next: the marker is asked of every run a person did not stop.
+        # workers, and nothing one writes is read by the other. A run a person stopped, or one the platform
+        # failed before its agent started, has no diff to collect. The condition first, `patched` next.
         beside = (
             asyncio.ensure_future(self._collect_the_diff(params, run_id))
-            if not stopped_by_a_person(result) and workflow.patched(DIFF_BESIDE_THE_SPEND)
+            if not stopped_by_a_person(result)
+            and result.reason != PLATFORM_ERROR
+            and workflow.patched(DIFF_BESIDE_THE_SPEND)
             else None
         )
         spend = await self._close_the_run(params, run_id, awaited["result"])
-        # A person stopped the run (ADR 0142 §2): its spend is booked and its outcome recorded, and
-        # nothing else of a finished stage applies (no diff, no gates, no retry). The condition
-        # first, `patched` next: a history without such a result never asks.
-        if stopped_by_a_person(result) and workflow.patched(RUN_STOPPED_GOES_TO_A_PERSON):
-            self.current_run = None
-            return await self._run_stopped(params, engine, transition, result, run_id)
+        # A person stopped the run, or the platform failed it before its agent started: no diff, no gates,
+        # no attempt of the stage (`_not_an_attempt`).
+        if (ended := await self._not_an_attempt(params, engine, transition, result, run_id)) is not GOES_ON:
+            return ended
         if beside is not None:
             await beside
         else:
@@ -239,6 +245,45 @@ class StagesMixin(InterpreterBase):
             )
         except ActivityError as exc:
             workflow.logger.warning("run diff not collected: %s", message_of(exc))
+
+    async def _not_an_attempt(
+        self,
+        params: InterpreterInput,
+        engine: WorkflowEngine,
+        transition: Any,
+        result: StageResult,
+        run_id: str,
+    ) -> Any:
+        """What follows a run that is no attempt of its stage; `GOES_ON` for any other, the stage decides.
+
+        A person stopped the run (ADR 0142 §2): its spend is booked and its outcome recorded, and nothing else
+        of a finished stage applies (no diff, no gates, no retry). The platform failed it before its agent
+        started (#3233): the stage runs again, at most `PLATFORM_RETRIES` times. The condition first,
+        `patched` next: a history without such a result never asks."""
+        if stopped_by_a_person(result) and workflow.patched(RUN_STOPPED_GOES_TO_A_PERSON):
+            self.current_run = None
+            return await self._run_stopped(params, engine, transition, result, run_id)
+        if (
+            result.reason == PLATFORM_ERROR
+            and self.platform_retries[transition.key] < PLATFORM_RETRIES
+            and workflow.patched(PLATFORM_ERROR_GIVES_THE_ATTEMPT_BACK)
+        ):
+            self.current_run = None
+            return self._platform_error(engine, transition, result)
+        return GOES_ON
+
+    def _platform_error(self, engine: WorkflowEngine, transition: Any, result: StageResult) -> Any:
+        """A run the platform failed before its agent started (#3233): the agent did nothing, so the attempt
+        is given back and the stage runs again from where it started. No failure to compare the next one
+        with, and the outputs that chose this step stay as they were (it never reached them)."""
+        key = transition.key
+        self.platform_retries[key] += 1
+        self.attempt_resets[key] = min(self.attempt_resets[key] + 1, self.attempts[key])
+        self.failure_signatures.pop(key, None)
+        retried = f"{self.platform_retries[key]}/{PLATFORM_RETRIES}"
+        return engine.after_platform_error(
+            transition, f"platform error, retried ({retried}): {result.summary[:200]}"
+        )
 
     async def _close_the_run(self, params: InterpreterInput, run_id: str, result: dict[str, Any]) -> Any:
         """The run is over: its spend booked (the ticket's spend read back from the ledger) and its

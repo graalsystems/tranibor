@@ -72,6 +72,13 @@ class OrchestratorSettings(BaseSettings):
     hosted_image_mirrors: dict[str, str] = {}
     #: A reference without `@sha256:` stops the worker at start-up (`TRANIBOR_REQUIRE_IMAGE_DIGEST`).
     require_image_digest: bool = False
+    #: The services of the catalogue this deployment starts beside a step whose project declares them
+    #: (ADR 0312 §2), as JSON in `TRANIBOR_SANDBOX_SERVICE_IMAGES`: name -> the repository its pod pulls, the
+    #: deployment's registry proxy, without tag (the tag is the declared version). Empty: none is offered.
+    sandbox_service_images: dict[str, str] = {}
+    #: Each service's CPU and memory, requests equal to limits (`TRANIBOR_SANDBOX_SERVICE_CPU`, `..._MEMORY`).
+    sandbox_service_cpu: str = "500m"
+    sandbox_service_memory: str = "512Mi"
     executor_kind: str = "agent_sandbox"
     # Variables passed to EVERY agent pod (JSON in `TRANIBOR_RUNNER_ENV`). What is secret has no
     # business here: `TRANIBOR_RUNNER_ENV_SECRETS` lists secrets, which the executor mounts by
@@ -133,6 +140,17 @@ class OrchestratorSettings(BaseSettings):
     #: the bridge, whatever its setting says — an operator's emergency stop, and the protection of a
     #: deployment whose runner image predates the bridge. `TRANIBOR_TOOL_SCRIPTS_ALLOWED`, on by default.
     tool_scripts_allowed: bool = True
+
+    @model_validator(mode="after")
+    def _services_the_catalogue_holds(self) -> OrchestratorSettings:
+        """A service the catalogue cannot start, or an image with a tag, stops the worker at start-up."""
+        from tranibor_core.sandbox_services import check_images
+
+        try:
+            check_images(self.sandbox_service_images)
+        except ValueError as exc:
+            raise ValueError(f"TRANIBOR_SANDBOX_SERVICE_IMAGES: {exc}") from exc
+        return self
 
     @model_validator(mode="after")
     def _images_named_by_the_operator(self) -> OrchestratorSettings:

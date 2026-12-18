@@ -121,6 +121,7 @@ const EXTENSIONS: Record<string, string> = {
   json: "json",
   mermaid: "mmd",
   sarif: "sarif",
+  report: "json",
   text: "txt",
   csv: "csv",
   html: "html",

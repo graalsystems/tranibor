@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { kindOfOutcome } from "@/components/ui";
-import type { WorkflowGraph, WorkItemDto } from "@/lib/types";
+import type { PendingItem, WorkflowGraph, WorkItemDto } from "@/lib/types";
 
 export interface Column {
   state: string;
@@ -28,9 +28,7 @@ export function columnsFromGraph(graph: WorkflowGraph | undefined, items: WorkIt
     terminal: Boolean(node.terminal),
   }));
   const byState = new Map<string, WorkItemDto[]>();
-  // Paused tickets come last in their column: what moves is read first.
-  for (const item of [...items].sort((a, b) => Number(a.paused ?? false) - Number(b.paused ?? false)))
-    byState.set(item.state, [...(byState.get(item.state) ?? []), item]);
+  for (const item of inProjectOrder(items)) byState.set(item.state, [...(byState.get(item.state) ?? []), item]);
   const columns: Column[] = declared.map((entry) => ({ ...entry, items: byState.get(entry.state) ?? [] }));
   for (const [state, stateItems] of byState) {
     if (!columns.some((column) => column.state === state)) {
@@ -38,6 +36,36 @@ export function columnsFromGraph(graph: WorkflowGraph | undefined, items: WorkIt
     }
   }
   return columns;
+}
+
+/** The number a tracker key ends with (`PROJ-12` → 12); `null` for a key without one. */
+export function keyNumber(key: string | null | undefined): number | null {
+  const match = /(\d+)\s*$/.exec(key ?? "");
+  return match ? Number(match[1]) : null;
+}
+
+/**
+ * A column in the project's order (ADR 0308 §4): the moving tickets first, then the paused ones (what moves
+ * is read first); within each, by the key's number, ascending, then by creation. The API lists the newest
+ * first, so a project filed in order read upside down: its last work item sat above its first one. A key
+ * without a number comes after the numbered ones, by its text.
+ */
+export function inProjectOrder(items: readonly WorkItemDto[]): WorkItemDto[] {
+  return [...items].sort(
+    (a, b) =>
+      Number(a.paused ?? false) - Number(b.paused ?? false) ||
+      byKeyNumber(a, b) ||
+      (Date.parse(a.created_at ?? "") || 0) - (Date.parse(b.created_at ?? "") || 0),
+  );
+}
+
+function byKeyNumber(a: WorkItemDto, b: WorkItemDto): number {
+  const left = keyNumber(a.tracker_key);
+  const right = keyNumber(b.tracker_key);
+  if (left === null && right === null) return (a.tracker_key ?? "").localeCompare(b.tracker_key ?? "");
+  if (left === null) return 1;
+  if (right === null) return -1;
+  return left - right;
 }
 
 /**
@@ -82,6 +110,39 @@ export function isNotStarted(item: WorkItemDto): boolean {
   );
 }
 
+/** The work items it still waits for (ADR 0308 §1): its blockers not closed yet, in the project's order. */
+export function openBlockers(item: WorkItemDto): NonNullable<WorkItemDto["blocked_by"]> {
+  return (item.blocked_by ?? []).filter((blocker) => !blocker.closed);
+}
+
+/** Never started and waiting for nothing (ADR 0308 §3): the card offers to start it. */
+export function isReadyToStart(item: WorkItemDto): boolean {
+  return isNotStarted(item) && openBlockers(item).length === 0;
+}
+
+/**
+ * Whether the card shows what the ticket cost (ADR 0308 §3): not before a first run — every card showed
+ * "0.00 US$", one that never ran included. A run in flight, or a cost the ledger booked, shows it.
+ */
+export function showsCost(item: WorkItemDto): boolean {
+  return (item.totals?.runs ?? 0) > 0 || (item.totals?.cost_usd ?? 0) > 0 || Boolean(item.current_run);
+}
+
+/** How many characters of a failure's message a card shows; the rest is one hover or focus away. */
+export const FAILURE_LINE_MAX = 120;
+
+/**
+ * The sentence a failed card shows: the failure's message or summary, cut to `FAILURE_LINE_MAX`, or `null` when
+ * there is none (the card then says "Failed"). Never the failure's kind (`workflow`, `policy_denied`): a code
+ * is not a reason (2026-12-17).
+ */
+export function failureLine(message: string | null | undefined): { text: string; cut: boolean } | null {
+  const text = (message ?? "").replace(/\s+/g, " ").trim();
+  if (!text) return null;
+  if (text.length <= FAILURE_LINE_MAX) return { text, cut: false };
+  return { text: `${text.slice(0, FAILURE_LINE_MAX - 1).trimEnd()}…`, cut: true };
+}
+
 /** The workflows a board shows: all of them, the default first, or the one `?workflow=` names. */
 export function boardWorkflows<T extends { name: string; is_default: boolean }>(
   workflows: T[],
@@ -94,4 +155,74 @@ export function boardWorkflows<T extends { name: string; is_default: boolean }>(
 /** A workflow's work items: those pinned to it; a work item from before pinning goes to the default. */
 export function itemsOf(items: WorkItemDto[], workflow: string, isDefault: boolean): WorkItemDto[] {
   return items.filter((item) => (item.workflow_name ? item.workflow_name === workflow : isDefault));
+}
+
+/** A request that waits for the reader (`GET /me/pending`'s `human_step`), on one of the project's work items. */
+export interface NextRequest {
+  id: string;
+  workItemId: string;
+  key: string | null;
+  what: string;
+  since: string;
+  /** The workflow its work item is in, when the board read that work item. */
+  workflow: string | null;
+}
+
+/** What the board's band lists (ADR 0308 §5). */
+export interface NextToDo {
+  requests: NextRequest[];
+  ready: WorkItemDto[];
+  failed: WorkItemDto[];
+}
+
+/** Its interpreter died and it is not closed: a person has to look at it. */
+export function hasFailed(item: WorkItemDto): boolean {
+  return Boolean(item.failure) && !item.closed_at && !item.redacted;
+}
+
+/**
+ * What to do next on a project's board, for the person reading it (ADR 0308 §5): the human steps that wait for
+ * them in every workflow of the project (the decision route's own rule, read from `GET /me/pending`), the
+ * oldest first; the tickets ready to start, in the project's order (the first is where to start); and the failed
+ * ones. `slug` may be qualified (`org:project`); an unqualified one is the session's organisation's.
+ */
+export function nextToDo(
+  items: readonly WorkItemDto[],
+  pending: readonly PendingItem[],
+  slug: string,
+  org: string | null,
+): NextToDo {
+  const workflowOf = new Map(items.map((item) => [item.id, item.workflow_name ?? null]));
+  const [owner, project] = slug.includes(":") ? (slug.split(":", 2) as [string, string]) : [org, slug];
+  const requests = pending
+    .filter(
+      (entry) =>
+        entry.kind === "human_step" &&
+        Boolean(entry.where.work_item_id) &&
+        entry.where.project_slug === project &&
+        (!owner || !entry.where.org || entry.where.org === owner),
+    )
+    .map((entry) => ({
+      id: entry.id,
+      workItemId: entry.where.work_item_id as string,
+      key: entry.where.work_item_key ?? null,
+      what: entry.what,
+      since: entry.since,
+      workflow: workflowOf.get(entry.where.work_item_id as string) ?? null,
+    }))
+    .sort((a, b) => (Date.parse(a.since) || 0) - (Date.parse(b.since) || 0));
+  return {
+    requests,
+    ready: inProjectOrder(items.filter(isReadyToStart)),
+    failed: inProjectOrder(items.filter(hasFailed)),
+  };
+}
+
+/**
+ * The workflows the reader's requests sit in, in the order they first appear, for the band's count line
+ * ("1 request waits for you (review)"): a workflow's own counter counts that workflow alone, and a request of
+ * another workflow read as a contradiction (2026-12-17). A request whose work item the board did not read adds none.
+ */
+export function requestWorkflows(requests: readonly NextRequest[]): string[] {
+  return [...new Set(requests.flatMap((request) => (request.workflow ? [request.workflow] : [])))];
 }

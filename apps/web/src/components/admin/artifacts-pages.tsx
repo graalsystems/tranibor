@@ -82,6 +82,9 @@ export function OrgArtifactsPagesCard({ org, canEdit }: { org: string; canEdit: 
         <p className="text-xs text-ink-muted" data-testid="org-artifacts-pages-meaning">
           {t(`admin.artifactsPages.meaning.${choice}`)}
         </p>
+        <p className="text-xs text-ink-muted" data-testid="org-artifacts-pages-reports">
+          {t("admin.artifactsPages.reports")}
+        </p>
         {edition.data?.pages?.available === false && <p className="text-xs text-ink-muted">{t("admin.artifactsPages.noHost")}</p>}
         {!canEdit && <p className="text-xs text-ink-muted">{t("admin.common.onlyOrgAdmin")}</p>}
         {saved && <p className="text-xs text-ink-muted">{t("admin.artifactsPages.saved")}</p>}

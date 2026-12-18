@@ -62,7 +62,7 @@ from tranibor_core.offer_environment import NO_PROXY_VARIABLE, PROXY_VARIABLES, 
 from tranibor_core.subscription_credentials import SCRUBBED, SUBSCRIPTION_VARIABLES, scrub, shapes_in
 from tranibor_core.subscription_stop import LEND_AGAIN, LENT_SIGNED_OUT, SIGN_IN
 
-from .client import InternalClient
+from .client import RETRY_DELAYS, InternalClient
 from .config import RunnerSettings
 
 #: What the daemon of a personal outpost puts before the outpost's id in `TRANIBOR_RUN_PLACE`.
@@ -309,4 +309,6 @@ def platform_client(
         settings.run_token,
         transport=transport,
         rewrite=None if scrubber is None else scrubber.request,
+        # A database restart during the run's start-up is waited out, not charged to its step (#3233).
+        retry_delays=RETRY_DELAYS,
     )

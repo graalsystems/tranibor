@@ -27,7 +27,7 @@ from tranibor_contracts.env import with_legacy
 from tranibor_core.domain import REPOSITORY_FIELD, TRACKER_FIELD
 from tranibor_core.dsl.flow import MERGE_CONFLICT_DOCUMENT
 
-from . import run_dir, safe_files
+from . import lfs, run_dir, safe_files
 from .config import agent_base_environment
 from .launcher import NOT_STARTED, Launcher, LauncherError
 
@@ -211,6 +211,13 @@ def git_dir_for(workspace: Path, root: Path | None = None) -> Path:
     base = root or Path(os.environ.get(GIT_DIR_ROOT_VARIABLE) or DEFAULT_GIT_DIR_ROOT)
     digest = hashlib.sha256(str(workspace.resolve()).encode()).hexdigest()[:16]
     return base / digest
+
+
+#: What a file system puts at the root of a volume, never a run's leftover: a new ext4 volume (a Ceph RBD
+#: workspace) holds `lost+found`. Read as a replay's leftover, it made the runner point the index at the
+#: commit without checking the files out: every tracked file showed deleted, and the agent worked in a
+#: tree with no code (2026-12-18, every run on the first RBD workspaces of an instance in service).
+FILESYSTEM_ENTRIES = ("lost+found",)
 
 
 class WorkspaceError(RuntimeError):
@@ -442,6 +449,8 @@ class Workspace:
         self.members: list[Member] = []
         #: The lead member's name (the stage input's `delivery.repo`), with `members` only.
         self.lead: str | None = None
+        #: The Git LFS pointers left in the tree and the LFS files fetched (#3254), once prepared.
+        self.lfs = lfs.LfsState()
 
     async def git(self, *args: str, timeout: float = 300.0) -> CommandResult:
         """A git command of the RUNNER's, hardened so the repository's own configuration cannot make
@@ -539,6 +548,7 @@ class Workspace:
             except WorkspaceError as exc:
                 raise WorkspaceError(f"`{spec.name}`: {exc}") from exc
             members.append(Member(spec, own))
+            self.lfs.merge(own.lfs, f"{spec.path}/")
         self.members = members
         lead = section.repo.url if section.repo is not None else None
         self.lead = next(m.name for m in members if m.spec.url == lead)
@@ -583,6 +593,8 @@ class Workspace:
             raise WorkspaceError(f"cannot check out {repo.work_branch}: {checkout.output}")
         if merge_base and target == "FETCH_HEAD":
             self.base_merge = await self._merge_the_base(repo, auth)
+        # Before the agent's copy of the repository is made, so that it holds the fetched files' bit too.
+        self.lfs = await lfs.fetch(self, repo, token)
         self._exclude_runner_files()
         await asyncio.to_thread(self._seed_agent_repository)
 
@@ -669,7 +681,10 @@ class Workspace:
         return resolved
 
     def _tree_has_content(self) -> bool:
-        return any(entry.name not in (".git", *run_dir.DIRECTORIES) for entry in self.path.iterdir())
+        return any(
+            entry.name not in (".git", *run_dir.DIRECTORIES, *FILESYSTEM_ENTRIES)
+            for entry in self.path.iterdir()
+        )
 
     def _seed_agent_repository(self) -> None:
         """Give the agent a `.git` of its own, a copy of the runner's, made before the agent starts and
@@ -767,6 +782,14 @@ class Workspace:
             self.path, folder / "allowed_paths.txt", "\n".join(stage_input.allowed_paths) + "\n"
         )
 
+    def write_allowed_paths(self, allowed_paths: list[str]) -> None:
+        """`allowed_paths.txt` written again, under both names: a scope widened during the run (#3262)
+        reaches the hook that reads it at each write (the Claude Code backend)."""
+        safe_files.write_text(
+            self.path, Path(run_dir.DIRECTORY) / "allowed_paths.txt", "\n".join(allowed_paths) + "\n"
+        )
+        run_dir.mirror(self.path, ("allowed_paths.txt",))
+
     def result_path(self) -> Path:
         """The step's result: `.tranibor/result.json`, or the former `.choregos/result.json` an agent built
         on an older SDK wrote (ADR 0226, R9a); the new path when there is none yet."""
@@ -827,7 +850,10 @@ class Workspace:
         # computing. The command then fails, the output is empty, and the run concludes that
         # nothing changed: the scope sees nothing any more and the evidence announces zero.
         tracked = await self.git("diff", "--name-only", base, "HEAD")
-        working = await self.git("status", "--porcelain")
+        # Every untracked FILE, not its directory: a file written in a new directory was reported as
+        # `docs/new/`, which no allowed path such as `docs/new/page.md` matches, and the scope check
+        # deleted the file it had allowed (#3262).
+        working = await self.git("status", "--porcelain", "--untracked-files=all")
         files = {line.strip() for line in tracked.stdout.splitlines() if line.strip()}
         for line in working.stdout.splitlines():
             if len(line) > 3:
@@ -1040,6 +1066,34 @@ def _repositories_lines(stage_input: StageInput) -> list[str]:
     ]
 
 
+def _diff_bound_lines(stage_input: StageInput) -> list[str]:
+    """The bound on the work item's whole change, as `diff_size_max` will hold it, for the agent to plan
+    within it: a change that goes over is refused after the work is done. Nothing when the workflow
+    declares no bound or the step clones nothing."""
+    section = stage_input.delivery
+    bound = section.diff_bound if section is not None else None
+    if bound is None:
+        return []
+    size = f" (size {bound.size})" if bound.size else ""
+    lines = [
+        "## Size of the change",
+        f"The work item's whole change{size}, every step's included, is held to at most {bound.files} files "
+        f"and {bound.lines} changed lines (added and removed), counted from the default branch "
+        "(`diff_size_max`).",
+    ]
+    if bound.exclude:
+        lines.append(
+            "Generated files are not counted, in files or in lines: "
+            + ", ".join(f"`{pattern}`" for pattern in bound.exclude)
+            + "."
+        )
+    lines += [
+        "If the work cannot fit, say so in your result (`needs_human`) before going over it.",
+        "",
+    ]
+    return lines
+
+
 def _budget_line(stage_input: StageInput, *, subscription: bool) -> str:
     """The step's bounds as the agent reads them. A run on its person's own subscription keeps a nominal
     `budget.usd` the contract requires, which nothing measures or enforces (ADR 0264 §3): its agent is told
@@ -1130,6 +1184,7 @@ def _task_markdown(
             if stage_input.permissions.deny_paths
             else []
         ),
+        *_diff_bound_lines(stage_input),
         "## Budget",
         _budget_line(stage_input, subscription=subscription),
         "",
@@ -1145,8 +1200,23 @@ def _task_markdown(
             else []
         ),
         *_typed_outputs_lines(stage_input),
+        *CHECKS_LINES,
     ]
     return "\n".join(lines) + "\n"
+
+
+#: How an agent reports what it verified (ADR 0316): the console shows each check under the step.
+CHECKS_LINES: tuple[str, ...] = (
+    "",
+    "## What you checked",
+    "When this step verified something — ran a scan, tested data against rules, compared a document to a "
+    "policy, ran tests — report each verification in `evidence.checks` of the result: "
+    '`{"name": "<lowercase_key>", "label": "<what was checked, in the work item\'s language>", '
+    '"outcome": "passed|failed|warning|info", "passed": <int>, "total": <int>, "detail": "<a few words>"}` '
+    "(`passed`, `total` and `detail` when they apply; at most 20). It is what a person reads under the step: "
+    "report only what you actually checked in this step, never what you merely read. The platform adds the "
+    "repository's tests itself when the code changed.",
+)
 
 
 #: The characters the request fields may take in the task, all together; past it, the remaining fields are

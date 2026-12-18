@@ -16,6 +16,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, fields
 from typing import Any
 
+from tranibor_contracts.delivery import DEFAULT_DIFF_EXCLUDE, AppliedBound, declared_bound
 from tranibor_core.gates import (
     ALREADY_FIXED_GATE,
     OVER_WORK_ITEM,
@@ -98,8 +99,17 @@ class DeliveryFacts:
     #: The paths present on the DEFAULT branch, under the folders the `adr_number_free` declarations
     #: read; `None` when the SCM connector could not list one of them.
     default_branch_files: list[str] | None = None
-    #: The project's policy bounds on a diff, `(files, lines)` (`delivery.scope.max_diff_*`).
+    #: The project's policy bounds on a diff, `(files, lines)` (`delivery.scope.max_diff_*`), resolved for
+    #: the work item's size when the policy writes a table by size.
     max_diff: tuple[int, int] | None = None
+    #: The work item's size (`S`, `M`, `L`, `XL`), `None` when it has none: what a bound by size reads.
+    size: str | None = None
+    #: The patterns of the files a diff's size does not count (`delivery.scope.diff_exclude`, else the
+    #: platform's lock files).
+    diff_exclude: list[str] = field(default_factory=lambda: list(DEFAULT_DIFF_EXCLUDE))
+    #: The lines (added and removed) of each file of `changed_files`; a file left out is counted in
+    #: `additions` and `deletions` only, so its lines cannot be left out of the size.
+    file_lines: dict[str, int] = field(default_factory=dict)
     ci_status: str | None = None
     review_state: str | None = None
     scans: dict[str, str] = field(default_factory=dict)
@@ -475,21 +485,66 @@ def _adr_number_free_by_member(d: DeliveryFacts, pattern: str) -> GateOutcome:
 
 
 def _diff_size_max(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
+    """The work item's diff stays within its bound: the declaration's numbers, else the policy's for the
+    work item's size (`declared_bound`). The files `diff_exclude` names (lock files by default) count
+    neither in files nor in lines. The verdict says the bound, where it comes from, and what was left out."""
     d = DeliveryFacts.of(ctx)
     if not d.diff_available:
         return _without_diff("diff_size_max")
-    if "files" not in params and d.max_diff is not None:
-        # The project's policy bounds (`delivery.scope.max_diff_*`) when the declaration names no file count.
-        params = {**params, "files": d.max_diff[0], "lines": params.get("lines", d.max_diff[1])}
-    max_files = int(params.get("files", params.get("n", 60)))
-    max_lines = int(params.get("lines", 100_000))
-    files = len(d.changed_files)
-    lines = d.additions + d.deletions
-    if files > max_files:
-        return GateOutcome("diff_size_max", False, detail=f"{files} files changed > {max_files}")
-    if lines > max_lines:
-        return GateOutcome("diff_size_max", False, detail=f"{lines} lines changed > {max_lines}")
-    return GateOutcome("diff_size_max", True, detail=f"{files} files / {lines} lines")
+    bound = declared_bound(params, d.max_diff, d.size)
+    left_out = [path for path in d.changed_files if excluded(path, d.diff_exclude)]
+    left_out_lines = sum(d.file_lines.get(path, 0) for path in left_out)
+    files = len(d.changed_files) - len(left_out)
+    lines = d.additions + d.deletions - left_out_lines
+    said = _bound_said(bound, d) + _left_out_said(left_out, left_out_lines)
+    if files > bound.files:
+        return GateOutcome("diff_size_max", False, detail=f"{files} files changed > {bound.files}{said}")
+    if lines > bound.lines:
+        return GateOutcome("diff_size_max", False, detail=f"{lines} lines changed > {bound.lines}{said}")
+    return GateOutcome(
+        "diff_size_max", True, detail=f"{files} files ≤ {bound.files} / {lines} lines ≤ {bound.lines}{said}"
+    )
+
+
+def excluded(path: str, patterns: Sequence[str]) -> bool:
+    """Whether `path` is a file the diff's size leaves out: a pattern matches it, `**/` also at the root
+    (`**/uv.lock` matches `uv.lock` and `api/uv.lock`)."""
+    return any(
+        fnmatch.fnmatch(path, pattern)
+        or (pattern.startswith("**/") and fnmatch.fnmatch(path, pattern[3:]))
+        or matches_any(path, [pattern])
+        for pattern in patterns
+    )
+
+
+def _bound_said(bound: AppliedBound, d: DeliveryFacts) -> str:
+    """` for size L (the workflow's declaration; the policy says 60 files / 4000 lines)`: the size the
+    bound was read for and where it comes from, with the policy's own bound when the workflow's wins."""
+    size = f" for size {d.size}" if d.size else ""
+    if bound.files_from == bound.lines_from == "policy":
+        return f"{size} (the policy's bound)"
+    source = (
+        "the workflow's declaration"
+        if bound.files_from == bound.lines_from
+        else f"files from the {_source(bound.files_from)}, lines from the {_source(bound.lines_from)}"
+    )
+    if d.max_diff is not None and (bound.files, bound.lines) != d.max_diff:
+        source += f"; the policy says {d.max_diff[0]} files / {d.max_diff[1]} lines"
+    return f"{size} ({source})"
+
+
+def _source(origin: str) -> str:
+    return "workflow's declaration" if origin == "workflow" else "policy"
+
+
+def _left_out_said(paths: Sequence[str], lines: int) -> str:
+    """`; 202 lines of 1 generated file not counted: uv.lock`: what the count left out, by name (the first
+    three)."""
+    if not paths:
+        return ""
+    names = ", ".join(paths[:3]) + (f" and {len(paths) - 3} more" if len(paths) > 3 else "")
+    plural = "s" if len(paths) > 1 else ""
+    return f"; {lines} lines of {len(paths)} generated file{plural} not counted: {names}"
 
 
 def _no_secrets(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
@@ -657,11 +712,21 @@ def _scope_detail(params: Mapping[str, Any]) -> str:
 def _size_detail(params: Mapping[str, Any]) -> str:
     files = params.get("files", params.get("n"))
     lines = params.get("lines")
-    return (
-        f"at most {files if files is not None else 60} files and "
-        f"{lines if lines is not None else 100_000} lines changed"
-        + (" (the platform's defaults)" if files is None and lines is None else "")
-    )
+    if files is None and lines is None:
+        return (
+            "at most the policy's files and lines changed, for the work item's size (60 and 3000 by default)"
+        )
+    policy = "the policy's"
+    files_said = _sized_said(files) if files is not None else policy
+    lines_said = _sized_said(lines) if lines is not None else ("100000" if files is not None else policy)
+    return f"at most {files_said} files and {lines_said} lines changed"
+
+
+def _sized_said(value: Any) -> str:
+    """`300`, or `S 800, L 4000` for a number by size."""
+    if isinstance(value, Mapping):
+        return ", ".join(f"{size} {number}" for size, number in value.items())
+    return str(value)
 
 
 def _coverage_detail(params: Mapping[str, Any]) -> str:

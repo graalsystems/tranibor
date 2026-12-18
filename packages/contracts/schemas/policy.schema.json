@@ -447,8 +447,21 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "max_diff_files": { "type": "integer", "minimum": 1, "default": 60 },
-            "max_diff_lines": { "type": "integer", "minimum": 1, "default": 3000 }
+            "max_diff_files": {
+              "description": "The most files a work item's diff may change: one number for every size, or one per size (`{S: 10, L: 60}`), read as `budgets.ticket_usd` is (a size left out, or a work item without one, takes `M`, else 60).",
+              "anyOf": [{ "type": "integer", "minimum": 1 }, { "$ref": "#/$defs/boundBySize" }],
+              "default": 60
+            },
+            "max_diff_lines": {
+              "description": "The most lines (added and removed) a work item's diff may change: one number for every size, or one per size (`{S: 800, L: 4000}`), read as `budgets.ticket_usd` is (a size left out, or a work item without one, takes `M`, else 3000).",
+              "anyOf": [{ "type": "integer", "minimum": 1 }, { "$ref": "#/$defs/boundBySize" }],
+              "default": 3000
+            },
+            "diff_exclude": {
+              "description": "Glob patterns of the files the diff's size does not count, in files or in lines (generated files). Absent: the platform's lock files (`**/*.lock`, `**/uv.lock`, `**/package-lock.json`, `**/pnpm-lock.yaml`, `**/yarn.lock`, `**/poetry.lock`, `**/Cargo.lock`, `**/go.sum`); `[]` counts every file.",
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 }
+            }
           }
         },
         "approvals": {
@@ -471,6 +484,18 @@
     }
   },
   "$defs": {
+    "boundBySize": {
+      "description": "A bound per work item size.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "S": { "type": "integer", "minimum": 1 },
+        "M": { "type": "integer", "minimum": 1 },
+        "L": { "type": "integer", "minimum": 1 },
+        "XL": { "type": "integer", "minimum": 1 }
+      }
+    },
     "permissionRule": {
       "oneOf": [
         {

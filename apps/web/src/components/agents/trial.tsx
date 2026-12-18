@@ -8,7 +8,7 @@
  * Also: the draft's eval suite — the cases a publication must pass.
  */
 import { ProjectPicker } from "@/components/pickers/directory";
-import { useAllProjects } from "@/lib/all-projects";
+import { useLiveProjects } from "@/lib/all-projects";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -291,7 +291,7 @@ export function TrialBench({
   const { t } = useMessages();
   const { org } = useSession();
   const queryClient = useQueryClient();
-  const projects = useAllProjects(org);
+  const projects = useLiveProjects(org);
   const [project, setProject] = useState("");
   const [title, setTitle] = useState(initialSample?.title ?? "");
   const [body, setBody] = useState(initialSample?.body ?? "");

@@ -225,10 +225,12 @@ describe("a paused ticket and one never started, on the board (2026-12-16)", () 
     board();
     const column = await screen.findByRole("region", { name: "To take, 4 tickets" });
     const cards = [...column.querySelectorAll("[data-card-id]")];
-    expect(cards.map((card) => card.getAttribute("data-card-id"))).toEqual(["w3", "w2", "w1", "w4"]);
+    // In the project's order (ADR 0308 §4, S96-04): by the key's number, the paused ones still last.
+    expect(cards.map((card) => card.getAttribute("data-card-id"))).toEqual(["w1", "w2", "w3", "w4"]);
     expect(cards[3]).toHaveTextContent("Paused");
     expect(within(cards[3] as HTMLElement).queryByRole("link", { name: "Do the task" })).toBeNull();
-    expect(cards[2]).toHaveTextContent("Not started");
-    expect(cards[0]).not.toHaveTextContent(/Paused|Not started/);
+    // Never started and blocked by nothing: ready to start (ADR 0308 §3).
+    expect(cards[0]).toHaveTextContent("Ready to start");
+    expect(cards[2]).not.toHaveTextContent(/Paused|Not started|Ready to start/);
   });
 });
