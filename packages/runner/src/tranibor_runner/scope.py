@@ -7,6 +7,7 @@ we revert what goes beyond, we ask again once, and if some remains we block.
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -26,7 +27,8 @@ class ScopeCheck:
     out_of_scope: list[str] = field(default_factory=list)
     reverted: list[str] = field(default_factory=list)
     remaining: list[str] = field(default_factory=list)
-    #: Outside the scope, but the base branch's own content, brought in by the run (LEARNING-107): kept.
+    #: Changed, beyond the scope, and brought in by the base branch the agent merged or rebased onto (ADR
+    #: 0315 §6): charged to nobody, never reverted.
     from_base: list[str] = field(default_factory=list)
 
     @property
@@ -95,8 +97,15 @@ async def check_scope(
     *,
     revert: bool = True,
     denied_paths: list[str] | None = None,
+    fetch_base: Callable[[], Awaitable[object]] | None = None,
 ) -> ScopeCheck:
-    """Compare the diff to the authorised scope and revert the overflows."""
+    """Compare the diff to the authorised scope and revert the overflows.
+
+    What the base branch brought in is no overflow (ADR 0315 §6): an agent that merged or rebased its branch
+    onto the base leaves in the tree every file the base changed, which the run did not write. Those files
+    keep the base's version, are listed in `from_base`, and are never reverted; one the agent changed on top
+    of the base's version is the run's, as before. `fetch_base` gets the freshest base first (the agent's own
+    fetch never reaches the runner's repository), and only when something lies beyond the scope."""
     changed = await workspace.changed_files(base)
     ignored = set(RUNNER_FILES)
     denied = list(denied_paths or [])
@@ -105,7 +114,11 @@ async def check_scope(
         return ScopeCheck(changed=candidates)
     outside = [path for path in candidates if outside_scope(path, allowed_paths, denied)]
     # What the base holds is no write of the run's: reverting it undid `main` (LEARNING-107).
-    from_base = await workspace.brought_from_the_base(outside, base)
+    from_base: list[str] = []
+    if outside:
+        if fetch_base is not None:
+            await fetch_base()
+        from_base = await workspace.brought_from_the_base(outside, base)
     out_of_scope = [path for path in outside if path not in from_base]
     check = ScopeCheck(changed=candidates, out_of_scope=out_of_scope, from_base=from_base)
     if out_of_scope and revert:

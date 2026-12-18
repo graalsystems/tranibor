@@ -120,7 +120,7 @@ from .remote import (
     run_remote,
 )
 from .result import complete_result, fallback_result, load_result, repair_prompt, write_result
-from .scope import check_scope, with_read_only_denied
+from .scope import ScopeCheck, check_scope, with_read_only_denied
 from .skills import InvalidSkill, place_skills
 from .subscription import (
     ALL_TOKEN_VARIABLES,
@@ -766,9 +766,7 @@ class Runner:
 
                 # 9. scope — what was granted during the run included (#3262)
                 await scope_granted_since_start(client, guards, workspace, journal)
-                scope_result = await check_scope(
-                    workspace, start_ref, guards.allowed_paths, denied_paths=guards.permissions.deny_paths
-                )
+                scope_result = await self._check_scope(workspace, journal, start_ref, guards)
                 if scope_result.reverted and not refused and agent.outcome.guard is None:
                     await journal.record("scope.reverted", {"paths": scope_result.reverted})
                     refused = await _turn(
@@ -779,9 +777,7 @@ class Runner:
                         subscription=signed_in,
                         place=self.settings.run_place,
                     )
-                    scope_result = await check_scope(
-                        workspace, start_ref, guards.allowed_paths, denied_paths=guards.permissions.deny_paths
-                    )
+                    scope_result = await self._check_scope(workspace, journal, start_ref, guards)
 
                 # 10. result — or the runner's own, when it stopped the agent (S27-07)
                 if agent.outcome.guard is not None:
@@ -1750,9 +1746,7 @@ class Runner:
             )
             # The net behind the guard rails, as for an ACP agent: what is out of scope is reverted.
             await scope_granted_since_start(client, guards, workspace, journal)
-            scope = await check_scope(
-                workspace, start_ref, guards.allowed_paths, denied_paths=guards.permissions.deny_paths
-            )
+            scope = await self._check_scope(workspace, journal, start_ref, guards)
             if scope.reverted:
                 await journal.record("scope.reverted", {"paths": scope.reverted})
             scope_blocked = scope.remaining
@@ -2132,6 +2126,32 @@ class Runner:
             self.git_token = await client.fetch_git_token()
         except Exception as exc:
             await journal.record("git.token", {"ok": False, "error": str(exc)[:300]})
+
+    async def _check_scope(
+        self, workspace: Workspace, journal: EventJournal, start_ref: str, guards: GuardRails
+    ) -> ScopeCheck:
+        """The scope check of what this run wrote since `start_ref`, the base fetched again first (ADR 0315
+        §6). The files it leaves to the base branch are said in the journal (`scope.from_base`), beside
+        `scope.reverted`: a person reading why they were not reverted finds it there."""
+        scope = await check_scope(
+            workspace,
+            start_ref,
+            guards.allowed_paths,
+            denied_paths=guards.permissions.deny_paths,
+            fetch_base=functools.partial(self._fetch_the_base, workspace, journal),
+        )
+        if scope.from_base:
+            await journal.record(
+                "scope.from_base", {"count": len(scope.from_base), "paths": scope.from_base[:50]}
+            )
+        return scope
+
+    async def _fetch_the_base(self, workspace: Workspace, journal: EventJournal) -> None:
+        """The base branch fetched again with the run's git token(s), before the scope check attributes to it
+        what it brought in (ADR 0315 §6). A failed fetch keeps the base the run started from: the check is
+        then as strict as it was for a base that moved during the run."""
+        if failed := await workspace.fetch_base(self.git_token, self.git_tokens):
+            await journal.record("scope.base_not_fetched", {"error": failed[:300]})
 
     async def _prepare(
         self, client: InternalClient, journal: EventJournal, stage_input: StageInput, workspace: Workspace

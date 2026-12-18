@@ -426,6 +426,10 @@ class Workspace:
     #: The base branch merged into the work branch before the agent starts (ADR 0315); `None` for a step that
     #: does not resolve a refused merge. A class default: a workspace a test builds without `__init__` has it.
     base_merge: BaseMerge | None = None
+    #: The repository the workspace was prepared from (its base and work branches): what `fetch_base`
+    #: reads. `None` before `prepare`, for a project without a repository, and at the root of a
+    #: scope of several, whose members each hold their own. A class default, as `base_merge`.
+    repository: Repository | None = None
 
     def __init__(
         self,
@@ -561,6 +565,7 @@ class Workspace:
     ) -> None:
         """`repo` fetched into this workspace, its work branch checked out; with `merge_base`, the base
         branch merged into it first (ADR 0315, `_merge_the_base`)."""
+        self.repository = repo
         self.path.mkdir(parents=True, exist_ok=True)
         # The token is written nowhere: neither in the `origin` URL (so in `.git/config`, which
         # the agent reads), nor on disk. It goes in a header, command by command (S22-07).
@@ -933,7 +938,12 @@ class Workspace:
 
         A path the base deletes and the tree no longer holds counts too. A branch already holding its
         base gives none: a file put back to the base's content then undoes the earlier steps' work, and
-        that is the run's. Without the base, or without the history to tell, none either."""
+        that is the run's. Without the base, or without the history to tell, none either.
+
+        The base is read twice (ADR 0315 §6): the local branch `<base>`, where it stood when the run
+        started, and `origin/<base>`, as `fetch_base` last got it. The agent works in its own copy of the
+        repository and may have merged either: the one the run started from, or a base that moved on
+        during the run, which only a fetch brings to the runner's."""
         if not paths:
             return []
         if self.members:
@@ -944,7 +954,8 @@ class Workspace:
                     found = self.member_of(path)
                     if found is not None and found[0] is member:
                         own[found[1]] = path
-                if own:
+                # A `read` member is never changed, whoever brought the change: it is reverted.
+                if own and member.writable:
                     kept = await member.workspace.brought_from_the_base(
                         list(own), member_ref(start, member.name)
                     )
@@ -952,13 +963,30 @@ class Workspace:
             return sorted(brought)
         if self.base_branch is None:
             return []
-        try:
-            base = await self.base_sha(self.base_branch)
-        except WorkspaceError:
+        bases: list[str] = []
+        for name in (f"refs/heads/{self.base_branch}", f"refs/remotes/origin/{self.base_branch}"):
+            resolved = await self.git("rev-parse", "--verify", "--quiet", f"{name}^{{commit}}")
+            if resolved.ok and (sha := resolved.stdout.strip()) and sha not in bases:
+                bases.append(sha)
+        if not bases:
+            try:
+                bases.append(await self.base_sha(self.base_branch))
+            except WorkspaceError:
+                return []
+        as_on_a_base: set[str] = set()
+        for base in bases:
+            left = [path for path in paths if path not in as_on_a_base]
+            as_on_a_base |= set(await self._as_on(base, start, left))
+        return [path for path in paths if path in as_on_a_base]
+
+    async def _as_on(self, base: str, start: str, paths: list[str]) -> list[str]:
+        """Those of `paths` the tree holds as `base` does, when the work branch did not hold `base` at
+        `start` (`brought_from_the_base`)."""
+        if not paths:
             return []
         held = await self.git("merge-base", "--is-ancestor", base, start)
         if held.code != 1:
-            # 0: the branch held its base already; anything else: the history cannot tell.
+            # 0: the branch held this base already; anything else: the history cannot tell.
             return []
         listed = await self.git("ls-tree", "-r", "-z", base, "--", *paths)
         if not listed.ok:
@@ -1015,6 +1043,47 @@ class Workspace:
             if removed.ok:
                 reverted.append(path)
         return reverted
+
+    async def fetch_base(
+        self, token: str | None = None, tokens: Mapping[str, str | None] | None = None
+    ) -> str | None:
+        """The base branch fetched again into `origin/<base>`, before the scope check (ADR 0315 §6).
+
+        The agent works in its own copy of the repository (ADR 0146 §5): a base it fetched there — one that
+        moved on during the run, which it then merged or rebased onto — never reaches the runner's, and
+        `brought_from_the_base` would compare the tree to an older base. The local branch `<base>` keeps
+        the commit the run started from, so both stay known. When the shallow histories no longer share a
+        commit, the whole history is fetched: without the commit both share, nothing is attributed to the
+        base. What the fetch said when it failed; `None` once fetched, and for a workspace without a
+        repository. A scope of several fetches each `write` member's base with its own token (`tokens`, by
+        member)."""
+        if self.members:
+            failures: list[str] = []
+            for member in self.members:
+                if not member.writable:
+                    continue
+                failed = await member.workspace.fetch_base((tokens or {}).get(member.name))
+                if failed:
+                    failures.append(f"`{member.name}`: {failed}")
+            return "; ".join(failures) or None
+        repo = self.repository
+        if repo is None:
+            return None
+        auth = _auth_header(token)
+        shallow = (await self.git("rev-parse", "--is-shallow-repository")).stdout.strip() == "true"
+        # `--depth` only on a shallow history: on a whole one it would cut it short again.
+        depth = ["--depth", str(repo.clone_depth)] if shallow else []
+        fetched = await self.git(*auth, "fetch", *depth, "origin", repo.base_branch, timeout=600.0)
+        if not fetched.ok:
+            return _redact(fetched.output, token)[:500]
+        if shallow and not (await self.git("merge-base", "HEAD", f"origin/{repo.base_branch}")).ok:
+            # The work branch's history too, when the remote has it (a first step's branch is not there yet).
+            whole = await self.git(
+                *auth, "fetch", "--unshallow", "origin", repo.base_branch, repo.work_branch, timeout=600.0
+            )
+            if not whole.ok:
+                await self.git(*auth, "fetch", "--unshallow", "origin", repo.base_branch, timeout=600.0)
+        return None
 
     def _one_repository(self, what: str) -> None:
         """A scope of several repositories commits, reads and pushes member by member, never at the root,

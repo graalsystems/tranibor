@@ -5,8 +5,8 @@
   GitLab, Azure Repos, the fake); the `enqueue_merge` activity and the `merge_conflict` document
   (`source_control.py`, `dsl/flow.py`); the interpreter's merge (`interpreter_parts/system.py`, marker
   `merge-conflict-follows-on-fail`); the stage input's declared inputs (`activities/stage.py` `held_inputs`); the
-  runner's workspace (`Workspace._merge_the_base`) and its `conflicts` check; builds on
-  [ADR 0171](0171-what-is-merged-is-what-was-judged.md)
+  runner's workspace (`Workspace._merge_the_base`, `fetch_base`, `brought_from_the_base`), its scope check (`check_scope`)
+  and its `conflicts` check; builds on [ADR 0171](0171-what-is-merged-is-what-was-judged.md)
 
 ## Context
 
@@ -51,6 +51,17 @@ reached it. And no step could have resolved it anyway:
    charged to nobody. The task names the conflicting files. Never a rebase: nothing already pushed is rewritten.
 5. **A marker left is a red check.** While a conflicting file still carries `<<<<<<< ` or `>>>>>>> `, the runner's
    `conflicts` check fails. It is handed back to the agent like a red test, even if the agent changed nothing.
+6. **What the base branch brought in is charged to no run, whoever merged it.** An agent may bring the base into
+   the work branch itself during a run — a merge or a rebase in its own copy of `.git`, as its plan says — and the
+   runner then measures, from the commit the run started at, every file the base changed. Before the scope check
+   reverts anything, the runner fetches the base again (the agent's fetch never reaches the runner's repository)
+   and leaves to the base every changed file that the tree holds exactly as a base the work branch did not hold
+   when the run started — the same bytes (a link: the same target), or absent from both — the base as the run
+   started or as just fetched. A branch that already held that base gives none: a file put back to its content
+   undoes earlier work, which is the run's. Such a file is neither out of scope nor reverted; the journal lists them
+   (`scope.from_base`). A file the agent changed on top of the base's version is the run's and is judged as before,
+   as is every file the base did not touch. In a scope of several repositories (ADR 0275) each `write` member is
+   compared with its own base; a `read` member is never changed, whoever brought the change.
 
 A workflow opts in by giving its merge transition an `on_fail` to a step that declares `inputs: [merge_conflict]` and
 whose agent knows what to do with it (its instructions read `{{ inputs.merge_conflict }}`). A workflow that does not
@@ -68,3 +79,7 @@ escalates once the attempts are spent.
   refusal there keeps its own handling (`PartiallyMerged`).
 - A head that moved after the gates (`HeadMoved`, ADR 0171) still stops the interpreter; it is not a conflict and is
   not changed here.
+- A run whose agent merged or rebased onto the base no longer has the base's files reverted, nor stops to ask a
+  person how the branch should receive them (§6). The runner still commits the tree as one commit on the work
+  branch: the base's files arrive with it, not as a merge commit. A base that cannot be fetched again, or whose
+  history the runner cannot connect to the run's start, attributes nothing: the check is as strict as before.
