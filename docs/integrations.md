@@ -36,7 +36,7 @@ and `2025-03-26`.
 | `summarize_run` | One agent run: stage, backend, model, status, cost, summary | `mcp:read` |
 | `list_pending_decisions` | What waits for a person, with the link where it is decided | `mcp:read` |
 | `get_pending_decision` | What waits for **your** decision: the list, or one request's full context (question, form, work item, existing draft, link) | `mcp:read` |
-| `create_work_item` | Opens a work item in a project (in its tracker first when external, ADR 0059) | `mcp:write` and the right to control work items |
+| `create_work_item` | Opens a work item in a project (in its tracker first when external, ADR 0059), waiting for others of the project when `blocked_by` names them (ADR 0308) | `mcp:write` and the right to control work items |
 | `draft_decision` | Deposits a draft of the decision of a request waiting for you; it decides nothing (see below) | `mcp:write` and the right to decide work items |
 | `admin_*` (16 tools) | Administration for an organisation's administrator: reads of plugins, connectors, members, policy ceiling and audit; plugin install/upgrade/uninstall, server instances, a connector's non-secret configuration, the policy ceiling and a member's role (see below, ADR 0271) | `mcp:admin` and `org_admin` of the organisation |
 | `docs_search` | Searches this platform's user documentation: ranked pages with title, slug, public URL and a snippet | `mcp:read` |
