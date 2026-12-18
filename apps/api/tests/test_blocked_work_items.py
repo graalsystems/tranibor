@@ -233,3 +233,68 @@ async def test_clearing_what_it_waits_for_drops_the_start_that_waited(
     # Nothing blocks it: a person starts it by hand.
     assert (await _act(client, second, "mark_agent_ready")).status_code == 202
     assert len(temporal.started) == 1
+
+
+async def _hold_for_origin(finding: dict[str, Any], origin: dict[str, Any]) -> bool:
+    """Holds `finding` behind `origin` as `triage_finding` does for a finding's work item (ADR 0308 §8)."""
+    from tranibor_api.db.models import Project, WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.work_item_dependencies import hold_for_origin
+
+    async with session_scope(orgs="*") as session:
+        item = await session.get(WorkItem, finding["id"])
+        source = await session.get(WorkItem, origin["id"])
+        assert item is not None and source is not None
+        project = await session.get(Project, item.project_id)
+        assert project is not None
+        return await hold_for_origin(session, project, item, source, by="finding:f-1")
+
+
+async def test_a_finding_waits_for_the_open_work_item_it_was_found_in_and_starts_when_it_is_done(
+    client: AsyncClient, project: dict[str, Any], temporal: Any
+) -> None:
+    """A finding about code only its origin's branch held started at once, and its
+    agent asked a person where to read that code. It now waits for its origin, and the platform starts it."""
+    origin = await _create(client, project, "Origin")
+    finding = await _create(client, project, "Finding")
+    assert await _hold_for_origin(finding, origin) is True
+    row = await _row(finding)
+    assert row.start_held is True and row.start_when_unblocked["by"] == "platform"
+    read = (await client.get(f"/api/v1/work-items/{finding['id']}")).json()
+    assert [blocker["tracker_key"] for blocker in read["blocked_by"]] == [origin["tracker_key"]]
+    assert any(
+        title.startswith("start asked while it waits for") for title in await _timeline(client, finding)
+    )
+
+    released = await _close(origin, "success")
+    assert [start["input"]["work_item_id"] for start in released.starts] == [finding["id"]]
+    row = await _row(finding)
+    assert row.temporal_wf_id == released.starts[0]["id"] and row.start_held is False
+    (audited,) = await _audit("workitem.mark_agent_ready", finding["id"])
+    assert audited.actor_id is None and audited.actor_kind == "system"
+    assert f"started: {origin['tracker_key']} is done" in await _timeline(client, finding)
+
+
+async def test_a_finding_starts_even_when_its_origin_is_abandoned(
+    client: AsyncClient, project: dict[str, Any], temporal: Any
+) -> None:
+    """The hold only orders the finding after its origin: an abandoned origin leaves nothing held forever."""
+    origin = await _create(client, project, "Origin")
+    finding = await _create(client, project, "Finding")
+    assert await _hold_for_origin(finding, origin) is True
+    released = await _close(origin, "cancelled")
+    assert [start["input"]["work_item_id"] for start in released.starts] == [finding["id"]]
+    assert f"started: {origin['tracker_key']} ended" in await _timeline(client, finding)
+
+
+async def test_a_finding_of_a_closed_work_item_is_not_held(
+    client: AsyncClient, project: dict[str, Any], temporal: Any
+) -> None:
+    origin = await _create(client, project, "Origin")
+    finding = await _create(client, project, "Finding")
+    await _close(origin, "success")
+    assert await _hold_for_origin(finding, origin) is False
+    row = await _row(finding)
+    assert row.start_when_unblocked is None
+    read = (await client.get(f"/api/v1/work-items/{finding['id']}")).json()
+    assert read["blocked_by"] == []

@@ -136,6 +136,9 @@ function OneDecision({
       ? request.payload.recommended
       : null;
   const givesUp = kind === "approval" && request?.payload?.gives_up === true;
+  // The step whose failure parked the work item, when the abandon step says so (LEARNING-53): sending it
+  // back replays that step, and the card says why the work item waits before offering to abandon it.
+  const parked = givesUp ? parkedOf(request?.payload?.parked) : null;
 
   function decide(decision: "approve" | "reject" | "answer") {
     return api.decide(itemId, {
@@ -145,7 +148,14 @@ function OneDecision({
         ? { transition_id: transitionId }
         : {}),
       ...(decision === "answer" ? { answer } : {}),
-      ...(decision === "reject" ? { reason: answer || "sent back" } : {}),
+      // A replayed step reads the reason as a person's note: none is invented when nothing was typed.
+      ...(decision === "reject"
+        ? parked
+          ? answer.trim()
+            ? { reason: answer.trim() }
+            : {}
+          : { reason: answer || "sent back" }
+        : {}),
     });
   }
 
@@ -210,19 +220,24 @@ function OneDecision({
         </>
       ) : givesUp ? (
         <>
+          {parked && <ParkedNote parked={parked} />}
           <label className="flex min-w-0 flex-col gap-1">
             <span className="text-xs text-ink-muted">
-              {t("decision.sendBackReason")}
+              {t(parked ? "decision.replayReason" : "decision.sendBackReason")}
             </span>
             <Input
               value={answer}
               onChange={(event) => setAnswer(event.target.value)}
-              placeholder={t("decision.sendBackPlaceholder")}
+              placeholder={t(
+                parked
+                  ? "decision.replayPlaceholder"
+                  : "decision.sendBackPlaceholder",
+              )}
               className="w-auto min-w-48"
             />
           </label>
           <Button tone="primary" disabled={busy} onClick={() => send("reject")}>
-            {t("decision.sendBack")}
+            {t(parked ? "decision.replayStage" : "decision.sendBack")}
           </Button>
           <span data-testid="approve-gives-up">
             <ConfirmedGesture
@@ -476,6 +491,43 @@ export function startingValues(defaults: unknown): Record<string, unknown> {
 }
 
 /** What the person took from a client's draft: the form is filled, the decision is still theirs to press. */
+/** What the abandon step of a parked work item says of the step that parked it (`payload.parked`). */
+type Parked = { stage: string; summary: string };
+
+function parkedOf(value: unknown): Parked | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  const stage = typeof raw.stage === "string" ? raw.stage.trim() : "";
+  if (!stage) return null;
+  const summary =
+    typeof raw.summary === "string" && raw.summary.trim()
+      ? raw.summary.trim()
+      : typeof raw.reason === "string"
+        ? raw.reason.trim()
+        : "";
+  return { stage, summary };
+}
+
+function ParkedNote({ parked }: { parked: Parked }) {
+  const { t } = useMessages();
+  return (
+    <div
+      data-testid="parked-why"
+      className="basis-full space-y-1 text-sm"
+    >
+      <p>{t("decision.parkedWhy", { stage: parked.stage })}</p>
+      {parked.summary && (
+        <p className="text-ink-muted">
+          <span className="font-medium">{t("decision.parkedFailure")}</span>{" "}
+          <span className="whitespace-pre-wrap break-words font-mono text-xs">
+            {parked.summary}
+          </span>
+        </p>
+      )}
+    </div>
+  );
+}
+
 function TakenNote({ draft }: { draft: DecisionDraft }) {
   const { t } = useMessages();
   return (

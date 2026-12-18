@@ -213,11 +213,12 @@ def git_dir_for(workspace: Path, root: Path | None = None) -> Path:
     return base / digest
 
 
-#: What a file system puts at the root of a volume, never a run's leftover: a new ext4 volume (a Ceph RBD
-#: workspace) holds `lost+found`. Read as a replay's leftover, it made the runner point the index at the
-#: commit without checking the files out: every tracked file showed deleted, and the agent worked in a
-#: tree with no code (2026-12-18, every run on the first RBD workspaces of an instance in service).
-FILESYSTEM_ENTRIES = ("lost+found",)
+#: What tells a replay from a new volume: the agent's copy of the repository, which `prepare` seeds in the
+#: tree as its last step. A volume's own entries are never read as a replay's leftovers, whatever the
+#: storage puts at its root (`lost+found` on ext4, `.snapshot` on an NFS filer, `.zfs`...): an instance
+#: picks its storage class, and the runner must not need to know it. Reading "any entry" as a replay made
+#: every run on the first RBD workspaces of an instance check nothing out (2026-12-18, #3330).
+REPLAY_MARKER = ".git"
 
 
 class WorkspaceError(RuntimeError):
@@ -661,12 +662,29 @@ class Workspace:
         await self._git_hardened("config", "--unset", "core.worktree")
 
     async def _check_out(self, branch: str, target: str) -> CommandResult:
-        """The work branch, on `target`. A tree that already holds files (a replay: the run's
-        leftovers on a volume that outlived its pod) keeps them: the index is pointed at the commit and
-        the files stay as they are, so that they show as changes — what `checkout` did when the
-        repository was inside the tree and remembered them. An empty tree is checked out."""
-        if not await asyncio.to_thread(self._tree_has_content):
-            return await self.git("checkout", "-B", branch, target)
+        """The work branch, on `target`. A replay (the run's leftovers on a volume that outlived its pod,
+        known by the agent's repository `prepare` left in the tree) keeps them: the index is pointed at
+        the commit and the files stay as they are, so that they show as changes. Any other tree is
+        checked out, whatever its volume holds at its root. A checkout refused over files that bear the
+        repository's own names (a pod that died after checking out, before seeding the agent's repository)
+        keeps them as a replay does; any other refusal is returned as it is."""
+        if not await asyncio.to_thread(self._is_replay):
+            checkout = await self.git("checkout", "-B", branch, target)
+            if checkout.ok or not await self._holds_the_repositorys_files(target):
+                return checkout
+        return await self._point_at(branch, target)
+
+    async def _holds_the_repositorys_files(self, target: str) -> bool:
+        """Does the tree hold an entry of `target`'s root, beside the run's own? What a volume puts at its
+        root (`lost+found`, `.snapshot`) is no file of the repository's."""
+        listed = await self.git("ls-tree", "--name-only", f"{target}^{{tree}}")
+        if not listed.ok:
+            return False
+        names = {line for line in listed.stdout.splitlines() if line} - {REPLAY_MARKER, *run_dir.DIRECTORIES}
+        return await asyncio.to_thread(lambda: any((self.path / name).exists() for name in names))
+
+    async def _point_at(self, branch: str, target: str) -> CommandResult:
+        """The work branch on `target`, the tree left as it is: what it holds shows as changes."""
         resolved = await self.git("rev-parse", "--verify", f"{target}^{{commit}}")
         if not resolved.ok:
             return resolved
@@ -680,11 +698,17 @@ class Workspace:
                 return done
         return resolved
 
-    def _tree_has_content(self) -> bool:
-        return any(
-            entry.name not in (".git", *run_dir.DIRECTORIES, *FILESYSTEM_ENTRIES)
-            for entry in self.path.iterdir()
-        )
+    def _is_replay(self) -> bool:
+        """The agent's repository is in the tree (a directory, never a link an agent planted), and the
+        tree holds files beside it and the run's own directories."""
+        marker = self.path / REPLAY_MARKER
+        if marker.is_symlink() or not marker.is_dir():
+            return False
+        return self._holds_files()
+
+    def _holds_files(self) -> bool:
+        """Anything in the tree beside the agent's repository and the run's own directories."""
+        return any(entry.name not in (REPLAY_MARKER, *run_dir.DIRECTORIES) for entry in self.path.iterdir())
 
     def _seed_agent_repository(self) -> None:
         """Give the agent a `.git` of its own, a copy of the runner's, made before the agent starts and

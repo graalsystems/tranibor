@@ -23,9 +23,11 @@ starts nothing: the right on the project (403 `item_forbidden`), the switch, the
 `starter_changed`). Then, in this order:
 
 1. the repository is started from the starter (`RepositoryStarter`, keyed by the action, so a replayed
-   confirmation starts it once, ADR 0008). The platform ships the fake (`TRANIBOR_FAKES=1`) and no forge's
-   implementation: without one the repository is not started, and the work item and the link say it is to be
-   started from the starter by a person. A forge that refuses answers 502 and nothing is created;
+   confirmation starts it once, ADR 0008): the fake under `TRANIBOR_FAKES=1`, GitHub's through the App's
+   installation the organisation claimed on the starter's owner (`repository_starter`). On another forge, or
+   without an App, the repository is not started, and the work item and the link say it is to be started from
+   the starter by a person. A forge or a credential that refuses answers 502 with a code, and nothing is
+   created;
 2. a work item of the chosen workflow is filed in the project through the one creation path, the person its
    reporter and initiator, its body naming the starter, the repository, the reason and the requirements, its
    `documents.application` the same as data, and the discussion's restricted bases as its mark (ADR 0114);
@@ -45,6 +47,7 @@ from tranibor_core import utcnow
 from tranibor_core.applications import (
     APPLICATION_TOOL,
     BECAUSE_CHARS,
+    CODE,
     CONFIG_KEY,
     CRITERIA,
     NAME_PATTERN,
@@ -67,6 +70,7 @@ from ..config import get_settings
 from ..db.models import (
     AgentSessionRecord,
     AssistantInstallation,
+    Connector,
     ConversationAction,
     Organization,
     Project,
@@ -95,14 +99,77 @@ CATALOGUE_MAX = 20
 _NOT_PROPOSED = "not proposed: "
 
 
-def repository_starter() -> RepositoryStarter | None:
-    """The fake under `TRANIBOR_FAKES=1`; no forge's implementation otherwise (the repository is then started
-    by a person, from the starter the work item names)."""
+#: The problem codes of a start the platform's credential cannot make (502, nothing started).
+FORGE_NOT_CONNECTED: Final = "starter_forge_not_connected"
+OWNER_UNCLAIMED: Final = "starter_owner_unclaimed"
+
+
+def _forge_refused(detail: str, code: str) -> ApiError:
+    """502: the forge, or the platform's credential on it, cannot start the repository; nothing started."""
+    refused = upstream("forge", f"the repository was not started ({detail}): nothing was started")
+    refused.extra = {"code": code}
+    return refused
+
+
+async def repository_starter(
+    session: AsyncSession, org_id: str, project: Project, starter: str
+) -> RepositoryStarter | None:
+    """What starts the application's repository from `starter`, with which credential (ADR 0309, As built
+    S97-10, 2026-12-18 note).
+
+    - `TRANIBOR_FAKES=1`: the fake.
+    - A starter on github.com, on a deployment with a GitHub App: GitHub's starter, through the App's
+      installation the organisation claimed on the starter's owner (ADR 0073), which mints the git tokens of
+      the delivery's runs for that owner's repositories. It is used only when the project's source control
+      IS that App (its `scm` connector is GitHub's, on github.com): otherwise the delivery's agents would not
+      reach the repository it starts. Either missing is a 502 with a code, and nothing is started. Whether
+      the installation may create a repository there (Administration: write) is GitHub's answer, refused
+      the same way by the starter.
+    - Any other forge, or no App: `None`; the work item and the link say a person starts the repository.
+
+    A person's lent subscription is never a credential here."""
     if get_settings().fakes:
         from tranibor_adapters.fakes.repository_starter import current_fake_repository_starter
 
         return current_fake_repository_starter()
-    return None
+    from tranibor_adapters.github import GitHubAppAuth
+    from tranibor_adapters.github.repository_starter import GitHubRepositoryStarter
+    from tranibor_adapters.project_repository import github_repository
+
+    from . import github_app_credentials
+    from .github_app import get_github_app, installation_for_owner, served_by_the_app
+
+    template = github_repository(starter)
+    app = await github_app_credentials.refresh(session) if template is not None else None
+    if template is None or app is None:
+        return None
+    scm = (
+        await session.execute(
+            select(Connector).where(Connector.project_id == project.id, Connector.kind == CODE)
+        )
+    ).scalar_one_or_none()
+    if scm is None or not served_by_the_app(scm.kind, scm.type) or (scm.config or {}).get("api_url"):
+        raise _forge_refused(
+            f"the project `{project.slug}` does not reach its code through the GitHub App, so its delivery "
+            f"could not work in a repository started from {starter}; connect its source control to GitHub",
+            FORGE_NOT_CONNECTED,
+        )
+    owner = template.split("/", 1)[0]
+    installation = await installation_for_owner(session, org_id, owner, get_github_app())
+    if installation is None:
+        raise _forge_refused(
+            f"the GitHub App is not installed on `{owner}` for this organisation; install it there from "
+            "Settings, Connections",
+            OWNER_UNCLAIMED,
+        )
+    return GitHubRepositoryStarter(
+        GitHubAppAuth(
+            app_id=app.app_id,
+            private_key=app.private_key,
+            pinned_installation=installation.id,
+            pinned_account=owner,
+        )
+    )
 
 
 async def starter_of(session: AsyncSession, record: AgentSessionRecord) -> str | None:
@@ -429,16 +496,14 @@ async def confirm(
     name = str(arguments["name"])
     said = f"Proposed in the discussion {record.id}, confirmed by {principal.email}."
     repository, started = str(target.get("repository") or repository_url(starter, name)), False
-    starting = repository_starter()
+    starting = await repository_starter(session, record.org_id, project, starter)
     if starting is not None:
         try:
             made = await starting.start(
                 starter=starter, name=name, description=str(target.get("reason")), key=action.id
             )
         except RepositoryStartError as refused:
-            raise upstream(
-                "forge", f"the repository was not started ({refused}): nothing was started"
-            ) from refused
+            raise _forge_refused(str(refused), refused.code) from refused
         repository, started = made.url, True
     marks = sorted(
         {*(target.get("restricted_knowledge") or []), *await _restricted_assigned(session, record)}

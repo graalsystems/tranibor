@@ -102,6 +102,33 @@ describe("a ticket's page, finished (S55-14)", () => {
     await waitFor(() => expect(api.action).toHaveBeenCalledWith("w1", "mark_agent_ready"));
   });
 
+  it("starts again a ticket a person stopped on the way, and offers no pause or stop on it", async () => {
+    // LEARNING-72 (2026-12-18): stopped while its specification waited for approval, its page said
+    // "Done" in green, offered Pause and Stop, and nothing to approve or to start it again.
+    vi.mocked(api.workItem).mockResolvedValue({
+      ...item, state: "awaiting_spec_approval", state_display: "Spec to approve", closed_at: "2026-12-17T20:54:42Z",
+    });
+    vi.mocked(api.journey).mockResolvedValue({
+      work_item_id: "w1", state: "awaiting_spec_approval", closed: true, graph: { nodes: [], edges: [] }, process: [], moves: [], steps: [],
+    } as never);
+    vi.mocked(api.workflowNamed).mockResolvedValue(hotfix);
+    vi.mocked(api.action).mockResolvedValue(undefined as never);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <Suspense fallback={null}>
+          <WorkItemPage params={params} />
+        </Suspense>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("Stopped")).toBeTruthy();
+    expect(screen.queryByText("Done")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Pause" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Start again" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Start again" }));
+    await waitFor(() => expect(api.action).toHaveBeenCalledWith("w1", "mark_agent_ready"));
+  });
+
   it("labels the request's fields with the titles its workflow declares", async () => {
     ticket();
     const fields = await screen.findByLabelText("Fields of the request");

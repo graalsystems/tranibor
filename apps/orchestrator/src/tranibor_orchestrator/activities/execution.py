@@ -36,6 +36,7 @@ from tranibor_core.domain import (
     RUN_CREDENTIAL_ENV,
     RUN_PLACE_ENV,
     RUN_PROVIDER_ENV,
+    WAITING_CAPACITY,
     SandboxService,
 )
 from tranibor_core.exit_codes import PLATFORM_ERROR, Exit
@@ -65,6 +66,7 @@ from .outcome import close_run_spend
 from .placement import JOB_BACKEND, on_a_lent_subscription, placed_mode, placed_on_a_runner, start_facts
 from .remote import mint_remote_token
 from .run_key import mint_run_key, renew_queued_run_key
+from .run_phases import admitted_at_start, note_admission
 from .stage_backend import pulled_from_mirror
 
 logger = structlog.get_logger("choregos.execution")
@@ -503,6 +505,7 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
         # answer are asked: the executor that took THIS run, behind a routing one too.
         in_queue = False
         queue_reason = ""
+        state = None
         if "queue" in capabilities:
             state = await bundle.adapters.executor.status(ref)
             in_queue = state.state == "pending" and bool(state.message)
@@ -511,6 +514,10 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             run.executor_kind = str(ref.kind)
             run.executor_ref = ref.name
             run.status = "queued" if in_queue else "running"
+            # Its admission (ADR 0326): at once without a queue, else when its executor says it has a slot.
+            admitted_at_start(run, capabilities)
+            if state is not None and not in_queue:
+                note_admission(run, state)
         await persist_event(
             session,
             EventType.RUN_QUEUED if in_queue else EventType.RUN_STARTED,
@@ -648,6 +655,35 @@ def _resumed_wait() -> _Resumed:
     return _Resumed(in_queue, ran)
 
 
+async def _say_the_wait_for_capacity(
+    session: Any, bundle: Any, run: Run | None, ref: ExecRef, status: ExecStatus, said: str
+) -> str:
+    """The run has its slot but no pod that can start (a quota, no node, a volume not bound): it says so once
+    per cause, and is not called running while nothing runs (2026-12-18, a prod quota a tenth of a CPU short
+    held sandboxes without a pod, and the board said "running"). Returns the cause now said."""
+    if (
+        run is None
+        or status.state != "pending"
+        or status.reason != WAITING_CAPACITY
+        or not status.message
+        or status.message == said
+    ):
+        return said
+    run.status = "queued"
+    await persist_event(
+        session,
+        EventType.RUN_QUEUED,
+        project_id=bundle.project.id,
+        work_item_id=run.work_item_id,
+        project_slug=bundle.slug,
+        subject=run.id,
+        run_id=run.id,
+        executor=str(ref.kind),
+        reason=status.message,
+    )
+    return status.message
+
+
 async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
     """Wait for the end of the run, with heartbeat and clean cancellation (S1-03)."""
     settings = get_settings()
@@ -664,6 +700,8 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
     # A retried attempt goes on from where the last one stood: the queue's bound is the run's, and a run
     # that left the queue never goes back into it.
     in_queue, has_run = _resumed_wait()
+    # The last cause of a wait for capacity the run was told, so that a cause is said once.
+    capacity_said = ""
     interval = float(payload.get("poll_seconds", settings.heartbeat_seconds))
     lost = 0
     while waited <= deadline:
@@ -684,6 +722,8 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
                 return {"status": "finished", "result": run.result}
             status = await bundle.adapters.executor.status(ref)
             await snapshot_live(bundle.adapters.executor, run, ref, status)
+            # The poll is where a queued run is admitted: its executor says when (ADR 0326).
+            note_admission(run, status)
             # While it waits, its token ages. Minted at preparation for `max_minutes + 15`, it
             # expires DURING the wait if the queue is long, and the agent starts to receive
             # "Signature has expired" (seen on the bench of 2026-09-24). It is replaced at every
@@ -716,6 +756,7 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
                             ),
                             **({"gateway_key": gateway_key} if gateway_key else {}),
                         )
+            capacity_said = await _say_the_wait_for_capacity(session, bundle, run, ref, status, capacity_said)
             # The run was waiting for a slot and has just got it: without this switch, it would
             # stay "queued" until its end, although it runs. It shows here, because this is where the
             # executor is queried.

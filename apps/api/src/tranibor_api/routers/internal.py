@@ -135,6 +135,7 @@ from ..services.network import record_decisions, run_network
 from ..services.permission_rules import capability_of, grants_of, judged, levels_for, tool_call
 from ..services.receipts import PRODUCED, PROMPT_DOCUMENTS, READ, record, record_digests
 from ..services.run_cancel import without_a_result
+from ..services.run_phases import note_ready
 from ..services.scope_grants import SCOPE_CHANGE_KIND, merge_scope_change, open_scope_change, widen_run
 from ..services.tickets import outputs_to_store
 from ..services.tool_call_cap import take_tool_call_slot
@@ -170,10 +171,14 @@ async def _run_and_item(session: Any, run_id: str) -> tuple[Run, WorkItem, Proje
 
 @router.get("/runs/{id}/input", response_model=StageInput, operation_id="getRunInput")
 async def get_input(id: str, session: Db, claims: OpenRunAuth) -> StageInput:
-    """The run's `StageInput`. Once the run is closed, 409 (`OpenRunAuth`): the runner exits with 0."""
+    """The run's `StageInput`. Once the run is closed, 409 (`OpenRunAuth`): the runner exits with 0.
+
+    The runner asks for it first thing, after its egress token if it asks for one: the run is ready
+    (ADR 0326)."""
     run, _, _ = await _run_and_item(session, id)
     if not run.stage_input:
         raise not_found("StageInput", id)
+    await note_ready(session, run.id)
     from fastapi.responses import JSONResponse
     from tranibor_core.wire_compat import without_unused_optionals
 
@@ -357,13 +362,17 @@ async def post_render_check(id: str, body: RenderCheck, session: Db, claims: Run
 
 
 @router.post("/runs/{id}/egress-token", response_model=EgressToken, operation_id="postRunEgressToken")
-async def post_egress_token(id: str, claims: OpenRunAuth) -> EgressToken:
+async def post_egress_token(id: str, session: Db, claims: OpenRunAuth) -> EgressToken:
     """The run's egress token (ADR 0115), for its run token: the runner puts it in the proxy
     variables the agent inherits, so the agent can read its run's network and nothing else — not
-    its input, not its result, not its git token, not its tools."""
+    its input, not its result, not its git token, not its tools.
+
+    The first call a runner makes when it asks for one: the run is ready (ADR 0326)."""
     from datetime import UTC, datetime
 
     from ..security import mint_egress_token
+
+    await note_ready(session, claims.run_id)
 
     return EgressToken(
         token=mint_egress_token(claims), expires_at=datetime.fromtimestamp(claims.expires_at, UTC)
