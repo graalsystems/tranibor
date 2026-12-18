@@ -153,8 +153,8 @@ INTERNAL: dict[str, dict[str, str]] = {
         "copy_output": "a write under the owner the caller names: `shared_outputs` asked whether they read "
         "the work item",
         # S103-01: a task subscription's head, written by its subscriber's successful run
-        "write_task_revision": "a write under the subscriber of the task whose run ended: `task_outputs` asked "
-        "whether the run succeeded and the subscription still holds",
+        "write_task_revision": "a write under the subscriber of the task whose run ended: `task_outputs` "
+        "asked whether the run succeeded and the subscription still holds",
         "restated": "the same content again, of a head a door returned; `artifact_grants` asked whose it is",
         "copied_versions": "version numbers of the heads a door returned to their owner",
         "forget_bytes": "deletes the one object a refused copy wrote, once no revision of its head names it",
