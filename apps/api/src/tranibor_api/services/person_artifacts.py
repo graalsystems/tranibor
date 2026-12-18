@@ -1312,6 +1312,31 @@ async def made_revision(session: AsyncSession, head: ArtifactHead) -> ArtifactRe
     return next((row for row in rows.scalars() if row.recipe), None)
 
 
+def recipe_params_of(head: ArtifactHead, script_digest: str) -> dict[str, Any] | None:
+    """The values its owner set for the parameters of the head's recipe (S102-05, ADR 0334 §5), while its
+    script is the one they were set for; `None` otherwise (a new script is a recipe confirmed anew: its own
+    values)."""
+    kept = head.recipe_params
+    if not isinstance(kept, dict) or kept.get("script_digest") != script_digest:
+        return None
+    values = kept.get("params")
+    return dict(values) if isinstance(values, dict) else None
+
+
+async def keep_recipe_params(
+    session: AsyncSession,
+    head: ArtifactHead,
+    principal: Principal,
+    script_digest: str,
+    values: dict[str, Any],
+) -> None:
+    """The owner sets the values the next run of the head's recipe takes (S102-05), for the script whose
+    digest is `script_digest`; 404 for anyone else. Nothing else of the head and no revision changes."""
+    _the_owners(principal, head)
+    head.recipe_params = {"script_digest": script_digest, "params": dict(values)}
+    await session.flush()
+
+
 # -- the render check (S97-04) ------------------------------------------------------------------------------
 
 

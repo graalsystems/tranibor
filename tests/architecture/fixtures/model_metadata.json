@@ -2671,6 +2671,13 @@
     "server_default": null
    },
    {
+    "name": "recipe_params",
+    "type": "Json()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "name": "id",
     "type": "String(length=36)",
     "nullable": false,

@@ -3,9 +3,9 @@
 ADR 0334 §5)
 
 The values the next run of the artifact's recipe takes, set by its owner through `PUT
-/artifacts/{id}/recipe/params` with no model and without touching the script or its digest. Null on every
-existing row, and after a make that writes a new recipe: the values then are the ones its recipe ran with
-(`tranibor_core.make.Recipe.params`). A revision never changes (ADR 0049): what one ran with stays in its
+/artifacts/{id}/recipe/params` with no model and without touching the script or its digest, kept as
+`{script_digest, params}`: they hold while the recipe's script is that one, and a make that writes a new
+script runs with its own values (`tranibor_core.make.Recipe.params`). Null on every existing row. A revision never changes (ADR 0049): what one ran with stays in its
 recipe.
 
 Revision ID: 4f2c8a91d6e3

@@ -126,7 +126,7 @@ DOORS = frozenset(
 )
 #: What the owner decides: each asks `artifact_access.owns` of the head a door returned.
 GESTURES: dict[str, frozenset[str]] = {
-    "services/person_artifacts.py": frozenset({"keep_head", "unkeep_head"}),
+    "services/person_artifacts.py": frozenset({"keep_head", "unkeep_head", "keep_recipe_params"}),
     "services/artifact_grants.py": frozenset({"grants_of", "share", "unshare", "publish"}),
 }
 #: The other public functions, which ask nobody, and why each may.
@@ -175,6 +175,8 @@ INTERNAL: dict[str, dict[str, str]] = {
         "revision_before": "the revision before the one it is handed, of the same head: what its check said",
         # S97-11: the recipe a make kept, of the head the owner's door returned, to run it again
         "made_revision": "the newest revision a make wrote of the head a door returned to its owner",
+        # S102-05: the values of a recipe's parameters, kept on the head the owner's door returned
+        "recipe_params_of": "a field of the head it is handed, for the script it names",
     },
     "services/artifact_grants.py": {
         "restricted_sources": "labels of the revision it is handed",
@@ -271,7 +273,11 @@ USES: dict[str, dict[str, frozenset[str]]] = {
             {"ArtifactRefusedError", "Checked", "checked_revision", "revision_before", "write_revision"}
         ),
         # S97-11: a recipe run again, by its owner or on their schedule, from the head the owner's door hands
-        "services/make_again.py": frozenset({"made_revision", "owned_head"}),
+        "services/make_again.py": frozenset({"made_revision", "owned_head", "recipe_params_of"}),
+        # S102-05: the form of a recipe, read and set on the head the owner's door hands
+        "services/recipe_params.py": frozenset(
+            {"keep_recipe_params", "made_revision", "owned_head", "recipe_params_of"}
+        ),
         # S97-10: the link to an application a person keeps, written once its proposal is confirmed
         "services/conversation_applications.py": frozenset({"write_revision"}),
         "services/conversations.py": frozenset({"erase_of_conversation"}),

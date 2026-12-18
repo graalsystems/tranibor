@@ -47,7 +47,6 @@ from tranibor_core.render_check import LOST, SILENT, TOLD, WAIT
 
 from ..db.models import (
     AgentSessionRecord,
-    ArtifactHead,
     ArtifactRecord,
     AssistantInstallation,
     Organization,
@@ -117,12 +116,11 @@ def checked_parameters(inputs: dict[str, Any]) -> None:
         raise ApiError(422, "Unprocessable Entity", str(refused), extra={"code": PARAMS_REFUSED}) from refused
 
 
-def current_params(head: ArtifactHead, recipe: Recipe) -> dict[str, Any]:
-    """The values the next run of `recipe` takes: its owner's (`artifact_heads.recipe_params`) when they fit
-    its form, else the ones it ran with."""
+def current_params(kept: dict[str, Any] | None, recipe: Recipe) -> dict[str, Any]:
+    """The values the next run of `recipe` takes: its owner's (`kept`, read by
+    `person_artifacts.recipe_params_of` for this script) when they fit its form, else the ones it ran with."""
     if recipe.parameters is None:
         return {}
-    kept = head.recipe_params
     if kept is not None and params_problem(read_parameters(recipe.parameters), kept) is None:
         return dict(kept)
     return dict(recipe.params)
@@ -372,11 +370,6 @@ async def _write(
                 parameters=parameters,
                 params=params,
             ).model_dump(mode="json")
-            if again is None and revision.head_id:
-                # A make the discussion asked for is a recipe confirmed anew: its values are the current ones.
-                head = await session.get(ArtifactHead, revision.head_id)
-                if head is not None:
-                    head.recipe_params = None
         # A recipe run again is a request of its own: its check may be proposed again twice, as a make's.
         attempt = 0 if again is not None else await _attempt(session, revision)
         await render_checks.mark(session, revision, attempt=attempt)

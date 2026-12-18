@@ -309,8 +309,9 @@ class ArtifactHead(Base, PkMixin, TimestampMixin):
         ForeignKey("work_items.id", ondelete="CASCADE"), index=True, nullable=True
     )
     owner_left_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    #: The values its owner set for the parameters of its recipe (S102-05, ADR 0334 §5): what the next run
-    #: takes, outside the script and its digest. Null while they are the ones the newest recipe ran with.
+    #: The values its owner set for the parameters of its recipe (S102-05, ADR 0334 §5), `{script_digest,
+    #: params}`: what the next run takes while its script is that one, outside the script and its digest. Null
+    #: while they are the ones the newest recipe ran with. Read and written by `person_artifacts` only.
     recipe_params: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
 
 

@@ -156,7 +156,8 @@ async def prepared(session: AsyncSession, principal: Principal, artifact_id: str
     user = await session.get(User, head.owner_user_id)
     if row is None or organisation is None or user is None:
         raise _refused(ASSISTANT_GONE, "the assistant that made this artifact is no longer installed")
-    params = make_jobs.current_params(head, recipe) if recipe.parameters is not None else None
+    kept = person_artifacts.recipe_params_of(head, recipe.script_digest)
+    params = make_jobs.current_params(kept, recipe) if recipe.parameters is not None else None
     return Prepared(head.id, head.name, recipe, record, files, organisation, row, user, params)
 
 

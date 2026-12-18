@@ -5,8 +5,9 @@ no model, and offer a table column's values from a read of the system it names.
 **What the form is.** The recipe of the artifact's newest revision a make wrote (`tranibor_core.make.Recipe`)
 declares `parameters` in the closed subset of `tranibor_core.recipe_parameters` (ADR 0314 §1, a list of
 strings and a table of at most 8 columns and 200 rows besides). `read` answers it with the values the next run
-takes (`make_jobs.current_params`): its owner's, kept on the artifact (`artifact_heads.recipe_params`), else
-the ones the recipe ran with.
+takes (`make_jobs.current_params`): its owner's, kept on the artifact for this script
+(`artifact_heads.recipe_params`, through `person_artifacts.recipe_params_of`), else the ones the recipe ran
+with.
 
 **Changing a value.** `put` checks the values against the form (422 `params_refused`, with a sentence that
 names the parameter, the row and the column) and keeps them on the artifact. Nothing else changes: not the
@@ -37,7 +38,7 @@ from tranibor_core.make import Recipe
 from tranibor_core.recipe_parameters import Parameters, params_problem, read_parameters
 
 from ..audit import record as audit
-from ..db.models import AgentSessionRecord, ArtifactHead, Project
+from ..db.models import AgentSessionRecord, Project
 from ..decision_session import require_person_session
 from ..errors import ApiError
 from ..rbac import Principal
@@ -95,9 +96,7 @@ class Options:
     truncated: bool
 
 
-async def _recipe(
-    session: AsyncSession, principal: Principal, artifact_id: str
-) -> tuple[ArtifactHead, Recipe, int]:
+async def _recipe(session: AsyncSession, principal: Principal, artifact_id: str) -> tuple[Any, Recipe, int]:
     head = await person_artifacts.owned_head(session, principal, artifact_id)  # 404 for anyone else
     made = await person_artifacts.made_revision(session, head)
     recipe = make_jobs.recipe_of(made) if made is not None else None
@@ -106,11 +105,17 @@ async def _recipe(
     return head, recipe, made.version
 
 
-def _form(head: ArtifactHead, recipe: Recipe, version: int) -> Form:
+def _current(head: Any, recipe: Recipe) -> dict[str, Any]:
+    """The values the next run takes: the owner's, set for this script and fitting its form, else the
+    recipe's."""
+    return make_jobs.current_params(person_artifacts.recipe_params_of(head, recipe.script_digest), recipe)
+
+
+def _form(head: Any, recipe: Recipe, version: int) -> Form:
     return Form(
         artifact_id=head.id,
         parameters=recipe.parameters,
-        params=make_jobs.current_params(head, recipe),
+        params=_current(head, recipe),
         script_digest=recipe.script_digest,
         version=version,
     )
@@ -135,9 +140,8 @@ async def put(session: AsyncSession, principal: Principal, artifact_id: str, val
     problem = params_problem(read_parameters(recipe.parameters), values)
     if problem is not None:
         raise _refused(422, PARAMS_REFUSED, f"the recipe's parameters: {problem}")
-    before = make_jobs.current_params(head, recipe)
-    head.recipe_params = dict(values)
-    await session.flush()
+    before = _current(head, recipe)
+    await person_artifacts.keep_recipe_params(session, head, principal, recipe.script_digest, dict(values))
     changed = sorted(key for key in {*before, *values} if before.get(key) != values.get(key))
     await audit(
         session,
