@@ -77,6 +77,13 @@ DEPENDENCY_ABANDONED: Final = "dependency_abandoned"
 #: A later version of an artifact its owner shares waits for them to publish it (S103-02, ADR 0335 point 4):
 #: its reference is the artifact's id and that version, so each version tells its owner once.
 ARTIFACT_VERSION_READY: Final = "artifact_version_ready"
+#: An automation's run failed, its schedule stopped, its batch of writes waits, or expires tomorrow (S102-08,
+#: ADR 0334 §9). Their reference is the run's work item, the schedule's stop, and the batch.
+AUTOMATION_FAILED: Final = "automation_failed"
+AUTOMATION_STOPPED: Final = "automation_stopped"
+BATCH_PROPOSED: Final = "batch_proposed"
+BATCH_EXPIRING: Final = "batch_expiring"
+AUTOMATION_KINDS: Final = (AUTOMATION_FAILED, AUTOMATION_STOPPED, BATCH_PROPOSED, BATCH_EXPIRING)
 SEVERAL: Final = "several"
 KINDS: Final = (
     HUMAN_STEP,
@@ -84,6 +91,7 @@ KINDS: Final = (
     ARTIFACT_SHARED,
     DEPENDENCY_ABANDONED,
     ARTIFACT_VERSION_READY,
+    *AUTOMATION_KINDS,
 )
 
 TITLES: Final = {
@@ -92,10 +100,22 @@ TITLES: Final = {
     ARTIFACT_SHARED: "An artifact was shared with you",
     DEPENDENCY_ABANDONED: "A work item will not start by itself",
     ARTIFACT_VERSION_READY: "A new version is ready to publish",
+    AUTOMATION_FAILED: "A run of your automation failed",
+    AUTOMATION_STOPPED: "The schedule of your automation stopped",
+    BATCH_PROPOSED: "Your automation proposes writes",
+    BATCH_EXPIRING: "Your automation's writes expire tomorrow",
     SEVERAL: "Several things are waiting for you",
 }
 #: The line of an `artifact_shared` notice: the same for every artifact, since nothing of it is said.
 ARTIFACT_SHARED_LINE: Final = "Open it in the console to read its published version."
+#: The lines of an automation's notices: fixed, since what failed and why are said on its page, behind the
+#: link, to its owner alone (the server's answer or the script's output never travels on a channel).
+AUTOMATION_LINES: Final = {
+    AUTOMATION_FAILED: "Open it in the console to read what went wrong and run it again.",
+    AUTOMATION_STOPPED: "Open it in the console to read why, and set the schedule again once settled.",
+    BATCH_PROPOSED: "Nothing is written until you confirm them in the console.",
+    BATCH_EXPIRING: "Confirm them in the console today, or they expire unwritten.",
+}
 
 #: The installation's own channel; a connector's name holds no underscore, so none can take it.
 WEB_PUSH: Final = "web_push"
@@ -161,6 +181,16 @@ def version_ready_of(
         "url": url,
         "refs": {"artifact_id": artifact_id, "version": version},
     }
+
+
+def automation_notice_of(kind: str, *, url: str, refs: dict[str, str]) -> dict[str, Any]:
+    """The words of an automation's notice (S102-08, ADR 0334 §9): the closed title, a fixed line and a link
+    to its page. It takes no content: neither the artifact's title, the server's answer nor the script's
+    output have a parameter here. `refs` holds the ids the delivery reads (`batch_id`: whether the batch
+    still waits)."""
+    if kind not in AUTOMATION_LINES:
+        raise ValueError(f"`{kind}` is not an automation's notice")
+    return {"kind": kind, "title": TITLES[kind], "line": AUTOMATION_LINES[kind], "url": url, "refs": refs}
 
 
 def several_of(count: int, url: str) -> dict[str, Any]:
@@ -509,6 +539,8 @@ async def _still_waits(session: AsyncSession, notice: PersonalNotice, user: User
         return await _still_reads(session, notice, user, str(refs.get("artifact_id") or ""))
     if notice.kind == ARTIFACT_VERSION_READY:
         return await _still_behind(session, notice, user, refs)
+    if notice.kind in (BATCH_PROPOSED, BATCH_EXPIRING):
+        return await _batch_waits(session, str(refs.get("batch_id") or ""), user)
     request_id = refs.get("request_id")
     if not request_id:
         return True
@@ -523,6 +555,16 @@ async def _still_waits(session: AsyncSession, notice: PersonalNotice, user: User
     if waits and is_marked(item) and notice.payload.get("line") != WITHHELD:
         notice.payload = {**notice.payload, "line": WITHHELD}
     return waits
+
+
+async def _batch_waits(session: AsyncSession, batch_id: str, user: User) -> bool:
+    """Whether the batch of writes still waits for its owner's confirmation: one they decided, or that expired
+    or went with its work item since the notice was queued, is not told of."""
+    from ..db.models import WriteBatch
+    from .write_batches import WAITING
+
+    batch = await session.get(WriteBatch, batch_id) if batch_id else None
+    return batch is not None and batch.state == WAITING and batch.owner_user_id == user.id
 
 
 async def _still_reads(session: AsyncSession, notice: PersonalNotice, user: User, artifact_id: str) -> bool:

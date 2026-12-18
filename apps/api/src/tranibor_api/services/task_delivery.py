@@ -554,6 +554,11 @@ async def deliver_pending(session: AsyncSession) -> int:
         if ended != SUCCESS:
             ledger[f"{artifact.name}@{artifact.version}"] = {NOT_DELIVERED: ended}
             item.documents = {**(item.documents or {}), "task_delivery": ledger}
+            if task.get("task") == make_jobs.TASK:
+                # A run of an automation that did not end in a success tells its owner (S102-08).
+                from .automations import tell_failed
+
+                await tell_failed(session, item)
             continue
         todo = [
             c

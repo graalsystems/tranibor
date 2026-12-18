@@ -6541,7 +6541,8 @@ paths:
         `not_in_audience`; each with a sentence in `detail`. One audit row (`artifact.make_again`). With a body
         naming `version` (S102-06, ADR 0334 §6), the recipe of that revision runs instead of the newest: what it
         makes is the newest version, so an earlier revision is made current again; 409 `revision_not_a_recipe`
-        for a version no make wrote.
+        for a version no make wrote. With `after` (S102-08), it is run again from the page of one of its runs, which
+        its own run names (`started` is `again`); 422 `not_a_run` for a work item that is not one of its runs.
       requestBody:
         required: false
         content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactAgain" } } }
@@ -6619,6 +6620,40 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { description: "`code` is `no_recipe`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /artifacts/{id}/runs:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [agents]
+      operationId: listArtifactRuns
+      description: >-
+        The runs of the artifact's recipe, newest first, at most 50 (S102-08, ADR 0334 §9): each make work item of
+        the owner's personal space that wrote one of its versions or ran it again, by hand or on its schedule,
+        whatever became of it. Each says how it started, the revision it ran and the version it made, the values
+        of its parameters as they were, its state and duration, how many reads it made, how many writes it
+        proposed and left out (already done), its batch's state, and what went wrong, in a sentence the platform
+        writes. Its owner only: 404 to anyone else, an administrator included.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AutomationRunList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /artifacts/{id}/runs/{run_id}:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: run_id, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 36 }, description: "The run's work item." }
+    get:
+      tags: [agents]
+      operationId: getArtifactRun
+      description: >-
+        One run of the artifact's recipe (S102-08, ADR 0334 §9): what `listArtifactRuns` says of it, its tool calls
+        from the journal grouped by operation and identity (how many, as whom, how many succeeded, were refused or
+        failed, the first and the last; never what they carried, which stays in the run's report), and, when it
+        failed, the last 200 lines its script printed, masked as a job's output is (ADR 0056 §6). Its batch is
+        read line by line under `/me/write-batches/{batch_id}`. Its owner only: 404 to anyone else, and for a
+        work item that is not one of its runs.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AutomationRunDetail" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /artifacts/{id}/recipe/params:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -19665,6 +19700,7 @@ components:
       description: "Which revision of the recipe runs by hand (S102-06, ADR 0334 §6): `version`, else the newest a make wrote."
       properties:
         version: { type: [integer, "null"], minimum: 1, description: "A version of the artifact a make wrote." }
+        after: { type: [string, "null"], minLength: 1, maxLength: 36, description: "S102-08: the run (its work item) this one runs again after, from that run's page." }
     ArtifactRecipeReach:
       type: object
       description: "One operation a revision of the recipe names, and what a run its schedule started does with it (ADR 0334 §3, §4), in a sentence."
@@ -19698,6 +19734,57 @@ components:
         scheduled_version: { type: [integer, "null"], description: "The version whose recipe the schedule runs; null without a schedule." }
         revisions: { type: array, items: { $ref: "#/components/schemas/ArtifactRecipeRevision" } }
         last_batch_id: { type: [string, "null"], description: "Its last batch of writes, under `/me/write-batches`." }
+    AutomationRun:
+      type: object
+      description: "One run of an artifact's recipe, as its owner's page lists it (S102-08, ADR 0334 §9)."
+      required: [work_item_id, key, started, started_at, state, script_digest, reads, proposed, left_out]
+      properties:
+        work_item_id: { type: string }
+        key: { type: string }
+        started: { type: string, enum: [discussion, by_hand, schedule, again], description: "The make the discussion asked for, its owner's hand, its schedule, or its owner's hand from an earlier run's page." }
+        started_at: { type: string, format: date-time }
+        ended_at: { type: [string, "null"], format: date-time }
+        duration_s: { type: [number, "null"] }
+        state: { type: string, enum: [running, succeeded, failed] }
+        version: { type: [integer, "null"], description: "The revision it ran: the version whose recipe ran." }
+        made_version: { type: [integer, "null"], description: "The version it made; null when it made none (failed, or the same content)." }
+        script_digest: { type: string }
+        params: { type: [object, "null"], additionalProperties: true, description: "The values of its parameters as they were." }
+        reads: { type: integer, description: "The reads it made that were answered." }
+        proposed: { type: integer, description: "The writes its batch proposed." }
+        left_out: { type: integer, description: "The writes left out of its batch: an earlier run already wrote them." }
+        batch_id: { type: [string, "null"] }
+        batch_state: { type: [string, "null"], enum: [recording, waiting, confirmed, refused, expired, void, null] }
+        failure: { type: [string, "null"], description: "What went wrong, in sentences the platform writes." }
+    AutomationRunList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AutomationRun" } }
+    AutomationRunCall:
+      type: object
+      description: "The calls a run made of one operation, as one identity; never what they carried."
+      required: [connector, operation, access, count, succeeded, refused, failed, first_at, last_at]
+      properties:
+        connector: { type: string }
+        operation: { type: string }
+        access: { type: string, enum: [read, write] }
+        identity: { type: [string, "null"], enum: [person, member_secret, connector, null], description: "`person`: in a person's mode; `member_secret`: the connector's identity with the member's own secret; `connector`: the connector's own; null: nothing left (a write proposed, a call refused before it left)." }
+        count: { type: integer }
+        succeeded: { type: integer }
+        refused: { type: integer }
+        failed: { type: integer }
+        first_at: { type: string, format: date-time }
+        last_at: { type: string, format: date-time }
+    AutomationRunDetail:
+      description: "One run on its own page (S102-08): its calls by operation, and the last 200 lines its script printed when it failed, masked."
+      allOf:
+        - $ref: "#/components/schemas/AutomationRun"
+        - type: object
+          required: [calls]
+          properties:
+            calls: { type: array, items: { $ref: "#/components/schemas/AutomationRunCall" } }
+            output: { type: array, items: { type: string } }
     ArtifactRecipeParams:
       type: object
       description: "The form of an artifact's recipe (S102-05, ADR 0334 §5): its parameters, the values its next run takes, and the digest of the script they leave untouched."

@@ -937,6 +937,37 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.automation.batch.confirmHint": "Confirmer joue chaque écriture une fois, en votre nom. Il faut une connexion de moins de 15 minutes : si la vôtre est plus ancienne, vous vous reconnectez puis revenez ici.", // lang: fr-ok
   "shell.automation.batch.confirm": "Confirmer le lot", // lang: fr-ok
   "shell.automation.batch.refuse": "Refuser le lot", // lang: fr-ok
+  "shell.automation.runs.title": "Ses exécutions", // lang: fr-ok
+  "shell.automation.runs.none": "Elle n'a pas encore été exécutée.", // lang: fr-ok
+  "shell.automation.runs.started.discussion": "Faite dans sa discussion", // lang: fr-ok
+  "shell.automation.runs.started.by_hand": "Lancée à la main", // lang: fr-ok
+  "shell.automation.runs.started.schedule": "Lancée par sa planification", // lang: fr-ok
+  "shell.automation.runs.started.again": "Relancée après une exécution précédente", // lang: fr-ok
+  "shell.automation.runs.state.running": "En cours", // lang: fr-ok
+  "shell.automation.runs.state.succeeded": "Réussie", // lang: fr-ok
+  "shell.automation.runs.state.failed": "Échouée", // lang: fr-ok
+  "shell.automation.runs.when": "{started} le {when}.", // lang: fr-ok
+  "shell.automation.runs.revision": "Elle a exécuté la recette de la version {n}.", // lang: fr-ok
+  "shell.automation.runs.made": "Elle a produit la version {n}.", // lang: fr-ok
+  "shell.automation.runs.duration": "Elle a duré {seconds} s.", // lang: fr-ok
+  "shell.automation.runs.counts": "{reads} lecture(s) répondue(s), {proposed} écriture(s) proposée(s), {left} écartée(s) car déjà faite(s).", // lang: fr-ok
+  "shell.automation.runs.batch": "Son lot : {state}.", // lang: fr-ok
+  "shell.automation.runs.recording": "encore en cours d'enregistrement", // lang: fr-ok
+  "shell.automation.runs.params": "Ses paramètres valaient : {values}.", // lang: fr-ok
+  "shell.automation.runs.rows": "{n} ligne(s)", // lang: fr-ok
+  "shell.automation.runs.fields": "{n} champ(s)", // lang: fr-ok
+  "shell.automation.runs.open": "Ouvrir cette exécution", // lang: fr-ok
+  "shell.automation.runs.close": "Fermer", // lang: fr-ok
+  "shell.automation.run.calls": "Ses appels", // lang: fr-ok
+  "shell.automation.run.noCalls": "Elle n'a appelé aucun outil.", // lang: fr-ok
+  "shell.automation.run.call": "{count} appel(s) de `{operation}` sur {connector}, {identity} : {succeeded} répondu(s), {refused} refusé(s), {failed} en échec. Dernier le {when}.", // lang: fr-ok
+  "shell.automation.run.identity.person": "en votre nom", // lang: fr-ok
+  "shell.automation.run.identity.member_secret": "au nom du connecteur, avec votre propre secret", // lang: fr-ok
+  "shell.automation.run.identity.connector": "au nom du connecteur lui-même", // lang: fr-ok
+  "shell.automation.run.identity.none": "envoyé(s) au nom de personne (proposé(s), ou refusé(s) avant de partir)", // lang: fr-ok
+  "shell.automation.run.output": "Les dernières lignes affichées par son script, secrets masqués", // lang: fr-ok
+  "shell.automation.run.again": "La relancer", // lang: fr-ok
+  "shell.automation.run.startedAgain": "Relancée sous {key}.", // lang: fr-ok
   "shell.automation.batch.signInAgain": "Votre connexion est trop ancienne pour confirmer : vous êtes renvoyé vous reconnecter, puis ici pour confirmer.", // lang: fr-ok
   "shell.automation.batch.outcome.waiting": "Attend votre confirmation.", // lang: fr-ok
   "shell.automation.batch.outcome.already_done": "Déjà là : une exécution précédente l'a écrite.", // lang: fr-ok

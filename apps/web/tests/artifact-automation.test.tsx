@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   writeBatch: vi.fn(),
   confirmWriteBatch: vi.fn(),
   refuseWriteBatch: vi.fn(),
+  artifactRuns: vi.fn(),
 }));
 vi.mock("@/lib/assistants-api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/assistants-api")>();
@@ -104,6 +105,7 @@ beforeEach(async () => {
   mocks.writeBatch.mockResolvedValue(BATCH);
   mocks.confirmWriteBatch.mockResolvedValue({ ...BATCH, state: "confirmed", lines: BATCH.lines.map((l) => ({ ...l, outcome: l.outcome === "waiting" ? "written" : l.outcome })) });
   mocks.refuseWriteBatch.mockResolvedValue({ ...BATCH, state: "refused" });
+  mocks.artifactRuns.mockResolvedValue({ items: [] });
 });
 
 describe("the page of an automation", () => {

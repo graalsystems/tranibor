@@ -1232,6 +1232,15 @@ work item (`apps/api/tests/test_recipe_identity.py`, `apps/api/tests/test_recipe
   confirmer**: their exchanged or consented token (`write_batches.acting_of_confirmed`, `broker.client_as`),
   never a gateway and never the connector's own identity; a confirmer who cannot be called as refuses the
   effect, nothing sent.
+- **Its owner reads what its runs did, and nobody else** (ADR 0334 §9, S102-08,
+  `apps/api/tests/test_automation_runs.py`). Each tool call of a recipe's run is journaled (`tranibor.tool.called`)
+  with whether it read or wrote and the identity it went out as, a word and never a name or a token
+  (`broker.identity_used`: `person`, `member_secret`, `connector`; none for a write, which is proposed, and for a
+  read refused before it left), and the type of a refusal; never its arguments or its answer. The run's page
+  groups those, counts them, and shows the last 200 lines a failed script printed, each masked
+  (`tranibor_core.redaction.redact`); its routes answer 404 to anyone but the artifact's owner. The owner's
+  notices of a failed run, a stopped schedule and a batch waiting or about to expire carry a fixed sentence and
+  a link, never the output, the stop's reason or a line of the batch, which are read behind the link.
 - **A recipe's writes are one batch its owner confirms** (ADR 0334 §4, S102-04,
   `apps/api/tests/test_recipe_write_batches.py`). A write the script calls is never sent during the run,
   whoever started it: it is recorded in the run's batch and answered `proposed`. An operation the

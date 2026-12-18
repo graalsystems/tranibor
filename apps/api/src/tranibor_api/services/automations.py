@@ -21,24 +21,29 @@ versions or ran it again (`make_jobs.again_of`).
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Final, Literal
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_contracts import EventType, wire
 from tranibor_core.make import TASK, Recipe, tool_names
 
 from ..db.models import (
     AgentSessionRecord,
     ArtifactRecord,
+    ArtifactSchedule,
+    Event,
     Organization,
     Project,
     User,
     WorkItem,
     WriteBatch,
+    WriteBatchLine,
 )
-from ..errors import ApiError
+from ..errors import ApiError, not_found
 from ..rbac import Principal
 from . import make_again, make_jobs, person_artifacts, recipe_tools, task_reads
 from .broker import BrokerTool
@@ -276,15 +281,434 @@ async def run_items(
     return found
 
 
+# -- its runs (S102-08, ADR 0334 §9) ------------------------------------------------------------------------
+
+#: How a run started: the make the discussion asked for, its owner's hand, its schedule, or its owner's hand
+#: again from the page of an earlier run.
+STARTED_IN_DISCUSSION: Final = "discussion"
+STARTED_BY_HAND: Final = "by_hand"
+STARTED_ON_SCHEDULE: Final = "schedule"
+STARTED_AGAIN: Final = "again"
+#: The runs a page lists, newest first.
+LISTED_RUNS: Final = 50
+#: The lines of a failed script's output a run's page shows, masked.
+OUTPUT_LINES: Final = 200
+#: What a failed run's batch says when it wanted more writes than a batch holds (`write_batches.close`).
+_OVERFLOWED = "more than"
+_SUCCESS = "success"
+
+
+@dataclass(frozen=True, slots=True)
+class Run:
+    """One run of the recipe, as its owner's page lists it: never what it read."""
+
+    work_item_id: str
+    key: str
+    started: str
+    started_at: datetime
+    ended_at: datetime | None
+    duration_s: float | None
+    state: Literal["running", "succeeded", "failed"]
+    version: int | None
+    made_version: int | None
+    script_digest: str
+    params: dict[str, object] | None
+    reads: int
+    proposed: int
+    left_out: int
+    batch_id: str | None
+    batch_state: str | None
+    failure: str | None
+
+
+#: Who a call went out as (`broker.identity_used`), as the journal of `tool.called` keeps it.
+Identity = Literal["person", "member_secret", "connector"]
+_IDENTITIES: Final[dict[str, Identity]] = {
+    "person": "person",
+    "member_secret": "member_secret",
+    "connector": "connector",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class Call:
+    """The calls of one operation, as whom they went out: how many, what became of them, and when."""
+
+    connector: str
+    operation: str
+    access: Literal["read", "write"]
+    identity: Identity | None
+    count: int
+    succeeded: int
+    refused: int
+    failed: int
+    first_at: datetime
+    last_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class RunDetail:
+    run: Run
+    calls: list[Call]
+    #: The last lines the script printed when it failed, masked as a job's output is (ADR 0056 §6).
+    output: list[str]
+
+
+@dataclass(frozen=True, slots=True)
+class _Of:
+    """What the runs of one artifact are read with."""
+
+    artifact_id: str
+    made: list[tuple[ArtifactRecord, Recipe]]
+    schedule: ArtifactSchedule | None
+    items: list[WorkItem]
+
+
+async def _of(session: AsyncSession, principal: Principal, artifact_id: str, *, limit: int = MAX_RUNS) -> _Of:
+    head = await person_artifacts.owned_head(session, principal, artifact_id)
+    made = _with_recipes(await person_artifacts.made_revisions(session, head, limit=MAX_VERSIONS))
+    items = await run_items(session, Owned(head.id, head.org_id, head.owner_user_id), made, limit=limit)
+    return _Of(head.id, made, await make_again.schedule_of(session, head.id), items)
+
+
+async def runs_of(session: AsyncSession, principal: Principal, artifact_id: str) -> list[WorkItem]:
+    """The work items of the runs of the artifact `principal` owns; 404 for anyone else."""
+    return (await _of(session, principal, artifact_id)).items
+
+
+def _started(item: WorkItem) -> str:
+    again = make_jobs.again_of(item)
+    if again is None:
+        return STARTED_IN_DISCUSSION
+    if again.by == make_jobs.ON_SCHEDULE:
+        return STARTED_ON_SCHEDULE
+    return STARTED_AGAIN if again.after else STARTED_BY_HAND
+
+
+async def _calls(session: AsyncSession, item_ids: list[str]) -> dict[str, list[Event]]:
+    """The journal of each run's tool calls (`tool.called` with the origin `recipe`), oldest first."""
+    if not item_ids:
+        return {}
+    rows = await session.execute(
+        select(Event)
+        .where(Event.work_item_id.in_(item_ids), Event.type == wire.event_type(EventType.TOOL_CALLED))
+        .order_by(Event.ts)
+    )
+    found: dict[str, list[Event]] = {}
+    for event in rows.scalars():
+        if (event.payload or {}).get("origin") == recipe_tools.ORIGIN and event.work_item_id:
+            found.setdefault(event.work_item_id, []).append(event)
+    return found
+
+
+async def _batches(session: AsyncSession, item_ids: list[str]) -> dict[str, WriteBatch]:
+    """Each run's batch of writes (one per run), with its lines' states counted."""
+    if not item_ids:
+        return {}
+    rows = await session.execute(
+        select(WriteBatch).where(WriteBatch.work_item_id.in_(item_ids)).order_by(WriteBatch.created_at)
+    )
+    return {batch.work_item_id: batch for batch in rows.scalars()}
+
+
+async def _line_states(session: AsyncSession, batch_ids: list[str]) -> dict[str, dict[str, int]]:
+    if not batch_ids:
+        return {}
+    rows = await session.execute(
+        select(WriteBatchLine.batch_id, WriteBatchLine.state, func.count())
+        .where(WriteBatchLine.batch_id.in_(batch_ids))
+        .group_by(WriteBatchLine.batch_id, WriteBatchLine.state)
+    )
+    found: dict[str, dict[str, int]] = {}
+    for batch_id, state, count in rows.all():
+        found.setdefault(str(batch_id), {})[str(state)] = int(count)
+    return found
+
+
+async def _made_document(session: AsyncSession, item_id: str) -> dict[str, object]:
+    """What the make's job wrote of its run (`made`): its status, exit code and the tail of its output."""
+    from .artifacts import latest
+
+    row = await latest(session, item_id, "made")
+    return dict(row.content) if row is not None and isinstance(row.content, dict) else {}
+
+
+async def _outcome(session: AsyncSession, item: WorkItem) -> str | None:
+    """How the run's work item ended (its terminal state's outcome), None while it runs."""
+    if item.closed_at is None:
+        return None
+    from .definitions import work_item_workflow, workflow_model
+
+    state = workflow_model(await work_item_workflow(session, item)).states.get(item.state)
+    return str(state.outcome) if state is not None and state.terminal else "cancelled"
+
+
+def _identity_refusals(events: list[Event]) -> list[str]:
+    """The operations a call of which had nobody behind it (`identity_unavailable`, ADR 0334 §3)."""
+    return sorted(
+        {
+            str((e.payload or {}).get("tool") or "")
+            for e in events
+            if (e.payload or {}).get("refusal") == "identity_unavailable"
+        }
+    )
+
+
+def _failure(
+    item: WorkItem,
+    outcome: str | None,
+    made: dict[str, object],
+    batch: WriteBatch | None,
+    schedule: ArtifactSchedule | None,
+    events: list[Event],
+) -> str | None:
+    """What went wrong, in sentences the platform writes: the schedule's stop, a call with nobody behind it,
+    the script's exit, a bound reached, an end that is not a success. None for a run that went well, or that
+    runs."""
+    said: list[str] = []
+    if schedule is not None and schedule.last_work_item_id == item.id and schedule.stopped:
+        said.append(f"Its schedule stopped: {schedule.stopped}.")
+    for name in _identity_refusals(events):
+        connector, _, operation = name.partition("__")
+        said.append(
+            f"`{operation}` of `{connector}` needed a person behind the call, and a scheduled run has none: "
+            "it was not called."
+        )
+    error = str(made.get("error") or "").strip()
+    if made.get("status") == "failed" or error:
+        said.append(f"The script ended with exit code {made.get('exit_code')}: its last lines are below.")
+    if batch is not None and batch.overflowed:
+        said.append(f"It proposed nothing: {batch.reason or 'it wanted more writes than a batch holds'}.")
+    if outcome is not None and outcome != _SUCCESS and not said:
+        said.append(f"It ended without finishing (`{outcome}`).")
+    return " ".join(said) or None
+
+
+async def _run_of(
+    session: AsyncSession,
+    of: _Of,
+    item: WorkItem,
+    events: list[Event],
+    batch: WriteBatch | None,
+    lines: dict[str, int],
+) -> tuple[Run, dict[str, object]]:
+    outcome = await _outcome(session, item)
+    made = await _made_document(session, item.id) if item.closed_at is not None else {}
+    failure = _failure(item, outcome, made, batch, of.schedule, events)
+    state: Literal["running", "succeeded", "failed"] = (
+        "running" if item.closed_at is None else ("failed" if failure else "succeeded")
+    )
+    wrote = [row.version for row, recipe in of.made if recipe.work_item_id == item.id]
+    again = make_jobs.again_of(item)
+    script = (item.fields or {}).get("script")
+    params = (item.fields or {}).get("params")
+    reads = sum(
+        1
+        for e in events
+        if (e.payload or {}).get("access") != "write"
+        and 200 <= int((e.payload or {}).get("status_code") or 0) < 300
+    )
+    ended = item.closed_at
+    run = Run(
+        work_item_id=item.id,
+        key=item.tracker_key,
+        started=_started(item),
+        started_at=item.created_at,
+        ended_at=ended,
+        duration_s=(ended - item.created_at).total_seconds() if ended is not None else None,
+        state=state,
+        version=(again.version if again is not None else (min(wrote) if wrote else None)),
+        made_version=max(wrote) if wrote else None,
+        script_digest="sha256:" + hashlib.sha256(str(script or "").encode("utf-8")).hexdigest(),
+        params=dict(params) if isinstance(params, dict) else None,
+        reads=reads,
+        proposed=sum(n for state_, n in lines.items() if state_ != "already_done"),
+        left_out=lines.get("already_done", 0),
+        batch_id=batch.id if batch is not None else None,
+        batch_state=batch.state if batch is not None else None,
+        failure=failure,
+    )
+    return run, made
+
+
+async def runs(session: AsyncSession, principal: Principal, artifact_id: str) -> list[Run]:
+    """The recipe's runs, newest first, for its owner only (404 otherwise): how each started, the revision and
+    the values it ran with, its state and duration, its counts and its batch's state."""
+    of = await _of(session, principal, artifact_id, limit=LISTED_RUNS)
+    ids = [item.id for item in of.items]
+    events, batches = await _calls(session, ids), await _batches(session, ids)
+    lines = await _line_states(session, [b.id for b in batches.values()])
+    listed: list[Run] = []
+    for item in of.items:
+        batch = batches.get(item.id)
+        run, _ = await _run_of(
+            session, of, item, events.get(item.id, []), batch, lines.get(batch.id, {}) if batch else {}
+        )
+        listed.append(run)
+    return listed
+
+
+def _grouped(events: list[Event]) -> list[Call]:
+    """The calls by operation and identity, in the order each was first made; never what they carried."""
+    groups: dict[tuple[str, str | None], list[Event]] = {}
+    for event in events:
+        payload = event.payload or {}
+        groups.setdefault((str(payload.get("tool") or ""), payload.get("identity")), []).append(event)
+    calls: list[Call] = []
+    for (name, identity), found in groups.items():
+        connector, _, operation = name.partition("__")
+        codes = [int((e.payload or {}).get("status_code") or 0) for e in found]
+        access: Literal["read", "write"] = (
+            "write" if (found[0].payload or {}).get("access") == "write" else "read"
+        )
+        calls.append(
+            Call(
+                connector=connector,
+                operation=operation,
+                access=access,
+                identity=_IDENTITIES.get(str(identity)) if identity else None,
+                count=len(found),
+                succeeded=sum(1 for c in codes if 200 <= c < 300),
+                refused=sum(1 for c in codes if 400 <= c < 500),
+                failed=sum(1 for c in codes if c >= 500 or c < 200),
+                first_at=found[0].ts,
+                last_at=found[-1].ts,
+            )
+        )
+    return calls
+
+
+def _output(made: dict[str, object]) -> list[str]:
+    """The last `OUTPUT_LINES` lines the script printed, each masked."""
+    from tranibor_core.redaction import redact
+
+    error = str(made.get("error") or "")
+    return [redact(line) for line in error.splitlines()[-OUTPUT_LINES:]]
+
+
+async def run(session: AsyncSession, principal: Principal, artifact_id: str, item_id: str) -> RunDetail:
+    """One run of the recipe, for its owner only: 404 for anyone else and for a work item that is not one of
+    its runs."""
+    of = await _of(session, principal, artifact_id)
+    item = next((i for i in of.items if i.id == item_id), None)
+    if item is None:
+        raise not_found("Run", item_id)
+    events = (await _calls(session, [item.id])).get(item.id, [])
+    batch = (await _batches(session, [item.id])).get(item.id)
+    lines = (await _line_states(session, [batch.id])).get(batch.id, {}) if batch is not None else {}
+    found, made = await _run_of(session, of, item, events, batch, lines)
+    return RunDetail(found, _grouped(events), _output(made) if found.state == "failed" else [])
+
+
+# -- its notices (S102-08, ADR 0334 §9, ADR 0246) ----------------------------------------------------------
+
+
+async def _tell(
+    session: AsyncSession,
+    *,
+    kind: str,
+    org_id: str,
+    user_id: str,
+    reference: str,
+    path: str,
+    refs: dict[str, str],
+) -> bool:
+    """Queues one notice of the owner's automation, linking to `path` on the console; never raises."""
+    from ..tenant_host import org_base_url_of_id
+    from . import personal_notices
+
+    base = await org_base_url_of_id(session, org_id)
+    payload = personal_notices.automation_notice_of(kind, url=f"{base}{path}", refs=refs)
+    return await personal_notices.queue(
+        session, org_id=org_id, user_id=user_id, kind=kind, reference=reference, payload=payload
+    )
+
+
+async def _owner_of(session: AsyncSession, item: WorkItem) -> tuple[str, str] | None:
+    """`(organisation, owner)` of a run: the owner of the personal space it runs in."""
+    project = await session.get(Project, item.project_id)
+    if project is None or not project.owner_user_id:
+        return None
+    return project.org_id, project.owner_user_id
+
+
+async def tell_failed(session: AsyncSession, item: WorkItem) -> bool:
+    """A run of an automation that failed tells its owner once (`automation_failed`): a run again of an
+    artifact (by hand or on its schedule) whose script failed, that wanted more writes than a batch holds, or
+    whose work item did not end in a success. The make the discussion asked for is told in its discussion."""
+    again = make_jobs.again_of(item)
+    owner = await _owner_of(session, item)
+    if again is None or owner is None or item.closed_at is None:
+        return False
+    made = await _made_document(session, item.id)
+    batch = (await _batches(session, [item.id])).get(item.id)
+    events = (await _calls(session, [item.id])).get(item.id, [])
+    if _failure(item, await _outcome(session, item), made, batch, None, events) is None:
+        return False
+    from . import personal_notices
+
+    return await _tell(
+        session,
+        kind=personal_notices.AUTOMATION_FAILED,
+        org_id=owner[0],
+        user_id=owner[1],
+        reference=item.id,
+        path=f"/artifacts/{again.artifact}/runs/{item.id}",
+        refs={"artifact_id": again.artifact, "work_item_id": item.id},
+    )
+
+
+async def tell_stopped(session: AsyncSession, schedule: ArtifactSchedule) -> bool:
+    """A schedule that stopped by itself tells its owner once per stop (`automation_stopped`)."""
+    from . import personal_notices
+
+    stop = schedule.last_window or schedule.last_work_item_id or "set"
+    return await _tell(
+        session,
+        kind=personal_notices.AUTOMATION_STOPPED,
+        org_id=schedule.org_id,
+        user_id=schedule.owner_user_id,
+        reference=f"{schedule.id}@{stop}",
+        path=f"/artifacts/{schedule.artifact_id}",
+        refs={"artifact_id": schedule.artifact_id},
+    )
+
+
+async def tell_batch(session: AsyncSession, batch: WriteBatch, kind: str) -> bool:
+    """A batch of writes that waits tells its owner when it is proposed (`batch_proposed`) and the day before
+    it expires (`batch_expiring`), once each; the delivery drops it once the batch no longer waits."""
+    item = await session.get(WorkItem, batch.work_item_id)
+    again = make_jobs.again_of(item) if item is not None else None
+    path = f"/artifacts/{again.artifact}/runs/{batch.work_item_id}" if again is not None else "/artifacts"
+    return await _tell(
+        session,
+        kind=kind,
+        org_id=batch.org_id,
+        user_id=batch.owner_user_id,
+        reference=batch.id,
+        path=path,
+        refs={"batch_id": batch.id, **({"artifact_id": again.artifact} if again is not None else {})},
+    )
+
+
 __all__ = [
     "NEEDS_YOU",
     "NOT_OFFERED",
     "PROPOSES",
     "REACHES",
+    "Call",
     "Overview",
     "Owned",
     "Reach",
     "Revision",
+    "Run",
+    "RunDetail",
     "overview",
+    "run",
     "run_items",
+    "runs",
+    "runs_of",
+    "tell_batch",
+    "tell_failed",
+    "tell_stopped",
 ]

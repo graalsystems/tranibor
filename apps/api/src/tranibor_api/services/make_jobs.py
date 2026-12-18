@@ -248,6 +248,8 @@ class Again:
     window: str | None = None
     #: The version whose recipe ran (ADR 0334 §6); None for a make started before S102-06.
     version: int | None = None
+    #: The run of the same artifact this one runs again after, from that run's page (S102-08, ADR 0334 §9).
+    after: str | None = None
 
     def said(self) -> str:
         return "on its owner's schedule" if self.by == ON_SCHEDULE else "by its owner's hand"
@@ -261,6 +263,8 @@ class Again:
         }
         if self.version is not None:
             kept["version"] = self.version
+        if self.after is not None:
+            kept["after"] = self.after
         return kept
 
 
@@ -278,6 +282,7 @@ def again_of(item: WorkItem) -> Again | None:
         by=by,
         window=window,
         version=version if isinstance(version, int) and not isinstance(version, bool) else None,
+        after=str(kept["after"]) if kept.get("after") else None,
     )
 
 
@@ -600,6 +605,11 @@ async def deliver(
             state["batch"] = batch
         kept(state)
         await session.flush()
+        if again_of(item) is not None:
+            # A run of an automation that failed tells its owner (S102-08, ADR 0334 §9).
+            from .automations import tell_failed
+
+            await tell_failed(session, item)
         if state["revisions"]:
             raise NotYetError  # committed first, so that a check's pod finds its revision
     checked = [

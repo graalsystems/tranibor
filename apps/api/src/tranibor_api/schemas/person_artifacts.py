@@ -285,9 +285,11 @@ class ArtifactMadeAgain(Dto):
 
 class ArtifactAgain(Dto):
     """Which revision of the recipe runs by hand (ADR 0334 §6): `version`, else the newest a make wrote. What
-    it makes is the newest version: an earlier revision run again is made current again."""
+    it makes is the newest version: an earlier revision run again is made current again. `after` is the run it
+    runs again after, from that run's page (S102-08)."""
 
     version: int | None = Field(default=None, ge=1)
+    after: str | None = Field(default=None, min_length=1, max_length=36)
 
 
 class ArtifactRecipeReach(Dto):
@@ -326,6 +328,63 @@ class ArtifactRecipe(Dto):
     scheduled_version: int | None = None
     revisions: list[ArtifactRecipeRevision]
     last_batch_id: str | None = None
+
+
+class AutomationRun(Dto):
+    """One run of an artifact's recipe, as its owner's page lists it (S102-08, ADR 0334 §9): how it started
+    (`discussion`, `by_hand`, `schedule`, or `again` from an earlier run's page), the revision it ran
+    (`version`), the version it made, the values its parameters had, its state and duration, how many reads it
+    made, how many writes it proposed and left out (already done), its batch's state, and what went wrong."""
+
+    work_item_id: str
+    key: str
+    started: Literal["discussion", "by_hand", "schedule", "again"]
+    started_at: datetime
+    ended_at: datetime | None = None
+    duration_s: float | None = None
+    state: Literal["running", "succeeded", "failed"]
+    version: int | None = None
+    made_version: int | None = None
+    script_digest: str
+    params: dict[str, Any] | None = None
+    reads: int
+    proposed: int
+    left_out: int
+    batch_id: str | None = None
+    batch_state: Literal["recording", "waiting", "confirmed", "refused", "expired", "void"] | None = None
+    failure: str | None = None
+
+
+class AutomationRunList(Dto):
+    """An artifact's runs, newest first (at most 50)."""
+
+    items: list[AutomationRun]
+
+
+class AutomationRunCall(Dto):
+    """The calls a run made of one operation, as one identity (`person`: in a person's mode; `member_secret`:
+    the connector's identity carrying the member's own secret; `connector`: the connector's own; null: nothing
+    left, a write proposed or a call refused before it left): how many, what became of them, and when. Never
+    what they carried."""
+
+    connector: str
+    operation: str
+    access: Literal["read", "write"]
+    identity: Literal["person", "member_secret", "connector"] | None = None
+    count: int
+    succeeded: int
+    refused: int
+    failed: int
+    first_at: datetime
+    last_at: datetime
+
+
+class AutomationRunDetail(AutomationRun):
+    """One run, on its own page: its calls by operation, and the last 200 lines its script printed when it
+    failed, masked."""
+
+    calls: list[AutomationRunCall]
+    output: list[str] = Field(default_factory=list)
 
 
 class ArtifactRecipeParams(Dto):

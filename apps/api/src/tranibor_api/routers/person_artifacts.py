@@ -30,10 +30,10 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import asdict
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, Query, Request, Response, status
+from fastapi import APIRouter, Path, Query, Request, Response, status
 from tranibor_contracts import ARTIFACT_TYPES, Artifact, ArtifactProducer
 
 from ..db.models import ArtifactRecord
@@ -63,6 +63,10 @@ from ..schemas.person_artifacts import (
     ArtifactSchedule,
     ArtifactScheduleSet,
     ArtifactTicketSource,
+    AutomationRun,
+    AutomationRunCall,
+    AutomationRunDetail,
+    AutomationRunList,
     PageAddress,
     PageRecords,
     PageRecordsCollection,
@@ -385,7 +389,8 @@ async def make_artifact_again(
     `version`, that revision's recipe runs (ADR 0334 §6; 409 `revision_not_a_recipe` for a version no make
     wrote)."""
     version = body.version if body is not None else None
-    item = await make_again.make_again(session, principal, id, version=version)
+    after = body.after if body is not None else None
+    item = await make_again.make_again(session, principal, id, version=version, after=after)
     return ArtifactMadeAgain(work_item_id=item.id, key=item.tracker_key, budget_usd=item.budget_usd)
 
 
@@ -473,6 +478,67 @@ async def get_artifact_recipe(id: str, session: Db, principal: Me) -> ArtifactRe
             )
             for r in found.revisions
         ],
+    )
+
+
+def _run_fields(found: automations.Run) -> dict[str, Any]:
+    return {
+        "work_item_id": found.work_item_id,
+        "key": found.key,
+        "started": found.started,
+        "started_at": found.started_at,
+        "ended_at": found.ended_at,
+        "duration_s": found.duration_s,
+        "state": found.state,
+        "version": found.version,
+        "made_version": found.made_version,
+        "script_digest": found.script_digest,
+        "params": found.params,
+        "reads": found.reads,
+        "proposed": found.proposed,
+        "left_out": found.left_out,
+        "batch_id": found.batch_id,
+        "batch_state": found.batch_state,
+        "failure": found.failure,
+    }
+
+
+@router.get("/artifacts/{id}/runs", response_model=AutomationRunList, operation_id="listArtifactRuns")
+async def list_artifact_runs(id: str, session: Db, principal: Me) -> AutomationRunList:
+    """The runs of the artifact's recipe, newest first (S102-08, ADR 0334 §9): its owner only, 404 to
+    anyone else."""
+    found = await automations.runs(session, principal, id)
+    return AutomationRunList(items=[AutomationRun(**_run_fields(one)) for one in found])
+
+
+@router.get(
+    "/artifacts/{id}/runs/{run_id}", response_model=AutomationRunDetail, operation_id="getArtifactRun"
+)
+async def get_artifact_run(
+    id: str, run_id: Annotated[str, Path(min_length=1, max_length=36)], session: Db, principal: Me
+) -> AutomationRunDetail:
+    """One run of the artifact's recipe: its tool calls by operation (never what they carried), its batch,
+    what went wrong and the last 200 lines its script printed, masked. Its owner only: 404 to anyone else,
+    and for a work item that is not one of its runs."""
+    found = await automations.run(session, principal, id, run_id)
+    return AutomationRunDetail(
+        **_run_fields(found.run),
+        calls=[
+            AutomationRunCall(
+                connector=c.connector,
+                operation=c.operation,
+                access=c.access,
+                identity=c.identity,
+                count=c.count,
+                succeeded=c.succeeded,
+                refused=c.refused,
+                failed=c.failed,
+                first_at=c.first_at,
+                last_at=c.last_at,
+            )
+            for c in found.calls
+        ],
+        output=found.output,
     )
 
 

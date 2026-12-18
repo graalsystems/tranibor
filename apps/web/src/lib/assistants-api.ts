@@ -32,6 +32,8 @@ import type {
   ArtifactAgain,
   ArtifactPublish,
   ArtifactRecipe,
+  AutomationRunDetail,
+  AutomationRunList,
   ArtifactRecipeOptions,
   ArtifactRecipeParams,
   ArtifactRecipeParamsSet,
@@ -492,6 +494,10 @@ export const assistantsApi = {
    * the schedule, what a scheduled run does with each operation, and its last batch. 409 `no_recipe` without one.
    */
   artifactRecipe: (id: string) => request<ArtifactRecipe>(`/artifacts/${enc(id)}/recipe`),
+  /** The runs of the artifact's recipe, newest first (S102-08, ADR 0334 §9); its owner only, 404 to anyone else. */
+  artifactRuns: (id: string) => request<AutomationRunList>(`/artifacts/${enc(id)}/runs`),
+  /** One run: its calls by operation and identity (never what they carried), and a failed script's last lines, masked. */
+  artifactRun: (id: string, run: string) => request<AutomationRunDetail>(`/artifacts/${enc(id)}/runs/${enc(run)}`),
   /** When the artifact is made again on its own; 404 when it has no schedule. */
   artifactSchedule: (id: string) => request<ArtifactSchedule>(`/artifacts/${enc(id)}/schedule`),
   /** Sets when the artifact is made again: a cron in a time zone, at most once an hour. */

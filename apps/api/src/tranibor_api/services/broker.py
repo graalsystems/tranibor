@@ -1083,6 +1083,22 @@ async def call(
 _MEMBER_FIELDS_SENT: ContextVar[tuple[str, ...]] = ContextVar("member_fields_sent", default=())
 
 
+#: Who the last call of this task went out as (S102-08, ADR 0334 §9): `person` (a person's mode),
+#: `member_secret` (the connector's identity, carrying the member's own secret), `connector` (the connector's
+#: own identity) or None when no call left. `_call` resets it at its start; `identity_used` reads it.
+_IDENTITY_USED: ContextVar[str | None] = ContextVar("identity_used", default=None)
+
+
+def identity_used() -> str | None:
+    """Who the call this task just made went out as, never a name: what a recipe's run page says of it."""
+    return _IDENTITY_USED.get()
+
+
+def forget_identity() -> None:
+    """Before a call that may stop before it leaves: nothing went out yet."""
+    _IDENTITY_USED.set(None)
+
+
 def member_audit() -> dict[str, Any]:
     """`{"member_secrets": [field, ...]}` for the call this task just made, or nothing: the audit keeps the
     NAMES of the member's own secrets the server received, never what they were (ADR 0278 §6)."""
@@ -1153,6 +1169,11 @@ async def _client_of(
     member_headers, sent = await member_secrets.headers_for(session, instance, person)
     _MEMBER_FIELDS_SENT.set(tuple(sent))
     await _refuse_without_the_member_token(session, instance, person, sent)
+    _IDENTITY_USED.set(
+        "person"
+        if acting is not None and mode in (USER_EXCHANGE, USER_CONSENT)
+        else ("member_secret" if sent else "connector")
+    )
     if acting is not None and mode in (USER_EXCHANGE, USER_CONSENT):
         if via_gateway:
             raise IdentityUnavailable(f"the `{mode}` identity does not go through an MCP gateway")
@@ -1270,6 +1291,7 @@ async def _call(
 
     instance = tool.connector
     _MEMBER_FIELDS_SENT.set(())
+    _IDENTITY_USED.set(None)
     # ADR 0105, ADR 0149: how the connector is reached is decided first; a refusal of the route (the
     # gateway's, an outpost's) leaves nothing behind.
     try:

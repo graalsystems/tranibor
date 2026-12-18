@@ -1080,6 +1080,28 @@ sentence. `last_batch_id` names the last batch of its runs, which the page shows
 confirms there; a confirmation in a session older than 15 minutes goes through the sign-in again and back to
 the page. Nothing for the operator to set.
 
+Its owner reads **its runs** there too (ADR 0334 §9, S102-08): `GET /artifacts/{id}/runs` lists the last 50,
+newest first, each make work item of their personal space that wrote one of its versions or ran it again,
+whatever became of it. A run says how it started (`discussion`, `by_hand`, `schedule`, or `again` when its owner
+ran it again from an earlier run's page, `POST /artifacts/{id}/again` with `{"after": run}`; 422 `not_a_run` for
+a work item that is not one of its runs), the revision it ran (`version`) and the version it made, the values of
+its parameters as they were, its state (`running`, `succeeded`, `failed`) and duration, how many reads were
+answered, how many writes its batch proposed and left out as already done, its batch's state, and what went
+wrong, in sentences the platform writes (the schedule's stop, a call with nobody behind it, the script's exit, a
+batch over its bound, an end that is not a success). `GET /artifacts/{id}/runs/{run_id}` adds its tool calls from
+the journal (`tranibor.tool.called` events with the origin `recipe`), grouped by operation and by the identity
+they went out as (`person`, `member_secret`, `connector`, or none for a write proposed and a call refused before
+it left): how many, how many were answered, refused or failed, the first and the last; never what they carried.
+When it failed, it adds the last 200 lines its script printed, each masked as a job's output is. Both answer 404
+to anyone but the owner, and to a work item that is not one of its runs; `/artifacts/{id}/runs/{run_id}` in the
+console opens the artifact's page on that run. Its owner is told in person (ADR 0246, by Slack or e-mail as
+their notices are) of a run of the artifact that failed (`automation_failed`: a run by hand or on its schedule;
+the make a discussion asked for is told in its discussion), of its schedule stopped (`automation_stopped`), of a
+batch proposed (`batch_proposed`) and of one that expires within a day (`batch_expiring`, queued by the task
+loop's expiry sweep). Each notice is a fixed sentence and a link to the page, never the artifact's title, the
+script's output or a server's answer; each is queued once per run, stop or batch; and a batch decided, expired
+or voided before its notice leaves is not told of.
+
 Each image is built **from** the runner image: the runner is the entrypoint, the agent is a
 subprocess. `requireDigest: false` is for a bench only. The `agent_sandbox` executor claims from one
 warm pool built from the runner image: use `k8s_job` for steps that name their own image.

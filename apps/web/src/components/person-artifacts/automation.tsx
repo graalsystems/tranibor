@@ -1,7 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import type { ArtifactRecipe, ArtifactRecipeReach, ArtifactRecipeRevision, ArtifactSchedule, WriteBatch, WriteBatchLine } from "@tranibor/contracts/api";
+import type {
+  ArtifactRecipe,
+  ArtifactRecipeReach,
+  ArtifactRecipeRevision,
+  ArtifactSchedule,
+  AutomationRun,
+  AutomationRunCall,
+  WriteBatch,
+  WriteBatchLine,
+} from "@tranibor/contracts/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Badge, Button, Input, LEGENDE, Select, type Tone } from "@/components/ui";
@@ -15,6 +24,7 @@ export const DEFAULT_CRON = "0 7 * * 1";
 
 const recipeKey = (artifact: string) => ["artifact-recipe", artifact];
 const scheduleKey = (artifact: string) => ["artifact-schedule", artifact];
+const runsKey = (artifact: string) => ["artifact-runs", artifact];
 
 /** The revision a version belongs to: the versions in a row one script made. */
 export function revisionOf(recipe: ArtifactRecipe, version: number | null | undefined): ArtifactRecipeRevision | undefined {
@@ -41,16 +51,17 @@ function asksToSignInAgain(error: unknown): boolean {
  * reads its revisions, what a scheduled run reaches operation by operation (the server's sentence: the console decides
  * nothing of it), and its last batch of writes line by line, which they confirm or refuse. Confirming needs a recent
  * sign-in: the console goes through it and comes back here, as for a decision. Sentences only, never raw JSON. An
- * artifact without a recipe draws nothing. Its parameters are the form beside it (`RecipeParams`).
+ * artifact without a recipe draws nothing. Its parameters are the form beside it (`RecipeParams`). Its runs (S102-08,
+ * ADR 0334 §9) are listed under it; `run` opens one, as its owner's notice of it does.
  */
-export function Automation({ artifact }: { artifact: string }) {
+export function Automation({ artifact, run }: { artifact: string; run?: string }) {
   const read = useQuery({ queryKey: recipeKey(artifact), queryFn: () => assistantsApi.artifactRecipe(artifact), retry: false });
   // Nothing to draw without a recipe: a refusal (404, 409 `no_recipe`) or an answer that is not one.
   if (!Array.isArray(read.data?.revisions) || read.data.revisions.length === 0) return null;
-  return <AutomationOf artifact={artifact} recipe={read.data} />;
+  return <AutomationOf artifact={artifact} recipe={read.data} run={run} />;
 }
 
-function AutomationOf({ artifact, recipe }: { artifact: string; recipe: ArtifactRecipe }) {
+function AutomationOf({ artifact, recipe, run }: { artifact: string; recipe: ArtifactRecipe; run?: string }) {
   const { t } = useMessages();
   const current = revisionOf(recipe, recipe.current_version) ?? recipe.revisions[0];
   const isAutomation = recipe.revisions.some((r) => r.tools.length > 0);
@@ -66,6 +77,7 @@ function AutomationOf({ artifact, recipe }: { artifact: string; recipe: Artifact
       {current && current.tools.length > 0 && <Reaches artifact={artifact} recipe={recipe} />}
       <Revisions artifact={artifact} recipe={recipe} />
       {recipe.last_batch_id && <LastBatch id={recipe.last_batch_id} />}
+      <Runs artifact={artifact} opened={run} />
     </section>
   );
 }
@@ -341,6 +353,135 @@ export function LastBatch({ id }: { id: string }) {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+const RUN_TONES: Record<AutomationRun["state"], Tone> = { running: "waiting", succeeded: "ok", failed: "danger" };
+
+/** A parameter's value as a reader takes it in: a table by its row count, a group by its field count, else as written. */
+function valueOf(t: T, value: unknown): string {
+  if (Array.isArray(value)) return t("shell.automation.runs.rows", { n: value.length });
+  if (value !== null && typeof value === "object") return t("shell.automation.runs.fields", { n: Object.keys(value).length });
+  return String(value);
+}
+
+/** What a run says of itself, in sentences: how and when it started, what it ran and made, how long, its counts. */
+function runSentences(t: T, run: AutomationRun): string[] {
+  const said = [t("shell.automation.runs.when", { started: t(`shell.automation.runs.started.${run.started}`), when: fullDate(run.started_at) })];
+  if (run.version != null) said.push(t("shell.automation.runs.revision", { n: run.version }));
+  if (run.made_version != null) said.push(t("shell.automation.runs.made", { n: run.made_version }));
+  if (run.duration_s != null) said.push(t("shell.automation.runs.duration", { seconds: Math.round(run.duration_s) }));
+  said.push(t("shell.automation.runs.counts", { reads: run.reads, proposed: run.proposed, left: run.left_out }));
+  if (run.batch_state)
+    said.push(
+      t("shell.automation.runs.batch", {
+        state: run.batch_state === "recording" ? t("shell.automation.runs.recording") : t(`shell.automation.batch.state.${run.batch_state}`),
+      }),
+    );
+  const params = Object.entries(run.params ?? {});
+  if (params.length > 0) said.push(t("shell.automation.runs.params", { values: params.map(([name, value]) => `${name} = ${valueOf(t, value)}`).join(", ") }));
+  return said;
+}
+
+/** The recipe's runs, newest first; one opens on the page with its calls, its failure and its batch. */
+function Runs({ artifact, opened }: { artifact: string; opened?: string }) {
+  const { t } = useMessages();
+  const [open, setOpen] = useState<string | undefined>(opened);
+  const read = useQuery({ queryKey: runsKey(artifact), queryFn: () => assistantsApi.artifactRuns(artifact), retry: false });
+  const runs = read.data?.items ?? [];
+  return (
+    <div className="space-y-2" data-testid="automation-runs">
+      <h3 className={LEGENDE}>{t("shell.automation.runs.title")}</h3>
+      {read.data && runs.length === 0 && <p className="text-sm text-ink-muted">{t("shell.automation.runs.none")}</p>}
+      <ol className="space-y-2">
+        {runs.map((run) => (
+          <li key={run.work_item_id} className="space-y-1 rounded border border-line p-2" data-testid={`run-${run.work_item_id}`}>
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <Badge tone={RUN_TONES[run.state]}>{t(`shell.automation.runs.state.${run.state}`)}</Badge>
+              <span className="text-xs text-ink-muted">{run.key}</span>
+              <Button size="sm" onClick={() => setOpen(open === run.work_item_id ? undefined : run.work_item_id)}>
+                {open === run.work_item_id ? t("shell.automation.runs.close") : t("shell.automation.runs.open")}
+              </Button>
+            </div>
+            <p className="text-xs text-ink-muted">{runSentences(t, run).join(" ")}</p>
+            {run.failure && (
+              <p role="alert" className="text-xs text-danger-text">
+                {run.failure}
+              </p>
+            )}
+            {open === run.work_item_id && <RunOf artifact={artifact} run={run} />}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** One call line: how many calls of an operation, as whom, and what became of them; never what they carried. */
+function callSentence(t: T, call: AutomationRunCall): string {
+  return t("shell.automation.run.call", {
+    count: call.count,
+    operation: call.operation,
+    connector: call.connector,
+    identity: t(`shell.automation.run.identity.${call.identity ?? "none"}`),
+    succeeded: call.succeeded,
+    refused: call.refused,
+    failed: call.failed,
+    when: fullDate(call.last_at),
+  });
+}
+
+/** An open run: its calls by operation, the last lines its script printed when it failed, its batch, and running it again. */
+function RunOf({ artifact, run }: { artifact: string; run: AutomationRun }) {
+  const { t } = useMessages();
+  const client = useQueryClient();
+  const read = useQuery({ queryKey: ["artifact-run", artifact, run.work_item_id], queryFn: () => assistantsApi.artifactRun(artifact, run.work_item_id), retry: false });
+  const again = useMutation({
+    mutationFn: () => assistantsApi.makeArtifactAgain(artifact, { after: run.work_item_id, ...(run.version != null ? { version: run.version } : {}) }),
+    onSuccess: () => void client.invalidateQueries({ queryKey: runsKey(artifact) }),
+  });
+  const detail = read.data;
+  return (
+    <div className="space-y-2 border-t border-line pt-2" data-testid="automation-run-detail">
+      {detail && (
+        <>
+          <h4 className={LEGENDE}>{t("shell.automation.run.calls")}</h4>
+          {detail.calls.length === 0 ? (
+            <p className="text-xs text-ink-muted">{t("shell.automation.run.noCalls")}</p>
+          ) : (
+            <ul className="space-y-1">
+              {detail.calls.map((call) => (
+                <li key={`${call.connector}__${call.operation}:${call.identity ?? "none"}`} className="text-xs text-ink">
+                  {callSentence(t, call)}
+                </li>
+              ))}
+            </ul>
+          )}
+          {(detail.output ?? []).length > 0 && (
+            <>
+              <h4 className={LEGENDE}>{t("shell.automation.run.output")}</h4>
+              <pre className="max-h-64 overflow-auto rounded bg-surface-sunken p-2 text-xs text-ink" data-verbatim data-testid="automation-run-output">
+                {(detail.output ?? []).join("\n")}
+              </pre>
+            </>
+          )}
+        </>
+      )}
+      {run.batch_id && run.batch_state !== "recording" && <LastBatch id={run.batch_id} />}
+      <div className="space-y-1">
+        <Button size="sm" disabled={again.isPending} onClick={() => again.mutate()}>
+          {t("shell.automation.run.again")}
+        </Button>
+        {again.data && <p className="text-xs text-ink-muted">{t("shell.automation.run.startedAgain", { key: again.data.key })}</p>}
+        {again.error && (
+          <p role="alert" className="text-xs text-danger-text">
+            {said(again.error)}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

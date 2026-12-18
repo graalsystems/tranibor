@@ -32,6 +32,20 @@ describe("the clients of an automation's page", () => {
     ]);
   });
 
+  it("lists the runs, reads one, and runs it again after it (S102-08)", async () => {
+    const fetched = answering(200, {});
+    const { assistantsApi } = await import("@/lib/assistants-api");
+    await assistantsApi.artifactRuns("a9");
+    await assistantsApi.artifactRun("a9", "w/2");
+    await assistantsApi.makeArtifactAgain("a9", { after: "w2" });
+    const calls = fetched.mock.calls.map(([url, init]) => [init?.method ?? "GET", url, init?.body ?? null]);
+    expect(calls).toEqual([
+      ["GET", "/api/v1/artifacts/a9/runs", null],
+      ["GET", "/api/v1/artifacts/a9/runs/w%2F2", null],
+      ["POST", "/api/v1/artifacts/a9/again", JSON.stringify({ after: "w2" })],
+    ]);
+  });
+
   it("a confirmation in a session that is too old goes back through the sign-in, and comes back to the page", async () => {
     const assign = vi.fn();
     const page = "/artifacts/a9";

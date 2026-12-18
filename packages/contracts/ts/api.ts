@@ -9535,6 +9535,8 @@ export type ArtifactMadeAgain = {
 export type ArtifactAgain = {
   /** A version of the artifact a make wrote. */
   version?: number | null;
+  /** S102-08: the run (its work item) this one runs again after, from that run's page. */
+  after?: string | null;
 };
 
 /** One operation a revision of the recipe names, and what a run its schedule started does with it (ADR 0334 §3, §4), in a sentence. */
@@ -9572,6 +9574,62 @@ export type ArtifactRecipe = {
   revisions: Array<ArtifactRecipeRevision>;
   /** Its last batch of writes, under `/me/write-batches`. */
   last_batch_id?: string | null;
+};
+
+/** One run of an artifact's recipe, as its owner's page lists it (S102-08, ADR 0334 §9). */
+export type AutomationRun = {
+  work_item_id: string;
+  key: string;
+  /** The make the discussion asked for, its owner's hand, its schedule, or its owner's hand from an earlier run's page. */
+  started: "discussion" | "by_hand" | "schedule" | "again";
+  started_at: string;
+  ended_at?: string | null;
+  duration_s?: number | null;
+  state: "running" | "succeeded" | "failed";
+  /** The revision it ran: the version whose recipe ran. */
+  version?: number | null;
+  /** The version it made; null when it made none (failed, or the same content). */
+  made_version?: number | null;
+  script_digest: string;
+  /** The values of its parameters as they were. */
+  params?: {
+    [key: string]: unknown;
+  } | null;
+  /** The reads it made that were answered. */
+  reads: number;
+  /** The writes its batch proposed. */
+  proposed: number;
+  /** The writes left out of its batch: an earlier run already wrote them. */
+  left_out: number;
+  batch_id?: string | null;
+  batch_state?: "recording" | "waiting" | "confirmed" | "refused" | "expired" | "void" | null;
+  /** What went wrong, in sentences the platform writes. */
+  failure?: string | null;
+};
+
+export type AutomationRunList = {
+  items: Array<AutomationRun>;
+};
+
+/** The calls a run made of one operation, as one identity; never what they carried. */
+export type AutomationRunCall = {
+  connector: string;
+  operation: string;
+  access: "read" | "write";
+  /** `person`: in a person's mode; `member_secret`: the connector's identity with the member's own secret; `connector`: the connector's own; null: nothing left (a write proposed, a call refused before it left). */
+  identity?: "person" | "member_secret" | "connector" | null;
+  count: number;
+  succeeded: number;
+  refused: number;
+  failed: number;
+  first_at: string;
+  last_at: string;
+};
+
+/** One run on its own page (S102-08): its calls by operation, and the last 200 lines its script printed when it failed, masked. */
+export type AutomationRunDetail = AutomationRun & {
+  calls: Array<AutomationRunCall>;
+  output?: Array<string>;
 };
 
 /** The form of an artifact's recipe (S102-05, ADR 0334 §5): its parameters, the values its next run takes, and the digest of the script they leave untouched. */
@@ -10210,6 +10268,7 @@ export interface Operations {
   getArtifactRecipe: { method: "GET"; path: "/artifacts/{id}/recipe"; body: never; response: ArtifactRecipe };
   getArtifactRecipeParams: { method: "GET"; path: "/artifacts/{id}/recipe/params"; body: never; response: ArtifactRecipeParams };
   getArtifactRecord: { method: "GET"; path: "/artifacts/{id}/records/{collection}/{record}"; body: never; response: ArtifactDataRecord };
+  getArtifactRun: { method: "GET"; path: "/artifacts/{id}/runs/{run_id}"; body: never; response: AutomationRunDetail };
   getArtifactSchedule: { method: "GET"; path: "/artifacts/{id}/schedule"; body: never; response: ArtifactSchedule };
   getArtifactVersion: { method: "GET"; path: "/artifacts/{id}/versions/{version}"; body: never; response: Artifact };
   getArtifactVersionContent: { method: "GET"; path: "/artifacts/{id}/versions/{version}/content"; body: never; response: void };
@@ -10417,6 +10476,7 @@ export interface Operations {
   listArtifactGrants: { method: "GET"; path: "/artifacts/{id}/grants"; body: never; response: ArtifactGrants };
   listArtifactRecipeOptions: { method: "GET"; path: "/artifacts/{id}/recipe/options"; body: never; response: ArtifactRecipeOptions };
   listArtifactRecords: { method: "GET"; path: "/artifacts/{id}/records/{collection}"; body: never; response: ArtifactDataRecords };
+  listArtifactRuns: { method: "GET"; path: "/artifacts/{id}/runs"; body: never; response: AutomationRunList };
   listArtifactsSharedWithMe: { method: "GET"; path: "/me/artifacts/shared"; body: never; response: SharedArtifactPage };
   listAskConnectors: { method: "GET"; path: "/orgs/{org}/ask/connectors"; body: never; response: AskConnectorList };
   listAssistantKnowledgeUpdates: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/knowledge/updates"; body: never; response: KnowledgeUpdateList };

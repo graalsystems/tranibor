@@ -59,6 +59,8 @@ logger = get_logger("tranibor.write_batches")
 MAX_WRITES: Final = 200
 #: How long a proposed batch waits for its owner (ADR 0334 §4).
 EXPIRES_AFTER: Final = timedelta(days=7)
+#: How long before a batch expires its owner is told it is about to (S102-08).
+EXPIRING_NOTICE_BEFORE: Final = timedelta(days=1)
 #: How recent the owner's authentication must be to confirm (ADR 0334 §4, as ADR 0278 §3).
 FRESH_MINUTES: Final = 15
 #: The argument a recipe's write names its source's key in.
@@ -338,7 +340,17 @@ async def close(session: AsyncSession, item: WorkItem, *, failed: bool) -> Write
                     line.state = NOT_PLAYED
             latest = batch
         await session.flush()
+        for batch in batches:
+            if batch.state == WAITING:
+                await _tell(session, batch, "batch_proposed")
         return latest
+
+
+async def _tell(session: AsyncSession, batch: WriteBatch, kind: str) -> None:
+    """Its owner is told of a batch that waits for them (S102-08, ADR 0334 §9): once each, by kind."""
+    from .automations import tell_batch
+
+    await tell_batch(session, batch, kind)
 
 
 async def lines_of(session: AsyncSession, batch: WriteBatch) -> list[WriteBatchLine]:
@@ -627,6 +639,16 @@ async def expire_due(session: AsyncSession) -> int:
         batch.state, batch.reason = VOID, "its run never ended: nothing it called is proposed"
         count += 1
     await session.flush()
+    # The day before a batch expires, its owner is told once more (S102-08, ADR 0334 §9).
+    expiring = (
+        await session.execute(
+            select(WriteBatch).where(
+                WriteBatch.state == WAITING, WriteBatch.expires_at <= now + EXPIRING_NOTICE_BEFORE
+            )
+        )
+    ).scalars()
+    for batch in list(expiring):
+        await _tell(session, batch, "batch_expiring")
     if count:
         logger.info("write_batches.expired", count=count)
     return count

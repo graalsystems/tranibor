@@ -1636,6 +1636,8 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
             # Which door the call came through (ADR 0122 §4), and the script's digest when one made it.
             origin=origin,
             **({"script_sha256": script_sha256} if script_sha256 is not None else {}),
+            # What a recipe's run page says of the call (S102-08, ADR 0334 §9), never what it carried.
+            **_call_audit(brokered.get(name), result_body),
             # The W3C trace id the connector received with this call (ADR 0169 §6): what finds the call in
             # the remote system's logs. Only for a call that left for a connector, and never refused by the
             # network policy before it did.
@@ -1814,6 +1816,22 @@ def _arguments_problem(refusal: Exception) -> ApiError:
     return arguments_problem(refusal)
 
 
+def _call_audit(tool: Any, result_body: Any) -> dict[str, Any]:
+    """Whether the call read or wrote, who it went out as (`broker.identity_used`: None when nothing left, as
+    for a recipe's write, proposed and never sent by its run), and the type of a refusal: what a recipe's run
+    page groups its calls by (S102-08); nothing of what it carried. Recorded whatever the door."""
+    from ..services.broker import identity_used
+
+    found: dict[str, Any] = {
+        "access": "write" if tool is not None and tool.is_write else "read",
+        "identity": identity_used(),
+    }
+    refusal = result_body.get("type") if isinstance(result_body, dict) else None
+    if isinstance(refusal, str):
+        found["refusal"] = refusal[:64]
+    return found
+
+
 def _member_audit() -> dict[str, Any]:
     from ..services.broker import member_audit
 
@@ -1845,9 +1863,16 @@ async def _read_by_the_broker(
     `grant_expired`, `not_granted`, 403), then made in the connector's own identity, whoever started it."""
     from ..services.assistant_delegations import DelegationRefused
     from ..services.automation_grants import GrantRefused
-    from ..services.broker import ArgumentsRefused, call, check_arguments, confirmed_for_a_read
+    from ..services.broker import (
+        ArgumentsRefused,
+        call,
+        check_arguments,
+        confirmed_for_a_read,
+        forget_identity,
+    )
     from ..services.task_reads import acting_for_read, journal_run_read
 
+    forget_identity()  # a read refused before it leaves went out as nobody
     try:
         check_arguments(tool, arguments)
     except ArgumentsRefused as refusal:

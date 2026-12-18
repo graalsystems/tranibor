@@ -90,6 +90,8 @@ OVER_BUDGET: Final = "over_budget"
 OWNER_GONE: Final = "owner_gone"
 #: A version named to run (by hand, or the one a schedule is set on) that no make wrote (ADR 0334 §6).
 NOT_A_RECIPE: Final = "revision_not_a_recipe"
+#: A run named to run again after that is not one of the artifact's (S102-08).
+NOT_A_RUN: Final = "not_a_run"
 STOPS: Final = frozenset(
     {
         NO_RECIPE,
@@ -250,6 +252,13 @@ async def _start(
     )
 
 
+async def _is_a_run(session: AsyncSession, principal: Principal, artifact_id: str, item_id: str) -> bool:
+    """Whether `item_id` is one of the runs of the artifact `principal` owns (`automations.runs_of`)."""
+    from . import automations  # `automations` reads this module's schedules
+
+    return any(item.id == item_id for item in await automations.runs_of(session, principal, artifact_id))
+
+
 def _stamp(moment: datetime) -> str:
     return moment.strftime("%Y%m%dT%H%MZ")
 
@@ -263,15 +272,24 @@ async def make_again(
     artifact_id: str,
     *,
     version: int | None = None,
+    after: str | None = None,
     now: datetime | None = None,
 ) -> WorkItem:
     """The owner's gesture: the artifact's recipe runs again on its inputs as they are now, and makes its next
     version. Their session only (403 `decision_requires_session` for a token); 404 for anyone else. With
     `version`, the recipe of that revision runs (ADR 0334 §6): what it makes is the newest version, so an
-    earlier revision is made current again."""
+    earlier revision is made current again. With `after`, it is run again from the page of one of its runs
+    (S102-08): that run is kept beside it (422 `not_a_run` for a work item that is not one of its runs)."""
     require_person_session(principal, "making an artifact again")
     now = now or utcnow()
     ready = await prepared(session, principal, artifact_id, version=version)
+    if after is not None and not await _is_a_run(session, principal, ready.artifact_id, after):
+        raise ApiError(
+            422,
+            "Unprocessable",
+            "`after` names a run of this artifact's recipe, from its page",
+            extra={"code": NOT_A_RUN},
+        )
     declared = await _declared(session, principal, ready)
     item, _ = await _start(
         session,
@@ -282,6 +300,7 @@ async def make_again(
             output=ready.recipe.output,
             by=make_jobs.BY_HAND,
             version=ready.version,
+            after=after,
         ),
         key_suffix=f"again-{ready.artifact_id[:8]}-{_stamp(now)}-{utcnow().strftime('%S%f')}",
         trigger=ON_DEMAND,
@@ -438,6 +457,9 @@ async def _say_stopped(session: AsyncSession, found: ArtifactSchedule, reason: s
             f"The schedule that made {held[1]} again stopped: {reason}. Set it again once that is settled."
         )
         record.messages = [*(record.messages or []), {"role": "assistant", "content": notice}]
+    from .automations import tell_stopped  # `automations` reads this module's schedules
+
+    await tell_stopped(session, found)  # its owner is told in person too (S102-08, ADR 0334 §9)
 
 
 async def stop_for(session: AsyncSession, item: WorkItem, reason: str) -> bool:
@@ -555,6 +577,7 @@ async def run_due(session: AsyncSession, now: datetime | None = None) -> dict[st
 __all__ = [
     "MIN_GAP",
     "NOT_A_RECIPE",
+    "NOT_A_RUN",
     "STOPS",
     "Prepared",
     "code_of",
