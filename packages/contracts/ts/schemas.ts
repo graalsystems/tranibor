@@ -3271,6 +3271,15 @@ export type WorkflowA2a = {
   input_modes?: Array<string>;
 };
 
+export type WorkflowParallelGroup = {
+  /** the state the steps leave together */
+  from: WorkflowIdentifier;
+  /** the `id` of each transition started at once, each from `from` to `join`, carried by an agent or a job; the first that does not pass, in this order, says where the work item goes */
+  steps: Array<WorkflowIdentifier>;
+  /** the state the work item moves to once every step passed */
+  join: WorkflowIdentifier;
+};
+
 export type WorkflowSpawn = {
   /** the children's workflow, in the same project */
   workflow: string;
@@ -3390,6 +3399,8 @@ export type Workflow = {
   a2a?: WorkflowA2a;
   /** Where the workflow starts. Optional: the parser writes the first declared state there (§1.4). The field exists because the order of an object's keys does not survive jsonb storage, and a workflow that believes it starts at its terminal state closes the work item without doing anything. */
   initial?: string;
+  /** Steps that start together from one state and meet in another (ADR 0330): each group names the state they leave, their transitions by `id`, and the state they meet in. Each step keeps its own actor, outputs, guarantees and retries; the work item moves to `join` once every step passed. Absent: one step at a time, as before. */
+  parallel?: Array<WorkflowParallelGroup>;
 };
 
 export type ChoregosContract =

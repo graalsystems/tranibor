@@ -552,6 +552,9 @@ def _state_references(root: MappingNode, name: str) -> list[ScalarNode]:
         _value_of(agents, field_name) for field_name in ("on_question", "on_budget_exceeded", "on_timeout")
     ]
     candidates.append(_value_of(_value_of(defaults, "needs_human"), "on_abandon"))
+    groups = _value_of(root, "parallel")  # steps that start together (ADR 0330)
+    for group in groups.value if isinstance(groups, SequenceNode) else []:
+        candidates += [_value_of(group, field_name) for field_name in ("from", "join")]
     return [n for n in candidates if isinstance(n, ScalarNode) and n.value == name]
 
 

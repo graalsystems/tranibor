@@ -60,6 +60,7 @@ from ..gates import (
 from .dates import field_of
 from .groups import placeholder_error
 from .legacy import legacy_outputs
+from .parallel import check_parallel
 from .publications import check_publications
 from .yamlsource import json_pointer, locate
 
@@ -162,6 +163,7 @@ def validate_workflow(wf: Workflow, source: Any = None, *, stored: bool = False)
     _check_output_types(wf, report, source)
     _check_artifact_declarations(wf, report, source)
     check_publications(wf, report, source)
+    check_parallel(wf, report, source)
     _check_unenforced_review(wf, report, source)
     _check_merge_holds_a_diff_guarantee(wf, report, source)
     _check_scope_readings(wf, report, source)

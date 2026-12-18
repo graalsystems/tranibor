@@ -723,6 +723,28 @@ class ArtifactSpec(Strict):
     better: Literal["higher", "lower"] | None = None
 
 
+class ParallelGroup(Strict):
+    """Steps that start together from one state and meet in another (ADR 0330).
+
+    `steps` names transitions by `id`, each from `from` to `join`, carried by an agent or a job. They run at
+    the same time, each its own run with its own actor, outputs, guarantees and retries; the work item moves
+    to `join` once every step passed, and otherwise follows the first step, in `steps` order, that did not.
+    The validator holds the rest (`parallel.*`)."""
+
+    from_: Identifier = Field(alias="from")
+    steps: list[Identifier] = Field(min_length=2, max_length=4)
+    join: Identifier
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    @field_validator("steps")
+    @classmethod
+    def _distinct(cls, value: list[str]) -> list[str]:
+        if len(set(value)) != len(value):
+            raise ValueError("a step is named twice in `steps`")
+        return value
+
+
 class Workflow(Strict):
     """Complete definition of a workflow. Static validation lives in `tranibor_core.dsl`."""
 
@@ -750,6 +772,8 @@ class Workflow(Strict):
     #: no stage ran, and nothing anywhere reported an anomaly. The three shipped templates
     #: escaped by luck: `inbox` is the shortest there.
     initial: str | None = None
+    #: Steps that start together from one state (ADR 0330); absent: one step at a time.
+    parallel: list[ParallelGroup] | None = Field(default=None, min_length=1, max_length=20)
 
     @property
     def initial_state(self) -> str:
@@ -788,6 +812,15 @@ class Workflow(Strict):
 
     def actor_of(self, transition: Transition) -> Actor | None:
         return self.actors.get(transition.by) if transition.by else None
+
+    def parallel_group(self, transition: Transition) -> ParallelGroup | None:
+        """The group that starts `transition` together with others (ADR 0330), or `None`."""
+        if transition.id is None:
+            return None
+        return next(
+            (g for g in self.parallel or () if transition.id in g.steps and transition.from_ == g.from_),
+            None,
+        )
 
 
 # ───────────────────────────── effects: written, or deduced from names (#175) ─────────────────────────────
