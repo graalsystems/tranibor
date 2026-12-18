@@ -1231,7 +1231,7 @@ async def test_a_new_discussion_asked_for_with_ctrl_n_is_not_the_reused_one(plat
 
 
 async def test_model_rides_on_the_opening_of_the_discussion(platform: Platform) -> None:
-    """S63-92, ADR 0264: `tranibor chat --model` sets the model of the discussion it opens or reuses, on
+    """S63-92, ADR 0327: `tranibor chat --model` sets the model of the discussion it opens or reuses, on
     `POST /me/conversations`; `--model default` sends `null`, which goes back to the assistant's."""
     for typed, expected in (("platform/strong", "platform/strong"), ("default", None)):
         platform.sent_turns.clear()

@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 /**
- * The model chip (S63-92, ADR 0264) in a real browser, with the three models the fake API allows: on a phone the
+ * The model chip (S63-92, ADR 0327) in a real browser, with the three models the fake API allows: on a phone the
  * chip never pushes the Send button out of the box nor lets the page scroll sideways, the effort chip keeps its
  * words on one line, and the open menu of models lies inside the window, under the top bar, at every width (the
  * home's box sits in the middle of the page: a menu that opened upwards from it ran under the top bar). The thread

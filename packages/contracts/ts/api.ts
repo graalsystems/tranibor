@@ -2607,7 +2607,7 @@ export type ConversationSummary = {
   max_usd?: number | null;
   /** ADR 0255: the conversation's reasoning effort, over the agent version's, for this conversation only; null: the version's */
   effort?: Effort | null;
-  /** S63-92, ADR 0264: the model its person chose for this conversation; null: the agent version's */
+  /** S63-92, ADR 0327: the model its person chose for this conversation; null: the agent version's */
   model?: string | null;
   /** S63-92: the model its turns call, the chosen one or the agent version's */
   resolved_model?: string | null;
@@ -2631,7 +2631,7 @@ export type ConversationUpdate = {
   pinned?: boolean;
   /** ADR 0255: the conversation's reasoning effort, from the next turn on; null: the agent version's; left out: unchanged */
   effort?: Effort | null;
-  /** S63-92, ADR 0264: the conversation's model from the next turn on, one of `GET /me/conversations/models`; null: the agent version's; left out: unchanged */
+  /** S63-92, ADR 0327: the conversation's model from the next turn on, one of `GET /me/conversations/models`; null: the agent version's; left out: unchanged */
   model?: string | null;
 };
 
@@ -2724,7 +2724,7 @@ export type ConversationMessageCreate = {
   stream?: boolean;
   /** ADR 0255: sets the conversation's reasoning effort from this turn on; absent leaves it as it is */
   effort?: Effort | null;
-  /** S63-92, ADR 0264: sets the conversation's model from this turn on, as `PATCH` does; null: the agent version's; absent leaves it as it is */
+  /** S63-92, ADR 0327: sets the conversation's model from this turn on, as `PATCH` does; null: the agent version's; absent leaves it as it is */
   model?: string | null;
   /** S63-52: opt in to the `step`, `source` and `proposal` events of the stream. Absent: the stream carries none of them. */
   events?: Array<"steps" | "sources" | "proposals"> | null;
@@ -6386,7 +6386,7 @@ export type ConversationFile = {
   kind?: "document" | "image";
 };
 
-/** A model a discussion may be given (S63-92, ADR 0264). */
+/** A model a discussion may be given (S63-92, ADR 0327). */
 export type ConversationModel = {
   /** what `model` names on a conversation, a message or an update */
   name: string;
@@ -7241,7 +7241,7 @@ export type MyConversationOpen = {
   about?: ConversationScope | null;
   /** `latest_open`: return the latest discussion with the same focus and assistant, active in the last 24 hours. */
   reuse?: "latest_open" | null;
-  /** S63-92, ADR 0264: the discussion's model, set on the one opened or reused; null goes back to the assistant version's, on a reused one too (as PATCH does); absent leaves a reused one's choice as it is. */
+  /** S63-92, ADR 0327: the discussion's model, set on the one opened or reused; null goes back to the assistant version's, on a reused one too (as PATCH does); absent leaves a reused one's choice as it is. */
   model?: string | null;
 };
 

@@ -15,7 +15,7 @@ from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import JSON, not_, or_, select
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 from tranibor_adapters.base import CLAIM
@@ -825,9 +825,12 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
             activity.heartbeat(
                 {"run_id": run_id, "waited_s": waited, QUEUED_DETAIL: in_queue, RAN_DETAIL: left}
             )
-        await asyncio.sleep(interval)
+        # Between two polls of the executor, the run's result is looked for every second: the runner posts it
+        # before its pod ends, and a 60 s poll made a work item wait half a minute, at the median, for an
+        # outcome already written (S101-03, ADR 0328).
+        slept = await _until_a_result(run_id, interval, settings.run_result_poll_seconds)
         if status.state == "pending" and not has_run:
-            in_queue += interval
+            in_queue += slept
             if in_queue > queue_max:
                 never_admitted = StageResult(
                     status=StageStatus.FAILED,
@@ -840,7 +843,7 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
                 return await _abandon(payload["project_id"], run_id, ref, "queue_timed_out", never_admitted)
             continue
         has_run = True
-        waited += interval
+        waited += slept
     # A run that exceeds its budget must leave nothing behind: a suspended Job whose state nobody
     # reads any more stays at the head of the queue and blocks all the following ones (seen on the
     # bench of 2026-09-25, five work items frozen behind two dead runs).
@@ -848,6 +851,35 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
         status=StageStatus.FAILED, summary=f"over {timeout_minutes:g} min", reason="timeout"
     )
     return await _abandon(payload["project_id"], run_id, ref, "timed_out", over_budget)
+
+
+async def _until_a_result(run_id: str, interval: float, every: float) -> float:
+    """Sleeps until the next poll of the executor, `interval` seconds, or until the run's result is written,
+    whichever comes first; the seconds it slept.
+
+    The result is read every `every` seconds by its row alone: one indexed read, never the project's bundle
+    nor the executor, whose poll keeps its own pace (`heartbeat_seconds`). A result written is what the
+    loop's next poll returns at once; `every` at 0, or not below `interval`, sleeps the whole interval, as
+    before this read existed. JSON `null` is no result: a resumed run's result is reset to it."""
+    if every <= 0 or every >= interval:
+        await asyncio.sleep(interval)
+        return interval
+    slept = 0.0
+    while slept < interval:
+        step = min(every, interval - slept)
+        await asyncio.sleep(step)
+        slept += step
+        async with db() as session:
+            written = (
+                await session.execute(
+                    select(Run.id).where(
+                        Run.id == run_id, not_(or_(Run.result.is_(None), Run.result == JSON.NULL))
+                    )
+                )
+            ).first()
+        if written is not None:
+            return slept
+    return slept
 
 
 #: What the timeline says of a run the platform failed before its agent started (#3233): the interpreter

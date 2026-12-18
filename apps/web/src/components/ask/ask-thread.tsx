@@ -289,7 +289,7 @@ export function AskThread({
       setEffortError(cause instanceof Error ? cause.message : t("ask.turnFailed"));
     }
   }
-  // The model, as the effort (S63-92, ADR 0264): kept on the conversation, from its next turn on.
+  // The model, as the effort (S63-92, ADR 0327): kept on the conversation, from its next turn on.
   const models = useConversationModels({ conversation: id });
   const [modelError, setModelError] = useState<string | null>(null);
   async function chooseModel(model: string | null) {

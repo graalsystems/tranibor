@@ -280,7 +280,7 @@ class ConversationSummary(Dto):
     #: The conversation's reasoning effort (ADR 0255), over the agent version's, for this conversation only;
     #: null: the version's.
     effort: Effort | None = None
-    #: The model its person chose for this conversation (S63-92, ADR 0264); null: the agent version's.
+    #: The model its person chose for this conversation (S63-92, ADR 0327); null: the agent version's.
     model: str | None = None
     #: The model its turns call: the chosen one, or the agent version's as resolved when it was last set.
     resolved_model: str | None = None
@@ -307,7 +307,7 @@ class ConversationUpdate(Dto):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     pinned: bool | None = None
     effort: Effort | None = None
-    #: The model of the discussion from its next turn on (S63-92, ADR 0264), among
+    #: The model of the discussion from its next turn on (S63-92, ADR 0327), among
     #: `GET /me/conversations/models`; `null` goes back to the agent version's; left out is untouched.
     #: Refused `422 model_not_choosable` when the organisation or the rules do not allow it.
     model: str | None = Field(default=None, min_length=1, max_length=200)
@@ -409,13 +409,13 @@ class ConversationMessageCreate(Dto):
     files: list[str] | None = Field(default=None, max_length=20)
     #: Sets the conversation's reasoning effort from this turn on (ADR 0255); absent leaves it as it is.
     effort: Effort | None = None
-    #: Sets the conversation's model from this turn on (S63-92, ADR 0264), as `PATCH` does: `null` goes back
+    #: Sets the conversation's model from this turn on (S63-92, ADR 0327), as `PATCH` does: `null` goes back
     #: to the agent version's; absent leaves it as it is.
     model: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 class ConversationModel(Dto):
-    """A model a discussion may be given (S63-92, ADR 0264)."""
+    """A model a discussion may be given (S63-92, ADR 0327)."""
 
     #: What `model` names on a conversation, a message or `PATCH`.
     name: str

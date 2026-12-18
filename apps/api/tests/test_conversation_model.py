@@ -1,4 +1,4 @@
-"""A person chooses the model of a discussion among those the organisation allows (S63-92, ADR 0264).
+"""A person chooses the model of a discussion among those the organisation allows (S63-92, ADR 0327).
 
 `GET /me/conversations/models` lists what may be chosen (chat models that call tools, the catalogue and the
 rules applied) with a label, a line and what each can do; `model` on `PATCH`, a message and the opening sets
@@ -197,7 +197,7 @@ async def test_the_turn_calls_the_chosen_model_and_the_ledger_books_it(
 async def test_the_turns_effort_is_translated_for_the_chosen_model(
     client: AsyncClient, admin: str, upstream: Upstream
 ) -> None:
-    """ADR 0264 §4: the version's `max` reaches the chosen model in that model's own terms. The version's
+    """ADR 0327 §4: the version's `max` reaches the chosen model in that model's own terms. The version's
     Claude gets `high` (its highest common level); a chosen GPT-5.2 takes `xhigh`; a chosen model the gateway
     says does not reason gets no effort parameter at all, where the version's model would have had one."""
     from tranibor_core.domain import GatewayModel

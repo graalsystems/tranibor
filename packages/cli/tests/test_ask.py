@@ -487,7 +487,7 @@ def test_about_does_not_combine_with_another_way_to_choose(
 
 
 def test_model_sets_the_discussions_model_from_this_turn_on(platform: Platform, contract: Any) -> None:
-    """S63-92, ADR 0264: `--model` rides on the message; `--model default` goes back to the assistant's."""
+    """S63-92, ADR 0327: `--model` rides on the message; `--model default` goes back to the assistant's."""
     result = _run("Think hard.", "--conversation", CID, "--model", "platform/strong")
     assert result.exit_code == 0, result.output
     sent = json.loads(platform.sent.calls.last.request.content)
