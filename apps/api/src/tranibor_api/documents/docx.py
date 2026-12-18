@@ -7,9 +7,11 @@ import io
 from typing import Any
 
 from docx import Document
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 from docx.shared import Pt, RGBColor
 
-from .blocks import Block, Run
+from .blocks import Block, Run, ink_on
 from .template import open_template
 
 
@@ -94,12 +96,22 @@ def add_blocks(document: Any, blocks: list[Block]) -> None:
         elif block.kind == "quote":
             _write(document.add_paragraph(style=_styled(document, "Intense Quote")), block.runs)
         elif block.kind == "table":
-            _table(document, block)
+            # A template's table style is its design: only the plain document draws the header in the accent.
+            _table(document, block, None if template is not None else accent)
         else:
             _write(document.add_paragraph(), block.runs)
 
 
-def _table(document: Any, block: Block) -> None:
+def _shade(cell: Any, colour: str) -> None:
+    """The cell's background, as Word stores it: a `w:shd` in the cell's properties."""
+    shading = OxmlElement("w:shd")
+    shading.set(qn("w:val"), "clear")
+    shading.set(qn("w:color"), "auto")
+    shading.set(qn("w:fill"), colour)
+    cell._tc.get_or_add_tcPr().append(shading)
+
+
+def _table(document: Any, block: Block, accent: str | None) -> None:
     columns = max((len(row) for row in block.rows), default=0)
     if not columns:
         return
@@ -108,4 +120,9 @@ def _table(document: Any, block: Block) -> None:
         cells = table.add_row().cells
         for cell, runs in zip(cells, row, strict=False):
             _write(cell.paragraphs[0], runs, bold=index == 0)
+            if index == 0 and accent is not None:
+                # The header in the accent, its text in the ink that reads on it, as in the deck and workbook.
+                _shade(cell, accent)
+                for written in cell.paragraphs[0].runs:
+                    written.font.color.rgb = RGBColor.from_string(ink_on(accent))
     document.add_paragraph()

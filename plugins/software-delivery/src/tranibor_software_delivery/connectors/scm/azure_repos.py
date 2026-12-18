@@ -31,7 +31,7 @@ from urllib.parse import quote, urlsplit
 import structlog
 from tranibor_adapters.azure_devops import SHA, ZERO_SHA, segment
 from tranibor_adapters.azure_devops_events import parse_azure_devops_event
-from tranibor_adapters.errors import ConfigurationError, HeadMovedError, UpstreamError
+from tranibor_adapters.errors import ConfigurationError, HeadMovedError, MergeConflictError, UpstreamError
 from tranibor_adapters.http import RestClient
 from tranibor_contracts import InboundEvent, wire
 from tranibor_core.domain import (
@@ -573,7 +573,10 @@ class AzureReposScm:
             pr = await self.client.request("GET", self._pr(ref))
             if pr.get("status") == "completed":
                 return
-            if str(pr.get("mergeStatus") or "") in {"conflicts", "rejectedByPolicy", "failure"}:
+            if str(pr.get("mergeStatus") or "") == "conflicts":
+                target = str(pr.get("targetRefName") or "").removeprefix("refs/heads/")
+                raise MergeConflictError("azure-repos", base=target or None)
+            if str(pr.get("mergeStatus") or "") in {"rejectedByPolicy", "failure"}:
                 raise UpstreamError(
                     "azure-repos",
                     f"pull request {ref.number} was not completed: merge status {pr.get('mergeStatus')}",

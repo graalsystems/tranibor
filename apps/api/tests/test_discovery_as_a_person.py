@@ -24,6 +24,7 @@ from tranibor_adapters.fakes.identity_provider import FakeIdentityProvider
 from .agent_scopes_kit import as_user
 from .kits.discussion_offers import ADMIN
 from .kits.user_exchange import (  # noqa: F401
+    AUDIENCE,
     ORG,
     _declare,
     _sign_in_sealed,
@@ -138,3 +139,43 @@ async def test_a_person_discovery_still_closes_a_drift_and_still_borns_a_new_too
     assert after["stock"].policy == "forbidden", "a drifted tool is closed"
     assert after["nouveau"].policy == "forbidden", "a new tool is born closed"
     assert {"suivi_commande", "commander_poste"} <= set(after), "the unlisted ones stay"
+
+
+async def test_remove_unlisted_makes_a_person_discovery_delete_what_the_server_stopped_listing(
+    client: AsyncClient, org: str, project: dict[str, Any], source: Any, idp: FakeIdentityProvider
+) -> None:
+    """ADR 0288 §4: the administrator says the listing is the server's whole list, and what it lacks goes."""
+    await _person_only(client, source, project)
+    source.tools = [t for t in source.tools if t["name"] == "suivi_commande"]  # gone from the server
+
+    kept = await client.post(f"{ORG}/connectors/{NAME}/discover")
+    assert kept.status_code == 200 and kept.json()["removed"] == [], "without the flag, nothing goes"
+    assert set(await _operations()) == {"suivi_commande", "commander_poste", "stock"}
+
+    answer = await client.post(f"{ORG}/connectors/{NAME}/discover", params={"remove_unlisted": "true"})
+    assert answer.status_code == 200, answer.text
+    assert sorted(answer.json()["removed"]) == ["commander_poste", "stock"]
+    assert set(await _operations()) == {"suivi_commande"}
+    listed = await client.get(f"/api/v1/projects/{project['id']}/operations")
+    assert not [o for o in listed.json()["items"] if o["operation"] == "stock"], "its tightening went with it"
+    asked = [d for d in await _audits() if d.get("removed_on_request")]
+    assert len(asked) == 1 and sorted(asked[0]["removed"]) == ["commander_poste", "stock"]
+
+
+async def test_remove_unlisted_is_refused_on_a_server_that_lists_per_person(
+    client: AsyncClient, org: str, source: Any, idp: FakeIdentityProvider
+) -> None:
+    """One person's listing of a server that lists per person is not the server's list (ADR 0285)."""
+    await _person_only(client, source)
+    declared = await client.patch(
+        f"{ORG}/connectors/{NAME}",
+        json={"config": {"url": "https://fournisseur.test/mcp", "identity_modes": ["user_exchange"],
+                         "token_exchange": {"audience": AUDIENCE}, "lists_per_person": True}},
+    )  # fmt: skip
+    assert declared.is_success, declared.text
+    source.listed_for = lambda _bearer: {"suivi_commande"}
+
+    answer = await client.post(f"{ORG}/connectors/{NAME}/discover", params={"remove_unlisted": "true"})
+    assert answer.status_code == 422, answer.text
+    assert "per person" in answer.text
+    assert set(await _operations()) == {"suivi_commande", "commander_poste", "stock"}

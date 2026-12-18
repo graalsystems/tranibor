@@ -16,7 +16,7 @@ from __future__ import annotations
 from functools import partial
 from typing import Any
 
-from tranibor_adapters import register
+from tranibor_adapters import AdapterSet, register
 from tranibor_adapters.errors import ConfigurationError
 from tranibor_adapters.memory.lexical import LexicalMemory, MemoryModels
 
@@ -90,3 +90,16 @@ def attach_lexical_memory() -> None:
     """
     register("memory", "lexical")(_lexical_memory)
     register("memory", "pgvector")(_lexical_memory)
+
+
+def attach_dependencies(adapters: AdapterSet, project_id: str) -> None:
+    """The project's internal tracker records a `blocks` link in the platform's database (ADR 0308 §1): its
+    `link` reaches `work_item_dependencies` through the one writer of the table. An external tracker keeps its
+    own links, and a fake keeps them in memory. Imported here, not at the top: the service imports the
+    schemas, which this module's importers do not need."""
+    from tranibor_adapters.tracker.internal import InternalTracker
+
+    from .services.work_item_dependencies import TrackerDependencies
+
+    if isinstance(adapters.tracker, InternalTracker):
+        adapters.tracker.dependencies = TrackerDependencies(project_id)
