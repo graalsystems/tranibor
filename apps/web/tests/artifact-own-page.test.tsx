@@ -203,10 +203,10 @@ describe("an artifact's own page, for its owner", () => {
   });
 });
 
-/** What a task subscription writes (ADR 0334): shared, its readers on version 1, version 2 written since. */
+/** What a task subscription writes (ADR 0335): shared, its readers on version 1, version 2 written since. */
 const WRITTEN_BY_A_TASK = { ...OWNED, origin: "task:s1", origin_exists: false, shared: true, published_version: 1, published_at: "2026-12-10T09:30:00Z" };
 
-describe("an artifact a task writes, for its owner (S103-03, ADR 0334)", () => {
+describe("an artifact a task writes, for its owner (S103-03, ADR 0335)", () => {
   beforeEach(() => {
     mocks.artifact.mockResolvedValue(WRITTEN_BY_A_TASK);
     mocks.artifactGrants.mockResolvedValue({ sharing: "all", published_version: 1, published_at: "2026-12-10T09:30:00Z", grants: [{ id: "g1", subject_type: "group", subject: "engine-architecture-engineering", label: "engine-architecture-engineering", role: "viewer", created_at: "2026-12-10T09:30:00Z" }] });

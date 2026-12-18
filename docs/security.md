@@ -449,7 +449,7 @@ workflow publishes after it too: a head has one published version.
 
 ### What a task writes, at one address
 
-A task subscription keeps its delivered output in **one artifact its subscriber owns** (ADR 0334): each run that
+A task subscription keeps its delivered output in **one artifact its subscriber owns** (ADR 0335): each run that
 ends in success copies its output there as the next version, while the run's own work item keeps its artifact. It is
 an artifact of theirs like any other, under everything above, and the copies of ticket outputs' rules for what a
 version was made from.

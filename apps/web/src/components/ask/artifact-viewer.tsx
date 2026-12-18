@@ -259,7 +259,7 @@ export function ArtifactViewer({
   );
 }
 
-/** Whether a task subscription writes the artifact (ADR 0334): its `origin` is `task:<subscription>`. */
+/** Whether a task subscription writes the artifact (ADR 0335): its `origin` is `task:<subscription>`. */
 export function isWrittenByATask(head: Pick<ArtifactHead, "origin"> | undefined): boolean {
   return head?.origin?.startsWith("task:") === true;
 }
@@ -278,7 +278,7 @@ function KeepToggle({ id, latest, head }: { id: string; latest: number; head: Ar
   // Others read it: the server keeps it for them and refuses to stop (409 `shared`), so the gesture is not offered.
   // A copy of a ticket's output belongs to no discussion: it is kept until its owner erases it (409 `from_a_work_item`).
   const copied = kept && head?.source != null;
-  // Nor does what a task writes (ADR 0334): kept until its owner erases it (409 `from_a_task`).
+  // Nor does what a task writes (ADR 0335): kept until its owner erases it (409 `from_a_task`).
   const tasks = kept && isWrittenByATask(head);
   const held = kept && (head?.shared === true || copied || tasks);
   const change = useMutation({
@@ -349,7 +349,7 @@ function ShareGesture({ id, name, version, head }: { id: string; name: string; v
   const ticket = head?.source ? copiedOutputOf(head.source) : undefined;
   // What is shared already stays reachable: its owner may still remove who reads it.
   const off = !shared && organisation?.artifacts_sharing === "off";
-  // Its readers read an earlier version than the latest, which is in view (a task wrote it, ADR 0334): one click
+  // Its readers read an earlier version than the latest, which is in view (a task wrote it, ADR 0335): one click
   // publishes it. A restricted one opens the dialog, which asks the confirmation that names it (ADR 0295 §10).
   const latest = head?.version ?? null;
   const behind = shared && !ticket && published !== null && latest !== null && version === latest && published < latest;

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A task's output keeps one address (S103-01, ADR 0334): each run that ends in success writes its version
+"""A task's output keeps one address (S103-01, ADR 0335): each run that ends in success writes its version
 to its subscription's head.
 
 A run of a task is a work item of its own in the subscriber's personal space (ADR 0137), whose outputs are
@@ -70,7 +70,7 @@ def _task_of(item: WorkItem) -> dict[str, Any] | None:
 
 
 def kept_on_the_head(task: dict[str, Any], name: str) -> bool:
-    """Whether the task writes this output to its subscription's head (ADR 0334 point 1): one its
+    """Whether the task writes this output to its subscription's head (ADR 0335 point 1): one its
     `deliver_outputs` names, else its report. A make's outputs are its discussion's (ADR 0309)."""
     if task.get("task") == make_jobs.TASK:
         return False
@@ -90,7 +90,7 @@ def _latest(rows: Iterable[ArtifactRecord]) -> list[ArtifactRecord]:
 
 
 async def _does_not_hold(session: AsyncSession, task: dict[str, Any], item: WorkItem) -> str | None:
-    """Why the run's subscription writes no more (ADR 0334 point 5), or `None`: it is gone, or no longer the
+    """Why the run's subscription writes no more (ADR 0335 point 5), or `None`: it is gone, or no longer the
     space's owner's, or its task runs under a delegation that does not hold now."""
     sub = await session.get(TaskSubscription, str(task["subscription_id"]))
     project = await session.get(Project, item.project_id)
@@ -205,7 +205,7 @@ async def _write_run(
 async def _tell_the_owner(
     session: AsyncSession, written: person_artifacts.TaskWritten, owner_user_id: str
 ) -> None:
-    """A new version of a head others read: its owner is told once that it waits for them (S103-02, ADR 0334
+    """A new version of a head others read: its owner is told once that it waits for them (S103-02, ADR 0335
     point 4), in the transaction that wrote it. Nothing for a head nobody reads, for a content that did not
     change, nor for the version already published."""
     head, version = written.head, written.revision.version

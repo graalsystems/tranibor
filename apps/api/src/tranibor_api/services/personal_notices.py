@@ -9,7 +9,7 @@
   gets `WITHHELD` as its line. `shared_artifact_of` is the same for an artifact shared with the person
   (`artifact_shared`, ADR 0295 §11): its line is a fixed sentence, never the artifact's title or content.
   `version_ready_of` tells an artifact's owner that a later version waits for them to publish it
-  (`artifact_version_ready`, ADR 0334): its line names the task's output and two version numbers.
+  (`artifact_version_ready`, ADR 0335): its line names the task's output and two version numbers.
 - **`deliver_due`** is the API loop's: it claims the rows due (`FOR UPDATE SKIP LOCKED`), closes `moot` the
   ones whose thing no longer waits for the person, and tries the person's channels in their order. A channel
   answers `sent`, `not_reachable` (the next channel at once) or fails (retried with a growing delay, five
@@ -74,7 +74,7 @@ ARTIFACT_SHARED: Final = "artifact_shared"
 #: A start asked while a work item was blocked will not happen by itself: one of its blockers ended without
 #: being done (S96-03, ADR 0308 §2). Its reference is the waiting work item's id and the blocker's.
 DEPENDENCY_ABANDONED: Final = "dependency_abandoned"
-#: A later version of an artifact its owner shares waits for them to publish it (S103-02, ADR 0334 point 4):
+#: A later version of an artifact its owner shares waits for them to publish it (S103-02, ADR 0335 point 4):
 #: its reference is the artifact's id and that version, so each version tells its owner once.
 ARTIFACT_VERSION_READY: Final = "artifact_version_ready"
 SEVERAL: Final = "several"
@@ -149,7 +149,7 @@ def shared_artifact_of(*, artifact_id: str, url: str) -> dict[str, Any]:
 def version_ready_of(
     *, artifact_id: str, url: str, name: str, version: int, published: int
 ) -> dict[str, Any]:
-    """The words of an `artifact_version_ready` notice (ADR 0334 point 4), told to the artifact's OWNER: the
+    """The words of an `artifact_version_ready` notice (ADR 0335 point 4), told to the artifact's OWNER: the
     closed title, a line that names the output and two version numbers, and a link to the artifact's page,
     where one button publishes that version. `name` is the task's and the output's, identifiers of a plugin's
     manifest: never the artifact's content. `refs` holds the artifact's id and the version, which the delivery
@@ -543,7 +543,7 @@ async def _still_reads(session: AsyncSession, notice: PersonalNotice, user: User
 async def _still_behind(
     session: AsyncSession, notice: PersonalNotice, user: User, refs: dict[str, Any]
 ) -> bool:
-    """Whether the version the notice tells of still waits for its owner to publish it (ADR 0334 point 4): the
+    """Whether the version the notice tells of still waits for its owner to publish it (ADR 0335 point 4): the
     artifact is theirs, shared, its latest version, and not the published one. Erased, unshared, published, or
     followed by a newer version (which has its notice), and the owner is not told."""
     from ..knowledge.on_behalf import principal_in_org

@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 from sqlalchemy import select
 from tranibor_contracts import StageInput, StageResult
-from tranibor_testkit.interpreter import start
+from tranibor_testkit.interpreter import query_status, start
 from tranibor_testkit.workflows import CORE_SIMPLE, use_workflow
 
 from .conftest import Fixture, refine_result
@@ -110,7 +110,10 @@ async def _run_workflow(
     async with worker_factory():
         handle = await start(temporal_env, setup)
         await settle(handle)
-        reached = (await _ticket(setup)).state
+        # The workflow's own state, as `_wait_state` read it: the work item's row follows it a moment later.
+        status = await query_status(handle)
+        assert status is not None, "the workflow answers its status query"
+        reached = str(status["state"])
         await handle.signal("control", {"action": "stop"})
         await handle.result()
     return reached
