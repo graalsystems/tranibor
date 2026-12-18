@@ -63,6 +63,9 @@ export type Step = {
   /** What the card says of who acts and how (S91-16, D8): the resolved model and its provider, the effort
    *  an agent step runs at, a person's group and delay, what a decision answers. Null where not known. */
   facts: StepFacts;
+  /** The steps its state starts together with this one (a `parallel:` group, ADR 0330): their runs and moves
+   *  are this box's too. Absent for a step alone. */
+  together?: string[];
 };
 
 export type StepFacts = {
@@ -247,6 +250,36 @@ function stepOf(
   };
 }
 
+/** A step of a `parallel:` group (ADR 0330) is one box with its siblings: one label for all, their runs counted. */
+function withTogether(
+  step: Step,
+  edge: GraphEdge,
+  edges: GraphEdge[],
+  process: Map<string, ProcessStep>,
+  name: (e: string) => string,
+  lane: string | undefined,
+  t: Translate,
+): Step {
+  if (!edge.parallel) return step;
+  const siblings = edges.filter(
+    (a) =>
+      isNominal(a) &&
+      a.parallel &&
+      a.from === edge.from &&
+      a.to === edge.to &&
+      a.id !== edge.id,
+  );
+  if (siblings.length === 0) return step;
+  const labels = siblings.map(
+    (a) => stepOf(a, edges, process, name, true, lane, t).label,
+  );
+  return {
+    ...step,
+    label: [step.label, ...labels].join(" + "),
+    together: siblings.map((a) => a.id ?? `${a.from}->${a.to}`),
+  };
+}
+
 function factsOf(step: ProcessStep | undefined): StepFacts {
   const extra = (step ?? {}) as ProcessStep & {
     resolved_model?: string | null;
@@ -300,12 +333,20 @@ export function buildModel(
     );
     if (edge)
       steps.push(
-        stepOf(
+        withTogether(
+          stepOf(
+            edge,
+            edges,
+            process,
+            name,
+            true,
+            byState.get(edge.from)?.lane,
+            t,
+          ),
           edge,
           edges,
           process,
           name,
-          true,
           byState.get(edge.from)?.lane,
           t,
         ),
@@ -523,14 +564,15 @@ export function atInstant(
 
   const steps = new Map<string, StepState>();
   for (const step of model.byId.values()) {
+    const ids = new Set([step.id, ...(step.together ?? [])]);
     const attempts = journey.steps.filter(
-      (s) => s.transition_id === step.id && ms(s.started_at) <= t,
+      (s) => ids.has(s.transition_id ?? "") && ms(s.started_at) <= t,
     );
     const passes = moves.filter(
-      (m) => m.transition_id === step.id && m.kind === "nominal",
+      (m) => ids.has(m.transition_id ?? "") && m.kind === "nominal",
     );
     const sentBack = moves.filter(
-      (m) => m.transition_id === step.id && SENT_BACK.has(m.kind),
+      (m) => ids.has(m.transition_id ?? "") && SENT_BACK.has(m.kind),
     );
     const lastPass = passes.length ? ms(passes.at(-1)!.at) : -Infinity;
     const lastSentBack = sentBack.length ? ms(sentBack.at(-1)!.at) : -Infinity;

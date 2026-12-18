@@ -97,3 +97,23 @@ describe("the flat map, rendered (S21-07)", () => {
     expect(target.style.outline).toContain("var(--tranibor-focus)");
   });
 });
+
+describe("two steps of one state run together (S101-05, ADR 0330)", () => {
+  const twin = (parallel: boolean) => ({
+    ...graph,
+    edges: [
+      ...graph.edges.map((e) => (e.id === "t-dev" ? { ...e, parallel } : e)),
+      { id: "t-dev-security", from: "dev", to: "done", kind: "nominal", actor: "security", gates: [], parallel },
+    ],
+  });
+
+  it("the second step says it runs at the same time, not that it is another way", () => {
+    render(<WorkflowMap graph={twin(true)} process={process} initial="inbox" actors={actors} onSelect={vi.fn()} />);
+    expect(screen.getByTestId("transition-t-dev-security")).toHaveTextContent("At the same time → Done (by security)");
+  });
+
+  it("a second step that is not in a group stays another way", () => {
+    render(<WorkflowMap graph={twin(false)} process={process} initial="inbox" actors={actors} onSelect={vi.fn()} />);
+    expect(screen.getByTestId("transition-t-dev-security")).toHaveTextContent("Also → Done");
+  });
+});

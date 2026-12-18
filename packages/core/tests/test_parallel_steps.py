@@ -169,3 +169,12 @@ def test_renaming_a_state_renames_it_in_the_group() -> None:
     joined = edit(_document(), [{"op": "rename_state", "from": "secured", "to": "reviewed"}]).yaml
     workflow, _ = parse_workflow(joined)
     assert workflow.parallel is not None and workflow.parallel[0].join == "reviewed"
+
+
+def test_the_graph_marks_the_steps_that_run_together() -> None:
+    from tranibor_core.dsl import to_graph
+
+    nominal = {e["id"]: e for e in to_graph(_workflow())["edges"] if e["kind"] == "nominal"}
+    assert nominal["t-review"]["parallel"] is True
+    assert nominal["t-security-review"]["parallel"] is True
+    assert "parallel" not in nominal["t-address"]

@@ -84,6 +84,8 @@ def to_graph(wf: Workflow) -> dict[str, Any]:
             "gates": t.gate_names(),
             "via": t.via,
             "timeout_hours": t.timeout_hours,
+            # A step its state starts together with others (ADR 0330): the map draws them side by side.
+            **({"parallel": True} if wf.parallel_group(t) is not None else {}),
         }
         sources = agent_states if t.from_ == AGENT_WILDCARD else [t.from_]
         wildcard = t.from_ == AGENT_WILDCARD

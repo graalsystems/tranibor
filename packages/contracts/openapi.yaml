@@ -14717,6 +14717,7 @@ components:
               gates: { type: array, items: { type: string } }
               via: { type: [string, "null"] }
               timeout_hours: { type: [integer, "null"] }
+              parallel: { type: boolean, description: "True on a step its state starts together with the other steps of its `parallel:` group (ADR 0330); absent otherwise." }
         artifacts:
           type: array
           description: "The artifact flow (S39-13), one entry per document the workflow produces or reads."

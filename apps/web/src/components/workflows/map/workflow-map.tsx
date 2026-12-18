@@ -258,7 +258,12 @@ export function WorkflowMap({
                 className="border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] hover:border-line-strong pointer-coarse:min-h-11"
                 onClick={() => a.id && onSelect?.("edge", a.id)}
               >
-                {t("workflow.mapView.also", { state: name(a.to) })}
+                {t(
+                  a.parallel && main?.parallel
+                    ? "workflow.mapView.together"
+                    : "workflow.mapView.also",
+                  { state: name(a.to) },
+                )}
                 {a.actor
                   ? t("workflow.mapView.byActor", { actor: a.actor })
                   : ""}

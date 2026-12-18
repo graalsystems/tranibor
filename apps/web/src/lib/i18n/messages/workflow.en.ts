@@ -789,6 +789,7 @@ export const workflow = {
   "workflow.mapView.timesOut": "Times out after {hours} h",
   "workflow.mapView.ifRejected": "If rejected → {state}",
   "workflow.mapView.also": "Also → {state}",
+  "workflow.mapView.together": "At the same time → {state}",
   "workflow.mapView.byActor": " (by {actor})",
   "workflow.mapView.reachedFrom": "Reached from {from}",
   "workflow.mapView.byTrain": "by the release train",

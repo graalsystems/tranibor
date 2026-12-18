@@ -107,6 +107,8 @@ interface Slot {
   lane: string;
   lane_display: string | null;
   run: Run | null;
+  /** The card's other runs in flight (two steps run together, ADR 0330): the card shows one at a time. */
+  others: Run[];
   /** A failure the stream reported, kept until a run starts, a decision is taken or the card moves. */
   stream_failure: { reason: string; summary: string } | null;
   item_failure: { reason: string; summary: string } | null;
@@ -206,6 +208,7 @@ export function initialState(
       lane: item.state,
       lane_display: item.state_display ?? null,
       run: runOfItem(item),
+      others: [],
       stream_failure: null,
       item_failure: itemFailureOf(item),
       waiting: waitingOf(item),
@@ -276,6 +279,7 @@ export function applyItems(
         lane: item.state,
         lane_display: item.state_display ?? null,
         run: snapshotRun,
+        others: [],
         stream_failure: null,
         item_failure: itemFailureOf(item),
         waiting,
@@ -291,11 +295,14 @@ export function applyItems(
       waiting,
       item_failure: itemFailureOf(item),
     };
-    if (snapshotRun && slot.run?.run_id !== snapshotRun.run_id) {
+    if (slot.others.some((r) => r.run_id === snapshotRun?.run_id)) {
+      // Another run of the card, already known in flight: the card keeps the one it shows.
+    } else if (snapshotRun && slot.run?.run_id !== snapshotRun.run_id) {
       slot.run = snapshotRun;
       slot.stream_failure = null;
     } else if (slot.run && ended === slot.run.run_id) {
-      slot.run = null;
+      slot.run = slot.others.at(-1) ?? null;
+      slot.others = slot.others.slice(0, -1);
     }
     if (before.waiting && !waiting && !item.paused) {
       slot.stream_failure = null;
@@ -328,6 +335,7 @@ export function applyItems(
         edge: edgeBetween(state.graph, before.lane, item.state),
       };
       slot.stream_failure = null;
+      slot.others = []; // the runs of the state it left are over
       moved.push(slot);
       continue;
     }
@@ -365,8 +373,26 @@ export function applyEvent(
   const stage = entry.stage_role ?? null;
   if (IN_FLIGHT.has(entry.status) && event === "activity.upsert") {
     next.seen.set(entry.id, entry.status);
+    const known = slot.others.find((r) => r.run_id === entry.id);
+    if (known) {
+      // Another run of the card, already known (ADR 0330): its spend ticks, the card shows the same.
+      next.slots[index] = {
+        ...slot,
+        others: slot.others.map((r) =>
+          r === known && entry.spend
+            ? { ...r, cost_usd: entry.spend.cost_usd }
+            : r,
+        ),
+      };
+      return next;
+    }
     next.slots[index] = {
       ...slot,
+      // A second run starts while one runs: the card shows the newest and keeps the other.
+      others:
+        slot.run && slot.run.run_id !== entry.id
+          ? [...slot.others, slot.run]
+          : slot.others,
       run: {
         run_id: entry.id,
         stage: stage ?? slot.run?.stage ?? "run",
@@ -397,10 +423,16 @@ export function applyEvent(
   next.seen.set(entry.id, entry.status);
   const at = entry.ended_at ?? entry.started_at;
   const failed = FAILED.has(entry.status);
-  const run = slot.run && slot.run.run_id === entry.id ? null : slot.run;
+  // The run shown ended: the card shows its other run still in flight, if it has one.
+  const shownEnded = slot.run !== null && slot.run.run_id === entry.id;
+  const run = shownEnded ? (slot.others.at(-1) ?? null) : slot.run;
+  const others = shownEnded
+    ? slot.others.slice(0, -1)
+    : slot.others.filter((r) => r.run_id !== entry.id);
   next.slots[index] = {
     ...slot,
     run,
+    others,
     stream_failure: failed
       ? {
           reason: entry.failure?.reason ?? entry.status,

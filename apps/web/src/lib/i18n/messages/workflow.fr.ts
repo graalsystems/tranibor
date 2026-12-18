@@ -816,6 +816,7 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.mapView.timesOut": "Expire après {hours} h", // lang: fr-ok
   "workflow.mapView.ifRejected": "Si refusé → {state}", // lang: fr-ok
   "workflow.mapView.also": "Aussi → {state}", // lang: fr-ok
+  "workflow.mapView.together": "En même temps → {state}", // lang: fr-ok
   "workflow.mapView.byActor": " (par {actor})", // lang: fr-ok
   "workflow.mapView.reachedFrom": "Atteint depuis {from}", // lang: fr-ok
   "workflow.mapView.byTrain": "par le train de livraison", // lang: fr-ok
