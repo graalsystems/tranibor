@@ -24,7 +24,9 @@
   --g-background: var(--g-surface-1);
   --tranibor-surface: var(--g-surface-1);
   background-color: var(--g-surface-1);
-  box-shadow: var(--tranibor-shadow-raised);
+  /* A raised card that also carries the design system's `.card-offset` (the sign-in card) shows its offset
+     shadow too: this unlayered rule would otherwise hide the layered one (`styles/surfaces.css`). */
+  box-shadow: var(--card-offset-shadow, 0 0 transparent), var(--tranibor-shadow-raised);
 }
 .sidebar-surface {
   --g-background: var(--g-sidebar);

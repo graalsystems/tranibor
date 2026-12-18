@@ -388,7 +388,7 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
                 **{"from": plan.from_state},
                 to=plan.to_state,
                 outputs=plan.outputs or [],
-                inputs=plan.inputs or [],
+                inputs=held_inputs(plan.inputs or [], item.documents or {}),
                 output_types=plan.output_types or {},
                 artifact_displays=await declared_artifact_displays(session, item, plan.outputs or []),
             ),
@@ -776,3 +776,15 @@ async def _plan_agent(session: Any, bundle: Any, plan: StagePlan) -> Any:
         agent_source=resolved.source,
     )
     return resolved
+
+
+def held_inputs(declared: list[str], documents: dict[str, Any]) -> list[str]:
+    """The step's declared inputs as its runner reads them. `merge_conflict` is listed only while the work
+    item holds one (ADR 0315): the runner merges the base branch into the work branch for a step whose
+    inputs name it, so a step that declares it merges only when a merge was refused on a conflict, not on
+    every pass (a fix of the CI that has nothing to do with the base branch)."""
+    from tranibor_core.dsl.flow import MERGE_CONFLICT_DOCUMENT
+
+    return [
+        name for name in declared if name != MERGE_CONFLICT_DOCUMENT or documents.get(MERGE_CONFLICT_DOCUMENT)
+    ]

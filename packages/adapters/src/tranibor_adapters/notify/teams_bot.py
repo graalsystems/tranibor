@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Microsoft Teams, one person at a time: a message from the organisation's own bot (ADR 0246 §4).
+"""Microsoft Teams from the organisation's own bot: one person (ADR 0246 §4), or a channel (ADR 0310).
 
-`notify/teams.py` posts to a channel through a webhook; a personal notice needs a person. The organisation's
-bot (an Azure Bot over a single-tenant Entra application) opens the 1:1 conversation with a person of its
-directory, named by their Entra object id, and posts one Adaptive Card there. `channel` is that object id.
+The organisation's bot (an Azure Bot over a single-tenant Entra application) opens a conversation and posts
+one Adaptive Card there. The address says where: a person of its directory, named by their Entra object id,
+gets a 1:1 conversation; a channel, named by its conversation id (`19:…@thread.tacv2`), gets a new post. A
+project names a channel by pasting its link (`channel_of_link`), so nobody types an id.
 
-The bot reaches a person only once it is installed for them in Teams, which a Teams administrator does.
-Teams answers 403 until then: `TeamsBotNotInstalledError`, which a caller reads as "not reachable", not as an
-outage. The client secret goes to the token endpoint only and the token to Teams only; neither is in an error.
+The bot reaches a person only once it is installed for them, and a channel only once it is installed in the
+channel's team, both a Teams gesture. Teams answers 403 (a channel: or 404) until then:
+`TeamsBotNotInstalledError`, which a caller reads as "not reachable", not as an outage. The client secret goes
+to the token endpoint only and the token to Teams only; neither is in an error.
 """
 
 from __future__ import annotations
@@ -15,7 +17,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from typing import Any, Final
-from urllib.parse import quote
+from urllib.parse import quote, unquote, urlsplit
 
 import httpx
 from tranibor_core.domain import Message
@@ -34,10 +36,56 @@ SCOPE: Final = "https://api.botframework.com/.default"
 EGRESS: Final = (("login.microsoftonline.com", 443), ("smba.trafficmanager.net", 443))
 _GUID: Final = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
 _CODE: Final = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
+#: A channel's conversation id: `19:<id>@thread.tacv2` (and `thread.skype` for the oldest teams).
+_CHANNEL_ID: Final = r"19:[A-Za-z0-9_.\-]{1,200}@thread\.(?:tacv2|skype)"
+CHANNEL_ID: Final = re.compile(rf"^{_CHANNEL_ID}$")
+#: The hosts a "Get link to channel" names, the classic one and the new one.
+_LINK_HOSTS: Final = ("teams.microsoft.com", "teams.cloud.microsoft")
+#: A destination's target: the channel's link, or its id. The schema already refuses what names no channel,
+#: so the address a saved target says is never empty.
+CHANNEL_TARGET: Final = {
+    "type": "object",
+    "properties": {
+        "channel": {
+            "type": "string",
+            "title": "Channel",
+            "x-help": "the channel's link (… › Get link to channel), or its id 19:…@thread.tacv2",
+            "pattern": (
+                r"^(https://(?:teams\.microsoft\.com|teams\.cloud\.microsoft)/l/channel/19(?:%3[aA]|:)[^/\s]+/"
+                rf"\S*|{_CHANNEL_ID})$"
+            ),
+            "maxLength": 2048,
+        }
+    },
+    "required": ["channel"],
+    "additionalProperties": False,
+}
 
 
 class TeamsBotNotInstalledError(NotReachableError):
-    """Teams refuses the bot this person: it is not installed for them, or they blocked it."""
+    """Teams refuses the bot this person or this channel: it is not installed for them, or in the channel's
+    team, or they blocked it."""
+
+
+def channel_of_link(text: str) -> str | None:
+    """The conversation id a channel's link or id names; `None` when it names no channel."""
+    text = text.strip()
+    if CHANNEL_ID.match(text):
+        return text
+    try:
+        parts = urlsplit(text)
+    except ValueError:
+        return None
+    segments = parts.path.split("/")
+    if parts.scheme != "https" or parts.hostname not in _LINK_HOSTS or segments[1:3] != ["l", "channel"]:
+        return None
+    candidate = unquote(segments[3]) if len(segments) > 3 else ""
+    return candidate if CHANNEL_ID.match(candidate) else None
+
+
+def channel_address(target: Mapping[str, Any]) -> str:
+    """The address of a destination's target: the channel's conversation id."""
+    return channel_of_link(str(target["channel"])) or ""
 
 
 def check_config(config: Mapping[str, Any]) -> None:
@@ -65,7 +113,7 @@ def _code_of(response: httpx.Response) -> str:
 
 
 class TeamsBotNotifier:
-    """Sends a message to one person of the bot's directory."""
+    """Sends a message to one person of the bot's directory, or to a channel of a team it is installed in."""
 
     channel_kind = "teams"
 
@@ -91,16 +139,40 @@ class TeamsBotNotifier:
         return f"TeamsBotNotifier(app_id={self._app_id!r}, client_secret=<sealed>)"
 
     async def send(self, channel: str, message: Message) -> None:
-        """`channel` is the person's Entra object id in the bot's directory."""
-        if not _GUID.match(channel):
-            raise UpstreamError("teams", "a person is named by their Entra object id")
+        """`channel`: the person's Entra object id in the bot's directory, or a channel's conversation id."""
+        to_channel = bool(CHANNEL_ID.match(channel))
+        if not to_channel and not _GUID.match(channel):
+            raise UpstreamError(
+                "teams", "a person is named by their Entra object id, a channel by its id 19:…@thread.tacv2"
+            )
+        # `summary` is what the Teams notification shows: without it a card reads "sent a card".
+        activity = {**card(message), "summary": message.title[:300]}
         async with httpx.AsyncClient(
             transport=guarded(self._transport), timeout=self._timeout_s, follow_redirects=False
         ) as http:
             headers = {"Authorization": f"Bearer {await self._token(http)}"}
+            if to_channel:
+                # One call: Teams opens a new post in the channel with the activity as its first message.
+                await self._post(
+                    http,
+                    f"{SERVICE_URL}/v3/conversations",
+                    refused="the bot is not installed in this channel's team: a member of the team adds it",
+                    # Teams answers 404 for a team the bot is not in, 403 for a channel it may not post to.
+                    refused_on=(403, 404),
+                    headers=headers,
+                    json={
+                        "isGroup": True,
+                        "bot": {"id": f"28:{self._app_id}"},
+                        "tenantId": self._tenant,
+                        "channelData": {"channel": {"id": channel}, "tenant": {"id": self._tenant}},
+                        "activity": activity,
+                    },
+                )
+                return
             opened = await self._post(
                 http,
                 f"{SERVICE_URL}/v3/conversations",
+                refused="the bot is not installed for this person: a Teams administrator installs it",
                 headers=headers,
                 json={
                     "isGroup": False,
@@ -113,8 +185,6 @@ class TeamsBotNotifier:
             conversation = opened.get("id")
             if not isinstance(conversation, str) or not conversation:
                 raise UpstreamError("teams", "the conversation opened has no id")
-            # `summary` is what the Teams notification shows: without it a card reads "sent a card".
-            activity = {**card(message), "summary": message.title[:300]}
             url = f"{SERVICE_URL}/v3/conversations/{quote(conversation, safe='')}/activities"
             await self._post(http, url, headers=headers, json=activity)
 
@@ -136,7 +206,14 @@ class TeamsBotNotifier:
         return token
 
     async def _post(
-        self, http: httpx.AsyncClient, url: str, *, signing_in: bool = False, **request: Any
+        self,
+        http: httpx.AsyncClient,
+        url: str,
+        *,
+        signing_in: bool = False,
+        refused: str = "the bot is not installed here",
+        refused_on: tuple[int, ...] = (403,),
+        **request: Any,
     ) -> dict[str, Any]:
         doing = "signing the bot in" if signing_in else "posting to Teams"
         try:
@@ -145,12 +222,8 @@ class TeamsBotNotifier:
             raise  # an egress refusal: it names the host to open
         except httpx.HTTPError as failure:
             raise UpstreamError("teams", f"{doing}: unreachable ({type(failure).__name__})") from None
-        if response.status_code == 403 and not signing_in:
-            raise TeamsBotNotInstalledError(
-                "teams",
-                "the bot is not installed for this person: a Teams administrator installs it "
-                f"({_code_of(response)})",
-            )
+        if response.status_code in refused_on and not signing_in:
+            raise TeamsBotNotInstalledError("teams", f"{refused} ({_code_of(response)})")
         if not 200 <= response.status_code < 300:
             raise UpstreamError("teams", f"{doing}: {response.status_code} ({_code_of(response)})")
         try:
@@ -161,11 +234,15 @@ class TeamsBotNotifier:
 
 
 __all__ = [
+    "CHANNEL_ID",
+    "CHANNEL_TARGET",
     "EGRESS",
     "KIND",
     "TYPE",
     "TeamsBotNotInstalledError",
     "TeamsBotNotifier",
+    "channel_address",
+    "channel_of_link",
     "check_config",
     "instance_of_config",
 ]

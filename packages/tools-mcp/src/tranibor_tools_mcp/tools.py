@@ -110,6 +110,11 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "properties": {
                 "question": {"type": "string"},
                 "options": {"type": "array", "items": {"type": "string"}},
+                "recommended": {
+                    "type": "string",
+                    "description": "With two options or more: the one you would pick, word for word.",
+                },
+                "reason": {"type": "string", "description": "Why the recommended option."},
             },
         },
     },

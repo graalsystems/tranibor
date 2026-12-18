@@ -2,7 +2,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ErrorNote, Heading, Lead } from "@/components/ui";
+import { SignInCard } from "@/components/sign-in-frame";
+import { ErrorNote } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { pairingCodeIn } from "@/lib/device-pairing";
 
@@ -44,13 +45,10 @@ export default function PairPage() {
   }, []);
 
   return (
-    <div className="mx-auto max-w-md space-y-6 py-12">
-      <div className="space-y-3">
-        <Heading as="h1" size="xl">
-          Pairing this phone
-        </Heading>
-        <Lead>The code your computer showed signs this phone in to your installation. No password.</Lead>
-      </div>
+    <SignInCard
+      title="Pairing this phone"
+      subtitle="The code your computer showed signs this phone in to your installation. No password."
+    >
       {state === "pairing" && (
         <p role="status" className="text-sm text-ink-muted">
           Checking the pairing code…
@@ -72,6 +70,6 @@ export default function PairPage() {
         <ErrorNote>A pairing code is opened on the phone, through the relay: scan it with the phone&apos;s camera.</ErrorNote>
       )}
       {state === "failed" && <ErrorNote>{failure}</ErrorNote>}
-    </div>
+    </SignInCard>
   );
 }

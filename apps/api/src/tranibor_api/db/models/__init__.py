@@ -128,6 +128,7 @@ from .saml import OrgSamlIdp, SamlConsumedAssertion
 from .secrets import OrgSecret, RemoteCredential, TemporalDataKey
 from .skills import Skill, SkillVersion
 from .tasks import Delegation, TaskEvent, TaskSubscription
+from .work_item_dependencies import WorkItemDependency
 from .work_items import (
     PERSON_SESSION_CREDENTIALS,
     RESPONSIBILITY_AUDIT_ACTIONS,
@@ -178,6 +179,7 @@ ALL_TABLES = [
     Event,
     Finding,
     ChangeRequest,
+    WorkItemDependency,
     Release,
     Deployment,
     CostLedger,
@@ -381,6 +383,7 @@ __all__ = [
     "UserSession",
     "WebhookDelivery",
     "WorkItem",
+    "WorkItemDependency",
     "WorkItemResponsibility",
     "WorkflowDef",
     "datetime",

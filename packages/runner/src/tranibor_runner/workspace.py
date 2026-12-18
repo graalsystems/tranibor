@@ -16,7 +16,7 @@ import shutil
 import stat
 import tempfile
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, ClassVar
 from urllib.parse import urlsplit
@@ -25,6 +25,7 @@ from tranibor_contracts import STAGE_RESULT_SCHEMA, ArtifactDisplay, ContextPack
 from tranibor_contracts.delivery import Repository, ScopeMember, StageDelivery, repository_of
 from tranibor_contracts.env import with_legacy
 from tranibor_core.domain import REPOSITORY_FIELD, TRACKER_FIELD
+from tranibor_core.dsl.flow import MERGE_CONFLICT_DOCUMENT
 
 from . import run_dir, safe_files
 from .config import agent_base_environment
@@ -216,6 +217,23 @@ class WorkspaceError(RuntimeError):
     """The workspace could not be prepared (clone, branch)."""
 
 
+@dataclass(slots=True, frozen=True)
+class BaseMerge:
+    """What merging the base branch into the work branch did (ADR 0315): `merged` when it is merged,
+    `conflicts` the files it left with git's conflict markers for the agent, `detail` why it was not."""
+
+    merged: bool
+    conflicts: list[str] = field(default_factory=list)
+    detail: str = ""
+
+
+def merges_the_base(stage_input: StageInput) -> bool:
+    """Does this step start with the base branch merged into its work branch (ADR 0315)? A step that reads
+    the platform's `merge_conflict` document resolves a merge the forge refused: yes. A scope of several
+    repositories is not merged: its members merge one by one, and none conflicts in this sense yet."""
+    return MERGE_CONFLICT_DOCUMENT in stage_input.transition.inputs
+
+
 class ScopeRef(str):
     """A commit of a scope of several repositories (ADR 0275 §3): one commit per member, by name, in
     `shas`. Its text is the LEAD member's commit, so that what reads one commit (the stage result's
@@ -397,6 +415,10 @@ async def _run_remote(
 class Workspace:
     """A run's working directory, and the git operations that go with it."""
 
+    #: The base branch merged into the work branch before the agent starts (ADR 0315); `None` for a step that
+    #: does not resolve a refused merge. A class default: a workspace a test builds without `__init__` has it.
+    base_merge: BaseMerge | None = None
+
     def __init__(
         self,
         path: Path,
@@ -498,7 +520,7 @@ class Workspace:
         if section is not None and section.repositories is not None:
             await self._prepare_scope(section, tokens or {})
             return
-        await self._prepare_repository(repo, token)
+        await self._prepare_repository(repo, token, merge_base=merges_the_base(stage_input))
 
     async def _prepare_scope(self, section: StageDelivery, tokens: Mapping[str, str | None]) -> None:
         """Each member of a scope of several repositories in its own directory under the root, with its
@@ -521,8 +543,11 @@ class Workspace:
         lead = section.repo.url if section.repo is not None else None
         self.lead = next(m.name for m in members if m.spec.url == lead)
 
-    async def _prepare_repository(self, repo: Repository, token: str | None) -> None:
-        """`repo` fetched into this workspace, its work branch checked out."""
+    async def _prepare_repository(
+        self, repo: Repository, token: str | None, *, merge_base: bool = False
+    ) -> None:
+        """`repo` fetched into this workspace, its work branch checked out; with `merge_base`, the base
+        branch merged into it first (ADR 0315, `_merge_the_base`)."""
         self.path.mkdir(parents=True, exist_ok=True)
         # The token is written nowhere: neither in the `origin` URL (so in `.git/config`, which
         # the agent reads), nor on disk. It goes in a header, command by command (S22-07).
@@ -556,8 +581,59 @@ class Workspace:
         checkout = await self._check_out(repo.work_branch, target)
         if not checkout.ok:
             raise WorkspaceError(f"cannot check out {repo.work_branch}: {checkout.output}")
+        if merge_base and target == "FETCH_HEAD":
+            self.base_merge = await self._merge_the_base(repo, auth)
         self._exclude_runner_files()
         await asyncio.to_thread(self._seed_agent_repository)
+
+    async def _merge_the_base(self, repo: Repository, auth: list[str]) -> BaseMerge:
+        """The base branch merged into the work branch, as a commit of the runner's (ADR 0315).
+
+        A step that resolves a refused merge (`inputs: [merge_conflict]`) starts here. A merge without
+        conflict is committed as git makes it. A merge with conflicts is committed too, conflict markers
+        included, so that the run starts at that commit: what the run then writes — the resolution — is
+        all the scope guarantees and the runner's own scope check measure, and the base branch's changes
+        that came in with the merge are charged to nobody. The branch the agent pushes is a merge, never a
+        rebase: nothing already pushed is rewritten.
+
+        A tree that already holds changes (a replay's leftovers) is not merged: the merge would refuse
+        to overwrite them, and the leftovers may already be the resolution."""
+        # Tracked files only: the runner's own journal may already lie untracked in the tree.
+        status = await self.git("status", "--porcelain", "--untracked-files=no")
+        if status.stdout.strip():
+            return BaseMerge(merged=False, detail="the tree holds changes: the base branch was not merged")
+        if not (await self.git("merge-base", "HEAD", repo.base_branch)).ok:
+            # A shallow history may stop before the commit both branches share: the whole history then.
+            deepened = await self.git(
+                *auth, "fetch", "--unshallow", "origin", repo.base_branch, repo.work_branch, timeout=600.0
+            )
+            if not deepened.ok or not (await self.git("merge-base", "HEAD", repo.base_branch)).ok:
+                raise WorkspaceError(
+                    f"`{repo.work_branch}` and `{repo.base_branch}` share no commit: the base branch cannot "
+                    "be merged"
+                )
+        message = f"Merge branch '{repo.base_branch}' into {repo.work_branch}"
+        merge = await self.git(
+            "merge", "--no-ff", "--no-verify", "--no-edit", "-m", message, repo.base_branch
+        )
+        if merge.ok:
+            return BaseMerge(merged=True)
+        unmerged = await self.git("diff", "--name-only", "--diff-filter=U")
+        conflicts = sorted(line.strip() for line in unmerged.stdout.splitlines() if line.strip())
+        if not conflicts:
+            await self.git("merge", "--abort")
+            raise WorkspaceError(f"merging `{repo.base_branch}` failed: {merge.output[:500]}")
+        await self.git("add", "-A")
+        committed = await self.git(
+            "commit",
+            "--no-verify",
+            "-m",
+            f"{message}\n\nConflicts left for the step that resolves them (ADR 0315):\n"
+            + "\n".join(f"- {path}" for path in conflicts),
+        )
+        if not committed.ok:
+            raise WorkspaceError(f"cannot record the merge of `{repo.base_branch}`: {committed.output[:500]}")
+        return BaseMerge(merged=True, conflicts=conflicts)
 
     def _initialised(self) -> bool:
         return (self.git_dir / "HEAD").is_file()
@@ -684,7 +760,7 @@ class Workspace:
         safe_files.write_text(
             self.path,
             folder / "task.md",
-            _task_markdown(stage_input, subscription=subscription, fields=fields),
+            _task_markdown(stage_input, subscription=subscription, fields=fields, base_merge=self.base_merge),
         )
         safe_files.write_text(self.path, folder / "context.md", _context_markdown(context))
         safe_files.write_text(
@@ -975,8 +1051,57 @@ def _budget_line(stage_input: StageInput, *, subscription: bool) -> str:
     return f"- {budget.usd:.2f} USD · {bounds}"
 
 
+#: A line git writes where a conflict starts or ends; `=======` alone is too common (Markdown, RST).
+_CONFLICT_MARKER = re.compile(r"^(<{7} |>{7} )", re.MULTILINE)
+
+
+def unresolved_conflicts(root: Path, merge: BaseMerge | None) -> list[str]:
+    """The files the base merge left conflicted that still carry a conflict marker (ADR 0315). A file
+    deleted since, or unreadable as text, carries none."""
+    if merge is None:
+        return []
+    left: list[str] = []
+    for path in merge.conflicts:
+        try:
+            text = (root / path).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if _CONFLICT_MARKER.search(text):
+            left.append(path)
+    return left
+
+
+def _base_merge_lines(merge: BaseMerge | None) -> list[str]:
+    """The base branch merged into the work branch before the agent started (ADR 0315), and what is left
+    to resolve. Nothing for a step that merged nothing."""
+    if merge is None:
+        return []
+    if not merge.merged:
+        return ["## Base branch", f"The base branch was not merged: {merge.detail}.", ""]
+    if not merge.conflicts:
+        return [
+            "## Base branch",
+            "The base branch was merged into this branch without conflict. Run the project's checks: "
+            "the merged code may still need a change to work together.",
+            "",
+        ]
+    return [
+        "## Conflicts to resolve",
+        "The base branch was merged into this branch. These files conflicted and still carry git's "
+        "conflict markers (`<<<<<<<`, `=======`, `>>>>>>>`). Resolve every one, keeping both this work "
+        "item's change and what the base branch brought, then run the project's checks. The run fails "
+        "while a marker is left. Never rebase, reset or force anything: the merge is already recorded.",
+        *[f"- `{path}`" for path in merge.conflicts],
+        "",
+    ]
+
+
 def _task_markdown(
-    stage_input: StageInput, *, subscription: bool = False, fields: Mapping[str, Any] | None = None
+    stage_input: StageInput,
+    *,
+    subscription: bool = False,
+    fields: Mapping[str, Any] | None = None,
+    base_merge: BaseMerge | None = None,
 ) -> str:
     item = stage_input.work_item
     lines = [
@@ -991,6 +1116,7 @@ def _task_markdown(
         f"({stage_input.transition.from_} → {stage_input.transition.to}).",
         "",
         *_repositories_lines(stage_input),
+        *_base_merge_lines(base_merge),
         "## Allowed paths",
         *[f"- `{path}`" for path in stage_input.allowed_paths],
         "",
