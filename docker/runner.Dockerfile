@@ -66,7 +66,7 @@ RUN set -eux; \
 # CVE-2026-56857 (CRITICAL, fixed in Go 1.26.9 and 1.27.2) that the images job's Trivy gate refuses
 # (S41-14c). The tag is checked against its commit; the modules are fetched by the pinned Go and
 # checked against the tag's `go.sum` (`-mod=readonly`). Cross-compiled on the build platform.
-FROM --platform=${BUILDPLATFORM:-linux/amd64} golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS gitleaks
+FROM --platform=${BUILDPLATFORM:-linux/amd64} golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS gitleaks
 ARG GITLEAKS_VERSION=v8.30.1
 ARG GITLEAKS_COMMIT=83d9cd684c87d95d656c1458ef04895a7f1cbd8e
 ARG TARGETARCH

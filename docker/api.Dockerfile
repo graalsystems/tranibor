@@ -105,7 +105,7 @@ RUN --mount=type=bind,from=build-ca,target=/mnt/build-ca --mount=type=bind,sourc
 # three CRITICAL CVEs (cilium, grpc, Go stdlib) that the same gate refused (#490). Any bump
 # re-checks the `observe` flags the connector uses. Cross-compiled on the build platform: Go needs
 # no emulation for arm64.
-FROM --platform=${BUILDPLATFORM:-linux/amd64} golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS hubble
+FROM --platform=${BUILDPLATFORM:-linux/amd64} golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS hubble
 ARG HUBBLE_VERSION=v1.19.4
 ARG HUBBLE_COMMIT=39037bdd6cb6acb02a241dde33b5ffcf0e8471e2
 ARG TARGETARCH
@@ -133,7 +133,7 @@ FROM scratch AS outpost
 # `cosign`, the release binary checked against the release's checksums: the release's binaries are
 # built with Go 1.27.3, but the `ghcr.io/sigstore/cosign/cosign:v3.1.4` image is a separate build,
 # with Go 1.27.1, which links CVE-2026-56857 (measured with `go version`, S41-14c).
-FROM --platform=${BUILDPLATFORM:-linux/amd64} golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS cosign
+FROM --platform=${BUILDPLATFORM:-linux/amd64} golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS cosign
 ARG COSIGN_VERSION=v3.1.4
 ARG COSIGN_SHA256_AMD64=424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa
 ARG COSIGN_SHA256_ARM64=ade83b7aac62e131cacfe96d958948b2150cc9efec46a570a2649b8e27dedad2

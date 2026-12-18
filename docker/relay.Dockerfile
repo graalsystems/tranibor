@@ -14,7 +14,7 @@
 # the runtime stage copies nothing of it: the image does not carry the authority.
 FROM scratch AS build-ca
 
-FROM python:3.12-slim-bookworm@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df AS builder
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS builder
 ENV UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1 UV_PYTHON_DOWNLOADS=never
 COPY --from=ghcr.io/astral-sh/uv:0.5.11@sha256:0ac957607303916420297a4c9c213bb33fbd3c888f9cd7f4f7273596ebf42b85 /uv /usr/local/bin/uv
 WORKDIR /app
@@ -36,7 +36,7 @@ RUN --mount=type=bind,from=build-ca,target=/mnt/build-ca --mount=type=bind,sourc
     . /mnt/build-ca.sh && mkdir -p apps/api/src apps/orchestrator/src \
  && uv sync --frozen --no-dev --no-editable --package tranibor-sni-relay
 
-FROM python:3.12-slim-bookworm@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df AS runtime
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS runtime
 ENV PYTHONUNBUFFERED=1 PATH="/app/.venv/bin:$PATH" \
     TRANIBOR_RELAY_SNI_PORT=9443 \
     TRANIBOR_RELAY_OWN_PORT=8443 \
