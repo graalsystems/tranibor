@@ -1,6 +1,7 @@
 # 0313 — The knowledge chunks' policy reads the session's organisations once
 
-- **Status**: accepted, 2026-12-17 (the product owner's decision on finding #3083)
+- **Status**: accepted, 2026-12-17 (the product owner's decision on finding #3083); the GIN index's option
+  (a) decided 2026-12-18
 - **Concerns**: `apps/api` (the migration `f73e5c0d252f`, the policy `knowledge_chunks_org_isolation`)
 - **Amends**: [0291](0291-knowledge-at-scale-an-external-index-and-per-document-permissions.md) (its fact (2) of
   S93-09: what the lexical arm costs under forced row-level security)
@@ -43,7 +44,7 @@ the query cannot become an index condition.
    (cause (2)), now without a function per row.
 4. The downgrade puts the per-row function back.
 
-## Not decided here: the GIN index under row-level security
+## The GIN index under row-level security: option (a), decided 2026-12-18
 
 Using the GIN index as the application role needs one of these, each a security choice of its own:
 
@@ -57,7 +58,10 @@ Using the GIN index as the application role needs one of these, each a security 
 - (c) **A `SECURITY DEFINER` search function** owned by a role with `BYPASSRLS`, which applies the organisation
   and base filters itself: a second database role for every install, and a guard that must be reviewed as one.
 
-Recommended: (a) until a deployment measures a built-in base where it matters; then (b), proven on the chart.
+**Decided (product owner, 2026-12-18): (a).** The application role's lexical arm keeps its linear cost
+(118 ms on the bench above); nothing marks an operator `LEAKPROOF` and no second database role is added. A
+corpus too large for that cost goes to an external index (ADR 0291). Reopening it takes a deployment's
+measurement of a built-in base where the cost matters, and a new ADR for (b), proven on the chart.
 
 ## Consequences
 
