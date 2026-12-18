@@ -32,20 +32,18 @@ import json
 from collections.abc import Mapping, Sequence
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from html import escape
+from json.encoder import encode_basestring_ascii
 from typing import Any, Final
 
 from tranibor_contracts.report import (
     AggregateValue,
-    ChartBlock,
-    ColumnsBlock,
-    FiguresBlock,
     MeasureValue,
     Report,
     ReportFigure,
-    TableBlock,
-    TimelineBlock,
 )
 from tranibor_core.report import (
+    DIGITS,
+    MAX_VALUES,
     ExpressionError,
     ReportRefusedError,
     ResolvedBlock,
@@ -60,6 +58,7 @@ from tranibor_core.report import (
     check_report,
     parse,
     resolve_report,
+    weight,
 )
 from tranibor_core.report.expression import Arithmetic, Node
 
@@ -68,8 +67,6 @@ from .libraries import REPORT, Library
 #: The version of the data the renderer reads: another shape is another number, and the renderer refuses
 #: one it does not know.
 FORMAT: Final = 1
-#: The most digits a value has before its decimal point; a larger one is refused (S97-06's security review).
-DIGITS: Final = 24
 #: What a null is written as.
 NONE: Final = "—"
 #: The minus sign of a negative figure, as typeset.
@@ -85,41 +82,23 @@ def renderer_of(libraries: Mapping[str, Library]) -> str:
     return next(file for file, library in libraries.items() if library.name == REPORT)
 
 
-#: The most values one page computes and holds (S97-06's security review): a cell of a dataset, a cell or a
-#: point a block draws, an aggregate over a row. The schema bounds a report's parts one by one, not what
-#: they multiply to: a union of eight datasets tabled by two hundred blocks of sixty-four columns is a few
-#: kilobytes that would resolve to gigabytes. A report of 5,000 rows of ten columns, tabled and charted,
-#: weighs about 150,000.
-MAX_VALUES: Final = 250_000
+#: The most bytes of a report's page (S97-06's independent review, 2026-12-18): counted on its data before it
+#: is serialised, and refused past it. `tranibor_core.report` bounds what a report computes and writes
+#: (`MAX_VALUES`, `weight`); this bounds what the page then holds.
+MAX_PAGE_BYTES: Final = 8 * 1024 * 1024
 
-
-def weight(report: Report) -> int:
-    """An upper bound of the values `resolve_report` computes for a checked report, counted before it does:
-    every row of a dataset is counted for each block that reads it."""
-    rows: dict[str, int] = {}
-    for dataset in sorted(report.datasets, key=lambda d: d.union is not None):  # unions after their sources
-        rows[dataset.name] = (
-            len(dataset.rows)
-            if dataset.rows is not None
-            else sum(rows.get(source, 0) for source in dataset.union or [])
-        )
-    total = sum(rows[d.name] * (len(d.columns) + len(d.computed)) for d in report.datasets)
-
-    def drawn(block: object) -> int:
-        if isinstance(block, ColumnsBlock):
-            return sum(drawn(inner) for column in block.columns for inner in column)
-        if isinstance(block, TableBlock):
-            many = len(block.columns) if block.columns is not None else 2 + len(block.values or [])
-            return rows.get(block.dataset, 0) * many
-        if isinstance(block, ChartBlock):
-            return rows.get(block.dataset, 0) * (2 if block.series is None else 1 + len(block.series))
-        if isinstance(block, FiguresBlock):
-            return rows.get(block.dataset, 0) * len(block.items)
-        if isinstance(block, TimelineBlock):
-            return rows.get(block.dataset, 0) * 3
-        return 1
-
-    return total + sum(drawn(block) for block in report.blocks)
+__all__ = [
+    "MAX_PAGE_BYTES",
+    "MAX_VALUES",
+    "check_report",
+    "inert",
+    "page_data",
+    "read_report",
+    "renderer_of",
+    "report_document",
+    "shown",
+    "weight",
+]
 
 
 def _not_json(constant: str) -> Any:
@@ -129,24 +108,23 @@ def _not_json(constant: str) -> Any:
 def read_report(data: bytes) -> ResolvedReport:
     """A stored revision, resolved; `ReportRefusedError` says why it cannot be drawn. The rows of a dataset
     kept in a file of a run are not read here: such a report is refused with the sentence that says so. One
-    that would compute more than `MAX_VALUES` is refused before anything is computed."""
+    that would compute more than `MAX_VALUES` is refused by `resolve_report` before anything is computed,
+    and one whose arithmetic fails is refused too: never an error of the server."""
     try:
         # `NaN` and `Infinity` are not JSON, whatever Python's reader accepts.
         document = json.loads(data.decode("utf-8"), parse_constant=_not_json)
     except (UnicodeDecodeError, ValueError):
         raise ReportRefusedError(["The report is not JSON."]) from None
+    except RecursionError:
+        raise ReportRefusedError(["The report nests deeper than a report is read."]) from None
     if not isinstance(document, dict):
         raise ReportRefusedError(["A report is one JSON object."])
-    report = check_report(document)
-    heavy = weight(report)
-    if heavy > MAX_VALUES:
-        raise ReportRefusedError(
-            [
-                f"The report would compute about {heavy:,} values, more than the {MAX_VALUES:,} a page "
-                "draws: show fewer rows or columns, or group them in a table or a chart."
-            ]
-        )
-    return resolve_report(report)
+    try:
+        return resolve_report(document)
+    except ArithmeticError:
+        raise ReportRefusedError(["A value of the report cannot be computed."]) from None
+    except RecursionError:
+        raise ReportRefusedError(["The report nests deeper than a report is read."]) from None
 
 
 # ── Values as a person reads them ──────────────────────────────────────────────────────────────────────
@@ -183,9 +161,9 @@ def shown(
         raise ReportRefusedError(
             [f"A value has more than {DIGITS} digits before its decimal point, or is not a number."]
         )
-    scaled = value * 100 if form == "percent" else value
     places = _places(value, form, decimals)
-    with localcontext(prec=DIGITS + 12):
+    with localcontext(prec=DIGITS * 2 + 12):
+        scaled = value * 100 if form == "percent" else value
         rounded = scaled.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)
     text = f"{abs(rounded):,.{places}f}"
     if rounded < 0:
@@ -417,20 +395,55 @@ def inert(value: Any) -> str:
     return said.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
 
-_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
+#: The page, in the parts that hold nothing of the report: its title and its data go between them.
+_HEAD = b"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>@TITLE@</title></head><body>
+<title>"""
+_BODY = b"""</title></head><body>
 <main id="report" aria-busy="true"></main>
-<script type="application/json" id="report-data">@DATA@</script>
-<script src="/libs/@RENDERER@"></script>
+<script type="application/json" id="report-data">"""
+_RENDERER = b"""</script>
+<script src="/libs/"""
+_END = b""""></script>
 </body></html>
 """
 
 
+def page_bytes(value: Any) -> int:
+    """At least the bytes `inert(value)` is, counted without writing it: each text as its escaped JSON, and
+    two bytes a member or an item for its separators."""
+    total, waiting = 0, [value]
+    while waiting:
+        item = waiting.pop()
+        if isinstance(item, str):
+            total += len(encode_basestring_ascii(item))
+            total += 5 * (item.count("<") + item.count(">") + item.count("&"))
+        elif isinstance(item, dict):
+            total += 2 + 2 * len(item)
+            for key, inner in item.items():
+                waiting.extend((key, inner))
+        elif isinstance(item, list | tuple):
+            total += 2 + len(item)
+            waiting.extend(item)
+        else:
+            total += len(json.dumps(item))
+    return total
+
+
 def report_document(resolved: ResolvedReport, renderer: str) -> bytes:
-    """The page of a resolved report: its data, inert, and the platform's renderer."""
-    page = _PAGE.replace("@RENDERER@", renderer)
-    # The title and the data go last: what they hold is never searched for the other marks.
-    page = page.replace("@TITLE@", escape(resolved.report.title, quote=True))
-    return page.replace("@DATA@", inert(page_data(resolved))).encode()
+    """The page of a resolved report: its data, inert, and the platform's renderer. Written in one pass, the
+    title and the data each once and searched for nothing (a title of `@DATA@` once copied the data into the
+    page per mark, S97-06's independent review); refused past `MAX_PAGE_BYTES`, counted before it is
+    written."""
+    data = page_data(resolved)
+    size = page_bytes(data) + len(_HEAD) + len(_BODY) + len(_RENDERER) + len(_END)
+    if size > MAX_PAGE_BYTES:
+        raise ReportRefusedError(
+            [
+                f"The report's page would be {size / 1024 / 1024:.1f} MiB, more than the "
+                f"{MAX_PAGE_BYTES // 1024 // 1024} MiB a page is: show fewer rows, or shorter texts."
+            ]
+        )
+    title = escape(resolved.report.title, quote=True).encode()
+    return b"".join((_HEAD, title, _BODY, inert(data).encode(), _RENDERER, renderer.encode(), _END))

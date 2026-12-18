@@ -42,6 +42,17 @@ from .kits.person_artifacts import _write
 
 pytestmark = pytest.mark.usefixtures("content_host")
 
+
+@pytest.fixture(autouse=True)
+def _no_page_kept() -> Any:
+    """Each test makes its own pages: none is kept from another (`artifact_pages.report_page`)."""
+    from tranibor_api.services import artifact_pages
+
+    artifact_pages._MADE.clear()
+    yield
+    artifact_pages._MADE.clear()
+
+
 RENDERER = renderer_of(libraries.load())
 _DATA = re.compile(r'<script type="application/json" id="report-data">(.*?)</script>', re.DOTALL)
 
@@ -220,23 +231,25 @@ async def test_a_report_that_would_compute_more_than_a_page_draws_is_refused_bef
     client: AsyncClient, people: Enter, page_store: FakeObjectStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The schema bounds each part, not what they multiply to: 500 rows by 8, tabled four times in 64
-    columns, are 18 kB that resolved to 30 MB in 43 s before the bound. Refused without resolving."""
+    columns, are 18 kB that resolved to 30 MB in 43 s before the bound. Refused without resolving, by
+    `tranibor_core.report` (so the exports are bounded alike)."""
     from tranibor_api.content import report
+    from tranibor_core.report import resolve
 
     small = _amplifier(500, 4)
     assert len(json.dumps(small)) < 40_000
     assert report.weight(report.check_report(small)) > report.MAX_VALUES
 
-    def never(document: Any, **_: Any) -> Any:
+    def never(*_: Any) -> Any:
         raise AssertionError("resolved")
 
-    monkeypatch.setattr(report, "resolve_report", never)
+    monkeypatch.setattr(resolve, "_resolve_dataset", never)
     with pytest.raises(ReportRefusedError, match="would compute about 1,032,000 values"):
         read_report(json.dumps(small).encode())
     owner = await people(OWNER)
     refused = await ask(owner, await _a_report(page_store, small))
     assert (refused.status_code, refused.json()["code"]) == (422, "invalid_report")
-    assert "more than the 250,000 a page draws" in refused.json()["detail"]
+    assert "more than the 250,000 a report may" in refused.json()["detail"]
 
 
 def test_a_report_of_the_largest_dataset_tabled_and_charted_is_under_the_bound() -> None:
@@ -288,8 +301,9 @@ def _one_cell(cell: str) -> bytes:
     [
         ("NaN", "not JSON"),
         ("-Infinity", "not JSON"),
-        ("1e400", "more than 24 digits"),
-        ("1" * 39, "more than 24 digits"),
+        ("1e400", "at most 24 digits"),
+        ("1" * 39, "at most 24 digits"),
+        ("-1e24", "at most 24 digits"),
     ],
 )
 async def test_a_value_no_page_writes_is_refused_and_not_a_crash(
@@ -338,6 +352,8 @@ async def test_an_address_whose_report_no_longer_resolves_opens_the_refusal(
         raise ReportRefusedError(["No longer."])
 
     monkeypatch.setattr(artifact_pages, "read_report", refuses)
+    # The page made when the address was asked is no longer kept (another replica, a restart).
+    artifact_pages._MADE.clear()
     answer = await opened(client, token)
     assert (answer.status_code, answer.content) == (404, policy.REFUSAL)
 
@@ -435,3 +451,142 @@ def test_inert_json_has_no_character_that_ends_its_element() -> None:
     held = inert({"a": "</script><!--<script>&amp; "})
     assert not {"<", ">", "&"} & set(held)
     assert json.loads(held) == {"a": "</script><!--<script>&amp; "}
+
+
+# ── What a page costs (S97-06's independent review, 2026-12-18) ─────────────────────────────────────────────
+
+
+async def test_a_title_of_marks_is_written_once_and_the_data_once(
+    client: AsyncClient, people: Enter, page_store: FakeObjectStore
+) -> None:
+    """The page was made by replacing marks, the title first: a title of `@DATA@` thirty-three times
+    copied the data into the page thirty-four times (102 KB to 3.46 MB). It is written in one pass now."""
+    document = {
+        "version": 1,
+        "layout": "document",
+        "title": "@DATA@" * 33,
+        "datasets": [{"name": "d", "columns": [{"name": "t", "type": "text"}], "rows": [["y" * 1000]] * 100}],
+        "blocks": [{"type": "table", "dataset": "d", "columns": ["t"]}],
+    }
+    owner = await people(OWNER)
+    served, _ = await _served(client, owner, await _a_report(page_store, document))
+    plain, _ = await _served(client, owner, await _a_report(page_store, {**document, "title": "t"}))
+    assert f"<title>{'@DATA@' * 33}</title>" in served
+    assert served.count("y" * 1000) == plain.count("y" * 1000) == 100
+    # The title twice (the page's and the data's), nothing more.
+    assert len(served) - len(plain) == 2 * (len("@DATA@" * 33) - 1)
+    assert _data_of(served)["title"] == "@DATA@" * 33
+
+
+def test_a_page_over_its_bound_in_mib_is_refused_before_it_is_written(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tranibor_api.content import report
+
+    document = {
+        "version": 1,
+        "layout": "document",
+        "title": "Texts",
+        "datasets": [
+            {"name": "d", "columns": [{"name": "t", "type": "text"}], "rows": [["<&>" * 300]] * 100}
+        ],
+        "blocks": [{"type": "table", "dataset": "d", "columns": ["t"]}],
+    }
+    resolved = read_report(json.dumps(document).encode())
+    page = report.report_document(resolved, RENDERER)
+    data = page_data(resolved)
+    # Counted as the page is written: each text as escaped JSON, `<`, `>` and `&` as six bytes each, and
+    # a byte or two of separators an item, never fewer.
+    assert len(inert(data)) <= report.page_bytes(data) <= len(inert(data)) * 1.01
+    monkeypatch.setattr(report, "MAX_PAGE_BYTES", len(page) - 1)
+
+    def never(_: Any) -> str:
+        raise AssertionError("written")
+
+    monkeypatch.setattr(report, "inert", never)
+    with pytest.raises(ReportRefusedError, match=r"would be 0\.5 MiB, more than the 0 MiB a page is"):
+        report.report_document(resolved, RENDERER)
+
+
+async def test_a_report_s_page_is_made_once_in_its_own_threads_and_only_when_the_page_is_asked(
+    client: AsyncClient, people: Enter, page_store: FakeObjectStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Asking the address makes the page and keeps it; the shell (`/s/`) makes nothing; the page opened is
+    the one kept. Each is made in the reports' own threads, never the default executor's."""
+    import threading
+
+    from tranibor_api.services import artifact_pages
+
+    made: list[str] = []
+    make = artifact_pages._report_page
+
+    def counted(data: bytes, renderer: str) -> bytes:
+        made.append(threading.current_thread().name)
+        return make(data, renderer)
+
+    monkeypatch.setattr(artifact_pages, "_report_page", counted)
+    owner = await people(OWNER)
+    token = token_of(await ask(owner, await _a_report(page_store, _example("monthly-trend"))))
+    assert len(made) == 1 and made[0].startswith("tranibor-report")
+    assert (await opened(client, token)).status_code == 200
+    assert len(made) == 1, "the page asked is the one made for the address"
+    artifact_pages._MADE.clear()
+    assert (await opened(client, token, part="s")).status_code == 200
+    assert len(made) == 1, "the shell makes no page"
+    assert (await opened(client, token)).status_code == 200
+    assert len(made) == 2
+
+
+async def test_a_refusal_is_kept_too_and_says_the_same() -> None:
+    from tranibor_api.services import artifact_pages
+
+    broken = b'{"version": 1}'
+    for _ in range(2):
+        with pytest.raises(ReportRefusedError, match="At `layout`"):
+            await artifact_pages.report_page("digest-of-broken", broken, RENDERER)
+    assert isinstance(artifact_pages._MADE[("digest-of-broken", RENDERER)], tuple)
+
+
+@pytest.mark.parametrize(
+    ("raw", "said"),
+    [
+        (
+            b'{"version":1,"layout":"document","title":"t","datasets":[{"name":"d","columns":[{"name":"a",'
+            b'"type":"integer"}],"rows":[[1e400]]}],"blocks":[{"type":"table","dataset":"d","columns":["a"]}]}',
+            "at most 24 digits",
+        ),
+        (
+            b'{"version":1,"layout":"document","title":"t","datasets":[{"name":"d","columns":[{"name":"a",'
+            b'"type":"number"}],"rows":[[1e400],[-1e400]]}],"blocks":[{"type":"figures","dataset":"d","items":'
+            b'[{"label":"s","value":{"aggregate":"sum","column":"a"}}]}]}',
+            "at most 24 digits",
+        ),
+        (
+            b'{"version":1,"layout":"document","title":"t","parameters":[{"name":"p","value":1e400,"label":"P"}],'
+            b'"datasets":[],"blocks":[{"type":"divider"}]}',
+            "The parameter `p` is not a number",
+        ),
+        (b"[" * 10_000 + b"]" * 10_000, "nests deeper"),
+        (
+            b'{"version":1,"blocks":[{"type":"text","markdown":' + b"[" * 50_000 + b"]" * 50_000 + b"}]}",
+            "nests",
+        ),
+    ],
+)
+async def test_a_hostile_number_or_nesting_is_a_422_and_never_a_500(
+    client: AsyncClient, people: Enter, page_store: FakeObjectStore, raw: bytes, said: str
+) -> None:
+    owner = await people(OWNER)
+    head, _ = await _write(
+        page_store,
+        OWNER,
+        ORIGIN,
+        f"hostile-{next(_written)}",
+        type_="report",
+        data=raw,
+        layout="page",
+        provenance=CLEAN,
+    )
+    refused = await ask(owner, head)
+    assert (refused.status_code, refused.json()["code"]) == (422, "invalid_report"), refused.text
+    assert said in refused.json()["detail"]

@@ -52,6 +52,8 @@ organisation whose colours cannot be read has its pages in the platform's.
 from __future__ import annotations
 
 import asyncio
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Final
@@ -246,8 +248,8 @@ async def ask(
         raise refuse(ALTERED) from altered
     if row.type == REPORT:
         try:
-            # The page it would serve, made off the event loop and bounded by `report.MAX_VALUES`.
-            await asyncio.to_thread(_report_page, data, renderer_of(libraries.load()))
+            # The page it will serve, made now and kept for the page's opening (`report_page`).
+            await report_page(row.digest, data, renderer_of(libraries.load()))
         except ReportRefusedError as refused:
             # The sentences say what to correct: they name the report's own datasets, columns and blocks.
             status, detail = REFUSALS[INVALID_REPORT]
@@ -334,8 +336,46 @@ async def _theme_of(org_id: str) -> dict[str, Any]:
 
 
 def _report_page(data: bytes, renderer: str) -> bytes:
-    """A report's page, resolved: run in a thread, off the event loop."""
+    """A report's page, resolved: run in `_REPORTS`, off the event loop."""
     return report_document(read_report(data), renderer)
+
+
+#: The threads that resolve reports (S97-06's independent review): two, apart from the default executor, so
+#: that reports being resolved never take the threads the rest of the API hands work to. A resolution is
+#: bounded by `tranibor_core.report` (its weight before, its operations while); the third waits its turn.
+_REPORTS = ThreadPoolExecutor(max_workers=2, thread_name_prefix="tranibor-report")
+#: The pages made, or their refusal, by (revision digest, renderer): asking an address and opening its page
+#: make one page, and so does a page opened again. Bounded in bytes and in entries.
+_MADE: OrderedDict[tuple[str, str], bytes | tuple[str, ...]] = OrderedDict()
+MADE_BYTES: Final = 64 * 1024 * 1024
+MADE_ENTRIES: Final = 64
+
+
+def _keep(key: tuple[str, str], made: bytes | tuple[str, ...]) -> None:
+    _MADE[key] = made
+    _MADE.move_to_end(key)
+    while len(_MADE) > MADE_ENTRIES or (
+        len(_MADE) > 1 and sum(len(v) for v in _MADE.values() if isinstance(v, bytes)) > MADE_BYTES
+    ):
+        _MADE.popitem(last=False)
+
+
+async def report_page(digest: str, data: bytes, renderer: str) -> bytes:
+    """The page of the report whose stored bytes are `data` (their digest checked by the caller), made once
+    in `_REPORTS` and kept; `ReportRefusedError` when it cannot be drawn, its sentences kept too."""
+    key = (digest, renderer)
+    made = _MADE.get(key)
+    if made is None:
+        try:
+            made = await asyncio.get_running_loop().run_in_executor(_REPORTS, _report_page, data, renderer)
+        except ReportRefusedError as refused:
+            made = refused.problems
+        _keep(key, made)
+    else:
+        _MADE.move_to_end(key)
+    if isinstance(made, tuple):
+        raise ReportRefusedError(made)
+    return made
 
 
 async def resolve(token: str) -> ContentPage | None:
@@ -365,12 +405,17 @@ async def resolve(token: str) -> ContentPage | None:
         data = diagram_document(data.decode("utf-8", "replace"), library_of(libraries.load()))
     elif row.type == REPORT:
         renderer = renderer_of(libraries.load())
-        try:
-            data = await asyncio.to_thread(_report_page, data, renderer)
-        except ReportRefusedError:
-            return None
+    digest, stored, drawn_by = row.digest, data, renderer
 
-    async def document(mode: Mode | None) -> bytes:
-        return look.dressed(data, look.style(await _theme_of(org_id), mode))
+    async def document(mode: Mode | None) -> bytes | None:
+        page = stored
+        if drawn_by is not None:
+            # Made when the page is asked for, never for its shell (`/s/`): a report that no longer
+            # resolves opens the content host's refusal.
+            try:
+                page = await report_page(digest, stored, drawn_by)
+            except ReportRefusedError:
+                return None
+        return look.dressed(page, look.style(await _theme_of(org_id), mode))
 
     return ContentPage(console_origin=console, document=document, renderer=renderer)
