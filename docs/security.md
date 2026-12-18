@@ -1158,7 +1158,9 @@ scheduled run, a poll). That is the one place the platform keeps a long-lived cr
 is narrow and visible:
 
 - **The agreement is the exact list.** `POST /me/delegations {org, assistant, task, agree_to}` is a 409 that
-  shows the task's needs and their operations until `agree_to` equals that list. Read-only only: a task that
+  shows the task's needs and their operations until `agree_to` equals that list. An optional need that is not
+  bound, or is switched off, offers no tool and is left out of the list; bound later, it changes the agreement,
+  and the person agrees again before a scheduled run reads it. Read-only only: a task that
   lists a write need cannot be delegated (422), and a write attempted under a delegation is refused with the
   typed reason `write_under_delegation` before any source is called. A task has no conversation to confirm a
   write in, so there is no proposal to make (the proposals of S63-10 belong to a conversation).

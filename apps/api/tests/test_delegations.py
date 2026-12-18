@@ -83,7 +83,7 @@ TASKS_BLOCK: list[dict[str, Any]] = [
 ]
 
 
-def _write_manifest(root: Path, version: str, *, extra_need: bool) -> None:
+def _write_manifest(root: Path, version: str, *, extra_need: bool, optional_need: bool = False) -> None:
     target = root / "investment-assistant" / version
     assistant = target / "assistants" / "investment-assistant.yaml"
     document = yaml.safe_load(assistant.read_text())
@@ -93,6 +93,8 @@ def _write_manifest(root: Path, version: str, *, extra_need: bool) -> None:
     tasks = [dict(t) for t in TASKS_BLOCK]
     if extra_need:
         tasks[0] = {**tasks[0], "needs": ["market_data", "news"]}
+    if optional_need:  # `bank_accounts` is optional in the fixture, and `_ready` leaves it unbound
+        tasks[0] = {**tasks[0], "needs": ["market_data", "bank_accounts"]}
     document["tasks"] = tasks
     (target / "workflows" / "morning-brief.yaml").write_text(WORKFLOW, encoding="utf-8")
     assistant.write_text(yaml.safe_dump(document, sort_keys=False))
@@ -365,6 +367,29 @@ async def test_a_write_need_cannot_be_delegated() -> None:
     assert found["access"] == "write"
     with pytest.raises(ApiError):
         agreement_of(document, {"needs": ["unknown"]})
+
+
+async def test_an_optional_need_left_unbound_is_not_part_of_the_agreement(
+    client: AsyncClient, org: str, app: Any, offline: Path, markets: Any, idp: FakeIdentityProvider
+) -> None:
+    from tranibor_api.services.plugin_supply import OfflineDirectory, use_plugin_supply
+
+    _write_manifest(offline, "0.1.0", extra_need=False, optional_need=True)
+    use_plugin_supply(OfflineDirectory(offline))
+    await _ready(client)
+    person = await _traveller(client, app)
+
+    asked = await person.post(f"{ME}/delegations", json=_agreement(agree_to=[]))
+    assert asked.status_code == 409, asked.text
+    assert asked.json()["agree_to"] == ["market_data"], "the unbound optional need offers no tool to agree to"
+    both = _agreement(agree_to=["market_data", "bank_accounts"])
+    with_it = await person.post(f"{ME}/delegations", json=both)
+    assert with_it.status_code == 409, "agreeing to a need the task cannot read is not the agreement"
+    granted = await _agree(person, expires_in_days=LONG)
+    assert [n["need"] for n in granted["needs"]] == ["market_data"]
+    passed = await _pass(at(9, 0))
+    refusal = (await person.get(f"{TASKS}/poll_alert")).json()["last_refusal"]
+    assert list(passed.values()) == ["poll:e1"], refusal
 
 
 # ───────────────────────── a delegated read, offline ─────────────────────────

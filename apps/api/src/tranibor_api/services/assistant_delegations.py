@@ -123,6 +123,29 @@ def agreement_of(document: dict[str, Any], declared: dict[str, Any]) -> list[dic
     return found
 
 
+async def readable_agreement(
+    session: AsyncSession, row: AssistantInstallation, document: dict[str, Any], declared: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """The needs a person agrees to: the task's needs, less an optional one that is not bound or is switched
+    off. Such a need offers no tool, so the task cannot read it, and agreeing to it would agree to nothing;
+    refusing the delegation for it would stop the task's scheduled runs for a source it does not have. Bound
+    later, it changes the agreement's digest, and the person agrees again before a run reads it."""
+    agreement = agreement_of(document, declared)
+    optional = {
+        str(t["need"])
+        for t in document.get("tools") or []
+        if isinstance(t, dict) and "need" in t and not t.get("required", True)
+    }
+    if not optional & {n["need"] for n in agreement}:
+        return agreement
+    bound = await _bound(session, row.id)
+    return [
+        n
+        for n in agreement
+        if n["need"] not in optional or (n["need"] in bound and bound[n["need"]][0].enabled)
+    ]
+
+
 def digest_of(task: str, agreement: list[dict[str, Any]]) -> str:
     """The digest of what a person agreed to: the task and its needs with operations, access and identity."""
     canonical = json.dumps(
@@ -204,7 +227,8 @@ async def grant(
 ) -> DelegationView:
     """`POST /me/delegations`. 404 outside the audience; 422 for a task that cannot be delegated; 409 with
     the needs when `agree_to` differs from them, when the installation is not ready, a need is unbound, a
-    `user_consent` account is not connected, or the person has not subscribed to the task."""
+    `user_consent` account is not connected, or the person has not subscribed to the task. An optional need
+    that is not bound is not part of the agreement (`readable_agreement`)."""
     now = now or utcnow()
     organisation, row = await audience_installation(session, principal, body.org, body.assistant)
     document = await assistants.manifest(session, row)
@@ -213,12 +237,13 @@ async def grant(
         raise not_found("Task", body.task)
     if declared.get("delegation") != "read_only":
         raise unprocessable(f"the task `{body.task}` does not read under a delegation (`delegation: none`)")
-    agreement = agreement_of(document, declared)
-    writes = [n["need"] for n in agreement if n["access"] != "read"]
+    # A write need refuses the delegation even unbound: binding it later must not make the task a writer.
+    writes = [n["need"] for n in agreement_of(document, declared) if n["access"] != "read"]
     if writes:
         raise unprocessable(
             f"a task that lists a write need cannot be delegated (a delegation is read-only): {writes}"
         )
+    agreement = await readable_agreement(session, row, document, declared)
     wanted = [n["need"] for n in agreement]
     if sorted(body.agree_to) != sorted(wanted):
         raise conflict(
@@ -486,7 +511,7 @@ async def _reason(session: AsyncSession, delegation: Delegation, now: datetime) 
     if document is None or declared is None or declared.get("delegation") != "read_only":
         return "the task is no longer a delegated task of the assistant: agree to it again"
     try:
-        digest = digest_of(delegation.task, agreement_of(document, declared))
+        digest = digest_of(delegation.task, await readable_agreement(session, row, document, declared))
     except ApiError:  # a need the manifest no longer declares is a changed agreement
         return "the needs the task reads changed since you agreed: agree to them again"
     if digest != delegation.manifest_digest:
