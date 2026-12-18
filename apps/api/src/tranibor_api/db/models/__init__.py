@@ -142,6 +142,7 @@ from .work_items import (
     WorkItem,
     WorkItemResponsibility,
 )
+from .write_batches import WriteBatch, WriteBatchLine
 
 ALL_TABLES = [
     Organization,
@@ -371,6 +372,8 @@ __all__ = [
     "WorkItemDependency",
     "WorkItemResponsibility",
     "WorkflowDef",
+    "WriteBatch",
+    "WriteBatchLine",
     "datetime",
     "false",
     "func",

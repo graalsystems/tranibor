@@ -59,7 +59,11 @@ SUMMARY_CHARS = 200
 ACCESSES = ("read", "write", "approval")
 ACCESS_NOTES = {
     "read": "Access: read.",
-    "write": "Access: write — a governed action, done once and journaled; a Proposal until it has finished.",
+    "write": (
+        "Access: write — a governed action, done once and journaled; a Proposal until it has finished."
+        " In a recipe's run (the make job), it is not made: pass `key=` the source's id of the line; the"
+        ' call returns {"status": "proposed", ...} and the owner confirms the run\'s batch of writes.'
+    ),
     "approval": "Access: approval — returns a Proposal; a person decides.",
 }
 
@@ -282,7 +286,9 @@ def index_markdown(tools: list[ClientTool]) -> str:
         "",
         "`from choregos_tools import <module>`, then `<module>.<function>(**arguments)`;"
         ' `choregos_tools.call("<tool>", **arguments)` calls a tool by the name the platform lists it under.'
-        " Access `approval` returns a `Proposal`: a person decides, nothing is done.",
+        " Access `approval` returns a `Proposal`: a person decides, nothing is done."
+        " In a recipe's run, a `write` is not made either: pass `key=` (the source's id of the line); it"
+        ' returns {"status": "proposed", ...}, recorded in the batch its owner confirms.',
         "",
         *(f"- {tool.dotted} — {tool.access} — {tool.summary}" for tool in tools),
     ]

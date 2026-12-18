@@ -998,7 +998,8 @@ owner changes them in the console (`PUT /artifacts/{id}/recipe/params`) with no 
 or on the schedule, takes them. Nothing for the operator to set.
 
 A recipe may name `tools` (ADR 0334 §1-2, S102-02): a list of `{connector, operations}`, at most 8
-connectors and 32 operations, each a read its person may call in Ask (ADR 0282); a name outside that set is
+connectors and 32 operations, each a read its person may call in Ask (ADR 0282) or a write they may propose
+there that the organisation's policy does not forbid (ADR 0334 §4, S102-04); a name outside that set is
 refused before the run starts (`422`, problem code `recipe_tools_refused`, one error per name coded
 `recipe_tool_not_offered`, or `recipe_tools_invalid` for a malformed list). The orchestrator then offers
 the job step tool scripts (`tools.scripts` in its StageInput), and the runner serves the same tool bridge
@@ -1012,11 +1013,37 @@ that directory, no token, no address, and its network stays empty. The bridge re
 not list (`404`, journaled `tools.script.call` with `relayed: false`) before anything leaves the runner,
 and the API lists and accepts only the recipe's tools: no catalogue tool, no web tool. Each call is
 journaled with the origin `recipe` and the SHA-256 of the work item's script, read from the run whatever
-the call claims, and a recipe's run makes 2,000 tool calls at most (`429` after). A read goes out as the
-person who started the run, in Ask's identity mode for that connector; a run nobody started by hand (a
-schedule's) reads nothing for now (`identity_unavailable`), never under the connector's own identity. A
-recipe that names no tools runs exactly as before: no socket, no client, no variable. The organisation's
-`automations` setting of ADR 0334 §8 is not read yet.
+the call claims, and a recipe's run makes 2,000 tool calls at most (`429` after). A read follows the one rule
+of a recipe's reads ([security](security.md#a-recipes-calls-adr-0334-3-4-s102-03)): as the person who
+started the run, in Ask's identity mode for that connector; a run nobody started by hand (a schedule's)
+reaches only what needs no person (`identity_unavailable` otherwise, and its schedule stops), never under the
+connector's own identity. A recipe that names no tools runs exactly as before: no socket, no client, no
+variable. The organisation's `automations` setting of ADR 0334 §8 is not read yet.
+
+A recipe's **writes are proposed as one batch** (ADR 0334 §4, S102-04). During the run, a write its script
+calls never reaches the server: the API records it in the run's batch (`write_batches`, one per run, created
+at its first write) and answers `status_code` 202 with `result: {"status": "proposed", "batch", "line",
+"key", "action_key", "message"}`, no action, which the generated client returns to the script as data. The
+script gives each write the argument `key`, the source's id of the line (`422 write_key_missing` without
+it); the platform takes it out of the operation's arguments unless the operation names a `key` of its own,
+and keeps the line's `action_key`, the SHA-256 of the recipe's script digest, the connector, the operation
+and the key. A key an earlier confirmed write already made is answered `200 {"status": "already_done"}` and
+kept as an `already_done` line; past 200 writes the call is refused (`422 batch_full`) and the run proposes
+nothing. When the make is delivered, the run's batch becomes one proposal, `waiting` for 7 days, or nothing
+(`void`: the run failed, wanted more than 200 writes, or every line was already done); a run that wrote
+nothing has no batch. Its owner alone reads and decides it: `GET /me/write-batches`, `GET
+/me/write-batches/{id}`, `POST /me/write-batches/{id}/confirm` (a person's session authenticated less than
+15 minutes before: `403 decision_requires_session`, `401 step_up_required`) and `POST
+/me/write-batches/{id}/refuse`; anyone else is answered 404. The confirmation is each write's human gesture:
+each line becomes a governed action whose id is derived from its `action_key`, approved by the decision
+`{"by": <email>, "decision": "approve", "confirms": true}`, played by the `ActionWorkflow` once the
+confirmation is committed, as the confirmer (their exchanged or consented token, their member secrets;
+never the connector's own identity for a connector Ask calls as the person). A batch confirmed twice is
+answered `409 batch_confirmed`; a key confirmed from two batches is one action; a failed or refused attempt
+lets the key be played again by a later batch. A line refused at play (the policy forbids it since, it is no
+longer offered) is `refused` with its sentence and does not stop the others; each line's `outcome` is its
+action's (`written`, `failed`, `refused`, `in_doubt`, `playing`). The API's task loop expires a batch not
+confirmed within 7 days (`expired`, its lines `not_played`) and voids a batch whose run never ended.
 
 Each image is built **from** the runner image: the runner is the entrypoint, the agent is a
 subprocess. `requireDigest: false` is for a bench only. The `agent_sandbox` executor claims from one

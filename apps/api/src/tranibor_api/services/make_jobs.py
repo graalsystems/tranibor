@@ -457,6 +457,8 @@ def _tell(
     found: list[person_artifacts.Checked],
     skipped: list[str],
     unchanged: list[str],
+    *,
+    batch: dict[str, Any] | None = None,
 ) -> None:
     """Appends the notice of the make's end to its discussion; no model call. The script's output, written
     from the person's files, is quoted as data in a message that opens with `QUOTED_PREFIX`. A recipe run
@@ -507,6 +509,9 @@ def _tell(
         notice = f"The make ended: it made {names}, in this discussion's artifacts."
     if skipped:
         frame.append("Not delivered: " + "; ".join(skipped))
+    if said := _said_of_batch(batch):
+        notice += said
+        frame.append(f"Its writes:{said} Never say a write was made before the person confirmed the batch.")
     if item.restricted_knowledge:
         from .conversation_web import taint
 
@@ -536,7 +541,11 @@ async def deliver(
 
     state = dict(((item.documents or {}).get(DELIVERY) or {}).get(key) or {})
     if not state.get("written"):
+        # The run has ended: its recorded writes become one proposal, or nothing (ADR 0334 §4).
+        batch = await _close_batch(session, item, made)
         state = await _write(session, record, user, item, made)
+        if batch is not None:
+            state["batch"] = batch
         kept(state)
         await session.flush()
         if state["revisions"]:
@@ -569,7 +578,36 @@ async def deliver(
         checked,
         list(state.get("skipped") or []),
         [str(r) for r in state.get("unchanged") or []],
+        batch=state.get("batch"),
     )
+
+
+async def _close_batch(session: AsyncSession, item: WorkItem, made: ArtifactRecord) -> dict[str, Any] | None:
+    """The end of a recipe's run for its batch of writes (`write_batches.close`): what the discussion is told
+    of it, or None when the run wrote nothing."""
+    from . import write_batches
+
+    document = made.content if isinstance(made.content, dict) else {}
+    failed = bool(str(document.get("error") or "").strip())
+    batch = await write_batches.close(session, item, failed=failed)
+    if batch is None:
+        return None
+    lines = await write_batches.lines_of(session, batch)
+    waiting = sum(1 for line in lines if line.state == write_batches.PROPOSED)
+    return {"id": batch.id, "state": batch.state, "proposed": waiting, "reason": batch.reason}
+
+
+def _said_of_batch(batch: dict[str, Any] | None) -> str:
+    """The sentence of the make's end about its batch of writes (ADR 0334 §4), empty without one."""
+    if not batch:
+        return ""
+    if batch.get("state") == "waiting":
+        count = int(batch.get("proposed") or 0)
+        return (
+            f" It proposes {count} write{'s' if count != 1 else ''} as one batch ({batch.get('id')}): "
+            "nothing is written until you confirm it, within 7 days."
+        )
+    return f" It proposes no write: {batch.get('reason') or 'nothing to confirm'}."
 
 
 __all__ = [

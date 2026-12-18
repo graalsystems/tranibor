@@ -133,6 +133,10 @@ def test_each_function_says_its_access_and_its_schema(written: tool_scripts.Tool
     assert '"""' in docs["pfsense.delete_firewall_rule"] and "\\ id" in docs["pfsense.delete_firewall_rule"]
     assert docs["entra.disable_user"].startswith("[entra] Disables an account")
     assert "Access: write — a governed action" in docs["entra.disable_user"]
+    assert (
+        'pass `key=` the source\'s id of the line; the call returns {"status": "proposed"'
+        in docs["entra.disable_user"]
+    ), "a recipe's script reads how its write is proposed (ADR 0334 §4)"
     assert "Access: read." in docs["platform.web_fetch"], "from readOnlyHint when the API says no access"
     assert "Access: unknown." in docs["search_.find"]
 
@@ -431,6 +435,22 @@ def test_a_proposal_is_never_a_result(tools: ModuleType, bridge: ScriptedBridge)
     assert str(running).startswith("NOT FINISHED: entra__disable_user runs as governed action act-2")
     assert not running.proposed and not running.executed
     assert tools.remaining() is None, "the last answer's"
+
+
+def test_a_recipe_s_recorded_write_is_data_never_a_result_of_the_server(
+    tools: ModuleType, bridge: ScriptedBridge
+) -> None:
+    # ADR 0334 §4: a recipe's write is recorded in its run's batch, answered 202 with no action: the script
+    # reads it as it is, `status` `proposed`, and never mistakes it for the server's answer.
+    recorded = {"status": "proposed", "batch": "b-1", "line": 1, "key": "A1", "action_key": "f" * 64}
+    bridge.answer("entra__disable_user", _answer(recorded, 202))
+
+    answered = _module("entra").disable_user(upn="j.doe@example.org", key="A1")
+
+    assert answered == recorded and not isinstance(answered, tools.Proposal)
+    assert bridge.calls()[-1]["body"] == {"upn": "j.doe@example.org", "key": "A1"}, (
+        "the key goes to the platform"
+    )
 
 
 def test_a_withheld_result_raises(

@@ -1168,6 +1168,15 @@ async def _client_of(
     )
 
 
+async def client_as(session: AsyncSession, instance: Any, operation: str, acting: Acting) -> Any:
+    """The client a governed effect calls `instance` with as the person `acting` names (a recipe's write its
+    owner confirmed, ADR 0334 §4): the person's exchanged or consented token, their member secrets, never a
+    gateway and never the connector's own identity. `IdentityUnavailable` or `AccountNotConnected` when the
+    person cannot be called as."""
+    route = await route_of(session, instance)
+    return await _client_of(session, instance, operation, route.via_gateway, None, None, acting)
+
+
 async def begin_list_as(
     session: AsyncSession, connector: OrgConnector, acting: Acting, *, timeout_s: float | None = None
 ) -> asyncio.Task[list[str]]:

@@ -1225,10 +1225,27 @@ work item (`apps/api/tests/test_recipe_identity.py`, `apps/api/tests/test_recipe
   those of the person whose decision confirmed it for themself (a decision carrying `"confirms": true`), not
   those of the action's initiator. A confirmer who is no longer a member sends nothing, and the initiator's
   secrets are never sent in their place. An approver's decision, which has no such mark, keeps the initiator
-  as before.
+  as before. A recipe's write (S102-04, below) whose connector Ask calls as the person is also **made as its
+  confirmer**: their exchanged or consented token (`write_batches.acting_of_confirmed`, `broker.client_as`),
+  never a gateway and never the connector's own identity; a confirmer who cannot be called as refuses the
+  effect, nothing sent.
+- **A recipe's writes are one batch its owner confirms** (ADR 0334 §4, S102-04,
+  `apps/api/tests/test_recipe_write_batches.py`). A write the script calls is never sent during the run,
+  whoever started it: it is recorded in the run's batch and answered `proposed`. An operation the
+  organisation's policy forbids is never offered (not listed, `404` at the call, refused at the recipe's
+  start), and a forbidden write is refused again when it is recorded (`403 write_forbidden`) and when it is
+  played. The batch is confirmed once, by its owner only (404 for anyone else), from their own session
+  (`decision_requires_session`) authenticated less than 15 minutes before (`step_up_required`, as ADR 0278
+  §3): a workstation left open does not confirm thirty writes. The confirmation is the human gesture of each
+  line's `human_approval` floor (ADR 0282 §1). Each line is one governed action whose id is derived from its
+  `action_key` (the recipe's digest, the connector, the operation and the source's key): confirmed twice, or
+  proposed again by a later run, a write is played once. An unconfirmed batch expires after 7 days. A
+  scheduled run proposes as a run by hand does: nothing it proposes is written without the owner's gesture,
+  so no standing write delegation exists (ADR 0137 §3).
 
-Not covered here: the run itself is not ended by the refusal (its script reads the error), and a write a
-scheduled run calls is the batch proposal's (S102-04).
+Not covered here: the run itself is not ended by the refusal (its script reads the error); the gateway
+identity of a confirmed action (`identity_of_action` still names its initiator for a connector behind an MCP
+gateway, which a person's mode never goes through).
 
 ### The sign-in as the connection, and what Ask can reach (ADR 0277, S63-118)
 

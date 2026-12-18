@@ -1518,11 +1518,16 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
                 session, run, project, catalogue_tool, body or {}
             )
             provider, price_eur = catalogue_tool.provider, catalogue_tool.price_eur
-        elif name in brokered and (
-            brokered[name].needs_approval
-            or restricted_export
-            or permission.effect == "ask"
-            or approval_reason is not None
+        elif (
+            name in brokered
+            # A recipe's write is never proposed one by one: its run's batch is (ADR 0334 §4), below.
+            and not (recipe is not None and brokered[name].is_write)
+            and (
+                brokered[name].needs_approval
+                or restricted_export
+                or permission.effect == "ask"
+                or approval_reason is not None
+            )
         ):
             # Under approval (ADR 0035), a call that sends data out after a restricted read (ADR 0253
             # §1), or a rule of ADR 0257 that asks first: the call PROPOSES the action; nothing goes to
@@ -1542,7 +1547,7 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
             # A write, even an allowed one, is a governed action (#241): done once, journaled,
             # compensable, played by the `ActionWorkflow`. Its price is counted when it is born.
             code, result_body, suspicions, created = await _write_by_the_broker(
-                session, run, project, brokered[name], body or {}
+                session, run, project, brokered[name], body or {}, recipe=recipe, item=item
             )
             provider, price_eur, trace_id = (
                 f"mcp:{brokered[name].connector.name}",
@@ -1903,18 +1908,33 @@ async def _restricted_export(session: Any, run: Run, tool: Any) -> bool:
 
 
 async def _write_by_the_broker(
-    session: Any, run: Run, project: Project, tool: Any, arguments: dict[str, Any]
+    session: Any,
+    run: Run,
+    project: Project,
+    tool: Any,
+    arguments: dict[str, Any],
+    *,
+    recipe: recipe_tools.RecipeRun | None = None,
+    item: WorkItem | None = None,
 ) -> tuple[int, Any, list[dict[str, str]], bool]:
     """A write called by a run: arguments checked BEFORE (400, nothing proposed), then a
-    governed action whose outcome the broker waits for; what it returns goes through the same guard."""
+    governed action whose outcome the broker waits for; what it returns goes through the same guard.
+
+    A recipe's write (ADR 0334 §4) is not made: once its arguments are checked (the source's `key` taken out
+    first, it is the platform's), it is recorded in its run's batch and answered `proposed`; its owner
+    confirms the batch once the run has ended (`write_batches`)."""
+    from ..services import write_batches
     from ..services.assistant_delegations import DelegationRefused
     from ..services.broker import ArgumentsRefused, check_arguments, write_through_action
     from ..services.task_reads import refuse_write
 
     try:
-        check_arguments(tool, arguments)
+        check_arguments(tool, write_batches.key_of(tool, arguments)[1] if recipe is not None else arguments)
     except ArgumentsRefused as refusal:
         raise _arguments_problem(refusal) from refusal
+    if recipe is not None and item is not None:
+        code, recorded = await write_batches.record(session, run, item, project, recipe, tool, arguments)
+        return code, recorded, [], False
     try:
         await refuse_write(session, run)
     except DelegationRefused as refused:
