@@ -637,6 +637,12 @@ def _max_active_jobs() -> int:
     return max(0, int(os.environ.get("TRANIBOR_RUNNER_MAX_ACTIVE_JOBS", "") or 0))
 
 
+def _max_active_per_project() -> int:
+    """`TRANIBOR_RUNNER_MAX_ACTIVE_PER_PROJECT` (ADR 0333): how many agent slots one project holds at once in
+    a namespace the projects share. Empty or absent: 0, no share."""
+    return max(0, int(os.environ.get("TRANIBOR_RUNNER_MAX_ACTIVE_PER_PROJECT", "") or 0))
+
+
 def _register_runtimes() -> None:
     """The executors of the agents' steps."""
     from tranibor_core.agent_isolation import deployment_agent_isolation
@@ -673,6 +679,9 @@ def _register_runtimes() -> None:
             # How many `job` steps (ADR 0056) run at the same time, apart from the agents (ADR 0332): the
             # deployment's (`runner.maxActiveJobs`), never a connector's. 0 = no ceiling.
             max_active_jobs=_max_active_jobs(),
+            # One project's share of the agent slots (ADR 0333), the chart's `runner.maxActivePerProject`:
+            # the deployment's, never a connector's. 0 = no share.
+            max_active_per_project=_max_active_per_project(),
             # The chart's `global.imagePullSecrets` (S51-09): a step's own image may be private.
             image_pull_secrets=_names(os.environ.get("TRANIBOR_RUNNER_IMAGE_PULL_SECRETS", "")),
             # The egress gate (S80-07f), the chart's `runner.egressGate`: the deployment's, never a
@@ -700,6 +709,9 @@ def _register_runtimes() -> None:
             max_active=int(cfg.get("max_active", os.environ.get("TRANIBOR_RUNNER_MAX_ACTIVE", "") or 0)),
             # The `job` steps' own cap (ADR 0332), the chart's `runner.maxActiveJobs`. 0 = no ceiling.
             max_active_jobs=_max_active_jobs(),
+            # One project's share of the agent slots (ADR 0333), the chart's `runner.maxActivePerProject`:
+            # the deployment's, never a connector's. 0 = no share.
+            max_active_per_project=_max_active_per_project(),
             # The deployment's, never a connector's (S65-03): the chart's `runner.envFromSecrets`.
             env_from_secrets=_names(os.environ.get("TRANIBOR_RUNNER_ENV_SECRETS", "")),
             # How long a finished sandbox keeps its volume (`runner.sandbox.ttlSecondsAfterFinished`).

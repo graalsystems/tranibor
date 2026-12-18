@@ -72,8 +72,10 @@ from __future__ import annotations
 import base64
 import contextlib
 import json
+from collections import Counter
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -98,7 +100,14 @@ from ..errors import ConfigurationError, UpstreamError
 from ..sealing import key_from_log, seal
 from . import egress_gate
 from .isolation import refuse_unless_separate
-from .queue_order import admission_order, next_in_line, queue_labels, slot_label
+from .queue_order import (
+    admission_order,
+    held_by_project,
+    next_in_line,
+    project_label,
+    queue_labels,
+    slot_label,
+)
 from .tekton import (
     CORE_API,
     GATEWAY_KEY_FIELD,
@@ -169,6 +178,7 @@ class AgentSandboxExecutor:
         http: httpx.AsyncClient | None = None,
         max_active_jobs: int = 0,
         agent_isolation: str = "process",
+        max_active_per_project: int = 0,
     ) -> None:
         self.client = client or KubernetesClient()
         self.warm_pool = warm_pool
@@ -186,6 +196,9 @@ class AgentSandboxExecutor:
         self.max_active = max(0, int(max_active))
         # The `job` steps' own cap (ADR 0332): they never take an agent's slot. 0 = no ceiling.
         self.max_active_jobs = max(0, int(max_active_jobs))
+        # How many agent slots one project holds at once in the namespace (ADR 0333): every project of
+        # the release shares its namespace, and one project's burst must not take every slot. 0 = no share.
+        self.max_active_per_project = max(0, int(max_active_per_project))
         # Deployment-wide Secrets (git identity, backend key) a `k8s_job` pod mounts with
         # `envFrom`. A warm pod must not hold them: they are read and pushed WITH the assignment.
         self.env_from_secrets = list(env_from_secrets or [])
@@ -248,12 +261,12 @@ class AgentSandboxExecutor:
         if _twin(_labels(existing), "queued") == "true":
             return ref
         await self._write_secret(spec, name, existing)
-        cap = self._cap(spec.slot)
-        if cap:
+        if self._bounded(spec.slot):
             # The Secret just written is in the queue: the run takes a free slot only if no run ranked
-            # before it waits for one (ADR 0332), so a new run never jumps a waiting one of a better class.
+            # before it waits for one (ADR 0332), so a new run never jumps a waiting one of a better class,
+            # and only if its project does not hold its share already (ADR 0333).
             queue = await self._queue(spec.namespace)
-            if not queue.next_in_line(name, spec.slot, cap):
+            if not queue.next_in_line(name, spec.slot, self._cap(spec.slot), self._share(spec.slot)):
                 return ref  # queued: the Secret alone, no claim, no pod
         try:
             await self._claim(spec.namespace, name)
@@ -293,7 +306,7 @@ class AgentSandboxExecutor:
                 **queue_labels(spec),
             },
         }
-        queued = "true" if self._cap(spec.slot) else "false"
+        queued = "true" if self._bounded(spec.slot) else "false"
         secret = {
             "apiVersion": "v1",
             "kind": "Secret",
@@ -379,6 +392,14 @@ class AgentSandboxExecutor:
         """The cap of a slot (ADR 0332): the agents' `max_active`, the jobs' `max_active_jobs`."""
         return self.max_active_jobs if slot == Slot.JOB else self.max_active
 
+    def _share(self, slot: Slot) -> int:
+        """The agent slots one project may hold (ADR 0333); a job's slot has no share."""
+        return self.max_active_per_project if slot == Slot.AGENT else 0
+
+    def _bounded(self, slot: Slot) -> bool:
+        """Whether a run of this slot may have to wait: its slot has a cap, or a project's share."""
+        return bool(self._cap(slot) or self._share(slot))
+
     async def _queue(self, namespace: str) -> _Queue:
         """How many runs of each slot hold a sandbox with a pod, how many are suspended, and which wait —
         in admission order (ADR 0332). A suspended sandbox has no pod and takes no slot (#3298)."""
@@ -394,16 +415,21 @@ class AgentSandboxExecutor:
         )
         waiting = admission_order((secrets or {}).get("items", []))
         running = [claim for claim in live if not _suspended(claim)]
-        jobs = sum(1 for claim in running if slot_label(claim) == Slot.JOB)
-        return _Queue(active=len(running) - jobs, suspended=suspended, waiting=waiting, active_jobs=jobs)
+        agents = [claim for claim in running if slot_label(claim) == Slot.AGENT]
+        return _Queue(
+            active=len(agents),
+            suspended=suspended,
+            waiting=waiting,
+            active_jobs=len(running) - len(agents),
+            held=held_by_project(agents),
+        )
 
     async def _admit(self, ref: ExecRef, queue: _Queue) -> bool:
         """Creates this run's claim if a slot of its kind is free AND it is next in admission order (ADR
         0332); at once when its slot has no ceiling."""
         namespace = ref.namespace or ""
         slot = queue.slot(ref.name)
-        cap = self._cap(slot)
-        if cap and not queue.next_in_line(ref.name, slot, cap):
+        if self._bounded(slot) and not queue.next_in_line(ref.name, slot, self._cap(slot), self._share(slot)):
             return False
         try:
             await self._claim(namespace, ref.name)
@@ -422,12 +448,15 @@ class AgentSandboxExecutor:
             secret = await self.client.request("GET", f"{self._secrets(namespace)}/{ref.name}")
             if _twin(_labels(secret), "queued") != "true":
                 return ExecStatus(state="unknown", message="SandboxClaim not found")
-            if not (self.max_active or self.max_active_jobs):
+            if not (self.max_active or self.max_active_jobs or self.max_active_per_project):
                 return ExecStatus(state="pending", message="waiting for a slot")
             queue = await self._queue(namespace)
             if await self._admit(ref, queue):
                 return ExecStatus(state="pending", admitted_at=utcnow())  # its claim was made just now
-            return ExecStatus(state="pending", message=queue.why(ref.name, self._cap(queue.slot(ref.name))))
+            slot = queue.slot(ref.name)
+            return ExecStatus(
+                state="pending", message=queue.why(ref.name, self._cap(slot), self._share(slot))
+            )
         # The claim is the slot (ADR 0326): it exists from the run's admission on.
         admitted = _parse_time((claim.get("metadata") or {}).get("creationTimestamp"))
         return (await self._claimed(ref, claim)).model_copy(update={"admitted_at": admitted})
@@ -763,6 +792,8 @@ class _Queue:
     suspended: int
     waiting: list[dict[str, Any]]
     active_jobs: int = 0
+    #: The agent slots each project holds (ADR 0333).
+    held: Counter[str] = dataclass_field(default_factory=Counter)
 
     def slot(self, name: str) -> Slot:
         """The slot of a waiting run, as its Secret's label says; an agent's when it says nothing."""
@@ -774,23 +805,31 @@ class _Queue:
         """The names of the runs waiting for a slot of this kind, in admission order."""
         return [str((s.get("metadata") or {}).get("name")) for s in self.waiting if slot_label(s) == slot]
 
-    def next_in_line(self, name: str, slot: Slot, cap: int) -> bool:
-        """A slot of its kind is free, and no more runs ranked before this one wait than slots are free."""
-        free = cap - (self.active_jobs if slot == Slot.JOB else self.active)
-        return name in next_in_line([s for s in self.waiting if slot_label(s) == slot], free)
+    def next_in_line(self, name: str, slot: Slot, cap: int, share: int = 0) -> bool:
+        """A slot of its kind is free, no more runs ranked before this one wait than slots are free, and its
+        project does not hold its share (ADR 0333; `cap` 0: no ceiling, `share` 0: no share)."""
+        line = [s for s in self.waiting if slot_label(s) == slot]
+        free = cap - (self.active_jobs if slot == Slot.JOB else self.active) if cap else len(line)
+        return name in next_in_line(line, free, held=self.held, per_project=share)
 
-    def why(self, name: str, cap: int) -> str:
-        """What a waiting run says: the slots taken, the runs before it, the suspended sandboxes."""
+    def why(self, name: str, cap: int, share: int = 0) -> str:
+        """What a waiting run says: the slots taken, its project's share, the runs before it, the suspended
+        sandboxes."""
         slot = self.slot(name)
         names = self.line(slot)
         ahead = names.index(name) if name in names else len(names)
         taken, kind = (self.active_jobs, "job") if slot == Slot.JOB else (self.active, "runner")
-        parts = [f"{taken} of {cap} {kind} slots taken in the namespace"]
+        parts = [f"{taken} of {cap} {kind} slots taken in the namespace"] if cap else []
+        project = next(
+            (project_label(s) for s in self.waiting if (s.get("metadata") or {}).get("name") == name), ""
+        )
+        if share and project and self.held[project] >= share:
+            parts.append(f"its project holds {self.held[project]} of its {share}")
         if ahead:
             parts.append(f"{ahead} queued before it")
         if self.suspended:
             parts.append(f"{self.suspended} suspended, waiting for an answer, take none")
-        return f"waiting for a slot ({'; '.join(parts)})"
+        return f"waiting for a slot ({'; '.join(parts)})" if parts else "waiting for a slot"
 
 
 def _twin(values: dict[str, str], key: str) -> str | None:

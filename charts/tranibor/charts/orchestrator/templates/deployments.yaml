@@ -138,6 +138,8 @@ spec:
             # Simultaneous `job` steps, apart from the agents' ceiling above (ADR 0332). 0 = no ceiling.
             - name: TRANIBOR_RUNNER_MAX_ACTIVE_JOBS
               value: {{ $root.Values.runner.maxActiveJobs | default 0 | quote }}
+            - name: TRANIBOR_RUNNER_MAX_ACTIVE_PER_PROJECT
+              value: {{ $root.Values.runner.maxActivePerProject | default 0 | quote }}
             # The pull secrets of a runner pod the executor creates (S51-09): the `k8s_job` pod of a
             # step that names its own image runs in the runners' namespace, from a private registry
             # as often as not. Names only; each secret must exist in that namespace.

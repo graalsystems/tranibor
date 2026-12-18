@@ -969,6 +969,12 @@ orchestrator:
     # ceiling, the default: a job is short and holds no model session; bound it when jobs are heavy
     # (a make's pod asks for more CPU and memory than a step's default).
     maxActiveJobs: 0
+    # The agent slots ONE project holds at once in a namespace the projects share (ADR 0333): the
+    # `agent_sandbox` executor runs every project in the release's namespace, and a project that opens
+    # fifteen runs would otherwise take every slot of `maxActive`. A run whose project holds its share
+    # is passed over and the slot goes to the next run in admission order. Works with or without
+    # `maxActive`. 0 = no share, the default.
+    maxActivePerProject: 0
     # Leave empty: `global.runner.executor` decides. A different value is refused at render.
     executor: ""
     # Skip the render-time check that the agent-sandbox operator is installed, for an offline
