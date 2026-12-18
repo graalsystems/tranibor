@@ -526,9 +526,7 @@ def test_the_sandboxes_can_be_kept_on_the_agents_nodes() -> None:
         "tranibor-orchestrator.runner.sandbox.tolerations[0].effect=NoSchedule",
     )
     assert pod["nodeSelector"] == {"example.com/pool": "agents"}
-    assert pod["tolerations"] == [
-        {"key": "example.com/agents", "operator": "Exists", "effect": "NoSchedule"}
-    ]
+    assert pod["tolerations"] == [{"key": "example.com/agents", "operator": "Exists", "effect": "NoSchedule"}]
 
 
 @needs_helm

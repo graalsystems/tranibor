@@ -1,9 +1,9 @@
 """The services a project's steps need, as sidecars of the step's pod (ADR 0312 §2, issue #3246).
 
-The pod's shape is what this file can prove: the sidecar starts after the egress gate and the agent's container
-and before the runner, holds nothing of the run, listens on the loopback, runs non-root with nothing to escalate,
-and pulls the deployment's image with the declared tag. That PostgreSQL starts in it on a real cluster (gVisor
-included) is not proven here.
+The pod's shape is what this file can prove: the sidecar starts after the egress gate and the agent's
+container and before the runner, holds nothing of the run, listens on the loopback, runs non-root with nothing
+to escalate, and pulls the deployment's image with the declared tag. That PostgreSQL starts in it on a real
+cluster (gVisor included) is not proven here.
 """
 
 from __future__ import annotations
@@ -77,7 +77,11 @@ def test_the_service_runs_non_root_with_nothing_to_escalate() -> None:
     assert context["capabilities"] == {"drop": ["ALL"]}
     assert context["seccompProfile"] == {"type": "RuntimeDefault"}
     assert "privileged" not in context
-    assert service["resources"]["requests"] == service["resources"]["limits"] == {"cpu": "500m", "memory": "512Mi"}
+    assert (
+        service["resources"]["requests"]
+        == service["resources"]["limits"]
+        == {"cpu": "500m", "memory": "512Mi"}
+    )
 
 
 def test_a_pod_without_services_is_unchanged() -> None:
@@ -114,7 +118,9 @@ def test_offered_takes_the_deployments_repository_and_the_declared_version() -> 
         ["postgres:16"], {"postgres": "harbor.example/dockerhub/library/postgres/"}, cpu="1", memory="1Gi"
     )
     assert services == [
-        SandboxService(name="postgres", image="harbor.example/dockerhub/library/postgres:16", cpu="1", memory="1Gi")
+        SandboxService(
+            name="postgres", image="harbor.example/dockerhub/library/postgres:16", cpu="1", memory="1Gi"
+        )
     ]
     assert missing == []
     assert sandbox_services.offered(["postgres:16"], {}) == ([], ["postgres:16"])

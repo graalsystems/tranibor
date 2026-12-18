@@ -1,8 +1,8 @@
 """A step's services pass the platform's admission rules, and the chart offers them (ADR 0312 §2).
 
-The `k8s_job` pod with a PostgreSQL sidecar is judged by the same Python reading of the Kyverno rules the chart's
-pods are (`tranibor-pod-security`'s `non-root`, `tranibor-image-tags`). It proves the rendered spec, not a pod
-admitted by a real cluster.
+The `k8s_job` pod with a PostgreSQL sidecar is judged by the same Python reading of the Kyverno rules the
+chart's pods are (`tranibor-pod-security`'s `non-root`, `tranibor-image-tags`). It proves the rendered spec,
+not a pod admitted by a real cluster.
 """
 
 from __future__ import annotations
@@ -72,7 +72,11 @@ def _executor_env(*overrides: str) -> dict[str, str]:
         args += ["--set", override]
     rendered = subprocess.run(args, capture_output=True, text=True, check=True, timeout=120).stdout
     for doc in yaml.safe_load_all(rendered):
-        if doc and doc.get("kind") == "Deployment" and doc["metadata"]["name"].endswith("orchestrator-executor"):
+        if (
+            doc
+            and doc.get("kind") == "Deployment"
+            and doc["metadata"]["name"].endswith("orchestrator-executor")
+        ):
             (container,) = doc["spec"]["template"]["spec"]["containers"]
             return {e["name"]: e.get("value") for e in container["env"]}
     raise AssertionError("no executor worker rendered")
