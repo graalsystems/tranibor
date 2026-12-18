@@ -122,6 +122,8 @@ DOORS = frozenset(
         "copies_of",
         # S95-15: a page's address asks again, for the person it was given to
         "read_again",
+        # S103-02: whether a version still waits for its owner to publish it, when their notice is delivered
+        "awaits_publishing",
     }
 )
 #: What the owner decides: each asks `artifact_access.owns` of the head a door returned.
@@ -280,7 +282,7 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         "services/conversations.py": frozenset({"erase_of_conversation"}),
         # S95-16: the search's own door, and no other read of a head
         "services/global_search.py": frozenset({"search_heads"}),
-        "services/personal_notices.py": frozenset({"reads_now"}),
+        "services/personal_notices.py": frozenset({"awaits_publishing", "reads_now"}),
         # S95-11: what was copied from a work item goes before the work item's own rows
         "services/demo_history.py": frozenset({"erase_copies"}),
         "services/task_erasure.py": frozenset({"BY_SUBJECT", "erase_copies"}),
@@ -305,7 +307,9 @@ USES: dict[str, dict[str, frozenset[str]]] = {
             }
         ),
         # S103-01: a successful task run's output, copied to its subscription's head (ADR 0334)
-        "services/task_outputs.py": frozenset({"ArtifactRefusedError", "TaskSource", "write_task_revision"}),
+        "services/task_outputs.py": frozenset(
+            {"ArtifactRefusedError", "TaskSource", "TaskWritten", "write_task_revision"}
+        ),
         # S95-12: the copies of the person the workflow acts for, held before their withdrawal is read
         "services/workflow_publications.py": frozenset(
             {"ArtifactRefusedError", "copies_of", "lock_head", "refuse_what_is_not_shared"}

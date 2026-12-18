@@ -290,6 +290,88 @@ async def _erasures(client: AsyncClient, app: Any, plugins: Path) -> None:
         ).scalars().all() == []
 
 
+class _Channel:
+    """A channel that takes every notice, and keeps what it was sent."""
+
+    def __init__(self) -> None:
+        self.sent: list[dict[str, Any]] = []
+
+    async def send(self, session: Any, who: Any, payload: dict[str, Any]) -> str:
+        self.sent.append({"to": who.user.email, **payload})
+        return "sent"
+
+
+async def _notices() -> list[tuple[str, str, str]]:
+    """(kind, reference, status) of every notice of a new version, oldest first."""
+    from tranibor_api.db.models import PersonalNotice
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        rows = await session.execute(
+            select(PersonalNotice)
+            .where(PersonalNotice.kind == "artifact_version_ready")
+            .order_by(PersonalNotice.created_at)
+        )
+        return [(n.kind, n.reference, n.status) for n in rows.scalars()]
+
+
+async def _deliver() -> tuple[dict[str, int], _Channel]:
+    from tranibor_api.db.models import Organization
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import personal_notices
+
+    async with session_scope(orgs="*") as session:
+        for organisation in (await session.execute(select(Organization))).scalars():
+            organisation.settings = {**(organisation.settings or {}), personal_notices.SETTING: ["email"]}
+    channel = _Channel()
+    personal_notices.set_channels({"email": channel})
+    try:
+        async with session_scope(orgs="*") as session:
+            counts = await personal_notices.deliver_due(session)
+    finally:
+        personal_notices.set_channels(None)
+    return counts, channel
+
+
+async def _told(client: AsyncClient, app: Any, plugins: Path) -> None:
+    """S103-02: the owner of a shared head is told once per new version, and not when it no longer waits."""
+    _delivers_the_brief(plugins)
+    await _ready(client)
+    mine = await _subscribed(client, app, "mine@northwind.dev")
+    await _subscriber(client, app, "reader@northwind.dev")
+    await _run(mine, "# Week 1")
+    await _pass()
+    assert await _notices() == [], "nobody reads it: nobody waits for a version"
+    (head,) = await _heads(mine)
+    shared = await mine.post(
+        f"{ARTIFACTS}/{head['id']}/grants", json={"subject_type": "user", "subject": "reader@northwind.dev"}
+    )
+    assert shared.status_code == 201, shared.text
+
+    await _run(mine, "# Week 2")
+    await _pass()
+    await _pass()
+    assert await _notices() == [("artifact_version_ready", f"{head['id']}@2", "queued")]
+    await _run(mine, "# Week 3")
+    await _pass()
+    counts, channel = await _deliver()
+    assert counts["moot"] == 1, "version 2 was overtaken by version 3"
+    (sent,) = [each for each in channel.sent if each["kind"] == "artifact_version_ready"]
+    assert sent["to"] == "mine@northwind.dev" and sent["kind"] == "artifact_version_ready"
+    assert sent["line"] == "Version 3 of morning_brief: brief is ready; its readers still read version 1."
+    assert sent["url"].endswith(f"/artifacts/{head['id']}") and "# Week" not in str(sent)
+
+    # Published before its notice is delivered: the notice is moot. The same content again tells nothing.
+    await _run(mine, "# Week 4")
+    await _pass()
+    assert (await mine.post(f"{ARTIFACTS}/{head['id']}/publish", json={"version": 4})).status_code == 200
+    await _run(mine, "# Week 4")
+    await _pass()
+    counts, channel = await _deliver()
+    assert (counts["sent"], counts["moot"], channel.sent) == (0, 1, [])
+    assert [reference for _, reference, _ in await _notices()] == [f"{head['id']}@{n}" for n in (2, 3, 4)]
+
+
 async def test_two_successful_runs_write_two_versions_of_one_head(
     client: AsyncClient,
     org: str,
@@ -376,3 +458,25 @@ async def test_the_erasures_take_the_head_or_the_revisions_of_their_runs_under_r
     markets: Any,  # noqa: F811
 ) -> None:
     await _erasures(client, app, offline)
+
+
+async def test_its_owner_is_told_once_per_version_that_waits(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    offline: Path,  # noqa: F811
+    markets: Any,  # noqa: F811
+) -> None:
+    await _told(client, app, offline)
+
+
+@without_postgres
+@pytest.mark.usefixtures("on_postgres")
+async def test_its_owner_is_told_once_per_version_that_waits_under_rls(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    offline: Path,  # noqa: F811
+    markets: Any,  # noqa: F811
+) -> None:
+    await _told(client, app, offline)

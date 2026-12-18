@@ -23,6 +23,9 @@ of `ArtifactRefusedError`); a source altered behind the platform (`altered`). A 
 subscription (a discussion's, a make's, one started before this) is not looked at. An object store that does
 not answer leaves the output for the next pass.
 
+**Its owner is told** (S103-02, point 4): a new version of a head others read queues one personal notice of
+kind `artifact_version_ready` for its owner, once per version; nothing publishes it.
+
 Runs at the platform scope, from `task_delivery.deliver_pending`, the delivery pass of the task loop.
 """
 
@@ -45,7 +48,7 @@ from ..db.models import (
     WorkItem,
 )
 from ..errors import ApiError
-from . import assistant_delegations, assistants, make_jobs, person_artifacts
+from . import assistant_delegations, assistants, make_jobs, person_artifacts, personal_notices
 from .personal_spaces import PERSONAL
 
 log = structlog.get_logger("tranibor.task_outputs")
@@ -194,5 +197,35 @@ async def _write_run(
             "made": written.made,
         }
         made += int(written.made)
+        await _tell_the_owner(session, written, project.owner_user_id)
     item.documents = {**(item.documents or {}), LEDGER: ledger}
     return made
+
+
+async def _tell_the_owner(
+    session: AsyncSession, written: person_artifacts.TaskWritten, owner_user_id: str
+) -> None:
+    """A new version of a head others read: its owner is told once that it waits for them (S103-02, ADR 0334
+    point 4), in the transaction that wrote it. Nothing for a head nobody reads, for a content that did not
+    change, nor for the version already published."""
+    head, version = written.head, written.revision.version
+    published = head.published_version
+    if not written.made or not written.shared or published is None or published >= version:
+        return
+    from ..tenant_host import org_base_url_of_id
+
+    base = (await org_base_url_of_id(session, head.org_id)).rstrip("/")
+    await personal_notices.queue(
+        session,
+        org_id=head.org_id,
+        user_id=owner_user_id,
+        kind=personal_notices.ARTIFACT_VERSION_READY,
+        reference=f"{head.id}@{version}",
+        payload=personal_notices.version_ready_of(
+            artifact_id=head.id,
+            url=f"{base}/artifacts/{head.id}",
+            name=head.title or head.name,
+            version=version,
+            published=published,
+        ),
+    )

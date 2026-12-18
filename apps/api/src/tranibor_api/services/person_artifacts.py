@@ -1091,6 +1091,20 @@ async def reads_now(session: AsyncSession, principal: Principal, head_id: str) -
     return await _asked(session, principal, head_id) is not None
 
 
+async def awaits_publishing(session: AsyncSession, principal: Principal, head_id: str, version: int) -> bool:
+    """Whether `version` of the head `principal` OWNS waits for them to publish it (ADR 0334 point 4): it is
+    the head's latest, a grant names someone, and its readers read an earlier one. The question of the notice
+    that told them of it, at its delivery; it hands no head over and notes nothing."""
+    opened = await _asked(session, principal, head_id)
+    if opened is None or not opened.is_owner:
+        return False
+    head = opened.head
+    latest = await latest_of(session, head)
+    if latest is None or latest.version != version or not (await shown(session, head)).shared:
+        return False
+    return head.published_version is not None and head.published_version < version
+
+
 async def read_again(session: AsyncSession, principal: Principal, head_id: str) -> Opened | None:
     """The head `principal` may read NOW, for an address they were given a moment ago (ADR 0301 point 6);
     `None` when they may not any more. `readable_head` noted the read when the address was asked for: this
