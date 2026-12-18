@@ -240,6 +240,36 @@ are refused with a sentence that says which and where (point 6, "by construction
 pure function, `tranibor_core.report.resolve_report`, which the page (S97-06) and the exports (S97-07) both draw from,
 so a figure is the same in every format. Numbers are decimals read from the JSON's text, never floats.
 
+### 2026-12-17, S97-06: the report's page, and the review point 3 waits for
+
+The page is built as point 3 says: `content/report.py` writes the resolved report as inert JSON and loads
+`/libs/report-1.0.0.js`, the renderer built from `apps/web/page-report/`, under a policy whose `script-src` names that
+file and nothing else. Two choices the point left open:
+
+- **The API writes every figure's text.** Each value reaches the page as its exact decimal and the text a person reads
+  (thousands separator, half-up rounding, a percent times a hundred, a change signed), so the page and the exports
+  (S97-07) can say the same figure the same way; the renderer computes only where to draw.
+- **A report is weighed before it is resolved.** The schema bounds each part, not their product: a few kilobytes of
+  united datasets tabled many times resolved to tens of megabytes. Above 250,000 values the page is refused with a
+  sentence, and the resolution runs off the API's event loop.
+
+`write_artifact` does not make a report yet: Ask would need a `report` layout, a guide resource read by module (point 4)
+and the measurement of S97-02. The security review is in [security.md](../security.md) ("A report's page").
+
+### 2026-12-18, S97-06: the independent review, and what it changed
+
+Point 3's review is done: the author's, an independent review of 2026-12-18 that played repros against the built
+renderer, the content host and the core, and the owner's go. Its findings are fixed in the same pull request and listed
+with their tests in [security.md](../security.md); three of them change what this ADR says:
+
+- **The bound is the core's, not the page's.** `tranibor_core.report.resolve_report` weighs a report before it computes
+  anything (a computed column by the nodes of its expression on every row, a measure by its aggregates, the text a
+  block writes) and stops one past a budget of operations while it computes, so the page and the exports of point 2
+  are bounded by the same rule. The page is also refused past 8 MiB, made in two threads of its own, once per revision.
+- **A text cell is at most 1,000 characters** (`report.schema.json`): a cell is a value a table shows, not a document.
+- **A report is a run's declared output or a person's revision, never a stranger's file**: a file an A2A caller sends
+  with the report's media type takes its extension's type.
+
 ## As built (S97-04): the render check
 
 Point 6's render check is built as written, with these choices and limits.
@@ -252,7 +282,7 @@ Point 6's render check is built as written, with these choices and limits.
   image is the job image named `render-check` in `TRANIBOR_JOB_IMAGES`, built FROM the release's runner
   (`packages/render-check/Dockerfile`, ADR 0202's pattern: its own environment in `/opt/render-check`, the
   runner's unchanged byte for byte, which the build proves). Without that image nothing is started and the
-  revision is `not_checked`. No release job publishes the image yet: an operator builds it.
+  revision is `not_checked`. The release publishes it (`release.yml`, `render-check-job-image`, since 2026-12-18).
 - **The checker.** `tranibor-render-check INPUT OUTPUT` (`packages/render-check`): files in, `findings.json` and its
   images out. The runner's `render-check` command fetches the input
   (`GET /internal/render-checks/render-{id}`), runs the checker with an environment cut to what it needs, and
@@ -316,8 +346,8 @@ Point 5's task is built with these choices and limits.
   it read, each by digest, and the tail of the output when the script failed. The pod has 2 CPU and 3 GiB, the
   run's token for its own run, and **no network**: the orchestrator writes an empty allowlist into its
   `Permissions`, without the repository's host or a host the organisation opened for its runners, and the API's
-  view for the egress proxy is the same (`network.made_by_a_script`); every deny list still holds. No release job
-  publishes the image yet: an operator builds it, as `render-check`'s.
+  view for the egress proxy is the same (`network.made_by_a_script`); every deny list still holds. The release
+  publishes the image FROM its own `render-check` (`release.yml`, `make-job-image`, since 2026-12-18).
 - **How it is delivered.** The `conversation` channel of the task (`task_delivery`, `make_jobs.deliver`), from
   the work item's own records, never from the job's word: each file the `made` output names, found with the digest
   the job gave, becomes a revision of the person's artifact of that name in the discussion (ADR 0295), a page laid

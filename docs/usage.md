@@ -1319,6 +1319,23 @@ transitions:
 polite zero: finding nobody is said by failing the step. `demo/workflows/staffing.yaml` is a
 complete example that runs on the same deployment as the software one, with no code change.
 
+**What a step checked is shown under it** (ADR 0316). An agent writes each verification it made in
+`evidence.checks` of its result, a job in its `job.json`:
+
+```json
+{"evidence": {"checks": [
+  {"name": "sast", "label": "Static analysis", "outcome": "passed", "passed": 0, "total": 0},
+  {"name": "gdpr", "label": "GDPR clauses", "outcome": "failed", "passed": 11, "total": 12,
+   "detail": "no retention period"}
+]}}
+```
+
+`outcome` is `passed`, `failed`, `warning` or `info`; `passed`, `total` and `detail` are optional. The journey
+map shows the worst two under the step, the step panel all of them, each marked observed (a job's, or the
+runner's) or declared (an agent's). The runner adds the repository's tests, lint and typecheck as checks only
+when the work item's code changed: under a step that changed nothing, no test count is shown. A check is never
+gated: to stop a work item on a value, write it as a fact too and gate on `evidence_facts`.
+
 **Every declared output is required** (ADR 0049): a step that reports `done` without one of its
 `outputs:` fails and is retried or escalated like any failure, with or without an
 `outputs_present` gate. An output is a value of the result (markdown or JSON) unless

@@ -389,6 +389,9 @@ jobs:
               - 'apps/web/src/components/ask/composer.tsx'
               - 'apps/api/src/tranibor_api/content/**'
               - 'apps/api/src/tranibor_api/services/artifact_pages.py'
+              # A report's page: its renderer, and the one function that computes its figures (S97-06).
+              - 'apps/web/page-report/**'
+              - 'packages/core/src/tranibor_core/report/**'
               - 'apps/api/src/tranibor_api/services/artifact_provenance.py'
               - 'apps/api/src/tranibor_api/services/person_artifacts.py'
               - 'apps/api/src/tranibor_api/deps.py'

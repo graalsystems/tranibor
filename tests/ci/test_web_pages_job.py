@@ -35,6 +35,8 @@ def test_the_job_plays_the_hostile_page_in_the_three_engines() -> None:
     assert "tools/e2e_pages_api.py" in config
     assert (WEB / "e2e-pages" / "hostile-page.spec.ts").is_file()
     assert (WEB / "e2e-pages" / "kit-page.spec.ts").is_file(), "the page kit in the three engines (S97-03)"
+    report = WEB / "e2e-pages" / "report-page.spec.ts"
+    assert report.is_file(), "a report's page in the three engines (S97-06)"
     assert (WEB / "e2e-pages" / "records-page.spec.ts").is_file(), (
         "the records relay in the three engines (S97-09d)"
     )
@@ -69,5 +71,8 @@ def test_the_gate_waits_for_the_job_and_the_filter_covers_the_walls() -> None:
         "apps/web/src/proxy.ts",
         "apps/web/e2e-pages/**",
         "apps/web/pnpm-lock.yaml",
+        # A report's page: its renderer, and what computes its figures (S97-06).
+        "apps/web/page-report/**",
+        "packages/core/src/tranibor_core/report/**",
     }
     assert walls <= set(filters)

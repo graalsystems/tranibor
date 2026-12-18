@@ -2570,17 +2570,18 @@ paths:
       operationId: openWorkItemArtifactPage
       description: >-
         The address the console opens this output of a run at, in a frame (S95-15, ADR 0301), as
-        `openArtifactPage` gives one for a person's artifact: an `html` page or a `mermaid` diagram, for the
-        person and the browser session that ask, five minutes. An output counts as made from sources outside a
-        discussion, so it runs where the organisation's setting is `all`, unless the work item is marked
-        restricted or a file was handed to it. For whoever reads the work item.
+        `openArtifactPage` gives one for a person's artifact: an `html` page, a `mermaid` diagram or a `report`, for
+        the person and the browser session that ask, five minutes. An output counts as made from sources outside a
+        discussion, so a page runs where the organisation's setting is `all`, unless the work item is marked
+        restricted or a file was handed to it; a report, whose page is the platform's and runs nothing of the
+        model (S97-06, ADR 0309 §3), opens wherever it may be read. For whoever reads the work item.
       responses:
         "200": { description: "The address, and until when it opens the page.", content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactPageAddress" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { description: "`code` is `pages_off` (the organisation's setting), `restricted` (the work item is), `handed_file` (a file was handed to the work item, whichever output is asked for), `sourced` (the organisation's setting is not `all`) or `no_browser_session` (asked with a token, not from a signed-in browser); none when the person does not read the project.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { description: "`code` is `no_content_origin` (the deployment declares no host for pages) or `altered` (the bytes are not those of the revision's digest).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
-        "422": { description: "`code` is `not_a_page` (neither `html` nor `mermaid`) or `too_large` (a page over 2 MiB).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
+        "422": { description: "`code` is `not_a_page` (neither `html`, `mermaid` nor `report`), `too_large` (a page or a report over 2 MiB) or `invalid_report` (a report that cannot be drawn: `detail` holds the sentences of the check, which say what is wrong and where).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
         "429": { description: "`code` is `too_many`: this browser session asked for more than thirty addresses in a minute (`Retry-After`).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
   /work-items/{id}/artifacts/{ref}/share:
     parameters:
@@ -6575,7 +6576,8 @@ paths:
       operationId: openArtifactPage
       description: >-
         The address the console opens this revision at, in a frame (S95-15, ADR 0301): an `html` page or a `mermaid`
-        diagram a model wrote, served by the deployment's content host. It is for the person and the browser
+        diagram a model wrote, or a `report` the platform's own page draws (S97-06, ADR 0309 §3: its mark, its
+        provenance and the organisation's setting decide nothing for it), served by the deployment's content host. It is for the person and the browser
         session that ask, for this one revision, and for five minutes; it opens nothing outside a frame. Everything
         is asked again when it is opened: the session, the read, the revision's digest, its mark, its provenance
         and the organisation's setting; whatever closed it, the content host answers the same 404. A page that may
@@ -6588,7 +6590,7 @@ paths:
         "403": { description: "`code` is `pages_off` (the organisation's setting), `restricted`, `tainted` (a file was read before it was written, or handed to the work item it copies an output of), `provenance_unknown` (what it was made from is not recorded, or not entirely), `sourced` (it names a source outside the discussion, and the organisation's setting is not `all`) or `no_browser_session` (asked with a token, not from a signed-in browser).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { description: "`code` is `no_content_origin` (the deployment declares no host for pages) or `altered` (the bytes are not those of the revision's digest).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
-        "422": { description: "`code` is `not_a_page` (neither `html` nor `mermaid`) or `too_large` (a page over 2 MiB).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
+        "422": { description: "`code` is `not_a_page` (neither `html`, `mermaid` nor `report`), `too_large` (a page or a report over 2 MiB) or `invalid_report` (a report that cannot be drawn: `detail` holds the sentences of the check, which say what is wrong and where).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
         "429": { description: "`code` is `too_many`: this browser session asked for more than thirty addresses in a minute (`Retry-After`).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactPageRefused" } } } }
   /artifacts/{id}/records/{collection}:
     parameters:
@@ -19179,7 +19181,7 @@ components:
         status: { type: integer }
         detail: { type: string }
         instance: { type: string }
-        code: { type: string, enum: [not_a_page, no_content_origin, pages_off, restricted, tainted, provenance_unknown, handed_file, sourced, too_large, no_browser_session, altered, too_many] }
+        code: { type: string, enum: [not_a_page, no_content_origin, pages_off, restricted, tainted, provenance_unknown, handed_file, sourced, too_large, no_browser_session, altered, too_many, invalid_report] }
     ArtifactDataRecord:
       type: object
       description: "One record of a collection a page artifact declares (S97-09b, ADR 0314 §2), as its caller reads it: never who wrote it."

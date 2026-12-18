@@ -23,6 +23,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from decimal import Decimal
+from functools import lru_cache
 
 #: Words of the grammar, which therefore cannot name a column or a parameter.
 KEYWORDS = frozenset({"and", "or", "not", "in"})
@@ -270,6 +271,9 @@ class _Deeper:
         self.parser.depth -= 1
 
 
+@lru_cache(maxsize=4096)
 def parse(text: str) -> Node:
-    """The tree of an expression; `ExpressionError` with a sentence when it is not of the grammar."""
+    """The tree of an expression; `ExpressionError` with a sentence when it is not of the grammar. Parsed once
+    per text: a tree is frozen data, and a measure is evaluated once per group of every block that shows it
+    (S97-06's security review: reparsing it each time was most of a 183-second resolution)."""
     return _Parser(text).parse()

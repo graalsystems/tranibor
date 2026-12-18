@@ -13,7 +13,7 @@ import { useMessages } from "@/lib/i18n";
 import { useKeptFocus } from "@/lib/kept-focus";
 import { isOrgAdminOf } from "@/lib/knowledge";
 import { useRecordsChannel } from "@/lib/records-relay";
-import { ALLOW, CHOSEN_BY_THE_ORGANISATION, isRefusal, knownRefusal, type PageType } from "@/lib/pages";
+import { ALLOW, CHOSEN_BY_THE_ORGANISATION, isDrawnByThePlatform, isRefusal, knownRefusal, type PageType } from "@/lib/pages";
 import { useSession } from "@/lib/session";
 
 /** The height of the frame, in pixels. The page says nothing of its own: the console does not listen to it. */
@@ -31,7 +31,7 @@ function inTheConsolesMode(address: ArtifactPageAddress): ArtifactPageAddress {
  * viewer of the Ask panel, of an artifact's page and of a ticket.
  *
  * - A page runs when the person asks: until then the console says what it is, who produced it and that its content
- *   was generated. A diagram, whose page is the platform's own, is drawn at once.
+ *   was generated. A diagram and a report, whose page is the platform's own, are drawn at once.
  * - The address is asked for each time, and each address gets a frame element of its own. Stopping the page, or
  *   leaving it, removes the frame.
  * - NOTHING here reads what the page says: no `message` listener, no height it would ask for. A test refuses one.
@@ -83,7 +83,7 @@ export function PageFrame({
   const past = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(HEIGHT.start);
   // Each run is a round of its own: another address, another frame. 0 is a page nobody asked to run.
-  const [round, setRound] = useState(type === "mermaid" ? 1 : 0);
+  const [round, setRound] = useState(isDrawnByThePlatform(type) ? 1 : 0);
   const [stopped, setStopped] = useState(false);
   const [closed, setClosed] = useState<{ round: number; why: "closed" | "keyboard" } | null>(null);
   const edition = useQuery({ queryKey: ["edition"], queryFn: () => api.edition(), staleTime: Infinity, retry: false });
@@ -91,6 +91,7 @@ export function PageFrame({
     available: edition.data?.pages?.available,
     setting: orgs?.find((each) => each.slug === org)?.artifacts_pages,
     revision,
+    type,
   });
   const running = round > 0 && !stopped && known === null && closed?.round !== round;
   const address = useQuery({
@@ -126,7 +127,9 @@ export function PageFrame({
   const refused = address.error instanceof ApiError ? address.error.problem.code : undefined;
   const code = known ?? (running && isRefusal(refused) ? refused : null);
   const why = code
-    ? t(`pages.refused.${code}`)
+    ? code === "invalid_report" && address.error instanceof ApiError
+      ? t("pages.refused.invalid_report", { reason: address.error.problem.detail ?? address.error.message })
+      : t(`pages.refused.${code}`)
     : running && address.error
       ? t("pages.refused.failed", { reason: address.error.message })
       : round > 0 && closed?.round === round && !stopped
@@ -173,7 +176,7 @@ export function PageFrame({
         <p className="text-ink-muted">{t("pages.generated")}</p>
         <Button tone="primary" size="sm" onClick={run}>
           <Play size={14} aria-hidden />
-          {t(type === "html" ? "pages.run" : "pages.draw")}
+          {t(type === "html" ? "pages.run" : type === "report" ? "pages.drawReport" : "pages.draw")}
         </Button>
       </div>
     );
@@ -240,7 +243,7 @@ export function PageFrame({
       <div id={after} ref={past} tabIndex={-1}>
         <Button size="sm" onClick={() => setStopped(true)}>
           <Square size={14} aria-hidden />
-          {t(type === "html" ? "pages.stop" : "pages.hide")}
+          {t(type === "html" ? "pages.stop" : type === "report" ? "pages.hideReport" : "pages.hide")}
         </Button>
       </div>
     </div>

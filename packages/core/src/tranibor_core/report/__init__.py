@@ -4,12 +4,15 @@
 - `check_report(document)`: the report, checked beyond its schema; `ReportRefusedError` says which dataset,
   column, measure or parameter is wrong and where.
 - `resolve_report(document, load_rows=...)`: every figure of the report, computed from its datasets; what the
-  page (S97-06) and the exports (S97-07) draw.
+  page (S97-06) and the exports (S97-07) draw. It refuses a report that would cost more than
+  `MAX_VALUES` before computing anything, and stops one that passes `MAX_OPERATIONS` while it does
+  (`bound.py`).
 """
 
 from __future__ import annotations
 
-from .check import ReportRefusedError, check_report
+from .bound import MAX_OPERATIONS, MAX_VALUES, weight
+from .check import DIGITS, ReportRefusedError, check_report
 from .expression import ExpressionError, parse
 from .resolve import (
     LoadRows,
@@ -32,6 +35,9 @@ from .resolve import (
 )
 
 __all__ = [
+    "DIGITS",
+    "MAX_OPERATIONS",
+    "MAX_VALUES",
     "ExpressionError",
     "LoadRows",
     "ReportRefusedError",
@@ -53,4 +59,5 @@ __all__ = [
     "measure_value",
     "parse",
     "resolve_report",
+    "weight",
 ]

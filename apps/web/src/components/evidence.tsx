@@ -5,6 +5,7 @@ import { Provenance } from "@/components/provenance";
 import { Card, Empty } from "@/components/ui";
 import { toSentenceCase } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
+import { checkRows } from "@/lib/checks";
 import { DELIVERY_FACTS, evidenceValue } from "@/lib/neutral-names";
 import { evidenceProvenance } from "@/lib/provenance";
 import type { Run } from "@/lib/types";
@@ -34,9 +35,11 @@ export function EvidencePanel({ evidence }: { evidence?: Evidence }) {
   // The proofs of software delivery, read as named facts (ADR 0181 C2).
   const proof = (name: string) =>
     evidenceValue(evidence as Record<string, unknown> | undefined, name);
+  // What the step checked (ADR 0316); a runner's check replaces its former fact row.
+  const checks = checkRows(evidence as Record<string, unknown> | undefined, t);
   const software: [string, string, string][] = [];
   const testsRun = proof("tests_run");
-  if (testsRun != null) {
+  if (testsRun != null && !checks.shown.has("tests")) {
     software.push([
       "tests",
       `${proof("tests_passed") ? "✓" : "✗"} ${testsRun}`,
@@ -44,9 +47,9 @@ export function EvidencePanel({ evidence }: { evidence?: Evidence }) {
     ]);
   }
   const lint = proof("lint");
-  if (lint) software.push(["lint", String(lint), "facts.lint"]);
+  if (lint && !checks.shown.has("lint")) software.push(["lint", String(lint), "facts.lint"]);
   const typecheck = proof("typecheck");
-  if (typecheck)
+  if (typecheck && !checks.shown.has("typecheck"))
     software.push([
       t("partsA.evidence.typing"),
       String(typecheck),
@@ -60,7 +63,7 @@ export function EvidencePanel({ evidence }: { evidence?: Evidence }) {
       "facts.coverage_delta",
     ]);
   }
-  const rows = [...facts, ...software];
+  const rows = [...checks.rows, ...facts, ...software];
 
   return (
     <Card title={t("partsA.evidence.title")}>
@@ -69,7 +72,7 @@ export function EvidencePanel({ evidence }: { evidence?: Evidence }) {
       ) : (
         <ul className="space-y-1 text-sm">
           {rows.map(([nom, valeur, cle]) => (
-            <li key={nom} className="flex items-baseline justify-between gap-2">
+            <li key={cle} className="flex items-baseline justify-between gap-2">
               <span>
                 {t("partsA.evidence.fact", {
                   name: toSentenceCase(nom.replace(/_/g, " ")),

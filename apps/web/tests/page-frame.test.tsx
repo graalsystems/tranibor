@@ -146,6 +146,16 @@ describe("the frame of a page", () => {
     expect(screen.getByRole("button", { name: "Remove the diagram" })).toBeInTheDocument();
   });
 
+  it("draws a report at once, whatever the organisation's setting and what the version was made from (ADR 0309 §3)", async () => {
+    session.orgs = [{ slug: "northwind", artifacts_pages: "off" }];
+    view({ type: "report", name: "Margins", revision: { restricted: true, provenance: { sources: [], tainted: true } as never } });
+    expect(await screen.findByTitle("Margins, generated content")).toBeInTheDocument();
+    expect(screen.queryByTestId("page-before")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove the report" })).toBeInTheDocument();
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(knownRefusal({ available: false, type: "report" })).toBe("no_content_origin");
+  });
+
   it("removes the frame when it is stopped, and opens the next one with an address and an element of its own", async () => {
     const { unmount } = view();
     run();
@@ -300,7 +310,7 @@ describe("where the keyboard is while a page runs", () => {
 
 describe("a page that does not run", () => {
   const SENTENCES: Record<PageRefusal, string> = {
-    not_a_page: "Only a page or a diagram runs here.",
+    not_a_page: "Only a page, a diagram or a report runs here.",
     no_content_origin: "This deployment has no host to run pages from",
     pages_off: "Your organisation does not run pages",
     restricted: "It was written after restricted content was read",
@@ -312,6 +322,7 @@ describe("a page that does not run", () => {
     no_browser_session: "Your session can no longer open pages",
     altered: "Its stored content is not what was written",
     too_many: "You opened many pages in a minute",
+    invalid_report: "This report cannot be drawn: the server's sentence",
   };
 
   it.each(Object.entries(SENTENCES))("says why when the server answers %s, with the source and no frame", async (code, sentence) => {
