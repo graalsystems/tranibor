@@ -1,0 +1,140 @@
+# 0314 — An artifact with data keeps its own records, and reaches them through the console
+
+- **Status**: accepted, 2026-12-17 (the product owner's decision of 2026-12-17, with two changes: no live changes
+  in the first delivery, and the setting turned on in production only after the hostile-page suite; story S97-09,
+  asked for by
+  [ADR 0309](0309-an-artifact-is-made-at-four-levels-dressed-by-the-design-system-and-checked-before-it-is-delivered.md)
+  §7: "its own record before any code")
+- **Concerns**: a page that declares records, a new table of records, the `editor` role of an artifact's grants, a
+  relay in the console between a page and the API, the routes of an artifact's records, a kit library the page
+  loads, a house-assistant tool that writes records, a console export of records, a new organisation setting
+  `artifacts.records`; amends [ADR 0301](0301-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md)
+  §9 (the console listens to one channel of one page) and
+  [ADR 0295](0295-an-artifact-belongs-to-a-work-item-or-to-a-person-keeps-its-source-and-is-shared-by-grant.md) §7
+  (a second role, `editor`); builds on [ADR 0010](0010-gates-are-mechanisms.md) (a guarantee is a mechanism),
+  [ADR 0049](0049-an-artifact-is-typed-stored-and-traced.md) (a revision's bytes and digest),
+  [ADR 0293](0293-ask-writes-files-the-core-renders-from-markdown.md) (exports are values) and
+  [ADR 0238](0238-the-house-assistant-reads-what-its-person-may-read-and-the-web-when-allowed.md) §5 (the taint of
+  a discussion)
+
+## Context
+
+ADR 0309 §1 names four levels of artifact; the third, an artifact with data, is the one people build today with a
+general assistant and cannot build in Tranibor. Its corpus (S97-02) holds two such deliverables, read on
+2026-12-17, and measured the gap the same day: asked for a board where steps are ticked (C05), for a tool to enter
+hours (C15) or for assumptions some may edit and others only read (C06), Ask writes a page that keeps nothing, or
+nothing at all, and offers nothing in its place (C06 scored 0.47, C15 0.65, against 0.85 for the rest).
+
+What those deliverables do, in the general assistant that hosts them:
+
+- records in **collections**, each **shared** by every reader or **private** to each reader;
+- a reader who **may write** and one who **may only read**, the page told which, and a write refused by the host
+  when the page tries anyway;
+- a change **seen live** by the other readers;
+- the **model** writing records from a discussion ("load the tickets");
+- a **file** the reader picks, read in the page and turned into records;
+- an **export** the reader downloads.
+
+Under ADR 0301 a page can do none of it: no storage, no network, no download, and the console listens to nothing
+the page says (§9). That last point is the wall this record opens, by one door, and only for this.
+
+The risk that shapes it is ADR 0301's finding 5, still open: a page can send what it holds out through a WebRTC data
+channel with no signalling, which `webrtc 'block'` names and no engine enforces yet. A page of today holds what its
+author wrote; a page with data holds what its readers wrote, which may be salaries, margins or a customer's
+figures. The page's code is written by a model; a discussion that read untrusted text could have planted a leak in
+it. ADR 0301 §2 already keeps a page written after a restricted read from running; it is not enough when the data
+arrives after the code.
+
+## Decision
+
+1. **A page declares its records.** A page artifact may carry a manifest of collections beside its HTML (in the
+   revision, so that its digest covers it, ADR 0049 §5): for each collection a name, a scope (`shared` or
+   `private`), and a schema in a closed subset of JSON Schema (an object of at most 50 properties of type string,
+   number, integer, boolean, date or a closed enum, with `required`, `maxLength`, `minimum`, `maximum`). Nothing
+   else is a record: no file, no nested object, no free JSON. A revision that changes the manifest is a new
+   revision as any other; records that no longer match their collection's schema are kept and shown to the owner
+   as not matching, never dropped.
+2. **Records are the artifact's, not the revision's.** A new table `artifact_records` (`head_id`, `collection`,
+   `scope`, `owner_user_id` for a private record, `record_id`, `data`, `version`, `updated_by`, `updated_at`) holds
+   them under the head's row-level security. They are not part of a revision's bytes or digest: a new revision of
+   the page runs on the same records. Limits: 5,000 records a collection, 16 KiB a record, 20 collections a page;
+   past them a write is refused with a sentence that says which.
+3. **Two roles.** ADR 0295 §7's grants gain the role `editor`. A **viewer** reads the shared records and reads and
+   writes **its own** private ones (a reader's scratch harms nobody); an **editor** also writes the shared ones; the
+   owner is an editor. The page is told which (`can('write')`), and the API refuses a write the role does not allow
+   whatever the page does.
+4. **One channel, opened by the console, for the page it framed** (amends ADR 0301 §9). The page loads the kit's
+   `records` library from `/libs/` (versioned as the kit is, ADR 0309 §4) and asks for a channel. The console answers
+   a request only when its source is the page of the frame it made (`event.source` is that frame's window, reached
+   through the shell), and only once per frame: it transfers one end of a `MessageChannel` and then reads nothing
+   else the page posts. A page that navigates loses the port; a new frame is a new channel. Over the port, five
+   messages and no other: `list`, `get`, `put`, `delete`, each on a collection of the manifest; the
+   console checks the shape, relays it to the API **as the reader** with the reader's session, and answers on the
+   port. The page still reaches no network, no API route and no connector: the console is the only party that
+   talks to the API, and only these routes.
+5. **The routes.** `GET`, `PUT` and `DELETE` on `/artifacts/{head}/records/{collection}[/{record}]`, behind the reader's rights on the head (ADR 0295 §8) and point 3, validated against the
+   revision's manifest, with a version on each record so that two writers do not overwrite each other silently (a
+   stale write is refused and the page told). Writes are rate-limited per reader and artifact (60 a minute) and
+   audited (`artifact.record.write`, `artifact.record.delete`: who, which head, collection and record, never the
+   data). There is no stream of changes: a reader sees another's change when the page lists again or is opened
+   again, and a stale write tells the page to list again (see "Not decided here").
+6. **It runs only where the organisation turned it on, and never after a restricted read.** A new organisation
+   setting `artifacts.records`, `off` by default, says whether a page may open a channel at all; its description
+   says plainly what finding 5 leaves open. It is turned on for an organisation that serves people's work only once
+   (d)'s hostile-page suite below is green in the three engines; until then, only on a development organisation. With
+   it off, a page with a manifest runs as a page of today and the
+   library says that records are not available here. A revision written after a restricted or file read (ADR 0301
+   §2) never runs, as today; and a page with records runs only once its **owner** has opened that revision once,
+   so that no new code reaches existing records without the person who owns them seeing it first.
+7. **The model writes records as the person.** The house assistant gains `write_records`: a collection of one of the
+   person's artifacts and records to add or change, validated as point 5 validates, with the person's role, offered
+   only where `artifacts.records` is on; it is how "load the tickets" works. It cannot read records it was not
+   given: a record enters a discussion only when the person asks for it, as a tool result, and taints it as a
+   file read does (ADR 0238 §5).
+8. **Files in, exports out.** A page may read a file the reader picks (an `<input type="file">` read in the page; the
+   browser test proves it in each engine before the story ships), and only to turn it into records through the
+   channel: nothing else leaves. A page cannot download (ADR 0301 §5); the console offers the export instead, from the
+   records and not from the page: a collection as CSV or xlsx, values only (ADR 0293).
+9. **Personal data.** Records are personal data the moment a reader types a name. A private record is erased with its
+   reader's membership; `updated_by` of a shared record is pseudonymised then; an artifact's records go with its head
+   (ADR 0295's erasure); and the export carries no reader's identity unless the collection holds it as data.
+
+## Consequences
+
+- C05, C06 and C15 of the corpus get a level that answers them, and the corpus measures it: a case asserts that the
+  page declares its collections and that Ask says where the records live.
+- The console carries a relay it did not have: a small one, of five message kinds, tested against a hostile page
+  in the three engines as ADR 0301's walls are (S95-15's suite gains a page that floods, forges a source, navigates
+  away, posts after its port, and asks for a collection it did not declare).
+- Finding 5 is not closed; it is bounded by a setting an administrator turns on knowingly, by the taint rule, and by
+  the owner's first opening of each revision. The day the engines enforce `webrtc 'block'`, the setting's warning
+  goes and the rule stays.
+- An editor can be given without sharing anything else: the grant's role is the only change.
+
+## The work (S97-09, after this record is accepted)
+
+Each its own pull request, with a test that fails without it: (a) the manifest in a revision and its validation;
+(b) `artifact_records`, its policy and the routes; (c) the `editor` role in the grants and the
+console's share dialog; (d) the kit's `records` library and the console's relay, with the hostile-page tests in
+three engines; (e) `artifacts.records` and the owner's first opening; (f) `write_records`; (g) the export; (h) the
+corpus cases.
+
+## Not decided here
+
+Changes seen live by the other readers (a fifth message, `subscribe`, and a stream of a collection's changes to the
+console of every reader who has the page open): left out of the first delivery by the owner's decision, since a
+checklist or a table of hours reads well enough on the next listing; added when a case of the corpus needs it, under
+the same port and the same checks.
+A page that reads a connector as its reader; records shared across artifacts or joined between collections; a page
+that works offline; records holding files. Each needs its own record.
+
+## Alternatives discarded
+
+- **Storage in the page** (`localStorage`, `indexedDB`): an opaque origin has none, and giving it `allow-same-origin`
+  would give a model-written script the content host's origin (ADR 0301 §5).
+- **A token in the page and `connect-src` to the API**: the page would hold a bearer it can leak by finding 5, and
+  every API route would face model-written code. The console's relay holds no token the page can read.
+- **Records in the revision**: every tick would be a new revision of the page, its digest would change with each
+  write, and two readers would conflict on bytes instead of records.
+- **An application for every such need**: ADR 0309 §8 keeps applications for several related tables, writes to
+  another system or readers outside the organisation; a checklist or a table of hours is not that.

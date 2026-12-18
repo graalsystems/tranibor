@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from typing import Any
 from urllib.parse import quote
 
-from tranibor_adapters.errors import HeadMovedError, UpstreamError
+from tranibor_adapters.errors import HeadMovedError, MergeConflictError, UpstreamError
 from tranibor_adapters.github.auth import RUNNER_PERMISSIONS
 from tranibor_adapters.github.changes import GitHubChanges
 from tranibor_adapters.github.client import GitHubClient
@@ -276,6 +276,8 @@ class GitHubScm(GitHubChanges):
             raise HeadMovedError("github", expected=sha, actual=head["sha"] or None)
         if head["merged"]:
             return
+        if head["conflicting"]:
+            raise MergeConflictError("github", base=head["base"] or None)
         if self.use_merge_queue:
             try:
                 await self.client.graphql(
@@ -305,15 +307,23 @@ class GitHubScm(GitHubChanges):
             # 409: "sha was provided and pull request head did not match" (GitHub's REST reference).
             if exc.status_code == 409:
                 raise HeadMovedError("github", expected=sha) from exc
+            # 405: "Pull Request is not mergeable", or "… has merge conflicts" (LEARNING-40, 17/12): the
+            # `mergeable` GitHub computes lazily was not known yet when the head was read.
+            if exc.status_code == 405 and "conflict" in str(exc).lower():
+                raise MergeConflictError("github", base=head["base"] or None) from exc
             raise
 
     async def _pull_request_head(self, ref: PrRef) -> dict[str, Any]:
-        """The pull request's node id, the commit its head is at, and whether it is merged."""
+        """The pull request's node id, the commit its head is at, whether it is merged, its base branch,
+        and whether GitHub already knows it conflicts with that base (`mergeable_state` `dirty`; GitHub
+        computes it lazily, so an unknown state is not a conflict)."""
         pr = await self.client.request("GET", f"/repos/{ref.repo}/pulls/{ref.number}", repo=ref.repo)
         return {
             "node_id": pr.get("node_id"),
             "sha": str((pr.get("head") or {}).get("sha") or ""),
             "merged": bool(pr.get("merged")),
+            "base": str((pr.get("base") or {}).get("ref") or ""),
+            "conflicting": pr.get("mergeable") is False and pr.get("mergeable_state") == "dirty",
         }
 
     async def compare(self, repo: str, base: str, head: str) -> DiffSummary:

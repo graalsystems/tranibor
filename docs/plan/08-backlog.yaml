@@ -9887,3 +9887,135 @@ stories:
       - "describe_project and validate_workflow are among Ask's platform readers, with their step labels"
       - "save_workflow, set_workflow_routing, control_work_item and update_work_item are proposals the person confirms (ADR 0158)"
     notes: "ADR 0311, 'Consequences'."
+  - id: S97-01
+    title: "docs(adr): 0309 an artifact is made at four levels, dressed by the design system, and checked before it is delivered"
+    stream: S97
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "ADR 0309 is proposed and indexed (tests/docs/test_adr_index.py)"
+      - "Stream S97 and its stories are in the backlog and have a status row"
+    notes: "ADR 0309. The owner's request of 2026-12-17: complex artifacts in the defined style, to read and to enter data into."
+  - id: S97-02
+    title: "contract(contracts), test(evals): a conversation eval asserts on the artifacts a turn wrote, and a corpus of real requests measures them"
+    stream: S97
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S97-01]
+    acceptance:
+      - "A conversation case may assert that the turn wrote an artifact of a type and a layout, and that its content holds or lacks a pattern; the schema change is additive"
+      - "The corpus holds at least fifteen cases drawn from real requests, each with invented inputs (files and tool results) and the figures a right answer shows"
+      - "A run of the corpus prints, per case, the type written, the checks passed and the rubric's score; the baseline of the deployed Ask is recorded in the row"
+    notes: "ADR 0309 §6; the cases are listed by shape in docs/plan/PLAN-2026-12-17-artifact-corpus.md. The cases name no customer and hold no real data."
+  - id: S97-03
+    title: "feat(api,plugin): pages and diagrams are dressed by the design system's kit: its stylesheet and the theme as --g-* written in, fonts and React with htm served from /libs/"
+    stream: S97
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S97-01]
+    acceptance:
+      - "The content host writes the design system's standalone stylesheet and the organisation's theme as --g-* after the doctype; --theme-* stays an alias; the kept bytes and their digest do not change"
+      - "font-src names the content origin's /libs/; Geist and the kit script (React and htm) are in the manifest with their digest and licence"
+      - "In Chromium, Firefox and WebKit a page renders a React component with htm, in Geist, with .g-* classes and the theme, under the page's headers"
+      - "A kit version once served is still served; write_artifact names the current one, and its definition's ceiling is measured again"
+    notes: "ADR 0309 §4. The probe of 2026-12-17 in the ADR is the test to turn into e2e-pages."
+  - id: S97-04
+    title: "feat(orchestrator,api): a page, a report and an Office export are opened in a sandbox before delivery, and the findings go back to the model"
+    stream: S97
+    sprint: 2
+    priority: 1
+    size: L
+    depends_on: [S97-03]
+    acceptance:
+      - "A revision is opened with no network in a run's pod, in light and dark mode, at a desktop and a phone width; script errors, policy refusals, overflow, an empty chart and a contrast under the budget are findings"
+      - "An Office export is rendered to images and overlapping shapes are findings"
+      - "The findings are recorded on the revision, shown to the person and handed to the model, which writes again at most twice; a failed revision is delivered with its findings"
+      - "No page is opened in the API's process"
+    notes: "ADR 0309 §6, amends ADR 0301 §12."
+  - id: S97-05
+    title: "contract(contracts): an artifact of type report is blocks over named datasets"
+    stream: S97
+    sprint: 2
+    priority: 1
+    size: M
+    depends_on: [S97-01]
+    acceptance:
+      - "The report schema holds a layout, a title, datasets with typed columns and units, and blocks of the closed catalogue that name a dataset and its columns"
+      - "A figure of a block is an aggregate of a dataset (sum, mean, count, minimum, maximum, grouped by a column), never a number typed in the block"
+      - "A report that names a dataset or a column that does not exist is refused with a sentence that says which"
+    notes: "ADR 0309 §2."
+  - id: S97-06
+    title: "feat(api,web): a report is drawn by the platform's page and runs whatever its sources"
+    stream: S97
+    sprint: 3
+    priority: 1
+    size: L
+    depends_on: [S97-03, S97-05]
+    acceptance:
+      - "A report's page has no 'unsafe-inline' in script-src, and its JSON is inert data"
+      - "A report written after a file or a restricted read runs for those who may read it; artifacts.pages does not apply to it"
+      - "Every chart has its table, and a table is sorted, filtered and paged by the reader"
+      - "A security review of the built renderer is recorded before the row is marked done"
+    notes: "ADR 0309 §3, amends ADR 0301 §2 for this type."
+  - id: S97-07
+    title: "feat(api): a report is exported to pptx with native charts, docx and xlsx, in the theme or the enterprise template"
+    stream: S97
+    sprint: 3
+    priority: 1
+    size: L
+    depends_on: [S97-05]
+    acceptance:
+      - "A deck holds a slide per section and native charts PowerPoint can edit, with the figures the page shows"
+      - "An xlsx holds one sheet per dataset, values only"
+      - "The theme's colours and fonts dress an export; an enterprise template, when there is one, wins"
+    notes: "ADR 0309 §2 and §4, amends ADR 0293 §8."
+  - id: S97-08
+    title: "feat(plugin,runner): Ask's make task writes a report, a page or Office files from the discussion's files in a run, and keeps its recipe"
+    stream: S97
+    sprint: 3
+    priority: 1
+    size: L
+    depends_on: [S97-04, S97-05]
+    acceptance:
+      - "make starts by the person's gesture or a confirmed proposal, as research does, under a run's isolation, egress and cost cap"
+      - "Its job image is built FROM the release's runner image and leaves the runner's environment unchanged"
+      - "What it writes is checked by S97-04 before delivery, and the script it ran is kept beside it as the recipe"
+    notes: "ADR 0309 §5."
+  - id: S97-09
+    title: "docs(adr), feat(api,web): an artifact with data: a declared schema of records, an editor role, and a bridge to its own records only"
+    stream: S97
+    sprint: 4
+    priority: 2
+    size: L
+    depends_on: [S97-03]
+    acceptance:
+      - "Its own record is written and proposed before any code"
+      - "An editor adds and changes records through the console's relay, validated against the schema, as the reader, rate-limited and audited"
+      - "The page still reaches no network, no API route and no connector"
+    notes: "ADR 0309 §7, amends ADR 0301 §9."
+  - id: S97-10
+    title: "feat(templates): an application is a repository started from the design system's starter and delivered by a software-delivery workflow"
+    stream: S97
+    sprint: 5
+    priority: 3
+    size: M
+    depends_on: [S97-08]
+    acceptance:
+      - "make can propose an application instead of an artifact, and says why with the rule of ADR 0309 §8"
+      - "The repository is started from the starter and delivered by the workflow; Tranibor keeps an artifact that links to it"
+    notes: "ADR 0309 §8."
+  - id: S97-11
+    title: "feat(api,plugin): an artifact made by a recipe is made again, by hand or on a schedule, as its next version"
+    stream: S97
+    sprint: 4
+    priority: 2
+    size: M
+    depends_on: [S97-08]
+    acceptance:
+      - "Running the recipe again on the same inputs makes the next version, checked as any other"
+      - "A schedule makes it again, and its publication follows ADR 0295 §9"
+    notes: "ADR 0309 §5."
