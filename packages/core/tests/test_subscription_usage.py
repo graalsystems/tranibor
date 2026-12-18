@@ -18,7 +18,9 @@ from tranibor_core.subscription_usage import (
     WindowUse,
     fullest,
     plan_usage,
+    requests_used,
     tokens_used,
+    turn_requests,
     windows_of,
 )
 
@@ -113,6 +115,26 @@ def test_a_run_s_tokens_are_its_lines_summed_and_unknown_without_any() -> None:
     assert tokens_used([]) is None and tokens_used([{"note": "x"}]) is None, "unknown, never zero"
     huge = {"models": {"a": _counted(MAX_COUNT, 0), "b": _counted(MAX_COUNT, 0)}}
     assert tokens_used([huge]) == _counted(MAX_COUNT, 0), "what the ledger's column holds, at most"
+
+
+def test_a_line_that_says_its_round_trips_only_says_no_token() -> None:
+    assert tokens_used([{"models": {}, "requests": 3}]) is None
+
+
+@pytest.mark.parametrize(
+    ("said", "read"),
+    [(5, 5), (0, 0), (None, None), ("5", None), (True, None), (-1, None), (2.5, None), (MAX_COUNT + 1, None)],
+)
+def test_a_turn_s_round_trips_are_the_cli_s_num_turns_when_readable(said: Any, read: int | None) -> None:
+    """ADR 0326: the CLI counts a turn's round trips (`num_turns`); a subscription run has no gateway to."""
+    assert turn_requests({"type": "result", "num_turns": said}) == read
+
+
+def test_a_run_s_round_trips_are_its_lines_summed_and_unknown_without_any() -> None:
+    lines = [{"models": {}, "requests": 5}, {"models": {"s": _counted(1, 1)}}, {"requests": "9"}, None]
+    assert requests_used([*lines, {"models": {}, "requests": 32}]) == 37
+    assert requests_used(lines[1:]) is None, "no line says it: unknown, never zero"
+    assert requests_used([{"requests": MAX_COUNT}, {"requests": 4}]) == MAX_COUNT
 
 
 # ───────────────────────── how full the plan is ─────────────────────────

@@ -511,6 +511,13 @@ class KubernetesJobExecutor:
             exit_code=code,
             reason=reason,
             message=message[:700],
+            # Kubernetes sets `startTime` when the Job controller starts the Job, and sets it again when a
+            # suspended Job is resumed: the run's admission (ADR 0326). A suspended Job has none.
+            admitted_at=(
+                None
+                if (payload.get("spec", {}) or {}).get("suspend")
+                else _parse_time(status.get("startTime"))
+            ),
             started_at=_parse_time(status.get("startTime")),
             ended_at=_parse_time(status.get("completionTime")),
         )

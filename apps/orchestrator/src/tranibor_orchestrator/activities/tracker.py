@@ -56,7 +56,7 @@ from .base import (
     tracker_owns_items,
     work_item_workflow,
 )
-from .interpretation import FINISHED_RUNS
+from .interpretation import FINISHED_RUNS, settle_finished_runs
 
 logger = get_logger("choregos.tracker")
 
@@ -122,6 +122,8 @@ async def mirror_state(payload: dict[str, Any]) -> dict[str, Any]:
                 )
                 .values(decided_at=utcnow())
             )
+            # The same decision settles them (ADR 0326): what S101-03 measures from each run's `ended_at`.
+            await settle_finished_runs(session, item.id)
         if state is not None and state.terminal and item.closed_at is None:
             item.closed_at = utcnow()
         # An escalation says where the work item resumes (S22-41): an interpreter started again
@@ -416,6 +418,7 @@ async def create_human_request(payload: dict[str, Any]) -> dict[str, Any]:
             return {"request_id": existing.id, "reused": True}
 
         sla_hours = int(payload.get("sla_hours") or 24)
+        payload = await _with_why_it_is_parked(session, item, payload)
         row = new_human_request(
             work_item_id=item.id,
             project_id=bundle.project.id,
@@ -469,6 +472,25 @@ async def create_human_request(payload: dict[str, Any]) -> dict[str, Any]:
             **_via(bundle),
         )
         return {"request_id": row.id, "reused": False, "notified": notified}
+
+
+async def _with_why_it_is_parked(session: Any, item: WorkItem, payload: dict[str, Any]) -> dict[str, Any]:
+    """The abandon step of a work item a step parked carries that step and why it failed (`parked`), so a
+    person reads what happened before choosing between abandoning and sending it back, which replays it
+    (LEARNING-53: "Approve the move to Abandoned?" was all the request said after two runs lost to an
+    expired key). Any other request is returned as it is. Read here rather than by the interpreter: a
+    history is not changed by what an activity reads."""
+    if payload["kind"] != HumanRequestKind.APPROVAL.value or not payload.get("transition_id"):
+        return payload
+    from tranibor_api.services.pending_requests import abandons_where_it_is_parked, parked_stage
+
+    workflow = await work_item_workflow(session, item)
+    if not abandons_where_it_is_parked(workflow, item, payload["transition_id"]):
+        return payload
+    parked = await parked_stage(session, item, workflow)
+    if parked is None:
+        return payload
+    return {**payload, "payload": {**dict(payload.get("payload") or {}), "parked": parked.payload()}}
 
 
 @activity.defn(name="close_human_request")

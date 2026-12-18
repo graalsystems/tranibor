@@ -1077,6 +1077,14 @@ export const project: Record<keyof typeof english, string> = {
     "{in} en entrée · {out} en sortie · {cached} en cache · {written} écrits en cache", // lang: fr-ok
   "project.run.duration": "Durée", // lang: fr-ok
   "project.run.turns": "{count} tours d'agent", // lang: fr-ok
+  "project.run.phases.title":
+    "Où est passé le temps de l'exécution : son attente d'une place de runner, le démarrage de son bac à sable, son propre travail, et son issue appliquée au dossier", // lang: fr-ok
+  "project.run.phases.waited": "a attendu {time} une place de runner", // lang: fr-ok
+  "project.run.phases.noWait": "sans attente d'une place de runner", // lang: fr-ok
+  "project.run.phases.start": "démarrée en {time}", // lang: fr-ok
+  "project.run.phases.work": "a travaillé {time}", // lang: fr-ok
+  "project.run.phases.settle": "issue appliquée en {time}", // lang: fr-ok
+  "project.run.phases.underASecond": "moins d'une seconde", // lang: fr-ok
   "project.run.scope": "Périmètre", // lang: fr-ok
   "project.run.denials": "{count} permission(s) refusée(s)", // lang: fr-ok
   "project.run.plan": "Plan de l'agent", // lang: fr-ok

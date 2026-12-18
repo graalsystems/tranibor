@@ -7856,6 +7856,8 @@ export type TimelineEntry = {
   ref_id?: string | null;
   cost_usd?: number | null;
   via?: TrackerWrite | null;
+  /** A run's entry: its phases (ADR 0326), so the wait for a slot reads apart from the work; null for any other entry. */
+  phases?: RunPhases | null;
 };
 
 /** The tracker write behind a timeline entry (ADR 0107 point 4): the project's tracker connector type and the account it wrote under. `account` is null when the connector names none (a GitHub App installation, a GitLab token). */
@@ -8081,6 +8083,18 @@ export type WorkItemAction = {
   force?: boolean;
 };
 
+/** A run's four durations in seconds, between its instants (ADR 0326). Each is null when one of its two instants is unknown: not reached yet, or not measured (a run before S101-01, an imported one). */
+export type RunPhases = {
+  /** `queued_at` to `admitted_at`: the wait for a slot of the executor. */
+  waited_s?: number | null;
+  /** `admitted_at` to `ready_at`: the sandbox, its image, the runner's start. */
+  start_s?: number | null;
+  /** `ready_at` to `ended_at`: the agent's or the job's own time. */
+  work_s?: number | null;
+  /** `ended_at` to `settled_at`: the outcome applied to the work item. */
+  settle_s?: number | null;
+};
+
 export type RunSummary = {
   id: string;
   status: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "timed_out";
@@ -8101,7 +8115,16 @@ export type Run = RunSummary & {
   actor?: string | null;
   executor_kind?: string | null;
   executor_ref?: string | null;
+  /** When the run was created, before an executor admitted it (ADR 0326): the same instant as `started_at`, which keeps that meaning. */
+  queued_at?: string | null;
+  /** When the executor gave the run a slot (ADR 0326): its claim or Job created, or its suspended Job woken; `queued_at` for an executor without a queue. Null while it waits, and for a run before it was measured. */
+  admitted_at?: string | null;
+  /** When the run's runner first called the platform (ADR 0326): the agent or the job is starting in its sandbox. */
+  ready_at?: string | null;
   ended_at?: string | null;
+  /** When the run's outcome was applied to its work item (ADR 0326): the state it moved it to, the next run that took its place, or the interpreter's failure recorded. */
+  settled_at?: string | null;
+  phases?: RunPhases;
   tokens?: Totals;
   gateway_key_id?: string | null;
   result?: S.StageResult | null;

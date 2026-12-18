@@ -82,7 +82,13 @@ from ..services.human_assignee import (
     step_verdict,
     users_known_in,
 )
-from ..services.pending_requests import is_parking_request, pending_request, supersede_parking_requests
+from ..services.pending_requests import (
+    ParkedStage,
+    is_parking_request,
+    pending_request,
+    sends_back_to_the_parked_stage,
+    supersede_parking_requests,
+)
 from ..services.receipts import work_item_handoffs
 from ..services.routing import refuse_reserved_fields, validate_fields
 from ..services.scope_grants import grant_approved_scope_change
@@ -548,6 +554,12 @@ async def post_decision(
     )
 
     replays = _replays_with(workflow, item, request_row, body)
+    # The abandon step of a work item a failed step parked, sent back: that step replays (LEARNING-53).
+    sent_back_to = (
+        await sends_back_to_the_parked_stage(session, workflow, item, request_row)
+        if body.kind == "reject"
+        else None
+    )
     # A choice says what it is (ADR 0320): a task's choice is completed, an approval's approved.
     is_task = (offered.get("kind") or request_row.kind) == HumanRequestKind.TASK.value
     is_capability = request_row.kind == HumanRequestKind.CAPABILITY.value
@@ -606,7 +618,9 @@ async def post_decision(
         await _decide_capability(session, principal, project, request_row, decision)
     elif not item.imported:
         try:
-            if replays is None:
+            if sent_back_to is not None:
+                await _replay_instead_of_abandoning(session, principal, project, item, sent_back_to, body)
+            elif replays is None:
                 await deliver_decision(project.slug, item.tracker_key, decision)
             else:
                 await _replay_the_parked_stage(session, principal, project, item, request_row, replays)
@@ -726,6 +740,36 @@ async def _replay_the_parked_stage(
         await deliver_decision(project.slug, item.tracker_key, answer)
         return
     replay = Control(action="rerun_stage", reason="the escalation was approved", by=principal.email)
+    await deliver_control(project.slug, item.tracker_key, replay)
+
+
+async def _replay_instead_of_abandoning(
+    session: Db, principal: Me, project: Project, item: WorkItem, parked: ParkedStage, body: DecisionRequest
+) -> None:
+    """The abandon step of a parked work item, sent back: not abandoned, the step that parked it replays
+    (LEARNING-53). Before, the send-back went to the workflow as it is: no `on_reject`, the work item stayed
+    where it stood and the same abandon step was asked again, so "Approve" was the only gesture that did
+    anything.
+
+    It goes as "Replay the stage" does (`rerun_stage`): a control, never an approval-shaped answer, so an
+    interpreter that cannot resume (nothing parked it, as far as it knows) forgets it instead of abandoning.
+    The reason, if one was typed, is put where the replayed step's agent reads a person's answer, at the
+    head of its prompt (`human_answer`). A spent budget is refused here, as for "Replay the stage"."""
+    await grant_top_up(session, principal, project, item, None)
+    words = (body.reason or "").strip()
+    if words:
+        documents = dict(item.documents or {})
+        documents["human_answer"] = (
+            f"The step {parked.display} failed and the work item was not abandoned: it was sent back to that "
+            f"step.\n\nWhy it failed: {parked.summary or parked.reason or 'not recorded'}\n\n"
+            f"What the person said: {words}"
+        )
+        documents["human_answer_by"] = (
+            f"Sent back by {principal.email} at {utcnow().isoformat(timespec='seconds')}"
+        )
+        item.documents = documents
+    await supersede_parking_requests(session, item, principal.email)
+    replay = Control(action="rerun_stage", reason="the abandon was sent back", by=principal.email)
     await deliver_control(project.slug, item.tracker_key, replay)
 
 

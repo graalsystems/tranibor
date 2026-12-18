@@ -573,3 +573,22 @@ def test_the_deployment_s_pull_secrets_reach_the_executor(monkeypatch: pytest.Mo
     monkeypatch.setenv("TRANIBOR_RUNNER_IMAGE_PULL_SECRETS", "harbor-prive, ghcr-ee,")
     executor = build("runtime", "k8s_job", {"kubernetes": {"token": "t", "verify": False}})
     assert executor.image_pull_secrets == ["harbor-prive", "ghcr-ee"]
+
+
+async def test_a_suspended_job_is_not_admitted_and_its_start_time_is_its_admission() -> None:
+    """ADR 0326: Kubernetes sets a Job's `startTime` when it starts it, and again when a suspended Job is
+    resumed; a suspended Job has none. That instant is the run's admission."""
+    client = _ClusterClient()
+    executor = KubernetesJobExecutor(client=client, max_active=1)  # type: ignore[arg-type]
+    await executor.start(_spec_for("r-0"))
+    await executor.start(_spec_for("r-1"))
+    queued = ExecRef(kind=ExecutorKind.K8S_JOB, name="run-r-1", namespace="tranibor", run_id="r-1")
+    assert (await executor.status(queued)).admitted_at is None
+
+    client.jobs["run-r-0"]["status"] = {"succeeded": 1}
+    await executor.status(queued)  # admitted at this poll: the Job is resumed
+    assert not client.jobs["run-r-1"]["spec"].get("suspend")
+    client.jobs["run-r-1"]["status"] = {"active": 1, "startTime": "2026-12-17T10:12:00Z"}
+    status = await executor.status(queued)
+    assert status.state == "running"
+    assert status.admitted_at is not None and status.admitted_at.isoformat() == "2026-12-17T10:12:00+00:00"

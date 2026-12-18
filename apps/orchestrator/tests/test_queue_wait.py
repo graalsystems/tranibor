@@ -221,3 +221,73 @@ async def test_a_run_that_exceeds_its_budget_also_removes_its_job(setup: Fixture
     )
     assert result["status"] == "timed_out" and result["result"]["reason"] == "timeout"
     assert executor.cancelled == [f"run-{run_id}"]
+
+
+class _AdmittedButBlocked(_QueueingExecutor):
+    """Takes the run at once (a claim, a slot), then has no pod for it for two polls: the quota refuses it.
+    Then a pod runs."""
+
+    capabilities = frozenset({"queue"})
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.polls = 0
+
+    async def status(self, ref: ExecRef) -> ExecStatus:
+        from tranibor_core.domain import WAITING_CAPACITY
+
+        self.polls += 1
+        if self.polls == 1:  # `start_run`'s own look: the claim is fresh, nothing to say yet
+            return ExecStatus(state="pending")
+        if self.polls <= 3:
+            return ExecStatus(
+                state="pending",
+                reason=WAITING_CAPACITY,
+                message="waiting for capacity: exceeded quota limits.cpu (requested 3, used 94, limited 96)",
+            )
+        return ExecStatus(state="running")
+
+
+async def test_an_admitted_run_without_a_pod_says_why_once_and_is_not_called_running(setup: Fixture) -> None:
+    """2026-12-18: a quota a tenth of a CPU short held admitted sandboxes without a pod, and the board said
+    "running". The run is queued again while nothing runs, its event says which resource, once per cause."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import Event, Run
+    from tranibor_api.db.session import session_scope
+    from tranibor_orchestrator.activities import stage as activities
+
+    executor = _AdmittedButBlocked()
+    setup.adapters.executor = executor
+    plan = await _run_prepare(setup)
+    run_id = str(plan["run_id"])
+    started = await activities.start_run(
+        {
+            "project_id": setup.project_id,
+            "work_item_id": setup.work_item_id,
+            "run_id": run_id,
+            "stage_input": plan["stage_input"],
+        }
+    )
+    assert started["queued"] is False, "admitted: it has its slot"
+
+    await activities.await_run(
+        {"project_id": setup.project_id, "run_id": run_id, "timeout_minutes": 0, "poll_seconds": 0.01}
+    )
+
+    async with session_scope() as session:
+        events = (
+            (
+                await session.execute(
+                    select(Event).where(Event.work_item_id == setup.work_item_id).order_by(Event.ts)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        said = [e for e in events if e.type.endswith("run.queued") and (e.payload or {}).get("reason")]
+        assert len(said) == 1, "one cause, said once"
+        assert said[0].payload["reason"].startswith("waiting for capacity: exceeded quota limits.cpu")
+        started = [e for e in events if e.type.endswith("run.started")]
+        assert started and started[-1].ts >= said[0].ts, "started again once a pod runs"
+        run = await session.get(Run, run_id)
+        assert run is not None and run.status != "queued"

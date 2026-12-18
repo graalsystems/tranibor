@@ -3,6 +3,7 @@
 
 import { DiscussionsAbout } from "@/components/ask/discussions-about";
 import { ImportedBadge } from "@/components/imported-badge";
+import { RunPhases } from "@/components/run-phases";
 import {
   useInfiniteQuery,
   useQuery,
@@ -615,6 +616,7 @@ export default function WorkItemPage({
                     {entry.detail}
                   </p>
                 )}
+                {entry.kind === "run" && <RunPhases phases={entry.phases} />}
                 <p
                   className="font-mono text-xs text-ink-muted"
                   title={shortDate(entry.ts)}

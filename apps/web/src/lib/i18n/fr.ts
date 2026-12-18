@@ -510,6 +510,11 @@ export const fr: Messages = {
   "decision.giveUp": "Approuver, et abandonner le dossier", // lang: fr-ok
   "decision.giveUpQuestion": "Abandonner ce dossier ? Il se termine sans son résultat et ne pourra pas reprendre.", // lang: fr-ok
   "decision.sendBack": "Renvoyer", // lang: fr-ok
+  "decision.parkedWhy": "L'étape « {stage} » a échoué : le dossier attend ici au lieu d'avancer.", // lang: fr-ok
+  "decision.parkedFailure": "Ce qui a échoué :", // lang: fr-ok
+  "decision.replayStage": "Rejouer l'étape", // lang: fr-ok
+  "decision.replayReason": "Consigne pour l'agent (facultatif)", // lang: fr-ok
+  "decision.replayPlaceholder": "Ce que l'agent doit savoir en reprenant", // lang: fr-ok
   "decision.attest": "J'atteste : {text}", // lang: fr-ok
   "decision.done": "Fait", // lang: fr-ok
   "decision.cannotReason": "Pourquoi ce n'est pas faisable", // lang: fr-ok
