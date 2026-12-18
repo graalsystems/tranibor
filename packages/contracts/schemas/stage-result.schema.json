@@ -240,6 +240,24 @@
           "type": ["array", "null"],
           "items": { "type": "string" },
           "uniqueItems": true
+        },
+        "checks": {
+          "description": "What the stage verified, for a person to read (ADR 0316): the repository's tests, a security scan, a data-quality rule, a document's conformity. Shown under the step on the journey map and in its panel; never gated (a guarantee reads `facts`). An agent declares its own; the runner adds what it ran, which wins on a name both use, and lists it as `checks.<name>` in `measured`. Names are unique.",
+          "type": ["array", "null"],
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "label", "outcome"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,47}$", "description": "A stable key: `checks.<name>` in `measured`." },
+              "label": { "type": "string", "minLength": 1, "maxLength": 80, "description": "What was checked, in the work item's language (\"Tests\", \"Critical vulnerabilities\", \"GDPR clauses\")." },
+              "outcome": { "enum": ["passed", "failed", "warning", "info"], "description": "The verdict: `warning` passed with reservations, `info` is a measure without a verdict." },
+              "passed": { "type": ["integer", "null"], "minimum": 0, "description": "When countable: how many of `total` passed." },
+              "total": { "type": ["integer", "null"], "minimum": 0, "description": "When countable: how many were checked." },
+              "detail": { "type": ["string", "null"], "maxLength": 160, "description": "The rest in a few words (\"0 critical, 2 medium\", \"3 rows out of range\")." }
+            }
+          }
         }
       }
     },

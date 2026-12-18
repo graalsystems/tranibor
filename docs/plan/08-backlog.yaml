@@ -10019,3 +10019,83 @@ stories:
       - "Running the recipe again on the same inputs makes the next version, checked as any other"
       - "A schedule makes it again, and its publication follows ADR 0295 §9"
     notes: "ADR 0309 §5."
+  - id: S101-00
+    title: "docs(plan): a software ticket's lead time, what the platform adds to the agents' work"
+    stream: S101
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "docs/plan/PLAN-2026-12-18-ticket-lead-time.md states what was measured and the stories"
+      - "Stream S101 and its stories are in the backlog and have a status row"
+  - id: S101-01
+    title: "contract(api), feat(orchestrator, adapters, web): a run's phases are measured"
+    stream: S101
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S101-00]
+    acceptance:
+      - "A run records queued_at, admitted_at, ready_at, ended_at and settled_at, and the API returns them"
+      - "The run's page and the work item's timeline show the wait for a slot apart from the work"
+      - "A run on a lent subscription records the requests and tokens its agent reports"
+    notes: "ADR 0320."
+  - id: S101-02
+    title: "feat(adapters, orchestrator): the run of a work item further along is admitted first, and a job step takes no agent slot"
+    stream: S101
+    sprint: 1
+    priority: 2
+    size: M
+    depends_on: [S101-00]
+    acceptance:
+      - "Queued runs are admitted by the priority the orchestrator sets, first come first served within a class"
+      - "A run of a work item an agent opened as a finding is admitted after the others"
+      - "A job step has its own cap and never waits behind agent runs"
+    notes: "ADR 0321."
+  - id: S101-03
+    title: "fix(orchestrator): a run's outcome reaches the work item within seconds"
+    stream: S101
+    sprint: 1
+    priority: 3
+    size: M
+    depends_on: [S101-00]
+    acceptance:
+      - "What runs between a run's end and the state change is measured and named"
+      - "The median lag is under 10 s on the in-memory platform, and a test fails if it grows back"
+  - id: S101-04
+    title: "contract(schemas), feat(orchestrator, runner): a review round re-checks what changed"
+    stream: S101
+    sprint: 1
+    priority: 4
+    size: M
+    depends_on: [S101-00]
+    acceptance:
+      - "The platform measures which kinds of files a step changed and a transition's when can read it"
+      - "A reviewer run again is given the commit it last reviewed and its own remarks"
+      - "A work item escalated after too many review rounds can be sent back to fixing (#3306)"
+    notes: "ADR 0322."
+  - id: S101-05
+    title: "contract(schemas), feat(orchestrator): two steps from one state run at the same time"
+    stream: S101
+    sprint: 2
+    priority: 1
+    size: L
+    depends_on: [S101-00]
+    acceptance:
+      - "A workflow declares steps that start together from one state and the state they meet in"
+      - "Both steps run at the same time and the work item moves once both passed"
+      - "Recorded histories replay unchanged"
+    notes: "ADR 0323."
+  - id: S101-06
+    title: "contract(schemas), feat(orchestrator, web): a transition's when reads the work item's values, and the pull request card says its risk"
+    stream: S101
+    sprint: 2
+    priority: 2
+    size: M
+    depends_on: [S101-00]
+    acceptance:
+      - "when reads the latest value of any output of the work item, not only the last step's"
+      - "A project can let a low-risk change skip the maintainer's approval; by default nothing changes"
+      - "The approval card shows risk, size, the verdicts and the reviewers' suggestions"
+    notes: "ADR 0324."

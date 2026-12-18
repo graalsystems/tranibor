@@ -444,14 +444,32 @@ def test_the_pages_policy_is_the_records() -> None:
     )
 
 
+def test_a_reports_policy_runs_its_renderer_and_nothing_else() -> None:
+    """ADR 0309 §3: no `'unsafe-inline'`, one file of `/libs/` (a path without a final `/` names that file
+    alone), no image, and no HTML sink a browser that enforces Trusted Types would let a script use."""
+    assert policy.report_headers(ORIGIN, CONSOLE, "report-1.0.0.js")["Content-Security-Policy"] == (
+        "sandbox allow-scripts; default-src 'none'; "
+        "script-src https://pages.example.net/libs/report-1.0.0.js; style-src 'unsafe-inline'; "
+        "img-src 'none'; media-src 'none'; font-src https://pages.example.net/libs/; "
+        "connect-src 'none'; form-action 'none'; "
+        "base-uri 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; webrtc 'block'; "
+        "require-trusted-types-for 'script'; trusted-types 'none'; "
+        "frame-ancestors https://pages.example.net https://app.example.com"
+    )
+    for hostile in ("report-1.0.0.js; script-src *", "../x.js", "report.js 'unsafe-inline'", "/libs/x.js"):
+        with pytest.raises(ValueError, match="renderer"):
+            policy.report_headers(ORIGIN, CONSOLE, hostile)
+
+
 @pytest.mark.parametrize(
     "headers",
     [
         policy.shell_headers(ORIGIN, CONSOLE),
         policy.page_headers(ORIGIN, CONSOLE),
         policy.refusal_headers(ORIGIN, CONSOLE),
+        policy.report_headers(ORIGIN, CONSOLE, "report-1.0.0.js"),
     ],
-    ids=["shell", "page", "refusal"],
+    ids=["shell", "page", "refusal", "report"],
 )
 def test_what_every_framed_answer_carries(headers: dict[str, str]) -> None:
     assert headers["X-Content-Type-Options"] == "nosniff"
@@ -611,7 +629,13 @@ def test_the_scripts_run_under_a_policy_without_eval() -> None:
     shipped = {
         library.name: library.content.decode() for library in libraries.load().values() if library.is_script
     }
-    assert set(shipped) == {"chart.js", "@mermaid-js/tiny", libraries.KIT, libraries.RECORDS}
+    assert set(shipped) == {
+        "chart.js",
+        "@mermaid-js/tiny",
+        libraries.KIT,
+        libraries.REPORT,
+        libraries.RECORDS,
+    }
     for name, text in shipped.items():
         called = text.replace('||Function("return this")()', "")
         assert not re.search(r"\beval\(|\bFunction\(", called), name
@@ -634,6 +658,29 @@ def test_a_kit_once_served_is_served_with_the_same_bytes() -> None:
         assert hashlib.sha256(shipped[file].content).hexdigest() == digest
     kits = [file for file, library in shipped.items() if library.name == libraries.KIT]
     assert set(kits) == set(SERVED_KITS), "a new kit is added to SERVED_KITS"
+
+
+#: Every renderer of a report ever served, and its digest (S97-06, ADR 0309 §3): browsers keep a file of
+#: `/libs/` for a year, and the security review is of these bytes. A new renderer adds a line here; none is
+#: taken away.
+SERVED_RENDERERS = {"report-1.0.0.js": "2a335797403f2966fce86a63fe5c0e233ea54dc60345f4d2f3e21d02b10366ad"}
+#: What the renderer never calls: it writes a report's texts as text, and runs nothing it is given.
+_SINKS = re.compile(
+    r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|DOMParser|createContextualFragment|srcdoc"
+    r"|\beval\(|\bFunction\(|setTimeout|setInterval|importScripts|fetch\(|XMLHttpRequest|WebSocket"
+    r"|EventSource|sendBeacon|localStorage|sessionStorage|indexedDB|\.href\b|\.src\b|location"
+)
+
+
+def test_a_renderer_once_served_is_served_with_the_same_bytes_and_calls_no_sink() -> None:
+    shipped = libraries.load()
+    for file, digest in SERVED_RENDERERS.items():
+        assert file in shipped, f"{file} was served: browsers keep it"
+        assert (shipped[file].name, shipped[file].sha256) == (libraries.REPORT, digest)
+        assert hashlib.sha256(shipped[file].content).hexdigest() == digest
+        assert not _SINKS.findall(shipped[file].content.decode()), file
+    renderers = [file for file, library in shipped.items() if library.name == libraries.REPORT]
+    assert set(renderers) == set(SERVED_RENDERERS), "a new renderer is added to SERVED_RENDERERS"
 
 
 #: The records library a page names (S97-09d, ADR 0314 §4): versioned as the kit is, never rewritten once

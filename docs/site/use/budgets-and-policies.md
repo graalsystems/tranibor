@@ -114,6 +114,12 @@ What each part does:
 | `delivery.scope.max_diff_files`, `max_diff_lines` | How large one work item's whole change may be, by size if you want (see below) |
 | `delivery.scope.diff_exclude` | The generated files that change's size does not count |
 
+A file an agent asks for joins the work item's allowed paths once it is granted, whether under
+`scope.auto_grant_max_files` or by a person who approves the scope change: the run that asked may write it
+for the rest of its work, and every later run of the work item may too. Rejecting the request changes
+nothing, and a path under `scope.deny_paths` is never granted, whoever approves. An agent that asks again
+before anyone answered adds its paths to the same request.
+
 Three presets are a good starting point: `solo`, `team` and `regulated`. A template ships its own.
 
 ### How large a change may be

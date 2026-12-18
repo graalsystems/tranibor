@@ -108,8 +108,13 @@ def _colours() -> str:
 
 
 def _first_scripts() -> dict[str, libraries.Library]:
-    """The script of each library a page is told of: the first file of its name (a font is not named)."""
-    scripts = [library for library in libraries.load().values() if library.is_script]
+    """The script of each library a page is told of: the first file of its name (a font is not named, nor the
+    report's renderer, which only the platform's page of a report loads)."""
+    scripts = [
+        library
+        for library in libraries.load().values()
+        if library.is_script and library.name != libraries.REPORT
+    ]
     return {library.name: library for library in reversed(scripts)}
 
 

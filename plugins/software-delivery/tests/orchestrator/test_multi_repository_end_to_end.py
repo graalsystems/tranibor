@@ -201,6 +201,9 @@ class Internal:
     async def fetch_egress_token(self) -> str:
         return "egress-token"
 
+    def on_scope_granted(self, listener: Any) -> None:
+        """No scope change is granted here: the runner's listener is never called (#3262)."""
+
     async def relay_tools(self) -> Any:
         from tranibor_tools_mcp.client import Relayed
 

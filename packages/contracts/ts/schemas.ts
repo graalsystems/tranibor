@@ -297,7 +297,7 @@ export type Artifact = {
   /** The output's name, as the transition declares it. */
   name: string;
   /** The declared type, or the type of the value or file. */
-  type: "markdown" | "json" | "mermaid" | "sarif" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue";
+  type: "markdown" | "json" | "mermaid" | "sarif" | "report" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue";
   /** How the platform handles it. */
   kind: "markdown" | "json" | "diagram" | "report" | "file" | "diff" | "value";
   /** The IANA media type the content is served with. */
@@ -2721,6 +2721,21 @@ export type StageResult = {
     } | null;
     /** What the platform measured itself (ADR 0045): `facts.<name>` for a fact it ran or computed (the software-delivery plugin's tests, lint, typecheck and diff are facts too, ADR 0181 C2). Written by the runner, never by the agent: an agent that sets it is overwritten. A fact not listed comes from the agent's own account; null means a runner too old to say. */
     measured?: Array<string> | null;
+    /** What the stage verified, for a person to read (ADR 0316): the repository's tests, a security scan, a data-quality rule, a document's conformity. Shown under the step on the journey map and in its panel; never gated (a guarantee reads `facts`). An agent declares its own; the runner adds what it ran, which wins on a name both use, and lists it as `checks.<name>` in `measured`. Names are unique. */
+    checks?: Array<{
+      /** A stable key: `checks.<name>` in `measured`. */
+      name: string;
+      /** What was checked, in the work item's language ("Tests", "Critical vulnerabilities", "GDPR clauses"). */
+      label: string;
+      /** The verdict: `warning` passed with reservations, `info` is a measure without a verdict. */
+      outcome: "passed" | "failed" | "warning" | "info";
+      /** When countable: how many of `total` passed. */
+      passed?: number | null;
+      /** When countable: how many were checked. */
+      total?: number | null;
+      /** The rest in a few words ("0 critical, 2 medium", "3 rows out of range"). */
+      detail?: string | null;
+    }> | null;
   };
   /** With `needs_human`: the actions this run proposed through a tool that the step waits for (ADR 0251 §3). The work item waits for each to settle, bounded by the step's human SLA, then resumes as after an answer, telling the resumed step what became of each. An id this run did not propose is ignored. */
   awaits_actions?: Array<string>;
@@ -3097,7 +3112,7 @@ export type WorkflowTransition = {
   };
   /** The type of each declared output (ADR 0049); an output not listed is inline markdown or JSON. */
   output_types?: {
-    [key: string]: "markdown" | "json" | "mermaid" | "sarif" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue";
+    [key: string]: "markdown" | "json" | "mermaid" | "sarif" | "report" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue";
   };
   /** Which outputs the platform shares with an audience once this step is accepted (S95-12, ADR 0295 section 14): output name to its audience. An agent's or a job's step names its own outputs, shared when its result is accepted; a person's step names outputs the workflow produced before it, shared once the person approved. Absent, nothing is shared. */
   publish?: {
@@ -3323,7 +3338,7 @@ export type Workflow = {
     /** The files a person may hand to a work item of this workflow (ADR 0201 §1). Absent: the workflow takes no file from a person. A step reads them through the reserved input `attachments`. */
     attachments?: {
       /** The artifact types a handed file may have (ADR 0201 §1, §3). */
-      accept: Array<"markdown" | "json" | "mermaid" | "sarif" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue">;
+      accept: Array<"markdown" | "json" | "mermaid" | "sarif" | "report" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue">;
       /** Handed files required before the work item starts (ADR 0201 §7). */
       min?: number;
       /** Distinct handed names at most (ADR 0201 §3). */

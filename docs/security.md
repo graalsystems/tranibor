@@ -535,6 +535,94 @@ serves, never in what is kept: a version's bytes and digest do not change, and a
 (`style-src 'unsafe-inline'`). The kit, the fonts and the stylesheet are made from the console's own dependencies by
 `pnpm page:kit` (`apps/web/scripts/page-kit.mts`); a test fails when the committed files differ from what it makes.
 
+## A report's page, drawn by the platform (S97-06)
+
+A `report` is JSON a model wrote: typed blocks over named datasets ([ADR 0309](adr/0309-an-artifact-is-made-at-four-levels-dressed-by-the-design-system-and-checked-before-it-is-delivered.md)
+§2). Its page is the platform's, and **it runs whatever the report was made from** (§3): `artifacts.pages`, the
+provenance, the taint and a handed file decide nothing for it, and whoever may read the version may open it (ADR 0295
+§8 decides who that is). That is safe only if nothing the model wrote can act. This section is the security review
+point 3 waits for: the author's, then **an independent review of 2026-12-18** (below), whose findings are fixed in the
+same pull request, and the owner's go.
+
+**What an attacker controls.** Every field of the report: its title, every heading, text, callout, label, column
+name, unit, series and figure label, every block's choices, and every value of every dataset, numbers included,
+whether a model wrote them or read them in a hostile document. The attacker wants a script to run in the page, the
+page to reach anything but the content host's `/libs/`, the reader to be sent somewhere, the console to be read, or the
+API to spend what it does not have.
+
+**What the content host serves** (`content/report.py`). The report is resolved by `tranibor_core.report.resolve_report`
+(the S97-05 checker first), and the page holds three things, all the platform's: the resolved figures as JSON in
+`<script type="application/json" id="report-data">`, with `<`, `>` and `&` escaped so no HTML parser ends that element;
+the title, HTML-escaped; and `<script src="/libs/report-<version>.js">`. Each value carries its exact decimal and the
+text a person reads, written once by the API: the renderer computes where to draw, never a figure.
+
+**The walls, and what proves each.**
+
+| Wall | Proved by |
+| :-- | :-- |
+| The policy runs one script, the renderer's file by name: `script-src <content origin>/libs/report-1.0.0.js`, no `'unsafe-inline'`, no `'unsafe-eval'`; `img-src`, `media-src`, `connect-src`, `frame-src`, `worker-src`, `object-src`, `form-action` and `base-uri` are `'none'`; fonts only from `/libs/`; `require-trusted-types-for 'script'; trusted-types 'none'` (Chromium refuses any HTML sink outright); `sandbox allow-scripts`, so the page's origin is opaque and holds no storage; the frame ancestors are the content host and the console | `test_content_host.py::test_a_reports_policy_runs_its_renderer_and_nothing_else` (the exact policy, and a renderer name that would widen it is refused); `test_report_page.py` (each corpus page served under it, with two scripts and no third) |
+| No script of the report: the data is inert JSON, never markup | `test_report_page.py::test_a_hostile_text_stays_data_in_the_page`, `::test_inert_json_has_no_character_that_ends_its_element`; the browsers count two scripts |
+| Text is text: the renderer writes every string with `textContent` or a text node; it creates elements and sets attributes only by names written in its source (an SVG attribute is one of a closed type), so no `on*` handler, `href`, `src` or `style` attribute comes from the data; a tone or a chart kind it does not know is ignored, never written | `apps/web/tests/page-report.test.ts` ("text is text": a label `</script><img src=x onerror=…>`, a cell holding HTML, a title with `javascript:`, in every block, and no element made of them); a mutation that writes through `innerHTML` turns two of its tests red |
+| Markdown is a tiny subset parsed into elements: paragraphs, lists, bold, italic, code. A link, an image or HTML stays text | `page-report.test.ts` ("knows a tiny Markdown") |
+| No `eval`, no `Function`, no timer given a string, no network, no storage, no link, no image, no HTML sink in the renderer's source or in the built file | `page-report.test.ts` ("its source"); `page-kit-drift.test.ts` (the built file, unminified so it can be read); `test_content_host.py::test_a_renderer_once_served_is_served_with_the_same_bytes_and_calls_no_sink` |
+| The renderer is pinned: built by `pnpm page:kit`, committed, listed with its digest in `manifest.json` (checked at start-up); a served version's bytes are pinned in a test and the build refuses to rewrite them; an older version stays served | `test_content_host.py::test_a_renderer_once_served_…` (the sha-256 of `report-1.0.0.js`), `page-kit-drift.test.ts` |
+| In the three engines: the figures are the resolved ones, one SVG mark per value, the total row, light and dark, no violation of the policy reported, and every attack shown as text with nothing run (no handler, no `window.pwned`) | `apps/web/e2e-pages/report-page.spec.ts`, played in Chromium locally and in Firefox and WebKit in `mcr.microsoft.com/playwright:v1.65.2-noble` |
+| A report that cannot be drawn gets no address, and its sentences say why (`invalid_report`); one that stops resolving opens the content host's one refusal | `test_report_page.py` (`…fails_its_check…`, `…no_longer_resolves…`); `apps/web/tests/page-frame.test.tsx` |
+
+**What the review found, and fixed in the same pull request.**
+
+- **The API could be made to compute without bound.** The schema bounds each part of a report, not what they multiply
+  to: eight datasets of 500 rows united, tabled by four blocks of 64 columns, are 18 kB that resolved to 30 MB of page
+  in 43 seconds, on the API's event loop; the schema's own maxima multiply to hundreds of millions of values. A report
+  is now weighed before it is resolved (every row each block reads, every cell of every dataset) and refused above
+  250,000 values with a sentence that says so; the corpus weighs a few hundred. The independent review below found
+  that this weight still bounded neither the bytes nor the time: see its findings 1 and 2 for what it counts now.
+- **A value no page writes was a server error.** Python's reader accepts `NaN` and `Infinity`, reads `1e400` as
+  infinite, and a 39-digit number broke the formatting: each is now the report's refusal (`not JSON`, `more than 24
+  digits`), and a tiny value is written as its exponent rather than as hundreds of zeros.
+
+**What is not guaranteed.**
+
+- **A report says what its author wrote.** Its figures are the platform's, computed from its datasets; its prose is not:
+  a text block may state a number no dataset holds, or a sentence that misleads. The console writes the producer and
+  the provenance around the frame, and nothing in the page can link, post or navigate.
+- **A dataset's values are shown to whoever may read the version.** That is point 3's choice: a report made from a
+  restricted base runs, for those who may read it. What decides is who may read it, as for any artifact.
+- **Trusted Types are a second wall in Chromium only**; in Firefox and WebKit the first wall (no sink in the
+  renderer, checked in its source) is the one. Chromium reports the `webrtc 'block'` directive as unknown, and the
+  renderer opens no connection anyway: no script of the report runs to open one.
+- **The renderer itself is trusted.** A flaw in it is a flaw in every report: that is why it is unminified, pinned and
+  scanned, and why a change of it is a new version, never the same file rewritten.
+- **The bounds are a machine's**: 250,000 values, 1,000,000 operations, 8 MiB of page, two threads. They are measured
+  on one workstation; a slower replica takes longer for the same report, and it is the operations, not seconds,
+  that are counted.
+
+**The independent review of 2026-12-18.** A reviewer who did not write the page read the renderer's built file, the
+content host and the core, and played repros against them (a 2 MB report generator, a jsdom render, a fuzzer of the
+renderer's `ticks()`, an event-loop probe). Each finding, its fix and the test that fails without it (measured on the
+same workstation, before and after):
+
+| # | Finding | Fix | Test | Before → after |
+| :-- | :-- | :-- | :-- | :-- |
+| 1 | **Blocking. The page's size had no bound.** The weight counted values, not bytes, and a text cell had no length: one cell of 200,000 characters, united eight times and tabled by many `columns` blocks, is a 213 KB report of weight 1,929 that made a 384 MB page and a 769 MB peak. Chart categories and timeline texts did the same. | A text cell is at most 1,000 characters (`report.schema.json` and `Cell`, a `contract(schemas)` commit); the weight counts the bytes of text each block writes from its dataset, one value for 8 bytes; a page is refused past 8 MiB, counted on its data before it is serialised (`content.report.page_bytes`). | `test_report_contract.py::test_a_text_cell_is_at_most_a_thousand_characters_for_both`, `packages/core/tests/test_report.py::test_the_text_a_block_writes_is_weighed`, `test_report_page.py::test_a_page_over_its_bound_in_mib_is_refused_before_it_is_written` | 384 MB page, 769 MB peak, 1.85 s → refused by the schema; with cells of 1,000 characters, the same shape of three blocks is a 1.98 MB page (5 MB peak, 0.10 s) and of five is refused, weight 403,209, in 0.01 s |
+| 2 | **Blocking. The weight did not bound the time.** An 86 KB report of weight 235,000 took 183 s (a measure of 71 `sum(a)`, 5 bar charts of 8 series ordered `value_desc` over 5,000 groups); a 23 KB report of weight 238,501 took 44 s (32 computed columns of 500-character expressions over a union of eight). `measure_value` reparsed its expression at every call, `ordered()` computed a group's first value three times, and the weight ignored expressions. | The bound moved into `tranibor_core.report` (`bound.py`), so the page and the Office exports (`documents.report.export_report`) are bounded alike: a computed column weighs rows × the nodes of its expression, a measure rows × its nodes and aggregate calls, with the ordering by value; a file's rows are weighed once read; a budget of 1,000,000 operations (a node evaluated, a row an aggregate reads) stops a resolution whatever its weight said; `parse` is cached; a group's first value is computed once. The page is made in its own executor of two threads (`artifact_pages._REPORTS`), kept by revision digest and renderer (64 entries, 64 MiB), made when the page is asked and never for its shell, and the one made when the address was asked is the one served. | `test_report.py::test_a_measure_s_aggregates_and_its_charts_are_weighed_and_refused_before_anything_is_computed`, `::test_a_computed_column_is_weighed_by_the_nodes_of_its_expression_on_every_row`, `::test_a_report_under_its_weight_that_computes_too_much_is_stopped_by_the_operation_budget`, `::test_a_group_s_first_value_is_computed_once_and_an_expression_parsed_once`; `test_report_export.py::test_a_report_that_would_compute_too_much_is_refused_before_it_is_computed_and_no_file_written`, `::test_the_child_process_refuses_…`, `::test_a_file_s_rows_are_weighed_once_read`; `test_report_page.py::test_a_report_s_page_is_made_once_in_its_own_threads_and_only_when_the_page_is_asked`, `::test_a_refusal_is_kept_too_and_says_the_same` | 183 s (the reviewer's measure, not played again) → refused in 0.01 s (weight 63,724,932); 44 s (47 s here) → refused in 0.01 s (weight 114,056,101); with the weight lifted, the budget stops 2.4 million operations in 0.8 s; 5,000 rows of ten columns, tabled and charted, still draw (weight 129,688, 0.4 s, 1.9 MB) |
+| 3 | **Should fix. A title of `@DATA@` copied the data into the page.** The escaped title went in first, then `replace("@DATA@", …)` replaced the marks in `<title>` too. | The page is written in one pass, by concatenation. | `test_report_page.py::test_a_title_of_marks_is_written_once_and_the_data_once` | 102 KB → 3.46 MB; now 102 KB |
+| 4 | **Should fix. Hostile numbers were still a 500 at the address.** `OverflowError` in `cell_problem` for an integer `1e400`; `InvalidOperation` on summing ±1e400, on `a - a` and `a * 0` with 1e400, and on `round(a, 6)` with 1e23; `decimal.Overflow` on chained products; `RecursionError` on a JSON array 10,000 deep. | `cell_problem` refuses a number that is not finite or of more than 24 digits before its decimal point, before reading it as an integer, and so does the check of a parameter; `round` runs with 60 digits; `resolve_report` and `read_report` turn any `ArithmeticError` and `RecursionError` into the report's refusal. | `test_report.py::test_a_hostile_number_is_refused_with_a_sentence` (eight cases), `::test_a_parameter_that_is_not_a_bounded_number_is_refused`, `::test_round_has_the_digits_of_the_largest_cell`; `test_report_page.py::test_a_hostile_number_or_nesting_is_a_422_and_never_a_500` | each an error of the server → each a 422 `invalid_report` with a sentence; `round(a, 6)` on 1e23 resolves |
+| 5 | **Note. The `invalid_report` detail was unbounded**: `_check_rows` quoted a whole cell. | A refusal quotes at most 80 characters of a value (`check.echoed`). | `test_report.py::test_a_refusal_quotes_at_most_eighty_characters_of_a_cell` | a 1,000-character cell quoted whole → cut at 80 |
+| 6 | **Note. An A2A file part of media type `application/vnd.tranibor.report+json` became a report.** | Dropped: ADR 0309 §3 makes a report a run's declared output or a person's revision, never a stranger's file; such a file takes its extension's type (`a2a/door.py`, `_NEVER_SENT`). | `test_a2a_inbound.py::test_a_file_sent_as_a_report_is_a_file_never_a_report` | `report` → `json` (or `file` without an extension) |
+| 7 | **Note. `artifacts.pages: off` no longer stops a report's frame**, as documented, but the organisation's card did not say it. | The "Web pages and diagrams" card says that a report opens whatever is chosen there, in English and French. | `apps/web/tests/org-artifacts-pages.test.tsx` ("says that a report opens whatever is chosen") | — |
+
+**The walls it tested that held.** The data is inert JSON (`<`, `>` and `&` escaped, a `script` of type
+`application/json`); a jsdom render of a hostile report, every field an attack, made 454 elements, every tag one the
+renderer's source names, no `on*`, `href` or `style` attribute from the data, no `img`, `a`, `iframe` or `form`, and
+nothing ran after every button and filter was used (played again on this tree: the same 454 elements); the enums
+(tone, chart kind, layout, format) are closed in the schema and ignored when unknown by the renderer; the renderer's
+and the grammar's regular expressions are linear; `ticks()` fuzzed on two million pairs from 5e-324 to 1e24 never
+ran away (at most 8 ticks); the policy is the one above, word for word; the grammar's caps (500 characters, 32 levels
+of nesting, an aggregate only in a measure, no constant in a measure) hold; who opens a report is decided by the door
+of every read (ADR 0295 §8) and the address is the person's, the session's and the revision's; and the decimal
+formatting writes the value `resolve_report` computed, rounded half up, never a float's.
+
 ## Agents written in code
 
 A code agent ([ADR 0063](adr/0063-agents-written-in-code.md)) runs in the run's pod, in the sandbox,

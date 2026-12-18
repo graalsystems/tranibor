@@ -124,6 +124,41 @@ def page_headers(content_origin: str, console_origin: str) -> dict[str, str]:
     )
 
 
+def report_headers(content_origin: str, console_origin: str, renderer: str) -> dict[str, str]:
+    """A report's page (S97-06, ADR 0309 §3): a page's walls, and nothing of the report runs.
+
+    `script-src` names the renderer's one file and no `'unsafe-inline'`: the page is the platform's, its data
+    is inert JSON, and no other script, inline or from `/libs/`, would run even if a text of the report became
+    markup. `require-trusted-types-for 'script'` with no policy makes every HTML sink throw where a browser
+    enforces Trusted Types: the renderer has none, and one added by mistake would fail rather than parse a
+    text. The renderer draws no image: `img-src` and `media-src` name nothing."""
+    origin = _source(content_origin)
+    if not re.fullmatch(r"[a-z0-9][a-z0-9._-]*\.js", renderer):
+        raise ValueError(f"`{renderer}` is not the name of a renderer's file")
+    return _answer(
+        (
+            "sandbox allow-scripts",
+            "default-src 'none'",
+            f"script-src {origin}/libs/{renderer}",
+            "style-src 'unsafe-inline'",
+            "img-src 'none'",
+            "media-src 'none'",
+            f"font-src {origin}/libs/",
+            "connect-src 'none'",
+            "form-action 'none'",
+            "base-uri 'none'",
+            "frame-src 'none'",
+            "worker-src 'none'",
+            "object-src 'none'",
+            "webrtc 'block'",
+            "require-trusted-types-for 'script'",
+            "trusted-types 'none'",
+            f"frame-ancestors {origin} {_source(console_origin)}",
+        ),
+        frame_only=True,
+    )
+
+
 def refusal_headers(content_origin: str, console_origin: str, *, frame_only: bool = True) -> dict[str, str]:
     """What is not served, a frame's refusal and any other path alike: a document that can do nothing,
     framed by the shell and the console at most."""

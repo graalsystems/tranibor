@@ -767,6 +767,14 @@ class Workspace:
             self.path, folder / "allowed_paths.txt", "\n".join(stage_input.allowed_paths) + "\n"
         )
 
+    def write_allowed_paths(self, allowed_paths: list[str]) -> None:
+        """`allowed_paths.txt` written again, under both names: a scope widened during the run (#3262)
+        reaches the hook that reads it at each write (the Claude Code backend)."""
+        safe_files.write_text(
+            self.path, Path(run_dir.DIRECTORY) / "allowed_paths.txt", "\n".join(allowed_paths) + "\n"
+        )
+        run_dir.mirror(self.path, ("allowed_paths.txt",))
+
     def result_path(self) -> Path:
         """The step's result: `.tranibor/result.json`, or the former `.choregos/result.json` an agent built
         on an older SDK wrote (ADR 0226, R9a); the new path when there is none yet."""
@@ -827,7 +835,10 @@ class Workspace:
         # computing. The command then fails, the output is empty, and the run concludes that
         # nothing changed: the scope sees nothing any more and the evidence announces zero.
         tracked = await self.git("diff", "--name-only", base, "HEAD")
-        working = await self.git("status", "--porcelain")
+        # Every untracked FILE, not its directory: a file written in a new directory was reported as
+        # `docs/new/`, which no allowed path such as `docs/new/page.md` matches, and the scope check
+        # deleted the file it had allowed (#3262).
+        working = await self.git("status", "--porcelain", "--untracked-files=all")
         files = {line.strip() for line in tracked.stdout.splitlines() if line.strip()}
         for line in working.stdout.splitlines():
             if len(line) > 3:
@@ -1174,8 +1185,23 @@ def _task_markdown(
             else []
         ),
         *_typed_outputs_lines(stage_input),
+        *CHECKS_LINES,
     ]
     return "\n".join(lines) + "\n"
+
+
+#: How an agent reports what it verified (ADR 0316): the console shows each check under the step.
+CHECKS_LINES: tuple[str, ...] = (
+    "",
+    "## What you checked",
+    "When this step verified something — ran a scan, tested data against rules, compared a document to a "
+    "policy, ran tests — report each verification in `evidence.checks` of the result: "
+    '`{"name": "<lowercase_key>", "label": "<what was checked, in the work item\'s language>", '
+    '"outcome": "passed|failed|warning|info", "passed": <int>, "total": <int>, "detail": "<a few words>"}` '
+    "(`passed`, `total` and `detail` when they apply; at most 20). It is what a person reads under the step: "
+    "report only what you actually checked in this step, never what you merely read. The platform adds the "
+    "repository's tests itself when the code changed.",
+)
 
 
 #: The characters the request fields may take in the task, all together; past it, the remaining fields are

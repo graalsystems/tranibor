@@ -69,6 +69,8 @@ ARTIFACT_TYPES: dict[str, ArtifactType] = {
     "json": ArtifactType(ArtifactKind.JSON, "application/json", "json"),
     "mermaid": ArtifactType(ArtifactKind.DIAGRAM, "text/vnd.mermaid", "mmd"),
     "sarif": ArtifactType(ArtifactKind.REPORT, "application/sarif+json", "sarif"),
+    # Blocks over named datasets the platform draws and exports (ADR 0309 §2, `report.schema.json`).
+    "report": ArtifactType(ArtifactKind.REPORT, "application/vnd.tranibor.report+json", "json"),
     "text": ArtifactType(ArtifactKind.FILE, "text/plain", "txt"),
     "csv": ArtifactType(ArtifactKind.FILE, "text/csv", "csv"),
     "html": ArtifactType(ArtifactKind.FILE, "text/html", "html"),

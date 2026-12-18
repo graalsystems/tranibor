@@ -9378,7 +9378,7 @@ export type ArtifactPageRefused = {
   status: number;
   detail?: string;
   instance?: string;
-  code?: "not_a_page" | "no_content_origin" | "pages_off" | "restricted" | "tainted" | "provenance_unknown" | "handed_file" | "sourced" | "too_large" | "no_browser_session" | "altered" | "too_many";
+  code?: "not_a_page" | "no_content_origin" | "pages_off" | "restricted" | "tainted" | "provenance_unknown" | "handed_file" | "sourced" | "too_large" | "no_browser_session" | "altered" | "too_many" | "invalid_report";
 };
 
 /** One record of a collection a page artifact declares (S97-09b, ADR 0314 §2), as its caller reads it: never who wrote it. */

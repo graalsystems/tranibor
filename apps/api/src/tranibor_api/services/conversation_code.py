@@ -19,12 +19,14 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Any, cast
 
 import httpx
 from sqlalchemy import exists, select
+from tranibor_adapters.base import CodeNotIndexed
 from tranibor_adapters.errors import AdapterError
 from tranibor_adapters.project_repository import (
     covered_configurations,
@@ -173,7 +175,10 @@ async def _search_code(ctx: Context, arguments: dict[str, Any]) -> tuple[str, An
             raise ToolRefused(
                 f"the source control of {name} has no code search: list its directories and read its files"
             )
-        matches = await code.search_code(name, text.strip()[:200], path)
+        try:
+            matches = await code.search_code(name, text.strip()[:200], path)
+        except CodeNotIndexed as unindexed:
+            return _not_indexed(name, text, path, unindexed) + _others(where), {**where, "files": 0}
     lines = []
     for match in matches[:SEARCH_FILES]:
         lines.append(f"- {match.path}")
@@ -184,6 +189,29 @@ async def _search_code(ctx: Context, arguments: dict[str, Any]) -> tuple[str, An
     if not matches:
         head += ". The forge's index may lag or leave files out: list the directories before you conclude"
     return "\n".join([f"{head}:", *lines]) + _others(where), {**where, "files": len(matches)}
+
+
+def _not_indexed(name: str, text: str, path: str, unindexed: CodeNotIndexed) -> str:
+    """What a search says when the forge does not index the repository: the contents were not searched; the
+    files whose path holds a word of the text come first, then the others, so one read can follow."""
+    words = {w for w in re.split(r"[^0-9a-z]+", text.lower()) if len(w) >= 3}
+    named = [p for p in unindexed.paths if any(w in p.lower() for w in words)]
+    first = set(named)
+    rest = [p for p in unindexed.paths if p not in first]
+    lines = [
+        f"The forge does not index {name} for code search: its contents were NOT searched, and no answer "
+        "here means the text is absent. Read the files that may hold it."
+    ]
+    if named:
+        lines += [f"{len(named)} file(s) whose path holds a word you searched:"]
+        lines += [f"- {p}" for p in named[:SEARCH_FILES]]
+    shown = rest[: max(0, LIST_ENTRIES - min(len(named), SEARCH_FILES))]
+    where = f"under `{path}`" if path else "of the default branch"
+    lines += [f"The {len(unindexed.paths)} file(s) {where}:" if not named else "The other files:"]
+    lines += [f"- {p}" for p in shown]
+    if len(rest) > len(shown) or unindexed.truncated:
+        lines.append("and more: list a directory to see the rest")
+    return "\n".join(lines)
 
 
 async def _list_code(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:

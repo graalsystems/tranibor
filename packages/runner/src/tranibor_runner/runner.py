@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import json
 import os
 import shlex
@@ -21,6 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
 
+import httpx
 from pydantic import ValidationError
 from tranibor_contracts import (
     Artifacts,
@@ -77,9 +79,9 @@ from .budget import (
     subscription_limit,
     subscription_signed_out,
 )
-from .client import GitGrant, InternalApiError, InternalClient
+from .client import GitGrant, InternalApiError, InternalClient, platform_unavailable
 from .config import RunnerSettings, agent_base_environment, get_settings
-from .dod import CheckOutcome, DodReport, run_checks
+from .dod import CheckOutcome, DodReport, run_checks, with_code_checks
 from .egress import AUTH_VARIABLE as EGRESS_AUTH_VARIABLE
 from .egress import authenticate_proxy_env
 from .exits import Exit
@@ -280,6 +282,15 @@ async def _journal_update(journal: EventJournal, refusals: ShimRefusals, params:
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 
+def _platform_unavailable(call: str, error: BaseException) -> RunOutcome:
+    """A start-up call the platform never answered, through every try (#3233): the agent did not start,
+    and the exit code says so to the orchestrator, which does not count the run as an attempt of its step.
+    The runner's log says which call and what the platform answered."""
+    detail = f"the platform did not answer {call}: {str(error) or type(error).__name__}"[:500]
+    print(f"tranibor-runner: {detail}", file=sys.stderr)
+    return RunOutcome(Exit.PLATFORM_UNAVAILABLE, detail=detail)
+
+
 def with_gateway_key(stage_input: StageInput, gateway_key: str) -> StageInput:
     """The input with the run's gateway key from the run's Secret (#523).
 
@@ -290,6 +301,46 @@ def with_gateway_key(stage_input: StageInput, gateway_key: str) -> StageInput:
     if not gateway_key:
         return stage_input
     return stage_input.model_copy(update={"gateway_key": gateway_key})
+
+
+def guard_rails(
+    client: InternalClient, stage_input: StageInput, workspace: Workspace, scripts_dir: str
+) -> GuardRails:
+    """The run's guard rails, told of every scope the tools server is granted through `client`: a path
+    granted during the run is writable at once (#3262)."""
+    guards = GuardRails(
+        stage_input.permissions,
+        list(stage_input.allowed_paths),
+        workspace=str(workspace.path),
+        scripts_dir=scripts_dir,
+    )
+    client.on_scope_granted(functools.partial(widen_live, guards, workspace))
+    return guards
+
+
+def widen_live(guards: GuardRails, workspace: Workspace, paths: list[str]) -> None:
+    """A scope granted during the run (#3262), applied at once: the guard rails, and the file the Claude
+    Code hook reads at each write. Without it, the granted path stayed refused until the run ended."""
+    if guards.extend_scope(paths):
+        workspace.write_allowed_paths(guards.allowed_paths)
+
+
+async def scope_granted_since_start(
+    client: InternalClient, guards: GuardRails, workspace: Workspace, journal: EventJournal
+) -> None:
+    """The run's scope as the API holds it now, read again before the scope check (#3262).
+
+    A grant made during the run (`request_scope_change`, or `request_capability` for a `scope`) widens
+    the run's `StageInput` in the API. The scope check used to judge the diff against the scope the run
+    started with, and reverted the change the agent had been granted, before any gate read it. A failed
+    read keeps the scope the run already knows: the check is then as strict as it was."""
+    try:
+        latest = await client.fetch_input()
+    except Exception as exc:  # the check goes on with what the run knows
+        await journal.record("scope.refresh_failed", {"error": str(exc)[:300]})
+        return
+    if added := guards.extend_scope(list(latest.allowed_paths)):
+        await journal.record("scope.widened", {"paths": added})
 
 
 def file_system_guard(guards: GuardRails) -> WriteGuard:
@@ -412,8 +463,10 @@ class Runner:
             # token, since the agent inherits these variables.
             try:
                 credential = await self._egress_credential(client)
-            except InternalApiError as exc:
-                if exc.status_code != 409:
+            except (InternalApiError, httpx.TransportError) as exc:
+                if platform_unavailable(exc):
+                    return _platform_unavailable("the egress token", exc)
+                if not isinstance(exc, InternalApiError) or exc.status_code != 409:
                     raise
                 # The run is closed (ADR 0143): the platform has its result, or stopped waiting for
                 # it. As for the input below, there is nothing to do, and that is not a failure.
@@ -423,6 +476,8 @@ class Runner:
             try:
                 stage_input = await client.fetch_input()
             except Exception as exc:
+                if platform_unavailable(exc):
+                    return _platform_unavailable("the step's input", exc)
                 detail = str(exc)
                 if "409" in detail:  # the run is closed (result posted, or abandoned): we exit cleanly
                     return RunOutcome(Exit.OK, detail="result already posted")
@@ -579,12 +634,7 @@ class Runner:
             return refusal
         # A run offered tool scripts may write them with its file-write tool in their directory (#1365).
         scripts_dir = tool_scripts.offered_script_directory(stage_input)
-        guards = GuardRails(
-            stage_input.permissions,
-            list(stage_input.allowed_paths),
-            workspace=str(workspace.path),
-            scripts_dir=scripts_dir,
-        )
+        guards = guard_rails(client, stage_input, workspace, scripts_dir)
         # The client a script imports (ADR 0122 §3), for every shell backend: its environment only.
         env.update(await self._tool_client(client, journal, stage_input, env))
         # The agent reads its repository with its own git: the same `safe.directory` as the
@@ -705,7 +755,8 @@ class Runner:
                     )
                     report = await self._checks(stage_input, workspace.path)
 
-                # 9. scope
+                # 9. scope — what was granted during the run included (#3262)
+                await scope_granted_since_start(client, guards, workspace, journal)
                 scope_result = await check_scope(
                     workspace, start_ref, guards.allowed_paths, denied_paths=guards.permissions.deny_paths
                 )
@@ -1019,6 +1070,8 @@ class Runner:
         measured = report.evidence()
         # The project's `dod.facts` commands win over the job on a fact both name.
         measured.facts = {**(job_evidence.facts or {}), **(measured.facts or {})} or None
+        # What the job checked is measured too: the platform ran the code that says it (ADR 0316 §1).
+        measured.checks = job_evidence.checks
         final = complete_result(
             result,
             measured=measured,
@@ -1678,6 +1731,7 @@ class Runner:
                 "hosted.workspace.imported", {"written": imported.written, "deleted": imported.deleted}
             )
             # The net behind the guard rails, as for an ACP agent: what is out of scope is reverted.
+            await scope_granted_since_start(client, guards, workspace, journal)
             scope = await check_scope(
                 workspace, start_ref, guards.allowed_paths, denied_paths=guards.permissions.deny_paths
             )
@@ -2161,6 +2215,7 @@ class Runner:
         result.evidence.measured = sorted(
             {*(result.evidence.measured or []), "facts.diff_files", "facts.diff_lines"}
         )
+        result.evidence = with_code_checks(result.evidence)
 
         # We push as soon as there is SOMETHING to push, not only when we are the ones
         # who committed. The agent has git at hand: when it commits itself, the tree
@@ -2252,6 +2307,7 @@ class Runner:
         result.evidence.measured = sorted(
             {*(result.evidence.measured or []), "facts.diff_files", "facts.diff_lines"}
         )
+        result.evidence = with_code_checks(result.evidence)
         if violations:
             result.status = StageStatus.FAILED
             result.reason = "scope"
