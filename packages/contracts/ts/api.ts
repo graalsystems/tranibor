@@ -6162,13 +6162,18 @@ export type WorkItemCreate = {
   budget_usd?: number | null;
   /** Who holds the work item at birth (ADR 0247 §7): `me`, the creator, `accepted` from their own person session and only `offered` from a token; a member's e-mail, `offered` to them; nothing, nobody (the default in a shared project). An address that names nobody who may hold the item is 422 `cannot_hold`, and nothing is created. */
   responsible?: string | null;
+  /** The work items it waits for (ADR 0308 §1): keys or ids of work items of the same project. A reference that names no work item of the project (an unknown one, another project's) is 422, and nothing is created. */
+  blocked_by?: Array<string>;
 };
 
+/** What changes: `fields`, `blocked_by` or both; an empty body is 422. */
 export type WorkItemUpdate = {
   /** The fields that change; `null` removes one. `repository` (ADR 0124) must name a repository of the project (422), and may not change once the work item is fixed to one (409). */
-  fields: {
+  fields?: {
     [key: string]: unknown;
   };
+  /** Replaces the work items it waits for (ADR 0308 §1), by key or id; `[]` clears them. A reference that names no work item of the project, the work item itself, or one that already waits for it (directly or through others: a cycle) is 422, and nothing changes. Audited in `workitem.blocked_by`. */
+  blocked_by?: Array<string>;
 };
 
 export type Integrations = {
@@ -7479,10 +7484,24 @@ export type WorkItem = {
   responsible?: Responsible | null;
   /** The restricted knowledge bases its runs were served (ADR 0114), only ever added to. Reading the work item, its runs, artefacts and receipts needs reading every one of them; otherwise the detail answers 404 and a list shows it `redacted`. */
   restricted_knowledge?: Array<string>;
-  /** True in a list when the caller does not read every base in `restricted_knowledge` (ADR 0114): only `id`, `project_slug`, `tracker_key`, `title`, `state`, `state_display`, `state_outcome`, `workflow_name`, `workflow_version`, `url`, dates and `restricted_knowledge` are filled; everything else is empty. */
+  /** True in a list when the caller does not read every base in `restricted_knowledge` (ADR 0114): only `id`, `project_slug`, `tracker_key`, `title`, `state`, `state_display`, `state_outcome`, `workflow_name`, `workflow_version`, `url`, dates, `restricted_knowledge`, `blocked_by` and `blocked` are filled; everything else is empty. */
   redacted?: boolean;
   created_at?: string;
   closed_at?: string | null;
+  /** The work items it waits for (ADR 0308 §1), in the project's order (by the key's number), each with its key, title and whether it is closed. Empty when it waits for none. */
+  blocked_by?: Array<WorkItemBlocker>;
+  /** True while one of `blocked_by` is still open (not closed). */
+  blocked?: boolean;
+};
+
+/** A work item another one waits for (ADR 0308 §1). */
+export type WorkItemBlocker = {
+  id: string;
+  tracker_key: string;
+  /** Its title; the neutral title for a marked work item whose title an agent wrote, as a redacted list entry shows it (ADR 0114). */
+  title: string;
+  /** Closed (`closed_at` is set), however it ended: done, declined or abandoned. */
+  closed: boolean;
 };
 
 /** One change request of a work item's change set (ADR 0275 §5): the workspace it changes, where it can be seen, the work ref it proposes and its state. `partially_merged` is the change set's state (`WorkItem.change_set_state`), never a member's. */

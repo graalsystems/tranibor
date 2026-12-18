@@ -141,6 +141,7 @@ from .subscription import (
 )
 from .subscription_meter import SubscriptionMeter
 from .workspace import (
+    BaseMerge,
     Member,
     Workspace,
     WorkspaceError,
@@ -151,6 +152,7 @@ from .workspace import (
     inline_outputs,
     is_local_url,
     member_ref,
+    unresolved_conflicts,
     workspace_env,
 )
 
@@ -158,6 +160,8 @@ if TYPE_CHECKING:
     from tranibor_tools_mcp.bridge import Bridge
 
 MAX_RESULT_REPAIRS = 2
+#: The check that fails while a conflict the base merge left still carries a marker (ADR 0315).
+CONFLICTS_CHECK = "conflicts"
 #: What `run.failed` keeps of why the agent did not start: it carries the agent's stderr excerpt (#2821).
 _START_DETAIL = 2600
 
@@ -309,6 +313,9 @@ async def _repairable(
     baseline spent its turns on the repository's tooling instead of triaging."""
     if report.ok:
         return True
+    if any(check.name == CONFLICTS_CHECK for check in report.failures()):
+        # The base merge left the conflicts to this step (ADR 0315): it has them to repair, changed or not.
+        return True
     changed = (
         [f for f in await workspace.changed_files(start_ref) if run_relative(f) is None]
         if repository_of(stage_input)
@@ -372,6 +379,8 @@ class Runner:
         #: The directories, under the workspace, where the project's checks run for a scope of several
         #: repositories (ADR 0275 §3): its `write` members'. Empty: at the root, as before.
         self.check_members: list[str] = []
+        #: The base branch merged before the agent started (ADR 0315), its conflicts checked after it.
+        self.base_merge: BaseMerge | None = None
         #: The run's compression proxy (ADR 0055), when it runs one.
         self.compressor: compression.Compressor | None = None
         #: The platform's tool server, when the run serves it itself (no sidecar).
@@ -1317,9 +1326,22 @@ class Runner:
             if self.launcher is not None
             else None
         )
-        return await run_checks(
+        report = await run_checks(
             stage_input, workspace, launcher=self.launcher, env=env, members=self.check_members
         )
+        if self.base_merge is not None and self.base_merge.conflicts:
+            # The conflicts the base merge left (ADR 0315) are a check like the tests: red while a marker
+            # is left, handed back to the agent to repair, and the step's evidence says so.
+            left = unresolved_conflicts(workspace, self.base_merge)
+            report.checks.append(
+                CheckOutcome(
+                    name=CONFLICTS_CHECK,
+                    command="",
+                    ok=not left,
+                    output="conflict markers are left in: " + ", ".join(left) if left else "",
+                )
+            )
+        return report
 
     async def _egress_credential(self, client: Any) -> str:
         """What the proxy variables carry (ADR 0115): the run's egress token, which opens the run's
@@ -2052,6 +2074,16 @@ class Runner:
             await journal.flush()
             return RunOutcome(Exit.CLONE_FAILED, detail=str(exc))
         self.check_members = [member.spec.path for member in workspace.members if member.writable]
+        self.base_merge = workspace.base_merge
+        if self.base_merge is not None:
+            await journal.record(
+                "run.base_merged",
+                {
+                    "merged": self.base_merge.merged,
+                    "conflicts": self.base_merge.conflicts,
+                    **({"detail": self.base_merge.detail} if self.base_merge.detail else {}),
+                },
+            )
         return with_read_only_denied(stage_input)
 
     def _member_tokens(self, stage_input: StageInput) -> dict[str, str | None]:

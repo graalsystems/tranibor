@@ -981,7 +981,9 @@ versions (Argo CD and `helm install` pass them) and fails, naming the operator a
 `global.runner.executor: k8s_job`, when it is not. An offline rendering passes
 `--api-versions extensions.agents.x-k8s.io/v1beta1/SandboxTemplate` or sets
 `runner.skipOperatorCheck: true`. The namespace's volume quota must cover
-`sandbox.storage × (maxActive + warmPool.size + runs finished within the volume's lifetime)`.
+`sandbox.storage × (maxActive + warmPool.size + runs finished within the volume's lifetime +
+sandboxes suspended while a person answers)`: a suspended sandbox takes no slot of `maxActive`, but keeps
+its volume (#3298).
 
 1. **The operator**, pinned to v1.0.6 (API `agents.x-k8s.io/v1beta1` and
    `extensions.agents.x-k8s.io/v1beta1`): `infra/bootstrap/agent-sandbox.yaml` is the Argo CD
@@ -1087,7 +1089,12 @@ so `tekton` does not refuse an older cluster as `k8s_job` does.
 When an agent asks a question, its sandbox is **suspended** (pod gone, workspace volume kept)
 and the answer resumes the same run in it: one run, not two. The policy bounds the wait:
 `sandbox.suspend_max_hours` (default 24, `0` = never suspend); past it the sandbox is deleted
-and the answer replays the stage. The workspace survives, and so does the agent's
+and the answer replays the stage. A suspended sandbox has no pod and **takes no runner slot**
+(`maxActive` counts pods, #3298); the answer brings its pod back at once, even when every slot is
+taken, so a person who answered never waits behind the queue (the soft cap is exceeded until a run
+ends). It still holds its **workspace volume** (a PVC of `sandbox.storage`, 10Gi by default) until it
+is resumed and ends or the bound passes: on a namespace with a PVC or storage quota, size the quota as
+above, or the volume quota, not the cap, becomes the limit and a new claim does not bind. The workspace survives, and so does the agent's
 conversation when the agent can reload it (ACP `loadSession`); otherwise the run journal says so
 (`session/load.unsupported`) and the agent starts a new conversation in that workspace, with the
 answer at the head of its prompt and a **recap of its own earlier work** before it (ADR 0223): its
