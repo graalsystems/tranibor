@@ -19,8 +19,8 @@ from uuid import uuid4
 from tranibor_contracts import StageResult, StageStatus, Workflow
 from tranibor_core import GateOutcome, WorkflowEngine
 from tranibor_core.decision_ledger import declares_a_confidence
-from tranibor_core.dsl.when_values import when_values
 from tranibor_core.dsl.measured import stage_outputs
+from tranibor_core.dsl.when_values import when_values
 from tranibor_core.step_effects import EFFECT_ACTIVITY
 
 from .activities import decision as decision_activities
