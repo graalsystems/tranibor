@@ -1566,6 +1566,12 @@ Agents get their platform tools over MCP on localhost — `report_finding`, `ask
 `request_scope_change` — and, if the deployment declares one, the **tool catalogue**: third
 party APIs and MCP servers the platform calls *for* them.
 
+A question that offers options names the one the agent would pick (`recommended`, word for word
+one of the options) and why (`reason`), in `ask_human` as in the `questions` of its result. The
+console lists the options one per line, marks the recommended one and shows its reason under it;
+the person still picks and sends the answer. `ask_human` refuses a choice without them. A result
+that lacks them is asked again while the run has repairs left, then kept as it is.
+
 What a project has to say, in its own configuration:
 
 ```yaml
@@ -4408,6 +4414,27 @@ A work item may name a responsible person beside its initiator ([ADR 0247](adr/0
 
 Every other door leaves the item unheld, and `initiated_by` is untouched.
 
+### A work item that waits for others
+
+A work item may wait for other work items of its project ([ADR 0308](adr/0308-a-work-item-may-wait-for-others-and-the-board-says-what-to-do-next.md)
+§1), named by key (`BILLING-API-12`) or by id:
+
+- at birth, `blocked_by` on `POST /projects/{id}/work-items` or on the MCP door's `create_work_item`;
+- later, `PATCH /work-items/{id}` with `{"blocked_by": [...]}`, which replaces the list (`[]` clears it) and is
+  audited as `workitem.blocked_by`; `fields` and `blocked_by` may be sent together or alone;
+- from a workflow, the internal tracker's `link(a, b, "blocks")`, which records that `b` waits for `a`. An
+  external tracker (GitHub, Jira, GitLab…) keeps its own links: they are not imported.
+
+A reference that names no work item of the project (an unknown one, or another project's: dependencies stay
+within a project), the work item itself, or a work item that already waits for it, directly or through others,
+is refused with `422`, and nothing is created or changed. The message names the chain, for example
+`BILLING-API-1 cannot wait for BILLING-API-3: BILLING-API-3 already waits for BILLING-API-1 (BILLING-API-3 →
+BILLING-API-2 → BILLING-API-1)`. A work item waits for at most 50 others.
+
+A work item's answer lists what it waits for in `blocked_by`, in the project's order (by the key's number):
+each blocker's `id`, `tracker_key`, `title` and `closed` (it ended, however it ended). `blocked` is true while
+one of them is still open. A redacted list entry keeps both.
+
 ### Work items opened by another system (HTTP triggers)
 
 With `tracker: internal`, any system that can send JSON — a monitoring tool, a form, a CRM, a
@@ -4748,7 +4775,11 @@ human decision, a square for the platform, a pill for a past release train — a
 is doing: in progress (turquoise, pulsing), waiting for a person (pulsing slowly), sent back (amber),
 done (green), failed (red). A review that asks for changes, a test run that fails, a rejection draw
 an amber arc and count their rounds ("approved in round 2"); a detour — addressing a review, fixing
-the CI — hangs under the step that sends there. **Live** follows the work item as it moves;
+the CI — hangs under the step that sends there. A box says how many tests ran ("✓ 39 tests pass")
+only under a step that changed code (`diff_files` above 0) or whose role is to test (`verify`, `test`,
+`verify_prod`, `qa`): the runner runs the repository's checks after every step, and under a triage
+that wrote nothing that count was the branch's tests, not the step's (#3242). The step's panel still
+lists every fact measured. **Live** follows the work item as it moves;
 **Replay** plays its life back event by event at 0.5×, 1× or 2×, and a stage at the bottom jumps
 there. Clicking a step opens its panel: one tab per attempt, what the agent did (gates, access with
 refusals first, files changed), its log — live while it runs — and, for a person still awaited, the

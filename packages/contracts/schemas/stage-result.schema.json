@@ -264,6 +264,14 @@
           "text"
         ],
         "additionalProperties": false,
+        "dependentRequired": {
+          "recommended": [
+            "reason"
+          ],
+          "reason": [
+            "recommended"
+          ]
+        },
         "properties": {
           "text": {
             "type": "string",
@@ -274,6 +282,16 @@
             "items": {
               "type": "string"
             }
+          },
+          "recommended": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The option the agent would pick, word for word one of options."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Why the recommended option: what it rests on, what the others would cost."
           }
         }
       }

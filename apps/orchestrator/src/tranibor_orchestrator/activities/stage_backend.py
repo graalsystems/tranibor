@@ -24,6 +24,7 @@ from tranibor_core import (
     backend_enabled,
 )
 from tranibor_core.cross_review import reviewer_candidates
+from tranibor_core.domain import AgentContainer
 from tranibor_core.effort import inherit as inherit_effort
 from tranibor_core.models import ModelPolicy, SubscriptionResolver
 from tranibor_core.placement import provider_of
@@ -375,3 +376,14 @@ def _agent_plan(plan: StagePlan, spec: Any) -> StagePlan:
         max_turns=stricter(plan.max_turns, spec.limits.max_turns),
         max_minutes=stricter(plan.max_minutes, spec.limits.max_minutes),
     )
+
+
+def pulled_from_mirror(container: AgentContainer | None, mirrors: Mapping[str, str]) -> AgentContainer | None:
+    """A hosted agent's container, its image pulled through the deployment's mirror
+    (`TRANIBOR_HOSTED_IMAGE_MIRRORS`): same repository path, same digest, another registry. The step
+    input keeps the declared reference, so the run's record names what publication checked."""
+    from tranibor_adapters.oci.registry import mirrored
+
+    if container is None or not mirrors:
+        return container
+    return container.model_copy(update={"image": mirrored(container.image, dict(mirrors))})

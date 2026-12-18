@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 from tranibor_adapters import build, fakes_enabled, resolved_configuration
-from tranibor_adapters.errors import HeadMovedError, UpstreamError
+from tranibor_adapters.errors import HeadMovedError, MergeConflictError, UpstreamError
 from tranibor_api.db.models import ChangeRequest, Run
 from tranibor_api.db.session import limit_to_organisations
 from tranibor_api.services.change_requests import change_set, pushed_branches, record_ended, record_opened
@@ -28,10 +28,10 @@ from tranibor_api.services.github_app import pin_for_runtime
 from tranibor_contracts import StageResult
 from tranibor_core import matches_any
 from tranibor_core.domain import DiffFile, DiffSummary, PrRef
-from tranibor_core.dsl.flow import PULL_REQUEST_SECTIONS
+from tranibor_core.dsl.flow import MERGE_CONFLICT_DOCUMENT, PULL_REQUEST_SECTIONS
 from tranibor_core.repositories import Target, in_every_member
 from tranibor_core.restricted import WITHHELD, is_marked
-from tranibor_core.step_effects import PARTIALLY_MERGED
+from tranibor_core.step_effects import MERGE_CONFLICT, PARTIALLY_MERGED
 from tranibor_orchestrator.activities.base import (
     ProjectBundle,
     adapters_override,
@@ -362,6 +362,8 @@ async def enqueue_merge(payload: dict[str, Any]) -> dict[str, Any]:
             )
         try:
             await scm.enqueue_merge(ref, sha)
+        except MergeConflictError as conflict:
+            raise await _conflicted(session, bundle, item, conflict, sha) from conflict
         except HeadMovedError as moved:
             log.warning(
                 "merge_refused_head_moved",
@@ -378,7 +380,52 @@ async def enqueue_merge(payload: dict[str, Any]) -> dict[str, Any]:
                 type=HEAD_MOVED,
                 non_retryable=True,
             ) from moved
+        await _conflict_settled(session, item)
         return {"enqueued": True, "pr_url": item.pr_url, "sha": sha}
+
+
+def _conflict_text(item: Any, conflict: MergeConflictError, sha: str) -> str:
+    """What the step that resolves a refused merge reads (`inputs: [merge_conflict]`, ADR 0315): written
+    by the platform from the forge's answer, never from the work item's text."""
+    base = f"`{conflict.base}`" if conflict.base else "its base branch"
+    return "\n".join(
+        [
+            f"The pull request {item.pr_url} could not be merged: its branch conflicts with {base}.",
+            f"Nothing was merged. The commit the gates judged was {sha[:12]}.",
+            "",
+            "This step starts with the base branch already merged into the work branch. The files that "
+            "conflicted carry git's conflict markers (`<<<<<<<`, `=======`, `>>>>>>>`): resolve each one so "
+            "that the change of this work item and what the base branch brought both hold, then run the "
+            "project's checks. Do not rebase, do not reset the branch, do not drop either side wholesale.",
+        ]
+    )
+
+
+async def _conflicted(
+    session: AsyncSession, bundle: Any, item: Any, conflict: MergeConflictError, sha: str
+) -> ApplicationError:
+    """The refusal of a merge on a conflict with the base branch (ADR 0315): the conflict is written where
+    the next step reads it (`merge_conflict`), and a typed, non-retryable `MergeConflict` is returned for the
+    interpreter, which judges it as a failing `mergeable` guarantee: the work item follows `on_fail`."""
+    documents = dict(item.documents or {})
+    documents[MERGE_CONFLICT_DOCUMENT] = _conflict_text(item, conflict, sha)
+    item.documents = documents
+    await session.commit()
+    log.warning("merge_refused_conflict", project=bundle.slug, work_item=item.tracker_key, base=conflict.base)
+    return ApplicationError(
+        f"the pull request {item.pr_url} conflicts with "
+        f"{f'`{conflict.base}`' if conflict.base else 'its base branch'}: nothing was merged",
+        type=MERGE_CONFLICT,
+        non_retryable=True,
+    )
+
+
+async def _conflict_settled(session: AsyncSession, item: Any) -> None:
+    """A merge that went through erases the conflict a refused one recorded: it has served."""
+    documents = dict(item.documents or {})
+    if documents.pop(MERGE_CONFLICT_DOCUMENT, None) is not None:
+        item.documents = documents
+        await session.commit()
 
 
 def _merge_order(delivery: Any, rows: list[ChangeRequest]) -> list[ChangeRequest]:

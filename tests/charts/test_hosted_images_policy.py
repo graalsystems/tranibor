@@ -340,3 +340,20 @@ def test_kyverno_admits_a_hosted_image_only_signed_by_the_key(
     assert not _kyverno(
         tmp_path, policy, _pod("unsigned-agent", "proj-acme", pinned["unsigned"], sidecar=False)
     )
+
+
+def test_the_policy_holds_a_mirrored_image_to_the_same_rules(tmp_path: pathlib.Path) -> None:
+    """With a mirror, the pod's image is the mirror's: the policy covers it as it covers the declared one."""
+    values = tmp_path / "mirrors.yaml"
+    mirror = {"ghcr.io/acme": "harbor.example/ghcr-proxy/acme/"}
+    values.write_text(yaml.safe_dump({"global": {"images": {"hostedImageMirrors": mirror}}}))
+    command = ["helm", "template", "tranibor", str(CHART), "--namespace", "tenant-a", "-f", str(values)]
+    command += ["--show-only", POLICY, "--set", "global.images.hostedCosignPolicy=true"]
+    command += ["--set", "global.images.hostedRegistries={ghcr.io/acme}"]
+    rendered = subprocess.run(command, capture_output=True, text=True, check=False)
+    assert rendered.returncode == 0, rendered.stderr
+    policy = yaml.safe_load(rendered.stdout)
+    rules = {rule["name"]: rule for rule in policy["spec"]["rules"]}
+    (each,) = rules["hosted-image-pinned"]["validate"]["foreach"]
+    covered = each["deny"]["conditions"]["all"][0]["value"]
+    assert covered == ["ghcr.io/acme/*", "harbor.example/ghcr-proxy/acme/*"]

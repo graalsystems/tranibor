@@ -27,7 +27,7 @@ import type { AuthMethods } from "@/lib/types";
 
 /**
  * The sign-in page. The front end had none: a visitor who was not signed in saw a raw
- * error on every page. Here, as on the graal data console's sign-in (the same flow for a company that runs
+ * error on every page. Here, as on a companion data console's sign-in (the same flow for a company that runs
  * both): the organisation's identifier, then its identity provider (`organisationSignIn`; the API does the
  * redirect, PKCE and `state` included); a button to the instance's identity provider; and, when the
  * deployment allows it, the development sign-in by e-mail, never in production, the API refuses it by itself.
