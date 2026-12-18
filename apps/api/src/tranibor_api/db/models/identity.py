@@ -72,7 +72,7 @@ class User(Base, PkMixin, TimestampMixin):
     #: refused: "sign out my other sessions" reaches the cookies no row records.
     sessions_not_before: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     #: The last sign-in that read the person and their groups from a sign-in protocol (OIDC, SAML, a tenant's
-    #: provider; the development sign-in on a bench), ADR 0314: their sessions and personal tokens hold only
+    #: provider; the development sign-in on a bench), ADR 0321: their sessions and personal tokens hold only
     #: while it is recent enough (`idp_recheck`). Null: never signed in that way (a personal installation's
     #: owner, a machine account), and no such limit applies.
     idp_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

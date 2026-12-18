@@ -4193,7 +4193,7 @@ back with its reason (`reject`). The validator wants a `human` actor, an object 
 form property declared in `metadata.inputs`.
 
 **Several ways out of one wait.** A wait state may declare several human transitions — award, or
-close without an award (ADR 0309). The request offers every one its actor carries whose `when` holds,
+close without an award (ADR 0320). The request offers every one its actor carries whose `when` holds,
 in the order the workflow declares them, each with its own form and attestation (`payload.choices`): the item page
 lets the person pick one, and the decision names it (`"transition_id": "t-no-award-buyer"`). A
 decision that names none takes the first, as before; a send-back (`reject`) follows the first's

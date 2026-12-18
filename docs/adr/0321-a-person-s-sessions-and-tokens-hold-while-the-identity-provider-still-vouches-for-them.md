@@ -1,4 +1,4 @@
-# 0314 — A person's sessions and tokens hold while the identity provider still vouches for them
+# 0321 — A person's sessions and tokens hold while the identity provider still vouches for them
 
 - **Status**: accepted, 2026-12-17 (the product owner's decision on finding #1146)
 - **Concerns**: `apps/api` (`users.idp_checked_at`, `idp_recheck.py`, `deps.current_principal` and

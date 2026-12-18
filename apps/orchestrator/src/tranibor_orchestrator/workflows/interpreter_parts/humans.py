@@ -82,7 +82,7 @@ class HumansMixin(InterpreterBase):
             )
         else:
             kind, payload = "approval", approval_payload(engine.wf, transition)
-        # Every human transition out of the state is offered (#2110, ADR 0309): the request carries the
+        # Every human transition out of the state is offered (#2110, ADR 0320): the request carries the
         # choices, and the decision names the one taken. The condition first, `patched` next: a state with
         # one human transition asks nothing, and its history is the one it was.
         choices = engine.human_choices(self.state, transition, self.last_outputs)

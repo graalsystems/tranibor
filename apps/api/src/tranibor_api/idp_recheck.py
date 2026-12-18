@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""How long the identity provider's word on a person holds (ADR 0314, finding #1146).
+"""How long the identity provider's word on a person holds (ADR 0321, finding #1146).
 
 A sign-in through the identity provider is the only moment the platform learns that the person still exists
 there and what their groups are (ADR 0100): it re-reads them and stamps `users.idp_checked_at`. Between two

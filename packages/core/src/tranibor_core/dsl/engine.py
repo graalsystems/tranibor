@@ -252,7 +252,7 @@ class WorkflowEngine:
     def human_choices(
         self, state: str, transition: Transition, outputs: Mapping[str, Any] | None = None
     ) -> list[Transition]:
-        """Every transition a person may take out of `state` (#2110, ADR 0309): the transitions declared from
+        """Every transition a person may take out of `state` (#2110, ADR 0320): the transitions declared from
         it that the same human actor as `transition` carries and whose `when` holds on `outputs`, in their
         declared order. One addressed to another actor is that actor's to decide, never offered here.
         `transition`, the one `select_transition` chose, is among them; a state with one such transition

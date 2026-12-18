@@ -1,5 +1,5 @@
 """A person's sessions and personal tokens hold only while the identity provider's word on them is recent
-(finding #1146, ADR 0314).
+(finding #1146, ADR 0321).
 
 Proven here: a sign-in through a protocol stamps `users.idp_checked_at`; a personal API token is refused (401,
 `code` `idp_sign_in_required`) on the REST API and at the MCP door once its owner's stamp is older than

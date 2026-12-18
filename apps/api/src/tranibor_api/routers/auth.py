@@ -753,7 +753,7 @@ async def _map_groups_to_roles(
     to it, and a role on any other organisation is dropped.
 
     Every sign-in through a protocol passes here: the person was just re-read, so their sessions and
-    personal tokens hold from now (`idp_recheck`, ADR 0314).
+    personal tokens hold from now (`idp_recheck`, ADR 0321).
     """
     idp_recheck.stamp(user)
     if ecraser:

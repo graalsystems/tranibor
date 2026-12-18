@@ -242,7 +242,7 @@ PUBLISH_OUTPUTS = "publish-outputs"
 #: workflow already running does not lose a document its steps never had to declare.
 PROMPT_DOCUMENTS_DECLARED = "prompt-documents-declared"
 
-#: Every human transition out of a waiting state is offered (#2110, ADR 0309): the request carries the
+#: Every human transition out of a waiting state is offered (#2110, ADR 0320): the request carries the
 #: choices, each with its own form, and the decision names the transition it takes. Before this marker the
 #: interpreter asked for the first human transition only, and the others could never be taken. Asked only
 #: for a state with more than one human transition: no other history gains the marker.

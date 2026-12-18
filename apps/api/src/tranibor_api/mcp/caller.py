@@ -160,7 +160,7 @@ async def caller_of_token(
     if user is None:
         raise Refusal(401, "orphaned token", error="invalid_token")
     stale = token_too_old(user, get_settings())
-    if stale is not None:  # its owner's word from the IdP is too old (ADR 0314)
+    if stale is not None:  # its owner's word from the IdP is too old (ADR 0321)
         raise Refusal(401, f"{IDP_SIGN_IN_REQUIRED}: {stale}", error="invalid_token")
     principal = await _principal_from_user(session, user)
     caller = Caller(principal=principal, token=token, scopes=token_scopes, key=f"jeton:{token.id}")

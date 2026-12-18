@@ -440,7 +440,7 @@ async def _complete_the_task(
     the attestation when it asks for one, then the values poured into the ticket's fields,
     validated in turn by the pinned workflow. The decision keeps them, with the attested sentence exactly
     as it was shown: that is the proof. `payload` is the request's, or the choice the decision names (ADR
-    0309): its own form and attestation."""
+    0320): its own form and attestation."""
     import jsonschema
 
     form = dict(payload.get("form") or {})
@@ -513,8 +513,8 @@ async def post_decision(
             **({"user": assignee.user} if assignee.user else {}),
             **({"reassigned": True} if assignee.reassigned else {}),
         )
-    # The transition the decision takes (ADR 0309): a policy on a transition judges the one taken.
-    # A send-back or an answer names no transition: it follows the request's own (ADR 0309).
+    # The transition the decision takes (ADR 0320): a policy on a transition judges the one taken.
+    # A send-back or an answer names no transition: it follows the request's own (ADR 0320).
     offered = _offered(request_row, body.transition_id if body.kind in {"approve", "complete"} else None)
     taken = offered.get("transition_id") or request_row.transition_id
     await check_gesture(
@@ -535,7 +535,7 @@ async def post_decision(
     )
 
     replays = _replays_with(workflow, item, request_row, body)
-    # A choice says what it is (ADR 0309): a task's choice is completed, an approval's approved.
+    # A choice says what it is (ADR 0320): a task's choice is completed, an approval's approved.
     is_task = (offered.get("kind") or request_row.kind) == HumanRequestKind.TASK.value
     is_capability = request_row.kind == HumanRequestKind.CAPABILITY.value
     if is_capability and body.kind not in {"approve", "reject"}:
@@ -559,7 +559,7 @@ async def post_decision(
     }
     decision = HumanDecision(
         request_id=request_row.id,
-        # Named only when the person took another transition than the request's own (ADR 0309).
+        # Named only when the person took another transition than the request's own (ADR 0320).
         transition_id=taken if taken != request_row.transition_id else None,
         kind=_decided_kind(request_row, is_task, kind_map[body.kind]),
         approved=body.kind in {"approve", "scope_change", "complete"} if body.kind != "reject" else False,
@@ -634,7 +634,7 @@ async def post_decision(
 
 
 def _offered(request_row: HumanRequest, transition_id: str | None) -> dict[str, Any]:
-    """What the decision answers: the choice it names among those the request offers (ADR 0309, #2110), with
+    """What the decision answers: the choice it names among those the request offers (ADR 0320, #2110), with
     its own form and attestation; the request's own payload when it names none, or names the request's own
     transition on a request that offers no choice. 422 for a transition the request does not offer."""
     payload = dict(request_row.payload or {})

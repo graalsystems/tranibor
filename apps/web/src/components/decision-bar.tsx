@@ -12,7 +12,7 @@ import { cn } from "@/lib/cn";
 import { Badge, Button, ErrorNote, Input, Textarea } from "./ui";
 
 /**
- * One transition a person may take out of the waiting state (#2110, ADR 0309), as the request offers it: a
+ * One transition a person may take out of the waiting state (#2110, ADR 0320), as the request offers it: a
  * task's own form and attestation, or an approval's summary.
  */
 type Choice = {
@@ -38,7 +38,7 @@ function choicesOf(payload: Record<string, unknown> | undefined): Choice[] {
 }
 
 /**
- * The decision bar of a request. A waiting state with several human transitions offers them all (ADR 0309):
+ * The decision bar of a request. A waiting state with several human transitions offers them all (ADR 0320):
  * the person picks one, and the bar shows that transition's own form, or its approval, and names it in the
  * decision.
  */
@@ -109,7 +109,7 @@ function OneDecision({
    */
   taken?: DecisionDraft | null;
   onDone?: () => void;
-  /** The transition the person picked among those the request offers (ADR 0309): the decision names it. */
+  /** The transition the person picked among those the request offers (ADR 0320): the decision names it. */
   transitionId?: string;
 }) {
   const { t } = useMessages();

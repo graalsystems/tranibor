@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A person's last sign-in through the identity provider is recorded (#1146, ADR 0314)
+"""A person's last sign-in through the identity provider is recorded (#1146, ADR 0321)
 
 `users.idp_checked_at`: each sign-in that re-reads the person and their groups (OIDC, SAML, a tenant's provider,
 the development sign-in) stamps it, and a session or a personal API token of the person holds only while it is

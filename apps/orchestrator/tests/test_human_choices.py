@@ -1,4 +1,4 @@
-"""A waiting state offers every human transition out of it (#2110, ADR 0309).
+"""A waiting state offers every human transition out of it (#2110, ADR 0320).
 
 The interpreter opened one request, for the first human transition, with its form: a second transition out of
 the same state could never be taken (`procurement`'s "close without an award"). The request now carries the

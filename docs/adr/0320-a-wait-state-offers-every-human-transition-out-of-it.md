@@ -1,4 +1,4 @@
-# 0309 — A wait state offers every human transition out of it
+# 0320 — A wait state offers every human transition out of it
 
 - **Status**: accepted, 2026-12-17 (the product owner's choice of option (a) for finding #2110)
 - **Concerns**: `packages/core` (`WorkflowEngine.human_choices`), `apps/orchestrator` (the interpreter's

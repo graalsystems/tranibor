@@ -219,7 +219,7 @@ class Settings(BaseSettings):
     #: `former_cookies`). A name set here is the operator's and is never renamed.
     session_cookie: str = "tranibor_session"
     session_max_age_s: int = 8 * 3600
-    #: How long the identity provider's word on a person holds (ADR 0314, #1146). Each sign-in through the
+    #: How long the identity provider's word on a person holds (ADR 0321, #1146). Each sign-in through the
     #: IdP re-reads the person and their groups and stamps `users.idp_checked_at`; a session of a person the
     #: IdP vouched for (a browser, a CLI or editor session, a paired phone) is refused with 401
     #: `idp_sign_in_required` once that stamp is older than `session_idp_max_age_s`, and their personal API

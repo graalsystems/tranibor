@@ -241,7 +241,7 @@ async def current_principal(
         user = await session.get(User, token.user_id)
         if user is None:
             raise unauthorized("orphaned API token: its user no longer exists")
-        # Its owner's last sign-in through the IdP must be recent enough (ADR 0314): a person removed there
+        # Its owner's last sign-in through the IdP must be recent enough (ADR 0321): a person removed there
         # never signs in again, and their tokens stop holding.
         idp_recheck.check_token(user, settings)
         record_usage(token, request)
@@ -387,7 +387,7 @@ async def principal_of_session(session: AsyncSession, user_id: str, sid: str) ->
 
 
 async def _validate_session(session: AsyncSession, user: User, payload: dict[str, Any]) -> None:
-    """Every session's last checks: its person's word from the IdP is recent enough (ADR 0314), then the
+    """Every session's last checks: its person's word from the IdP is recent enough (ADR 0321), then the
     validations declared by the extensions (`edition.declare_session_validation`)."""
     import inspect
 
