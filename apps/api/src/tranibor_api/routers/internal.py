@@ -132,7 +132,6 @@ from ..services.extension_tools import (
     extension_tools,
 )
 from ..services.finding_types import refuse_undeclared, workflow_of
-from ..services.identity_exchange import UNAVAILABLE as IDENTITY_UNAVAILABLE
 from ..services.network import record_decisions, run_network
 from ..services.permission_rules import capability_of, grants_of, judged, levels_for, tool_call
 from ..services.receipts import PRODUCED, PROMPT_DOCUMENTS, READ, record, record_digests
@@ -1833,8 +1832,10 @@ async def _read_by_the_broker(
 ) -> tuple[int, Any, list[dict[str, str]]]:
     """A call through the broker, a READ: arguments checked BEFORE (400, nothing counted), the
     connector's key resolved HERE, and what the server returns passed to the injection guard: a
-    third-party server writes what the agent will read. A recipe's read (ADR 0334 §2) is made as the
-    person who started it, or not at all (`recipe_tools.acting_of`)."""
+    third-party server writes what the agent will read. A recipe's read (ADR 0334 §2, §3) is judged by
+    the same rule as any step of a task's work item (`task_reads.acting_for_read`): as its owner when their
+    gesture started it, only what needs no person when its schedule did, never under the connector's own
+    identity instead."""
     from ..services.assistant_delegations import DelegationRefused
     from ..services.broker import ArgumentsRefused, call, check_arguments, confirmed_for_a_read
     from ..services.task_reads import acting_for_read, journal_run_read
@@ -1844,21 +1845,10 @@ async def _read_by_the_broker(
     except ArgumentsRefused as refusal:
         raise _arguments_problem(refusal) from refusal
     arguments = confirmed_for_a_read(tool, arguments)  # ADR 0290: a read never applies a two-step write
-    if recipe:
-        acting = await recipe_tools.acting_of(session, run, project, tool)
-        if acting is None:
-            # Never under the connector's own identity (ADR 0135 §3): nothing leaves.
-            unavailable = (
-                f"`{tool.name}` is called as the person who started the recipe, and this run has none who "
-                "can be: a recipe started by its owner's own gesture calls as them"
-            )
-            return 422, {"error": unavailable, "type": IDENTITY_UNAVAILABLE}, []
-        code, result_body = await call(session, tool, arguments, run=run, project=project, acting=acting)
-        return await _injection_guard(session, run, project, tool, code, result_body)
     # A step of a task's work item reads as the person under a standing delegation (S63-14), and its read
     # is a line of the reads journal (S63-16).
     try:
-        acting, task_run, need = await acting_for_read(session, run, tool)
+        acting, task_run, need = await acting_for_read(session, run, tool, recipe=recipe)
     except DelegationRefused as refused:
         # A recipe's run with nobody behind it is `identity_unavailable` (422, ADR 0334 §3), as the broker's.
         return refused.status, {"error": str(refused), "type": refused.code}, []
