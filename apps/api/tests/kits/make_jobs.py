@@ -232,3 +232,18 @@ async def _started(client: AsyncClient, conversation: str, script: str = SCRIPT,
     if only:
         assert [i.id for i in makes] == [started.json()["id"]]
     return next(i for i in makes if i.id == started.json()["id"])
+
+
+async def _read_in_discussion(conversation: str, *names: str) -> None:
+    """The discussion called each read `<connector>__<operation>`: its reads journal holds the line a call
+    leaves (`assistant_reads.journal_read`), which a recipe's proposal asks for (S102-07)."""
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.assistant_reads import journal_read
+
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, conversation)
+        assert record is not None
+        for name in names:
+            connector, _, operation = name.partition("__")
+            await journal_read(session, record, connector, operation, {})

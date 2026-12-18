@@ -35,6 +35,7 @@ from .kits.make_jobs import (
     _deliver,
     _job,
     _makes,
+    _read_in_discussion,
     _revisions,
     checker,  # noqa: F401
     store,  # noqa: F401
@@ -71,7 +72,9 @@ async def _ready(client: AsyncClient, monkeypatch: pytest.MonkeyPatch) -> str:
 
 
 async def _confirmed(client: AsyncClient, conversation: str, tools: Any) -> Any:
-    """The assistant proposes a make with `tools`; the person confirms its card."""
+    """The assistant read the supplier in the discussion and proposes a make with `tools`; the person confirms
+    its card."""
+    await _read_in_discussion(conversation, READ)
     told = await _call(
         conversation, {"task": "make", "inputs": {"question": QUESTION, "script": SCRIPT, "tools": tools}}
     )

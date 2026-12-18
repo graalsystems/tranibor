@@ -162,6 +162,7 @@ async def _record(  # noqa: PLR0913 - one row, field by field, keyword-only
     provenance: dict[str, Any] | None = None,
     restricted: bool = False,
     source_version: int | None = None,
+    new_version: bool = False,
 ) -> ArtifactRecord:
     entry = artifact_type(type_)
     produced_by = run.id if run is not None else producer
@@ -173,7 +174,12 @@ async def _record(  # noqa: PLR0913 - one row, field by field, keyword-only
         previous = await _latest_held(session, item=item, head_id=head_id, name=name)
         # A person's text written as a document, then as a diagram, is two versions (S95-15): one is drawn.
         typed = item is not None or (previous is not None and previous.type == type_)
-        if previous is not None and typed and is_same_revision(previous, digest, source_version, restricted):
+        if (
+            not new_version
+            and previous is not None
+            and typed
+            and is_same_revision(previous, digest, source_version, restricted)
+        ):
             return previous
         row = ArtifactRecord(
             org_id=org_id,
@@ -560,9 +566,11 @@ async def record_for_head(  # noqa: PLR0913 - one row, field by field, keyword-o
     provenance: dict[str, Any] | None = None,
     restricted: bool = False,
     source_version: int | None = None,
+    new_version: bool = False,
 ) -> ArtifactRecord:
     """A revision of a person's output (ADR 0295 §2), by the rules of any revision: the same content as the
-    head's latest makes no new version, a different one makes the next, and the row never changes. A file's
+    head's latest makes no new version (unless `new_version`: a make whose recipe changed, ADR 0334 §6), a
+    different one makes the next, and the row never changes. A file's
     bytes are already in the object store under `key`; an inline value is `content`. `provenance` and
     `restricted` are what the revision records of where it comes from (ADR 0295 §10): kept on a new row,
     ignored when the content is the latest revision's, whose own are the ones taken when it was written.
@@ -589,6 +597,7 @@ async def record_for_head(  # noqa: PLR0913 - one row, field by field, keyword-o
         provenance=provenance,
         restricted=restricted,
         source_version=source_version,
+        new_version=new_version,
     )
 
 

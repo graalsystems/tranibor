@@ -503,12 +503,14 @@ async def write_revision(  # noqa: PLR0913 - what a revision is, keyword-only
     provenance: dict[str, Any] | None = None,
     restricted: bool = False,
     source: Source | None = None,
+    new_version: bool = False,
 ) -> tuple[ArtifactHead, ArtifactRecord]:
     """Writes one revision of the output `name` of the discussion `origin`, for its owner; the head is created
     on the first write. An inline type (`markdown`, `json`) takes `content`, a file type takes `data`.
 
     The same content, of the same type, as the head's latest revision makes no new version and answers that
-    revision; a different one makes the next. `layout` and `title` are the head's: given, they replace what it
+    revision, unless `new_version` (a make whose recipe changed: its next version, ADR 0334 §6); a different
+    one makes the next. `layout` and `title` are the head's: given, they replace what it
     had.
     `provenance` and `restricted` are what the new revision records of where it comes from (S95-05, ADR 0295
     §10; `artifact_provenance.snapshot` for a discussion's): data the caller gives, none for a write outside
@@ -537,7 +539,8 @@ async def write_revision(  # noqa: PLR0913 - what a revision is, keyword-only
         previous = await latest_of(session, head)
         copied = source.version if source else None
         if (
-            previous is not None
+            not new_version
+            and previous is not None
             and previous.type == type_
             and is_same_revision(previous, digest, copied, restricted)
         ):
@@ -562,6 +565,7 @@ async def write_revision(  # noqa: PLR0913 - what a revision is, keyword-only
             provenance=provenance,
             restricted=restricted,
             source_version=copied,
+            new_version=new_version,
         )
         head.updated_at = utcnow()  # what the listing sorts on: the last write
         await session.flush()
