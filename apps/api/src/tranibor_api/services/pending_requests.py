@@ -10,18 +10,28 @@ which moved nothing (FON-346). Two rules here:
 
 - the abandon step is never the default while another request is open (`by_default`);
 - deciding the request of the step that parked the work item replays that step (`is_parking_request`).
+
+A step that FAILED until its attempts were spent parks its work item without a request of its own: the abandon
+step is then the only request, and it read "Approve the move to Abandoned?" with nothing to say why
+(LEARNING-53: two triage runs lost to an expired gateway key). A third rule:
+
+- the abandon step of a parked work item carries why it waits (`parked_stage`), and sending it back replays
+  the step that parked it (`sends_back_to_the_parked_stage`): it used to leave the work item where it stood,
+  and the same request came back.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from tranibor_contracts import HumanRequestKind, Transition, Workflow
+from tranibor_contracts import EventType, HumanRequestKind, Transition, Workflow, wire
 from tranibor_core import WorkflowEngine, utcnow
 
-from ..db.models import HumanRequest, WorkItem
+from ..db.models import Event, HumanRequest, Run, WorkItem
 from .definitions import work_item_workflow, workflow_model
 
 #: What a step that parks its work item asks: its question, or an approval that says why it escalated.
@@ -55,6 +65,105 @@ def is_parking_request(workflow: Workflow, item: WorkItem, row: HumanRequest) ->
         and transition.from_ != item.state
         and engine.actor_kind(transition) in ("agent", "job")
     )
+
+
+#: How much of the failed run's summary the abandon step carries: enough for the error, not a journal.
+SUMMARY_CHARS = 600
+
+
+@dataclass(frozen=True)
+class ParkedStage:
+    """The step that parked a work item where it stands: what it was, why it parked it, its last run."""
+
+    transition: str
+    display: str
+    reason: str
+    run_id: str | None
+    summary: str
+
+    def payload(self) -> dict[str, Any]:
+        """What the abandon step's request carries, for the screen that shows it (`parked`)."""
+        return {
+            "transition": self.transition,
+            "stage": self.display,
+            "reason": self.reason,
+            "run_id": self.run_id,
+            "summary": self.summary,
+        }
+
+
+async def parked_stage(session: AsyncSession, item: WorkItem, workflow: Workflow) -> ParkedStage | None:
+    """The step whose escalation parked `item` in the state it stands in, or None when nothing parked it there
+    (a person moved it, or it arrived before escalations said where they resume, S22-41).
+
+    Read from the `state_changed` event of its arrival, which says where it resumes (`parked`), as the
+    interpreter reads it back after a restart (`escalation_context`); the summary is its latest run's on
+    that step, which says what failed in words the reason code (`invalid_result`) does not."""
+    events = (
+        await session.execute(
+            select(Event)
+            .where(
+                Event.work_item_id == item.id,
+                Event.type.in_(wire.event_type_twins(EventType.WORKITEM_STATE_CHANGED)),
+            )
+            .order_by(Event.ts.desc())
+            .limit(20)
+        )
+    ).scalars()
+    arrival = next((e.payload or {} for e in events if (e.payload or {}).get("to") == item.state), None)
+    parked = (arrival or {}).get("parked")
+    if not (isinstance(parked, list) and len(parked) == 3 and parked[0] == item.state):
+        return None
+    key = str(parked[2])
+    transition = _transition(workflow, key)
+    run = (
+        await session.execute(
+            select(Run)
+            .where(Run.work_item_id == item.id, Run.transition_id == key)
+            .order_by(Run.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    summary = str(((run.result or {}).get("summary") if run is not None else "") or "").strip()
+    return ParkedStage(
+        transition=key,
+        display=_step_name(workflow, transition) if transition is not None else key,
+        reason=str((arrival or {}).get("reason") or ""),
+        run_id=run.id if run is not None else None,
+        summary=summary[:SUMMARY_CHARS],
+    )
+
+
+def _step_name(workflow: Workflow, transition: Transition) -> str:
+    """A step as a person reads it on the board: the state it leaves and the one it leads to."""
+
+    def name(state: str) -> str:
+        found = workflow.states.get(state)
+        return found.display if found is not None and found.display else state
+
+    return f"{name(transition.from_)} → {name(transition.to)}"
+
+
+def abandons_where_it_is_parked(workflow: Workflow, item: WorkItem, transition_id: str | None) -> bool:
+    """The transition is the abandon step that waits where the work item stands."""
+    abandon = WorkflowEngine(workflow).abandon_state()
+    transition = _transition(workflow, transition_id)
+    return (
+        abandon is not None
+        and transition is not None
+        and transition.to == abandon
+        and transition.from_ == item.state
+    )
+
+
+async def sends_back_to_the_parked_stage(
+    session: AsyncSession, workflow: Workflow, item: WorkItem, row: HumanRequest
+) -> ParkedStage | None:
+    """The step a send-back of `row` replays: the abandon step of a work item a step parked, sent back, is
+    "not abandoned: replay what parked it". None for any other request, or a work item nothing parked."""
+    if row.decided_at is not None or not abandons_where_it_is_parked(workflow, item, row.transition_id):
+        return None
+    return await parked_stage(session, item, workflow)
 
 
 async def open_requests(session: AsyncSession, work_item_id: str) -> list[HumanRequest]:

@@ -10,7 +10,7 @@ from typing import Any
 from sqlalchemy import select
 from temporalio import activity
 from tranibor_api.db.models import Finding, WorkItem
-from tranibor_api.services import WorkItemBirth, new_work_item, persist_event
+from tranibor_api.services import WorkItemBirth, new_work_item, persist_event, work_item_dependencies
 from tranibor_api.services.initiator import initiator
 from tranibor_contracts import EventType
 from tranibor_core import NewItem, notice_events, utcnow
@@ -150,6 +150,13 @@ async def triage_finding(payload: dict[str, Any]) -> dict[str, Any]:
             ),
         )
         mark(created, restricted)
+        # Found in a work item still open, the finding often points at code only that work item's branch
+        # holds: it waits for it, and starts once it closes (ADR 0308 §8), on a main that has the code.
+        waits_for = None
+        if origin is not None and await work_item_dependencies.hold_for_origin(
+            session, bundle.project, created, origin, by=initiator("finding", row.id)
+        ):
+            waits_for = origin.tracker_key
         row.created_work_item_id = created.id
         row.status = "created"
         await persist_event(
@@ -220,12 +227,14 @@ async def triage_finding(payload: dict[str, Any]) -> dict[str, Any]:
             except Exception as exc:
                 activity.logger.warning("finding %s NOT written to memory: %s", row.id, exc)
                 remembered = False
-        auto = bundle.engine.auto_agent_ready(row.estimate)
+        # A held work item is the platform's to start once its origin closes, not this workflow's now.
+        auto = bundle.engine.auto_agent_ready(row.estimate) and waits_for is None
         return {
             "status": "created",
             "work_item_key": key,
             "work_item_id": created.id,
             "agent_ready": auto,
+            "waits_for": waits_for,
             "linked": linked,
             "notified": notified,
             "remembered": remembered,
@@ -245,7 +254,7 @@ async def _already_triaged(session: Any, bundle: Any, row: Finding) -> dict[str,
                 "status": "created",
                 "work_item_key": item.tracker_key,
                 "work_item_id": item.id,
-                "agent_ready": bundle.engine.auto_agent_ready(row.estimate),
+                "agent_ready": bundle.engine.auto_agent_ready(row.estimate) and not item.start_held,
                 "reused": True,
             }
     return {"status": row.status, "reused": True}

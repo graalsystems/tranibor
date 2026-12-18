@@ -84,6 +84,7 @@ from .execution import (
 )
 from .images import named_image
 from .injection_guard import guard_against_injection
+from .interpretation import settle_finished_runs
 from .job import NO_MODEL, prepare_job
 from .outcome import collect_spend, record_run_outcome
 from .placement import StepAsks, hold_the_holder, record_placement, subscription_resolver
@@ -507,9 +508,12 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         registre = agent is not None and plan.trial_spec is None
         run.agent_slug, run.agent_version = (agent.agent.slug, agent.version) if registre else (None, None)
         run.allowed_paths = allowed_paths
-        run.started_at = utcnow()
+        # Queued now (ADR 0326): its admission, its runner's first call and its settling are this run's own.
+        run.started_at, run.admitted_at, run.ready_at, run.settled_at = utcnow(), None, None, None
         if existing is None:
             session.add(run)
+        # This run takes the place of the work item's runs that are over: their outcome was applied.
+        await settle_finished_runs(session, item.id, but=run_id)
         # The holder placement read is still the item's, and stays so until this commits.
         await hold_the_holder(session, bundle, item, placement)
         await session.flush()

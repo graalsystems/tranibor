@@ -1011,7 +1011,9 @@ orchestrator:
       storage: 10Gi
       # A class that bounds each volume to its size (a network block device, Ceph RBD for example) keeps
       # one run from filling a node's disk, and lets a suspended sandbox resume on any node. A node-local
-      # provisioner (local-path) bounds nothing and pins the sandbox to its node.
+      # provisioner (local-path) bounds nothing and pins the sandbox to its node. Any class works: what it
+      # must give is in docs/deployment.md, "The workspace volume: any storage class". Empty: the
+      # cluster's default class.
       storageClassName: ""
       # Nodes kept for the agents: label them and taint them, then name the label here and tolerate the
       # taint. The platform's other workloads stay off them, and a burst of runs (tests, builds) stays

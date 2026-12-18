@@ -4905,7 +4905,10 @@ fan-out.
 ## 6. Read what came out
 
 In the UI, a run shows its cost, its duration, its **evidence**, its scope, its full ACP
-journal, the diff and the artefacts. Evidence is what gates read: tests actually executed,
+journal, the diff and the artefacts. Under its duration, and under each run of the work item's timeline, a line
+tells its phases apart: how long it waited for a runner slot, how long its sandbox took to start, how long it
+worked, and how long its outcome took to reach the work item ([concepts](concepts.md), "A run's phases";
+ADR 0326). Evidence is what gates read: tests actually executed,
 lint, typing, coverage — or, for work that has none of those, the facts the business named.
 
 Next to the journal, the **pod logs** tab (`GET /runs/{id}/logs`) shows what happened to the

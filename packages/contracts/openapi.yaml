@@ -17702,6 +17702,9 @@ components:
         ref_id: { type: [string, "null"] }
         cost_usd: { type: [number, "null"] }
         via: { oneOf: [{ $ref: "#/components/schemas/TrackerWrite" }, { type: "null" }] }
+        phases:
+          description: "A run's entry: its phases (ADR 0326), so the wait for a slot reads apart from the work; null for any other entry."
+          oneOf: [{ $ref: "#/components/schemas/RunPhases" }, { type: "null" }]
     TrackerWrite:
       type: object
       description: >-
@@ -17979,6 +17982,16 @@ components:
             `mark_agent_ready`, `resume`: go past the work items it waits for that are still open (ADR 0308 §2),
             audited `workitem.force`. Without it, a blocked work item answers 409 and the start or resume is
             remembered, to be made once they are done.
+    RunPhases:
+      type: object
+      description: >-
+        A run's four durations in seconds, between its instants (ADR 0326). Each is null when one of its two
+        instants is unknown: not reached yet, or not measured (a run before S101-01, an imported one).
+      properties:
+        waited_s: { type: [number, "null"], description: "`queued_at` to `admitted_at`: the wait for a slot of the executor." }
+        start_s: { type: [number, "null"], description: "`admitted_at` to `ready_at`: the sandbox, its image, the runner's start." }
+        work_s: { type: [number, "null"], description: "`ready_at` to `ended_at`: the agent's or the job's own time." }
+        settle_s: { type: [number, "null"], description: "`ended_at` to `settled_at`: the outcome applied to the work item." }
     RunSummary:
       type: object
       required: [id, status, stage_role]
@@ -18003,7 +18016,24 @@ components:
             actor: { type: [string, "null"] }
             executor_kind: { type: [string, "null"] }
             executor_ref: { type: [string, "null"] }
+            queued_at:
+              type: [string, "null"]
+              format: date-time
+              description: "When the run was created, before an executor admitted it (ADR 0326): the same instant as `started_at`, which keeps that meaning."
+            admitted_at:
+              type: [string, "null"]
+              format: date-time
+              description: "When the executor gave the run a slot (ADR 0326): its claim or Job created, or its suspended Job woken; `queued_at` for an executor without a queue. Null while it waits, and for a run before it was measured."
+            ready_at:
+              type: [string, "null"]
+              format: date-time
+              description: "When the run's runner first called the platform (ADR 0326): the agent or the job is starting in its sandbox."
             ended_at: { type: [string, "null"], format: date-time }
+            settled_at:
+              type: [string, "null"]
+              format: date-time
+              description: "When the run's outcome was applied to its work item (ADR 0326): the state it moved it to, the next run that took its place, or the interpreter's failure recorded."
+            phases: { $ref: "#/components/schemas/RunPhases" }
             tokens: { $ref: "#/components/schemas/Totals" }
             gateway_key_id: { type: [string, "null"] }
             result: { oneOf: [{ $ref: "./schemas/stage-result.schema.json" }, { type: "null" }] }

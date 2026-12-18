@@ -83,14 +83,14 @@ async def test_create_project_creates_a_draft_the_person_owns_through_the_route(
             token,
             "create_project",
             name="Tranibor Agents",
-            repositories=["https://github.com/northwind/agents", "https://github.com/northwind/docs"],
+            sources=["https://github.com/northwind/agents", "https://github.com/northwind/docs"],
         )
     )["result"]
     assert result["isError"] is False, result
     made = result["structuredContent"]
     assert made["project"] == "northwind:tranibor-agents", "the slug comes from the name"
     assert made["tracker"] == "internal"
-    assert [(r["url"], r["primary"]) for r in made["repositories"]] == [
+    assert [(r["url"], r["primary"]) for r in made["sources"]] == [
         ("https://github.com/northwind/agents", True),
         ("https://github.com/northwind/docs", False),
     ]
@@ -141,7 +141,7 @@ async def test_describe_project_says_how_it_is_set_up_and_what_the_reader_may_do
     admin_view = (await _call(app, reader, "describe_project", project="northwind:billing-api"))["result"]
     assert admin_view["isError"] is False, admin_view
     described = admin_view["structuredContent"]
-    assert described["repositories"][0]["url"] == "https://github.com/northwind/billing-api.git"
+    assert described["sources"][0]["url"] == "https://github.com/northwind/billing-api.git"
     assert described["tracker"] == "internal"
     assert described["default_workflow"] and described["default_workflow"] in {
         w["name"] for w in described["workflows"]

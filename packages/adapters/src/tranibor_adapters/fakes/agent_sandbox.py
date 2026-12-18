@@ -55,6 +55,8 @@ class FakePod:
     wire: list[bytes] = field(default_factory=list)
     #: The pod's private key, as the real runner holds it: in memory, dropped once used.
     private: Any = None
+    #: Why no node takes the pod: `PodScheduled=False`'s message, as the scheduler writes it. None: scheduled.
+    unschedulable: str | None = None
 
 
 @dataclass
@@ -69,6 +71,9 @@ class FakeSandbox:
     volume: dict[str, str] = field(default_factory=dict)
     #: Every pod this sandbox ever had (a resumed sandbox gets a new one).
     pods: list[FakePod] = field(default_factory=list)
+    #: Why the controller could not create its pod or volume (a quota refusal): it then has no pod, and
+    #: says so in its `Ready` condition, as the controller does (`ReconcilerError`, "Error seen: ...").
+    refused: str | None = None
 
 
 class FakeSandboxCluster:
@@ -84,6 +89,10 @@ class FakeSandboxCluster:
         self.calls: list[tuple[str, str]] = []
         #: Status codes forced on the next requests (`(method, path suffix)` → code).
         self.refuse: dict[tuple[str, str], int] = {}
+        #: The namespace's quota refuses every new sandbox's pod with this apiserver message; None = room.
+        self.quota_refusal: str | None = None
+        #: No node takes a new pod, with this scheduler message; None = the pods schedule.
+        self.unschedulable: str | None = None
         self._ids = itertools.count(1)
         self._clock = itertools.count(1)
 
@@ -114,7 +123,7 @@ class FakeSandboxCluster:
                 continue
             if sandbox.mode == "Suspended" and sandbox.pod is not None:
                 sandbox.pod = None
-            elif sandbox.mode == "Running" and sandbox.pod is None:
+            elif sandbox.mode == "Running" and sandbox.pod is None and not sandbox.refused:
                 sandbox.pod = self._new_pod(sandbox)
 
     def finish(self, run_id: str, exit_code: int = 0) -> None:
@@ -144,13 +153,15 @@ class FakeSandboxCluster:
 
     def _new_sandbox(self, *, cold: bool) -> FakeSandbox:
         name = f"choregos-runner-{next(self._ids):04d}"
-        sandbox = FakeSandbox(name=name, namespace=self.namespace, cold=cold)
-        sandbox.pod = self._new_pod(sandbox)
+        sandbox = FakeSandbox(name=name, namespace=self.namespace, cold=cold, refused=self.quota_refusal)
+        sandbox.pod = None if sandbox.refused else self._new_pod(sandbox)
         self.sandboxes[name] = sandbox
         return sandbox
 
     def _new_pod(self, sandbox: FakeSandbox) -> FakePod:
         pod = FakePod(name=sandbox.name, ip=f"10.0.0.{next(self._ids)}", sandbox=sandbox.name)
+        if self.unschedulable:
+            pod.phase, pod.ready, pod.unschedulable = "Pending", False, self.unschedulable
         if self.publish_keys:  # what `tranibor-runner await-assignment` prints at boot
             pod.private, public = new_key()
             pod.log.append(key_line(public))
@@ -253,6 +264,15 @@ class FakeSandboxCluster:
         if sandbox.mode == "Suspended":
             conditions.append({"type": "Ready", "status": "False", "reason": "SandboxSuspended"})
             conditions.append({"type": "Suspended", "status": "True" if pod is None else "False"})
+        elif pod is None and sandbox.refused:
+            conditions.append(
+                {
+                    "type": "Ready",
+                    "status": "False",
+                    "reason": "ReconcilerError",
+                    "message": "Error seen: " + sandbox.refused,
+                }
+            )
         elif pod is None:
             conditions.append({"type": "Ready", "status": "False", "reason": "DependenciesNotReady"})
         elif pod.phase == "Succeeded":
@@ -315,9 +335,25 @@ class FakeSandboxCluster:
             if pod.exit_code is not None
             else {"running": {}}
         )
+        conditions = (
+            [
+                {
+                    "type": "PodScheduled",
+                    "status": "False",
+                    "reason": "Unschedulable",
+                    "message": pod.unschedulable,
+                }
+            ]
+            if pod.unschedulable
+            else [{"type": "PodScheduled", "status": "True"}]
+        )
         return {
             "metadata": {"name": pod.name},
-            "status": {"containerStatuses": [{"name": "runner", "state": state}]},
+            "status": {
+                "phase": pod.phase,
+                "conditions": conditions,
+                "containerStatuses": [{"name": "runner", "state": state}],
+            },
         }
 
     # ───────────────────────── the pod network ─────────────────────────

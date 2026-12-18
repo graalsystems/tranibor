@@ -17211,290 +17211,304 @@
   ]
  },
  "runs": {
-  "checks": [
-   [
-    "ck_runs_credential",
-    "credential IN ('gateway', 'subscription')"
-   ],
-   [
-    "ck_runs_executed_at",
-    "executed_at = 'platform' OR (executed_at LIKE 'outpost:%' AND length(executed_at) > 8)"
-   ]
-  ],
   "columns": [
    {
-    "default": "<function uuid7>",
     "name": "id",
+    "type": "String(length=128)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=128)"
+    "default": "<function uuid7>",
+    "server_default": null
    },
    {
-    "default": null,
     "name": "work_item_id",
+    "type": "String(length=36)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=36)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "project_id",
+    "type": "String(length=36)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=36)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "transition_id",
+    "type": "String(length=64)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=64)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "stage_role",
+    "type": "String(length=32)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=32)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": "1",
     "name": "attempt",
+    "type": "Integer()",
     "nullable": false,
-    "server_default": null,
-    "type": "Integer()"
+    "default": "1",
+    "server_default": null
    },
    {
-    "default": null,
     "name": "actor",
+    "type": "String(length=64)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=64)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "backend",
+    "type": "String(length=64)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=64)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "model",
+    "type": "String(length=200)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=200)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "effort",
+    "type": "String(length=8)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=8)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "executor_kind",
+    "type": "String(length=32)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=32)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "agent_slug",
+    "type": "String(length=64)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=64)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "agent_version",
+    "type": "Integer()",
     "nullable": true,
-    "server_default": null,
-    "type": "Integer()"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "executor_ref",
+    "type": "String(length=255)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=255)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": "'queued'",
     "name": "status",
+    "type": "String(length=32)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=32)"
+    "default": "'queued'",
+    "server_default": null
    },
    {
-    "default": null,
     "name": "started_at",
+    "type": "DateTime(timezone=True)",
     "nullable": true,
-    "server_default": null,
-    "type": "DateTime(timezone=True)"
+    "default": null,
+    "server_default": null
    },
    {
+    "name": "admitted_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
     "default": null,
+    "server_default": null
+   },
+   {
+    "name": "ready_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "name": "ended_at",
+    "type": "DateTime(timezone=True)",
     "nullable": true,
-    "server_default": null,
-    "type": "DateTime(timezone=True)"
+    "default": null,
+    "server_default": null
    },
    {
+    "name": "settled_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
     "default": null,
+    "server_default": null
+   },
+   {
     "name": "decided_at",
+    "type": "DateTime(timezone=True)",
     "nullable": true,
-    "server_default": null,
-    "type": "DateTime(timezone=True)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": "<function dict>",
     "name": "tokens",
+    "type": "Json()",
     "nullable": false,
-    "server_default": null,
-    "type": "Json()"
+    "default": "<function dict>",
+    "server_default": null
    },
    {
-    "default": "0.0",
     "name": "cost_usd",
+    "type": "Float()",
     "nullable": false,
-    "server_default": null,
-    "type": "Float()"
+    "default": "0.0",
+    "server_default": null
    },
    {
-    "default": "False",
     "name": "spend_collected",
+    "type": "Boolean()",
     "nullable": false,
-    "server_default": null,
-    "type": "Boolean()"
-   },
-   {
-    "default": null,
-    "name": "gateway_key_id",
-    "nullable": true,
-    "server_default": null,
-    "type": "String(length=128)"
-   },
-   {
-    "default": null,
-    "name": "result",
-    "nullable": true,
-    "server_default": null,
-    "type": "Json()"
-   },
-   {
-    "default": null,
-    "name": "stage_input",
-    "nullable": true,
-    "server_default": null,
-    "type": "Json()"
-   },
-   {
-    "default": null,
-    "name": "transcript_url",
-    "nullable": true,
-    "server_default": null,
-    "type": "String(length=500)"
-   },
-   {
-    "default": null,
-    "name": "log_archive",
-    "nullable": true,
-    "server_default": null,
-    "type": "Json()"
-   },
-   {
-    "default": null,
-    "name": "context_pack_url",
-    "nullable": true,
-    "server_default": null,
-    "type": "String(length=500)"
-   },
-   {
-    "default": null,
-    "name": "context_pack",
-    "nullable": true,
-    "server_default": null,
-    "type": "Json()"
-   },
-   {
-    "default": null,
-    "name": "playbook_checksum",
-    "nullable": true,
-    "server_default": null,
-    "type": "String(length=80)"
-   },
-   {
-    "default": "<function list>",
-    "name": "allowed_paths",
-    "nullable": false,
-    "server_default": null,
-    "type": "Json()"
-   },
-   {
-    "default": null,
-    "name": "initiated_by",
-    "nullable": true,
-    "server_default": null,
-    "type": "String(length=255)"
-   },
-   {
-    "default": null,
-    "name": "inputs_from",
-    "nullable": true,
-    "server_default": null,
-    "type": "Json()"
-   },
-   {
     "default": "False",
+    "server_default": null
+   },
+   {
+    "name": "gateway_key_id",
+    "type": "String(length=128)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "result",
+    "type": "Json()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "stage_input",
+    "type": "Json()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "transcript_url",
+    "type": "String(length=500)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "log_archive",
+    "type": "Json()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "context_pack_url",
+    "type": "String(length=500)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "context_pack",
+    "type": "Json()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "playbook_checksum",
+    "type": "String(length=80)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "allowed_paths",
+    "type": "Json()",
+    "nullable": false,
+    "default": "<function list>",
+    "server_default": null
+   },
+   {
+    "name": "initiated_by",
+    "type": "String(length=255)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "inputs_from",
+    "type": "Json()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "name": "imported",
+    "type": "Boolean()",
     "nullable": false,
-    "server_default": "<sqlalchemy.sql.elements.False_ object>",
-    "type": "Boolean()"
+    "default": "False",
+    "server_default": "<sqlalchemy.sql.elements.False_ object>"
    },
    {
-    "default": null,
     "name": "executed_at",
+    "type": "String(length=160)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=160)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "credential",
+    "type": "String(length=16)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=16)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "work_owner_user_id",
+    "type": "String(length=36)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=36)"
-   },
-   {
     "default": null,
+    "server_default": null
+   },
+   {
     "name": "on_behalf_of",
+    "type": "String(length=255)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=255)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": "<function utcnow>",
     "name": "created_at",
+    "type": "DateTime(timezone=True)",
     "nullable": false,
-    "server_default": "<sqlalchemy.sql.functions.now; now>",
-    "type": "DateTime(timezone=True)"
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
    },
    {
-    "default": "<function utcnow>",
     "name": "updated_at",
+    "type": "DateTime(timezone=True)",
     "nullable": false,
-    "server_default": "<sqlalchemy.sql.functions.now; now>",
-    "type": "DateTime(timezone=True)"
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
    }
+  ],
+  "primary_key": [
+   "id"
   ],
   "foreign_keys": [
    [
@@ -17529,6 +17543,17 @@
     "SET NULL",
     null,
     "fk_runs_work_owner_user_id_users"
+   ]
+  ],
+  "uniques": [],
+  "checks": [
+   [
+    "ck_runs_credential",
+    "credential IN ('gateway', 'subscription')"
+   ],
+   [
+    "ck_runs_executed_at",
+    "executed_at = 'platform' OR (executed_at LIKE 'outpost:%' AND length(executed_at) > 8)"
    ]
   ],
   "indexes": [
@@ -17582,11 +17607,7 @@
     ],
     false
    ]
-  ],
-  "primary_key": [
-   "id"
-  ],
-  "uniques": []
+  ]
  },
  "saml_consumed_assertions": {
   "checks": [],

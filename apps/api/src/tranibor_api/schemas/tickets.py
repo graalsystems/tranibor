@@ -87,6 +87,19 @@ class CostEstimate(Dto):
     over_p80: bool = False
 
 
+class RunPhasesDto(Dto):
+    """A run's four durations, in seconds (ADR 0326): each null when one of its two instants is unknown."""
+
+    #: `queued_at` → `admitted_at`: the wait for a slot of the executor (`max_active`).
+    waited_s: float | None = None
+    #: `admitted_at` → `ready_at`: the sandbox, its image and the runner's start.
+    start_s: float | None = None
+    #: `ready_at` → `ended_at`: the agent's or the job's own time.
+    work_s: float | None = None
+    #: `ended_at` → `settled_at`: the interpreter applying the outcome to the work item.
+    settle_s: float | None = None
+
+
 class RunSummary(Dto):
     id: str
     status: str
@@ -402,6 +415,8 @@ class TimelineEntry(Dto):
     ref_id: str | None = None
     cost_usd: float | None = None
     via: TrackerWrite | None = None
+    #: A run's entry: its phases (ADR 0326), so the timeline tells its wait for a slot from its work.
+    phases: RunPhasesDto | None = None
 
 
 class TimelinePage(Dto):
@@ -555,7 +570,15 @@ class RunDto(RunSummary):
     actor: str | None = None
     executor_kind: str | None = None
     executor_ref: str | None = None
+    #: A run's instants (ADR 0326): `queued_at` is `started_at` (its creation, which `started_at` keeps
+    #: meaning), then when its executor gave it a slot, when its runner first called, when it ended, when its
+    #: outcome was applied to its work item. Null when not reached, or not measured (a run before S101-01).
+    queued_at: datetime | None = None
+    admitted_at: datetime | None = None
+    ready_at: datetime | None = None
     ended_at: datetime | None = None
+    settled_at: datetime | None = None
+    phases: RunPhasesDto = Field(default_factory=RunPhasesDto)
     tokens: Totals = Field(default_factory=Totals)
     gateway_key_id: str | None = None
     result: StageResult | None = None

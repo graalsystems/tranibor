@@ -170,6 +170,7 @@ export type {
   Run,
   RunEvent as RunEventDto,
   RunLogs,
+  RunPhases,
   RunSummary,
   TimelineEntry,
   ToolConnector,
