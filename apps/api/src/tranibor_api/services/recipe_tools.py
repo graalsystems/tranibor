@@ -10,8 +10,10 @@ the run reaches:
   opened to Ask, every operation of them the service decides on, within the connectors' `user_groups` for
   that person (`ask_sources.person_reach`, the same selection a discussion's turn reads). Nothing else: no
   tool of the deployment catalogue, no extension, no web tool, no operation of the project's.
-- **Reads only, for now.** A write a recipe names is refused at the start: ADR 0334 §4 makes a run's writes
-  one batch the person confirms (S102-04), and until then a write never leaves a recipe run.
+- **Its writes are proposed, never made by the run** (ADR 0334 §4, S102-04): a write its owner may propose in
+  Ask is offered unless the organisation's policy forbids it (`forbidden`, never offered); the script's call
+  of it is recorded in the run's batch (`write_batches.record`) and answered `proposed`, and the owner
+  confirms the batch once the run has ended.
 - **Refused at the start** (`check_at_start`, 422 `recipe_tools_refused`, one error per name) when a name is
   not in that set, so that a person learns it before anything runs; and never offered later, whatever the
   fields say: `reach_of_run` reads the set again at every listing and every call.
@@ -125,15 +127,31 @@ def _why(name: str, found: dict[str, BrokerTool]) -> str:
             "opened to Ask, within its groups"
         )
     return (
-        f"`{name}` writes: a recipe's writes are proposed as one batch its owner confirms (ADR 0334 §4), not "
-        "called by its script"
+        f"`{name}` writes, and the organisation's policy forbids it: a recipe's writes are proposed as one "
+        "batch its owner confirms (ADR 0334 §4), and a forbidden operation is never proposed"
     )
 
 
+async def _forbidden(session: AsyncSession, project: Project, tool: BrokerTool) -> bool:
+    """A write the organisation's policy (narrowed by the project) forbids: never offered to a recipe."""
+    from .connectors import policy_for_project
+
+    return await policy_for_project(session, project, tool.connector.name, tool.operation.name) == "forbidden"
+
+
+async def _offered(session: AsyncSession, project: Project, found: dict[str, BrokerTool], name: str) -> bool:
+    """Whether a recipe may name `name`: a read its owner reaches in Ask, or a write they may propose there
+    that the policy does not forbid (ADR 0334 §4)."""
+    tool = found.get(name)
+    if tool is None:
+        return False
+    return not tool.is_write or not await _forbidden(session, project, tool)
+
+
 async def check_at_start(session: AsyncSession, space: Project, user: User, fields: dict[str, Any]) -> None:
-    """A make whose fields name `tools` starts only when each is a read its person may call in Ask (422
-    `recipe_tools_refused` otherwise, one error per name, nothing started). Fields without `tools`:
-    nothing."""
+    """A make whose fields name `tools` starts only when each is a read its person may call in Ask, or a write
+    they may propose there that the organisation's policy does not forbid (422 `recipe_tools_refused`
+    otherwise, one error per name, nothing started). Fields without `tools`: nothing."""
     if "tools" not in fields:
         return
     try:
@@ -148,12 +166,13 @@ async def check_at_start(session: AsyncSession, space: Project, user: User, fiel
             extra={"code": REFUSED},
         ) from bad
     found = await _reads(session, space, user.id)
-    refused = [name for name in names if name not in found or found[name].is_write]
+    refused = [name for name in names if not await _offered(session, space, found, name)]
     if refused:
         raise ApiError(
             422,
             "Recipe tools refused",
-            f"a recipe calls only the reads its owner may call in Ask; refused: {', '.join(refused)}",
+            "a recipe calls only the reads its owner may call in Ask and proposes only the writes they may "
+            f"propose there; refused: {', '.join(refused)}",
             errors=[
                 {"code": NOT_OFFERED, "loc": ["fields", "tools", name], "msg": _why(name, found)}
                 for name in refused
@@ -164,7 +183,8 @@ async def check_at_start(session: AsyncSession, space: Project, user: User, fiel
 
 async def reach_of_run(session: AsyncSession, run: Run, project: Project) -> dict[str, BrokerTool] | None:
     """What a recipe run is offered (`agent_reach.tool_reach` reads it first): the reads it names that its
-    initiator may call in Ask now, nothing else; `None` for any other run."""
+    initiator may call in Ask now and the writes they may propose there that the policy does not forbid,
+    nothing else; `None` for any other run."""
     item = await session.get(WorkItem, run.work_item_id) if run.work_item_id else None
     recipe = recipe_of_run(run, item)
     if recipe is None or item is None:
@@ -173,4 +193,4 @@ async def reach_of_run(session: AsyncSession, run: Run, project: Project) -> dic
         return {}
     person = await _person(session, item.initiated_by, project.org_id)
     found = await _reads(session, project, person.id if person is not None else None)
-    return {name: found[name] for name in recipe.names if name in found and not found[name].is_write}
+    return {name: found[name] for name in recipe.names if await _offered(session, project, found, name)}

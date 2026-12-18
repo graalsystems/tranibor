@@ -154,6 +154,7 @@ from .routers import (
     workflow_catalogue,
     workflows,
     workitems,
+    write_batches,
 )
 from .security import check_session_secret
 from .services import artifact_pages
@@ -693,6 +694,7 @@ def create_app() -> FastAPI:
         conversation_actions.router,
         conversation_files.router,
         person_artifacts.router,
+        write_batches.router,
         artifact_records.router,
         conversation_jobs.router,
         me_ask.router,

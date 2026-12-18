@@ -86,6 +86,8 @@ import type {
   TeamsDelivery,
   UserErasure,
   WebhookSecret,
+  WriteBatch,
+  WriteBatchList,
 } from "@tranibor/contracts/api";
 import type { Artifact } from "@tranibor/contracts/schemas";
 import { API_BASE, ApiError, fileAt, IS_MOCK, problemOf, request } from "./api";
@@ -500,6 +502,17 @@ export const assistantsApi = {
   /** The values offered to a table column whose `options_from` names a read, called as the owner. */
   artifactRecipeOptions: (id: string, parameter: string, column: string) =>
     request<ArtifactRecipeOptions>(`/artifacts/${enc(id)}/recipe/options?parameter=${enc(parameter)}&column=${enc(column)}`),
+  /** The person's batches of writes a recipe's runs proposed (ADR 0334 §4), the newest first. */
+  writeBatches: () => request<WriteBatchList>(`/me/write-batches`),
+  /** One batch of writes and each line's outcome; 404 for anyone but its owner. */
+  writeBatch: (id: string) => request<WriteBatch>(`/me/write-batches/${enc(id)}`),
+  /**
+   * Confirms the batch once: each write is played once, as the person. Needs an authentication less than 15 minutes
+   * old (401 `step_up_required` otherwise).
+   */
+  confirmWriteBatch: (id: string) => request<WriteBatch>(`/me/write-batches/${enc(id)}/confirm`, { method: "POST" }),
+  /** Refuses the batch: nothing of it is written. */
+  refuseWriteBatch: (id: string) => request<WriteBatch>(`/me/write-batches/${enc(id)}/refuse`, { method: "POST" }),
   deleteConversationFile: (id: string, file: string) =>
     request<void>(`/me/conversations/${enc(id)}/files/${enc(file)}`, { method: "DELETE" }),
   /** The Research switch (S63-77, ADR 0239): starts the research run, the person's own session only. */

@@ -20601,5 +20601,396 @@
     ]
    ]
   ]
+ },
+ "write_batch_lines": {
+  "columns": [
+   {
+    "name": "org_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "owner_user_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "batch_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "position",
+    "type": "Integer()",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "connector",
+    "type": "String(length=128)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "operation",
+    "type": "String(length=128)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "arguments",
+    "type": "Json()",
+    "nullable": false,
+    "default": "<function dict>",
+    "server_default": null
+   },
+   {
+    "name": "key",
+    "type": "String(length=256)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "action_key",
+    "type": "String(length=64)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "summary",
+    "type": "String(length=500)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "state",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": "'proposed'",
+    "server_default": "'proposed'"
+   },
+   {
+    "name": "action_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "sentence",
+    "type": "Text()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   },
+   {
+    "name": "created_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   },
+   {
+    "name": "updated_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "batch_id"
+    ],
+    [
+     "write_batches.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_write_batch_lines_batch_id_write_batches"
+   ],
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_write_batch_lines_org_id_organizations"
+   ],
+   [
+    [
+     "owner_user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_write_batch_lines_owner_user_id_users"
+   ]
+  ],
+  "uniques": [
+   [
+    "uq_write_batch_lines_key",
+    [
+     "batch_id",
+     "action_key"
+    ]
+   ],
+   [
+    "uq_write_batch_lines_position",
+    [
+     "batch_id",
+     "position"
+    ]
+   ]
+  ],
+  "checks": [],
+  "indexes": [
+   [
+    "ix_write_batch_lines_action_key",
+    [
+     "write_batch_lines.action_key"
+    ],
+    false
+   ],
+   [
+    "ix_write_batch_lines_batch_id",
+    [
+     "write_batch_lines.batch_id"
+    ],
+    false
+   ],
+   [
+    "ix_write_batch_lines_org_id",
+    [
+     "write_batch_lines.org_id"
+    ],
+    false
+   ]
+  ]
+ },
+ "write_batches": {
+  "columns": [
+   {
+    "name": "org_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "owner_user_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "project_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "work_item_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "run_id",
+    "type": "String(length=64)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "recipe_digest",
+    "type": "String(length=64)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "state",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": "'recording'",
+    "server_default": "'recording'"
+   },
+   {
+    "name": "reason",
+    "type": "Text()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "overflowed",
+    "type": "Boolean()",
+    "nullable": false,
+    "default": "False",
+    "server_default": "<sqlalchemy.sql.elements.False_ object>"
+   },
+   {
+    "name": "proposed_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "expires_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "decided_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "decided_by",
+    "type": "String(length=320)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   },
+   {
+    "name": "created_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   },
+   {
+    "name": "updated_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_write_batches_org_id_organizations"
+   ],
+   [
+    [
+     "owner_user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_write_batches_owner_user_id_users"
+   ],
+   [
+    [
+     "project_id"
+    ],
+    [
+     "projects.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_write_batches_project_id_projects"
+   ],
+   [
+    [
+     "work_item_id"
+    ],
+    [
+     "work_items.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_write_batches_work_item_id_work_items"
+   ]
+  ],
+  "uniques": [
+   [
+    "uq_write_batches_run",
+    [
+     "run_id"
+    ]
+   ]
+  ],
+  "checks": [],
+  "indexes": [
+   [
+    "ix_write_batches_org_id",
+    [
+     "write_batches.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_write_batches_owner_user_id",
+    [
+     "write_batches.owner_user_id"
+    ],
+    false
+   ],
+   [
+    "ix_write_batches_work_item_id",
+    [
+     "write_batches.work_item_id"
+    ],
+    false
+   ]
+  ]
  }
 }

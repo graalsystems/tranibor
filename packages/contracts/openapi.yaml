@@ -6648,6 +6648,60 @@ paths:
         "409": { description: "`code` is `no_recipe` or `options_unavailable`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "422": { description: "`code` is `no_options_from` or `options_from_write`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "502": { description: "`code` is `options_failed`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /me/write-batches:
+    get:
+      tags: [agents]
+      operationId: listMyWriteBatches
+      description: >-
+        The caller's batches of writes (ADR 0334 §4, S102-04), the newest first, at most 50: each run of a recipe
+        that called writes proposes them as one batch once it ended. A batch is the caller's own: nobody else
+        lists it. A run still running is not listed.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/WriteBatchList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /me/write-batches/{batch_id}:
+    parameters: [{ $ref: "#/components/parameters/WriteBatchId" }]
+    get:
+      tags: [agents]
+      operationId: getMyWriteBatch
+      description: "One batch of writes and each line's outcome, for its owner only (404 for anyone else)."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/WriteBatch" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/write-batches/{batch_id}/confirm:
+    parameters: [{ $ref: "#/components/parameters/WriteBatchId" }]
+    post:
+      tags: [agents]
+      operationId: confirmMyWriteBatch
+      description: >-
+        The owner confirms the batch once (ADR 0334 §4), from their own session (403 `decision_requires_session`)
+        authenticated less than 15 minutes before (401 `step_up_required`), while it is `waiting` (409, `code`
+        `batch_<state>`, otherwise; a batch past its 7 days expires here). The confirmation is the human gesture of
+        each write: each `proposed` line becomes a governed action approved by the owner's decision (`confirms`),
+        played as them, once whatever is confirmed again: a line whose key an earlier action already wrote is
+        `already_done`. A line refused at play (`refused`, with its sentence) does not stop the others. 404 for
+        anyone else.
+      responses:
+        "200": { description: The batch as confirmed, content: { application/json: { schema: { $ref: "#/components/schemas/WriteBatch" } } } }
+        "401": { description: "Not authenticated, or `step_up_required`: an authentication older than 15 minutes.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "403": { description: "`code` is `decision_requires_session`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `batch_confirmed`, `batch_refused`, `batch_expired`, `batch_void` or `batch_decided`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /me/write-batches/{batch_id}/refuse:
+    parameters: [{ $ref: "#/components/parameters/WriteBatchId" }]
+    post:
+      tags: [agents]
+      operationId: refuseMyWriteBatch
+      description: >-
+        The owner refuses the batch, from their own session (403 `decision_requires_session`): nothing of it is
+        written, its lines are `not_played`. 409 once it is decided, expired or void; 404 for anyone else.
+      responses:
+        "200": { description: The batch as refused, content: { application/json: { schema: { $ref: "#/components/schemas/WriteBatch" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "`code` is `decision_requires_session`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `batch_confirmed`, `batch_refused`, `batch_expired`, `batch_void` or `batch_decided`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /artifacts/{id}/versions/{version}:
     parameters:
       - { $ref: "#/components/parameters/Id" }
@@ -9300,6 +9354,13 @@ paths:
         (run, tool, arguments) returns the same action. A write under approval (`approval`) returns
         202: a person decides.
 
+        A recipe's write (the `make` job of a recipe that names tools, ADR 0334 §4) is never sent: it is
+        recorded in the run's batch of writes and answered `status_code` 202 with
+        `result: {status: proposed, batch, line, key, action_key, message}`, no action (`listMyWriteBatches`).
+        Its arguments carry `key`, the source's id of the line (422 `write_key_missing` without it); a key
+        whose earlier write succeeded is answered 200 `{status: already_done}`; past 200 writes, 422
+        `batch_full`; an operation the policy forbids, 403 `write_forbidden`.
+
         The two `X-Tranibor-*` headers (or their former `X-Choregos-*` names, read until 0.32.0, ADR 0226)
         say which door the call came through (ADR 0122 §4): they
         are attribution, recorded on the call's ledger line (`group_by=origin` of the cost
@@ -10033,6 +10094,7 @@ components:
     Id: { name: id, in: path, required: true, schema: { type: string } }
     ProviderName: { name: name, in: path, required: true, description: "a model provider's name (ADR 0258)", schema: { type: string, pattern: "^[a-z][a-z0-9-]{1,39}$" } }
     Org: { name: org, in: path, required: true, schema: { type: string } }
+    WriteBatchId: { name: batch_id, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 36 } }
     ConnectorKind:
       name: kind
       in: path
@@ -19506,6 +19568,44 @@ components:
         stopped: { type: [string, "null"], description: "Why it stopped by itself: its owner left or lost a right, a file it reads is gone." }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+    WriteBatch:
+      type: object
+      description: "A recipe's batch of writes, as its owner reads it (ADR 0334 §4, S102-04): `waiting` once its run ended, decided once (`confirmed`, `refused`), `expired` after 7 days, or `void` when the run proposed nothing (`reason`: it failed, it wanted more than 200 writes, every write was already done)."
+      required: [id, state, work_item_id, run_id, recipe_digest, lines, created_at]
+      properties:
+        id: { type: string }
+        state: { type: string, enum: [waiting, confirmed, refused, expired, void] }
+        reason: { type: [string, "null"] }
+        work_item_id: { type: string, description: "The recipe's run (a work item of the owner's personal space)." }
+        run_id: { type: string }
+        recipe_digest: { type: string, description: "The SHA-256 of the recipe's script, what each line's `action_key` is derived from." }
+        proposed_at: { type: [string, "null"], format: date-time }
+        expires_at: { type: [string, "null"], format: date-time }
+        decided_at: { type: [string, "null"], format: date-time }
+        decided_by: { type: [string, "null"], description: "The address of the person who confirmed or refused it." }
+        lines: { type: array, maxItems: 200, items: { $ref: "#/components/schemas/WriteBatchLine" } }
+        created_at: { type: string, format: date-time }
+    WriteBatchLine:
+      type: object
+      description: "One write of a batch, in the order the script called it. `state`: `proposed`, `already_done` (an earlier write of its key was made), `played`, `not_played` (its batch was refused or expired), `refused` (at play: forbidden since, or no longer offered). `outcome`: once played, its governed action's: `written`, `failed`, `refused`, `in_doubt`, else `playing`; before, `waiting` or the state."
+      required: [position, connector, operation, key, action_key, summary, arguments, state, outcome]
+      properties:
+        position: { type: integer, minimum: 1 }
+        connector: { type: string }
+        operation: { type: string }
+        key: { type: string, description: "The source's id of the line, as the script gave it." }
+        action_key: { type: string, description: "SHA-256 of the recipe's digest, the connector, the operation and the key: the same line proposed again has the same one, and is written once." }
+        summary: { type: string }
+        arguments: { type: object, additionalProperties: true }
+        state: { type: string, enum: [proposed, already_done, played, not_played, refused] }
+        outcome: { type: string, enum: [waiting, already_done, not_played, refused, playing, written, failed, in_doubt] }
+        sentence: { type: [string, "null"], description: "Why it was not played, or the server's answer when it failed." }
+        action_id: { type: [string, "null"], description: "The governed action that played it." }
+    WriteBatchList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/WriteBatch" } }
     ArtifactPageAddress:
       type: object
       description: "Where the console frames one revision that runs (S95-15, ADR 0301 point 6). Never kept: a new one is asked for each time the page is opened."

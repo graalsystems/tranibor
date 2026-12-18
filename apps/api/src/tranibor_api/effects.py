@@ -323,6 +323,26 @@ def _error_detail(result: dict[str, Any]) -> str:
     return f": {text[:240]}" if text else ""
 
 
+async def _as_the_confirmer(ctx: EffectContext, instance: OrgConnector, operation: str) -> Any:
+    """The client of a recipe's confirmed write as its confirmer (`write_batches.acting_of_confirmed`), or
+    None for any other action. A confirmer who cannot be called as refuses the effect: nothing is sent."""
+    from .services.broker import client_as
+    from .services.connected_accounts import AccountNotConnected
+    from .services.identity_exchange import IdentityUnavailable
+    from .services.write_batches import acting_of_confirmed
+
+    acting = await acting_of_confirmed(ctx.session, ctx.action, instance)
+    if acting is None:
+        return None
+    try:
+        return await client_as(ctx.session, instance, operation, acting)
+    except (IdentityUnavailable, AccountNotConnected) as unavailable:
+        raise EffectRefused(
+            f"{instance.name}/{operation}: it is written as the person who confirmed it, who cannot be "
+            f"called as now ({unavailable}); it was not written under the connector's own account either"
+        ) from unavailable
+
+
 async def _reach_the_server(
     ctx: EffectContext,
     instance: OrgConnector,
@@ -356,13 +376,17 @@ async def _reach_the_server(
         member_headers, _sent = await headers_for(
             ctx.session, instance, await person_of_action(ctx.session, ctx.action, instance.org_id)
         )
-        client: Any = await connector_client(
-            ctx.session,
-            instance,
-            lambda: identity_of_action(ctx.session, ctx.action, ctx.project, instance, operation),
-            effect_key=delivery.key if delivery is not None else None,
-            member_headers=member_headers,
-        )
+        # A recipe's write its owner confirmed (ADR 0334 §4) is made as them, in the person's mode Ask calls
+        # the connector in: never under the connector's own identity instead.
+        client: Any = await _as_the_confirmer(ctx, instance, operation)
+        if client is None:
+            client = await connector_client(
+                ctx.session,
+                instance,
+                lambda: identity_of_action(ctx.session, ctx.action, ctx.project, instance, operation),
+                effect_key=delivery.key if delivery is not None else None,
+                member_headers=member_headers,
+            )
         if hasattr(client, "call_tool"):
             with calling_with(_carried_with_the_call(ctx, instance, row)):
                 result = await client.call_tool(operation, arguments)

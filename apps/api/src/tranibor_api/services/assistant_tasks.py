@@ -846,12 +846,12 @@ async def run_due(session: AsyncSession, now: datetime | None = None) -> dict[st
 
 async def task_loop(interval_s: float = INTERVAL_S) -> None:
     """Background task of the API: the scheduler pass (the task subscriptions, then the artifacts made again
-    on their owners' schedules, S97-11), then the delivery pass, each minute. A failed pass does not stop
-    the API."""
+    on their owners' schedules, S97-11), then the delivery pass, then the expiry of the recipes' batches of
+    writes (ADR 0334 §4), each minute. A failed pass does not stop the API."""
     import asyncio
 
     from ..db.session import session_scope
-    from . import make_again
+    from . import make_again, write_batches
     from .task_delivery import deliver_pending
 
     while True:
@@ -864,6 +864,9 @@ async def task_loop(interval_s: float = INTERVAL_S) -> None:
                 await deliver_pending(session)
             async with session_scope(orgs="*") as session:
                 await assistant_delegations.remind_expiring(session)
+            async with session_scope(orgs="*") as session:
+                # A recipe's batch of writes not confirmed in 7 days expires (ADR 0334 §4).
+                await write_batches.expire_due(session)
             await personal_notices.run_pass()
             await place_notices.run_pass()
         except asyncio.CancelledError:

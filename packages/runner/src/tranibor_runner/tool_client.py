@@ -19,12 +19,23 @@ What a call gives the script:
     200                                the tool's result, unwrapped (below)
     202 naming an action               a `Proposal`: proposed, or a governed write still running —
                                        NOT done
+    202 `{"status": "proposed", ...}`  a recipe's write (the `make` job, ADR 0334 §4), returned as data:
+                                       recorded in the run's batch of writes, NOT done; its owner
+                                       confirms the batch once the run has ended
+    200 `{"status": "already_done"}`   a recipe's write whose `key` an earlier confirmed write made
     429 "Tool call cap reached"        `CapReached` raised; `remaining()` is 0
     451                                `Withheld` raised: the result was withheld as a suspected
                                        injection
     any other status of 400 or more    `ToolError(status, body)` raised, the tool's own error
                                        answer included
     `suspicions` beside a result       the result, and one line per suspicion on standard error
+
+A recipe's script gives each write the argument `key`, the source's id of the line it writes (an
+invoice's number, a row's id): the platform keeps it, never the operation (unless the operation names a
+`key` of its own), and derives from it and the recipe the write's `action_key`, so that the same line,
+proposed again by a later run or confirmed twice, is written once. A write without it is a `ToolError`
+(422 `write_key_missing`); past 200 writes in a run, `ToolError` (422 `batch_full`), and the run proposes
+none.
 
 A result is unwrapped by one rule, which gives the script the data the model reads of the same
 answer through its MCP tools, once:
