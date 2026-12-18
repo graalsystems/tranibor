@@ -92,6 +92,13 @@
           "type": "object",
           "description": "a JSON Schema of what the tool returns (ADR 0224): required of a tool that a profile the server `implements` lists, which compares it with the profile's `output` (the subset of plugin-profile.schema.json)"
         },
+        "timeout_s": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300,
+          "default": 30,
+          "description": "the seconds the platform waits for one call of this operation before it cuts it (#2501): for a tool that is slow on purpose, such as a verification that measures again. Bounded to 300; left out, 30. Only this operation's calls wait longer: listing the tools and every other operation keep 30"
+        },
         "platform_arguments": {
           "type": "array",
           "uniqueItems": true,

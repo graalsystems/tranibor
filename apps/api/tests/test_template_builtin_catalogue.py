@@ -26,9 +26,9 @@ def private_offline(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> 
 async def test_a_core_template_installs_on_a_deployment_with_its_own_offline_plugins(
     client: AsyncClient, admin: str, private_offline: pathlib.Path
 ) -> None:
-    from tranibor_api.services.agent_catalogue import offline_catalogue
+    from tranibor_core.agent_catalogue import load
 
-    assert offline_catalogue().entry("triager") is None, "the deployment's directory lacks the agent"
+    assert load(private_offline).entry("triager") is None, "the deployment's directory lacks the agent"
 
     response = await client.post(
         "/api/v1/orgs/northwind/projects",

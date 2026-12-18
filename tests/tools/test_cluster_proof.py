@@ -39,10 +39,24 @@ KUBECTL = (
   *" version -o json"*) echo '{"serverVersion": {"gitVersion": "v1.34.0"}}' ;;
   *"get deploy tranibor-api -o jsonpath"*) echo API_IMAGE ;;
   *"get deploy,statefulset -o name"*) echo deployment.apps/tranibor-api ;;
+  *"get pod probe-tranibor-objectstore"*)
+    case "${PROOF_FAKE_OBJECTSTORE:-}" in open) echo Succeeded ;; *) echo Failed ;; esac ;;
+  *"logs probe-tranibor-objectstore"*)
+    case "${PROOF_FAKE_OBJECTSTORE:-}" in
+      open) echo '{"attempts": 1, "late_policy": false, "reference_opens": 0, "verdict": "open"}' ;;
+      late) echo '{"attempts": 30, "late_policy": true, "reference_opens": 1, "verdict": "closed"}' ;;
+      *) echo '{"attempts": 30, "late_policy": false, "reference_opens": 0, "verdict": "closed"}' ;;
+    esac ;;
   *"get pod probe-"*)
     case "$args" in
       *postgresql* | *temporal* | *objectstore* | *tranibor-api-8000*) echo Failed ;;
       *) echo Succeeded ;;
+    esac ;;
+  *"logs probe-"*)
+    case "$args" in
+      *postgresql* | *temporal* | *objectstore* | *tranibor-api-8000*)
+        echo '{"attempts": 30, "late_policy": false, "verdict": "closed"}' ;;
+      *) echo '{"attempts": 1, "late_policy": false, "verdict": "open"}' ;;
     esac ;;
   *"get pod -l job-name="*"status.phase"*) echo Succeeded ;;
   *"logs job/proof-"*"-c runner"*) echo '{"first": "closed", "open": 0, "attempts": 9}' ;;
@@ -70,7 +84,9 @@ exit 0
 )
 
 
-def _run(tmp_path: pathlib.Path, fail: str = "", keep: bool = False) -> tuple[int, str, list[str]]:
+def _run(
+    tmp_path: pathlib.Path, fail: str = "", keep: bool = False, objectstore: str = ""
+) -> tuple[int, str, list[str]]:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     for name, body in {"kubectl": KUBECTL, "helm": HELM, "uv": UV}.items():
@@ -88,6 +104,7 @@ def _run(tmp_path: pathlib.Path, fail: str = "", keep: bool = False) -> tuple[in
         "PROOF_EVIDENCE": str(tmp_path / "evidence"),
         "PROOF_FAKE_CALLS": str(calls),
         "PROOF_FAKE_FAIL": fail,
+        "PROOF_FAKE_OBJECTSTORE": objectstore,
     }
     if keep:
         env["PROOF_KEEP"] = "1"
@@ -130,6 +147,12 @@ def test_every_step_runs_and_the_release_is_removed_after_a_proof_that_held(tmp_
     assert any(" run probe-tranibor-api-8000 " in c for c in calls)
     assert any(" run probe-tranibor-api-8001 " in c for c in calls)
     assert "agent pod -> tranibor-objectstore:9000: closed (expected closed)" in steps
+    # Each probe waits for its own policy on a known-closed reference before it judges (#2432).
+    assert any(
+        " run probe-tranibor-objectstore-9000 " in c
+        and "tranibor-objectstore 9000 tranibor-postgresql 5432" in c
+        for c in calls
+    )
     assert any(
         "exec deploy/tranibor-api -- python -c" in c and "tranibor_api.object_store" in c for c in calls
     )
@@ -166,6 +189,32 @@ def test_a_failure_at_any_step_still_removes_the_release_and_keeps_the_evidence(
     # What the pods said is part of the evidence of a failure, and the archive holds it all.
     assert (tmp_path / "evidence" / "pods-describe.txt").exists()
     assert {"steps.log", "pods.txt", "events.txt", "pods-describe.txt"} <= _archived(tmp_path)
+
+
+def test_a_target_that_stays_open_fails_the_proof(tmp_path: pathlib.Path) -> None:
+    """#2432: an agent pod that reaches the object store once its policy applies is a failed proof."""
+    status, output, calls = _run(tmp_path, objectstore="open")
+
+    assert status != 0, output
+    steps = (tmp_path / "evidence" / "steps.log").read_text()
+    assert "agent pod -> tranibor-objectstore:9000: open (expected closed)" in steps
+    assert "PROOF FAILED" in steps and "PROOF HELD" not in steps
+    assert _removed(calls)
+
+
+def test_a_late_policy_is_reported_not_hidden(tmp_path: pathlib.Path) -> None:
+    """#2432: the reference answered before the pod's policy applied; the target was judged after, closed. The
+    proof holds, and the evidence says the policy was late."""
+    status, output, _ = _run(tmp_path, objectstore="late")
+
+    assert status == 0, output
+    steps = (tmp_path / "evidence" / "steps.log").read_text()
+    line = next(x for x in steps.splitlines() if "agent pod -> tranibor-objectstore:9000:" in x)
+    assert (
+        "closed (expected closed)" in line
+        and '"late_policy": true' in line
+        and '"reference_opens": 1' in line
+    )
 
 
 def test_proof_keep_leaves_the_release_for_a_person_to_read(tmp_path: pathlib.Path) -> None:

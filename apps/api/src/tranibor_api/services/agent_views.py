@@ -4,14 +4,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Literal
+from typing import Literal, get_args
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db.models import Agent, AgentVersion, HostedBuildRecord, Organization, Project, ProjectAgent, User
 from ..rbac import Principal
-from ..schemas import AgentDto, AgentSpec, AgentUpstream, AgentVersionDto
+from ..schemas import AgentDto, AgentRuntimeKind, AgentSpec, AgentUpstream, AgentVersionDto
 from .agent_governance import Action, decide, is_admin, permissions_of, subject_of
 from .agent_lifecycle import last_run_at, unused
 from .agent_releases import pending_release, policy_of, release_dto
@@ -93,6 +93,18 @@ async def agent_upstream(
     )
 
 
+def runtime_kind_of(agent: Agent, versions: list[AgentVersion]) -> AgentRuntimeKind | None:
+    """The runtime kind of the stable version, else the latest; a spec without one runs as `acp`."""
+    shown = next(
+        (v for v in versions if v.version == agent.stable_version), versions[0] if versions else None
+    )
+    if shown is None:
+        return None
+    runtime = (shown.spec or {}).get("runtime")
+    kind = runtime.get("kind") if isinstance(runtime, Mapping) else None
+    return kind if kind in get_args(AgentRuntimeKind) else "acp"
+
+
 async def agent_dto(
     session: AsyncSession, agent: Agent, principal: Principal, org: str, *, with_versions: bool = False
 ) -> AgentDto:
@@ -121,6 +133,7 @@ async def agent_dto(
         expires_at=agent.expires_at,
         revoked_at=agent.revoked_at,
         latest_version=versions[0].version if versions else 0,
+        runtime_kind=runtime_kind_of(agent, versions),
         created_at=agent.created_at,
         versions=[agent_version_dto(v, agent, pins, builds) for v in versions] if pins is not None else None,
         lifecycle=agent.lifecycle or "active",

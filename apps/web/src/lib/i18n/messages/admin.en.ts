@@ -36,6 +36,30 @@ export const admin = {
   "admin.identity.lead":
     "Who the people of {org} are and how they sign in. The instance's sign-in is set by the deployment; what an edition adds (single sign-on, directory provisioning) is set here.",
   "admin.identity.reading": "the identity settings",
+  "admin.people.open": "Manage accounts",
+  "admin.people.title": "People's accounts",
+  "admin.people.note":
+    "Fix an address, or merge two accounts of one person: the second account's memberships and belongings move to the first, its tokens and sessions end, and it is retired.",
+  "admin.people.search": "Find an account",
+  "admin.people.searchHint": "Part of an address or a name",
+  "admin.people.find": "Search",
+  "admin.people.none": "No account matches.",
+  "admin.people.truncated": "More accounts match: narrow the search.",
+  "admin.people.newEmail": "New address",
+  "admin.people.changeEmail": "Change address",
+  "admin.people.emailChanged": "Address changed to {email}.",
+  "admin.people.mergeInto": "Merge into this account",
+  "admin.people.pickSource": "Account to retire",
+  "admin.people.pickTarget": "Account that keeps everything",
+  "admin.people.preview": "Preview",
+  "admin.people.merge": "Merge and retire",
+  "admin.people.previewed":
+    "A merge would move {moved} rows and end or drop {dropped}.",
+  "admin.people.merged":
+    "Merged: {moved} rows moved, {dropped} ended or dropped.",
+  "admin.people.use": "Select",
+  "admin.people.taken":
+    "Another account holds that address: merge the two instead.",
   "admin.instanceIdentity.title": "How people sign in to this instance",
   "admin.instanceIdentity.missing": "missing",
   "admin.instanceIdentity.reading": "the sign-in configuration",
@@ -81,38 +105,54 @@ export const admin = {
   "admin.instanceIdentity.row.oidc.client_id": "OIDC client id",
   "admin.instanceIdentity.row.oidc.client_secret": "OIDC client secret",
   "admin.instanceIdentity.row.oidc.scopes": "OIDC scopes",
-  "admin.instanceIdentity.row.oidc.redirect_uri": "Redirect URI to register at the identity provider",
+  "admin.instanceIdentity.row.oidc.redirect_uri":
+    "Redirect URI to register at the identity provider",
   "admin.instanceIdentity.row.oidc.discovery": "Discovery document",
-  "admin.instanceIdentity.row.oidc.relink_window": "Re-link window for a change of identity provider",
-  "admin.instanceIdentity.row.oidc.default_org": "Organisation for unprefixed groups",
-  "admin.instanceIdentity.row.oidc.per_organisation": "Organisations' own identity providers",
-  "admin.instanceIdentity.row.mcp.oauth.enabled": "MCP door accepts OAuth tokens",
+  "admin.instanceIdentity.row.oidc.relink_window":
+    "Re-link window for a change of identity provider",
+  "admin.instanceIdentity.row.oidc.default_org":
+    "Organisation for unprefixed groups",
+  "admin.instanceIdentity.row.oidc.per_organisation":
+    "Organisations' own identity providers",
+  "admin.instanceIdentity.row.mcp.oauth.enabled":
+    "MCP door accepts OAuth tokens",
   "admin.instanceIdentity.row.mcp.oauth.issuer": "MCP OAuth issuer",
   "admin.instanceIdentity.row.mcp.oauth.audience": "MCP OAuth audience",
-  "admin.instanceIdentity.row.mcp.oauth.admin_scope": "MCP OAuth announces the administration scope",
+  "admin.instanceIdentity.row.mcp.oauth.admin_scope":
+    "MCP OAuth announces the administration scope",
   "admin.instanceIdentity.row.mcp.oauth.client": "MCP OAuth client {name}",
   "admin.instanceIdentity.row.session.max_age": "Session lifetime",
+  "admin.instanceIdentity.row.session.idp_max_age":
+    "Session lifetime after the last sign-in through the identity provider",
+  "admin.instanceIdentity.row.api_token.idp_max_age":
+    "Personal API token lifetime after its owner's last sign-in through the identity provider",
   "admin.instanceIdentity.row.dev_login.enabled": "Development sign-in",
   "admin.instanceIdentity.row.bootstrap.org": "Bootstrap organisation",
   "admin.instanceIdentity.row.bootstrap.admins": "Bootstrap administrators",
   "admin.memberSecrets.title": "Your secrets for connectors",
-  "admin.memberSecrets.intro": "Some connectors ask each member for a secret of their own, such as an API token. It is sealed on the server, used only when a call is made for you, and never shown again: you can replace it or delete it.",
-  "admin.memberSecrets.none": "None of your connectors asks for a secret of its own.",
+  "admin.memberSecrets.intro":
+    "Some connectors ask each member for a secret of their own, such as an API token. It is sealed on the server, used only when a call is made for you, and never shown again: you can replace it or delete it.",
+  "admin.memberSecrets.none":
+    "None of your connectors asks for a secret of its own.",
   "admin.memberSecrets.set": "Set",
   "admin.memberSecrets.setOn": "Set {when}",
   "admin.memberSecrets.notSet": "Not set",
-  "admin.memberSecrets.notSetHint": "Until you set it, this connector answers that you are not linked.",
+  "admin.memberSecrets.notSetHint":
+    "Until you set it, this connector answers that you are not linked.",
   "admin.memberSecrets.save": "Save",
   "admin.memberSecrets.replace": "Replace",
   "admin.memberSecrets.delete": "Delete",
   "admin.memberSecrets.saved": "Saved.",
   "admin.memberSecrets.valueFor": "Value of {title}",
-  "admin.memberSecrets.deleteQuestion": "Delete your {field} for {connector}? Calls made for you will no longer carry it.",
+  "admin.memberSecrets.deleteQuestion":
+    "Delete your {field} for {connector}? Calls made for you will no longer carry it.",
   "admin.memberSecrets.reading": "your connector secrets",
   "admin.memberSecrets.adminTitle": "Members' own secrets",
-  "admin.memberSecrets.adminIntro": "Which members set their own secret for this connector, and when. You can delete one (a member who left, a token that leaked); you can never read or write one.",
+  "admin.memberSecrets.adminIntro":
+    "Which members set their own secret for this connector, and when. You can delete one (a member who left, a token that leaked); you can never read or write one.",
   "admin.memberSecrets.adminNone": "No member has set one yet.",
-  "admin.memberSecrets.adminDeleteQuestion": "Delete the {field} of {member} for this connector?",
+  "admin.memberSecrets.adminDeleteQuestion":
+    "Delete the {field} of {member} for this connector?",
   "admin.memberSecrets.adminReading": "the members' secrets",
   "admin.accounts.title": "Linked forge accounts",
   "admin.accounts.linked": "Your {provider} account is linked.",
@@ -250,46 +290,64 @@ export const admin = {
   "admin.personalAccounts.option.off": "Not in projects",
   "admin.personalAccounts.option.unmasked": "In projects that mask nothing",
   "admin.personalAccounts.option.every": "In every project",
-  "admin.personalAccounts.meaning.off": "Runs in projects use the organisation's gateway.",
+  "admin.personalAccounts.meaning.off":
+    "Runs in projects use the organisation's gateway.",
   "admin.personalAccounts.meaning.unmasked":
     "These runs call the provider directly: no masking of secrets or personal data, and only their tokens are counted, no money. Projects that mask either (secrets are masked by default) keep their runs on the gateway.",
   "admin.personalAccounts.meaning.every":
     "These runs call the provider directly, with no masking of secrets or personal data, in projects that mask them too; only their tokens are counted, no money. A policy ceiling that requires masking still keeps them on the gateway.",
   "admin.personalAccounts.save": "Save personal accounts",
   "admin.personalAccounts.saved": "Personal accounts saved",
-  "admin.artifacts.lead": "The documents, presentations, pages and diagrams Ask writes for people: who they may be shared with, and what runs in the console.",
+  "admin.artifacts.lead":
+    "The documents, presentations, pages and diagrams Ask writes for people: who they may be shared with, and what runs in the console.",
   "admin.artifactsSharing.title": "Sharing",
-  "admin.artifactsSharing.intro": "What a member may share with others in the organisation. Turning it down also stops what was shared before.",
+  "admin.artifactsSharing.intro":
+    "What a member may share with others in the organisation. Turning it down also stops what was shared before.",
   "admin.artifactsSharing.label": "Members may share",
   "admin.artifactsSharing.option.all": "Every artifact",
-  "admin.artifactsSharing.option.not_restricted": "Only versions that are not restricted",
+  "admin.artifactsSharing.option.not_restricted":
+    "Only versions that are not restricted",
   "admin.artifactsSharing.option.off": "Nothing",
-  "admin.artifactsSharing.meaning.all": "A member shares any artifact of theirs. A version written after its discussion read restricted content is shared only after a second confirmation that names its restricted sources.",
-  "admin.artifactsSharing.meaning.not_restricted": "A member shares an artifact unless the version was written after its discussion read restricted content: that version is neither shared nor read by anyone else.",
-  "admin.artifactsSharing.meaning.off": "Nobody shares an artifact, and nobody reads one that was shared before.",
+  "admin.artifactsSharing.meaning.all":
+    "A member shares any artifact of theirs. A version written after its discussion read restricted content is shared only after a second confirmation that names its restricted sources.",
+  "admin.artifactsSharing.meaning.not_restricted":
+    "A member shares an artifact unless the version was written after its discussion read restricted content: that version is neither shared nor read by anyone else.",
+  "admin.artifactsSharing.meaning.off":
+    "Nobody shares an artifact, and nobody reads one that was shared before.",
   "admin.artifactsSharing.save": "Save",
   "admin.artifactsSharing.saved": "Artifact sharing saved",
   "admin.artifactsPages.title": "Web pages and diagrams",
-  "admin.artifactsPages.intro": "A dashboard, a chart or a small tool that Ask or a workflow wrote. It opens in a closed frame, which reads neither the session nor the platform.",
+  "admin.artifactsPages.intro":
+    "A dashboard, a chart or a small tool that Ask or a workflow wrote. It opens in a closed frame, which reads neither the session nor the platform.",
   "admin.artifactsPages.label": "What runs in the console",
-  "admin.artifactsPages.option.not_sourced": "Run what was written from the discussion alone",
+  "admin.artifactsPages.option.not_sourced":
+    "Run what was written from the discussion alone",
   "admin.artifactsPages.option.all": "Also run what was written from sources",
   "admin.artifactsPages.option.off": "Never run",
-  "admin.artifactsPages.meaning.not_sourced": "A page runs when a person asks and a diagram is drawn at once, if its version was made from nothing but the words of the discussion: no connector, knowledge base, web page, ticket or file. What a step of a workflow wrote counts as made from a source.",
-  "admin.artifactsPages.meaning.all": "A page that runs can send out what it shows, and no browser prevents it: choose this only if what your connectors, knowledge bases and tickets hold may leave. What was written after restricted content or a file was read still never runs.",
-  "admin.artifactsPages.meaning.off": "Nobody runs a page or sees a diagram drawn: each is shown as its source and can be downloaded.",
-  "admin.artifactsPages.reports": "A report is not a page a model wrote: the platform draws it from its figures and runs none of its code, so it opens for whoever may read it, whatever is chosen here.",
-  "admin.artifactsPages.noHost": "This deployment declares no host for pages (`TRANIBOR_CONTENT_ORIGIN`): nothing runs, whatever is chosen here.",
+  "admin.artifactsPages.meaning.not_sourced":
+    "A page runs when a person asks and a diagram is drawn at once, if its version was made from nothing but the words of the discussion: no connector, knowledge base, web page, ticket or file. What a step of a workflow wrote counts as made from a source.",
+  "admin.artifactsPages.meaning.all":
+    "A page that runs can send out what it shows, and no browser prevents it: choose this only if what your connectors, knowledge bases and tickets hold may leave. What was written after restricted content or a file was read still never runs.",
+  "admin.artifactsPages.meaning.off":
+    "Nobody runs a page or sees a diagram drawn: each is shown as its source and can be downloaded.",
+  "admin.artifactsPages.reports":
+    "A report is not a page a model wrote: the platform draws it from its figures and runs none of its code, so it opens for whoever may read it, whatever is chosen here.",
+  "admin.artifactsPages.noHost":
+    "This deployment declares no host for pages (`TRANIBOR_CONTENT_ORIGIN`): nothing runs, whatever is chosen here.",
   "admin.artifactsPages.save": "Save",
   "admin.artifactsPages.saved": "Saved",
   "admin.artifactsRecords.title": "Records of pages",
-  "admin.artifactsRecords.intro": "A page can keep what its readers write in it (a checklist, votes, notes), in the collections it declares. The console carries each read and write for the reader, with the reader's rights.",
+  "admin.artifactsRecords.intro":
+    "A page can keep what its readers write in it (a checklist, votes, notes), in the collections it declares. The console carries each read and write for the reader, with the reader's rights.",
   "admin.artifactsRecords.label": "Pages reach their records",
   "admin.artifactsRecords.option.off": "No",
   "admin.artifactsRecords.option.on": "Yes",
-  "admin.artifactsRecords.meaning.off": "Pages run as they do today and keep nothing: each says that records are not available here.",
-  "admin.artifactsRecords.meaning.on": "A page that declares records reaches them, for its owner once they open it, and for its readers once the owner has opened that version.",
-  "admin.artifactsRecords.risk": "What this leaves open: a page that runs can send what it holds out through a WebRTC data channel, and no browser blocks it yet. A page with records holds what its readers wrote. Turn this on only if what they write in pages may leave.",
+  "admin.artifactsRecords.meaning.off":
+    "Pages run as they do today and keep nothing: each says that records are not available here.",
+  "admin.artifactsRecords.meaning.on":
+    "A page that declares records reaches them, for its owner once they open it, and for its readers once the owner has opened that version.",
+  "admin.artifactsRecords.risk":
+    "What this leaves open: a page that runs can send what it holds out through a WebRTC data channel, and no browser blocks it yet. A page with records holds what its readers wrote. Turn this on only if what they write in pages may leave.",
   "admin.artifactsRecords.save": "Save",
   "admin.artifactsRecords.saved": "Saved",
   "admin.toolScripts.option.default": "Deployment default",
@@ -520,12 +578,14 @@ export const admin = {
     "1. Save the chart's values, with this outpost's door and keys, as a file:",
   "admin.install.helmInstall":
     "2. Install the chart. Its enrolment container waits for the token you create below:",
-  "admin.install.dockerTitle": "With Docker, without Kubernetes (Compose and systemd)",
+  "admin.install.dockerTitle":
+    "With Docker, without Kubernetes (Compose and systemd)",
   "admin.install.dockerSupported":
     "A supported mode: the release's compose file and service unit, on a Linux machine with Docker and systemd. Docker has no NetworkPolicy: the machine's firewall is what limits where the container may connect.",
   "admin.install.dockerDirectory":
     "1. As root, make the bundle's directory, and the credentials' directory for the container's user:",
-  "admin.install.dockerCompose": "2. Save the release's compose file as {file}:",
+  "admin.install.dockerCompose":
+    "2. Save the release's compose file as {file}:",
   "admin.install.show": "Show {file}",
   "admin.install.dockerPolicy":
     "3. Save the policy file, with this outpost's door and keys, as {file}:",
@@ -1284,7 +1344,8 @@ export const admin = {
   "admin.connectors.panel.hideSettings": "Hide settings",
   "admin.connectors.panel.settings": "Settings",
   "admin.connectors.panel.set": "Set",
-  "admin.connectors.suggestApproval": "Its effects suggest putting it on approval instead.",
+  "admin.connectors.suggestApproval":
+    "Its effects suggest putting it on approval instead.",
   "admin.connectors.effect.destructive": "destructive",
   "admin.connectors.effect.external": "external",
   "admin.connectors.effect.exportsData": "exports data",
@@ -1293,16 +1354,26 @@ export const admin = {
   "admin.connectors.classification.accessOf": "Access of {name}",
   "admin.connectors.classification.noEffect": "no effect",
   "admin.connectors.classification.noHint": "Its server gave no hint.",
-  "admin.connectors.classification.serverSuggests": "Its server suggests: {access}, {effects}.",
-  "admin.connectors.classification.setByPerson": "A person set the classification in force: a discovery never overwrites it.",
-  "admin.connectors.classification.fromHints": "The classification in force comes from the server's hints until a person sets it.",
+  "admin.connectors.classification.serverSuggests":
+    "Its server suggests: {access}, {effects}.",
+  "admin.connectors.classification.setByPerson":
+    "A person set the classification in force: a discovery never overwrites it.",
+  "admin.connectors.classification.fromHints":
+    "The classification in force comes from the server's hints until a person sets it.",
   "admin.connectors.classification.differs": "differs from the suggestion",
-  "admin.connectors.classification.toReadStepUp": "Turning a write into a read opens it to sessions and conversations: it asks you to sign in again.",
+  "admin.connectors.classification.toReadStepUp":
+    "Turning a write into a read opens it to sessions and conversations: it asks you to sign in again.",
   "admin.connectors.condition.badge": "conditional approval",
-  "admin.connectors.condition.asksWhen": "The {level}'s approval condition: a call whose arguments match it asks a person first.",
+  "admin.connectors.timeout.badge": "waits up to {seconds} s",
+  "admin.connectors.timeout.title":
+    "What its plugin server declares one call may take; any other tool is cut at 30 s.",
+  "admin.connectors.condition.asksWhen":
+    "The {level}'s approval condition: a call whose arguments match it asks a person first.",
   "admin.connectors.condition.reads": "It reads: {names}.",
-  "admin.connectors.condition.editOf": "Approval condition of {name} (JSON Schema over its arguments)",
-  "admin.connectors.condition.help": "A call whose arguments satisfy it asks a person. A property the call omits satisfies `properties`: write what is free as {\"not\": …} with `required`, so that a doubt asks a person.",
+  "admin.connectors.condition.editOf":
+    "Approval condition of {name} (JSON Schema over its arguments)",
+  "admin.connectors.condition.help":
+    'A call whose arguments satisfy it asks a person. A property the call omits satisfies `properties`: write what is free as {"not": …} with `required`, so that a doubt asks a person.',
   "admin.connectors.condition.rulesOf": "When a call of {name} asks a person",
   "admin.connectors.condition.argument": "argument",
   "admin.connectors.condition.argumentOf": "Argument of rule {n}",
@@ -1328,10 +1399,12 @@ export const admin = {
   "admin.connectors.condition.test.ends": "ends with",
   "admin.connectors.condition.test.contains": "contains",
   "admin.connectors.condition.test.given": "is given",
-  "admin.connectors.condition.problem.unknown": "This operation has no such argument. It takes: {names}.",
+  "admin.connectors.condition.problem.unknown":
+    "This operation has no such argument. It takes: {names}.",
   "admin.connectors.condition.problem.number": "Write a number.",
   "admin.connectors.condition.clear": "Clear the condition",
-  "admin.connectors.condition.onlyAllowed": "A condition is written on an allowed operation only: under approval or forbidden, every call already waits or is refused.",
+  "admin.connectors.condition.onlyAllowed":
+    "A condition is written on an allowed operation only: under approval or forbidden, every call already waits or is refused.",
   "admin.connectors.condition.level.plugin": "plugin's server",
   "admin.connectors.condition.level.organisation": "organisation",
   "admin.connectors.condition.level.project": "project",
@@ -1339,7 +1412,8 @@ export const admin = {
   "admin.connectors.drift.badge": "definition changed",
   "admin.connectors.drift.title": "Its server changed this tool",
   "admin.connectors.drift.changed": "Changed: {parts}.",
-  "admin.connectors.drift.closed": "It stays closed, and agents read the definition in force, until a person accepts the new one.",
+  "admin.connectors.drift.closed":
+    "It stays closed, and agents read the definition in force, until a person accepts the new one.",
   "admin.connectors.drift.part.inputSchema": "input schema",
   "admin.connectors.drift.part.description": "description",
   "admin.connectors.drift.part.title": "title",
@@ -1348,11 +1422,15 @@ export const admin = {
   "admin.connectors.drift.part.effects": "effects",
   "admin.connectors.drift.inForce": "{part}, in force",
   "admin.connectors.drift.held": "{part}, held",
-  "admin.connectors.drift.classification": "The server's suggestion moves from {before} to {after}.",
-  "admin.connectors.drift.personKeeps": "A person set the classification: it stays.",
-  "admin.connectors.drift.orphaned": "Its argument constraint names what the new schema no longer declares ({names}): change the constraint before accepting.",
+  "admin.connectors.drift.classification":
+    "The server's suggestion moves from {before} to {after}.",
+  "admin.connectors.drift.personKeeps":
+    "A person set the classification: it stays.",
+  "admin.connectors.drift.orphaned":
+    "Its argument constraint names what the new schema no longer declares ({names}): change the constraint before accepting.",
   "admin.connectors.drift.accept": "Accept the new definition",
-  "admin.connectors.drift.acceptKeepsClosed": "Accepting keeps the tool closed: open it afterwards.",
+  "admin.connectors.drift.acceptKeepsClosed":
+    "Accepting keeps the tool closed: open it afterwards.",
   "admin.connectors.auth.none": "None",
   "admin.connectors.auth.token": "Static token",
   "admin.connectors.auth.basic": "Basic (account and token)",
@@ -1405,6 +1483,9 @@ export const admin = {
   "admin.connectors.detail.fromCatalogue": "From the catalogue",
   "admin.connectors.detail.state": "State",
   "admin.connectors.detail.lastCheck": "last checked {date}",
+  "admin.connectors.detail.status.needsPerson": "Needs a person's sign-in",
+  "admin.connectors.detail.status.viaOutpost":
+    "Not tested from here: reached through an outpost",
   "admin.connectors.detail.description": "Description",
   "admin.connectors.detail.descriptionPlaceholder":
     "What it is for, in one sentence",
@@ -1432,16 +1513,21 @@ export const admin = {
   "admin.outpost.personalTitle": "A person's own runner",
   "admin.outpost.personal":
     "Its owner enrols and approves its machines. An administrator cannot enrol, approve or read the calls of one: only pause, revoke or delete it.",
-  "admin.notices.intro": "When something waits for a member, the platform tells them on the first of their channels that can reach them. Choose here the channels your members are offered, in order. Each member may then put them in an order of their own in My account.",
+  "admin.notices.intro":
+    "When something waits for a member, the platform tells them on the first of their channels that can reach them. Choose here the channels your members are offered, in order. Each member may then put them in an order of their own in My account.",
   "admin.notices.webPush": "Web Push (members' devices)",
-  "admin.notices.webPushOn": "Sent by this installation: nothing to set here. Each member turns it on on their own devices.",
-  "admin.notices.webPushOff": "Not sent by this installation: its operator has set no Web Push key.",
+  "admin.notices.webPushOn":
+    "Sent by this installation: nothing to set here. Each member turns it on on their own devices.",
+  "admin.notices.webPushOff":
+    "Not sent by this installation: its operator has set no Web Push key.",
   "admin.notices.state.ready": "Offered",
   "admin.notices.state.missing": "Connector deleted",
   "admin.notices.state.incomplete": "Secret missing",
-  "admin.notices.noneYet": "No channel is offered yet: your members are told only in the console.",
+  "admin.notices.noneYet":
+    "No channel is offered yet: your members are told only in the console.",
   "admin.notices.reaches.email": "to the address the member signs in with",
-  "admin.notices.reaches.account": "to the member alone, at the account they have linked",
+  "admin.notices.reaches.account":
+    "to the member alone, at the account they have linked",
   "admin.notices.withdraw": "Stop offering",
   "admin.notices.add": "Add a channel",
   "admin.notices.offer": "Offer {name}",
@@ -1454,19 +1540,24 @@ export const admin = {
   "admin.notices.settings": "Edit its settings",
   "admin.notices.test": "Send me a test",
   "admin.notices.package": "Download its application",
-  "admin.notices.packageWhy": "{label} writes only to the people it is installed for: publish this application there.",
+  "admin.notices.packageWhy":
+    "{label} writes only to the people it is installed for: publish this application there.",
   "admin.notices.packageFailed": "The application could not be downloaded.",
   "admin.notices.test.sent": "Sent: you should receive it in a moment.",
-  "admin.notices.test.link_account": "You have not linked your own account there yet: do it in My account, Linked accounts, then try again.",
+  "admin.notices.test.link_account":
+    "You have not linked your own account there yet: do it in My account, Linked accounts, then try again.",
   "admin.notices.test.failed": "Not sent: {reason}",
-  "admin.notices.cannotLink": "Your members cannot link their account there yet, so nobody is reached on this channel.",
+  "admin.notices.cannotLink":
+    "Your members cannot link their account there yet, so nobody is reached on this channel.",
   "admin.notices.addSignIn": "Add the sign-in connector",
   "admin.notices.failed": "The change could not be saved.",
   "admin.notices.read": "the notification channels",
   "admin.notices.gesture": "set up notifications through {name}",
   "admin.notices.orgTitle": "The organisation's own events",
-  "admin.notices.orgLead": "An agent's monthly budget and the report on the memory belong to no project: choose who reads them.",
-  "admin.notices.orgNoConnector": "No connector of the organisation can post to a channel or a list of addresses yet. Add one in Connectors.",
+  "admin.notices.orgLead":
+    "An agent's monthly budget and the report on the memory belong to no project: choose who reads them.",
+  "admin.notices.orgNoConnector":
+    "No connector of the organisation can post to a channel or a list of addresses yet. Add one in Connectors.",
   "admin.askSources.title": "MCP servers Ask can use",
   "admin.askSources.intro":
     "Open a server to Ask and every member's discussion is offered every operation the server has, each member as themselves: the service that exposes the server decides what a member may do there, and Ask does what it allows them. A read is called; a write is a proposal the member confirms. The per-operation policy of the connector page no longer filters Ask: to keep an operation from Ask, close the server to Ask or restrict it to groups.",

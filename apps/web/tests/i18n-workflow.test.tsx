@@ -162,7 +162,7 @@ describe("the workflow screens in French (ADR 0241)", () => {
     expect(
       within(table).getByText(translated("workflow.artifacts.producedBy")),
     ).toBeInTheDocument();
-    expect(screen.getByTestId("artifact-row-spec_markdown")).toHaveTextContent(
+    expect(screen.getByTestId("artifact-row-allowed_paths")).toHaveTextContent(
       translated("workflow.artifacts.context"),
     );
     expect(

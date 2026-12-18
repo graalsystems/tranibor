@@ -77,4 +77,6 @@ class BuiltinBackend:
             "chunks": int(chunks),
             "documents": int(documents),
             "mode": await index.search_mode(session),
+            # Vectors of a former embedding model: ranked by words until a reindex (#2854).
+            "to_reindex": await index.to_reindex(session, base.id),
         }

@@ -80,19 +80,21 @@ transitions:
     from: spec_approved
     to: planned
     by: planner
+    inputs: [spec_markdown]
     outputs: [plan_markdown]
     on_fail: { to: spec_approved, max_attempts: 2, escalate_to: needs_human }
   - id: t-implement
     from: planned
     to: implemented
     by: developer
-    inputs: [test_report, human_feedback]
+    inputs: [spec_markdown, plan_markdown, test_report, human_feedback]
     gates: [scope_respected, no_secrets, diff_size_max]
     on_fail: { to: planned, max_attempts: 3, escalate_to: needs_human }
   - id: t-test
     from: implemented
     to: tested
     by: tester
+    inputs: [spec_markdown, plan_markdown]
     outputs: [test_report]
     gates: [evidence_present]
     on_fail: { to: planned, max_attempts: 3, escalate_to: needs_human }
@@ -100,7 +102,7 @@ transitions:
     from: tested
     to: documented
     by: docs_writer
-    inputs: [human_feedback]
+    inputs: [spec_markdown, plan_markdown, human_feedback]
     outputs: [docs_report]
     gates: [scope_respected, no_secrets, docs_updated]
     on_fail: { to: tested, max_attempts: 2, escalate_to: needs_human }
@@ -108,6 +110,7 @@ transitions:
     from: documented
     to: reviewed
     by: reviewer
+    inputs: [spec_markdown, plan_markdown]
     outputs: [review_markdown, verdict]
     gates:
       - { name: outputs_in, params: { values: { verdict: [approve] } } }
@@ -116,6 +119,7 @@ transitions:
     from: reviewed
     to: secured
     by: security_reviewer
+    inputs: [spec_markdown, plan_markdown]
     outputs: [security_review_markdown, verdict]
     gates:
       - { name: outputs_in, params: { values: { verdict: [approve] } } }
@@ -125,7 +129,7 @@ transitions:
     to: implemented
     by: responder
     repairs: changes_requested
-    inputs: [review_markdown, security_review_markdown, human_feedback]
+    inputs: [spec_markdown, plan_markdown, review_markdown, security_review_markdown, human_feedback]
     outputs: [review_markdown]
     gates: [scope_respected, no_secrets]
     on_fail: { to: addressing_review, max_attempts: 2, escalate_to: needs_human }
@@ -133,7 +137,7 @@ transitions:
     from: secured
     to: notes_written
     by: notes_writer
-    inputs: [docs_report]
+    inputs: [spec_markdown, plan_markdown, docs_report]
     outputs: [release_notes_markdown]
     on_fail: { to: secured, max_attempts: 2, escalate_to: needs_human }
   - id: t-open-pr
@@ -163,6 +167,7 @@ transitions:
     from: fixing_ci
     to: awaiting_pr_approval
     by: ci_fixer
+    inputs: [spec_markdown, plan_markdown]
     repairs: ci_failed
     gates: [scope_respected, no_secrets]
     on_fail: { to: fixing_ci, max_attempts: 2, escalate_to: needs_human }
@@ -191,6 +196,7 @@ transitions:
     from: live
     to: verified
     by: prod_verifier
+    inputs: [spec_markdown, plan_markdown]
     outputs: [verdict]
     gates:
       - { name: outputs_in, params: { values: { verdict: [approve] } } }

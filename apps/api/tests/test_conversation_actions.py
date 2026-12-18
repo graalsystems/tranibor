@@ -813,3 +813,78 @@ async def test_a_governed_proposal_after_a_restricted_read_is_marked_for_the_con
         assert action is not None and (action.justification or "").endswith(MARKED_SUMMARY), (
             "the approver, who never sees the conversation card, is told too"
         )
+
+
+async def _set_action(action_id: str, **fields: Any) -> None:
+    from tranibor_api.db.models import ConversationAction
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        row = await session.get(ConversationAction, action_id)
+        assert row is not None
+        for name, value in fields.items():
+            setattr(row, name, value)
+
+
+async def test_a_confirmation_in_flight_or_in_doubt_is_not_sent_again_unless_nothing_reached_the_source(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+    source: Any,  # noqa: F811
+    idp: FakeIdentityProvider,  # noqa: F811
+) -> None:
+    """A bound need's write committed `confirmed` before its call and was sent again by a double click or a
+    retry after an answer in doubt (#2986): it is now held as a source's write is (S63-121)."""
+    ids = await _ready(client)
+    conversation, action_id = await _propose(client, admin, upstream, ids)
+    confirm = f"{ME}/{conversation}/actions/{action_id}/confirm"
+
+    for result in (None, {"status_code": 502, "body": {"error": "bad gateway"}}):
+        await _set_action(action_id, status="confirmed", result=result)
+        refused = await client.post(confirm)
+        assert refused.status_code == 409 and refused.json()["code"] == "action_confirmed", refused.text
+        assert _writes(source) == []
+
+    await _set_action(
+        action_id, status="confirmed", result={"status_code": 200, "body": {"type": "network_policy"}}
+    )
+    sent = await client.post(confirm)
+    assert sent.status_code == 200 and sent.json()["status"] == "executed", sent.text
+    assert len(_writes(source)) == 1
+
+
+async def test_an_exports_data_write_of_a_bound_need_is_refused_after_a_restricted_read(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+    source: Any,  # noqa: F811
+    idp: FakeIdentityProvider,  # noqa: F811
+) -> None:
+    """ADR 0253 §1 held a source's `exports_data` write only (#2986): a bound need's is refused too, at the
+    proposal, and no card is filed."""
+    from tranibor_api.db.models import ConnectorOperation
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.conversation_actions import EXPORT_REFUSED
+
+    from .kits.conversations import taint
+
+    ids = await _ready(client)
+    async with session_scope(orgs="*") as session:
+        operation = (
+            await session.execute(
+                select(ConnectorOperation).where(ConnectorOperation.name == "commander_poste")
+            )
+        ).scalar_one()
+        operation.effects = ["exports_data"]
+    await _agent(client, mcp_servers=NEEDS)
+    upstream.model.call(WRITE, ARGUMENTS).say("I could not propose it.")
+    conversation = await _open("northwind", admin, installation_id=ids["installation"])
+    await taint(conversation)
+    assert (await _say(client, conversation, "Order two laptops.")).status_code == 200
+    (_, last) = upstream.model.requests[-1]
+    told = [m["content"] for m in last["messages"] if m["role"] == "tool"]
+    assert told == [EXPORT_REFUSED], told
+    assert (await client.get(f"{ME}/{conversation}/actions")).json()["items"] == []
+    assert _writes(source) == []

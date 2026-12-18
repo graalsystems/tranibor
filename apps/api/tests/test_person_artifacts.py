@@ -35,7 +35,7 @@ PLAN_2 = "# Launch plan\n\nShip on the second Tuesday of March.\n"
 DECK_2 = b"PK\x03\x04" + b"more slides" * 50
 PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 DEV = "dev@northwind.dev"
-SANDBOX = "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'"
+SANDBOX = "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; frame-ancestors 'none'"
 
 
 @pytest.fixture

@@ -447,15 +447,15 @@ async def journey(id: str, session: Db, principal: Me) -> WorkItemJourney:
 
 
 async def _complete_the_task(
-    session: Any, project: Project, item: WorkItem, human_request: HumanRequest, body: DecisionRequest
+    session: Any, project: Project, item: WorkItem, payload: dict[str, Any], body: DecisionRequest
 ) -> tuple[dict[str, Any], str | None]:
     """A task done (S20-06): its values validated by ITS form — nothing that is not in it —,
     the attestation when it asks for one, then the values poured into the ticket's fields,
     validated in turn by the pinned workflow. The decision keeps them, with the attested sentence exactly
-    as it was shown: that is the proof."""
+    as it was shown: that is the proof. `payload` is the request's, or the choice the decision names (ADR
+    0320): its own form and attestation."""
     import jsonschema
 
-    payload = dict(human_request.payload or {})
     form = dict(payload.get("form") or {})
     outside = sorted(set(body.values) - set(form.get("properties") or {}))
     if outside:
@@ -526,6 +526,10 @@ async def post_decision(
             **({"user": assignee.user} if assignee.user else {}),
             **({"reassigned": True} if assignee.reassigned else {}),
         )
+    # The transition the decision takes (ADR 0320): a policy on a transition judges the one taken.
+    # A send-back or an answer names no transition: it follows the request's own (ADR 0320).
+    offered = _offered(request_row, body.transition_id if body.kind in {"approve", "complete"} else None)
+    taken = offered.get("transition_id") or request_row.transition_id
     await check_gesture(
         session,
         GestureRequest(
@@ -535,7 +539,7 @@ async def post_decision(
             {
                 "project": project.slug,
                 "work_item": item.tracker_key,
-                "transition_id": request_row.transition_id,
+                "transition_id": taken,
                 "request_kind": request_row.kind,
                 "request_payload": request_row.payload,
                 "decision": body.kind,
@@ -544,7 +548,8 @@ async def post_decision(
     )
 
     replays = _replays_with(workflow, item, request_row, body)
-    is_task = request_row.kind == HumanRequestKind.TASK.value
+    # A choice says what it is (ADR 0320): a task's choice is completed, an approval's approved.
+    is_task = (offered.get("kind") or request_row.kind) == HumanRequestKind.TASK.value
     is_capability = request_row.kind == HumanRequestKind.CAPABILITY.value
     if is_capability and body.kind not in {"approve", "reject"}:
         raise unprocessable("a capability request is approved or rejected (`approve`, `reject`)")
@@ -553,7 +558,7 @@ async def post_decision(
     if is_task and body.kind not in {"complete", "reject"}:
         raise unprocessable("a task is completed (`complete`, with its values) or sent back (`reject`)")
     values, attested_sentence = (
-        await _complete_the_task(session, project, item, request_row, body)
+        await _complete_the_task(session, project, item, offered, body)
         if body.kind == "complete"
         else ({}, None)
     )
@@ -567,6 +572,8 @@ async def post_decision(
     }
     decision = HumanDecision(
         request_id=request_row.id,
+        # Named only when the person took another transition than the request's own (ADR 0320).
+        transition_id=taken if taken != request_row.transition_id else None,
         kind=_decided_kind(request_row, is_task, kind_map[body.kind]),
         approved=body.kind in {"approve", "scope_change", "complete"} if body.kind != "reject" else False,
         answer=body.answer,
@@ -584,7 +591,7 @@ async def post_decision(
         decision.granted_paths = await grant_approved_scope_change(session, project, item, request_row)
     if decision.approved:
         # What they approve, before anything else is written: the step publishes these versions (S95-12).
-        decision.outputs = await approved_versions(session, item, request_row.transition_id)
+        decision.outputs = await approved_versions(session, item, taken)
     request_row.decided_at = utcnow()
     request_row.decided_by = principal.email
     # The interpreter receives the decision as the contract writes it; the row keeps the mark beside it.
@@ -618,6 +625,7 @@ async def post_decision(
         kind=body.kind,
         by=principal.email,
         **({"fields": sorted(values), "attestation": attested_sentence} if is_task else {}),
+        **({"transition_id": decision.transition_id} if decision.transition_id else {}),
         **imported,
     )
     # Whether the person decided what their client drafted (ADR 0163 point 7): how often a draft is taken.
@@ -641,6 +649,21 @@ async def post_decision(
         **decided_alone(met_alone),
     )
     return human_request_dto(request_row)
+
+
+def _offered(request_row: HumanRequest, transition_id: str | None) -> dict[str, Any]:
+    """What the decision answers: the choice it names among those the request offers (ADR 0320, #2110), with
+    its own form and attestation; the request's own payload when it names none, or names the request's own
+    transition on a request that offers no choice. 422 for a transition the request does not offer."""
+    payload = dict(request_row.payload or {})
+    choices = [dict(c) for c in payload.get("choices") or [] if isinstance(c, dict)]
+    if not transition_id or (not choices and transition_id == request_row.transition_id):
+        return payload
+    chosen = next((c for c in choices if c.get("transition_id") == transition_id), None)
+    if chosen is None:
+        offered = ", ".join(str(c.get("transition_id")) for c in choices) or str(request_row.transition_id)
+        raise unprocessable(f"this request does not offer `{transition_id}`: {offered}")
+    return chosen
 
 
 async def _request_to_decide(

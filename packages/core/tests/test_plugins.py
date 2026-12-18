@@ -148,6 +148,19 @@ def test_a_write_operation_without_access_is_refused(plugin: Path) -> None:
     assert "'access' is a required property" in _problems(plugin)
 
 
+@pytest.mark.parametrize("seconds", [120, 300])
+def test_an_operation_may_declare_it_waits_up_to_300_seconds(plugin: Path, seconds: int) -> None:
+    """#2501: an operation may declare it waits longer than the platform's 30 s."""
+    _edit(plugin / "servers" / "hello.yaml", lambda d: d["operations"][0].update(timeout_s=seconds))
+    assert load_directory(plugin).servers["hello"]["operations"][0]["timeout_s"] == seconds
+
+
+@pytest.mark.parametrize("seconds", [301, 0, 1.5])
+def test_an_operations_timeout_out_of_bounds_is_refused(plugin: Path, seconds: float) -> None:
+    _edit(plugin / "servers" / "hello.yaml", lambda d: d["operations"][0].update(timeout_s=seconds))
+    assert "timeout_s" in _problems(plugin)
+
+
 def test_a_compensation_names_an_operation_of_the_server(plugin: Path) -> None:
     _edit(
         plugin / "servers" / "hello.yaml",

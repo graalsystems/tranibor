@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 from tranibor_adapters.fakes.notify import FakeNotifier
@@ -320,7 +321,7 @@ async def test_the_other_channels_send_each_artifact_once(
     assert [(channel, message.title) for channel, message in notifier.sent] == [
         ("mine@northwind.dev", "morning_brief: brief")
     ]
-    assert notifier.sent[0][1].body == "Hello"
+    assert "Hello" not in notifier.sent[0][1].body, "the fixture's assistant processes personal data (#1738)"
     assert len(received) == 1, "the webhook got the artifact once"
     request = received[0]
     body = request.content
@@ -336,6 +337,128 @@ async def test_the_other_channels_send_each_artifact_once(
     assert sent["artifact"]["name"] == "brief" and sent["artifact"]["content"] == "Hello"
     assert sent["task"] == "morning_brief" and sent["subscriber"] == "mine@northwind.dev"
     assert request.headers["idempotency-key"] == sent["artifact"]["id"]
+
+
+@pytest.mark.parametrize("personal_data", [True, False])
+async def test_an_email_of_a_personal_data_assistant_links_to_the_inbox_and_never_carries_the_artifact(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    offline: Path,  # noqa: F811
+    markets: Any,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    personal_data: bool,
+) -> None:
+    """The body was the artifact's text, possibly about a third person, in a mailbox out of the platform's
+    retention and erasure (#1738): an assistant that declares `audience.personal_data` sends a notice and
+    the link to the inbox; one that does not still sends the text."""
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import assistants
+    from tranibor_api.services.task_delivery import deliver_pending, set_notifier_factory
+
+    await _ready(client)
+    mine = await _subscriber(client, app, "mine@northwind.dev")
+    run = (await mine.post(f"{TASKS}/morning_brief/run")).json()
+    await _produce(run["work_item_id"], brief="Dana Smith asked about her medical leave.")
+    declared = assistants.manifest
+
+    async def manifest(session: Any, row: Any) -> dict[str, Any] | None:
+        document = await declared(session, row)
+        assert document is not None and document["audience"]["personal_data"] is True
+        return {**document, "audience": {**document["audience"], "personal_data": personal_data}}
+
+    monkeypatch.setattr(assistants, "manifest", manifest)
+    notifier = FakeNotifier()
+    set_notifier_factory(lambda row, channel: notifier if channel == "email" else None)
+    try:
+        async with session_scope(orgs="*") as session:
+            await deliver_pending(session)
+    finally:
+        set_notifier_factory(None)
+
+    ((_, message),) = notifier.sent
+    if not personal_data:
+        assert message.body == "Dana Smith asked about her medical leave."
+        return
+    assert "Dana" not in message.body and "medical" not in message.body
+    assert "`brief` of the task `morning_brief` is ready" in message.body and "/inbox" in message.body
+
+
+@pytest.mark.parametrize("ended", [None, "cancelled"])
+async def test_a_run_that_did_not_end_in_success_delivers_nothing(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    offline: Path,  # noqa: F811
+    markets: Any,  # noqa: F811
+    ended: str | None,
+) -> None:
+    """Every artifact was sent as soon as it existed, whatever the run's end (#1739): a run its workflow
+    routed to a `cancelled` end, or one still running, sends nothing; a cancelled one says why."""
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.task_delivery import deliver_pending, set_notifier_factory
+
+    await _ready(client)
+    mine = await _subscriber(client, app, "mine@northwind.dev")
+    run = (await mine.post(f"{TASKS}/morning_brief/run")).json()
+    await _produce(run["work_item_id"], ended=ended, brief="No brief: skipped.")
+    notifier = FakeNotifier()
+    set_notifier_factory(lambda row, channel: notifier if channel == "email" else None)
+    try:
+        async with session_scope(orgs="*") as session:
+            assert await deliver_pending(session) == 0
+    finally:
+        set_notifier_factory(None)
+    assert notifier.sent == []
+    ((item, _),) = await _runs()
+    ledger = (item.documents or {}).get("task_delivery") or {}
+    assert ledger == ({} if ended is None else {"brief@1": {"not_delivered": "cancelled"}})
+
+
+async def test_a_task_that_names_its_outputs_delivers_those_only(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    offline: Path,  # noqa: F811
+    markets: Any,  # noqa: F811
+) -> None:
+    """#1739: `deliver_outputs: [brief]` keeps the outputs the workflow routes on (`outcome`, `sources_read`)
+    the run's own: neither a channel nor the inbox receives them; the brief reaches both."""
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.task_delivery import deliver_pending, set_notifier_factory
+
+    plugin = offline / "investment-assistant" / "0.1.0"
+    manifest = plugin / "assistants" / "investment-assistant.yaml"
+    manifest.write_text(
+        manifest.read_text(encoding="utf-8").replace(
+            "    deliver: [inbox, email, webhook, teams]\n",
+            "    deliver: [inbox, email, webhook, teams]\n    deliver_outputs: [brief]\n",
+            1,
+        ),
+        encoding="utf-8",
+    )
+    workflow = plugin / "workflows" / "morning-brief.yaml"
+    workflow.write_text(
+        workflow.read_text(encoding="utf-8").replace(
+            "by: me}", "by: me, outputs: [brief, outcome, sources_read]}"
+        ),
+        encoding="utf-8",
+    )
+    await _ready(client)
+    mine = await _subscriber(client, app, "mine@northwind.dev")
+    run = (await mine.post(f"{TASKS}/morning_brief/run")).json()
+    await _produce(run["work_item_id"], brief="# Your morning brief", outcome="brief", sources_read=4)
+    notifier = FakeNotifier()
+    set_notifier_factory(lambda row, channel: notifier if channel == "email" else None)
+    try:
+        async with session_scope(orgs="*") as session:
+            assert await deliver_pending(session) == 1
+    finally:
+        set_notifier_factory(None)
+    assert len(notifier.sent) == 1 and "`brief`" in notifier.sent[0][1].body
+    ((item, _),) = await _runs()
+    assert set(item.documents["task_delivery"]) == {"brief@1"}, "the routing outputs are never sent"
+    assert [entry["name"] for entry in (await mine.get(f"{ME}/inbox")).json()["items"]] == ["brief"]
 
 
 async def test_a_channel_nobody_configured_is_recorded_not_silent(

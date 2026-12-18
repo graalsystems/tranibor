@@ -1551,6 +1551,8 @@ async def _get_pending_decision(ctx: Context, arguments: dict[str, Any]) -> tupl
             "instructions": payload.get("instructions"),
             "form": payload.get("form"),
             "attest": payload.get("attest"),
+            # Every transition the person may take, each with its own form (ADR 0320); empty when one only.
+            "choices": list(payload.get("choices") or []),
             "assignee": assignee.as_dict() if assignee else None,
             "requested_at": own.request.requested_at.isoformat(),
             "due_at": own.request.due_at.isoformat() if own.request.due_at else None,

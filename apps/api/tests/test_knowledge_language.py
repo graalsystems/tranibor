@@ -104,8 +104,24 @@ def test_a_word_is_kept_as_written_next_to_its_normal_form_and_simple_changes_no
     french = tokens("Factures", "french")
     assert "factures" in french and "factur" in french, "verbatim stays findable"
     assert tokens("ZX-4412", "french") == ["zx", "4412"]
-    assert query_terms("Élaboration d'une facture") == ["d", "facture", "une", "élaboration"]  # lang: fr-ok
+    assert query_terms("Élaboration d'une facture") == [  # lang: fr-ok
+        "d", "elaboration", "facture", "une", "élaboration",  # lang: fr-ok
+    ], "a word as written AND folded: `search_tsv_lang` holds both forms of the text (#3084)"  # fmt: skip
     assert "_" not in "".join(query_terms("a_b c-d"))
+
+
+def test_the_migration_folds_the_stored_text_as_the_search_does() -> None:
+    """The revision that rebuilt `search_tsv` froze `FOLDED_SQL`: the generated column and the rows
+    `fill_language` writes fold one way (#3084)."""
+    import importlib
+
+    from tranibor_api.knowledge.language import FOLDED_SQL
+
+    migration = importlib.import_module(
+        "tranibor_api.migrations.versions.20261217_1000_knowledge_search_folds_accents"
+    )
+    assert migration.FOLDED == FOLDED_SQL
+    assert ":" not in FOLDED_SQL, "a colon in a `text()` statement would be read as a bound parameter"
 
 
 def test_bm25_reads_each_document_in_the_language_of_its_base() -> None:
@@ -443,3 +459,38 @@ async def test_the_gin_index_of_the_stemmed_text_exists_and_the_planner_can_use_
         await connection.close()
     assert definition is not None and "USING gin (search_tsv_lang)" in definition, definition
     assert "Bitmap Index Scan on ix_knowledge_chunks_search_tsv_lang" in plan, plan
+
+
+#: A document whose words carry accents and an identifier with a hyphen (#3084).
+ARCHIVED = (
+    "# Registre\n\nLes éléments du dossier ZX-4412 sont archivés chaque année.\n"  # lang: fr-ok
+).encode()
+
+
+async def _accented_base(client: AsyncClient, slug: str, **fields: Any) -> None:
+    from tranibor_api.knowledge.conversion import conversions
+
+    created = await client.post(BASE, json={"slug": slug, "name": slug, "serving_mode": "index", **fields})
+    assert created.status_code == 201, created.text
+    sent = await client.post(f"{BASE}/{slug}/documents", files={"file": ("registre.md", ARCHIVED)})
+    assert sent.status_code == 202, sent.text
+    await conversions.drain()
+
+
+@on_a_postgres
+async def test_an_accented_word_is_found_by_both_spellings_as_on_sqlite(
+    client: AsyncClient, admin: str
+) -> None:
+    """#3084: the query was folded (`words`) and the stored text was not. A `simple` base found an accented
+    word by neither spelling, a French base by the accented one only, and `4412` did not find `ZX-4412`."""
+    await _accented_base(client, "simple-base")
+    await _accented_base(client, "french-base", language="french")
+    for slug in ("simple-base", "french-base"):
+        for query in ("éléments", "elements", "archivés", "archives", "annee", "année"):  # lang: fr-ok
+            assert await _lexical(slug, query), f"`{query}` finds the text through `{slug}`"
+        assert await _lexical(slug, "4412"), f"the number alone finds `ZX-4412` through `{slug}`"
+        assert await _lexical(slug, "ZX-4412"), f"and the identifier as written, through `{slug}`"
+        assert await _lexical(slug, "banque") == [], "an unrelated word is still not found"
+    assert await _lexical("french-base", "élément"), "the singular, accented, through French"  # lang: fr-ok
+    assert await _lexical("french-base", "element"), "and without its accents"
+    assert await _lexical("simple-base", "element") == [], "a simple base does not stem"

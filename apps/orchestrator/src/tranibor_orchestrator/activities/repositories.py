@@ -13,7 +13,14 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from temporalio.exceptions import ApplicationError
-from tranibor_contracts.delivery import Repository, ScopeMember, StageDelivery, stage_section
+from tranibor_contracts.delivery import (
+    Commands,
+    Repository,
+    ScopeMember,
+    StageDelivery,
+    commands_of_repository,
+    stage_section,
+)
 from tranibor_core.domain import REPOSITORY_FIELD
 from tranibor_core.repositories import RepositoryRefusedError, Target, fixing_scope, scope, target
 
@@ -111,7 +118,10 @@ def stage_delivery(
     into the directory of its name, on its own work branch, with its access; `repo` stays the lead, and the
     commands the lead's, which the runner runs in each `write` member (ADR 0275 §3). `base_branch` (an eval
     cell's) is the lead's alone: a cell measures one repository. Nothing for a project without
-    software."""
+    software.
+
+    Each member also carries its own commands when its repository declares some (`test_command`, ...; ADR
+    0275 §3, #2915): the runner reads each of them first in the member's directory, then the stage's."""
     lead = members[0] if members else None
     repo = _cloned(config, key, lead, base_branch) if clones and lead is not None else None
     section = stage_section(repo, lead.repo if lead is not None else config.delivery_section.repo)
@@ -125,11 +135,18 @@ def stage_delivery(
                 name=m.name,
                 access=m.access,
                 path=m.name,
+                commands=_declared_commands(m),
             )
             for m in members
         ],
         commands=section.commands,
     )
+
+
+def _declared_commands(member: Target) -> Commands | None:
+    """The commands a member's repository declares, `None` when it declares none (left out of the input)."""
+    commands = commands_of_repository(member.repo)
+    return commands if commands.model_dump(exclude_none=True) else None
 
 
 def fix(bundle: Any, item: Any, found: Target, declared: Iterable[str] = ()) -> None:

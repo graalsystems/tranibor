@@ -15,6 +15,7 @@ import hmac
 import json
 import time
 from collections.abc import AsyncIterator
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -23,7 +24,18 @@ from sqlalchemy import select
 from tranibor_api.services.chat_intake import DEADLINE_S as SHIPPED_DEADLINE_S
 
 from .conftest import login
-from .kits.chat_door import BOT, INSTANCE, ORG, TEAM, _by, _link, _member, _rows  # noqa: F401
+from .kits.chat_door import (  # noqa: F401
+    BOT,
+    INSTANCE,
+    ORG,
+    TEAM,
+    IntakeClock,
+    _by,
+    _link,
+    _member,
+    _rows,
+    pin_the_intake_clock,
+)
 
 DOOR = "/api/v1/webhooks/chat/northwind/slack-main"
 SECRET = "8f742231b10e8888abcd99yyyzzz85a5"  # Slack's documentation example, not a credential
@@ -62,13 +74,10 @@ def message(event_id: str, text: str, *, author: str = "U0AUTHOR", team: str = T
 
 
 @pytest.fixture(autouse=True)
-def _the_minute_does_not_turn_mid_test(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The journal collapses repeats within a minute: pin the intake's clock to the middle of one, so a test
-    that runs across a minute boundary does not see two rows where it expects one."""
-    from tranibor_api.services import chat_intake
-    from tranibor_core import utcnow
-
-    monkeypatch.setattr(chat_intake, "utcnow", lambda: utcnow().replace(second=30, microsecond=0))
+def intake_clock(monkeypatch: pytest.MonkeyPatch) -> IntakeClock:
+    """The journal collapses repeats within a minute: the intake's clock stands still in the middle of one, so
+    a test whose requests cross a minute boundary does not see two rows where it expects one (#3210)."""
+    return pin_the_intake_clock(monkeypatch)
 
 
 @pytest.fixture
@@ -286,6 +295,19 @@ async def test_a_refused_delivery_does_not_grow_the_journal_without_bound(
     for _ in range(5):
         assert (await door.post(DOOR, content=body, headers=sign(body, secret="x"))).status_code == 401
     assert len(await _rows()) == 1
+
+
+async def test_refusals_in_two_different_minutes_write_two_rows(
+    door: AsyncClient, ready: dict[str, str], intake_clock: IntakeClock
+) -> None:
+    body = message("Ev013", "<@U0ANN>")
+    assert (await door.post(DOOR, content=body, headers=sign(body, secret="x"))).status_code == 401
+    intake_clock.advance(timedelta(seconds=40))  # 30 s into one minute, then 10 s into the next
+    for _ in range(2):
+        assert (await door.post(DOOR, content=body, headers=sign(body, secret="x"))).status_code == 401
+    rows = await _rows()
+    assert [(r.outcome, r.reason) for r in rows] == [("refused", "bad_signature")] * 2, "one row a minute"
+    assert rows[1].received_at - rows[0].received_at == timedelta(seconds=40)
 
 
 async def test_a_url_verification_is_answered_only_once_it_is_signed(

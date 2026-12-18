@@ -180,11 +180,12 @@ async def a_conversation_on_the_runner(
 ) -> tuple[Any, str]:
     """A machine of the signed-in person, approved, and a conversation of theirs placed on it."""
     from api_kits import outpost_runs as runs_kit
-    from api_kits.conversations import _open, _record
+    from api_kits.conversations import _open, _record, seeded_personal_space
     from tranibor_api.config import get_settings
 
     await an_assistant(client)
     daemon = await runs_kit.runner_daemon(client)
+    await seeded_personal_space(ADMIN)
     was = get_settings().env
     monkeypatch.setattr(get_settings(), "env", "personal")
     conversation = await _open("northwind", ADMIN)

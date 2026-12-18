@@ -4,12 +4,33 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime, tzinfo
 from typing import Any
 
 import pytest
 from tranibor_testkit.orchestrator import Fixture, project_notices
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("train_policy")]
+
+#: When the train's window check believes it is: a Sunday night, when the fixture's prod cron
+#: (`0 10,14,17 * * 1-4`, the `solo` preset's) is never due.
+NOT_DUE = datetime(2026, 11, 8, 3, 30, tzinfo=UTC)
+
+
+@pytest.fixture(autouse=True)
+def _the_cron_is_never_due(monkeypatch: pytest.MonkeyPatch) -> datetime:
+    """The window check read the wall clock, and the prod cron is due for a whole minute three times a day:
+    a run in that minute saw a refused batch leave again on the schedule before the test could see it back
+    in `collecting` (#873). These tests send each departure themselves; the check reads `NOT_DUE`."""
+    from tranibor_software_delivery.train import activities
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz: tzinfo | None = None) -> datetime:  # type: ignore[override]
+            return NOT_DUE if tz is not None else NOT_DUE.replace(tzinfo=None)
+
+    monkeypatch.setattr(activities, "datetime", Frozen)
+    return NOT_DUE
 
 
 async def start_train(env: Any, setup: Fixture, env_name: str = "prod", queue: str = "test") -> Any:
@@ -131,6 +152,10 @@ async def test_rejected_approval_returns_batch(
             assert status["pending_items"] == ["northwind/billing-api#5"], (
                 "the batch leaves again on the next turn"
             )
+            # The next turn, not at once: nothing is due and nobody asked, so the batch waits (a due cron
+            # would have sent it again, and the state above would have lasted a moment).
+            await asyncio.sleep(1)
+            assert await handle.query("status_query") == status
             await handle.signal("abort", {"by": "test"})
             await handle.result()
 

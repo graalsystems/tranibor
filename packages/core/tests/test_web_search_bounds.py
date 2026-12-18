@@ -119,3 +119,33 @@ def test_the_default_policy_widens_nothing_even_under_deny() -> None:
 def test_the_regulated_preset_keeps_nothing() -> None:
     regulated = load_preset("regulated").web_search
     assert regulated.max_query_retention_days == 0 and regulated.allow_query_reuse is False
+
+
+# ── a search provider the catalogue installs (finding #787, ADR 0324) ──
+
+
+def test_a_catalogue_provider_is_judged_by_the_ceilings_bounds_only() -> None:
+    from tranibor_core.web_search import ceiling_shortfalls
+
+    assert ceiling_shortfalls(DataHandling(), None) == [], "no `web_search` section: nothing to bound"
+    unknown = DataHandling()
+    assert ceiling_shortfalls(unknown, _bound(allow_query_reuse=True)) == [], "no bound reads an unknown"
+    reasons = ceiling_shortfalls(unknown, _bound())
+    assert reasons == ["the backend does not say whether it reuses queries, and reuse is not allowed"]
+    capped = ceiling_shortfalls(unknown, _bound(max_query_retention_days=0, regions=["eu"]))
+    assert len(capped) == 3, capped
+    assert (
+        ceiling_shortfalls(
+            DataHandling(query_retention_days=0, query_reuse=False, region="eu"),
+            _bound(max_query_retention_days=0, regions=["eu"]),
+        )
+        == []
+    )
+    assert ceiling_shortfalls(KNOWN, _bound(max_query_retention_days=7)) == [
+        "the backend keeps queries 30 days (cap: 7 days)"
+    ]
+    # `mode` and `backends` are about the built-in tool's adapters: no bound of an entry.
+    assert (
+        ceiling_shortfalls(DataHandling(query_reuse=False), CeilingWebSearch(mode="deny", backends=["brave"]))
+        == []
+    )

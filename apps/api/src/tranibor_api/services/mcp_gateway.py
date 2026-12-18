@@ -9,7 +9,10 @@ assertion key lost) is a typed `GatewayRefusal`, never a call without it.
 
 The endpoint is the one address an administrator types that the platform then calls from its own
 network, so `check_endpoint` is an SSRF guard: https only, no credentials in the URL, and no address that
-points inside the cluster unless the operator lists that host (`mcp_gateway_internal_hosts`).
+points inside the cluster unless the operator lists that host (`mcp_gateway_internal_hosts`). That check
+reads the name; the calls themselves judge the address it resolves to, at each request, and connect to the
+address they judged (`tranibor_adapters.http.pinned`), so a public name whose record points inside, or
+changes after the check, is refused too (finding #1150).
 """
 
 from __future__ import annotations
@@ -25,11 +28,13 @@ import httpx
 import tranibor_adapters
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters import build, fakes_enabled
+from tranibor_adapters.http.pinned import PinnedPublicTransport, Resolver
 from tranibor_adapters.mcp import ClientCredentials, TokenCache
 from tranibor_adapters.outpost import OutpostRefusal
 from tranibor_core.redaction import remember_secret
 from tranibor_core.secrets import SecretNotFound
 
+from ..config import get_settings
 from ..db.models import Organization, OrgConnector
 from ..errors import ApiError, conflict, unprocessable
 from ..schemas.mcp_gateway import McpGateway, McpGatewayAuth, McpGatewayPut, McpGatewayState
@@ -62,6 +67,7 @@ Provider = Callable[[bool], Awaitable[dict[str, str]]]
 #: The gateway's OAuth tokens, by organisation (ADR 0105).
 _TOKENS = TokenCache(label="the MCP gateway's token endpoint")
 _token_transport: httpx.AsyncBaseTransport | None = None
+_resolver: Resolver | None = None
 
 
 class GatewayNotConfigured(GatewayRefusal):
@@ -307,13 +313,31 @@ def set_token_transport(transport: httpx.AsyncBaseTransport | None) -> None:
     _token_transport = transport
 
 
-def _transport() -> httpx.AsyncBaseTransport | None:
+def set_resolver(resolver: Resolver | None) -> None:
+    """Tests: what the gateway's hosts resolve to. `None`: the system's resolver."""
+    global _resolver  # noqa: PLW0603 - a test seam, like the platform's other fakes
+    _resolver = resolver
+
+
+def pinned_transport(
+    url: str, inner: httpx.AsyncBaseTransport | None = None
+) -> httpx.AsyncBaseTransport | None:
+    """The transport a call to `url` goes through: one that refuses an address inside and connects to the
+    address it checked, unless the operator lists the host (`mcp_gateway_internal_hosts`), which is then
+    reached as named. `inner` is what carries the request (`None`: the network)."""
+    host = (urlsplit(url.replace(SERVER_PLACEHOLDER, "server")).hostname or "").lower().rstrip(".")
+    if _listed(host, get_settings().mcp_gateway_internal_hosts):
+        return inner
+    return PinnedPublicTransport(inner, resolver=_resolver)
+
+
+def _transport(token_url: str) -> httpx.AsyncBaseTransport | None:
     if _token_transport is not None:
         return _token_transport
     if fakes_enabled():
         transport: httpx.AsyncBaseTransport = tranibor_adapters.fake_mcp_gateway().transport()
         return transport
-    return None
+    return pinned_transport(token_url)
 
 
 async def _oauth_token(org_id: str, setting: GatewaySetting, client_secret: str, refresh: bool) -> str:
@@ -331,7 +355,11 @@ async def _oauth_token(org_id: str, setting: GatewaySetting, client_secret: str,
         resource=auth.resource or f"{parts.scheme}://{parts.netloc}",
     )
     return await _TOKENS.token(
-        credentials, refresh=refresh, transport=_transport(), timeout_s=setting.timeout_s, partition=org_id
+        credentials,
+        refresh=refresh,
+        transport=_transport(auth.token_url or ""),
+        timeout_s=setting.timeout_s,
+        partition=org_id,
     )
 
 
@@ -397,6 +425,7 @@ async def client_config(
         else {},
         "headers_provider": provider,
         "timeout_s": setting.timeout_s,
+        "transport": pinned_transport(setting.endpoint),
     }
 
 
@@ -622,9 +651,11 @@ __all__ = [
     "egress_targets",
     "gateway_host",
     "hosts_in_use",
+    "pinned_transport",
     "route_of",
     "route_problem",
     "server_url",
+    "set_resolver",
     "set_token_transport",
     "state_of",
     "stored",

@@ -11,12 +11,89 @@ import { missingFields, SchemaForm, type JsonSchema } from "./schema-form";
 import { cn } from "@/lib/cn";
 import { Badge, Button, ErrorNote, Input, Textarea } from "./ui";
 
-export function DecisionBar({
+/**
+ * One transition a person may take out of the waiting state (#2110, ADR 0320), as the request offers it: a
+ * task's own form and attestation, or an approval's summary.
+ */
+type Choice = {
+  transition_id: string;
+  kind: string;
+  title?: string | null;
+  summary?: string | null;
+  instructions?: string | null;
+  form?: unknown;
+  attest?: string | null;
+  gives_up?: boolean;
+};
+
+function choicesOf(payload: Record<string, unknown> | undefined): Choice[] {
+  const listed = payload?.choices;
+  if (!Array.isArray(listed)) return [];
+  return listed.filter(
+    (choice): choice is Choice =>
+      typeof choice === "object" &&
+      choice !== null &&
+      typeof (choice as Choice).transition_id === "string",
+  );
+}
+
+/**
+ * The decision bar of a request. A waiting state with several human transitions offers them all (ADR 0320):
+ * the person picks one, and the bar shows that transition's own form, or its approval, and names it in the
+ * decision.
+ */
+export function DecisionBar(props: Parameters<typeof OneDecision>[0]) {
+  const { t } = useMessages();
+  const choices = choicesOf(props.request?.payload);
+  const [picked, setPicked] = useState(0);
+  const name = useId();
+  const choice =
+    choices.length > 1
+      ? choices[Math.min(picked, choices.length - 1)]
+      : undefined;
+  if (choice === undefined) return <OneDecision {...props} />;
+  return (
+    <div className="space-y-3">
+      <fieldset className="space-y-1" data-testid="decision-choices">
+        <legend className="text-xs text-ink-muted">
+          {t("decision.choose")}
+        </legend>
+        {choices.map((option, index) => (
+          <label
+            key={option.transition_id}
+            className="flex items-center gap-2 text-sm"
+          >
+            <input
+              type="radio"
+              name={name}
+              checked={index === picked}
+              onChange={() => setPicked(index)}
+            />
+            <span>
+              {option.title || option.summary || option.transition_id}
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <OneDecision
+        key={choice.transition_id}
+        {...props}
+        kind={choice.kind === "task" ? "task" : "approval"}
+        // The choice carries what its transition asks: a task's form and attestation, an approval's summary.
+        request={{ ...props.request, payload: { ...choice } }}
+        transitionId={choice.transition_id}
+      />
+    </div>
+  );
+}
+
+function OneDecision({
   itemId,
   kind = "approval",
   request,
   taken,
   onDone,
+  transitionId,
 }: {
   itemId: string;
   kind?: string;
@@ -32,6 +109,8 @@ export function DecisionBar({
    */
   taken?: DecisionDraft | null;
   onDone?: () => void;
+  /** The transition the person picked among those the request offers (ADR 0320): the decision names it. */
+  transitionId?: string;
 }) {
   const { t } = useMessages();
   const [busy, setBusy] = useState(false);
@@ -62,6 +141,9 @@ export function DecisionBar({
     return api.decide(itemId, {
       ...(request?.id ? { request_id: request.id } : {}),
       kind: decision,
+      ...(decision === "approve" && transitionId
+        ? { transition_id: transitionId }
+        : {}),
       ...(decision === "answer" ? { answer } : {}),
       ...(decision === "reject" ? { reason: answer || "sent back" } : {}),
     });
@@ -88,6 +170,7 @@ export function DecisionBar({
         payload={request?.payload ?? {}}
         taken={taken}
         onDone={onDone}
+        transitionId={transitionId}
       />
     );
   }
@@ -197,12 +280,14 @@ function TaskForm({
   payload,
   taken,
   onDone,
+  transitionId,
 }: {
   itemId: string;
   requestId?: string;
   payload: Record<string, unknown>;
   taken?: DecisionDraft | null;
   onDone?: () => void;
+  transitionId?: string;
 }) {
   const { t } = useMessages();
   const base = useId();
@@ -230,7 +315,10 @@ function TaskForm({
     setBusy(true);
     setError(null);
     try {
-      await api.decide(itemId, { ...(requestId ? { request_id: requestId } : {}), ...body });
+      await api.decide(itemId, {
+        ...(requestId ? { request_id: requestId } : {}),
+        ...body,
+      });
       onDone?.();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "task refused");
@@ -271,7 +359,12 @@ function TaskForm({
             busy || manquants.length > 0 || (attest !== null && !atteste)
           }
           onClick={() =>
-            send({ kind: "complete", values: valeurs, attested: atteste })
+            send({
+              kind: "complete",
+              ...(transitionId ? { transition_id: transitionId } : {}),
+              values: valeurs,
+              attested: atteste,
+            })
           }
         >
           {t("decision.done")}

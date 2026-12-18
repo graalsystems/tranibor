@@ -665,6 +665,10 @@ export const partsA: Record<keyof typeof english, string> = {
     "{name} (introuvable parmi les connecteurs)", // lang: fr-ok
   "partsA.knowledgeIndex.unavailable":
     "Résultat incomplet : l'index de {bases} n'a pas répondu, ses passages manquent. Cela ne prouve pas que la connaissance se tait. Réessayez plus tard.", // lang: fr-ok
+  "partsA.knowledgeIndex.lexicalOnly":
+    "Classé par les mots seuls : le classement sémantique n'était pas disponible pour cette recherche (la question n'a pas pu être vectorisée, ou la base attend une réindexation).", // lang: fr-ok
+  "partsA.knowledgeIndex.toReindex":
+    "À réindexer : les passages de cette base ont été vectorisés par un autre modèle que celui du déploiement, sa recherche les classe donc par leurs mots seuls. Réindexez-la pour les comparer de nouveau par le sens.", // lang: fr-ok
   "partsA.knowledgeIndex.atSource": "Ouvrir à la source", // lang: fr-ok
   "partsA.knowledgeIndex.sourceAddress": "Source : {url}", // lang: fr-ok
   "partsA.knowledgeIndex.language": "Langue de recherche", // lang: fr-ok

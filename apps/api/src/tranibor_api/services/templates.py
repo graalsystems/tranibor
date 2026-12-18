@@ -166,14 +166,12 @@ CATALOGUE_PREFIX = "catalogue:"
 
 def _template_catalogue() -> Catalogue:
     """Where a template's `catalogue:` names resolve: the deployment's offline directory, over the
-    plugins the core ships. A deployment that mounts its own plugins as its offline directory (a private
-    plugin) keeps the agents and skills of the core's templates: before, `github-software-delivery`
-    was refused on it (`catalogue:triager`: no such agent)."""
-    from tranibor_core.agent_catalogue import builtin_directory, load
-
+    plugins the core ships (`offline_catalogue`, #1464). A deployment that mounts its own plugins as its
+    offline directory (a private plugin) keeps the agents and skills of the core's templates: before,
+    `github-software-delivery` was refused on it (`catalogue:triager`: no such agent)."""
     from .agent_catalogue import offline_catalogue
 
-    return offline_catalogue().over(load(builtin_directory()))
+    return offline_catalogue()
 
 
 def _catalogue_agents(refs: list[Any]) -> dict[str, str]:

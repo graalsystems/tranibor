@@ -1,5 +1,7 @@
 # 0127 — An agent is a closed set: instructions, model, tools, knowledge, memory
 
+> **Amended on 2026-12-17** (finding #3208, [below](#amendment-2026-12-17-profileby_size-yields-to-the-model-a-step-names)): an agent's `model: profile:by_size` yields to the model a workflow step names, as an absent model does.
+
 > **Amended by [ADR 0277](0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md)** (2026-12-09): a conversation turn's MCP tools also come from the connectors opened to Ask.
 
 > **Amended by [ADR 0256](0256-an-agent-asks-for-what-it-lacks-a-grant-is-for-the-run-then-for-the-agent.md)** (2026-12-02): an agent may ask to open the closed set for one run (`request_capability`), and a granted request is proposed as a new version.
@@ -125,3 +127,33 @@ authorship attestation (ADR 0015) cannot see.
   stay incomplete until they are signed again (S60-04). An organisation's switch lets the product
   owner's organisation require it now; making it the default is a later decision, once the tests and
   the plugins declare.
+
+## Amendment, 2026-12-17: `profile:by_size` yields to the model a step names
+
+Finding #3208, decided by the product owner on 2026-12-17. On a deployment in 0.32.7, a workflow's actors asked
+for `profile:cheap` (triage, release notes) and `profile:claude-sonnet` (the rest), and every run of a work item
+was on `platform/standard`: the agents' versions carried `model: profile:by_size`, the value of the default rule,
+and §4 made it win.
+
+1. **`profile:by_size` is no choice of the version's.** It is the platform's default rule (the size of the work
+   item picks the tier), so §4's "the model is the version's choice" does not apply to it: a version that names
+   `profile:by_size` takes the model the workflow step names, as a version that names none does, and the size rule
+   when the step names none (whose default is `profile:by_size` too). Any other model or tier the version names
+   still wins over the step's. `stage_backend._agent_plan` decides it, in the `prepare_stage` activity: no
+   workflow code reads it, so a running workflow's next step takes the new rule without a `workflow.patched`
+   marker, and a step already prepared keeps the model it was given.
+2. **What the version declares is unchanged.** `profile:by_size` still counts as a declared model for §7: a
+   version that names it is complete, and an organisation that requires completeness (§8) accepts it. The
+   access endpoint (§6) gives it origin `agent` and says, in its `reason`, that it yields to the workflow
+   actor's `model`; the console's definition says the same.
+3. **A step's Claude family alias keeps a lent subscription.** The model a step names now runs where the
+   version's `profile:by_size` used to, so a profile on one of the platform's Claude family aliases
+   (`platform/claude-opus`, `platform/claude-sonnet`, `platform/claude-haiku`) must be one a lent Anthropic
+   subscription serves ([ADR 0264](0264-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
+   §3): `SUBSCRIPTION_MODELS` maps each to the provider's current model of that family, as it maps the tiers.
+   Without it those steps would leave the person's subscription for the gateway (`lent_model_not_served`).
+
+Tests: `test_a_versions_by_size_yields_to_the_model_the_step_names` (`apps/orchestrator/tests/test_run_model_and_effort.py`),
+`test_a_step_that_names_a_claude_family_alias_keeps_her_subscription` (`test_lent_subscription_runs.py`),
+`test_the_subscription_map` (`test_placement.py`) and `test_a_versions_by_size_says_it_yields_to_the_actors_model`
+(`apps/api/tests/test_agent_reach.py`).

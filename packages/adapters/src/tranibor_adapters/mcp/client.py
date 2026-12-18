@@ -347,8 +347,14 @@ class McpClient:
             headers=await self._request_headers(),
         )
 
-    def _http(self) -> httpx.AsyncClient:
-        return httpx.AsyncClient(timeout=self._timeout, transport=guarded(self._transport))
+    def _http(self, timeout_s: float | None = None) -> httpx.AsyncClient:
+        return httpx.AsyncClient(timeout=timeout_s or self._timeout, transport=guarded(self._transport))
+
+    def call_timeout(self, name: str) -> float:
+        """The seconds one call of the tool `name` may take: the client's own, whatever the tool. A plugin
+        server's client reads its operation's declaration instead (#2501)."""
+        del name
+        return self._timeout
 
     async def list_tools(self) -> list[McpTool]:
         async with self._http() as http:
@@ -379,7 +385,7 @@ class McpClient:
             raise McpError(f"tools/list: more than {MAX_PAGES} pages: the server pages without end")
 
     async def call_tool(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-        async with self._http() as http:
+        async with self._http(self.call_timeout(name)) as http:
             await self._open(http)
             result = await self._send(http, "tools/call", {"name": name, "arguments": arguments})
             return dict(result or {})

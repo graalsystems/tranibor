@@ -21,6 +21,7 @@ organisations must assume **a member of one will try to read another**.
 | using credentials | there are none in the workspace; the agent never holds the run token: the proxy variables it inherits carry an egress token that opens its run's network routes and no other ([ADR 0115](adr/0115-the-agent-never-holds-the-run-token.md)), and the proxy's reports also need the proxy's own key, which no run's pod receives, so the agent cannot rewrite its run's network counters ([ADR 0145](adr/0145-the-proxy-reports-with-a-key-the-agent-does-not-hold.md)); and on every executor the agent, the project's checks (which run the code it wrote) and the runner's git start from the runner's environment without any `TRANIBOR_RUN_*` variable but the run id (`agent_base_environment`, S57-02); a job (ADR 0056) receives the run token on purpose, by name, and it never leaves for a third party (tool catalogue, ADR 0014) | `docker/runner.Dockerfile`, `catalogue.py`, `apps/api/tests/test_egress_token.py`, `tests/charts/test_egress_proxy_chart.py`, `packages/runner/tests/test_egress_env.py`, `packages/runner/tests/test_agent_holds_no_run_token.py` |
 | pushing a secret | `no_secrets` on the diff, sensitive files refused, gitleaks in CI | `gates/`, `guardrails.py`, `.gitleaks.toml` |
 | leaking a secret through a pod log | the tail of a run's pod log is archived only after `redact` (known token shapes, bearer/basic credentials, URL user-info, values of secret-named keys) — a floor, not a scanner (ADR 0054) | `tranibor_core/redaction.py`, `executor/log_archive.py` |
+| leaking a secret in a request's URL through the API's log | uvicorn's access and error records, which never pass through structlog, are rewritten by a filter `configure_logging` installs: a subscription token, a secret the process resolved, a known token shape and the value of a secret-named parameter (`?token=…`) are masked (#2583) | `apps/api/src/tranibor_api/logging.py`, `apps/api/tests/test_server_log_scrub.py` |
 | a run writing to a third party without a governed action | a deployment catalogue tool that may write (an http POST, or a remote MCP tool) is neither listed nor called unless the deployment marks it `read_only: true`; a direct call answers 409 `catalogue_write_refused`; writes go through organisation MCP connectors, whose operations are governed (ADR 0034 §7) | `tranibor_core/catalogue.py` (`may_write`), `catalogue.py`, `apps/api/tests/test_catalogue_write_is_refused.py` |
 | spending without limit | one virtual key per run with a hard cap, a budget per ticket, tool calls in the same ledger | ADR 0004, ADR 0014 |
 | a connector reaching a project that did not ask for it | an organisation connector is `all_projects` or `selected_projects`; a selected one reaches only the projects an owner or an administrator enabled, enforced in the broker, in the project policy behind governed actions and in the project's operations list (ADR 0074) | `services/catalogue_rights.py`, `apps/api/tests/test_connector_enablement.py` |
@@ -47,7 +48,7 @@ organisations must assume **a member of one will try to read another**.
 | an extension running code in the console | an extension's screens are **data** — forms, tables, actions, secrets shown once — rendered by the console's own blocks; the CSP stays `script-src 'self'`; a section naming a path no route serves stops start-up | `extensions.py`, `routers/ui.py`, `main.py`, ADR 0032 |
 | the script of a page a model wrote reaching the console, its session or the API | such a page is served from a host of its own (`TRANIBOR_CONTENT_ORIGIN`, [ADR 0301](adr/0301-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md)), or not at all: without a declared origin nothing runs. Under that host the API's process answers the shell, the page and a closed list of libraries, before any other middleware, and a 404 to everything else; it reads no cookie, sets none and never redirects. No cookie of the platform has a `Domain`, so a browser does not send the session to it, sibling sub-domain or not. The chart and the API refuse a content host that is the console's, the API's or another name of the platform, whatever the port. The answers carry the policies of ADR 0301 points 4 and 5 (`sandbox`, `default-src 'none'`, `nosniff`, `no-referrer`, `no-store`). A page is opened by an address signed for one person, one browser session, one version and its digest, for five minutes, in a frame only, and everything that let it be made is asked again when it is opened ([below](#a-page-a-model-wrote-and-what-it-can-do)). A hostile page is played against these walls in three browsers by the `web-pages` job | `content/`, `services/artifact_pages.py`, `config.py`, `charts/tranibor/templates/content-origin.yaml`, `tests/architecture/test_no_cookie_has_a_domain.py`, `apps/web/e2e-pages/hostile-page.spec.ts` |
 | an organisation left without an administrator | the last `org_admin` of an organisation cannot be removed (409) | `routers/admin.py` |
-| keeping a role the identity provider withdrew | at each IdP sign-in, the organisation roles the IdP granted (`memberships.source = idp`) and no longer maps are removed and audited (`member.revoke`); the last `org_admin` is kept, with a warning. A tenant's sign-in revokes in its own organisation only. Roles granted by people stay, and are never converted. Rows that existed before this release are manual, so roles withdrawn at the IdP before the upgrade are not revoked. Bearer tokens and open sessions keep their roles until that sign-in (finding filed) (ADR 0100) | `routers/auth.py`, `db/models.py`, `apps/api/tests/test_idp_membership_revocation.py` |
+| keeping a role the identity provider withdrew | at each IdP sign-in, the organisation roles the IdP granted (`memberships.source = idp`) and no longer maps are removed and audited (`member.revoke`); the last `org_admin` is kept, with a warning. A tenant's sign-in revokes in its own organisation only. Roles granted by people stay, and are never converted. Rows that existed before this release are manual, so roles withdrawn at the IdP before the upgrade are not revoked. Between sign-ins, a session holds only while its person's last sign-in through the IdP is at most `TRANIBOR_SESSION_IDP_MAX_AGE_S` old (7 days) and a personal API token while it is at most `TRANIBOR_API_TOKEN_IDP_MAX_AGE_DAYS` old (30 days); past it, 401 `idp_sign_in_required` until the person signs in again (ADR 0100, [ADR 0321](adr/0321-a-person-s-sessions-and-tokens-hold-while-the-identity-provider-still-vouches-for-them.md)) | `routers/auth.py`, `db/models.py`, `idp_recheck.py`, `apps/api/tests/test_idp_membership_revocation.py`, `apps/api/tests/test_idp_recheck.py` |
 | logging in without an identity | OIDC with mandatory discovery (issuer checked, 503 otherwise, never cached), PKCE, a `nonce` and a signed single-use `state`; the ID token's `iss`, `aud`, `nonce` and `sub` (equal to userinfo's) are checked; the console identity is bound to the provider's `sub`, and an e-mail only links an unbound account the provider does not call unverified (ADR 0100); development login off by default and refused in staging/prod | `routers/auth.py`, `config.py` |
 | a page on another site acting with your console session | Origin guard on cookie-authenticated mutations: the `Origin` must be the console's or a listed CORS origin (compared lower-cased, without `:443`/`:80`), `null` is refused, an empty `Origin` counts as absent, only an `Authorization: Bearer` header exempts the request (any other scheme still falls back to the cookie), a cross-site or same-site fetch without `Origin` is refused; `SameSite=Lax` cookies; explicit CORS methods and headers, never `*`. A `GET` is guarded when the browser makes it in advance (`Sec-Purpose: prefetch`, what Chromium sends for any page's `<link rel="prerender">`, with the cookie): `Sec-Fetch-Site` must say `same-origin` or `none`, or over plain http the `Referer` must be a console's | `origin_guard.py`, `apps/api/tests/test_request_edge.py`, `apps/web/e2e-pages/hostile-page.spec.ts` |
 | signing in to a personal installation from its relay, or as its owner without the owner key | a personal installation ([ADR 0242](adr/0242-a-personal-installation-is-one-person-s-production.md)) has no identity provider and no password: `/auth/login` and `/auth/callback` answer 404 there, and so do SAML's `/saml/{org}/metadata`, `/saml/{org}/login` and `/saml/{org}/acs`, a provider configured or not. The owner signs in on the computer with a ticket the owner key signs (`tranibor local open`: Ed25519, audience `tranibor-owner`, valid 60 seconds at most, carried in the URL's fragment), which `POST /auth/owner` checks against the public half (`TRANIBOR_OWNER_PUBLIC_KEY_FILE`; set and unreadable, the API does not start) and takes once (its `jti` under a unique constraint in `owner_tickets`, so on every replica); a ticket replayed, expired, too long, for another audience or signed by another key gets one 401 that does not say which. The door is `X-Tranibor-Door`, which the edge writes from the listener a request came through, never the `Host` a relay client chooses: a request without exactly one door is refused 421 (the probes excepted), the owner route answers 404 on the relay door and outside the posture, and the relay door gets 404 on `/outposts` and `/api/v1/internal`. Each door has its own session cookie, `tranibor_session` without `Secure` on loopback and `__Host-tranibor_session` with `Secure` through the relay, whose signed claims name the door: it is read on that door only, and the origin guard watches both (the loopback origin is `TRANIBOR_LOOPBACK_URL`) | `owner_sign_in.py`, `doors.py`, `routers/saml.py`, `packages/core/src/tranibor_core/owner_ticket.py`, `apps/api/tests/test_owner_sign_in.py`, `apps/web/src/lib/owner-sign-in.ts` |
@@ -719,6 +720,25 @@ It finishes with `terminer_la_connexion(org=…)`, which confines the domain and
 organisation. An edition proving another protocol does the same, and its resolver must map a domain only to
 an organisation that proved it owns it.
 
+## How long the identity provider's word holds ([ADR 0321](adr/0321-a-person-s-sessions-and-tokens-hold-while-the-identity-provider-still-vouches-for-them.md))
+
+A sign-in through a protocol (OIDC, a tenant's provider, SAML) re-reads the person and their groups and revokes
+the roles the provider no longer maps (ADR 0100). It also stamps `users.idp_checked_at`. Between two sign-ins
+the platform does not ask the provider again; instead, a credential of the person holds only while that stamp
+is recent enough:
+
+| Credential | Holds while the stamp is at most | Past it |
+|---|---|---|
+| a session: the console's cookie, a CLI or editor session, a runner's enrolment session, an embed frame, a paired phone | `TRANIBOR_SESSION_IDP_MAX_AGE_S` (default 604800, 7 days) | 401, `code` `idp_sign_in_required` |
+| a personal API token, on the REST API and at the MCP and A2A doors | `TRANIBOR_API_TOKEN_IDP_MAX_AGE_DAYS` (default 30) | 401 `idp_sign_in_required` (REST), 401 `invalid_token` naming it (MCP, A2A) |
+
+Signing in at the provider again stamps the person: the same session and the same tokens hold again, nothing is
+reissued. A person removed at the provider cannot sign in, so they lose their sessions within 7 days and their
+tokens within 30 days of their last sign-in. A value of 0 turns a limit off. A machine account (ADR 0131) and a
+person never signed in through a protocol (a personal installation's owner) have no stamp and no such limit.
+What this does not do: ask the provider on use (userinfo with a refresh token), or end everything at once when
+the provider deprovisions the person (SCIM); within the limits, a removed person's credentials still hold.
+
 ## Decisions that need a fresh sign-in
 
 Some gestures are too consequential to be made from a browser left open: the session must have been
@@ -981,8 +1001,10 @@ own offer; when someone accepted the item or another door offered it, the change
 (`apps/api/tests/test_tracker_assignee_responsible.py`).
 
 A step reads an earlier step's artefact only through its declared inputs: `GET
-/internal/runs/{id}/inputs/{name}` answers 404 for any other name, and leaves no read receipt. Not yet
-partitioned: `GET /internal/runs/{id}/ticket` still gives every step the spec and the plan (#890). A
+/internal/runs/{id}/inputs/{name}` answers 404 for any other name, and leaves no read receipt. The spec and the
+plan follow the same rule: `GET /internal/runs/{id}/ticket` serves them only to a step that declares them (#890),
+and the prompt the orchestrator renders holds them only then (#909); a work item whose interpreter started before
+0.32.10 keeps them in every step's prompt to its end (`prompt-documents-declared`). A
 step still runs with the platform's identity; acting on behalf of the initiator (token exchange,
 ADR 0077 §3) is not implemented (#756).
 
@@ -1451,6 +1473,11 @@ process (API, workers): nothing is shared.
 - *A tenant aiming the platform at internals.* The endpoint and the token URL are refused when they
   name an IP address, a name without a domain, or a private name, unless an operator lists the host in
   `TRANIBOR_MCP_GATEWAY_INTERNAL_HOSTS`; plain http is only for a listed host (`services/mcp_gateway.py`).
+  That check reads the name; each call, to the gateway and to its token endpoint, resolves an unlisted
+  host again, is refused when an address it resolves to is private, loopback, link-local, carrier-grade,
+  reserved or multicast, and connects to the address it checked, the name kept for `Host` and TLS: a
+  public name whose record points inside, or changes after the check (DNS rebinding), is refused too
+  (#1150, `tranibor_adapters/http/pinned.py`).
 - *A compromised gateway.* Its results are still capped, checked, masked and read by the injection
   guard, and a write still needs its approval, decided in Tranibor (`services/broker.py`). It cannot
   widen what an agent may call.
@@ -1823,7 +1850,11 @@ start of a run of that person's, the executors. What holds the token, and what d
   (`subscription.lent` with the provider and the version, `subscription.withdrawn`) name the provider; the
   request body's model leaves the value out of its representation.
 - **Never someone else's.** The routes read and write under the caller's own id: no route says who lent one,
-  and neither a teammate nor an administrator can list or withdraw another person's. The one read of the
+  and neither a teammate nor an administrator can list or withdraw another person's. A person whose
+  organisation membership ends (`DELETE /orgs/{org}/members/{user_id}`, or a role the identity provider no
+  longer grants) has what they lent there withdrawn in the same transaction, with its choice, audited
+  `subscription.withdrawn` with `reason: member_removed`: out of the organisation they could no longer withdraw
+  it themselves (#3174). Leaving one project withdraws nothing. The one read of the
   value, `services.lent_subscriptions.token_for(org, user, provider)`, is for the start of a run of that
   user's, or of a check they asked for, and answers nothing while the switch is off, for another user, for another provider and for another
   organisation; `lent_choices` reads the store's metadata and the person's choice, never a value.
@@ -2050,6 +2081,12 @@ migration role distinct from the API's own (each its own story).
 - External Secrets Operator ↔ the provider's vault; one hand-made `ClusterSecretStore`.
 - Git token minted **per run**, repository scope, 1 h TTL, injected in memory. It travels in
   `-c http.extraHeader`, command by command, never in `.git/config` nor on disk (S22-07).
+  On GitLab it is a project access token of the project's GitLab `scm` connector, minted only when the
+  run's repository is that connector's project: `write_repository`, Developer, named after the run,
+  expiring the next day (GitLab counts in days) and **revoked when the run ends** — `release_run_key`
+  deletes it and journals `credential.git_token_revoked`; a refused revocation is journaled and asked
+  again at the next end, and the token still dies at its date (`services/gitlab_run_token.py`,
+  `activities/run_key.py`, #1289). The connector's own token (Maintainer, `api`) never reaches a run.
   A work item whose scope holds several repositories (ADR 0275
   §8) gets **one token per GitHub owner** (`GitToken.grants[]`), opening that owner's repositories
   of the scope and no other, `contents: write`; `token` stays the lead member's owner's, for a runner

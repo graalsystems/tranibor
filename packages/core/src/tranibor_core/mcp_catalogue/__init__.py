@@ -13,6 +13,10 @@ Without a feed, or when the feed is refused, `load()` answers the bundled file.
 What an entry *can do* in this release (`install_kind`) is computed from the entry and the code, never
 stored in the file: when a connector learns to carry an OAuth credential, entries flip with no
 change to the catalogue.
+
+A hosted server whose address belongs to each organisation (its own instance of a self-hosted product)
+declares `required_settings` and a `remote_template` whose `{name}` placeholders they fill (finding #953):
+`resolved_url` checks what the organisation typed and forms the address its connector calls.
 """
 
 from __future__ import annotations
@@ -20,13 +24,16 @@ from __future__ import annotations
 import functools
 import hashlib
 import json
+import re
+from collections.abc import Mapping
 from datetime import date
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 import yaml
 from jsonschema import Draft202012Validator
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from tranibor_core.catalogues import CatalogueError, CatalogueMeta, meta_of, read_catalogue
 
@@ -50,11 +57,73 @@ class McpRemote(BaseModel):
     protocol: Literal["streamable-http", "sse"]
 
 
+class McpDataHandling(BaseModel):
+    """What the server's provider does with the queries sent to it (finding #787, ADR 0324): the fields of a
+    web search backend's declaration (ADR 0083 §3). `None` is unknown, and an unknown value fails every
+    bound of the organisation's ceiling that reads it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    query_retention_days: int | None = Field(default=None, ge=0)
+    query_reuse: bool | None = None
+    region: str | None = None
+    #: The provider's terms the declaration comes from, as a dated address.
+    terms_ref: str | None = None
+
+
 class McpHosting(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     package: str
     version: str | None = None
+
+
+#: A `{name}` placeholder of a `remote_template`.
+PLACEHOLDER = re.compile(r"\{([a-z][a-z0-9_]{0,39})\}")
+#: A `string` setting: one host label or path segment, never a separator that would move the address.
+STRING_SETTING = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$")
+#: The longest value a setting may hold, and the longest address it may form.
+SETTING_MAX = 500
+#: The codes of an install refused for its settings (the API's 422 `code`).
+SETTING_REQUIRED = "mcp_setting_required"
+SETTING_INVALID = "mcp_setting_invalid"
+
+
+class McpSetting(BaseModel):
+    """A value the organisation gives at install, put in the server's address at its `{name}` placeholder."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    title: str
+    description: str | None = None
+    #: `url`: a base address (https, a host, no credentials, query or fragment), at the start of the template;
+    #: `string`: one host label or path segment (`STRING_SETTING`).
+    kind: Literal["url", "string"]
+
+
+class McpRemoteTemplate(BaseModel):
+    """The address of a hosted server the organisation runs or rents itself, with `{name}` placeholders."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    url: str
+    protocol: Literal["streamable-http", "sse"]
+    #: Domains the resolved address may never be on, nor under: a vendor's cloud the platform refuses.
+    refused_domains: list[str] = Field(default_factory=list)
+
+    @property
+    def placeholders(self) -> list[str]:
+        return PLACEHOLDER.findall(self.url)
+
+
+class SettingRefusedError(ValueError):
+    """Settings an install cannot take: `code` is `SETTING_REQUIRED` or `SETTING_INVALID`, `name` the one."""
+
+    def __init__(self, code: str, name: str | None, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.name = name
 
 
 class McpEntry(BaseModel):
@@ -75,8 +144,14 @@ class McpEntry(BaseModel):
     terms_url: str | None = None
     transport: Literal["remote", "stdio"]
     remote: McpRemote | None = None
+    #: The address of a server each organisation gives at install (`remote` is then null), and its settings.
+    remote_template: McpRemoteTemplate | None = None
+    required_settings: list[McpSetting] = Field(default_factory=list)
     auth: str
     egress_hosts: list[str] = Field(default_factory=list)
+    #: Set on an entry whose provider receives what an agent searches for: what it keeps of it. Absent: the
+    #: entry makes no such declaration and no ceiling bounds it by its data handling.
+    data_handling: McpDataHandling | None = None
     categories: list[str]
     stars: int | None = None
     stars_as_of: date | None = None
@@ -89,9 +164,39 @@ class McpEntry(BaseModel):
     #: Where the entry comes from: the shipped file, or the operator's own (`site`). Not in the file.
     origin: Literal["catalogue", "site"] = Field(default="catalogue", exclude=True)
 
+    @model_validator(mode="after")
+    def _settings_fill_the_template(self) -> McpEntry:
+        """Each setting fills one placeholder of the template and each placeholder is a setting; a `url`
+        setting is the base of the address, so it comes first and alone."""
+        template = self.remote_template
+        if template is None:
+            if self.required_settings:
+                raise ValueError("`required_settings` fill a `remote_template`: the entry has none")
+            return self
+        if self.remote is not None or self.transport != "remote":
+            raise ValueError("an entry with a `remote_template` is a hosted server whose `remote` is null")
+        names = [s.name for s in self.required_settings]
+        found = template.placeholders
+        if sorted(names) != sorted(found) or len(set(found)) != len(found):
+            raise ValueError(
+                f"the template's placeholders {found} and the settings {names} must be the same, once each"
+            )
+        kinds = {s.name: s.kind for s in self.required_settings}
+        urls = [name for name in found if kinds[name] == "url"]
+        if urls and (len(urls) > 1 or not template.url.startswith("{" + urls[0] + "}")):
+            raise ValueError("a `url` setting is the base of the address: one, at the start of the template")
+        if not urls and not template.url.startswith("https://"):
+            raise ValueError("a template without a `url` setting starts with `https://`")
+        return self
+
     @property
     def install(self) -> InstallKind:
         return install_kind(self)
+
+    @property
+    def hosted(self) -> McpRemote | McpRemoteTemplate | None:
+        """The hosted server: its fixed address, or the template the organisation's settings fill."""
+        return self.remote or self.remote_template
 
     @property
     def auth_header(self) -> str | None:
@@ -114,11 +219,111 @@ def install_kind(entry: McpEntry) -> InstallKind:
     A remote that authenticates with OAuth is `needs_oauth`: an organisation connector carries a
     static secret, not a per-user authorisation. Everything else is a connector pre-filled.
     """
-    if entry.transport == "stdio" or entry.remote is None or entry.remote.protocol != "streamable-http":
+    hosted = entry.hosted
+    if entry.transport == "stdio" or hosted is None or hosted.protocol != "streamable-http":
         return "needs_hosting"
     if entry.auth == "oauth":
         return "needs_oauth"
     return "installable"
+
+
+def _endpoint_problem(url: str, allow_http: bool) -> str | None:
+    """Why the platform would not call this address, or `None`: https (http only when `allow_http`, the
+    fakes), a host, no credentials in it, no fragment."""
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname
+    except ValueError:
+        return "is not a valid address"
+    if parts.scheme != "https" and not (allow_http and parts.scheme == "http"):
+        return "must be an https address"
+    if not host:
+        return "has no host"
+    if parts.username or parts.password:
+        return "must not carry credentials"
+    if parts.fragment:
+        return "must not carry a fragment"
+    return None
+
+
+def _base_url(setting: McpSetting, raw: str, allow_http: bool) -> str:
+    problem = _endpoint_problem(raw, allow_http)
+    if problem is None and urlsplit(raw).query:
+        problem = "must not carry a query"
+    if problem:
+        raise SettingRefusedError(
+            SETTING_INVALID, setting.name, f"the setting `{setting.name}` ({setting.title}) {problem}"
+        )
+    return raw.rstrip("/")
+
+
+def _under(host: str, domain: str) -> bool:
+    return host == domain or host.endswith("." + domain)
+
+
+def resolved_url(entry: McpEntry, values: Mapping[str, str], *, allow_http: bool = False) -> str:
+    """The address the organisation's connector calls: the entry's fixed `remote`, or its template filled
+    with `values`. `SettingRefusedError` names a setting that is missing, unknown, malformed, or that puts the
+    address on a refused domain; the host is then checked like any connector's (egress, network policy)."""
+    template = entry.remote_template
+    if template is None:
+        if values:
+            name = sorted(values)[0]
+            raise SettingRefusedError(
+                SETTING_INVALID, name, f"`{entry.id}` takes no setting: `{name}` is not one"
+            )
+        if entry.remote is None:
+            raise SettingRefusedError(SETTING_INVALID, None, f"`{entry.id}` has no hosted address")
+        return entry.remote.url
+    declared = {s.name: s for s in entry.required_settings}
+    unknown = sorted(set(values) - set(declared))
+    if unknown:
+        raise SettingRefusedError(
+            SETTING_INVALID,
+            unknown[0],
+            f"`{entry.id}` has no setting `{unknown[0]}`: it takes {sorted(declared)}",
+        )
+    missing = [s for s in entry.required_settings if not (values.get(s.name) or "").strip()]
+    if missing:
+        named = ", ".join(f"`{s.name}` ({s.title})" for s in missing)
+        raise SettingRefusedError(
+            SETTING_REQUIRED, missing[0].name, f"`{entry.id}` needs {named} to be installed"
+        )
+    url = template.url
+    for setting in entry.required_settings:
+        raw = values[setting.name].strip()
+        if len(raw) > SETTING_MAX:
+            raise SettingRefusedError(
+                SETTING_INVALID, setting.name, f"the setting `{setting.name}` is too long"
+            )
+        if setting.kind == "url":
+            value = _base_url(setting, raw, allow_http)
+        elif STRING_SETTING.match(raw):
+            value = raw
+        else:
+            raise SettingRefusedError(
+                SETTING_INVALID,
+                setting.name,
+                f"the setting `{setting.name}` ({setting.title}) is one name: "
+                "letters, digits, `.`, `_` or `-`",
+            )
+        url = url.replace("{" + setting.name + "}", value)
+    blame = next(
+        (s.name for s in entry.required_settings if s.kind == "url"), entry.required_settings[0].name
+    )
+    problem = _endpoint_problem(url, allow_http)
+    if problem or len(url) > SETTING_MAX:
+        raise SettingRefusedError(SETTING_INVALID, blame, f"the address {url} {problem or 'is too long'}")
+    host = (urlsplit(url).hostname or "").lower().rstrip(".")
+    for domain in template.refused_domains:
+        if _under(host, domain):
+            raise SettingRefusedError(
+                SETTING_INVALID,
+                blame,
+                f"`{host}` is on `{domain}`, which `{entry.id}` refuses: "
+                "give the address of your own instance",
+            )
+    return url
 
 
 def icon_file(entry: McpEntry) -> Path | None:
@@ -203,7 +408,13 @@ def _read_site_entries(path: Path) -> list[McpEntry]:
                 f"{'/'.join(str(p) for p in e.absolute_path) or '<entry>'}: {e.message}" for e in problems[:5]
             )
             raise CatalogueError(f"{path.name}: entry {index} ({item.get('id', '?')}): {detail}")
-        entries.append(McpEntry.model_validate(item).model_copy(update={"origin": "site", "icon": None}))
+        try:
+            entry = McpEntry.model_validate(item)
+        except ValidationError as invalid:
+            raise CatalogueError(
+                f"{path.name}: entry {index} ({item.get('id', '?')}): {invalid}"
+            ) from invalid
+        entries.append(entry.model_copy(update={"origin": "site", "icon": None}))
     return entries
 
 

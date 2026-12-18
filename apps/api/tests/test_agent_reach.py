@@ -276,6 +276,18 @@ async def test_the_access_of_a_legacy_version_says_what_it_inherits(
     assert [(m["name"], m["origin"]) for m in access["memories"]] == [("project:shared", "project")]
 
 
+async def test_a_versions_by_size_says_it_yields_to_the_actors_model(
+    extension_tools: None, client: AsyncClient, catalogue: dict[str, Any]
+) -> None:
+    """#3208, ADR 0127 amended 2026-12-17: the version names `profile:by_size`, which yields to the model a
+    workflow step names; the access says so, as for a version that names none."""
+    await _agent(client, "sized", instructions="Work.", model="profile:by_size")
+    access = (await client.get(f"{AGENTS}/sized/access", params={"project": "billing-api"})).json()
+    model = access["model"]
+    assert (model["origin"], model["requested"]) == ("agent", "profile:by_size")
+    assert "workflow actor's `model`" in model["reason"]
+
+
 async def test_the_access_of_a_complete_version_names_origins_and_refusals(
     extension_tools: None, client: AsyncClient, catalogue: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:

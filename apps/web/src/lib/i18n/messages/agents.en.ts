@@ -441,7 +441,8 @@ export const agents = {
   "agents.composition.noReasoning": "no reasoning",
   "agents.composition.turnLimit": "{size}: turn limit × {factor}",
   "agents.composition.requested": "Requested ",
-  "agents.composition.bySize": " — the model follows the work item's size",
+  "agents.composition.bySize":
+    " — the model a workflow step names, else the one the work item's size picks",
   "agents.composition.notLoaded":
     "Which model it resolves to in this organisation is not loaded.",
   "agents.composition.carriedBy": "Carried by the {backend} coding agent.",
@@ -697,6 +698,13 @@ export const agents = {
   "agents.page.external": "External",
   "agents.page.internal": "Internal",
   "agents.page.kind": "Kind",
+  "agents.page.runtime": "Runtime",
+  "agents.page.runtimeKind.acp": "Coding agent",
+  "agents.page.runtimeKind.code": "Code",
+  "agents.page.runtimeKind.a2a": "Remote (A2A)",
+  "agents.page.runtimeKind.prompt": "Prompt",
+  "agents.page.runtimeKind.voice": "Voice",
+  "agents.page.runtimeKind.hosted": "Hosted",
   "agents.page.created": "Created",
   "agents.page.lastRun": "Last run",
   "agents.page.never": "never",

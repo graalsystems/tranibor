@@ -60,8 +60,10 @@ HEADER = (
 ENTRY_KEYS = (
     "id", "title", "description", "publisher", "official", "reference", "registry_name",
     "registry_version", "repo", "licence", "terms_url", "transport", "remote", "auth",
-    "egress_hosts", "categories", "stars", "stars_as_of", "hosting", "icon", "probed_at",
+    "egress_hosts", "data_handling", "categories", "stars", "stars_as_of", "hosting", "icon", "probed_at",
 )  # fmt: skip
+#: Keys an entry only has when something says so: the file and the web demo omit them otherwise.
+OPTIONAL_KEYS = ("probed_at", "data_handling")
 
 
 class GeneratorError(RuntimeError):
@@ -302,7 +304,7 @@ def resolve(
 
     stars = facts.stars if facts is not None and seed_line.get("stars", True) else None
     registry_name = seed_line.get("registry")
-    return {
+    entry: dict[str, Any] = {
         "id": entry_id,
         "title": seed_line["title"],
         "description": " ".join(str(seed_line["description"]).split()),
@@ -319,13 +321,26 @@ def resolve(
         "transport": "remote" if remote else "stdio",
         "remote": remote,
         "auth": auth,
-        "egress_hosts": [host] if host else [],
+        # A stdio server has no hosted address; the host its provider's API answers on is named by hand.
+        "egress_hosts": [host] if host else list(overrides.get("egress_hosts", {}).get(entry_id, [])),
         "categories": sorted(seed_line["categories"]),
         "stars": stars,
         "stars_as_of": recorded_at if stars is not None else None,
         "hosting": hosting,
         "icon": None,
     }
+    if (handling := overrides.get("data_handling", {}).get(entry_id)) is not None:
+        entry["data_handling"] = _data_handling(entry_id, handling)
+    return entry
+
+
+def _data_handling(entry_id: str, declared: dict[str, Any]) -> dict[str, Any]:
+    """A search provider's data handling, from `overrides.yaml` only: never inferred, so an entry whose terms
+    nobody reviewed says every field is unknown (ADR 0324)."""
+    fields = ("query_retention_days", "query_reuse", "region", "terms_ref")
+    if unknown := sorted(set(declared) - set(fields)):
+        raise GeneratorError(f"{entry_id}: data_handling has no field {unknown}")
+    return {f: declared.get(f) for f in fields}
 
 
 def with_icons(document: dict[str, Any], lock: dict[str, dict[str, str]]) -> dict[str, Any]:
@@ -379,7 +394,7 @@ def render(document: dict[str, Any]) -> str:
     ordered = dict(document)
     # `probed_at` is optional: an entry nobody saw answer has no such key.
     ordered["entries"] = [
-        {k: e[k] for k in ENTRY_KEYS if k != "probed_at" or k in e} for e in document["entries"]
+        {k: e[k] for k in ENTRY_KEYS if k not in OPTIONAL_KEYS or k in e} for e in document["entries"]
     ]
     body = yaml.safe_dump(ordered, sort_keys=False, allow_unicode=True, width=110, default_flow_style=False)
     return HEADER + body
@@ -391,9 +406,10 @@ def render_web_mock(document: dict[str, Any]) -> str:
     entries = []
     for e in document["entries"]:
         entries.append(
-            {k: e[k] for k in ENTRY_KEYS if k not in ("icon", "probed_at")}
+            {k: e[k] for k in ENTRY_KEYS if k not in ("icon", *OPTIONAL_KEYS)}
             | {
                 "probed_at": e.get("probed_at"),
+                "data_handling": e.get("data_handling"),
                 # The demo answers no logo route: the console draws the initials.
                 "icon_url": None,
                 "origin": "catalogue",

@@ -33,8 +33,10 @@ def _render_playbook_text(
             "fields": dict(item.fields or {}),
             "reporter": getattr(item, "reporter", None) or "",
         },
-        "spec": documents.get("spec_markdown", ""),
-        "plan_markdown": documents.get("plan_markdown", ""),
+        # An earlier step's output reaches the prompt through the step's declared inputs (ADR 0077 §4, #909),
+        # as `/internal/runs/{id}/ticket` serves it: a step that declares neither reads neither.
+        "spec": _prompt_document(plan, documents, "spec_markdown"),
+        "plan_markdown": _prompt_document(plan, documents, "plan_markdown"),
         # The inputs the transition declares (`inputs: [profils]`), read under their name: this is
         # how a trade step receives what the previous one produced.
         "inputs": {name: documents.get(name, "") for name in (plan.inputs or [])},
@@ -74,6 +76,15 @@ def _render_playbook_text(
             ) from error
     # A registry agent without instructions runs its role's playbook, in its own language.
     return render_playbook(plan.playbook or plan.role, **variables, invariants=invariants_in(language))
+
+
+def _prompt_document(plan: StagePlan, documents: dict[str, Any], name: str) -> Any:
+    """The spec or the plan as the step's prompt shows it: empty when the step does not declare it, unless
+    its work item's interpreter started before the rule (`plan.documents_declared` false)."""
+    # A stand-in plan (an eval's, a test's) that does not say is a plan from before the rule.
+    if getattr(plan, "documents_declared", False) and name not in (plan.inputs or []):
+        return ""
+    return documents.get(name, "")
 
 
 def _body_with_its_reporter(item: Any) -> str:

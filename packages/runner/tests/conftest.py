@@ -10,8 +10,9 @@ import socket
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Iterator
 from pathlib import Path
+from socket import SO_REUSEADDR, SOL_SOCKET
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -360,11 +361,39 @@ def runner_settings(tmp_path: Path) -> Any:
     )
 
 
+#: The sockets that hold the ports `free_port` and `loopback_ports` handed out, until the test ends.
+_reserved: list[Any] = []
+
+
+def _reserve() -> Any:
+    """A loopback port bound with `SO_REUSEADDR` and never listened on: the kernel hands it to no one else
+    who asks for a port, and refuses it to anyone who names it without `SO_REUSEADDR`, while a server the
+    test starts there (uvicorn and asyncio set it) binds and listens on it. A port drawn, closed and bound
+    later could be taken in between by any process of the machine: the step then failed on `address
+    already in use` before it began (#1102, #3182)."""
+    s = socket.socket()
+    s.setsockopt(SOL_SOCKET, SO_REUSEADDR, 1)
+    s.bind(("127.0.0.1", 0))
+    return s
+
+
+@pytest.fixture(autouse=True)
+def _release_reserved_ports() -> Iterator[None]:
+    yield
+    release_ports()
+
+
+def release_ports() -> None:
+    """The reserved ports given back: at the end of each test, or sooner by a test that draws many."""
+    while _reserved:
+        _reserved.pop().close()
+
+
 def free_port() -> int:
-    """A loopback port nobody listens on, at the time of asking."""
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return int(s.getsockname()[1])
+    """A loopback port nobody listens on, reserved for the test until it ends (`_reserve`)."""
+    s = _reserve()
+    _reserved.append(s)
+    return int(s.getsockname()[1])
 
 
 def port_of(url: str) -> int:
@@ -377,19 +406,20 @@ def port_of(url: str) -> int:
 def loopback_ports(*, avoid: Collection[int] = ()) -> tuple[int, int, int]:
     """Three distinct loopback ports nobody listens on, none of them in `avoid`, for a runner's
     model, MCP and CONNECT proxies. Asked one at a time, the kernel may hand a just-closed port back:
-    the same one twice, or one drawn earlier and released, such as the tools server's
-    (`runner_settings`), which the runner binds before its loopback. The loopback then fails with
-    'address in use' before the step starts. So every socket stays open, an avoided port's too,
-    until three acceptable ports are drawn: at most `len(avoid) + 3` sockets."""
-    sockets: list[socket.socket] = []
+    the same one twice, or one drawn earlier and released, such as a tools server's port. The loopback
+    then fails with 'address in use' before the step starts. So every socket stays open, an avoided
+    port's too, until three acceptable ports are drawn: at most `len(avoid) + 3` sockets. The three stay
+    reserved until the test ends (`_reserve`); the others are closed at once."""
+    sockets: list[Any] = []
     ports: list[int] = []
     try:
         while len(ports) < 3:
-            s = socket.socket()
-            sockets.append(s)
-            s.bind(("127.0.0.1", 0))
+            s = _reserve()
             port = int(s.getsockname()[1])
-            if port not in avoid:
+            if port in avoid:
+                sockets.append(s)
+            else:
+                _reserved.append(s)
                 ports.append(port)
         model, mcp, connect = ports
         return model, mcp, connect

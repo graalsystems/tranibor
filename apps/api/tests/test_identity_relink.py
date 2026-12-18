@@ -265,6 +265,41 @@ async def test_every_sign_in_records_the_issuer(client: AsyncClient, org: str) -
     assert users["new@northwind.dev"].oidc_issuer == NEW
 
 
+@pytest.mark.parametrize("until", [None, 14], ids=["no-window", "window-open"])
+async def test_a_known_subject_from_another_issuer_is_not_that_account(
+    client: AsyncClient, org: str, monkeypatch: pytest.MonkeyPatch, until: int | None
+) -> None:
+    """#1678: `sub` is unique within its issuer only (OpenID Connect Core 1.0 §2). A subject of the new
+    provider that happens to equal the old provider's subject of another person does not sign in as them,
+    window or not: their addresses differ, so the window has no account to move."""
+    _configure(monkeypatch, NEW, None if until is None else _in(until))
+    user_id = await _account("jo@northwind.dev", "1001")
+    response = await _sign_in(client, {"sub": "1001", "email": "mallory@else.dev", "email_verified": True})
+    assert response.status_code == 401, response.text
+    users = await _users()
+    assert list(users) == [user_id], "no account was created for the colliding subject either"
+    assert (users[user_id].oidc_issuer, users[user_id].email) == (OLD, "jo@northwind.dev")
+    assert await _relinks() == []
+    assert (await client.get("/api/v1/me")).status_code == 401
+
+
+async def test_the_same_subject_and_address_from_a_new_issuer_moves_in_the_window_only(
+    client: AsyncClient, org: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The same subject and the same verified address: the window moves the account like any other, and
+    records it; outside the window it is refused like an account bound elsewhere."""
+    user_id = await _account("jo@northwind.dev", "1001")
+    _configure(monkeypatch, NEW, None)
+    verified = {"sub": "1001", "email": "jo@northwind.dev", "email_verified": True}
+    assert (await _sign_in(client, verified)).status_code == 401
+    assert (await _users())[user_id].oidc_issuer == OLD
+    _configure(monkeypatch, NEW, _in(14))
+    assert (await _sign_in(client, verified)).status_code == 307
+    assert (await _users())[user_id].oidc_issuer == NEW
+    (relink,) = await _relinks()
+    assert (relink.target_id, relink.payload["previous_issuer"]) == (user_id, OLD)
+
+
 # ───────────────────────────── the plan ─────────────────────────────
 
 

@@ -36,14 +36,29 @@ PROFILE_UNBOUND = "profile.unbound"
 #: The tools of a profile entry the cap left out of this run (`<instance>__<tool>`).
 PROFILE_CAPPED = "profile.capped"
 
+#: A forge token the platform minted for the run and must revoke when it ends (a GitLab project access
+#: token, #1289): the forge, the repository and the connector, never the token.
+GIT_TOKEN_MINTED = "credential.git_token_minted"  # noqa: S105 - a journal type, not a secret
+
+#: That token revoked at the run's end, or the reason it could not be.
+GIT_TOKEN_REVOKED = "credential.git_token_revoked"  # noqa: S105 - a journal type, not a secret
+
 #: The types the platform writes in a run's journal.
 PLATFORM_EVENTS: frozenset[str] = frozenset(
-    {GATE_OUTCOME, MEMORY_SKIPPED, PROFILE_UNBOUND, PROFILE_CAPPED, RUN_PLACEMENT}
+    {
+        GATE_OUTCOME,
+        GIT_TOKEN_MINTED,
+        GIT_TOKEN_REVOKED,
+        MEMORY_SKIPPED,
+        PROFILE_UNBOUND,
+        PROFILE_CAPPED,
+        RUN_PLACEMENT,
+    }
 )
 
 #: The namespaces those types live in. Reserved whole, not type by type: a line the platform adds
 #: later under one of them is refused from a run before anyone thinks of it.
-PLATFORM_PREFIXES: tuple[str, ...] = ("gate.", "memory.", "profile.", "placement.")
+PLATFORM_PREFIXES: tuple[str, ...] = ("credential.", "gate.", "memory.", "profile.", "placement.")
 
 
 def platform_written(event_type: str) -> bool:
@@ -57,6 +72,8 @@ def platform_written(event_type: str) -> bool:
 
 __all__ = [
     "GATE_OUTCOME",
+    "GIT_TOKEN_MINTED",
+    "GIT_TOKEN_REVOKED",
     "MEMORY_SKIPPED",
     "PLATFORM_EVENTS",
     "PLATFORM_PREFIXES",

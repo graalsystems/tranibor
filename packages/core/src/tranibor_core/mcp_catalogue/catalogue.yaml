@@ -108,6 +108,11 @@ entries:
   auth: none
   egress_hosts:
   - mcp.exa.ai
+  data_handling:
+    query_retention_days: null
+    query_reuse: null
+    region: null
+    terms_ref: null
   categories:
   - search
   stars: 5314
@@ -3540,6 +3545,11 @@ entries:
   remote: null
   auth: bearer
   egress_hosts: []
+  data_handling:
+    query_retention_days: null
+    query_reuse: null
+    region: null
+    terms_ref: null
   categories:
   - ai-ml
   - search
@@ -3563,7 +3573,13 @@ entries:
   transport: stdio
   remote: null
   auth: bearer
-  egress_hosts: []
+  egress_hosts:
+  - api.tavily.com
+  data_handling:
+    query_retention_days: null
+    query_reuse: null
+    region: null
+    terms_ref: null
   categories:
   - search
   stars: 2512
@@ -3611,7 +3627,13 @@ entries:
   transport: stdio
   remote: null
   auth: bearer
-  egress_hosts: []
+  egress_hosts:
+  - api.search.brave.com
+  data_handling:
+    query_retention_days: null
+    query_reuse: null
+    region: null
+    terms_ref: null
   categories:
   - search
   stars: 1623
@@ -3921,6 +3943,11 @@ entries:
   remote: null
   auth: bearer
   egress_hosts: []
+  data_handling:
+    query_retention_days: null
+    query_reuse: null
+    region: null
+    terms_ref: null
   categories:
   - search
   stars: 584

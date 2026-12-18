@@ -9,8 +9,10 @@
   reservation row becomes the key's row. The key itself is never written to `runs.stage_input`
   and never travels in a Temporal payload.
 - `release_run_key` revokes it, closes the reservation and scrubs any copy left on the row (a
-  run prepared before #523). `collect_spend` calls it at the end of every run that gets there;
-  `cancel_run` and a dying interpreter (`record_workflow_failure`) get there too.
+  run prepared before #523), and revokes the forge token minted for the run, if any
+  (`release_run_git_token`, #1289).
+  `collect_spend` calls it at the end of every run that gets there; `cancel_run` and a dying
+  interpreter (`record_workflow_failure`) get there too.
 
 A run placed on its work owner's own subscription has none of this (ADR 0264 §3, S89-19):
 `prepare_stage` reserves nothing, `start_run` mints nothing, and `release_run_key` finds nothing
@@ -23,14 +25,15 @@ from datetime import timedelta
 from typing import Any
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import func, select
 from tranibor_adapters.base import llm_guard_plan
 from tranibor_adapters.errors import ConfigurationError
-from tranibor_api.db.models import GatewayKeyRow, Run
+from tranibor_api.db.models import GatewayKeyRow, Run, RunEvent
 from tranibor_contracts import Budget, StageInput
 from tranibor_core import utcnow
-from tranibor_core.llm_guardrail import GUARD_METADATA_KEY, GUARD_REDACT
+from tranibor_core.llm_guardrail import GUARD_METADATA_KEY, GUARD_REDACT, web_tools_metadata
 from tranibor_core.permissions import Level, model_refusal
+from tranibor_core.run_journal import GIT_TOKEN_MINTED, GIT_TOKEN_REVOKED
 
 from .base import without_secrets
 
@@ -140,6 +143,9 @@ async def mint_run_key(session: Any, bundle: Any, run: Run, stage_input: StageIn
             "role": stage_input.transition.role,
             "attempt": stage_input.attempt,
             "backend": stage_input.agent.backend,
+            # The gateway refuses the provider's own web tools when the run's policy denies the built-in
+            # ones (#786): the runner's setting alone does not hold a model call that names one.
+            **web_tools_metadata(stage_input.permissions.builtin_web_tools),
         },
         budget_usd=budget.usd,
         ttl_s=key_ttl_seconds(budget.max_minutes),
@@ -222,3 +228,62 @@ async def release_run_key(session: Any, bundle: Any, run: Run, *, spend_usd: flo
     # A run prepared before #523 kept its key on the row: it leaves with the run.
     if run.stage_input and run.stage_input.get("gateway_key") is not None:
         run.stage_input = without_secrets(run.stage_input, keep_gateway_key=False)
+    # Its forge token too, where the platform minted one it can revoke (a GitLab run's, #1289).
+    await release_run_git_token(session, bundle, run)
+
+
+# ───────────────────────── the run's forge token (#1289) ─────────────────────────
+#
+# The API mints a GitLab run's token on the project's GitLab `scm` connector, names it after the run and
+# journals `credential.git_token_minted` (`tranibor_api.services.gitlab_run_token`). It lived until GitLab
+# expired it the next day. `release_run_key` — the end of every run: collected, cancelled, abandoned — calls
+# `release_run_git_token`, which asks the project's SCM adapter to delete the tokens named after the run and
+# journals `credential.git_token_revoked`. Idempotent (ADR 0008): a run whose revocation is journaled `ok` is
+# not asked again, and the adapter deletes only a token still active. A failure is logged and journaled, never
+# raised: the run is over whatever the forge answers, and the token still dies at its expiry date.
+
+#: The SCM capability that names a run's token after it and revokes it (the `software-delivery` plugin).
+REVOKES = "revoke_run_token"
+
+
+async def release_run_git_token(session: Any, bundle: Any, run: Run) -> None:
+    """Revokes the forge tokens minted for `run`, once. Never raises."""
+    lines = (
+        (
+            await session.execute(
+                select(RunEvent).where(
+                    RunEvent.run_id == run.id, RunEvent.type.in_((GIT_TOKEN_MINTED, GIT_TOKEN_REVOKED))
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    minted = [line for line in lines if line.type == GIT_TOKEN_MINTED]
+    if not minted or any(line.type == GIT_TOKEN_REVOKED and line.payload.get("ok") for line in lines):
+        return
+    repository = str(minted[0].payload.get("repository") or "")
+    outcome: dict[str, Any] = {"forge": minted[0].payload.get("forge"), "repository": repository}
+    try:
+        scm = bundle.adapters.slot("scm")
+        if REVOKES not in getattr(scm, "capabilities", frozenset()):
+            raise LookupError(f"the project's SCM adapter `{type(scm).__name__}` cannot revoke a run's token")
+        outcome |= {"ok": True, "revoked": await scm.revoke_run_token(repository, run.id)}
+    except Exception as error:  # a cleanup, never a reason to fail the run's end
+        logger.warning("git token not revoked", run_id=run.id, error=str(error)[:300])
+        outcome |= {"ok": False, "error": str(error)[:300]}
+    await _journal_revocation(session, run.id, outcome)
+
+
+async def _journal_revocation(session: Any, run_id: str, payload: dict[str, Any]) -> None:
+    """The platform's line, numbered below every line already there, as the API numbers its own."""
+    lowest = (
+        await session.execute(
+            select(func.min(RunEvent.seq)).where(RunEvent.run_id == run_id, RunEvent.seq < 0)
+        )
+    ).scalar()
+    session.add(
+        RunEvent(
+            run_id=run_id, seq=int(lowest or 0) - 1, type=GIT_TOKEN_REVOKED, payload=payload, ts=utcnow()
+        )
+    )

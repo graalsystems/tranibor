@@ -167,6 +167,8 @@ INTERNAL: dict[str, dict[str, str]] = {
         "purge_kept": "the retention's: what people kept, past the time an extension says; a count",
         "copies_held_for_their_owner": "ids of the copies of whoever leaves the organisation, held; no head",
         "owner_left": "writes a date by ids at the platform scope, when a membership ends",
+        "hand_over_artifacts": "re-points a person's heads, grants and marks to the account that replaces "
+        "theirs (ADR 0325), at the platform scope; counts",
         # S97-04: the render check opens the revision the platform just wrote, in a pod that speaks as that id
         "checked_revision": "the revision the platform's write or a render check's run token names; no "
         "person reads through it",
@@ -229,6 +231,7 @@ USES: dict[str, dict[str, frozenset[str]]] = {
                 "versions_of",
             }
         ),
+        "services/user_admin.py": frozenset({"hand_over_artifacts"}),
         "services/artifact_grants.py": frozenset(
             {
                 "copies_held_for_their_owner",

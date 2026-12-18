@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable, MutableMapping
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -45,6 +45,51 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await client.aclose()
 
 
+Message = MutableMapping[str, Any]
+Receive = Callable[[], Awaitable[Message]]
+Send = Callable[[Message], Awaitable[None]]
+
+
+class BodyBeforeAnswer:
+    """Every request's body is read whole before any route answers it, up to the bridge's bound.
+
+    A client sends its headers and its body in two writes. An answer given on the headers alone (a 404 of a
+    route this run does not serve, a refused digest) closes the connection before the body lands; the body
+    then reaches a closed socket, and the kernel answers it with a reset, which the client reads in place of
+    the answer (#3183). A body declared or grown past `MAX_BODY_BYTES` is left to the bridge, which refuses it
+    unread."""
+
+    def __init__(self, app: Callable[[Message, Receive, Send], Awaitable[None]]) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Message, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or _declared_too_large(scope):
+            await self.app(scope, receive, send)
+            return
+        read: list[Message] = []
+        size = 0
+        while True:
+            message = await receive()
+            read.append(message)
+            if message["type"] != "http.request":
+                break
+            size += len(message.get("body", b""))
+            if not message.get("more_body", False) or size > tool_bridge.MAX_BODY_BYTES:
+                break
+
+        async def replayed() -> Message:
+            return read.pop(0) if read else await receive()
+
+        await self.app(scope, replayed, send)
+
+
+def _declared_too_large(scope: Message) -> bool:
+    for name, value in scope.get("headers", ()):
+        if name.lower() == b"content-length":
+            return value.isdigit() and int(value) > tool_bridge.MAX_BODY_BYTES
+    return False
+
+
 async def _sidecar_bridge() -> Bridge | None:
     source = _state.get("bridge")
     return None if source is None else await source()
@@ -57,6 +102,7 @@ def create_app(server: McpServer | None = None, bridge: Bridge | None = None) ->
     if server is not None:
         _state["server"] = server
     app = FastAPI(title="choregos-tools", version="1.0.0", lifespan=lifespan)
+    app.add_middleware(BodyBeforeAnswer)
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:

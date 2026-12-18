@@ -184,6 +184,41 @@ async def test_a_host_the_policy_does_not_allow_is_refused_before_any_reservatio
     assert await _reservations() == []
 
 
+async def test_a_host_the_organisation_s_ceiling_does_not_allow_is_refused(setup: Fixture) -> None:
+    """#625: the project's allowlist alone let a remote agent's host through though the organisation's
+    ceiling bounds the allowed set; the run's egress proxy would then refuse every call of the step."""
+    from tranibor_api.db.models import Organization, Project
+    from tranibor_api.db.session import session_scope
+
+    await _decor(setup)
+    async with session_scope() as session:
+        project = await session.get(Project, setup.project_id)
+        assert project is not None
+        org = await session.get(Organization, project.org_id)
+        assert org is not None
+        ceiling = {"network": {"allow_domains": ["github.com"]}}
+        org.settings = {**(org.settings or {}), "policy_ceiling": {"ceiling": ceiling}}
+    with pytest.raises(ApplicationError, match="this run's network") as raised:
+        await stage_activities.prepare_stage(_plan(setup))
+    assert HOST in str(raised.value) and raised.value.non_retryable
+    assert await _reservations() == []
+
+
+async def test_a_host_the_agent_s_own_network_leaves_out_is_refused(setup: Fixture) -> None:
+    """#625: the agent's own `network` narrows its runs (ADR 0070); its remote host must be in it too."""
+    await _decor(setup, runtime=None)
+    from sqlalchemy import select
+    from tranibor_api.db.models import AgentVersion
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope() as session:
+        version = (await session.execute(select(AgentVersion))).scalars().one()
+        version.spec = {**version.spec, "network": {"domains": []}}
+    with pytest.raises(ApplicationError, match="this run's network"):
+        await stage_activities.prepare_stage(_plan(setup))
+    assert await _reservations() == []
+
+
 @pytest.mark.parametrize("state", ["pending", "revoked"])
 async def test_a_credential_that_cannot_be_used_stops_the_step(setup: Fixture, state: str) -> None:
     await _decor(setup, credential=state)

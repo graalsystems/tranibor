@@ -93,3 +93,15 @@ async def test_the_versions_model_replaces_the_actors(setup: Fixture) -> None:
 async def test_the_actors_model_serves_a_version_that_names_none(setup: Fixture) -> None:
     run = await _prepared(setup, version={"model": None}, model_request="profile:strong")
     assert run.model == "platform/strong"
+
+
+async def test_a_versions_by_size_yields_to_the_model_the_step_names(setup: Fixture) -> None:
+    """#3208, ADR 0127 amended 2026-12-17: `profile:by_size` is the default rule, no choice of the version's,
+    so a step that asks for `profile:cheap` runs on it, as with a version that names no model."""
+    run = await _prepared(setup, version={"model": "profile:by_size"}, model_request="profile:cheap")
+    assert run.model == "platform/cheap"
+
+
+async def test_a_versions_by_size_serves_a_step_that_names_none(setup: Fixture) -> None:
+    run = await _prepared(setup, version={"model": "profile:by_size"})
+    assert run.model == "platform/standard", "an M item on the size rule"

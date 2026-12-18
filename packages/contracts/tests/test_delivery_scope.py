@@ -53,7 +53,7 @@ def _member(name: str, **changes: Any) -> dict[str, Any]:
 
 
 def _delivery(members: list[dict[str, Any]]) -> dict[str, Any]:
-    lead = {k: v for k, v in members[0].items() if k not in {"name", "path", "access"}}
+    lead = {k: v for k, v in members[0].items() if k not in {"name", "path", "access", "commands"}}
     return {"repo": lead, "repositories": members}
 
 
@@ -121,6 +121,28 @@ def test_the_multi_repository_example_validates_and_lists_its_members() -> None:
     written = model.model_dump(mode="json", by_alias=True, exclude_none=True)
     jsonschema.validate(written["delivery"], _schema("stage-input.schema.json")["delivery"])
     assert StageInput.model_validate(written) == model
+
+
+def test_a_member_carries_the_commands_its_repository_declares() -> None:
+    """#2915 (ADR 0275 §3): `ScopeMember.commands`, read by the model and the schema alike, round trips; a
+    member without commands writes none; an unknown command is refused by both."""
+    web = _member("web", commands={"test": "pnpm test", "lint": None, "typecheck": None})
+    section = _delivery([_member("api"), web])
+    jsonschema.validate(section, _schema("stage-input.schema.json")["delivery"])
+    model = StageDelivery.model_validate(section)
+    assert model.repositories is not None
+    api_member, web_member = model.repositories
+    assert api_member.commands is None and web_member.commands is not None
+    assert web_member.commands.test == "pnpm test"
+    written = model.model_dump(mode="json")
+    assert "commands" not in written["repositories"][0]
+    assert written["repositories"][1]["commands"]["test"] == "pnpm test"
+    assert StageDelivery.model_validate(written) == model
+    unknown = _delivery([_member("api"), _member("web", commands={"build": "make"})])
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(unknown, _schema("stage-input.schema.json")["delivery"])
+    with pytest.raises(ValidationError):
+        StageDelivery.model_validate(unknown)
 
 
 def test_a_stage_result_names_the_branch_it_pushed_in_each_member() -> None:

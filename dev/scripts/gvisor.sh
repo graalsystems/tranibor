@@ -35,10 +35,20 @@ fetch() {
 install_kind() {
   command -v kind >/dev/null || { echo "✗ kind is required (docs/development.md)" >&2; exit 1; }
   local cache=${GVISOR_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/choregos/gvisor}
-  fetch "$cache"
-  local nodes
+  local nodes node
   nodes=$(kubectl --context "$CONTEXT" get nodes -l role=runners -o jsonpath='{.items[*].metadata.name}')
   [ -n "$nodes" ] || { echo "✗ no role=runners node in $CONTEXT" >&2; exit 1; }
+  # #905: under cgroup v1 (WSL2's default) every gVisor pod fails to start (`cannot set up cgroup for
+  # root`; with runsc's `ignore-cgroups`, the shim fails instead): refused here, before anything is
+  # installed, rather than seen as a test that waits 300 s for a pod.
+  for node in $nodes; do
+    if [ "$(docker exec "$node" stat -fc %T /sys/fs/cgroup)" != cgroup2fs ]; then
+      echo "✗ $node runs under cgroup v1: gVisor in kind needs a cgroup v2 host. On WSL2, add" \
+        "'kernelCommandLine = cgroup_no_v1=all' under [wsl2] in %UserProfile%\\.wslconfig, then 'wsl --shutdown'" >&2
+      exit 1
+    fi
+  done
+  fetch "$cache"
   for node in $nodes; do
     docker cp "$cache/runsc" "$node:/usr/local/bin/runsc"
     docker cp "$cache/containerd-shim-runsc-v1" "$node:/usr/local/bin/containerd-shim-runsc-v1"

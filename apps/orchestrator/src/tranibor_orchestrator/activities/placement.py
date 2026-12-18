@@ -43,11 +43,12 @@ from tranibor_api.services.run_placement import (
     journal,
     name_of,
     placed_mode,
+    placed_under,
     record,
     runner_of,
     work_owner_of,
 )
-from tranibor_contracts.enums import RunCredential, SubscriptionProvider
+from tranibor_contracts.enums import ExecutorKind, RunCredential, SubscriptionProvider
 from tranibor_core.lent_choice import LentAccounts
 from tranibor_core.models import ModelPolicy, SubscriptionResolver
 from tranibor_core.placement import (
@@ -122,7 +123,7 @@ async def _acting_for(session: Any, bundle: Any, item: Any, holder: Any) -> str 
         return None
 
 
-async def place_run(
+async def place_run(  # noqa: PLR0913 - the step's facts, keyword-only after the three it is about
     session: Any,
     bundle: Any,
     item: Any,
@@ -132,13 +133,16 @@ async def place_run(
     deny: Iterable[str],
     step: StepAsks = NOTHING_ASKED,
     asking: bool = False,
+    unclaimed: bool = False,
 ) -> Placement:
     """Where the run executes, or a non-retryable refusal a person reads; see the module. `deny`: the run's
     deny list (`run_network(...).deny`: the instance's, the organisation's ceiling and the project's), which
     wins over its provider's hosts (ADR 0264 §9). It has no default: every caller states it, `()` for a run
     that has none, so that none skips the rule by leaving it out. A deterministic job step (`backend` is
     `JOB_BACKEND`) uses no credential and is placed on the platform under every policy (ADR 0262 §7).
-    `asking`: where the run would go on this backend, to choose one (ADR 0305); nothing is logged of it."""
+    `asking`: where the run would go on this backend, to choose one (ADR 0305); nothing is logged of it.
+    `unclaimed`: the step's last run was withdrawn unclaimed from its work owner's runner under `preferred`
+    (`falls_back_after_an_unclaimed_offer`, #2664): this one goes to the platform."""
     policy = effective_runner_policy(bundle.policy.sandbox.personal_runner, environment)
     # One reading of the holder for the run's owner, its subject and its runner, so the three name the same
     # person (ADR 0248 §1). The runner is the work owner's: never the initiator's, never a teammate's.
@@ -172,6 +176,7 @@ async def place_run(
             # What the work owner lent to the platform's executors and chose for it (ADR 0297, ADR 0303
             # §2): theirs, never the initiator's; no value. None where the deployment serves none.
             lent=await _lent(session, bundle.project, owner),
+            unclaimed=unclaimed,
         )
     except PlacementRefused as refusal:
         if not asking:
@@ -275,6 +280,42 @@ def on_a_lent_subscription(run: Any) -> bool:
     )
 
 
+async def falls_back_after_an_unclaimed_offer(bundle: Any, run: Any, environment: str, session: Any) -> bool:
+    """Whether the stage of `run` runs again on the platform (#2664, ADR 0262 §9): a run placed `preferred` on
+    its work owner's runner, closed `queue_timeout` because no machine of theirs claimed its offer within
+    `prefer_wait_minutes`. Only when it is certain the run never ran there and can run here:
+
+    - its offer is confirmed withdrawn unclaimed: it expired unclaimed, or was withdrawn before any claim, as
+      the executor reads it now (an expired offer is never claimed afterwards). The next run has another id:
+      no machine can claim this one's offer for it, so the step never runs in both places;
+    - the policy lists `gateway` (`sandbox.personal_runner.credential`): one that lists only the subscription
+      closes `queue_timeout` as before;
+    - the deployment's executor starts runs on the platform: a personal installation's offers them to a
+      person's runner only, and the run closes `queue_timeout` as before.
+
+    Read by `collect_spend`, whose answer the interpreter reads (`falls_back`); idempotent."""
+    from tranibor_adapters.base import CLAIM
+    from tranibor_core.domain import QUEUE_TIMEOUT, ExecRef
+
+    if run is None or not placed_on_a_runner(run) or (run.result or {}).get("reason") != QUEUE_TIMEOUT:
+        return False
+    if await placed_under(session, run.id) != PREFERRED:
+        return False
+    policy = effective_runner_policy(bundle.policy.sandbox.personal_runner, environment)
+    executor = bundle.adapters.executor
+    if RunCredential.GATEWAY.value not in policy.credential or CLAIM in frozenset(
+        getattr(executor, "capabilities", frozenset())
+    ):
+        return False
+    if not run.executor_ref:
+        return False  # never offered: nothing to confirm, and nothing to fall back from
+    ref = ExecRef(kind=run.executor_kind or ExecutorKind.OUTPOST.value, name=run.executor_ref, run_id=run.id)
+    status = await executor.status(ref)
+    expired = status.state == "failed" and status.reason == QUEUE_TIMEOUT
+    withdrawn = status.state == "cancelled" and status.started_at is None
+    return expired or withdrawn
+
+
 def start_facts(
     run: Any, bundle: Any, environment: str, queue_minutes: int, mode: str | None = None
 ) -> dict[str, Any]:
@@ -315,6 +356,7 @@ __all__ = [
     "NOTHING_ASKED",
     "REFUSED_TYPE",
     "StepAsks",
+    "falls_back_after_an_unclaimed_offer",
     "hold_the_holder",
     "on_a_lent_subscription",
     "place_run",

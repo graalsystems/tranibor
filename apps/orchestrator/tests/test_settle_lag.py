@@ -1,4 +1,4 @@
-"""S101-03 (ADR 0325): a run's outcome reaches its work item within seconds of the runner posting it.
+"""S101-03 (ADR 0326): a run's outcome reaches its work item within seconds of the runner posting it.
 
 Measured in production on 2026-12-17 (project `learning`, 129 runs from 10 to 18 December): the work item's
 state changed 52 s after the run's `ended_at` at the median. 43 s of it were `await_run` waiting for its next

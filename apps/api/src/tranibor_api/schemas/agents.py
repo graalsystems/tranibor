@@ -472,6 +472,9 @@ class HostedRuntime(Dto):
         return env
 
 
+#: The kinds of runtime an agent version may have (ADR 0063): what a client reads to offer Chat or Talk.
+AgentRuntimeKind = Literal["acp", "code", "a2a", "prompt", "voice", "hosted"]
+
 AgentRuntime = Annotated[
     AcpRuntime | CodeRuntime | A2aRuntime | PromptRuntime | VoiceRuntime | HostedRuntime,
     Field(discriminator="kind"),
@@ -1231,6 +1234,10 @@ class AgentDto(Dto):
     expires_at: datetime | None = None
     revoked_at: datetime | None = None
     latest_version: int
+    #: How the agent runs (`acp`, `code`, `a2a`, `prompt`, `voice`, `hosted`), from its stable version, or
+    #: its latest when none is stable; `None` for an agent without a version. A list says it without fetching
+    #: each version (#1943).
+    runtime_kind: AgentRuntimeKind | None = None
     created_at: datetime | None = None
     versions: list[AgentVersionDto] | None = None
     #: draft, active, deprecated or retired (S32-04) — apart from the operational `status`.

@@ -642,6 +642,10 @@ export const partsA = {
     "{name} (not found among the connectors)",
   "partsA.knowledgeIndex.unavailable":
     "Incomplete result: the index of {bases} did not answer, so its passages are missing. This is not proof that the knowledge is silent. Try again later.",
+  "partsA.knowledgeIndex.lexicalOnly":
+    "Ranked by words alone: the semantic ranking was unavailable for this search (the question could not be embedded, or the base waits for a reindex).",
+  "partsA.knowledgeIndex.toReindex":
+    "To reindex: this base's passages were embedded by another model than the one the deployment uses now, so its search ranks them by their words alone. Reindex it to compare them by meaning again.",
   "partsA.knowledgeIndex.atSource": "Open at the source",
   "partsA.knowledgeIndex.sourceAddress": "Source: {url}",
   "partsA.knowledgeIndex.language": "Search language",

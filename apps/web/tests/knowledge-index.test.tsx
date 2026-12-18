@@ -84,6 +84,21 @@ describe("an index base (S33-03)", () => {
     expect(api.searchKnowledgeBase).toHaveBeenCalledWith("northwind", "framework", "TLS");
   });
 
+  it("says a base embedded by another model waits for a reindex, and a search ranked by words alone (#2854)", async () => {
+    vi.mocked(api.searchKnowledgeBase).mockResolvedValue({ mode: "hybrid", hits: [], lexical_only: true });
+    const stale: KnowledgeBase = { ...base, index: { chunks: 12, documents: 5, mode: "hybrid", to_reindex: true } };
+    render(<KnowledgeIndex org="northwind" base={stale} onChange={vi.fn()} />);
+    expect(screen.getByTestId("knowledge-to-reindex")).toHaveTextContent("To reindex");
+    fireEvent.change(screen.getByLabelText("Search the knowledge base"), { target: { value: "TLS" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(await screen.findByTestId("knowledge-lexical-only")).toHaveTextContent("Ranked by words alone");
+  });
+
+  it("says nothing of a reindex for a base its model embedded", () => {
+    render(<KnowledgeIndex org="northwind" base={base} onChange={vi.fn()} />);
+    expect(screen.queryByTestId("knowledge-to-reindex")).toBeNull();
+  });
+
   it("shows the first hit's precision and the sections found, per question", () => {
     const measured: KnowledgeBase = {
       ...base,

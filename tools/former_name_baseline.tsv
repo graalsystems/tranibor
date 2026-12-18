@@ -806,6 +806,7 @@
 9	packages/core/tests/fixtures/agent_tree/codex-recorded.json
 8	packages/core/tests/fixtures/agent_tree/goose-recorded.json
 58	packages/core/tests/fixtures/agent_tree/opencode-task.json
+2	packages/core/tests/fixtures/published/stage-input.v0.32.0.schema.json
 1	packages/core/tests/test_access.py
 5	packages/core/tests/test_agent_tree.py
 2	packages/core/tests/test_catalogue_from_plugins.py

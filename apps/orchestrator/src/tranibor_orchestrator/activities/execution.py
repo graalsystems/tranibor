@@ -781,7 +781,7 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
             )
         # Between two polls of the executor, the run's result is looked for every second: the runner posts it
         # before its pod ends, and a 60 s poll made a work item wait half a minute, at the median, for an
-        # outcome already written (S101-03, ADR 0325).
+        # outcome already written (S101-03, ADR 0326).
         slept = await _until_a_result(run_id, interval, settings.run_result_poll_seconds)
         if status.state == "pending" and not has_run:
             in_queue += slept

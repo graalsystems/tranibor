@@ -5,6 +5,8 @@ from __future__ import annotations
 import pytest
 from tranibor_core.run_journal import (
     GATE_OUTCOME,
+    GIT_TOKEN_MINTED,
+    GIT_TOKEN_REVOKED,
     MEMORY_SKIPPED,
     PLATFORM_EVENTS,
     PLATFORM_PREFIXES,
@@ -16,7 +18,15 @@ from tranibor_core.run_journal import (
 
 
 def test_every_type_the_platform_writes_is_in_a_reserved_namespace() -> None:
-    assert {GATE_OUTCOME, MEMORY_SKIPPED, PROFILE_UNBOUND, PROFILE_CAPPED, RUN_PLACEMENT} == PLATFORM_EVENTS
+    assert {
+        GATE_OUTCOME,
+        GIT_TOKEN_MINTED,
+        GIT_TOKEN_REVOKED,
+        MEMORY_SKIPPED,
+        PROFILE_UNBOUND,
+        PROFILE_CAPPED,
+        RUN_PLACEMENT,
+    } == PLATFORM_EVENTS
     assert all(platform_written(name) for name in PLATFORM_EVENTS)
     assert all(prefix.endswith(".") and prefix == prefix.lower() for prefix in PLATFORM_PREFIXES)
 
@@ -30,6 +40,8 @@ RESERVED = [
     "  Gate.Outcome",
     "MEMORY.X",
     "placement.decided",
+    "credential.git_token_minted",
+    "Credential.anything",
 ]
 OWN = [
     "session/update",

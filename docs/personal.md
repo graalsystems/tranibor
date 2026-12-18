@@ -108,7 +108,9 @@ are not written yet (S89-29 for the first):
 `secrets.env` holds the session secret, the database passwords (the superuser's reaches PostgreSQL
 alone), `TRANIBOR_SECRETS_KEKS`, the Temporal codec keys, the run-token key, the outposts' door signing
 key, the egress proxy's report key, the gateway's master key, the object store's keys and the VAPID
-key. Compose refuses to start without each one and names the file. `ANTHROPIC_API_KEY` and
+key. Compose refuses to start without each one and names the file. The API refuses a session secret
+shorter than 32 bytes, or the default published in the repository, here as on any production instance:
+`tranibor local init` generates 64 characters. `ANTHROPIC_API_KEY` and
 `OPENAI_API_KEY`, the optional gateway's provider keys, are API keys, never a subscription token: the
 gateway's third-party image refuses no shape at start, as the API and the workers do, and `docker
 inspect` shows its environment.
@@ -268,9 +270,13 @@ which leaves every other write for the organisation free meanwhile.
 A conversation records where its turns run, once, when it opens (`agent_sessions.placement`, ADR 0262 §11): in
 the posture, `personal_runner`, which reads the same `sandbox.personal_runner` a run does. Opening one asks no
 model gateway: its model is the provider's own id (ADR 0264 §3), and a title, a key and a reservation are not
-made. A hosted, a voice or a JSON agent has no conversation there, and the refusal names the field
-(`runtime.kind`, `runtime.response_format`, `sandbox.personal_runner.credential`); it is never given to the
-platform. A conversation opened before the column was there reads as `platform`.
+made. A hosted, a voice or a JSON agent has no conversation there, and neither has a space whose policy (or the
+organisation's ceiling) has the gateway mask secrets (`sandbox.llm_security_analyzer`) or mask or block
+personal data (`content.pii`), since a turn on a runner never crosses the gateway, as a run's placement rules
+(#3175): `required` refuses it and the refusal names the field (`runtime.kind`, `runtime.response_format`,
+`sandbox.personal_runner.credential`, `sandbox.llm_security_analyzer`, `content.pii`); it is never given to the
+platform, and `preferred` opens it on the platform. A conversation opened before the column was there reads
+as `platform`.
 
 A turn of such a conversation is never run on a gateway (S89-37, ADR 0262 §11). The platform takes the turn as
 any turn (one at a time, one number), keeps the person's message on the conversation until the turn is

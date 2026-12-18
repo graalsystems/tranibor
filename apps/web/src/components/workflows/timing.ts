@@ -33,8 +33,8 @@ const DEFAULT_TRAIN_WAIT_HOURS = 72;
 /**
  * How long a step waits and what happens then, in one sentence, from the interpreter's own rules: a
  * person is reminded at the SLA and, with no decision by the timeout (`timeout_hours`, else three times
- * the SLA), the item is treated as rejected — `on_reject` when the transition has one, else the
- * workflow's `on_timeout`, else it goes back to where it was. A guarantee that waits for the CI or a
+ * the SLA), the item goes to the workflow's `on_timeout` when it has one, else it is treated as rejected
+ * (`on_reject`) when the transition has one, else it goes back to where it was. A guarantee that waits for the CI or a
  * review waits up to `timeout_hours` (24 h by default); a release train, 72 h. Null when nothing waits.
  */
 export function timingSentence(
@@ -44,10 +44,11 @@ export function timingSentence(
   if (input.actorType === "human") {
     const sla = input.slaHours ?? DEFAULT_SLA_HOURS;
     const timeout = input.timeoutHours ?? sla * TIMEOUT_TIMES_SLA;
-    const where = input.onReject
-      ? t("workflow.timing.backAsRejected", { state: input.onReject })
-      : input.onTimeout
-        ? t("workflow.timing.goesTo", { state: input.onTimeout })
+    // The workflow's `on_timeout` first: silence is not a refusal (#2513, `human-timeout-is-no-refusal`).
+    const where = input.onTimeout
+      ? t("workflow.timing.goesTo", { state: input.onTimeout })
+      : input.onReject
+        ? t("workflow.timing.backAsRejected", { state: input.onReject })
         : t("workflow.timing.staysIn", {
             state: input.from ?? t("workflow.timing.itsState"),
           });

@@ -50,6 +50,7 @@ async def test_a_photo_is_re_encoded_and_served_same_origin(client: AsyncClient,
     assert served.status_code == 200
     assert served.headers["content-type"] == "image/webp"
     assert served.headers["x-content-type-options"] == "nosniff"
+    assert "frame-ancestors 'none'" in served.headers["content-security-policy"], "no site frames it (#3118)"
     stored = Image.open(io.BytesIO(served.content))
     assert stored.format == "WEBP" and stored.size == (512, 512), "a square of at most 512 pixels"
     assert not stored.getexif(), "no metadata survives the re-encoding"

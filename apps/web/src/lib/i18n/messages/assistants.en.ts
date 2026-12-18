@@ -640,6 +640,7 @@ export const assistants = {
   "assistants.mcp.detail.licence": "Licence",
   "assistants.mcp.detail.host": "Egress host",
   "assistants.mcp.detail.transport": "Transport",
+  "assistants.mcp.detail.settings": "Asked at install",
   "assistants.mcp.detail.auth": "Authentication",
   "assistants.mcp.detail.projects": "Enabled in",
   "assistants.mcp.detail.notInstalled": "Not installed in this organisation.",
@@ -723,6 +724,11 @@ export const assistants = {
   "assistants.mcp.gatewayHint":
     "Letters, digits, dots, dashes and underscores. The gateway holds the credential: none is asked here.",
   "assistants.mcp.noCredential": "This server takes no credential.",
+  "assistants.mcp.settings": "What this server needs",
+  "assistants.mcp.settingUrlHint":
+    "An https address, the base of your own instance's server.",
+  "assistants.mcp.settingStringHint":
+    "One name: letters, digits, dots, dashes and underscores.",
   "assistants.mcp.availableTo": "Available to",
   "assistants.mcp.selected": "Selected projects (enable it per project)",
   "assistants.mcp.every": "Every project",
