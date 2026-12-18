@@ -3087,7 +3087,7 @@ export type WorkflowTransition = {
   gates?: Array<WorkflowGateRef>;
   outputs?: Array<string>;
   inputs?: Array<string>;
-  /** Choose this transition only when the outputs of the work item's last stage match (S48-01, ADR 0106): every key is an output name, every condition must hold. Among the transitions leaving a state, the first in declaration order whose `when` holds is taken; a transition without `when` is the default. A missing output never matches. */
+  /** Choose this transition only when the work item's outputs match (S48-01, ADR 0106; S101-06, ADR 0324): every key is an output name, every condition must hold. A name is read from the last stage's answer when its step declares or wrote it, otherwise from the latest single value (a text of at most 200 characters, a number, a boolean) a step of the work item produced in its current pass. Among the transitions leaving a state, the first in declaration order whose `when` holds is taken; a transition without `when` is the default. A missing output never matches. */
   when?: {
     [key: string]: WorkflowOutputCondition;
   };
@@ -3247,7 +3247,7 @@ export type WorkflowSpawn = {
   min_succeeded?: number;
 };
 
-/** What one output of the last stage must be for the transition to be chosen (S48-01, ADR 0106): a value (equal), a list (one of), or comparisons. A number written as a string compares as a number; `true`/`false` written as strings compare as booleans. */
+/** What one output of the work item must be for the transition to be chosen (S48-01, ADR 0106; read as ADR 0324 says): a value (equal), a list (one of), or comparisons. A number written as a string compares as a number; `true`/`false` written as strings compare as booleans. */
 export type WorkflowOutputCondition = string | number | boolean | Array<string | number | boolean> | {
   equals?: string | number | boolean;
   in?: Array<string | number | boolean>;

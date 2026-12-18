@@ -25,6 +25,7 @@ with workflow.unsafe.imports_passed_through():
     from tranibor_core import WorkflowEngine
     from tranibor_core.domain import TRIAL_STATE
     from tranibor_core.dsl import UnknownStateError
+    from tranibor_core.dsl.when_values import when_values
 
     from ..activities import tracker as tracker_activities
     from ..activities.interpretation import (
@@ -32,6 +33,7 @@ with workflow.unsafe.imports_passed_through():
         load_context,
         message_of,
         record_workflow_failure,
+        work_item_values,
     )
 
 #: How the interpreter reads a definition the platform stored (`tranibor_contracts.open_lists.STORED`).
@@ -223,6 +225,11 @@ MERGE_CONFLICT_FOLLOWS_ON_FAIL = "merge-conflict-follows-on-fail"
 #: person approved (S95-12, ADR 0295 §14): one `publish_step_output` each, after the state is written. Asked
 #: only where the transition declares it: the history of a workflow that does not is the one it was.
 PUBLISH_OUTPUTS = "publish-outputs"
+#: A transition's `when` reads the work item's values, not only its last stage's answer (S101-06, ADR 0324): a
+#: name the last stage's step neither declares nor wrote is read from the latest revision of the work item's
+#: output of that name, through the `work_item_values` activity. Asked only where a `when` leaving the state
+#: reads such a name: before this marker it never matched there, and a history that met one replays that way.
+WHEN_READS_THE_WORK_ITEM = "when-reads-the-work-item"
 
 
 def _attempts_ceiling(context: dict[str, Any], actor: Any) -> int | None:
@@ -319,6 +326,8 @@ class WorkflowInterpreter(
         self.last_outcome: str | None = None
         #: The outputs of the work item's last stage: a transition's `when` chooses on them (S48-01).
         self.last_outputs: dict[str, Any] | None = None
+        #: The step (its key) whose answer `last_outputs` is: a name it declares is read there (ADR 0324).
+        self.last_stage: str | None = None
         #: The work item's version of each output that the step being played was accepted with, or will be:
         #: what its run produced, or what its person approved. `publish:` publishes these (S95-12).
         self.accepted_versions: dict[str, int] = {}
@@ -515,7 +524,7 @@ class WorkflowInterpreter(
             # so no history of one gains a marker (ADR 0181 C1).
             repairs = engine.declares_repairs and workflow.patched(REPAIRS_DECLARED)
             transition = engine.select_transition(
-                self.state, self.last_outcome, self.last_outputs, repairs=repairs
+                self.state, self.last_outcome, await self._when_values(params, engine), repairs=repairs
             )
             self.last_outcome = None
             await self._note_transition_taken(params, transition)
@@ -563,6 +572,7 @@ class WorkflowInterpreter(
                         "parked": list(self.resume_point) if self.resume_point else None,
                         "suspended": self.suspension,
                         "last_outputs": self.last_outputs,
+                        **({"last_stage": self.last_stage} if self.last_stage else {}),
                         **({"awaited": self.awaited} if self.awaited else {}),
                     }
                 )
@@ -585,8 +595,25 @@ class WorkflowInterpreter(
         # Across a `continue_as_new` the payload carries them; a restarted interpreter reads the last
         # run's back from the database (S48-01).
         self.last_outputs = params.last_outputs or context.get("last_outputs") or None
+        self.last_stage = params.last_stage or context.get("last_stage") or None
         if self.fields_version == 0:  # a `fields_changed` that arrived before the read is newer
             self.fields = dict(context.get("fields") or {})
+
+    async def _when_values(self, params: InterpreterInput, engine: WorkflowEngine) -> dict[str, Any] | None:
+        """What the `when` of the transitions leaving the state read (ADR 0324): the last stage's answer, and
+        under it the work item's values of the names that answer does not hold. The condition first,
+        `patched` next: a state whose `when` read only the last stage's answer asks nothing, and selects
+        exactly as before (ADR 0106)."""
+        needed = engine.item_values_needed(self.state, self.last_stage, self.last_outputs)
+        if not needed or not workflow.patched(WHEN_READS_THE_WORK_ITEM):
+            return self.last_outputs
+        read = await execute_on_its_queue(
+            work_item_values,
+            {"project_id": params.project_id, "work_item_id": params.work_item_id, "names": needed},
+            start_to_close_timeout=timedelta(seconds=30),
+            retry_policy=DEFAULT_RETRY,
+        )
+        return when_values(self.last_outputs, read)
 
     def _restore_attempts(self, context: dict[str, Any]) -> None:
         """The attempts each transition spent before this interpreter, read from its runs (#550).

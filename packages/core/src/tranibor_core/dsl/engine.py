@@ -29,6 +29,7 @@ from tranibor_contracts.recorded import GUESSED_REPAIR_ROLES
 from ..gates import ALREADY_FIXED_GATE, ALREADY_FIXED_UNPROVEN, GateOutcome
 from .conditions import when_holds
 from .legacy import legacy_outputs
+from .when_values import item_values_needed
 
 
 @dataclass(slots=True, frozen=True)
@@ -154,6 +155,24 @@ class WorkflowEngine:
         # Only repair transitions, or conditional ones none of which holds: the validator requires a
         # default (no `when`) beside conditional exits, so a conditional first one is never a fallback.
         return candidates[0] if when_holds(candidates[0].when, outputs) else None
+
+    def declared_outputs(self, key: str | None) -> list[str]:
+        """The outputs the step `key` declares: its `outputs`, and a decision's questions (ADR 0121).
+        Empty for a key this workflow no longer has (a migration renamed it) or none."""
+        transition = next((t for t in self.wf.transitions if t.key == key), None) if key else None
+        if transition is None:
+            return []
+        decision = self.decision_of(transition)
+        return [*transition.outputs, *(decision.outputs if decision is not None else [])]
+
+    def item_values_needed(
+        self, state: str, last_stage: str | None, last_outputs: Mapping[str, Any] | None
+    ) -> list[str]:
+        """The names a `when` leaving `state` reads from the work item's values (ADR 0324): those the last
+        stage's step (`last_stage`, its key) neither declares nor wrote. Empty: the selection reads the last
+        stage's answer alone, as ADR 0106 has it."""
+        declared = set(self.declared_outputs(last_stage))
+        return item_values_needed(self.wf.transitions_from(state), declared, last_outputs)
 
     def _is_repair(self, transition: Transition, declared: bool) -> bool:
         """A repair transition, played only on its outcome: declared, or guessed from the role."""

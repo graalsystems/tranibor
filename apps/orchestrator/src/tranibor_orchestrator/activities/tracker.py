@@ -46,6 +46,7 @@ from .base import (
     tracker_owns_items,
     work_item_workflow,
 )
+from .change_brief import BRIEF_KEY, change_brief
 from .interpretation import FINISHED_RUNS
 
 logger = get_logger("choregos.tracker")
@@ -355,12 +356,19 @@ async def create_human_request(payload: dict[str, Any]) -> dict[str, Any]:
             return {"request_id": existing.id, "reused": True}
 
         sla_hours = int(payload.get("sla_hours") or 24)
+        asked = dict(payload.get("payload", {}))
+        if payload["kind"] == "approval":
+            # What the steps answered, for the person who approves a pull request (S101-06): read here, in the
+            # activity's body, so a history replays with no new command.
+            brief = await change_brief(session, item, payload.get("transition_id"))
+            if brief is not None:
+                asked[BRIEF_KEY] = brief
         row = new_human_request(
             work_item_id=item.id,
             project_id=bundle.project.id,
             transition_id=payload.get("transition_id"),
             kind=payload["kind"],
-            payload=payload.get("payload", {}),
+            payload=asked,
             sla_hours=sla_hours,
         )
         session.add(row)

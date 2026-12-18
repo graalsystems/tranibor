@@ -721,6 +721,26 @@ did not write never matches, so an agent that says nothing takes the default. Th
 `when` that names an output no transition declares (`when.unknown_output`) and a state whose exits all
 have a `when` (`when.no_default`).
 
+**`when` reads the work item's values, the last stage's answer first** ([ADR
+0324](adr/0324-a-transition-s-when-reads-the-work-item-s-values.md)). A name the last stage's step declares, or
+wrote, is read from that answer alone (a silent agent still takes the default). Any other name is read from the
+latest version of the output of that name a step of the work item produced in its current pass, when it is a
+single value (a text of at most 200 characters, a number, a boolean): the triage's `risk` and `size` at the pull
+request, four steps later. So a project can let the platform approve a low-risk small change and keep the
+maintainer for the rest:
+
+```yaml
+  - { id: t-open-pr, from: notes_written, to: awaiting_pr_approval, by: platform, does: open_pr }
+  - { id: t-approve-low-risk, from: awaiting_pr_approval, to: pr_approved, by: platform, when: { risk: low, size: S } }
+  - { id: t-approve-pr, from: awaiting_pr_approval, to: pr_approved, by: maintainers, on_reject: addressing_review }
+```
+
+No policy requires a person on a step: `approvals.*`, `delivery.approvals.merge` and
+`review.require_human_for_risk` are refused when written (ADR 0101), a person's approval is the workflow's human
+step, and saving the workflow is a maintainer's gesture. When the maintainer is asked, the request of an approval
+after `open_pr` carries `change_brief` in its payload: the risk, the size, each step's verdict and each review's
+`## Suggestions`, read from the work item's artifacts, which the console shows above the buttons.
+
 Validation codes are English (ADR 0046). The window in which `workflow.implicit_effect` and
 `gate.nothing_to_check` also carried their former spellings ended in S45-02. The last one, for
 `role.playbook_not_found`, ended with 0.23.0: since 0.24.0 an issue carries no `deprecated_code`;

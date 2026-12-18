@@ -153,6 +153,46 @@ describe("an imported request in the inbox (ADR 0216)", () => {
   });
 });
 
+describe("a pull request approval in the inbox (S101-06, ADR 0324)", () => {
+  it("shows the risk, the verdicts and the suggestions the steps answered", async () => {
+    workItems.mockResolvedValue({
+      items: [
+        {
+          id: "w8",
+          project_slug: "billing-api",
+          tracker_key: "acme/billing-api#8",
+          title: "Role change",
+          state: "awaiting_pr_approval",
+          pending_request: {
+            id: "r8",
+            work_item_id: "w8",
+            kind: "approval",
+            payload: {
+              summary: "Approve the move to Pull request approved?",
+              change_brief: {
+                risk: "high",
+                size: "M",
+                verdicts: [{ step: "t-review", by: "reviewer", output: "verdict", value: "approve" }],
+                suggestions: [
+                  { step: "t-review", by: "reviewer", output: "review_markdown", text: "Name the constant." },
+                ],
+              },
+            },
+            requested_at: "2026-12-17T11:00:00Z",
+          },
+        },
+      ],
+      meta: { has_more: false },
+    });
+    myPending.mockResolvedValue({ items: [step("w8", "r8")] });
+    mount("billing-api");
+    const brief = await screen.findByTestId("change-brief");
+    expect(within(brief).getByTestId("brief-risk")).toHaveTextContent("High");
+    expect(within(brief).getByTestId("brief-verdict")).toHaveTextContent("Reviewerapprove");
+    expect(within(brief).getByTestId("brief-suggestions")).toHaveTextContent("Name the constant.");
+  });
+});
+
 describe("an imported governed action in the inbox (ADR 0216, point 14)", () => {
   it("carries the badge beside its title, and a live one does not", async () => {
     const { api } = await import("@/lib/api");

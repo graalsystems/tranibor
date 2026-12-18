@@ -19,6 +19,7 @@ from uuid import uuid4
 from tranibor_contracts import StageResult, StageStatus, Workflow
 from tranibor_core import GateOutcome, WorkflowEngine
 from tranibor_core.decision_ledger import declares_a_confidence
+from tranibor_core.dsl.when_values import when_values
 from tranibor_core.step_effects import EFFECT_ACTIVITY
 
 from .activities import decision as decision_activities
@@ -27,7 +28,7 @@ from .activities import gates as gate_activities
 from .activities import publications as publication_activities
 from .activities import stage as stage_activities
 from .activities import tracker as tracker_activities
-from .activities.interpretation import load_context
+from .activities.interpretation import load_context, work_item_values
 from .activities.stand_ins import RUN_ARTIFACTS
 from .request_wording import approval_payload
 
@@ -102,6 +103,7 @@ async def run_local(
     last_outcome: str | None = None
     last_run: str | None = None  # `system` transitions evaluate their gates on this run
     last_outputs: dict[str, Any] | None = None  # what a transition's `when` reads (S48-01)
+    last_stage: str | None = None  # the step that answered them (ADR 0324)
     accepted: dict[str, int] = {}  # the versions a step is accepted with, which it publishes (S95-12)
     ledger_run: str | None = None  # whose ledger records wait for the next transition (ADR 0121)
     approve = approve or (lambda _transition, _state: True)
@@ -115,7 +117,8 @@ async def run_local(
     for _ in range(max_steps):
         if engine.is_terminal(state):
             break
-        transition = engine.select_transition(state, last_outcome, last_outputs)
+        values = await _when_values(engine, work_item_id, state, last_stage, last_outputs)
+        transition = engine.select_transition(state, last_outcome, values)
         last_outcome = None
         await _note_transition_taken(project_id, ledger_run, transition)
         ledger_run = None
@@ -136,7 +139,7 @@ async def run_local(
             )
             attempts[key] = attempt + 1
             last_run = run_id
-            last_outputs = outputs
+            last_outputs, last_stage = outputs, key
             trace.cost_usd += cost
             trace.steps.append(
                 Step(state, key, kind, decision.reason, decision.next_state, cost_usd=cost, run_id=run_id)
@@ -147,6 +150,8 @@ async def run_local(
             )
             attempts[key] = attempt + 1
             last_run = run_id
+            # A failed decision keeps the outputs it read, and the step that wrote them.
+            last_stage = key if outputs is not last_outputs else last_stage
             last_outputs = outputs
             trace.cost_usd += cost
             trace.steps.append(
@@ -317,6 +322,22 @@ async def _run_stage(
         result.outputs.model_dump(mode="json", exclude_none=True) or None,
         dict(recorded.get("outputs") or {}),
     )
+
+
+async def _when_values(
+    engine: WorkflowEngine,
+    work_item_id: str,
+    state: str,
+    last_stage: str | None,
+    last_outputs: dict[str, Any] | None,
+) -> dict[str, Any] | None:
+    """What the `when` leaving `state` read, as the interpreter reads them (ADR 0324): the last stage's
+    answer, and the work item's values of the names it does not hold."""
+    needed = engine.item_values_needed(state, last_stage, last_outputs)
+    if not needed:
+        return last_outputs
+    read = await work_item_values({"work_item_id": work_item_id, "names": needed})
+    return when_values(last_outputs, read)
 
 
 async def _run_decision(

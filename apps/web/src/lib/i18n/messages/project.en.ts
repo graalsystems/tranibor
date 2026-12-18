@@ -301,6 +301,8 @@ export const project = {
   "project.item.deadBody":
     "Its interpreter stopped{status}{activity}: it will not move again until it is restarted.",
   "project.item.deadIn": " in {activity}",
+  "project.item.brief.title": "What the steps answered",
+  "project.item.brief.suggestions": "{who} suggests",
   "project.item.decisionAwaited": "Decision awaited",
   "project.item.importedDecision":
     "This request was imported for a demonstration: deciding it records the decision, audited; no workflow runs this ticket, so no agent runs and nothing is written outside Tranibor.",

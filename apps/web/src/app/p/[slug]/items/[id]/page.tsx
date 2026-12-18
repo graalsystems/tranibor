@@ -36,6 +36,8 @@ import { ConfirmedGesture } from "@/components/confirmed-gesture";
 import { ReplayStage } from "@/components/replay-stage";
 import { StopWithReason } from "@/components/activity/stop";
 import { AgentProposal } from "@/components/agent-proposal";
+import { ChangeBrief } from "@/components/change-brief";
+import { changeBriefOf } from "@/lib/change-brief";
 import { ArtifactFacts } from "@/components/artifact-value";
 import { Artifacts } from "@/components/artifacts";
 import { FilesCard } from "@/components/ticket/files-card";
@@ -148,6 +150,11 @@ export default function WorkItemPage({
   const givesUp =
     data.pending_request?.kind === "approval" &&
     data.pending_request.payload?.gives_up === true;
+  // What a pull request's approval carries (S101-06): only an approval's, never a question's.
+  const pendingBrief =
+    data.pending_request?.kind === "approval"
+      ? changeBriefOf(data.pending_request.payload)
+      : null;
 
   async function control(action: string) {
     await api.action(id, action);
@@ -339,6 +346,8 @@ export default function WorkItemPage({
                   queryClient.invalidateQueries({ queryKey: ["item", id] })
                 }
               />
+              {/* What the steps answered, for a pull request's approval (S101-06): risk, size, verdicts, suggestions. */}
+              {pendingBrief && <ChangeBrief brief={pendingBrief} />}
               {/* What the agent proposes is read here, before deciding, not in the Artifacts card below. */}
               <div className="mb-3">
                 <AgentProposal

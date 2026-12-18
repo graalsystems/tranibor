@@ -36,6 +36,7 @@ class InterpreterBase:
     stale_decisions: list[str]
     last_outcome: str | None
     last_outputs: dict[str, Any] | None
+    last_stage: str | None
     accepted_versions: dict[str, int]
     workflow_override: dict[str, Any] | None
     state_mapping: dict[str, str]

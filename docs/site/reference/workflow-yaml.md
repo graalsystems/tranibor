@@ -236,7 +236,7 @@ A transition has `from`, `to` and `by` (an actor).
 | `outputs` | the documents the step must produce |
 | `output_types` | the type of each output: `markdown`, `json`, `mermaid`, `sarif`, `text`, `csv`, `html`, `pdf`, `docx`, `xlsx`, `pptx`, `png`, `jpeg`, `gif`, `webp`, `svg`, `mp4`, `webm`, `file`, `diff`, `level`, `metric`, `keyvalue` |
 | `publish` | which outputs are shared with an audience once the step is accepted ([below](#publish)) |
-| `when` | take this transition only when the last step's outputs match ([below](#when)) |
+| `when` | take this transition only when the work item's outputs match: the last step's answer, then the work item's values ([below](#when)) |
 | `on_fail` | what happens when the step or a gate fails: `to`, `max_attempts`, `escalate_to` (all three required) |
 | `on_reject` | for a human step: the state a rejection sends the work item to |
 | `on_changes_requested` | for a review: like `on_fail`, when changes are requested |
@@ -251,10 +251,27 @@ A transition has `from`, `to` and `by` (an actor).
 
 ### `when`
 
-Every key is an output name of the last step; every condition must hold. Among the transitions
-leaving a state, the first whose `when` holds is taken, and one without `when` is the default. A
-condition is a value (equal), a list (one of), or an object of `equals`, `in`, `not_in`, `gt`, `gte`,
+Every key is an output name some step of the workflow declares; every condition must hold. Among the
+transitions leaving a state, the first whose `when` holds is taken, and one without `when` is the default.
+A condition is a value (equal), a list (one of), or an object of `equals`, `in`, `not_in`, `gt`, `gte`,
 `lt`, `lte`. A missing output never matches.
+
+Where each name is read (ADR 0324):
+
+1. **The last step's answer** (the last agent, job or decision step), for a name that step declares in
+   `outputs` or wrote. A step that declares an output and does not write it leaves it missing: an older
+   value of the same name never stands in for it.
+2. **The work item's value**, for any other name: the latest version of the output of that name a step of
+   the work item produced in its current pass (a triage's `risk` and `size`, read at the pull request).
+   Only a single value is read: a text of at most 200 characters, a number or a boolean. A file, a
+   document, a value a person or an application handed to the work item is never read.
+3. Found in neither, the name is missing, and the condition does not hold.
+
+A `when` that names only outputs of the last step reads nothing else, as before. An organisation or
+project policy does not require a person on a transition: a person's approval is a human step of the
+workflow, and whoever may change the workflow decides when it is skipped (`approvals.*`,
+`delivery.approvals.merge` and `review.require_human_for_risk` are refused when written, ADR 0101).
+[Let a low-risk change skip the maintainer's approval](../use/workflows.md#let-a-low-risk-change-skip-the-maintainers-approval).
 
 ### `publish`
 

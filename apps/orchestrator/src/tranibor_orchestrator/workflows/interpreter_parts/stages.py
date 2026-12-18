@@ -176,8 +176,9 @@ class StagesMixin(InterpreterBase):
         self.last_run = run_id  # `system` transitions evaluate their gates on this run
         # What the stage answered: the next selection reads it (S48-01). Taken from the result the
         # activity returned, so a replay reads the same values.
-        chose_this_step = self.last_outputs
+        chose_this_step = self.last_outputs, self.last_stage
         self.last_outputs = result.outputs.model_dump(mode="json", exclude_none=True) or None
+        self.last_stage = transition.key
 
         outcomes = await self._gates(params, transition, run_id)
 
@@ -313,7 +314,7 @@ class StagesMixin(InterpreterBase):
         transition: Any,
         result: StageResult,
         spend: dict[str, Any],
-        chose_this_step: dict[str, Any] | None,
+        chose_this_step: tuple[dict[str, Any] | None, str | None],
     ) -> Any:
         """The stage runs again at once where its person chose the organisation's gateway for the subscription
         they lent (ADR 0303 §4, what `collect_spend` answers); placement puts that run on the gateway. The
@@ -325,7 +326,7 @@ class StagesMixin(InterpreterBase):
         key = transition.key
         self.attempt_resets[key] = min(self.attempt_resets[key] + 1, self.attempts[key])
         self.failure_signatures.pop(key, None)  # the next run is on another credential
-        self.last_outputs = chose_this_step
+        self.last_outputs, self.last_stage = chose_this_step
         return engine.after_subscription_handed_over(
             transition, f"{result.reason}: the stage runs again on the organisation's gateway"
         )
@@ -470,6 +471,7 @@ class StagesMixin(InterpreterBase):
         self.last_run = run_id
         if result.status is StageStatus.DONE:
             self.last_outputs = result.outputs.model_dump(mode="json", exclude_none=True) or None
+            self.last_stage = key
         outcomes = await self._gates(params, transition, run_id)
         decision = engine.after_stage(
             transition,

@@ -51,7 +51,9 @@ from the inbox, or open it and use its **Decision awaited** card.
 ## Approve or send back
 
 1. Open the work item. Read what the step produced in **Artifacts**: the specification, the plan, the
-   diff.
+   diff. A pull request's approval says above its buttons what the steps answered: the **Risk** and the
+   **Size** the triage gave, each step's verdict (the review's, the security review's), and what each
+   review suggests without blocking (its `## Suggestions` section), as they were when you were asked.
 2. To accept it, press **Approve**.
 3. To refuse it, type what is wrong in **Reason for sending back** and press **Send back**. The workflow
    goes where it says on a rejection, usually back to the agent, which receives your reason.

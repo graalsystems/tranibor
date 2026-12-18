@@ -308,6 +308,8 @@ export const project: Record<keyof typeof english, string> = {
   "project.item.deadBody":
     "Son interpréteur s'est arrêté{status}{activity} : il ne bougera plus tant qu'il n'aura pas été redémarré.", // lang: fr-ok
   "project.item.deadIn": " dans {activity}", // lang: fr-ok
+  "project.item.brief.title": "Ce que les étapes ont répondu", // lang: fr-ok
+  "project.item.brief.suggestions": "{who} suggère", // lang: fr-ok
   "project.item.decisionAwaited": "Décision attendue", // lang: fr-ok
   "project.item.importedDecision":
     "Cette demande a été importée pour une démonstration : y répondre enregistre la décision, auditée ; aucun workflow ne fait tourner ce dossier, donc aucun agent ne tourne et rien n'est écrit hors de Tranibor.", // lang: fr-ok

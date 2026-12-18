@@ -13,12 +13,13 @@ from typing import Any
 from sqlalchemy import func, or_, select
 from temporalio import activity
 from temporalio.exceptions import ActivityError, ApplicationError
-from tranibor_api.db.models import Event, Run, WorkflowDef, WorkItem
+from tranibor_api.db.models import ArtifactRecord, Event, Run, WorkflowDef, WorkItem
 from tranibor_api.services import persist_event, work_item_workflow, workflow_model
 from tranibor_api.services.budgets import ticket_budget, ticket_spent
-from tranibor_contracts import EventType, wire
+from tranibor_contracts import EventType, artifact_digest, inline_bytes, wire
 from tranibor_core import utcnow
 from tranibor_core.domain import TRIAL_STATE
+from tranibor_core.dsl.when_values import is_a_when_value
 
 from ..wire_names import read_key, require_key
 from .base import db, load_work_item, project_bundle
@@ -43,6 +44,7 @@ async def load_context(payload: dict[str, Any]) -> dict[str, Any]:
             item.workflow_def_id = pinned.id
         workflow = workflow_model(pinned)
         state, spent = await consistent_progress(session, item.id)
+        stage, outputs = await last_answer(session, item.id, item.recurred_at)
         return {
             "workflow": workflow.model_dump(mode="json", by_alias=True, exclude_none=True),
             "workflow_def_id": item.workflow_def_id,
@@ -62,7 +64,10 @@ async def load_context(payload: dict[str, Any]) -> dict[str, Any]:
             "attempts_spent": spent,
             # What the last stage answered: a transition's `when` chooses on it (S48-01). A new pass
             # reads none of the pass before (C1).
-            "last_outputs": await last_outputs(session, item.id, item.recurred_at),
+            "last_outputs": outputs,
+            # The step that answered them: a name it declares is its answer alone, never the work
+            # item's older value of the same name (ADR 0324).
+            "last_stage": stage,
             # The attempts of the passes before this one (C1): run numbers go on past them, the
             # attempts budget does not count them.
             **(
@@ -77,18 +82,71 @@ async def last_outputs(session: Any, work_item_id: str, since: Any = None) -> di
     """The outputs of the work item's last finished run with a result, for a restarted interpreter
     (S48-01). A run still queued or running has none yet; the interpreter reads its result when it
     awaits it, and takes its outputs from there. `since`: the start of the current pass (C1)."""
-    query = select(Run.result).where(
+    return (await last_answer(session, work_item_id, since))[1]
+
+
+async def last_answer(
+    session: Any, work_item_id: str, since: Any = None
+) -> tuple[str | None, dict[str, Any] | None]:
+    """The step of the work item's last finished run with a result, and that run's outputs (`last_outputs`);
+    `(None, None)` before any."""
+    query = select(Run.transition_id, Run.result).where(
         Run.work_item_id == work_item_id, Run.result.is_not(None), Run.ended_at.is_not(None)
     )
     if since is not None:
         query = query.where(Run.created_at >= since)
-    row = (
-        await session.execute(query.order_by(Run.ended_at.desc(), Run.id.desc()).limit(1))
-    ).scalar_one_or_none()
-    outputs = row.get("outputs") if isinstance(row, dict) else None
+    found = (await session.execute(query.order_by(Run.ended_at.desc(), Run.id.desc()).limit(1))).first()
+    if found is None:
+        return None, None
+    stage, result = found
+    outputs = result.get("outputs") if isinstance(result, dict) else None
     if not isinstance(outputs, dict):
-        return None
-    return {k: v for k, v in outputs.items() if v is not None} or None
+        return stage, None
+    return stage, {k: v for k, v in outputs.items() if v is not None} or None
+
+
+@activity.defn(name="work_item_values")
+async def work_item_values(payload: dict[str, Any]) -> dict[str, Any]:
+    """The work item's values a transition's `when` reads (S101-06, ADR 0324): for each name asked, the
+    latest revision of the output a step of the work item produced in its current pass, when it is a single
+    value. A file, a document, a value a caller or an assistant handed, or a revision whose bytes no longer
+    hash to its digest is no value: the name is left out, and a `when` on it does not match.
+
+    Read-only: the interpreter records the answer in its history, so a replay reads the same values."""
+    names = [str(name) for name in payload.get("names") or []]
+    if not names:
+        return {}
+    async with db() as session:
+        item = await load_work_item(session, payload["work_item_id"])
+        return await step_values(session, item.id, names, since=item.recurred_at)
+
+
+async def step_values(
+    session: Any, work_item_id: str, names: list[str], *, since: Any = None
+) -> dict[str, Any]:
+    """The latest value of each name among the work item's step outputs (see `work_item_values`)."""
+    query = (
+        select(ArtifactRecord)
+        .join(Run, Run.id == ArtifactRecord.run_id)
+        .where(
+            ArtifactRecord.work_item_id == work_item_id,
+            ArtifactRecord.name.in_(names),
+            ArtifactRecord.storage_key.is_(None),
+            Run.work_item_id == work_item_id,
+        )
+        .order_by(ArtifactRecord.name, ArtifactRecord.version.desc())
+    )
+    if since is not None:
+        query = query.where(ArtifactRecord.created_at >= since)
+    values: dict[str, Any] = {}
+    seen: set[str] = set()
+    for row in (await session.execute(query)).scalars():
+        if row.name in seen:
+            continue
+        seen.add(row.name)  # the latest revision only: an older one never stands in for it
+        if artifact_digest(inline_bytes(row.content)) == row.digest and is_a_when_value(row.content):
+            values[row.name] = row.content
+    return values
 
 
 async def consistent_progress(session: Any, work_item_id: str) -> tuple[str, dict[str, int]]:

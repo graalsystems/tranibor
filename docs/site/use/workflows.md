@@ -209,6 +209,51 @@ transitions:
   - { id: t-finish, from: checkpoint, to: done, by: platform }
 ```
 
+`when` reads the answer of the step that ran last, and, for a name that step does not declare, the work
+item's latest value of that output: a triage's `risk` is still read once the review has run after it.
+[Where each name is read](../reference/workflow-yaml.md#when).
+
+### Let a low-risk change skip the maintainer's approval
+
+A pull request waits for its maintainer, often longer than the agents worked on it. A project can let the
+platform approve a change its triage judged low-risk and small, and keep the maintainer for the rest. Put a
+platform step before the maintainer's, from the state the pull request opens into:
+
+```yaml
+actors:
+  triager: { type: agent, role: triage, agent: triager, model: "profile:cheap" }
+  platform: { type: system }
+  maintainers: { type: human, group: maintainers, sla_hours: 24 }
+transitions:
+  - { id: t-triage, from: inbox, to: triaged, by: triager, outputs: [size, risk] }
+  # … the steps that implement, test and review the change …
+  - { id: t-open-pr, from: notes_written, to: awaiting_pr_approval, by: platform, does: open_pr }
+  # Low risk and small: the platform approves. Declared first, so it is tried first.
+  - id: t-approve-low-risk
+    from: awaiting_pr_approval
+    to: pr_approved
+    by: platform
+    when: { risk: low, size: S }
+  # Anything else, or a triage that said nothing: the maintainer approves, as before.
+  - { id: t-approve-pr, from: awaiting_pr_approval, to: pr_approved, by: maintainers, on_reject: addressing_review }
+  - id: t-merge
+    from: pr_approved
+    to: integrated
+    by: platform
+    does: merge_pr
+    gates: [ci_green, no_secrets, { name: scope_respected, params: { over: work_item } }]
+```
+
+- The step that ran before the pull request (a review, release notes) does not declare `risk`: the platform
+  reads the triage's. A `risk: high`, a size `M`, or no risk at all leaves the change to the maintainer.
+- The merge's gates still apply to the commit that is merged: a red CI, a secret or a path out of scope
+  stops it whoever approved.
+- Nothing changes for a workflow that does not declare it. Saving the new version is a maintainer's
+  gesture: no policy of the organisation or the project requires a person on a step; the workflow does.
+
+When the maintainer is asked, the decision card says what the steps answered: the risk and the size, each
+step's verdict, and what the reviews suggest without blocking ([Decisions](decisions.md#approve-or-send-back)).
+
 ### Publish an output when its step ends
 
 `publish` on a step shares one of its outputs, as you would by hand with **Share**, with the project, a group or

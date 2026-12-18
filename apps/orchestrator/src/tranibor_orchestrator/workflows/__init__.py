@@ -8,6 +8,7 @@ from ..activities.interpretation import (
     load_context,
     record_migration,
     record_workflow_failure,
+    work_item_values,
 )
 from .account_check import AccountCheck
 from .action import ActionWorkflow
@@ -50,6 +51,7 @@ WORKFLOW_ACTIVITIES = [
     record_workflow_failure,
     record_migration,
     escalation_context,
+    work_item_values,
 ]
 
 __all__ = [
