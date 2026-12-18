@@ -1105,10 +1105,17 @@ own, destroyed after it, with nothing of the host mounted (no home, no key, no D
 mkdir -p ~/tranibor-runner && cp tools/ci_runner/* ~/tranibor-runner/
 echo "REPOSITORY=$(gh repo view --json nameWithOwner -q .nameWithOwner)" > ~/tranibor-runner/config
 docker build -t tranibor-runner:local ~/tranibor-runner
-cp ~/tranibor-runner/tranibor-runner@.service ~/.config/systemd/user/
+cp ~/tranibor-runner/tranibor-runner@.service ~/tranibor-runner/tranibor-light-runner@.service ~/.config/systemd/user/
 systemctl --user enable --now tranibor-runner@1 tranibor-runner@2
 gh variable set PYTHON_RUNNER --body tranibor-heavy
+systemctl --user enable --now tranibor-light-runner@{1..4}
+gh variable set LIGHT_RUNNER --body tranibor-light
 ```
+
+The light runners (4 CPU, 8 GB each, label `tranibor-light`) take the short jobs that need neither a Docker
+daemon nor root, on the same terms: `changes`, `contracts`, `core-without-plugins`, `charts`, `vscode` and
+`ci-ok`. At GitHub's twenty concurrent jobs, a ten-second `changes` waited forty minutes for a place before any
+other job of its run could start. Empty `LIGHT_RUNNER` with `PYTHON_RUNNER` when the machine is off.
 
 Our runner has the Docker client and no daemon: the two tests of the suite that need one run in
 `conformance-backends`, at GitHub.

@@ -13,6 +13,10 @@ import yaml
 
 WORKFLOW = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "ci.yml"
 LONG = ("python", "python-postgres")
+#: The short jobs that need neither a Docker daemon nor root: on our light runners when one is named.
+SHORT = ("contracts", "core-without-plugins", "charts", "vscode")
+#: The first and the last job, which no output of `changes` can place: the same choice, written in place.
+ENDS = ("changes", "ci-ok")
 
 
 def _jobs() -> dict[str, Any]:
@@ -24,21 +28,30 @@ def _step() -> dict[str, Any]:
 
 
 @pytest.mark.parametrize(
-    ("trusted", "ours", "label", "workers"),
+    ("trusted", "ours", "light", "label", "workers", "short"),
     [
-        ("true", "ours-heavy", "ours-heavy", "10"),
-        ("true", "", "ubuntu-latest", "4"),
-        ("false", "ours-heavy", "ubuntu-latest", "4"),
+        ("true", "ours-heavy", "ours-light", "ours-heavy", "10", "ours-light"),
+        ("true", "", "", "ubuntu-latest", "4", "ubuntu-latest"),
+        ("true", "ours-heavy", "", "ours-heavy", "10", "ubuntu-latest"),
+        ("false", "ours-heavy", "ours-light", "ubuntu-latest", "4", "ubuntu-latest"),
     ],
 )
-def test_the_step_names_the_runner(tmp_path: Path, trusted: str, ours: str, label: str, workers: str) -> None:
+def test_the_step_names_the_runner(
+    tmp_path: Path, trusted: str, ours: str, light: str, label: str, workers: str, short: str
+) -> None:
     output = tmp_path / "output"
     subprocess.run(
         ["bash", "-euo", "pipefail", "-c", _step()["run"]],
-        env={"PATH": os.environ["PATH"], "TRUSTED": trusted, "OURS": ours, "GITHUB_OUTPUT": str(output)},
+        env={
+            "PATH": os.environ["PATH"],
+            "TRUSTED": trusted,
+            "OURS": ours,
+            "LIGHT": light,
+            "GITHUB_OUTPUT": str(output),
+        },
         check=True,
     )
-    assert output.read_text("utf-8").split() == [f"label={label}", f"workers={workers}"]
+    assert output.read_text("utf-8").split() == [f"label={label}", f"workers={workers}", f"light={short}"]
 
 
 def test_a_forks_pull_request_and_a_dependency_bump_are_not_trusted() -> None:
@@ -68,3 +81,22 @@ def test_the_tests_that_need_a_docker_daemon_run_at_github_without_a_skip() -> N
     ):
         assert path in run and (WORKFLOW.parents[2] / path).is_file()
     assert "! grep -qi skipped" in run
+
+
+def test_the_short_jobs_leave_github_only_through_the_light_choice() -> None:
+    chosen = {name for name, job in _jobs().items() if "light-runner" in str(job.get("runs-on"))}
+    assert chosen == set(SHORT)
+    for name in SHORT:
+        job = _jobs()[name]
+        assert job["runs-on"] == "${{ needs.changes.outputs.light-runner }}"
+        assert "services" not in job and "container" not in job
+
+
+def test_the_first_and_last_jobs_run_on_ours_only_for_trusted_code() -> None:
+    """`changes` decides for the others and has no output yet: its own `runs-on` holds the same rule."""
+    for name in ENDS:
+        runs_on = str(_jobs()[name]["runs-on"])
+        assert runs_on.startswith("${{ vars.LIGHT_RUNNER != '' && ")
+        assert "github.event.pull_request.head.repo.full_name == github.repository" in runs_on
+        assert "github.event.pull_request.user.login != 'dependabot[bot]'" in runs_on
+        assert runs_on.endswith("&& vars.LIGHT_RUNNER || 'ubuntu-latest' }}")

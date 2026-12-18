@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+[Unit]
+Description=GitHub Actions runner %i (Tranibor, the short jobs)
+After=network-online.target
+
+[Service]
+ExecStart=%h/tranibor-runner/serve.sh %i
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=CPUS=4 MEMORY=8g LABEL=tranibor-light KIND=tranibor-light
+# REPOSITORY=owner/name, and anything above to change.
+EnvironmentFile=%h/tranibor-runner/config
+Restart=always
+RestartSec=15
+TimeoutStopSec=30
+
+[Install]
+WantedBy=default.target
