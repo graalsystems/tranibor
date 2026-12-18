@@ -66,6 +66,31 @@ class ProjectCreate(Dto):
     inputs: dict[str, Any] = Field(default_factory=dict)
 
 
+class ProjectEraseRequest(Dto):
+    """`POST /projects/{id}/erase` (ADR 0313): the project's slug, repeated, so no call erases by mistake."""
+
+    confirm: str
+
+
+class ProjectErasure(Dto):
+    """What erasing a project removed, in numbers, and what it left outside the platform (ADR 0313)."""
+
+    slug: str
+    work_items: int = 0
+    runs: int = 0
+    #: The work items' own output rows whose files went (the copies people made went too).
+    artifacts: int = 0
+    #: Cost lines kept as the organisation's own: a month's spend does not drop.
+    cost_lines_kept: int = 0
+    #: Sealed values named `project/<slug>/…`.
+    secrets: int = 0
+    knowledge_grants: int = 0
+    artifact_shares: int = 0
+    event_rules_disabled: int = 0
+    #: What provisioning created outside the database and nothing erases: for whoever runs the platform.
+    left_in_place: list[str] = Field(default_factory=list)
+
+
 class ProjectUpdate(Dto):
     name: str | None = None
     config: ProjectConfig | None = None

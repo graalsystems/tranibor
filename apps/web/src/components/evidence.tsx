@@ -40,9 +40,14 @@ export function EvidencePanel({ evidence }: { evidence?: Evidence }) {
   const software: [string, string, string][] = [];
   const testsRun = proof("tests_run");
   if (testsRun != null && !checks.shown.has("tests")) {
+    // Tests the declared command could not run here (ADR 0312 §1): partial, not ✓.
+    const notRun = Number(proof("tests_not_run") ?? 0);
+    const mark = !proof("tests_passed") ? "✗" : notRun > 0 ? "◐" : "✓";
     software.push([
       "tests",
-      `${proof("tests_passed") ? "✓" : "✗"} ${testsRun}`,
+      notRun > 0
+        ? `${mark} ${t("partsA.evidence.testsNotRun", { run: String(testsRun), notRun: String(notRun) })}`
+        : `${mark} ${testsRun}`,
       "facts.tests_passed",
     ]);
   }

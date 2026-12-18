@@ -17,6 +17,7 @@ import {
   tabClasses,
 } from "@/components/ui";
 import { api } from "@/lib/api";
+import { notArchived } from "@/lib/archived-projects";
 import {
   a2aEndpoint,
   a2aBlock,
@@ -70,7 +71,7 @@ export function A2aIntegration({
     retry: false,
   });
   const projects = (listed.data?.items ?? []).filter(
-    (project) => !projet || project.slug === projet,
+    (project) => notArchived(project) && (!projet || project.slug === projet),
   );
 
   const summaries = useQueries({

@@ -228,6 +228,16 @@ class WorkItemPause(Dto):
     at: datetime
 
 
+class PendingMigrationDto(Dto):
+    """A change of workflow waiting for the resume of a paused work item (ADR 0308 §6)."""
+
+    workflow: str
+    version: int | None = None
+    action: Literal["migrate", "reroute"]
+    by: str | None = None
+    at: datetime
+
+
 class WorkItemDto(Dto):
     id: str
     fields: dict[str, Any] = Field(default_factory=dict)
@@ -255,6 +265,9 @@ class WorkItemDto(Dto):
     paused: bool = False
     #: Why, by whom and when it was paused (ADR 0308 §3); left out of the answer while it is not paused.
     pause: WorkItemPause | None = Field(default=None, exclude_if=absent)
+    #: A change of workflow sent while it was paused, applied at the resume (ADR 0308 §6): left out of the
+    #: answer when none waits.
+    pending_migration: PendingMigrationDto | None = Field(default=None, exclude_if=absent)
     current_run: RunSummary | None = None
     pending_request: HumanRequestDto | None = None
     #: Where its work can be seen, by relation: `change_request` for the change it proposes (ADR 0181 C1).

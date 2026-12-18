@@ -147,8 +147,10 @@ function ProjectsColumn({ org }: { org: string }) {
     const index = visits.findIndex((v) => v.href === `/p/${slug}`);
     return index < 0 ? Number.MAX_SAFE_INTEGER : index;
   };
-  // Visited projects first (latest visit first), the rest in the order the API gave them.
-  const rows = [...(list.data?.items ?? [])]
+  // Visited projects first (latest visit first), the rest in the order the API gave them. An archived project is
+  // not one to pick up: it stays off the home even when it was opened lately.
+  const rows = (list.data?.items ?? [])
+    .filter((p) => p.status !== "archived")
     .sort((a, b) => rank(a.slug) - rank(b.slug))
     .slice(0, COLUMN_ROWS);
   return (

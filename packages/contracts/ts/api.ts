@@ -7536,6 +7536,8 @@ export type WorkItem = {
   workflow_status?: string | null;
   failure?: WorkflowFailure | null;
   paused?: boolean;
+  /** A change of workflow (`migrate`, `reroute`) sent while the work item was paused (ADR 0308 §6): its interpreter applies it at the resume. Absent when none waits. */
+  pending_migration?: PendingMigration | null;
   /** Why, by whom and when it was paused (ADR 0308 §3): the latest pause its audit log holds. Left out while it is not paused, in a redacted entry, and when the log no longer holds the pause. */
   pause?: WorkItemPause | null;
   current_run?: RunSummary | null;
@@ -8052,6 +8054,15 @@ export type AssigneeChange = {
   group?: string | null;
   /** Why — kept in the audit log. */
   reason: string;
+};
+
+/** A change of workflow waiting for the resume of a paused work item (ADR 0308 §6): the workflow and version it moves to, the action that asked for it, who asked and when. */
+export type PendingMigration = {
+  workflow: string;
+  version?: number | null;
+  action: "migrate" | "reroute";
+  by?: string | null;
+  at: string;
 };
 
 export type WorkItemAction = {
@@ -9718,6 +9729,29 @@ export type DemoHistoryCounts = {
   actions?: number;
 };
 
+export type ProjectEraseRequest = {
+  /** The project's slug, repeated. */
+  confirm: string;
+};
+
+/** What erasing a project removed, in numbers, and what it left outside the platform (ADR 0313). */
+export type ProjectErasure = {
+  slug: string;
+  work_items: number;
+  runs: number;
+  /** The work items' own outputs whose files went; the copies people made went too. */
+  artifacts: number;
+  /** Cost lines kept as the organisation's own. */
+  cost_lines_kept: number;
+  /** Sealed values named `project/<slug>/…`. */
+  secrets: number;
+  knowledge_grants: number;
+  artifact_shares: number;
+  event_rules_disabled: number;
+  /** What provisioning created outside the platform and nothing erased. */
+  left_in_place: Array<string>;
+};
+
 /** What removing a project's imported demonstration history deleted (ADR 0216); all zero when nothing was imported. */
 export type DemoHistoryRemoval = {
   work_items: number;
@@ -9920,6 +9954,7 @@ export interface Operations {
   endMySession: { method: "DELETE"; path: "/me/sessions/{id}"; body: never; response: void };
   eraseAssistantSubject: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/erasure"; body: SubjectErasureRequest; response: SubjectErasure };
   eraseMyAssistantData: { method: "DELETE"; path: "/me/assistants/{org}/{slug}"; body: never; response: UserErasure };
+  eraseProject: { method: "POST"; path: "/projects/{id}/erase"; body: ProjectEraseRequest; response: ProjectErasure };
   estimateKnowledgeDistillation: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/distill/estimate"; body: never; response: KnowledgeDistillEstimate };
   exchangeDevicePairing: { method: "POST"; path: "/auth/device/session"; body: DevicePairingExchange; response: void };
   exportAgent: { method: "GET"; path: "/orgs/{org}/agents/{slug}/export"; body: never; response: S.AgentExport };

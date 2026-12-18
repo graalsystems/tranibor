@@ -50,6 +50,7 @@ TYPES = {
     ("ci", "azure-pipelines"),
     ("cd", "argocd"),
     ("cd", "demo"),
+    ("verification", "http"),
 }
 
 
@@ -60,13 +61,15 @@ def no_fakes(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_the_extension_registers_the_types_and_their_fakes_under_their_stored_names() -> None:
     assert set(FACTORIES) == TYPES
-    registered = {(kind, name) for kind, name, _ in connector_types() if kind in {"scm", "ci", "cd"}}
+    registered = {
+        (kind, name) for kind, name, _ in connector_types() if kind in {"scm", "ci", "cd", "verification"}
+    }
     assert registered >= TYPES
     for kind, name in TYPES:
         factory = registry._REGISTRY[(kind, name)]
         assert factory.__module__.startswith("tranibor_software_delivery."), (kind, name)
     assert {"fake"} <= set(available("scm")) & set(available("ci")) & set(available("cd"))
-    assert {"scm", "ci", "cd"} <= CONNECTOR_KINDS.declared_by(NAME)
+    assert {"scm", "ci", "cd", "verification"} <= CONNECTOR_KINDS.declared_by(NAME)
 
 
 def test_the_secrets_are_secret_fields_and_the_demo_environment_exposes_no_operation() -> None:

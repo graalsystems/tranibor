@@ -71,6 +71,7 @@ from .connectors import (
     ProjectOperationPolicy,
 )
 from .costs import BudgetAlert, CostLedger
+from .erased_projects import ErasedProject
 from .gateway import BackendRegistryRow, GatewayKeyRow, ModelCatalogueRow
 from .identity import (
     ApiToken,
@@ -291,6 +292,7 @@ __all__ = [
     "Delegation",
     "Deployment",
     "DeviceAuthorization",
+    "ErasedProject",
     "Event",
     "EventProposal",
     "EventRule",

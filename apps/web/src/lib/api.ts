@@ -324,6 +324,7 @@ import type {
   NetworkActivity,
   ProjectNetwork,
   ProjectDto,
+  ProjectErasure,
   ProjectPage,
   ProjectReadiness,
   ProjectUpdate,
@@ -771,9 +772,7 @@ function pageQuery(
  * list (an agent's composition resolves its skills by name): tables ask for one page and offer More.
  */
 async function everyRow<T>(
-  page: (
-    cursor: string | undefined,
-  ) => Promise<{
+  page: (cursor: string | undefined) => Promise<{
     items: T[];
     meta: { has_more: boolean; next_cursor?: string | null };
   }>,
@@ -2092,8 +2091,15 @@ export const api = {
   },
   suspendProject: (id: string) =>
     request<ProjectDto>(`/projects/${qualify(id)}/suspend`, { method: "POST" }),
+  /** Archives the project (`DELETE`): it stops and keeps everything. */
   deleteProject: (id: string) =>
     request<void>(`/projects/${qualify(id)}`, { method: "DELETE" }),
+  /** Erases an archived project for good (ADR 0313): `confirm` repeats its slug. */
+  eraseProject: (id: string, confirm: string) =>
+    request<ProjectErasure>(`/projects/${qualify(id)}/erase`, {
+      method: "POST",
+      body: JSON.stringify({ confirm }),
+    }),
   transcript: (runId: string) =>
     request<ArtifactRef>(`/runs/${runId}/transcript`),
   /** The runner pod's log tail and termination, redacted: live while it runs, archived after (S36-03). */

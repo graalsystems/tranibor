@@ -321,11 +321,16 @@ export const shell = {
   "shell.home.status": "Status",
   "shell.home.updated": "Updated",
   "shell.home.created": "Created",
+  "shell.home.showArchived": "Show archived ({n})",
   "shell.home.search": "Name, slug, workflow or policy",
   "shell.home.suspendQuestion":
     "Suspend {n} project(s): {names}? Runs in flight finish; no new one starts, and nothing is deleted.",
   "shell.home.archiveQuestion":
     "Archive {n} project(s): {names}? Their work stops and they leave the project lists. This is not undone from the console.",
+  "shell.home.eraseQuestion":
+    "Delete {n} archived project(s) for good: {names}? Their work items, runs, outputs, settings and secrets go; their spend stays in the organisation's. This cannot be undone.",
+  "shell.home.eraseType": "Type {word} to confirm",
+  "shell.home.eraseWord": "delete",
   "shell.inboxPage.project": "Project",
   "shell.inboxPage.allProjects": "All projects",
   "shell.activityPage.title": "Activity",

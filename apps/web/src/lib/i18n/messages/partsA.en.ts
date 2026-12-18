@@ -247,6 +247,7 @@ export const partsA = {
   "partsA.evalMatrix.with": "With",
   "partsA.evalMatrix.without": "Without",
   "partsA.evidence.typing": "typing",
+  "partsA.evidence.testsNotRun": "{run} run, {notRun} not runnable here",
   "partsA.evidence.coverage": "coverage",
   "partsA.evidence.title": "Evidence",
   "partsA.evidence.empty": "No evidence recorded.",

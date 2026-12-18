@@ -265,6 +265,7 @@ export const partsA: Record<keyof typeof english, string> = {
   "partsA.evalMatrix.with": "Avec", // lang: fr-ok
   "partsA.evalMatrix.without": "Sans", // lang: fr-ok
   "partsA.evidence.typing": "typage", // lang: fr-ok
+  "partsA.evidence.testsNotRun": "{run} exécutés, {notRun} impossibles à exécuter ici", // lang: fr-ok
   "partsA.evidence.coverage": "couverture", // lang: fr-ok
   "partsA.evidence.title": "Preuves", // lang: fr-ok
   "partsA.evidence.empty": "Aucune preuve enregistrée.", // lang: fr-ok

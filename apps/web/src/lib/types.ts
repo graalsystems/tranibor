@@ -190,6 +190,7 @@ export type {
   WorkflowCatalogueEntry,
   WorkflowShare,
   WorkItem as WorkItemDto,
+  PendingMigration,
   WorkItemPage,
   Responsible,
   WorkItemOffer,
@@ -220,6 +221,7 @@ export type {
   ContextBreakdown,
   RunContext,
   Effort,
+  ProjectErasure,
 } from "@tranibor/contracts/api";
 
 import type { Operations } from "@tranibor/contracts/api";

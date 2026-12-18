@@ -36,6 +36,7 @@ from tranibor_core.domain import (
     RUN_CREDENTIAL_ENV,
     RUN_PLACE_ENV,
     RUN_PROVIDER_ENV,
+    SandboxService,
 )
 from tranibor_core.exit_codes import PLATFORM_ERROR, Exit
 from tranibor_core.hosted import agent_container
@@ -54,6 +55,7 @@ from tranibor_core.production import ENVIRONMENT_VARIABLE
 from tranibor_core.redaction import REDACTED
 from tranibor_core.run_closure import close_run, status_of
 from tranibor_core.runtime_class import pod_runtime_class
+from tranibor_core.sandbox_services import offered, step_environment
 from tranibor_core.subscription_stop import disowned
 
 from ..config import get_settings
@@ -100,6 +102,24 @@ def hosts_to_reach_directly(settings: Any) -> list[str]:
         if host and host not in hosts:
             hosts.append(host)
     return hosts
+
+
+def sandbox_services(settings: Any, config: Any, run_id: str) -> list[SandboxService]:
+    """The services the run's pod starts (ADR 0312 §2): what its project declares and the deployment offers.
+    One the deployment does not offer is not started; the run goes on without it, and its evidence says which
+    tests it could not run (§1)."""
+    declared = list(getattr(getattr(config, "sandbox", None), "services", None) or [])
+    if not declared:
+        return []
+    services, missing = offered(
+        declared,
+        dict(getattr(settings, "sandbox_service_images", None) or {}),
+        cpu=str(getattr(settings, "sandbox_service_cpu", "500m")),
+        memory=str(getattr(settings, "sandbox_service_memory", "512Mi")),
+    )
+    if missing:
+        logger.warning("sandbox.services_not_offered", run_id=run_id, services=missing)
+    return services
 
 
 def runner_environment(settings: Any, namespace: str) -> dict[str, str]:
@@ -370,6 +390,7 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             raise ApplicationError(
                 str(refusal), type=getattr(refusal, "code", START_REFUSED), non_retryable=True
             ) from refusal
+        services = sandbox_services(settings, bundle.config, stage_input.run_id)
         code_agent_apart = (
             settings.runner_agent_isolation == "container"
             and stage_input.job is None
@@ -396,7 +417,12 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             runtime_class=pod_runtime,
             # What the policy asks of the place, apart from the deployment's class: a runner has no class.
             sandbox_runtime=str(bundle.policy.sandbox.runtime),
-            env=runner_environment(settings, _runner_namespace(settings, bundle.slug)),
+            # Where the step finds its services (ADR 0312 §2): plain values, the runner's and so the agent's.
+            env={
+                **runner_environment(settings, _runner_namespace(settings, bundle.slug)),
+                **step_environment(services),
+            },
+            services=services,
             labels=wire.labels_with_former(
                 {
                     wire.label("project", domain=False): bundle.slug,

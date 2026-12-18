@@ -213,6 +213,13 @@ def git_dir_for(workspace: Path, root: Path | None = None) -> Path:
     return base / digest
 
 
+#: What a file system puts at the root of a volume, never a run's leftover: a new ext4 volume (a Ceph RBD
+#: workspace) holds `lost+found`. Read as a replay's leftover, it made the runner point the index at the
+#: commit without checking the files out: every tracked file showed deleted, and the agent worked in a
+#: tree with no code (2026-12-18, every run on the first RBD workspaces of an instance in service).
+FILESYSTEM_ENTRIES = ("lost+found",)
+
+
 class WorkspaceError(RuntimeError):
     """The workspace could not be prepared (clone, branch)."""
 
@@ -674,7 +681,10 @@ class Workspace:
         return resolved
 
     def _tree_has_content(self) -> bool:
-        return any(entry.name not in (".git", *run_dir.DIRECTORIES) for entry in self.path.iterdir())
+        return any(
+            entry.name not in (".git", *run_dir.DIRECTORIES, *FILESYSTEM_ENTRIES)
+            for entry in self.path.iterdir()
+        )
 
     def _seed_agent_repository(self) -> None:
         """Give the agent a `.git` of its own, a copy of the runner's, made before the agent starts and
