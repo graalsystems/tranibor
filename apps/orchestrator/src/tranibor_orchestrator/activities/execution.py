@@ -65,7 +65,7 @@ from .base import db, project_bundle, without_secrets
 from .outcome import close_run_spend
 from .placement import JOB_BACKEND, on_a_lent_subscription, placed_mode, placed_on_a_runner, start_facts
 from .remote import mint_remote_token
-from .run_key import mint_run_key, renew_queued_run_key
+from .run_key import adopt_queued_run_key, mint_run_key, renew_queued_run_key, revoke
 from .run_phases import admitted_at_start, note_admission
 from .stage_backend import pulled_from_mirror
 
@@ -684,6 +684,43 @@ async def _say_the_wait_for_capacity(
     return status.message
 
 
+async def _renew_queued_run(
+    session: Any, bundle: Any, run: Run, ref: ExecRef, timeout_minutes: float
+) -> None:
+    """A queued run's token, and its gateway key once that key would die before the step could end.
+
+    A failed renewal does not kill the run: it may still start in time, and if it cannot it will fail on
+    ITS own message. A missing right must degrade, not destroy; this is the second time that lesson is
+    paid for (bench of 2026-09-24). The new key goes to the Secret first; the old one is revoked only once
+    it is there, never before (a Secret left with a revoked key is the 401 this prevents)."""
+    run_item = await session.get(WorkItem, run.work_item_id)
+    renew = getattr(bundle.adapters.executor, "renew", None)
+    if renew is None or run_item is None:
+        return
+    queued_key = None
+    with contextlib.suppress(Exception):
+        queued_key = await renew_queued_run_key(session, bundle, run)
+    try:
+        await renew(
+            ref,
+            mint_run_token(
+                run.id,
+                project_slug=bundle.slug,
+                work_item_key=run_item.tracker_key,
+                # Enough to cover what is left of the wait, plus the step.
+                ttl_minutes=int(timeout_minutes) + 15,
+            ),
+            **({"gateway_key": str(queued_key.key.key)} if queued_key else {}),
+        )
+    except Exception as error:  # the run keeps the token and key it has
+        logger.warning("queued run not renewed", run_id=run.id, error=str(error)[:300])
+        if queued_key is not None:
+            await revoke(bundle, queued_key.key.key_id)  # nothing will use it
+        return
+    if queued_key is not None:
+        await adopt_queued_run_key(bundle, run, queued_key)
+
+
 async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
     """Wait for the end of the run, with heartbeat and clean cancellation (S1-03)."""
     settings = get_settings()
@@ -734,28 +771,7 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
                 and status.state == "pending"
                 and "renew" in getattr(bundle.adapters.executor, "capabilities", frozenset())
             ):
-                run_item = await session.get(WorkItem, run.work_item_id)
-                renew = getattr(bundle.adapters.executor, "renew", None)
-                if renew is not None and run_item is not None:
-                    # A failed renewal does not kill the run: it may still start in time, and if it
-                    # cannot it will fail on ITS own message. A missing right must degrade, not
-                    # destroy; this is the second time that lesson is paid for (bench of 2026-09-24).
-                    # Its gateway key ages too, and is minted again before it would die during the step.
-                    gateway_key = None
-                    with contextlib.suppress(Exception):
-                        gateway_key = await renew_queued_run_key(session, bundle, run)
-                    with contextlib.suppress(Exception):
-                        await renew(
-                            ref,
-                            mint_run_token(
-                                run_id,
-                                project_slug=bundle.slug,
-                                work_item_key=run_item.tracker_key,
-                                # Enough to cover what is left of the wait, plus the step.
-                                ttl_minutes=int(timeout_minutes) + 15,
-                            ),
-                            **({"gateway_key": gateway_key} if gateway_key else {}),
-                        )
+                await _renew_queued_run(session, bundle, run, ref, timeout_minutes)
             capacity_said = await _say_the_wait_for_capacity(session, bundle, run, ref, status, capacity_said)
             # The run was waiting for a slot and has just got it: without this switch, it would
             # stay "queued" until its end, although it runs. It shows here, because this is where the
