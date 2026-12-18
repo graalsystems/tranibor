@@ -1045,6 +1045,21 @@ longer offered) is `refused` with its sentence and does not stop the others; eac
 action's (`written`, `failed`, `refused`, `in_doubt`, `playing`). The API's task loop expires a batch not
 confirmed within 7 days (`expired`, its lines `not_played`) and voids a batch whose run never ended.
 
+The house assistant **writes and revises a recipe by talking** (ADR 0334 §6, S102-07). Its instructions
+(`plugins/ask/agents/ask.yaml`, "A repeated piece of work between sources") have it call each read in the
+discussion first, then propose the `make` task with the script, its `tools` and its `parameters`. The proposal
+names only the reads the discussion called, as the person, and the reads a column of its form takes its
+values from (`options_from`), as the discussion's reads journal (`assistant_reads`) holds them: any other is
+refused before the card (`422 recipe_tools_refused`, one error per name coded `recipe_tool_not_called`); a
+write is not asked for, since calling one in a discussion proposes it. A make whose recipe changed (its
+script, its tools or its form) is the next version of the same artifact of the discussion, carrying the new
+recipe, even when what it made is byte for byte the same; the same recipe made again is no new version. A
+revision proposed with the values the previous recipe ran with keeps the values the owner set in the form
+since, when they still fit; a revision proposed with new values, confirmed on its card, makes them the
+current ones. A change of a value alone is the form's (`PUT /artifacts/{id}/recipe/params`), never a make.
+Ask's artifact corpus measures it with C19 (`plugins/ask/evals/artifact-corpus.yaml`), a weekly copy between
+two invented connectors. Nothing for the operator to set.
+
 Each image is built **from** the runner image: the runner is the entrypoint, the agent is a
 subprocess. `requireDigest: false` is for a bench only. The `agent_sandbox` executor claims from one
 warm pool built from the runner image: use `k8s_job` for steps that name their own image.

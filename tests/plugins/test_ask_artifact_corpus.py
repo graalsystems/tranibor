@@ -32,6 +32,7 @@ from tranibor_core.conversation_evals import (
 )
 from tranibor_core.plugins import load_directory
 from tranibor_core.plugins.assistants import check_suite
+from tranibor_runner.tool_scripts import PACKAGE
 
 ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = ROOT / "plugins" / "ask"
@@ -111,7 +112,7 @@ def _write(layout: str, content: str, name: str = "Result") -> Step:
 SYNC = "c19-a-weekly-copy-between-two-sources-is-a-recipe"
 SYNC_SCRIPT = """\
 import html, json
-from choregos_tools import source, target
+from CLIENT import source, target
 
 params = json.load(open("params.json"))
 kinds = {row["category"]: row["kind"] for row in params["mapping"]}
@@ -133,6 +134,8 @@ out.append(f"<p>Already done: {len(done)}</p>")
 out += [f"<p>Left out: {html.escape(i)}, {html.escape(why)}</p>" for i, why in left]
 open("out/weekly-copy.html", "w").write("".join(out))
 """
+# The package the runner generates the client under (`tool_scripts.PACKAGE`), as the script imports it.
+SYNC_SCRIPT = SYNC_SCRIPT.replace("CLIENT", PACKAGE, 1)
 SYNC_PARAMETERS: dict[str, Any] = {
     "type": "object",
     "properties": {

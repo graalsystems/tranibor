@@ -905,6 +905,7 @@
 14	packages/tools-mcp/tests/test_bridge.py
 6	packages/tools-mcp/tests/test_listed_to_the_model.py
 5	packages/tools-mcp/tests/test_tools.py
+1	plugins/ask/agents/ask.yaml
 4	plugins/investment-research/Dockerfile
 2	plugins/investment-research/pyproject.toml
 1	plugins/investment-research/src/tranibor_investment_research/marketdata/base.py

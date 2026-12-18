@@ -332,6 +332,8 @@ def test_the_instructions_say_how_a_recipe_with_tools_is_proposed_and_revised() 
     """S102-07 (ADR 0334 §6): reads called here first, a form with a table and `options_from`, the generated
     client, a stable key per write, one batch the person confirms, a revision for a change of script and the
     form for a change of value."""
+    from tranibor_runner.tool_scripts import PACKAGE
+
     text = " ".join(load_directory(PLUGIN).agents["ask"]["agent"]["spec"]["instructions"].split())
     for said in (
         "## A repeated piece of work between sources: a recipe with tools",
@@ -339,7 +341,7 @@ def test_the_instructions_say_how_a_recipe_with_tools_is_proposed_and_revised() 
         "Name in `tools` only the reads you called in this discussion",
         "`options_from: {connector, operation}`",
         'json.load(open("params.json"))',
-        "from choregos_tools import <connector>",
+        f"from {PACKAGE} import <connector>",
         "give it `key=`, the id the source gives the line, stable from one run to the next",
         '`{"status": "already_done"}`',
         "nothing is written until the person confirms that batch",
