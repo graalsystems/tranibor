@@ -1,4 +1,4 @@
-# 0315 — A change's size bound follows the work item's size, leaves generated files out, names its source and is told to the agent
+# 0317 — A change's size bound follows the work item's size, leaves generated files out, names its source and is told to the agent
 
 - **Status**: proposed, 2026-12-17 (a defect found on an instance in service; amends the `delivery.scope` section
   of [ADR 0181](0181-the-contracts-speak-no-trade.md) C2)

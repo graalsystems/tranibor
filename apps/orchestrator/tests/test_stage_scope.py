@@ -107,7 +107,7 @@ def _golden() -> str:
     scenes = json.loads(text)
     for scene in scenes.values():
         assert scene["transition"]["artifact_displays"].pop("diff")["type"] == "diff"
-        # The bound `diff_size_max` holds is told only where the plugin judges it (ADR 0315).
+        # The bound `diff_size_max` holds is told only where the plugin judges it (ADR 0317).
         (scene.get("delivery") or {}).pop("diff_bound", None)
     return json.dumps(scenes, indent=2) + "\n"
 
