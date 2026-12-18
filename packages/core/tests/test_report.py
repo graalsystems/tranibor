@@ -609,3 +609,239 @@ def test_the_grammar_parses_precedence_and_never_evaluates_python() -> None:
     for text in ("1 +", "a b", "f(", "'open"):
         with pytest.raises(ExpressionError):
             parse(text)
+
+
+# ── What a report costs is bounded (S97-06's independent review, 2026-12-18) ──────────────────────────────
+
+
+def _never_resolved(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tranibor_core.report import resolve
+
+    def never(*_: Any) -> Any:
+        raise AssertionError("resolved")
+
+    monkeypatch.setattr(resolve, "_resolve_dataset", never)
+
+
+def _many_aggregates() -> dict[str, Any]:
+    """86 KB that took 183 s: a measure of 71 sums charted in 5 charts of 8 series over 5,000 groups,
+    ordered by value."""
+    expression = "+".join(["sum(a)"] * 71)
+    dataset = {
+        "name": "d",
+        "columns": [{"name": "g", "type": "text"}, {"name": "a", "type": "number"}],
+        "rows": [[f"k{i}", i] for i in range(5000)],
+        "measures": [{"name": "m", "expression": expression}],
+    }
+    series = [{"label": f"s{j}", "value": {"measure": "m"}} for j in range(8)]
+    chart = {
+        "type": "chart",
+        "kind": "bar",
+        "dataset": "d",
+        "x": "g",
+        "series": series,
+        "order": "value_desc",
+    }
+    return {"version": 1, "layout": "document", "title": "t", "datasets": [dataset], "blocks": [chart] * 5}
+
+
+def _long_expressions(rows: int, columns: int = 32) -> dict[str, Any]:
+    """23 KB that took 44 s: 32 computed columns of 500-character expressions over a union of 8 copies."""
+    expression = "+".join(["a*a"] * 124)
+    source = {"name": "s", "columns": [{"name": "a", "type": "number"}], "rows": [[i] for i in range(rows)]}
+    union = {
+        "name": "u",
+        "columns": [{"name": "a", "type": "number"}],
+        "union": ["s"] * 8,
+        "computed": [{"name": f"c{j}", "expression": expression} for j in range(columns)],
+    }
+    return {
+        "version": 1,
+        "layout": "document",
+        "title": "t",
+        "datasets": [source, union],
+        "blocks": [{"type": "divider"}],
+    }
+
+
+def test_a_measure_s_aggregates_and_its_charts_are_weighed_and_refused_before_anything_is_computed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tranibor_core.report import MAX_VALUES, weight
+
+    document = _many_aggregates()
+    assert len(json.dumps(document)) < 90_000
+    assert weight(check_report(document)) > 100 * MAX_VALUES
+    _never_resolved(monkeypatch)
+    with pytest.raises(
+        ReportRefusedError, match="would compute about 63,724,932 values, more than the 250,000"
+    ):
+        resolve_report(document)
+
+
+def test_a_computed_column_is_weighed_by_the_nodes_of_its_expression_on_every_row(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tranibor_core.report import weight
+
+    document = _long_expressions(900)
+    assert len(json.dumps(document)) < 25_000
+    # 7,200 rows by 32 columns of 495 nodes, where a column once counted one value a row; and the divider.
+    assert weight(check_report(document)) == 900 + 7200 + 7200 * 32 * 495 + 1
+    _never_resolved(monkeypatch)
+    with pytest.raises(ReportRefusedError, match="would compute about 114,056,101 values"):
+        resolve_report(document)
+
+
+def test_the_text_a_block_writes_is_weighed() -> None:
+    """A text cell tabled by many blocks is written once for each: its bytes count, one value for eight."""
+    from tranibor_core.report import weight
+
+    cell = "x" * 1000
+    source = {"name": "d", "columns": [{"name": "t", "type": "text"}], "rows": [[cell]]}
+    union = {"name": "u", "columns": [{"name": "t", "type": "text"}], "union": ["d"] * 8}
+    inner = [{"type": "table", "dataset": "u", "columns": ["t"]}] * 20
+
+    def report(times: int) -> dict[str, Any]:
+        blocks = [{"type": "columns", "columns": [inner] * 4}] * times
+        return {
+            "version": 1,
+            "layout": "document",
+            "title": "t",
+            "datasets": [source, union],
+            "blocks": blocks,
+        }
+
+    assert weight(check_report(report(1))) == 1 + 8 + 80 * 8 + 80 * 8 * 1000 // 8
+    with pytest.raises(ReportRefusedError, match="would compute about 403,209 values"):
+        resolve_report(report(5))
+
+
+def test_a_report_under_its_weight_that_computes_too_much_is_stopped_by_the_operation_budget(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The weight is counted before; the budget is spent while. With the weight's bound lifted, 800 rows of
+    six columns of 495 nodes (2.4 million operations) stop at the millionth."""
+    import time
+
+    from tranibor_core.report import MAX_OPERATIONS, bound
+
+    monkeypatch.setattr(bound, "MAX_VALUES", 10**12)
+    started = time.perf_counter()
+    with pytest.raises(ReportRefusedError, match=f"more than {MAX_OPERATIONS:,} operations"):
+        resolve_report(_long_expressions(100, columns=6))
+    assert time.perf_counter() - started < 10
+    # Outside a resolution nothing is counted.
+    from tranibor_core.report import aggregate
+
+    assert aggregate("count", None, [{}] * 5) == 5
+
+
+def test_a_group_s_first_value_is_computed_once_and_an_expression_parsed_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tranibor_core.report import expression, resolve
+
+    computed: list[int] = []
+    measured = resolve.measure_value
+
+    def counted(text: str, rows: Any, parameters: Any) -> Decimal | None:
+        computed.append(len(rows))
+        return measured(text, rows, parameters)
+
+    monkeypatch.setattr(resolve, "measure_value", counted)
+    dataset = {
+        "name": "d",
+        "columns": [{"name": "g", "type": "text"}, {"name": "a", "type": "number"}],
+        "rows": [[f"k{i}", i] for i in range(10)],
+        "measures": [{"name": "m", "expression": "sum(a) + max(a)"}],
+    }
+    series = [{"label": "m", "value": {"measure": "m"}}]
+    chart = {
+        "type": "chart",
+        "kind": "bar",
+        "dataset": "d",
+        "x": "g",
+        "series": series,
+        "order": "value_desc",
+    }
+    document = {"version": 1, "layout": "document", "title": "t", "datasets": [dataset], "blocks": [chart]}
+    expression.parse.cache_clear()
+    resolved = resolve_report(document)
+    chart_drawn = resolved.blocks[0]
+    assert isinstance(chart_drawn, ResolvedChart)
+    assert chart_drawn.categories[0] == "k9"
+    # Ten groups ordered by their first value (ten), then the series' ten values: not thirty for the order.
+    assert len(computed) == 20
+    assert expression.parse.cache_info().misses == 1
+
+
+# ── Hostile numbers are the report's refusal, never an error ──────────────────────────────────────────────
+
+
+def _numbers(cells: list[Any], column: str = "number", **dataset: Any) -> dict[str, Any]:
+    figures = {
+        "type": "figures",
+        "dataset": "d",
+        "items": [{"label": "s", "value": {"aggregate": "sum", "column": "a"}}],
+    }
+    return {
+        "version": 1,
+        "layout": "document",
+        "title": "t",
+        "datasets": [
+            {"name": "d", "columns": [{"name": "a", "type": column}], "rows": [[c] for c in cells], **dataset}
+        ],
+        "blocks": [figures],
+    }
+
+
+@pytest.mark.parametrize(
+    ("document", "said"),
+    [
+        (_numbers([float("inf")], "integer"), "holds numbers of at most 24 digits"),
+        (_numbers([float("inf"), float("-inf")]), "holds numbers of at most 24 digits"),
+        (_numbers([float("inf")], computed=[{"name": "c", "expression": "a - a"}]), "at most 24 digits"),
+        (_numbers([float("inf")], computed=[{"name": "c", "expression": "a * 0"}]), "at most 24 digits"),
+        (_numbers([float("nan")]), "at most 24 digits"),
+        (_numbers([10**24]), "at most 24 digits"),
+        (_numbers([1e308]), "at most 24 digits"),
+        (
+            _numbers(
+                [1e23],
+                computed=[{"name": "c0", "expression": "*".join(["a"] * 160)}]
+                + [{"name": f"c{j}", "expression": "*".join([f"c{j - 1}"] * 30)} for j in range(1, 4)],
+            ),
+            "cannot be computed: a product or a quotient is too large",
+        ),
+    ],
+)
+def test_a_hostile_number_is_refused_with_a_sentence(document: dict[str, Any], said: str) -> None:
+    with pytest.raises(ReportRefusedError, match=said):
+        resolve_report(document)
+
+
+def test_a_parameter_that_is_not_a_bounded_number_is_refused() -> None:
+    for value in (float("inf"), float("-inf"), float("nan"), 1e24):
+        document = _numbers([1])
+        document["parameters"] = [{"name": "rate", "value": value, "label": "Rate"}]
+        assert "The parameter `rate` is not a number of at most 24 digits" in _refusal(document)
+    document["parameters"][0]["value"] = 9.99e23
+    check_report(document)
+
+
+def test_round_has_the_digits_of_the_largest_cell() -> None:
+    """`round(a, 6)` on 1e23 needs 30 digits, more than a decimal's default 28."""
+    document = _numbers([1e23], computed=[{"name": "c", "expression": "round(a, 6)"}])
+    document["blocks"] = [{"type": "table", "dataset": "d", "columns": ["c"]}]
+    table = resolve_report(document).blocks[0]
+    assert isinstance(table, ResolvedTable)
+    ((value,),) = table.rows
+    assert value == Decimal(10) ** 23 and value.as_tuple().exponent == -6
+
+
+def test_a_refusal_quotes_at_most_eighty_characters_of_a_cell() -> None:
+    document = _numbers(["y" * 1000])
+    said = _refusal(document)
+    assert "the column `a` holds numbers, not 'yyyy" in said and "…" in said
+    assert len(said) < 200
