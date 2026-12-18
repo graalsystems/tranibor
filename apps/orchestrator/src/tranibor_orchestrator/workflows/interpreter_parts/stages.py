@@ -5,6 +5,7 @@ Methods moved as they were from `workflows/interpreter.py`; the handlers stay on
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 from typing import Any
 
@@ -37,6 +38,7 @@ from ..interpreter import (
     BUDGET_RESERVATION,
     DECISION_LEDGER,
     DECLARED_OUTPUTS_REQUIRED,
+    DIFF_BESIDE_THE_SPEND,
     IDENTICAL_FAILURE_ESCALATES,
     RUN_STOPPED_GOES_TO_A_PERSON,
     STORED_DOCUMENT,
@@ -153,6 +155,14 @@ class StagesMixin(InterpreterBase):
         # A recorded activity result: read whatever extensions are installed (ADR 0098 §4), so a history
         # holding a plugin's finding type replays without the plugin.
         result = StageResult.model_validate(awaited["result"], context=STORED_DOCUMENT)
+        # The run's diff is collected beside its spend and outcome (S101-03, ADR 0325): two queues, two
+        # workers, and nothing one writes is read by the other. A stopped run's diff is never collected.
+        # The condition first, `patched` next: the marker is asked of every run a person did not stop.
+        beside = (
+            asyncio.ensure_future(self._collect_the_diff(params, run_id))
+            if not stopped_by_a_person(result) and workflow.patched(DIFF_BESIDE_THE_SPEND)
+            else None
+        )
         spend = await self._close_the_run(params, run_id, awaited["result"])
         # A person stopped the run (ADR 0142 §2): its spend is booked and its outcome recorded, and
         # nothing else of a finished stage applies (no diff, no gates, no retry). The condition
@@ -160,18 +170,10 @@ class StagesMixin(InterpreterBase):
         if stopped_by_a_person(result) and workflow.patched(RUN_STOPPED_GOES_TO_A_PERSON):
             self.current_run = None
             return await self._run_stopped(params, engine, transition, result, run_id)
-        # The run's diff is what the front end SHOWS, not what the ticket depends on. A failure
-        # here (SCM unreachable, project without a repository on a late image) must not kill a
-        # stage that has just succeeded: it happened to RH-1 on 2026-09-24.
-        try:
-            await execute_on_its_queue(
-                RUN_ARTIFACTS,
-                {"project_id": params.project_id, "work_item_id": params.work_item_id, "run_id": run_id},
-                start_to_close_timeout=timedelta(minutes=2),
-                retry_policy=NO_RETRY,
-            )
-        except ActivityError as exc:
-            workflow.logger.warning("run diff not collected: %s", message_of(exc))
+        if beside is not None:
+            await beside
+        else:
+            await self._collect_the_diff(params, run_id)
         self.current_run = None
         self.last_run = run_id  # `system` transitions evaluate their gates on this run
         # What the stage answered: the next selection reads it (S48-01). Taken from the result the
@@ -223,6 +225,20 @@ class StagesMixin(InterpreterBase):
             ):
                 await self._suspend(params, run_id, key)
         return decision
+
+    async def _collect_the_diff(self, params: InterpreterInput, run_id: str) -> None:
+        """The run's diff, filed in its result (`collect_run_artifacts`). It is what the front end SHOWS, not
+        what the ticket depends on: a failure here (SCM unreachable, a project without a repository on a late
+        image) must not kill a stage that has just succeeded, as it did to RH-1 on 2026-09-24."""
+        try:
+            await execute_on_its_queue(
+                RUN_ARTIFACTS,
+                {"project_id": params.project_id, "work_item_id": params.work_item_id, "run_id": run_id},
+                start_to_close_timeout=timedelta(minutes=2),
+                retry_policy=NO_RETRY,
+            )
+        except ActivityError as exc:
+            workflow.logger.warning("run diff not collected: %s", message_of(exc))
 
     async def _close_the_run(self, params: InterpreterInput, run_id: str, result: dict[str, Any]) -> Any:
         """The run is over: its spend booked (the ticket's spend read back from the ledger) and its

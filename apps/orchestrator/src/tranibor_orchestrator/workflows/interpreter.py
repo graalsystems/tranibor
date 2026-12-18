@@ -224,6 +224,13 @@ MERGE_CONFLICT_FOLLOWS_ON_FAIL = "merge-conflict-follows-on-fail"
 #: only where the transition declares it: the history of a workflow that does not is the one it was.
 PUBLISH_OUTPUTS = "publish-outputs"
 
+#: A finished run's diff is collected (`collect_run_artifacts`, on the `tracker` queue) while its spend is
+#: booked and its outcome recorded (`collect_spend`, `record_run_outcome`, on `executor`), not after them
+#: (S101-03, ADR 0325): neither reads what the other writes, and the gates, which read both, still start
+#: once both are done. Before this marker the three ran one after the other, about 1.2 s of every run's
+#: settling. Asked only for a run a person did not stop: such a run's diff is not collected.
+DIFF_BESIDE_THE_SPEND = "diff-collected-beside-the-spend"
+
 
 def _attempts_ceiling(context: dict[str, Any], actor: Any) -> int | None:
     """The policy's ceiling on this transition's attempts (`attempts.by_role`, S27-08); `None`
