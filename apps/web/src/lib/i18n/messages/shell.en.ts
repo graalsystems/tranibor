@@ -72,6 +72,7 @@ export const shell = {
   "shell.sidebar.collapse": "Collapse sidebar",
   "shell.topNav.currentOrg": "Current organisation",
   "shell.topNav.org": "Org {org}",
+  "shell.topNav.noOrg": "No organisation",
   "shell.topNav.signIn": "Sign in",
   "shell.topNav.demo": "Demo · fixtures",
   "shell.topNav.menu": "Menu",
@@ -335,12 +336,16 @@ export const shell = {
   "shell.scope.wholeOrg": "Whole organisation",
   "shell.activityPage.reading": "Reading what is running…",
   "shell.login.title": "Sign in",
-  "shell.login.lead":
-    "A ticket goes in, a controlled production release comes out. But first, who are you?",
+  "shell.login.subtitle": "Sign in to your organization's workspace.",
+  "shell.login.tagline":
+    "A ticket goes in, a controlled production release comes out.",
   "shell.login.demo":
     "Demo mode: the session is simulated, nothing to do here.",
-  "shell.login.workEmail": "Work e-mail",
-  "shell.login.workEmailPlaceholder": "you@company.com",
+  "shell.login.organization": "Organization",
+  "shell.login.organizationPlaceholder": "e.g. acme",
+  "shell.login.organizationHint": "Identifier provided by your administrator.",
+  "shell.login.sso":
+    "Single sign-on (SSO) with your organization's identity provider.",
   "shell.login.continue": "Continue",
   "shell.login.withIdp": "Continue with the identity provider",
   "shell.login.devTitle": "Development login — this bench has no IdP",

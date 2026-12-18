@@ -61,7 +61,7 @@ and `2025-03-26`.
 | `docs_read` | one page of it as Markdown, by slug, or one of its sections; a long page comes in parts | `mcp:read` |
 | `knowledge_search` | your organisation's knowledge, **with your rights**: numbered passages with their base, title, heading path and link at the source; an index that did not answer is named | `mcp:read` |
 | `knowledge_read` | one document of a knowledge base you may read, or one section of it; a document you may not see answers like one that does not exist | `mcp:read` |
-| `create_work_item` | opens a work item in a project | `mcp:write` and the right to control work items |
+| `create_work_item` | opens a work item in a project, which may wait for others of the project (`blocked_by`, ADR 0308) | `mcp:write` and the right to control work items |
 | `draft_decision` | deposits a draft of the decision of a request waiting for you; it decides nothing, you take or discard it in the console | `mcp:write` and the right to decide work items |
 | `admin_*` | administration for an organisation's administrator (plugins, instances, connectors' non-secret configuration, policy ceiling, member roles; reads of members and audit): see *Administering from a client* | `mcp:admin` and `org_admin` of the organisation |
 

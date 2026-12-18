@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 from docx import Document
+from docx.oxml.ns import qn
 from openpyxl import load_workbook
 from pptx import Presentation
 from pptx.util import Emu
@@ -133,3 +134,8 @@ def test_a_tables_header_reads_on_the_accent_pale_or_deep(accent: str, ink: str)
     assert str(grid.cell(0, 0).text_frame.paragraphs[0].runs[0].font.color.rgb) == ink
     sheet = load_workbook(io.BytesIO(render(table, ".xlsx", "T", accent))).worksheets[0]
     assert sheet["A1"].font.color.rgb.endswith(ink)
+    (grid,) = Document(io.BytesIO(render(table, ".docx", "T", accent))).tables
+    header, body = grid.cell(0, 0), grid.cell(1, 0)
+    assert header._tc.tcPr.find(qn("w:shd")).get(qn("w:fill")) == accent
+    assert str(header.paragraphs[0].runs[0].font.color.rgb) == ink
+    assert body._tc.tcPr is None or body._tc.tcPr.find(qn("w:shd")) is None

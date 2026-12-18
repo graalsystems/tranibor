@@ -230,7 +230,7 @@ class Internal:
     async def request_scope_change(self, paths: list[str], justification: str) -> dict[str, Any]:
         return {"decision": "refused", "allowed_paths": []}
 
-    async def ask_human(self, text: str, options: list[str] | None = None) -> dict[str, Any]:
+    async def ask_human(self, text: str, options: list[str] | None = None, **_: Any) -> dict[str, Any]:
         return {"status": "accepted"}
 
     async def aclose(self) -> None:

@@ -254,6 +254,8 @@ from .stage import (
     knowledge_digest,
     missing_outputs,
     skill_digest,
+    unrecommended_error,
+    unrecommended_questions,
 )
 from .workflow import (
     RESPONSIBLE_TEMPLATE,
@@ -667,4 +669,6 @@ __all__ = [
     "skill_file_bytes",
     "type_of_filename",
     "type_of_value",
+    "unrecommended_error",
+    "unrecommended_questions",
 ]

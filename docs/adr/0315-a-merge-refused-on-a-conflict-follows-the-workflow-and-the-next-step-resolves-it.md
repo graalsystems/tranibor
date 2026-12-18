@@ -1,0 +1,70 @@
+# 0315 — A merge refused on a conflict follows the workflow, and the next step resolves it
+
+- **Status**: proposed, 2026-12-17 (a real project's work item stopped at its merge on 2026-12-17)
+- **Concerns**: `MergeConflictError` (`tranibor_adapters.errors`); the SCM connectors' `enqueue_merge` (GitHub,
+  GitLab, Azure Repos, the fake); the `enqueue_merge` activity and the `merge_conflict` document
+  (`source_control.py`, `dsl/flow.py`); the interpreter's merge (`interpreter_parts/system.py`, marker
+  `merge-conflict-follows-on-fail`); the stage input's declared inputs (`activities/stage.py` `held_inputs`); the
+  runner's workspace (`Workspace._merge_the_base`) and its `conflicts` check; builds on
+  [ADR 0171](0171-what-is-merged-is-what-was-judged.md)
+
+## Context
+
+A work item's pull request was approved by a maintainer, its CI green, its gates passed. Its merge transition asked
+GitHub to merge it, and GitHub answered `405 {"message": "Pull Request has merge conflicts"}`: two other work items had
+merged into `main` in the meantime, one of them rewriting the same test file. The activity raised the forge's error as
+it was; its retries spent, the interpreter **failed**. The console showed "This work item is dead": nothing would move
+until a person merged `main` into the branch by hand, resolved the conflict, pushed, and restarted the interpreter
+(`mark_agent_ready`, then `rerun_stage`).
+
+On a project where agents carry several work items at once, a branch that falls behind `main` and conflicts with it is
+the ordinary case, not an incident. The workflow already says where a failed merge goes (`on_fail` of the merge
+transition: a step that repairs the CI), with a bounded number of attempts and an escalation; the conflict simply never
+reached it. And no step could have resolved it anyway:
+
+- nothing told the step why the work item came back;
+- the runner commits the tree the agent leaves as one commit on the work branch. Had an agent merged `main` in its own
+  copy of `.git` (which the runner never reads, ADR 0146 §5), the runner's commit would have carried every file `main`
+  brought as if the work item had written it: the scope guarantees and the runner's own scope check would have refused
+  or reverted them.
+
+## Decision
+
+1. **A conflict is a typed refusal.** Each SCM connector names it: GitHub when the pull request reads
+   `mergeable: false, mergeable_state: dirty`, or when the merge answers 405 with a conflict (GitHub computes
+   `mergeable` lazily); GitLab on `has_conflicts` or `detailed_merge_status: conflict`; Azure Repos on
+   `mergeStatus: conflicts`. It is a `MergeConflictError`, naming the base branch. Nothing is merged.
+2. **The platform writes the conflict where the next step reads it.** The `enqueue_merge` activity writes the work
+   item's `merge_conflict` document (the pull request, the base branch, the judged commit, what to do), then raises a
+   non-retryable `MergeConflict`. A merge that goes through erases the document. The document's origin in a workflow's
+   flow is `platform`.
+3. **The interpreter judges it as a failing guarantee.** `MergeConflict` is a failing `mergeable` outcome of the merge
+   transition: the work item follows `on_fail`, its attempts counted, and escalates to `escalate_to` once they are
+   spent, as for a red CI. Behind the marker `merge-conflict-follows-on-fail`: a history recorded before it replays as
+   it was.
+4. **A step that declares `inputs: [merge_conflict]` starts with the base branch merged in.** The orchestrator lists
+   `merge_conflict` among the stage input's inputs only while the work item holds one, so the step merges only after a
+   refused merge. The runner then merges the base branch into the work branch before the agent starts — fetching the
+   whole history if the shallow one does not reach the commit both share — and records the merge as its own commit:
+   as git makes it without conflict, or with git's conflict markers in the conflicting files. The run starts at that
+   commit, so the run's diff is the resolution alone; the base branch's changes come in with the merge commit and are
+   charged to nobody. The task names the conflicting files. Never a rebase: nothing already pushed is rewritten.
+5. **A marker left is a red check.** While a conflicting file still carries `<<<<<<< ` or `>>>>>>> `, the runner's
+   `conflicts` check fails. It is handed back to the agent like a red test, even if the agent changed nothing.
+
+A workflow opts in by giving its merge transition an `on_fail` to a step that declares `inputs: [merge_conflict]` and
+whose agent knows what to do with it (its instructions read `{{ inputs.merge_conflict }}`). A workflow that does not
+keeps its `on_fail` as it is: the work item no longer dies, it follows `on_fail` to whatever step it names, and
+escalates once the attempts are spent.
+
+## Consequences
+
+- A work item whose branch conflicts with `main` comes back to a step, then to its pull request's approval if the
+  workflow asks for one there, instead of standing dead. The branch's history keeps a merge commit, and, after a
+  conflict, a commit with markers followed by the resolution; a squash merge folds both.
+- The merged branch changes the pull request's head: the gates judge the new head (ADR 0171), and a person who
+  approved the pull request approves it again where the workflow routes it back through an approval.
+- A change of several repositories (ADR 0275) is not merged by the runner: its members merge one by one, and a forge's
+  refusal there keeps its own handling (`PartiallyMerged`).
+- A head that moved after the gates (`HeadMoved`, ADR 0171) still stops the interpreter; it is not a conflict and is
+  not changed here.

@@ -300,7 +300,11 @@ function Word({ document }: { document: WordDocument }) {
               {block.rows.map((row, r) => (
                 <tr key={r}>
                   {row.map((cell, c) => (
-                    <td key={c} className="border border-[#bbb] p-1 align-top">
+                    <td
+                      key={c}
+                      className="border border-[#bbb] p-1 align-top"
+                      style={{ backgroundColor: block.fills[r]?.[c] }}
+                    >
                       {cell.map((paragraph, p) => (
                         <WordLine key={p} paragraph={paragraph} />
                       ))}
