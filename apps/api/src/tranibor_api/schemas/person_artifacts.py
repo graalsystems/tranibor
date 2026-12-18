@@ -147,6 +147,9 @@ class SharedArtifactDetail(SharedArtifactDto):
 
 
 SubjectType = Literal["user", "group", "project", "org"]
+#: A grant's role (ADR 0295 §7, amended by ADR 0314 §3): a viewer reads; an editor also writes the shared
+#: records.
+GrantRole = Literal["viewer", "editor"]
 Sharing = Literal["all", "not_restricted", "off"]
 
 
@@ -159,7 +162,7 @@ class ArtifactGrantDto(Dto):
     subject: str
     #: The name a person reads for it.
     display: str
-    role: Literal["viewer"] = "viewer"
+    role: GrantRole = "viewer"
     created_by: str | None = None
     created_at: datetime
 
@@ -183,6 +186,8 @@ class ArtifactGrantCreate(Dto):
     #: The version a first share publishes; the latest when absent. Required with `confirm_restricted`.
     version: int | None = Field(default=None, ge=1)
     confirm_restricted: bool = False
+    #: The grant's role (S97-09c): a new grant is a viewer without one, and a grant that exists keeps its own.
+    role: GrantRole | None = None
 
     @field_validator("subject")
     @classmethod
@@ -240,12 +245,33 @@ class SharedOutput(Dto):
     grants: ArtifactGrants
 
 
+class PageRecordsCollection(Dto):
+    """A collection the revision in the frame declares: the only ones the console relays."""
+
+    name: str
+    scope: Literal["shared", "private"]
+
+
+class PageRecords(Dto):
+    """Whether the console answers the page's request for a channel to its records, and what it relays
+    (S97-09d, ADR 0314 §4): `open`, the collections the revision declares and what the reader writes; `none`,
+    a revision that declares no records; `off`, the organisation's `artifacts.records` is off;
+    `owner_not_opened`, the owner has not opened this revision yet (S97-09e, ADR 0314 §6)."""
+
+    state: Literal["open", "none", "off", "owner_not_opened"]
+    collections: list[PageRecordsCollection] = Field(default_factory=list)
+    role: Literal["owner", "editor", "viewer"]
+    writes_shared: bool
+
+
 class PageAddress(Dto):
     """Where the console frames one revision that runs (ADR 0301 point 6), and until when: the address opens
-    that revision for this person and this browser session, in a frame only."""
+    that revision for this person and this browser session, in a frame only. A person's page also says
+    whether it reaches its records (`records`); a work item's output never does."""
 
     url: str
     expires_at: datetime
+    records: PageRecords | None = None
 
 
 class ArtifactMadeAgain(Dto):

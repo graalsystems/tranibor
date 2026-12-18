@@ -53,6 +53,8 @@ from ..schemas.person_artifacts import (
     ArtifactScheduleSet,
     ArtifactTicketSource,
     PageAddress,
+    PageRecords,
+    PageRecordsCollection,
     SharedArtifactDetail,
     SharedArtifactDto,
     SharedArtifactPage,
@@ -63,6 +65,7 @@ from ..services import (
     artifact_exports,
     artifact_grants,
     artifact_pages,
+    artifact_records,
     make_again,
     person_artifacts,
     shared_outputs,
@@ -242,6 +245,7 @@ async def _grants_dto(session: Db, principal: Me, artifact_id: str) -> ArtifactG
                 subject_type=item.grant.subject_type,
                 subject=item.grant.subject,
                 display=item.display,
+                role=item.grant.role,
                 created_by=item.grant.created_by,
                 created_at=item.grant.created_at,
             )
@@ -267,7 +271,8 @@ async def share_artifact(
 ) -> ArtifactGrants:
     """The owner shares the artifact with a person, a group, a project or the organisation (ADR 0295 §7).
     The first share publishes a version and keeps the artifact. 201 for a new grant, 200 for one that
-    existed: asked again, nothing changes and nobody is told twice."""
+    existed: asked again, nothing changes and nobody is told twice. `role` makes the subject a viewer or an
+    editor (S97-09c); asked again with another role, the grant's role changes."""
     head = await person_artifacts.owned_head(session, principal, id)
     _, made = await artifact_grants.share(
         session,
@@ -277,6 +282,7 @@ async def share_artifact(
         subject=body.subject,
         version=body.version,
         confirm_restricted=body.confirm_restricted,
+        role=body.role,
     )
     response.status_code = status.HTTP_201_CREATED if made else status.HTTP_200_OK
     return await _grants_dto(session, principal, id)
@@ -306,6 +312,7 @@ async def share_work_item_artifact(
             subject=body.subject,
             version=body.version,
             confirm_restricted=body.confirm_restricted,
+            role=body.role,
         ),
     )
     response.status_code = status.HTTP_201_CREATED if made else status.HTTP_200_OK
@@ -432,6 +439,15 @@ async def get_artifact_version_content(
     return Response(content=data, media_type=row.media_type, headers=content_headers(row, download=download))
 
 
+#: What the console is told of a page's channel to its records, by the service's state (ADR 0314 §4, §6).
+_CHANNEL_STATES: dict[str, Literal["open", "none", "off", "owner_not_opened"]] = {
+    artifact_records.CHANNEL_OPEN: "open",
+    artifact_records.CHANNEL_NONE: "none",
+    artifact_records.CHANNEL_OFF: "off",
+    artifact_records.CHANNEL_OWNER_NOT_OPENED: "owner_not_opened",
+}
+
+
 @router.post(
     "/artifacts/{id}/versions/{version}/page", response_model=PageAddress, operation_id="openArtifactPage"
 )
@@ -439,7 +455,9 @@ async def open_artifact_page(
     id: str, version: int, request: Request, session: Db, principal: Me, settings: Config
 ) -> PageAddress:
     """The address the console frames this revision at, for five minutes and this browser session (ADR 0301
-    point 6), or why it does not run (`code`). A reader: the published version only."""
+    point 6), or why it does not run (`code`). A reader: the published version only. `records` says whether
+    the console answers the page's request for a channel to its records, and what it relays (S97-09d, ADR
+    0314 §4): asked only of a revision that runs."""
     opened = await person_artifacts.readable_head(session, principal, id)
     row = await person_artifacts.revision_for(session, opened, version)
     address = await artifact_pages.ask(
@@ -451,7 +469,14 @@ async def open_artifact_page(
         console=await console_of(request, settings),
         item=await person_artifacts.copied_from(session, opened),
     )
-    return PageAddress(url=address.url, expires_at=address.expires_at)
+    channel = await artifact_records.channel_for(session, object_store(), opened, row)
+    records = PageRecords(
+        state=_CHANNEL_STATES[channel.state],
+        collections=[PageRecordsCollection(name=each.name, scope=each.scope) for each in channel.collections],
+        role="owner" if channel.rights.owner else ("editor" if channel.rights.writes_shared else "viewer"),
+        writes_shared=channel.rights.writes_shared,
+    )
+    return PageAddress(url=address.url, expires_at=address.expires_at, records=records)
 
 
 @router.get(

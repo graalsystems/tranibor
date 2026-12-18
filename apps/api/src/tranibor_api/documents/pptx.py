@@ -6,7 +6,11 @@ never overflows: the text gets smaller down to `_SIZES[-1]`, then the slide goes
 is the slide's speaker notes.
 
 In an organisation's template (S95-17) the slides are its own layouts', the text goes where its text box is,
-and every colour and typeface of the text is the template's.
+and every colour and typeface of the text is the template's. A designed template, whose layouts hold no
+title and text placeholders, is written as `backgrounds` says (S97-07): its layouts are the slides'
+backgrounds, and the title and the text are text boxes where its own slides put them, in their type. There,
+the text starts at the size of the template's own text box and gets smaller in steps of 2 points down to two
+thirds of it (10 points at the least), then goes on with the next slide, as above.
 """
 
 from __future__ import annotations
@@ -22,6 +26,8 @@ from pptx.enum.shapes import MSO_SHAPE, PP_PLACEHOLDER
 from pptx.enum.text import PP_ALIGN
 from pptx.util import Emu, Inches, Pt
 
+from . import backgrounds
+from .backgrounds import Look, Placed
 from .blocks import Block, Run, ink_on, plain
 from .errors import DocumentError
 from .template import open_template
@@ -151,12 +157,12 @@ def _from(runs: list[Run], at: int) -> list[Run]:
     return out
 
 
-def _pages(blocks: list[Block], room: Room) -> list[tuple[int, list[Block]]]:
+def _pages(blocks: list[Block], room: Room, sizes: tuple[int, ...] = _SIZES) -> list[tuple[int, list[Block]]]:
     """The blocks of one slide as `(size, blocks)` pages: one at the largest size that fits, else several."""
-    for size in _SIZES:
+    for size in sizes:
         if sum(_height(b, size, room) for b in blocks) <= room.height:
             return [(size, blocks)]
-    size = _SIZES[-2]
+    size = sizes[-2] if len(sizes) > 1 else sizes[-1]
     pages: list[list[Block]] = [[]]
     left = room.height
     waiting = list(blocks)
@@ -223,8 +229,16 @@ def _bar(layout: Any, scratch: Any, box: tuple[float, float, float, float], acce
 
 
 def _write(
-    paragraph: Any, runs: list[Run], size: int | None, *, bold: bool = False, ink: RGBColor | None = _INK
+    paragraph: Any,
+    runs: list[Run],
+    size: int | None,
+    *,
+    bold: bool = False,
+    ink: RGBColor | None = _INK,
+    look: Look | None = None,
 ) -> None:
+    """The runs, in `look`'s type when a designed template gives one (size, weight and face set after)."""
+    backgrounds.aligned(paragraph, look)
     for run in runs:
         for index, part in enumerate(run.text.split("\n")):
             if index:
@@ -233,6 +247,7 @@ def _write(
                 continue
             written = paragraph.add_run()
             written.text = part
+            backgrounds.styled(written, look)
             if size is not None:
                 written.font.size = Pt(size)
                 if ink is not None:
@@ -255,7 +270,7 @@ def _unbulleted(paragraph: Any, indent: int = 0) -> None:
 _A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 
 
-def _text(frame: Any, blocks: list[Block], size: int, ink: RGBColor | None) -> None:
+def _text(frame: Any, blocks: list[Block], size: int, ink: RGBColor | None, look: Look | None = None) -> None:
     frame.word_wrap = True
     for index, block in enumerate(blocks):
         paragraph = frame.paragraphs[0] if index == 0 else frame.add_paragraph()
@@ -271,7 +286,7 @@ def _text(frame: Any, blocks: list[Block], size: int, ink: RGBColor | None) -> N
             _unbulleted(paragraph, 285750 * block.level if block.kind in ("item", "paragraph") else 0)
             runs = block.runs if block.number is None else [Run(f"{block.number}. "), *block.runs]
         paragraph.space_before, paragraph.space_after = Pt(0), Pt(size * 0.4)
-        _write(paragraph, runs, size, bold=block.kind == "heading", ink=ink)
+        _write(paragraph, runs, size, bold=block.kind == "heading", ink=ink, look=look)
 
 
 def _table(slide: Any, block: Block, top: float, accent: str, room: Room) -> None:
@@ -300,6 +315,7 @@ def _table(slide: Any, block: Block, top: float, accent: str, room: Room) -> Non
 def _body(slide: Any, blocks: list[Block], size: int, accent: str, design: Design) -> None:
     """Text in the body placeholder first, then, under it, each table and each text that follows one."""
     room = design.room
+    look = design.placed.body.look if design.placed is not None else None
     top = room.top
     holder: Any = _held(slide, design.body)
     texts: list[Block] = []
@@ -313,8 +329,11 @@ def _body(slide: Any, blocks: list[Block], size: int, accent: str, design: Desig
             box, holder = holder, None
         else:
             box = slide.shapes.add_textbox(0, 0, 0, 0)
+            if look is not None:
+                box.name = "Text"
+                backgrounds.dress(box, look)
         box.left, box.top, box.width, box.height = (Inches(v) for v in (room.left, top, room.width, height))
-        _text(box.text_frame, texts, size, design.ink)
+        _text(box.text_frame, texts, size, design.ink, look)
         top += height
         texts = []
 
@@ -333,6 +352,8 @@ def _body(slide: Any, blocks: list[Block], size: int, accent: str, design: Desig
 
 def _held(slide: Any, index: int | None) -> Any | None:
     """The slide's placeholder of this index."""
+    if index is None:
+        return None
     return next((h for h in slide.placeholders if h.placeholder_format.idx == index), None)
 
 
@@ -342,15 +363,19 @@ def _held(slide: Any, index: int | None) -> Any | None:
 @dataclass(frozen=True)
 class Design:
     """What the slides are made in: the deck, its cover and content layouts, the placeholder of each that
-    takes the text, where the content's text goes, and the ink, None when it is the template's."""
+    takes the text, where the content's text goes, and the ink, None when it is the template's. A designed
+    template's (`backgrounds`) has no placeholder: `placed` says where its text boxes go, and `sizes` what
+    sizes its text is tried in."""
 
     deck: Any
     cover: Any | None
     content: Any
     subtitle: int | None
-    body: int
+    body: int | None
     room: Room
     ink: RGBColor | None
+    placed: Placed | None = None
+    sizes: tuple[int, ...] = _SIZES
 
 
 _TITLES = {PP_PLACEHOLDER.TITLE, PP_PLACEHOLDER.CENTER_TITLE}
@@ -371,21 +396,16 @@ def _of(layout: Any, types: set[Any]) -> list[Any]:
 def _designed(template: bytes) -> Design:
     """The organisation's deck without its slides. The cover is the first layout with a title and a subtitle;
     the content, the first with a title and one text and nothing else, or else the first with a title and a
-    text."""
+    text. With no such layout, its slides say where the text goes (`backgrounds`), read before they are
+    dropped."""
     deck = open_template(template, ".pptx", Presentation)
-    listed = deck.slides._sldIdLst
-    for slide_id in list(listed):
-        deck.part.drop_rel(slide_id.rId)
-        listed.remove(slide_id)
-    # The sections and custom shows name the slides that are gone: PowerPoint would offer to repair the file.
-    for gone in ("custShowLst", "extLst"):
-        for element in deck.part._element.findall(f"{_P}{gone}"):
-            deck.part._element.remove(element)
     layouts = [layout for layout in deck.slide_layouts if _of(layout, _TITLES)]
     contents = [layout for layout in layouts if _of(layout, _TEXTS)]
+    placed = backgrounds.place(deck) if not contents else None
+    _dropped_slides(deck)
+    if placed is not None:
+        return _on_backgrounds(deck, placed)
     simple = [c for c in contents if len(_of(c, _TEXTS)) == 1 and _counted(c) == 2]
-    if not contents:
-        raise DocumentError("the template has no layout with a title and a text: a slide has nowhere to go")
     content = (simple or contents)[0]
     body = max(_of(content, _TEXTS), key=lambda holder: int(holder.width or 0) * int(holder.height or 0))
     if not body.width or not body.height:
@@ -403,6 +423,29 @@ def _designed(template: bytes) -> Design:
         room=room,
         ink=None,
     )
+
+
+def _dropped_slides(deck: Any) -> None:
+    """The template's own slides, gone: their text is the template's, not the export's."""
+    listed = deck.slides._sldIdLst
+    for slide_id in list(listed):
+        deck.part.drop_rel(slide_id.rId)
+        listed.remove(slide_id)
+    # The sections and custom shows name the slides that are gone: PowerPoint would offer to repair the file.
+    for gone in ("custShowLst", "extLst"):
+        for element in deck.part._element.findall(f"{_P}{gone}"):
+            deck.part._element.remove(element)
+
+
+def _on_backgrounds(deck: Any, placed: Placed) -> Design:
+    """A designed template's: the text box where its content slide has its text, tried from its own size down
+    to two thirds of it (10 points at the least)."""
+    body = placed.body
+    room = Room(*(backgrounds.inches(v) for v in (body.left, body.top, body.width, body.height)))
+    largest = body.look.size
+    floor = min(largest, max(10, round(largest * 2 / 3)))
+    sizes = tuple(range(largest, floor - 1, -2)) if largest > floor else (largest,)
+    return Design(deck, placed.cover, placed.content, None, None, room, None, placed, sizes)
 
 
 _P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
@@ -437,13 +480,17 @@ def write(blocks: list[Block], title: str, accent: str, template: bytes | None =
             and len(plan) > 1
             and len(said) <= 2
             and all(b.kind in ("paragraph", "heading") and len(b.text) <= 200 for b in said)
+            and (design.placed is None or design.placed.subtitle is not None or not said)
         )
-        pages = [(0, said)] if is_cover else _pages(said, room) or [(0, [])]
+        pages = [(0, said)] if is_cover else _pages(said, room, design.sizes) or [(0, [])]
         for number, (size, page) in enumerate(pages):
             count += 1
             if count > MAX_SLIDES:
                 raise DocumentError(f"more than {MAX_SLIDES} slides: split the presentation")
             slide = deck.slides.add_slide(cover if is_cover else content)
+            if design.placed is not None:
+                _on_background(slide, planned, number, is_cover, size, page, accent, design)
+                continue
             if not dressed:
                 _bar(cover, slide, (room.left, 2.45, 0.09, 2.9), accent)
                 _bar(content, slide, (room.left + 0.1, 1.4, 0.9, 0.05), accent)
@@ -467,6 +514,58 @@ def write(blocks: list[Block], title: str, accent: str, template: bytes | None =
     out = io.BytesIO()
     deck.save(out)
     return out.getvalue()
+
+
+def _on_background(
+    slide: Any,
+    planned: Slide,
+    number: int,
+    is_cover: bool,
+    size: int,
+    page: list[Block],
+    accent: str,
+    design: Design,
+) -> None:
+    """A slide of a designed template: no placeholder, the title and the text in boxes where its slides have
+    theirs (`backgrounds`)."""
+    placed = design.placed
+    assert placed is not None
+    for holder in list(slide.placeholders):  # a layout's date, footer or number: a new slide never shows them
+        holder._element.getparent().remove(holder._element)
+    title = placed.cover_title if is_cover and placed.cover_title is not None else placed.title
+    runs = [*planned.title, Run(f" ({number + 1})")] if number else planned.title
+    box = _box(slide, title, "Title")
+    _write(box.text_frame.paragraphs[0], runs, _fitted(plain(runs), title), ink=None, look=title.look)
+    if is_cover:
+        if page and placed.subtitle is not None:
+            frame = _box(slide, placed.subtitle, "Subtitle").text_frame
+            for index, block in enumerate(page):
+                paragraph = frame.paragraphs[0] if index == 0 else frame.add_paragraph()
+                _write(paragraph, block.runs, placed.subtitle.look.size, ink=None, look=placed.subtitle.look)
+    else:
+        _body(slide, page, size, accent, design)
+    if planned.notes and number == 0:
+        slide.notes_slide.notes_text_frame.text = "\n".join(planned.notes)
+
+
+def _box(slide: Any, where: backgrounds.Box, name: str) -> Any:
+    box = slide.shapes.add_textbox(where.left, where.top, where.width, where.height)
+    box.name = name
+    backgrounds.dress(box, where.look)
+    box.text_frame.word_wrap = True
+    return box
+
+
+def _fitted(text: str, where: backgrounds.Box) -> int:
+    """A title's size: its box's, or smaller, down to two thirds of it, until it fits the box's height."""
+    largest = where.look.size
+    floor = max(10, round(largest * 2 / 3))
+    width = backgrounds.inches(where.width)
+    height = backgrounds.inches(where.height)
+    size = largest
+    while size > floor and _lines(text, size, width) * size * 1.2 / 72 > height:
+        size -= 2
+    return max(size, min(floor, largest))
 
 
 def _without_empty(slide: Any) -> None:

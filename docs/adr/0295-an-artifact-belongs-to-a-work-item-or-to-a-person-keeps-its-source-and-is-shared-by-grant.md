@@ -108,6 +108,12 @@ Claude in its public documentation):
    that ends removes the grants on what the person shared there, which nobody else could unshare, and those
    that name them; an artifact left with no grant publishes nothing. The artifacts themselves wait for point
    12.
+   Amended by [ADR 0314](0314-an-artifact-with-data-keeps-its-own-records-and-reaches-them-through-the-console.md)
+   §3 (S97-09c): a grant's role is `viewer` or `editor`. Both read the published version and decide nothing; an
+   editor also writes the shared records of an artifact with data, and the owner is an editor. The owner
+   chooses the role in the share dialog; sharing again with the same subject under the other role changes it,
+   and leaves an `artifact.share` audit row naming the role it replaces (`role_was`). Who writes is
+   `artifact_access.edits`, asked beside `readable`.
 8. **One function decides.** `artifact_access.readable(principal, head)` is the owner, or a grant that names
    the person, one of their groups, a project they read or the organisation. Every route, MCP tool, listing
    and search result goes through it. Removing a grant answers 404 at the next request: nothing is cached

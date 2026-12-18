@@ -93,6 +93,24 @@ describe("the frame of a page", () => {
     expect(element.hasAttribute("allowfullscreen")).toBe(false);
   });
 
+  it("says a reader's page waits for the owner to open its version, and nothing when it does not", async () => {
+    const records = (state: string) => ({ state, collections: [], role: "viewer", writes_shared: false });
+    ask.mockResolvedValueOnce({ url: "https://pages.example.net/s/t1", expires_at: "2026-12-14T09:05:00Z", records: records("owner_not_opened") });
+    const first = view();
+    run();
+    await frame();
+    expect(screen.getByTestId("page-records-waiting")).toHaveTextContent("The owner has not opened this version yet");
+    first.unmount();
+    for (const state of ["open", "off", "none"]) {
+      ask.mockResolvedValueOnce({ url: `https://pages.example.net/s/${state}`, expires_at: "2026-12-14T09:05:00Z", records: records(state) });
+      const other = view();
+      run();
+      await frame();
+      expect(screen.queryByTestId("page-records-waiting")).toBeNull();
+      other.unmount();
+    }
+  });
+
   it("opens the page in the console's mode, and does not reload it when the mode changes", async () => {
     const root = document.documentElement;
     try {
@@ -373,10 +391,11 @@ describe("a page that does not run", () => {
 
 describe("what the console hears from a page", () => {
   /**
-   * The embedded assistant speaks with the site that embeds it, whose origin it checks; the other two read the
-   * platform's own event streams, not a window's messages.
+   * The embedded assistant speaks with the site that embeds it, whose origin it checks; `live.ts` and `sse.ts` read
+   * the platform's own event streams, not a window's messages. The records relay answers one request for a channel,
+   * from the page of the frame the console made, then reads only its port (S97-09d, ADR 0314 §4).
    */
-  const LISTENS = ["components/embed/embedded-assistant.tsx", "lib/live.ts", "lib/sse.ts"];
+  const LISTENS = ["components/embed/embedded-assistant.tsx", "lib/live.ts", "lib/records-relay.ts", "lib/sse.ts"];
 
   it("is nothing: no other file of the console listens to a message", () => {
     const root = join(__dirname, "../src");

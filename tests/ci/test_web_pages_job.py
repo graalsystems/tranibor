@@ -35,6 +35,9 @@ def test_the_job_plays_the_hostile_page_in_the_three_engines() -> None:
     assert "tools/e2e_pages_api.py" in config
     assert (WEB / "e2e-pages" / "hostile-page.spec.ts").is_file()
     assert (WEB / "e2e-pages" / "kit-page.spec.ts").is_file(), "the page kit in the three engines (S97-03)"
+    assert (WEB / "e2e-pages" / "records-page.spec.ts").is_file(), (
+        "the records relay in the three engines (S97-09d)"
+    )
 
 
 def test_the_gate_waits_for_the_job_and_the_filter_covers_the_walls() -> None:
@@ -56,6 +59,13 @@ def test_the_gate_waits_for_the_job_and_the_filter_covers_the_walls() -> None:
         "apps/web/src/components/page-frame.tsx",
         "apps/web/src/components/ticket-page.tsx",
         "apps/web/src/lib/kept-focus.ts",
+        # The one door in the wall (S97-09d, ADR 0314 §4): the relay, the page's library, the routes.
+        "apps/web/src/lib/records-relay.ts",
+        "apps/web/src/lib/artifact-records.ts",
+        "apps/web/scripts/page-libs/**",
+        "apps/api/src/tranibor_api/services/artifact_records.py",
+        "apps/api/src/tranibor_api/routers/artifact_records.py",
+        "packages/core/src/tranibor_core/artifact_records.py",
         "apps/web/src/proxy.ts",
         "apps/web/e2e-pages/**",
         "apps/web/pnpm-lock.yaml",

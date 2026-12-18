@@ -79,6 +79,7 @@ from tranibor_contracts import (
     inline_bytes,
 )
 from tranibor_core import utcnow
+from tranibor_core.artifact_records import ManifestError, manifest_in_page
 from tranibor_core.artifact_sharing import artifact_sharing_of
 from tranibor_core.domain import aware
 
@@ -155,8 +156,9 @@ COPIED_FROM_ITEM = "work-item:"
 
 
 class ArtifactRefusedError(ValueError):
-    """A write that is not recorded, and why: `code` is `name`, `type`, `layout`, `content`, `too_large` or
-    `too_many`, the message is a sentence for whoever asked (a tool's answer, a route's 4xx)."""
+    """A write that is not recorded, and why: `code` is `name`, `type`, `layout`, `content`, `too_large`,
+    `too_many` or `records` (a page's manifest of records that is refused, S97-09a), the message is a sentence
+    for whoever asked (a tool's answer, a route's 4xx)."""
 
     def __init__(self, code: str, message: str) -> None:
         super().__init__(message)
@@ -247,16 +249,24 @@ def published_layout(head: ArtifactHead) -> str | None:
 @dataclass(frozen=True, slots=True)
 class Opened:
     """A head a door handed to a caller, and what the caller is to it. A reader is handed `published`, the
-    one revision they read (without its inline content), and the owner's name when they have one."""
+    one revision they read (without its inline content), the owner's name when they have one, and whether a
+    grant of role `editor` names them (`editor`, S97-09c)."""
 
     head: ArtifactHead
     access: Access
     published: ArtifactRecord | None = None
     owner_name: str | None = None
+    editor: bool = False
 
     @property
     def is_owner(self) -> bool:
         return self.access is Access.OWNER
+
+    @property
+    def writes_shared(self) -> bool:
+        """Whether the caller writes the artifact's shared records (`artifact_access.edits`): the owner is an
+        editor."""
+        return self.is_owner or self.editor
 
     @property
     def title(self) -> str:
@@ -329,6 +339,13 @@ def _checked_bytes(name: str, type_: str, layout: str | None, content: Any, data
         raise ArtifactRefusedError(
             "too_large", f"a {what} is at most {most // 1048576} MiB: this one is {len(raw)} bytes"
         )
+    if type_ == "html":
+        # A page may declare its records (S97-09a, ADR 0314 §1): a manifest the platform cannot read is
+        # refused here, with what is wrong and where, and never becomes a version.
+        try:
+            manifest_in_page(raw.decode("utf-8", errors="replace"))
+        except ManifestError as error:
+            raise ArtifactRefusedError("records", f"the page's records are refused: {error}") from error
     return raw
 
 
@@ -927,7 +944,8 @@ async def _asked(session: AsyncSession, principal: Principal, head_id: str) -> O
         return None
     if access is Access.OWNER:
         return Opened(head, access) if await _still_a_member(session, principal, head) else None
-    return Opened(head, access, shared.published if shared else None)
+    editor = artifact_access.edits(principal, head, shared)
+    return Opened(head, access, shared.published if shared else None, editor=editor)
 
 
 async def readable_head(session: AsyncSession, principal: Principal, head_id: str) -> Opened:
@@ -944,7 +962,8 @@ async def readable_head(session: AsyncSession, principal: Principal, head_id: st
         return opened
     await _note_the_read(session, principal, opened.head)
     names = await _names(session, [opened.head])
-    return Opened(opened.head, opened.access, opened.published, names.get(opened.head.owner_user_id))
+    owner = names.get(opened.head.owner_user_id)
+    return Opened(opened.head, opened.access, opened.published, owner, editor=opened.editor)
 
 
 async def reads_now(session: AsyncSession, principal: Principal, head_id: str) -> bool:
@@ -1735,6 +1754,9 @@ async def erase_of_person(
        readers' first-read marks go with the head). Their readers are answered 404 at the next request.
     2. The grants that name them in person on other people's artifacts of the installation and on other
        people's copies, and their own first-read marks: the other person's artifact stays whole.
+    3. Their private records on other people's artifacts of the installation, and their name on the shared
+       records they wrote last there, which becomes `former-reader:<random>` (S97-09g, ADR 0314 §9,
+       `artifact_records.forget_reader`), as when their membership ends.
 
     `artifacts` counts the heads the installation's discussions wrote and `artifact_copies` the copies, which
     are the organisation's and not this assistant's; the other numbers count both.
@@ -1753,7 +1775,7 @@ async def erase_of_person(
     What it does not reach: a head no discussion of this installation wrote (another installation's, which
     has its own erasure, or one written outside a discussion), and a grant that names a group, a project
     or the organisation, which names no person."""
-    from . import artifact_grants  # which imports this module
+    from . import artifact_grants, artifact_records  # which import this module
 
     async with in_platform_scope(session):
         shared_with_them = await _hold_for_erasure(session, installation, principal, work_items)
@@ -1782,6 +1804,12 @@ async def erase_of_person(
                 ArtifactRead.head_id.in_(select(ArtifactHead.id).where(_reached_by_user(installation))),
             )
         )
+        records = await artifact_records.forget_reader(
+            session,
+            installation.org_id,
+            principal.user_id,
+            select(ArtifactHead.id).where(_reached_by_user(installation)),
+        )
     return {
         "artifacts": gone.heads - copies,
         "artifact_copies": copies,
@@ -1790,6 +1818,8 @@ async def erase_of_person(
         "artifact_grants": gone.grants,
         "artifact_grants_received": received,
         "artifact_reads": int(marks.rowcount or 0),  # type: ignore[attr-defined]
+        "artifact_records": records.private,
+        "artifact_records_pseudonymised": records.pseudonymised,
     }
 
 

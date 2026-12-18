@@ -34,6 +34,9 @@ from types import MappingProxyType
 LIBRARIES = Path(__file__).with_name("libs")
 #: The manifest's name of the page kit: React and `htm` in one script (S97-03, ADR 0309 §4).
 KIT = "kit"
+#: The manifest's name of the records library: how a page reaches its records through the console (S97-09d,
+#: ADR 0314 §4). Versioned as the kit is.
+RECORDS = "records"
 MANIFEST = "manifest.json"
 MEDIA_TYPE = "text/javascript; charset=utf-8"
 FONT_MEDIA_TYPE = "font/woff2"
