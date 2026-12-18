@@ -318,6 +318,27 @@ async def test_a_queued_runs_token_can_be_replaced() -> None:
     assert "renew" in KubernetesJobExecutor.capabilities
 
 
+async def test_a_queued_runs_gateway_key_is_replaced_with_its_token() -> None:
+    """The gateway key ages in the queue like the token (production, 2026-12-18: a report admitted after
+    90 minutes met the gateway's 401 `expired_key`). `routing` and `placed` always pass the argument:
+    refused here, every renewal of a Job behind them failed, and `await_run` swallows the failure."""
+    from tranibor_adapters.executor.tekton import GATEWAY_KEY_FIELD
+
+    client = _ClusterClient()
+    executor = KubernetesJobExecutor(client=client, max_active=1)  # type: ignore[arg-type]
+    await executor.start(_spec_for("r-0"))
+    ref = ExecRef(kind=ExecutorKind.K8S_JOB, name="run-r-0", namespace="tranibor", run_id="r-0")
+
+    await executor.renew(ref, "jeton-tout-neuf", gateway_key="sk-fresh")
+    await executor.renew(ref, "encore-un", gateway_key=None)
+
+    first, second = [
+        body for method, path, body in client.calls if method == "PATCH" and path.endswith("/secrets/run-r-0")
+    ]
+    assert base64.b64decode(first["data"][GATEWAY_KEY_FIELD]).decode() == "sk-fresh"
+    assert GATEWAY_KEY_FIELD not in second["data"], "no key given: the one in the Secret stays"
+
+
 async def test_the_runner_pod_passes_the_strict_kyverno_rule() -> None:
     """`infra/policies/pod-security.yaml` requires the seccomp profile at the POD level, not
     only the container's: it is what the Job must carry to be admitted."""

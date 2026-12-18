@@ -36,6 +36,7 @@ from . import egress_gate, separate_agent
 from .isolation import refuse_unless_separate
 from .tekton import (
     CORE_API,
+    GATEWAY_KEY_FIELD,
     RUNNER_SERVICE_ACCOUNT,
     KubernetesClient,
     RunnerServiceAccount,
@@ -448,7 +449,7 @@ class KubernetesJobExecutor:
         )
         pod_spec["terminationGracePeriodSeconds"] = agent.termination_grace_s
 
-    async def renew(self, ref: ExecRef, run_token: str) -> None:
+    async def renew(self, ref: ExecRef, run_token: str, *, gateway_key: str | None = None) -> None:
         """Replaces the token of a run that has not started yet.
 
         A token is minted when the step is prepared, and lives `max_minutes + 15`. With a queue,
@@ -462,14 +463,21 @@ class KubernetesJobExecutor:
         belongs to its Job. That is how queued runs left their token behind (three orphan
         Secrets on the dev tenant on 2026-10-08, all from runs that waited for a slot).
         No Secret (already collected): nothing to renew.
+
+        `gateway_key`, when given, replaces the key too: it ages in the queue like the token. Before it
+        was accepted here, `routing` and `placed`, which always pass it, made every renewal of a Job behind
+        them fail on the argument, and the failure is swallowed by `await_run`.
         """
         namespace = ref.namespace or ""
         # A merge patch of the token alone: the gateway key next to it stays (#523). A `PUT` of a
         # token-only Secret would have started the run without its key.
+        data = {"token": base64.b64encode(run_token.encode()).decode()}
+        if gateway_key:
+            data[GATEWAY_KEY_FIELD] = base64.b64encode(gateway_key.encode()).decode()
         await self.client.request(
             "PATCH",
             f"{CORE_API}/namespaces/{namespace}/secrets/{ref.name}",
-            json={"data": {"token": base64.b64encode(run_token.encode()).decode()}},
+            json={"data": data},
             headers={"Content-Type": "application/merge-patch+json"},
         )
 
