@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Two listeners, two doors: the run's API is served on a port of its own (ADR 0315, #1061).
+"""Two listeners, two doors: the run's API is served on a port of its own (ADR 0319, #1061).
 
 `/api/v1/internal/*` is what a runner, a hosted session's pod, the per-run egress proxy and the workers
 call with a token of their own. The rest of the API is what browsers, identity providers, the gateway and

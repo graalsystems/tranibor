@@ -126,7 +126,7 @@ def test_every_step_runs_and_the_release_is_removed_after_a_proof_that_held(tmp_
         assert step in steps, step
     # The object store: walled off from an agent pod, and used by the API with its own settings.
     assert any(" run probe-tranibor-objectstore-9000 " in c for c in calls)
-    # The API's public port is walled off from an agent pod; runs call their API on its own port (ADR 0315).
+    # The API's public port is walled off from an agent pod; runs call their API on its own port (ADR 0319).
     assert any(" run probe-tranibor-api-8000 " in c for c in calls)
     assert any(" run probe-tranibor-api-8001 " in c for c in calls)
     assert "agent pod -> tranibor-objectstore:9000: closed (expected closed)" in steps

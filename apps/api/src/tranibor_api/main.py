@@ -846,7 +846,7 @@ def main() -> None:
 
     settings = get_settings()
     if settings.internal_port:
-        # Two listeners (ADR 0315): no reload, one process.
+        # Two listeners (ADR 0319): no reload, one process.
         from .serve import main as serve
 
         serve()

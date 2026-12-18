@@ -283,7 +283,7 @@ def test_an_agent_reaches_what_a_run_uses(
 def test_an_agent_does_not_reach_the_apis_public_port(
     policies: list[dict[str, Any]], pods: dict[str, Pod], agent: Pod
 ) -> None:
-    """#1061 (ADR 0315): the public port's rate limit believes the `X-Forwarded-For` of any private address,
+    """#1061 (ADR 0319): the public port's rate limit believes the `X-Forwarded-For` of any private address,
     a runner's included. The agent reaches the run's API port, never that one."""
     assert not _reaches(policies, agent, pods["api"], 8000), f"{agent.name} reaches the API's public port"
 

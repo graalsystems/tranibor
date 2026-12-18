@@ -407,7 +407,7 @@ spec:
             - name: TRANIBOR_INTERNAL_API_URL
               value: {{ include "tranibor.internalApiUrl" . | quote }}
             {{- if gt (int (include "tranibor.internalApiPort" .)) 0 }}
-            # The run's API on a listener of its own (ADR 0315): this process listens on both ports, the public
+            # The run's API on a listener of its own (ADR 0319): this process listens on both ports, the public
             # one refuses `/api/v1/internal` and the internal one serves nothing else.
             - name: TRANIBOR_INTERNAL_PORT
               value: {{ include "tranibor.internalApiPort" . | quote }}

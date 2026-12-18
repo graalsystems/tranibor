@@ -12,7 +12,7 @@ spec:
       port: {{ .Values.service.port }}
       targetPort: http
     {{- if gt (int (include "tranibor.internalApiPort" .)) 0 }}
-    # The run's API, on a listener of its own (ADR 0315): runners and the platform's proxies call this port.
+    # The run's API, on a listener of its own (ADR 0319): runners and the platform's proxies call this port.
     - name: internal
       port: {{ include "tranibor.internalApiPort" . }}
       targetPort: internal
@@ -37,7 +37,7 @@ spec:
       port: {{ .Values.service.port }}
       targetPort: http
     {{- if gt (int (include "tranibor.internalApiPort" .)) 0 }}
-    # The run's API, on a listener of its own (ADR 0315): runners and the platform's proxies call this port.
+    # The run's API, on a listener of its own (ADR 0319): runners and the platform's proxies call this port.
     - name: internal
       port: {{ include "tranibor.internalApiPort" . }}
       targetPort: internal

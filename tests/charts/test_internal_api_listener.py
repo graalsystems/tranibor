@@ -1,4 +1,4 @@
-"""The run's API has a listener of its own, and runner pods reach nothing else of the API (ADR 0315, #1061).
+"""The run's API has a listener of its own, and runner pods reach nothing else of the API (ADR 0319, #1061).
 
 Under the chart's default `trustedProxyCidrs`, a runner pod is a trusted proxy for the sign-in and webhook
 rate limit: calling the public port it could write any address into `X-Forwarded-For` and spend a

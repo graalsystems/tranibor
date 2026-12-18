@@ -3367,7 +3367,7 @@ is missing where it is stored, not where it is read.
 
 ## Upgrading past 0.32.10: the run's API has a port of its own
 
-([ADR 0315](adr/0315-the-run-s-api-has-a-listener-of-its-own.md), #1061.) No database migration runs. The API now
+([ADR 0319](adr/0319-the-run-s-api-has-a-listener-of-its-own.md), #1061.) No database migration runs. The API now
 listens on a second port, `global.internalApiPort` (default `8001`), which serves `/api/v1/internal/*` (the run's API)
 and nothing else. The public port (8000) refuses that prefix with the 404 of an unknown route, and the runners'
 NetworkPolicy opens the second port and not the first. The reason: under the default `trustedProxyCidrs` a runner pod
@@ -3754,7 +3754,7 @@ platform. Objects named after the release (`<release>-litellm`, `<release>-tempo
 the drawn Secrets `<release>-gateway`, `<release>-memory`…) do not change.
 
 **The in-cluster addresses follow.** The API's Service is `tranibor-api`, so the default
-`global.internalApiUrl` is `http://tranibor-api:8001`, the run's API on its own port ([ADR 0315](adr/0315-the-run-s-api-has-a-listener-of-its-own.md)); the builder is dialled at `tcp://tranibor-buildkitd:1234`;
+`global.internalApiUrl` is `http://tranibor-api:8001`, the run's API on its own port ([ADR 0319](adr/0319-the-run-s-api-has-a-listener-of-its-own.md)); the builder is dialled at `tcp://tranibor-buildkitd:1234`;
 the routes send the console to `tranibor-web` and the door to `tranibor-outposts-door`. **The former
 `choregos-api` Service is kept for the window**, on the same pods (and not scraped twice): a run that
 started before the upgrade was given `http://choregos-api:8000` and calls back there until it ends, a
@@ -4724,7 +4724,7 @@ where the pod network allows it, i.e. where those pods draw from an IP pool that
 dedicated node pool's pod range, a CNI IP pool per namespace). With every hop's address known, list
 only those (`--set-json 'tranibor-api.trustedProxyCidrs=["10.42.0.0/16"]'`). On a flat pod network,
 where every pod shares one pod CIDR, narrowing is rarely possible, and does not need to be for the runners: since
-the run's API has a port of its own ([ADR 0315](adr/0315-the-run-s-api-has-a-listener-of-its-own.md)) runner pods are
+the run's API has a port of its own ([ADR 0319](adr/0319-the-run-s-api-has-a-listener-of-its-own.md)) runner pods are
 admitted to that port alone, which serves `/api/v1/internal` and nothing that is rate-limited, so they never reach the
 public port whose `X-Forwarded-For` the limiter believes (#1061).
 

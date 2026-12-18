@@ -123,7 +123,7 @@ class Settings(BaseSettings):
     # and `choregos-api` exited on "Address already in use" with no way to change it other than
     # editing the code.
     port: int = 8000
-    #: A second listener, for the run's API alone (`/api/v1/internal/*`, ADR 0315): the one runners, the
+    #: A second listener, for the run's API alone (`/api/v1/internal/*`, ADR 0319): the one runners, the
     #: platform's own proxies and the workers call. 0 (the code's default, and the compose installs'): one
     #: listener, which serves everything, as before. A port: `listener_split.py` makes that listener serve
     #: the run's API and nothing else, and the public one (`port`) refuse it, so that the API's public

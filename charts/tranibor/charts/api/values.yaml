@@ -25,7 +25,7 @@ service:
 # private ranges. A client inside a trusted range can write its own X-Forwarded-For entries, so the
 # public port must not be reachable from runner pods (agent code, inside those ranges on any cluster
 # with a private pod network): the run's API has a listener of its own (`global.internalApiPort`,
-# ADR 0315), the runners' NetworkPolicy admits that port alone, and the public port refuses
+# ADR 0319), the runners' NetworkPolicy admits that port alone, and the public port refuses
 # `/api/v1/internal`. The list no longer needs to leave runner ranges out of it (#1061). On-prem
 # clients with private addresses that reach the public port directly can still write their own
 # entries: narrow the list to the ingress controller's and console pods' networks where the pod
@@ -34,7 +34,7 @@ trustedProxyCidrs: ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"]
 # Only with `trustedProxyCidrs: []`: the number of proxies that each append one X-Forwarded-For
 # entry (`TRANIBOR_TRUSTED_PROXY_HOPS`). Setting both makes the API refuse to start.
 trustedProxyHops: 0
-# The run's API on a listener of its own (`global.internalApiPort`, ADR 0315): `alsoOnPublicPort: true`
+# The run's API on a listener of its own (`global.internalApiPort`, ADR 0319): `alsoOnPublicPort: true`
 # keeps serving it on the public port too, and keeps the runners' NetworkPolicy open to that port, for
 # the upgrade only: a run that began before it was told to call back on the public port
 # (`http://tranibor-api:8000`) and calls there until it ends. Turn it off once those runs are over; left on,

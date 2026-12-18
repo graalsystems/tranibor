@@ -1,4 +1,4 @@
-"""The compose installs keep the API's single listener (ADR 0315, #1061).
+"""The compose installs keep the API's single listener (ADR 0319, #1061).
 
 The chart gives the run's API a port of its own (`TRANIBOR_INTERNAL_PORT`): the public port then refuses
 `/api/v1/internal`. A compose install sends its runs to the public port (`http://api:8000`, or the personal
@@ -25,6 +25,6 @@ COMPOSE_FILES = (
 def test_a_compose_install_does_not_split_the_api_listener(path: str) -> None:
     text = (ROOT / path).read_text(encoding="utf-8")
     assert "TRANIBOR_INTERNAL_PORT" not in text, (
-        f"{path} sends runs to the API's public port: a second listener would refuse them (ADR 0315)"
+        f"{path} sends runs to the API's public port: a second listener would refuse them (ADR 0319)"
     )
     assert "TRANIBOR_INTERNAL_API_URL" in text

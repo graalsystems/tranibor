@@ -1,4 +1,4 @@
-"""The run's API is served on a port of its own, and the public port never serves it (ADR 0315, #1061).
+"""The run's API is served on a port of its own, and the public port never serves it (ADR 0319, #1061).
 
 Under the chart's default `trustedProxyCidrs`, runner pods are trusted proxies: one that called
 `POST /api/v1/webhooks/github` with `X-Forwarded-For: <GitHub's address>` spent GitHub's budget. With

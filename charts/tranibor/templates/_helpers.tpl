@@ -618,7 +618,7 @@ The run doors of the API: `.local` (`tranibor-api.runDoor.hostnames`, a list) an
 (above), each once. `(dict "root" <a context with .Values.global> "local" <list>)`; a JSON list.
 */}}
 {{- /*
-The API's second listener (ADR 0315, #1061): the run's API (`/api/v1/internal/*`) is served on a port of its
+The API's second listener (ADR 0319, #1061): the run's API (`/api/v1/internal/*`) is served on a port of its
 own, which runner pods may reach and the public port never trusts them on. `global.internalApiPort` is that
 port; 0 makes the API listen once, as before. `tranibor.internalApiUrl` is where runs and the platform's own
 proxies call back: `global.internalApiUrl` when it is set, the Service's internal port otherwise.

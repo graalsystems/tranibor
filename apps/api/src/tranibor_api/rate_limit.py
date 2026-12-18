@@ -20,7 +20,7 @@ not stop: a distributed attack (that belongs to the ingress or a WAF), a flood o
 that writes its own entries. With the chart's default private ranges, that last one includes runner
 pods on any cluster with a private pod network and one listener: agent code may call the API
 directly, forge a provider's address and spend its webhook budget (#1061). The chart closes that with a
-listener of its own for the run's API (ADR 0315, `listener_split.py`), where nothing else is served.
+listener of its own for the run's API (ADR 0319, `listener_split.py`), where nothing else is served.
 Authenticated routes do not come here: their principal bounds them.
 """
 
@@ -177,7 +177,7 @@ def install(app: FastAPI, per_minute: int, downloads_per_minute: int = 0) -> Rat
                 )
         return await call_next(request)
 
-    # Two listeners, two doors (ADR 0315): added after the limiter, so outside it. A runner's call to a
+    # Two listeners, two doors (ADR 0319): added after the limiter, so outside it. A runner's call to a
     # webhook route on the internal port is refused before it is counted, and a forged `X-Forwarded-For`
     # spends nothing.
     install_listener_split(app)

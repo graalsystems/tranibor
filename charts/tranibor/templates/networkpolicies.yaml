@@ -137,7 +137,7 @@ spec:
 {{- /* The API pods a runner reports to: the platform namespaces above are named, this one is the release's. */ -}}
 {{- $api := index .Values "api" | default dict }}
 {{- $apiPort := int (($api.service | default dict).port | default 8000) }}
-{{- /* ADR 0315 (#1061): the run's API has a listener of its own. Runners, the egress proxy and LiteLLM's callback
+{{- /* ADR 0319 (#1061): the run's API has a listener of its own. Runners, the egress proxy and LiteLLM's callback
        reach that port; the console and the entrance reach the public one. 0: one port, as before. */}}
 {{- $internalPort := int (include "tranibor.internalApiPort" .) }}
 {{- $alsoPublic := (($api.internalListener | default dict).alsoOnPublicPort | default false) }}
@@ -349,7 +349,7 @@ spec:
     matchExpressions:
       - { key: app.kubernetes.io/part-of, operator: In, values: [tranibor, choregos] }
       {{- if gt $internalPort 0 }}
-      # Not the API's pods: `tranibor-api-ingress` below says which port each caller reaches (ADR 0315).
+      # Not the API's pods: `tranibor-api-ingress` below says which port each caller reaches (ADR 0319).
       - {{ include "tranibor.anyPodName" "api" | replace "operator: In" "operator: NotIn" }}
       {{- end }}
   policyTypes: ["Ingress"]
@@ -360,7 +360,7 @@ spec:
         - podSelector: {}
 {{- if gt $internalPort 0 }}
 ---
-# The API's pods take two kinds of callers on two ports (ADR 0315, #1061). The entrance and the monitoring
+# The API's pods take two kinds of callers on two ports (ADR 0319, #1061). The entrance and the monitoring
 # reach the public port; the platform's own pods reach both; runner pods, in this namespace and in
 # `networkPolicies.runnerNamespaces`, reach the run's API port and nothing else. A runner on the public
 # port would be a trusted proxy for the rate limit: it could write any address into `X-Forwarded-For`.

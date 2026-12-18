@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The API process: one listener, or two when `TRANIBOR_INTERNAL_PORT` is set (ADR 0315).
+"""The API process: one listener, or two when `TRANIBOR_INTERNAL_PORT` is set (ADR 0319).
 
 `python -m tranibor_api.serve` is the image's command. Both listeners serve the one application, in one
 process and one event loop: the lifespan (migrations check, background loops) runs once, on the public

@@ -56,7 +56,7 @@ global:
   # `tranibor-api.runDoor.hostnames`, and write that URL here (ADR 0144).
   internalApiUrl: ""
   # The port of the API's second listener, which serves the run's API (`/api/v1/internal/*`) and nothing
-  # else (ADR 0315, #1061): runs, the egress proxy, LiteLLM's callback and the workers call it, the
+  # else (ADR 0319, #1061): runs, the egress proxy, LiteLLM's callback and the workers call it, the
   # runners' NetworkPolicy admits it alone, and the public port (`tranibor-api.service.port`) refuses
   # that prefix, so it never has to trust runner pods. The default `internalApiUrl` is
   # `http://tranibor-api:<this port>`. 0: the API listens once and serves everything on `service.port`, as
@@ -1175,7 +1175,7 @@ netops:
 networkPolicies:
   enabled: true
   # Namespaces of their own where runner pods run (`k8s_job`, `tekton`: per-project namespaces): each is
-  # admitted to the API's run port (`global.internalApiPort`) and to nothing else of the API (ADR 0315).
+  # admitted to the API's run port (`global.internalApiPort`) and to nothing else of the API (ADR 0319).
   # Runners in the release's namespace need nothing here.
   runnerNamespaces: []
   # The cluster's DNS resolver, which every egress policy of the chart opens (S87-16). The defaults

@@ -233,7 +233,7 @@ COPY --from=docs /out /opt/choregos/docs
 EXPOSE 8000 8001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
   CMD python -c "import urllib.request;urllib.request.urlopen('http://localhost:8000/healthz')"
-# One listener, or two with `TRANIBOR_INTERNAL_PORT` (ADR 0315): the same command either way.
+# One listener, or two with `TRANIBOR_INTERNAL_PORT` (ADR 0319): the same command either way.
 CMD ["python", "-m", "tranibor_api.serve"]
 
 # --- Target `worker-local`: the workers of the local install (`compose.yaml`), with the Docker CLI.
