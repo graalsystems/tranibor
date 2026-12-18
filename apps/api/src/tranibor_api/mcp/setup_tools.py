@@ -23,7 +23,7 @@ from ..errors import ApiError
 from ..rbac import Permission
 from ..schemas import ProjectCreate
 from ..services import default_workflow
-from ..services.conversation_project_proposals import NAME_MAX, REPOSITORIES_MAX, URL_MAX, slug_of
+from ..services.conversation_project_proposals import NAME_MAX, SOURCES_MAX, URL_MAX, slug_of
 from ..services.conversation_project_proposals import _config as project_config
 from ..services.project_creation import create_project_as
 from ..services.project_sources import sources_of
@@ -90,7 +90,7 @@ async def _describe_project(ctx: Context, arguments: dict[str, Any]) -> tuple[st
         "name": project.name,
         "status": project.status,
         "template": project.template_ref,
-        "repositories": sources_of(project),
+        "sources": sources_of(project),
         "tracker": await _tracker(ctx, project),
         "default_workflow": default,
         "workflows": [
@@ -113,13 +113,13 @@ async def _describe_project(ctx: Context, arguments: dict[str, Any]) -> tuple[st
         "console_url": _url(ctx, project.slug),
         "settings_url": _url(ctx, project.slug, "/settings"),
     }
-    repositories = ", ".join(r["url"] for r in structured["repositories"]) or "none declared"
+    sources = ", ".join(r["url"] for r in structured["sources"]) or "none declared"
     rules = structured["routing"]["rules"]
     may = [what.replace("_", " ") for what, allowed in structured["you_may"].items() if allowed]
     versions = ", ".join(f"{n} v{v}" for n, v in rows) or "none active"
     text = (
         f"{structured['project']} — {project.name} ({project.status}).\n"
-        f"- repositories: {repositories}\n"
+        f"- repositories: {sources}\n"
         f"- tracker: {structured['tracker']}\n"
         f"- workflows: {versions}; default: {default or 'none'}\n"
         f"- routing: {len(rules)} rule(s), strategy {structured['routing']['strategy']}\n"
@@ -145,16 +145,16 @@ def _organisation(ctx: Context, arguments: dict[str, Any]) -> str:
     raise _refused(f"argument `organisation` missing: one of {', '.join(allowed)}")
 
 
-def _repositories(arguments: dict[str, Any]) -> tuple[list[str], str | None]:
-    urls = arguments.get("repositories") or []
+def _sources(arguments: dict[str, Any]) -> tuple[list[str], str | None]:
+    urls = arguments.get("sources") or []
     if not isinstance(urls, list) or not all(isinstance(u, str) and u.strip() for u in urls):
-        raise _refused("`repositories` is a list of repository URLs, as https://github.com/acme/app")
+        raise _refused("`sources` is a list of repository URLs, as https://github.com/acme/app")
     urls = [u.strip() for u in urls]
     primary = arguments.get("primary")
     if primary is None:
         return urls, urls[0] if urls else None
     if not isinstance(primary, str) or primary.strip() not in urls:
-        raise _refused("`primary` must be one of `repositories`")
+        raise _refused("`primary` must be one of `sources`")
     return urls, primary.strip()
 
 
@@ -166,7 +166,7 @@ async def _create_project(ctx: Context, arguments: dict[str, Any]) -> tuple[str,
     if not isinstance(name, str) or not name.strip():
         raise _refused("argument `name` missing: the project's name, as people read it")
     slug = arguments.get("slug") or slug_of(name)
-    urls, primary = _repositories(arguments)
+    urls, primary = _sources(arguments)
     config = body_of(ProjectConfig, project_config(str(slug), org, urls, primary))
     fields: dict[str, Any] = {"slug": slug, "name": name.strip(), "config": config}
     if arguments.get("template"):
@@ -193,7 +193,7 @@ async def _create_project(ctx: Context, arguments: dict[str, Any]) -> tuple[str,
         "project_id": dto.id,
         "name": dto.name,
         "status": dto.status,
-        "repositories": sources_of(project),
+        "sources": sources_of(project),
         "tracker": "internal",
         "default_workflow": default,
         "console_url": link,
@@ -487,15 +487,15 @@ def setup_tools(ctx: Context) -> list[Tool]:
                             "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
                             "description": "Left out, made from the name.",
                         },
-                        "repositories": {
+                        "sources": {
                             "type": "array",
                             "items": {"type": "string", "maxLength": URL_MAX},
-                            "maxItems": REPOSITORIES_MAX,
-                            "description": "Repository URLs, as https://github.com/acme/app.",
+                            "maxItems": SOURCES_MAX,
+                            "description": "The project's repository URLs, as https://github.com/acme/app.",
                         },
                         "primary": {
                             "type": "string",
-                            "description": "The main repository, one of `repositories`; left out, the first.",
+                            "description": "The main repository, one of `sources`; left out, the first.",
                         },
                         "template": {"type": "string", "description": "A project template's name."},
                         "default_workflow": {
