@@ -1048,6 +1048,32 @@ the controller deletes it. Until then the volume counts against the namespace's 
 `storage` × (runs finished in that window + warm pool) against it. At 3600, one ticket's six
 stages filled the dev tenant's 10 PVCs / 50Gi, and the next claim found no volume.
 
+#### The workspace volume: any storage class
+
+Tranibor names no storage. `sandbox.storageClassName` picks the class of each sandbox's workspace volume
+(empty: the cluster's default class), and the runner reads nothing of the class: whatever a storage puts
+at a new volume's root (`lost+found` on ext4, `.snapshot` on an NFS filer, `.zfs`, `System Volume
+Information`) is left alone, and the repository is checked out beside it. Only the runner's own trace, the
+agent's copy of the repository it seeds in the tree, makes a replay keep a tree's files (#3330, then the
+fix that ended the list of names).
+
+What the class must give:
+
+| Need | Why | What breaks without it |
+| --- | --- | --- |
+| `ReadWriteOnce`, `volumeMode: Filesystem` | the chart asks for both | the claim stays `Pending` |
+| ownership by `fsGroup` (a CSI driver's `fsGroupPolicy: File`, or any in-tree volume) | the runner and the agent run as uid 1000, the volume is created as root | the runner cannot write the tree: the run fails at `prepare` |
+| a bound per volume (a block device, or a file system with quotas) | one run must not fill a disk others use | an agent fills the node's disk: with `local-path`, the one the node's databases live on |
+| a volume that follows the pod across nodes | a suspended sandbox resumes on any node | a node-local volume pins the sandbox to its node, which may be full when the person answers |
+
+Measured on one cluster (2026-12-18, under gVisor, 5,000 small files written, then `git add` and a commit):
+a block device (Ceph RBD, ext4) took 9 s, a shared file system (CephFS) 32 s; `git status` and `checkout`
+took the same time on both. A block class is the better fit; a file system class works. In a public cloud,
+the provider's block class fits as it is (`gp3` on EKS, `standard-rwo` or `premium-rwo` on GKE,
+`managed-csi` on AKS); on premises, Ceph RBD, Longhorn or any CSI block driver. Check a class before a
+release goes on it: one warm sandbox, then `kubectl exec <sandbox> -c agent -- sh -c 'id; ls -la
+/workspace; touch /workspace/x'` must show uid 1000 writing.
+
 The warm pool is rendered with `updateStrategy: Recreate`: when the template changes (an
 upgrade changes the runner image), the controller deletes the unclaimed warm sandboxes and makes
 new ones. With the operator's default, `OnReplenish`, a stale sandbox stays in the pool until a

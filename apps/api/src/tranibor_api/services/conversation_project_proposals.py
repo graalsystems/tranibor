@@ -66,6 +66,8 @@ OPERATIONS: Final = frozenset({CREATE_PROJECT, COPY_WORKFLOW})
 TOOLS: Final = frozenset({PROPOSE_PROJECT, PROPOSE_WORKFLOW_COPY})
 NAME_MAX = 200
 REPOSITORIES_MAX = 10
+#: The same bound, under the neutral name the MCP door speaks (ADR 0181: a door names no trade).
+SOURCES_MAX = REPOSITORIES_MAX
 URL_MAX = 300
 SUMMARY_MAX = 500
 _SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")

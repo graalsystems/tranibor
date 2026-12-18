@@ -22,7 +22,7 @@ from tranibor_adapters.errors import ConfigurationError, UpstreamError
 from tranibor_adapters.executor.agent_sandbox import AgentSandboxExecutor
 from tranibor_adapters.fakes.agent_sandbox import FakeSandboxCluster
 from tranibor_contracts import ExecutorKind
-from tranibor_core.domain import ExecRef, StageJobSpec
+from tranibor_core.domain import WAITING_CAPACITY, ExecRef, StageJobSpec, utcnow
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 
@@ -729,3 +729,72 @@ def test_the_factory_and_the_form_default_to_the_new_pool(monkeypatch: pytest.Mo
     assert executor.warm_pool == "tranibor-runner"
     schema = _SHIPPED_SPECS[("runtime", "agent_sandbox")].config_schema
     assert schema["properties"]["warm_pool"]["default"] == "tranibor-runner"
+
+
+# ───────────────── an admitted run that cannot start says why (2026-12-18) ─────────────────
+
+QUOTA = (
+    'pods "tranibor-runner-0001" is forbidden: exceeded quota: tranibor-quota, requested: '
+    "limits.cpu=3, used: limits.cpu=94, limited: limits.cpu=96"
+)
+
+
+async def _admitted_cold(cluster: FakeSandboxCluster) -> tuple[AgentSandboxExecutor, ExecRef]:
+    """A run admitted with an empty warm pool: its sandbox is made from the template, now."""
+    executor = _executor(cluster)
+    ref = await executor.start(_spec("r-1"))
+    cluster.reconcile()
+    return executor, ref
+
+
+async def test_a_sandbox_the_quota_refuses_says_which_resource() -> None:
+    """The namespace's quota refused the pod: the controller wrote it into the sandbox's `Ready`, and the run
+    said "pending" and nothing else. In prod on 2026-12-18 a quota a tenth of a CPU short held sandboxes
+    without a pod, and nobody could tell from the run."""
+    cluster = FakeSandboxCluster()
+    cluster.quota_refusal = QUOTA
+    executor, ref = await _admitted_cold(cluster)
+    status = await executor.status(ref)
+    assert status.state == "pending"
+    assert status.reason == WAITING_CAPACITY
+    assert status.message == (
+        "waiting for capacity: exceeded quota limits.cpu (requested 3, used 94, limited 96)"
+    )
+
+
+async def test_a_pod_no_node_takes_says_so() -> None:
+    cluster = FakeSandboxCluster()
+    cluster.unschedulable = (
+        "0/3 nodes are available: 3 Insufficient cpu. preemption: 0/3 nodes are available: "
+        "3 No preemption victims found for incoming pod."
+    )
+    executor, ref = await _admitted_cold(cluster)
+    status = await executor.status(ref)
+    assert (status.state, status.reason) == ("pending", WAITING_CAPACITY)
+    assert status.message == "waiting for capacity: no node fits the sandbox (3 Insufficient cpu)"
+
+
+async def test_a_workspace_volume_not_bound_says_so() -> None:
+    cluster = FakeSandboxCluster()
+    cluster.unschedulable = (
+        "0/3 nodes are available: pod has unbound immediate PersistentVolumeClaims. preemption: "
+        "0/3 nodes are available: 3 Preemption is not helpful for scheduling."
+    )
+    executor, ref = await _admitted_cold(cluster)
+    status = await executor.status(ref)
+    assert status.message == "waiting for capacity: the workspace volume is not bound yet"
+
+
+async def test_a_sandbox_still_starting_is_not_read_further_in_its_first_minute() -> None:
+    """A cold start binds a volume and pulls an image in well under a minute: until then the status reads
+    nothing more than it did, and says nothing."""
+    cluster = FakeSandboxCluster()
+    cluster.unschedulable = "0/3 nodes are available: 3 Insufficient cpu."
+    executor = _executor(cluster)
+    ref = await executor.start(_spec("r-1"))
+    cluster.claims["run-r-1"]["metadata"]["creationTimestamp"] = utcnow().isoformat()
+    cluster.reconcile()
+    cluster.calls.clear()
+    status = await executor.status(ref)
+    assert (status.state, status.message, status.reason) == ("pending", "", None)
+    assert not [path for _, path in cluster.calls if "/pods/" in path], "no pod read before a minute"

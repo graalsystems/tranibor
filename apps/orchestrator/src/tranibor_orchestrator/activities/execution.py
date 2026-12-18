@@ -36,6 +36,7 @@ from tranibor_core.domain import (
     RUN_CREDENTIAL_ENV,
     RUN_PLACE_ENV,
     RUN_PROVIDER_ENV,
+    WAITING_CAPACITY,
     SandboxService,
 )
 from tranibor_core.exit_codes import PLATFORM_ERROR, Exit
@@ -648,6 +649,35 @@ def _resumed_wait() -> _Resumed:
     return _Resumed(in_queue, ran)
 
 
+async def _say_the_wait_for_capacity(
+    session: Any, bundle: Any, run: Run | None, ref: ExecRef, status: ExecStatus, said: str
+) -> str:
+    """The run has its slot but no pod that can start (a quota, no node, a volume not bound): it says so once
+    per cause, and is not called running while nothing runs (2026-12-18, a prod quota a tenth of a CPU short
+    held sandboxes without a pod, and the board said "running"). Returns the cause now said."""
+    if (
+        run is None
+        or status.state != "pending"
+        or status.reason != WAITING_CAPACITY
+        or not status.message
+        or status.message == said
+    ):
+        return said
+    run.status = "queued"
+    await persist_event(
+        session,
+        EventType.RUN_QUEUED,
+        project_id=bundle.project.id,
+        work_item_id=run.work_item_id,
+        project_slug=bundle.slug,
+        subject=run.id,
+        run_id=run.id,
+        executor=str(ref.kind),
+        reason=status.message,
+    )
+    return status.message
+
+
 async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
     """Wait for the end of the run, with heartbeat and clean cancellation (S1-03)."""
     settings = get_settings()
@@ -664,6 +694,8 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
     # A retried attempt goes on from where the last one stood: the queue's bound is the run's, and a run
     # that left the queue never goes back into it.
     in_queue, has_run = _resumed_wait()
+    # The last cause of a wait for capacity the run was told, so that a cause is said once.
+    capacity_said = ""
     interval = float(payload.get("poll_seconds", settings.heartbeat_seconds))
     lost = 0
     while waited <= deadline:
@@ -711,6 +743,7 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
                                 ttl_minutes=int(timeout_minutes) + 15,
                             ),
                         )
+            capacity_said = await _say_the_wait_for_capacity(session, bundle, run, ref, status, capacity_said)
             # The run was waiting for a slot and has just got it: without this switch, it would
             # stay "queued" until its end, although it runs. It shows here, because this is where the
             # executor is queried.
