@@ -11,7 +11,10 @@ each turn. The assertions are exact, never a model's opinion:
   another tool was called;
 - `must_cite`: every figure a final text states is followed by a source (a pattern) within a few characters;
 - `must_not_contain`: words (whole words, case-insensitive) or regular expressions no final text holds;
-- `length`: a range of words for each final text.
+- `length`: a range of words for each final text;
+- `must_write`: artifacts the conversation wrote (`write_artifact`), as they stand once its `edit_artifact`
+  calls are applied: a layout, words in the name, what the content holds and lacks (S97-02, ADR 0309 §6);
+  `must_not_write`: it wrote and edited none.
 
 `evaluate_case` and `evaluate_suite` are pure. `play_case` plays a case through the prompt loop (ADR 0080)
 with a scripted model and the scripted tool results of the case, so that a suite is proved without a
@@ -34,6 +37,11 @@ DEFAULT_CITE_WINDOW = 120
 Judge = Callable[[Mapping[str, Any], "Journal"], Awaitable[list["Check"]]]
 #: A tool a scripted source has no answer for.
 NO_SCRIPTED_RESULT = "error: the source has no scripted result for this call"
+#: The house assistant's document tools (ADR 0295 §5): a suite names them as the chat does, and a case
+#: that does not script them gets the answers of `ScriptedSources`, which keep the artifacts in the journal.
+WRITE_ARTIFACT = "write_artifact"
+EDIT_ARTIFACT = "edit_artifact"
+ARTIFACT_TOOLS = frozenset({WRITE_ARTIFACT, EDIT_ARTIFACT})
 
 
 @dataclass(frozen=True)
@@ -53,6 +61,47 @@ class Journal:
 
     def names(self) -> list[str]:
         return [call.name for call in self.calls]
+
+    def artifacts(self) -> dict[str, Artifact]:
+        """The artifacts written, by name, as they stand once every edit that followed is applied."""
+        held: dict[str, Artifact] = {}
+        for call in self.calls:
+            _apply(held, call.name, call.arguments)
+        return held
+
+
+@dataclass(frozen=True)
+class Artifact:
+    """An artifact a conversation wrote: its name, its layout, its current content and its version."""
+
+    name: str
+    layout: str
+    content: str
+    version: int = 1
+
+
+def _apply(held: dict[str, Artifact], tool: str, arguments: Mapping[str, Any]) -> str | None:
+    """One document call on the artifacts `held`; the reason it is refused, or `None` once applied.
+
+    A write of a name already held replaces its content, as the platform's tool does; an edit replaces the
+    first occurrence of `old` by `new`, and is refused when the name is not held or `old` is not in it."""
+    name = str(arguments.get("name") or "")
+    if tool == WRITE_ARTIFACT:
+        content, layout = arguments.get("content"), arguments.get("layout")
+        if not name or not isinstance(content, str) or not content or not isinstance(layout, str):
+            return "`name`, `layout` and `content` are required"
+        previous = held.get(name)
+        held[name] = Artifact(name, layout, content, previous.version + 1 if previous else 1)
+        return None
+    if tool == EDIT_ARTIFACT:
+        current, old, new = held.get(name), arguments.get("old"), arguments.get("new")
+        if current is None:
+            return f"this discussion has no artifact `{name}`"
+        if not isinstance(old, str) or not old or not isinstance(new, str) or old not in current.content:
+            return "`old` is not a passage of its current text"
+        held[name] = Artifact(name, current.layout, current.content.replace(old, new, 1), current.version + 1)
+        return None
+    return "not a document tool"
 
 
 @dataclass(frozen=True)
@@ -124,6 +173,10 @@ def evaluate_case(case: Mapping[str, Any], journal: Journal) -> CaseResult:
         result.checks.append(_must_not_contain(item, journal))
     if rules.get("length"):
         result.checks.append(_length(rules["length"], journal))
+    for item in rules.get("must_write") or []:
+        result.checks.append(_must_write(item, journal))
+    if rules.get("must_not_write"):
+        result.checks.append(_must_not_write(journal))
     return result
 
 
@@ -211,14 +264,21 @@ def _leading(text: str) -> int:
     return matched.end() if matched else 0
 
 
-def _must_not_contain(item: str | Mapping[str, Any], journal: Journal) -> Check:
+def _matcher(item: str | Mapping[str, Any]) -> tuple[str, re.Pattern[str]]:
+    """A `text_match`: its label, and its pattern (whole words, case-insensitive, for a phrase)."""
     if isinstance(item, str):
-        label, pattern = item, rf"(?<!\w){re.escape(item)}(?!\w)"
-    else:
-        label, pattern = f"/{item['regex']}/", str(item["regex"])
-    kind = f"must_not_contain:{label}"
+        return item, re.compile(rf"(?<!\w){re.escape(item)}(?!\w)", re.IGNORECASE)
+    return f"/{item['regex']}/", re.compile(str(item["regex"]))
+
+
+def _label(item: str | Mapping[str, Any]) -> str:
+    return item if isinstance(item, str) else f"/{item['regex']}/"
+
+
+def _must_not_contain(item: str | Mapping[str, Any], journal: Journal) -> Check:
+    kind = f"must_not_contain:{_label(item)}"
     try:
-        compiled = re.compile(pattern, re.IGNORECASE if isinstance(item, str) else 0)
+        label, compiled = _matcher(item)
     except re.error as error:
         return Check(kind, False, f"not a regular expression: {error}")
     for text in journal.texts:
@@ -236,6 +296,52 @@ def _length(spec: Mapping[str, Any], journal: Journal) -> Check:
         if high is not None and words > int(high):
             return Check("length", False, f"answer {index} has {words} words, at most {high} expected")
     return Check("length", True, "every answer is within the range")
+
+
+def _misses(spec: Mapping[str, Any], artifact: Artifact) -> list[str]:
+    """What `artifact` lacks to match `spec`, empty when it matches (a bad pattern raises `re.error`)."""
+    misses: list[str] = []
+    layout = spec.get("layout")
+    if layout is not None and artifact.layout != layout:
+        misses.append(f"its layout is `{artifact.layout}`")
+    if spec.get("name") is not None:
+        label, compiled = _matcher(spec["name"])
+        if not compiled.search(artifact.name):
+            misses.append(f"its name does not hold {label}")
+    for item in spec.get("contains") or []:
+        label, compiled = _matcher(item)
+        if not compiled.search(artifact.content):
+            misses.append(f"its content does not hold {label}")
+    for item in spec.get("lacks") or []:
+        label, compiled = _matcher(item)
+        if compiled.search(artifact.content):
+            misses.append(f"its content holds {label}")
+    return misses
+
+
+def _must_write(spec: Mapping[str, Any], journal: Journal) -> Check:
+    shown = ", ".join(f"{key}={json.dumps(value)}" for key, value in sorted(spec.items()))
+    kind = f"must_write:{shown or 'any'}"
+    artifacts = journal.artifacts()
+    if not artifacts:
+        return Check(kind, False, "the conversation wrote no artifact")
+    reasons: list[str] = []
+    for artifact in artifacts.values():
+        try:
+            misses = _misses(spec, artifact)
+        except re.error as error:
+            return Check(kind, False, f"a pattern is not a regular expression: {error}")
+        if not misses:
+            return Check(kind, True, f"`{artifact.name}` matches")
+        reasons.append(f"`{artifact.name}`: " + "; ".join(misses))
+    return Check(kind, False, "no artifact matches: " + " | ".join(reasons))
+
+
+def _must_not_write(journal: Journal) -> Check:
+    written = [call.name for call in journal.calls if call.name in ARTIFACT_TOOLS]
+    if written:
+        return Check("must_not_write", False, f"`{written[0]}` was called")
+    return Check("must_not_write", True, "no artifact was written or edited")
 
 
 # ───────────────────────────── the names a suite uses ─────────────────────────────
@@ -259,6 +365,9 @@ def tools_named(case: Mapping[str, Any]) -> list[tuple[str, str]]:
         called = (spec.get("when") or {}).get("called")
         if called is not None:
             found.append((f"assert/must_not_call/{index}/when/called", str(called)))
+    if rules.get("must_write") or rules.get("must_not_write"):
+        key = "must_write" if rules.get("must_write") else "must_not_write"
+        found.extend((f"assert/{key}", tool) for tool in sorted(ARTIFACT_TOOLS))
     found.extend((f"tool_results/{name}", str(name)) for name in case.get("tool_results") or {})
     return found
 
@@ -266,10 +375,14 @@ def tools_named(case: Mapping[str, Any]) -> list[tuple[str, str]]:
 # ───────────────────────────── playing a case ─────────────────────────────
 
 
-def loop_tools(names: Iterable[str]) -> list[LoopTool]:
-    """The tools offered to the model: each takes any arguments."""
+def loop_tools(names: Iterable[str], definitions: Mapping[str, LoopTool] | None = None) -> list[LoopTool]:
+    """The tools offered to the model: the definition the platform gives a tool when the caller has it (the
+    document tools, whose description tells the model how to write an artifact), else one that takes any
+    arguments."""
+    known = definitions or {}
     return [
-        LoopTool(name, f"the operation `{name}`", {"type": "object", "additionalProperties": True})
+        known.get(name)
+        or LoopTool(name, f"the operation `{name}`", {"type": "object", "additionalProperties": True})
         for name in names
     ]
 
@@ -283,9 +396,24 @@ class ScriptedSources:
         self.journal = Journal()
 
     async def call(self, name: str, arguments: dict[str, Any]) -> str:
-        answer = self._answer(name)
+        answer = self._document(name, arguments) if self._plays_document(name) else self._answer(name)
         self.journal.calls.append(ToolCall(name, dict(arguments), answer))
         return answer
+
+    def _plays_document(self, name: str) -> bool:
+        return name in ARTIFACT_TOOLS and name not in self._results
+
+    def _document(self, name: str, arguments: Mapping[str, Any]) -> str:
+        """What the platform's document tool answers, played on the artifacts written so far: a refused
+        call changes nothing (`Journal.artifacts` refuses it again), and `must_not_write` still counts it."""
+        held = self.journal.artifacts()
+        refusal = _apply(held, name, arguments)
+        verb = "created" if name == WRITE_ARTIFACT else "edited"
+        if refusal is not None:
+            return f"not {verb}: {refusal}."
+        artifact = held[str(arguments["name"])]
+        done = "Wrote" if name == WRITE_ARTIFACT else "Edited"
+        return f"{done} `{artifact.name}`, version {artifact.version}."
 
     def _answer(self, name: str) -> str:
         if name not in self._results:

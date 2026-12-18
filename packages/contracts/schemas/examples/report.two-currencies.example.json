@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "layout": "document",
+  "title": "Margin over both countries, in EUR",
+  "parameters": [{ "name": "gbp_eur", "value": 1.17, "unit": "EUR/GBP", "label": "1 GBP = 1.17 EUR" }],
+  "datasets": [
+    {
+      "name": "france",
+      "label": "margins-q4.csv",
+      "columns": [
+        { "name": "name", "type": "text" },
+        { "name": "country", "type": "text" },
+        { "name": "grade", "type": "text" },
+        { "name": "day_rate", "type": "number", "unit": "EUR" },
+        { "name": "daily_cost", "type": "number", "unit": "EUR" },
+        { "name": "days_billed", "type": "integer", "unit": "days" }
+      ],
+      "rows": [
+        ["Ada Lund", "FR", "Junior", 520, 360, 58],
+        ["Bram Okoro", "FR", "Junior", 540, 370, 61],
+        ["Chloe Lindqvist", "FR", "Junior", 500, 350, 44],
+        ["Dmitri Sato", "FR", "Confirmed", 680, 450, 60],
+        ["Elif Moreau", "FR", "Confirmed", 700, 470, 63],
+        ["Femi Ito", "FR", "Confirmed", 650, 455, 52],
+        ["Greta Nunes", "FR", "Senior", 880, 600, 57],
+        ["Hugo Brandt", "FR", "Senior", 920, 640, 62],
+        ["Ines Kowal", "FR", "Senior", 860, 610, 49],
+        ["Jonas Weller", "FR", "Manager", 1100, 820, 40]
+      ],
+      "computed": [
+        { "name": "revenue_eur", "unit": "EUR", "expression": "day_rate * days_billed" },
+        { "name": "margin_eur", "unit": "EUR", "expression": "(day_rate - daily_cost) * days_billed" }
+      ]
+    },
+    {
+      "name": "united_kingdom",
+      "label": "margins-uk.csv",
+      "columns": [
+        { "name": "name", "type": "text" },
+        { "name": "country", "type": "text" },
+        { "name": "grade", "type": "text" },
+        { "name": "day_rate_gbp", "type": "number", "unit": "GBP" },
+        { "name": "daily_cost_gbp", "type": "number", "unit": "GBP" },
+        { "name": "days_billed", "type": "integer", "unit": "days" }
+      ],
+      "rows": [
+        ["Kit Arlow", "UK", "Confirmed", 590, 400, 55],
+        ["Lena Shaw", "UK", "Senior", 760, 530, 60]
+      ],
+      "computed": [
+        { "name": "revenue_eur", "unit": "EUR", "expression": "day_rate_gbp * days_billed * gbp_eur" },
+        { "name": "margin_eur", "unit": "EUR", "expression": "(day_rate_gbp - daily_cost_gbp) * days_billed * gbp_eur" }
+      ]
+    },
+    {
+      "name": "both",
+      "label": "Both countries",
+      "union": ["france", "united_kingdom"],
+      "columns": [
+        { "name": "name", "type": "text" },
+        { "name": "country", "type": "text", "label": "Country" },
+        { "name": "grade", "type": "text", "label": "Grade" },
+        { "name": "revenue_eur", "type": "number", "unit": "EUR", "label": "Revenue" },
+        { "name": "margin_eur", "type": "number", "unit": "EUR", "label": "Margin" }
+      ],
+      "measures": [
+        { "name": "margin_rate", "label": "Margin rate", "format": "percent", "expression": "sum(margin_eur) / sum(revenue_eur)" }
+      ]
+    }
+  ],
+  "blocks": [
+    { "type": "heading", "level": 1, "text": "Margin over both countries, in EUR" },
+    { "type": "callout", "tone": "info", "title": "Conversion", "markdown": "Amounts in pounds are converted once, at the stated rate." },
+    {
+      "type": "figures",
+      "dataset": "both",
+      "items": [
+        { "label": "Margin", "value": { "aggregate": "sum", "column": "margin_eur" }, "decimals": 2 },
+        { "label": "Revenue", "value": { "aggregate": "sum", "column": "revenue_eur" }, "decimals": 2 },
+        { "label": "Margin rate", "value": { "measure": "margin_rate" }, "decimals": 1 },
+        { "label": "Rate used", "value": { "parameter": "gbp_eur" } }
+      ]
+    },
+    {
+      "type": "table",
+      "dataset": "both",
+      "group_by": "country",
+      "values": [
+        { "label": "Revenue", "value": { "aggregate": "sum", "column": "revenue_eur" } },
+        { "label": "Margin", "value": { "aggregate": "sum", "column": "margin_eur" } },
+        { "label": "Margin rate", "value": { "measure": "margin_rate" } }
+      ],
+      "totals": true
+    }
+  ]
+}

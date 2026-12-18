@@ -524,9 +524,15 @@ each replica of the API. Every refusal of the second row is the same 404: an add
 A page already open keeps running until the person closes it: ending a session, removing a grant or turning the
 setting off closes the address, not the document a browser already holds.
 
-The only scripts a page may load are the two the platform ships (`content/libs/`): Chart.js and Mermaid, in the
-versions of `manifest.json`, whose digests are checked at start-up. An old version stays served after an upgrade,
-since the pages written with it name it.
+The only scripts a page may load are those the platform ships (`content/libs/`): Chart.js, Mermaid and the page kit
+(React and `htm` in one script, `kit-<version>.js`; ADR 0309 §4), in the versions of `manifest.json`, whose digests
+are checked at start-up. An old version stays served after an upgrade, since the pages written with it name it. The
+only fonts it may load are Geist and Geist Mono from the same place (`font-src data: <content origin>/libs/`): a
+font holds no script and reaches nothing. The design system's stylesheet and the organisation's theme, as `--g-*`
+variables (`--theme-*` stays as their alias), are written by the content host after the page's doctype in what it
+serves, never in what is kept: a version's bytes and digest do not change, and a page still links no stylesheet
+(`style-src 'unsafe-inline'`). The kit, the fonts and the stylesheet are made from the console's own dependencies by
+`pnpm page:kit` (`apps/web/scripts/page-kit.mts`); a test fails when the committed files differ from what it makes.
 
 ## Agents written in code
 
