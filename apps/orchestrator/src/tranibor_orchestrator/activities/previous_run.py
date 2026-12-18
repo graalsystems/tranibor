@@ -6,15 +6,15 @@ asked nor what changed since. `prepare_stage` now hands a step the last run of t
 with a result — the same transition, or the same actor on another one (a reviewer that also reviews from
 another state) — with that run's outputs, and the head of the work branch it left
 (`delivery.previous_run_head`), the commit it judged. Only a run of the current pass counts (C1): a work
-item that came back starts its steps afresh.
+item that came back starts its steps afresh. The query is `stage._with_previous_run`'s; what it makes of
+the rows is here.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
-from sqlalchemy import or_, select
-from tranibor_api.db.models import Run
 from tranibor_contracts import PreviousRun
 from tranibor_contracts.delivery import StageDelivery
 from tranibor_contracts.stage import PREVIOUS_OUTPUT_MAX_CHARS
@@ -23,26 +23,13 @@ from tranibor_contracts.stage import PREVIOUS_OUTPUT_MAX_CHARS
 #: committed (ADR 0322), else the commit it started from (S22-11), for a runner older than ADR 0322.
 HEAD_REPORTS = ("end_commit", "start_commit")
 #: How many finished runs of the step are read to find the last one that ended with a result.
-_LOOKED_AT = 10
+LOOKED_AT = 10
 
 
-async def previous_run(
-    session: Any, item: Any, *, run_id: str, transition_id: str, actor: str | None
-) -> tuple[PreviousRun | None, str | None]:
-    """The step's previous run with a `done` result, and the commit it left; `(None, None)` on its first."""
-    same_step = Run.transition_id == transition_id
-    query = select(Run).where(
-        Run.work_item_id == item.id,
-        Run.id != run_id,
-        Run.ended_at.is_not(None),
-        Run.result.is_not(None),
-        or_(same_step, Run.actor == actor) if actor else same_step,
-    )
-    if getattr(item, "recurred_at", None) is not None:
-        query = query.where(Run.created_at >= item.recurred_at)
-    query = query.order_by(Run.ended_at.desc(), Run.id.desc()).limit(_LOOKED_AT)
-    rows = (await session.execute(query)).scalars()
-    run = next((row for row in rows if _done(row.result)), None)
+def previous_run_from(runs: Iterable[Any], transition_id: str) -> tuple[PreviousRun | None, str | None]:
+    """The first of `runs` (the step's finished runs, latest first) whose result ended `done`, as a stage
+    input's `previous_run`, and the commit it left; `(None, None)` when none did: the step's first run."""
+    run = next((row for row in runs if _done(row.result)), None)
     if run is None:
         return None, None
     result: dict[str, Any] = run.result or {}
@@ -61,16 +48,11 @@ async def previous_run(
     return previous, _head_of(result)
 
 
-async def with_previous_run(
-    session: Any, item: Any, run_id: str, plan: Any, delivery: StageDelivery | None
-) -> tuple[PreviousRun | None, StageDelivery | None]:
-    """The stage input's `previous_run`, and its `delivery` section with the commit that run left."""
-    earlier, head = await previous_run(
-        session, item, run_id=run_id, transition_id=plan.transition_id, actor=plan.actor
-    )
-    if delivery is not None and head is not None:
-        delivery = delivery.model_copy(update={"previous_run_head": head})
-    return earlier, delivery
+def with_head(delivery: StageDelivery | None, head: str | None) -> StageDelivery | None:
+    """The stage input's `delivery` section with the commit the step's previous run left, if both exist."""
+    if delivery is None or head is None:
+        return delivery
+    return delivery.model_copy(update={"previous_run_head": head})
 
 
 def _done(result: Any) -> bool:
@@ -94,4 +76,4 @@ def _cut(value: Any) -> Any:
     return value
 
 
-__all__ = ["HEAD_REPORTS", "previous_run", "with_previous_run"]
+__all__ = ["HEAD_REPORTS", "LOOKED_AT", "previous_run_from", "with_head"]
